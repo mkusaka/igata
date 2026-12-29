@@ -1,0 +1,41 @@
+use igata_guest::{Instance, Limits, Trap};
+
+fn matches_value(expected: &str, actual: u64) -> bool {
+    match expected {
+        "canonical32" => actual & 0x7fff_ffff == 0x7fc0_0000,
+        "canonical64" => actual & 0x7fff_ffff_ffff_ffff == 0x7ff8_0000_0000_0000,
+        "arithmetic32" => actual & 0x7fc0_0000 == 0x7fc0_0000,
+        "arithmetic64" => actual & 0x7ff8_0000_0000_0000 == 0x7ff8_0000_0000_0000,
+        _ => expected.parse::<u64>().unwrap() == actual,
+    }
+}
+fn main() {
+    let mut guest = Instance::new((), Limits::default()).unwrap();
+    for line in include_str!("../cases.txt").lines() {
+        let mut fields = line.split('\t');
+        let name = fields.next().unwrap();
+        let args = fields
+            .next()
+            .unwrap()
+            .split_ascii_whitespace()
+            .map(|x| x.parse::<u64>().unwrap())
+            .collect::<Vec<_>>();
+        let expected = fields.next().unwrap();
+        let actual = guest.invoke(name, &args);
+        let ok = match expected {
+            "integer divide by zero" => actual == Err(Trap::IntegerDivisionByZero),
+            "integer overflow" => actual == Err(Trap::IntegerOverflow),
+            "invalid conversion to integer" => actual == Err(Trap::InvalidConversionToInteger),
+            "unreachable" => actual == Err(Trap::Unreachable),
+            "out of bounds memory access" => actual == Err(Trap::MemoryOutOfBounds),
+            _ => actual.as_ref().is_ok_and(|values| {
+                let mut outputs = expected.split_ascii_whitespace();
+                values
+                    .iter()
+                    .all(|v| outputs.next().is_some_and(|p| matches_value(p, *v)))
+                    && outputs.next().is_none()
+            }),
+        };
+        assert!(ok, "{line} returned {actual:?}");
+    }
+}

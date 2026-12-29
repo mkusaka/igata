@@ -1,0 +1,9 @@
+[package]
+name = "igata-gcd"
+version = "0.1.0"
+license = "MIT"
+
+[build]
+system = "wat"
+artifact = "gcd.wat"
+rust_tests = ["smoke.rs"]

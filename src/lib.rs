@@ -11,6 +11,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
     types: Vec<FuncType>,
+    signatures: Vec<usize>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
     exports: Vec<(String, u32)>,
@@ -25,10 +26,7 @@ impl Module {
         &self.types[self.funcs[i as usize] as usize]
     }
     fn canonical(&self, t: u32) -> usize {
-        self.types
-            .iter()
-            .position(|x| x == &self.types[t as usize])
-            .unwrap()
+        self.signatures[t as usize]
     }
 }
 fn constant(e: ConstExpr) -> Res<u64> {
@@ -43,12 +41,8 @@ fn constant(e: ConstExpr) -> Res<u64> {
         _ => return Err("unsupported initializer".into()),
     })
 }
-fn parse(
-    bytes: &[u8],
-) -> Res<(
-    Module,
-    Vec<(FuncToValidate<ValidatorResources>, FunctionBody<'_>)>,
-)> {
+type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
+fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
         (WasmFeatures::WASM2 - WasmFeatures::SIMD) | WasmFeatures::TAIL_CALL,
     );
@@ -89,6 +83,9 @@ fn parse(
                 }
             }
             TableSection(s) => {
+                if s.count() > 1 {
+                    return Err("multiple tables are unsupported".into());
+                }
                 for a in s {
                     let a = a?.ty;
                     m.table = (a.initial, a.maximum.unwrap_or(u32::MAX.into()))
@@ -151,6 +148,10 @@ fn parse(
             }
             _ => {}
         }
+    }
+    let mut seen = std::collections::HashMap::new();
+    for (i, ty) in m.types.iter().enumerate() {
+        m.signatures.push(*seen.entry(ty).or_insert(i));
     }
     Ok((m, bodies))
 }
@@ -215,6 +216,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     root.push_str("}\nstatic FUNCS:&[Func]=&[\n");
     let mut code = String::new();
     let mut files = 0;
+    let plan = plan_functions(&m, &bodies)?;
     let mut iter = bodies.into_iter();
     let mut id = 0;
     for (module, name) in &m.imports {
@@ -228,6 +230,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
         )?;
         id += 1;
     }
+    let mut sizes = vec![0; m.funcs.len()];
     while iter.len() > 0 {
         let chunk = iter.by_ref().take(jobs * 32).collect::<Vec<_>>();
         let outputs = std::thread::scope(|scope| {
@@ -238,9 +241,16 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
                 let part = it.by_ref().take(n).collect::<Vec<_>>();
                 let module = &m;
                 let raw = bytes.as_slice();
+                let plan = &plan;
                 workers.push(scope.spawn(move || {
                     part.into_iter()
-                        .map(|(f, b)| lower::lower(module, f, b, raw))
+                        .map(|(f, b)| {
+                            if plan[f.index as usize] != Some(f.index as usize) {
+                                f.into_validator(Default::default()).validate(&b)?;
+                                return Ok((0, String::new()));
+                            }
+                            lower::lower(module, f, b, raw)
+                        })
                         .collect::<Res<Vec<_>>>()
                 }));
             }
@@ -250,7 +260,19 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
                 .collect::<Res<Vec<_>>>()
         })?;
         for (slots, src) in outputs.into_iter().flatten() {
-            metadata(&mut root, &m, id, slots, &format!("Some(f{id})"), "None")?;
+            sizes[id] = slots;
+            if let Some(original) = plan[id] {
+                metadata(
+                    &mut root,
+                    &m,
+                    id,
+                    sizes[original],
+                    &format!("Some(f{original})"),
+                    "None",
+                )?;
+            } else {
+                metadata(&mut root, &m, id, 0, "None", "None")?;
+            }
             code.push_str(&src);
             id += 1;
             if (id - m.imports.len()).is_multiple_of(split)
@@ -367,4 +389,47 @@ pub fn inspect(path: &Path) -> Result<(), String> {
         println!("{n:?} {}", m.sig(*i))
     }
     Ok(())
+}
+
+// Keep original indices for tables. Every omitted body is still validated.
+// An indirect call can target a function supplied by the host, so retain all
+// bodies in that case. Deduplicate code only for byte-identical, typed bodies.
+fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
+    let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
+    let mut live = vec![false; m.funcs.len()];
+    'visit: while let Some(id) = pending.pop() {
+        let i = id as usize;
+        if *live.get(i).ok_or("invalid function index")? {
+            continue;
+        }
+        live[i] = true;
+        let Some(j) = i.checked_sub(m.imports.len()) else {
+            continue;
+        };
+        for op in bodies[j].1.get_operators_reader()? {
+            match op? {
+                Operator::Call { function_index } | Operator::ReturnCall { function_index } => {
+                    pending.push(function_index)
+                }
+                Operator::CallIndirect { .. } | Operator::ReturnCallIndirect { .. } => {
+                    live.fill(true);
+                    break 'visit;
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut seen = std::collections::HashMap::new();
+    let mut plan = vec![None; m.funcs.len()];
+    for (f, b) in bodies {
+        let i = f.index as usize;
+        if live[i] {
+            plan[i] = Some(
+                *seen
+                    .entry((m.canonical(m.funcs[i]), b.as_bytes()))
+                    .or_insert(i),
+            );
+        }
+    }
+    Ok(plan)
 }

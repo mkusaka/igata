@@ -1,0 +1,144 @@
+//! Run selected, pinned WebAssembly specification scripts on generated code.
+use std::{fmt::Write, fs, path::Path, process::Command};
+use wast::{
+    Wast, WastArg, WastDirective, WastExecute, WastRet,
+    core::{NanPattern as Nan, WastArgCore as Arg, WastRetCore as Ret},
+    parser,
+};
+
+fn argument(value: WastArg<'_>) -> Option<u64> {
+    Some(match value {
+        WastArg::Core(Arg::I32(n)) => n as u32 as u64,
+        WastArg::Core(Arg::I64(n)) => n as u64,
+        WastArg::Core(Arg::F32(n)) => n.bits as u64,
+        WastArg::Core(Arg::F64(n)) => n.bits,
+        _ => return None,
+    })
+}
+
+fn expected(value: WastRet<'_>) -> Option<String> {
+    Some(match value {
+        WastRet::Core(Ret::I32(n)) => (n as u32).to_string(),
+        WastRet::Core(Ret::I64(n)) => (n as u64).to_string(),
+        WastRet::Core(Ret::F32(Nan::Value(n))) => n.bits.to_string(),
+        WastRet::Core(Ret::F64(Nan::Value(n))) => n.bits.to_string(),
+        WastRet::Core(Ret::F32(Nan::CanonicalNan)) => "canonical32".into(),
+        WastRet::Core(Ret::F64(Nan::CanonicalNan)) => "canonical64".into(),
+        WastRet::Core(Ret::F32(Nan::ArithmeticNan)) => "arithmetic32".into(),
+        WastRet::Core(Ret::F64(Nan::ArithmeticNan)) => "arithmetic64".into(),
+        _ => return None,
+    })
+}
+
+fn script(dir: &Path, name: &str, source: &str) {
+    use WastDirective::*;
+    let buf = parser::ParseBuffer::new(source).unwrap();
+    let script = parser::parse::<Wast<'_>>(&buf).unwrap();
+    let input = dir.join("input.wasm");
+    let out = dir.join(name);
+    let mut lines = String::new();
+    let mut negative = 0;
+    let mut unsupported = 0;
+    for directive in script.directives {
+        let line = directive.span().linecol_in(source).0 + 1;
+        let case = match directive {
+            Module(mut module) => {
+                assert!(!out.exists(), "one module per script");
+                fs::write(&input, module.encode().unwrap()).unwrap();
+                igata::compile(&input, &out).unwrap_or_else(|err| panic!("{name}:{line}: {err}"));
+                continue;
+            }
+            AssertInvalid { mut module, .. } | AssertMalformed { mut module, .. } => {
+                if let Ok(bytes) = module.encode() {
+                    fs::write(&input, bytes).unwrap();
+                    assert!(
+                        igata::compile(&input, &dir.join("invalid")).is_err(),
+                        "{name}:{line} accepted invalid input"
+                    );
+                }
+                negative += 1;
+                continue;
+            }
+            AssertReturn {
+                exec: WastExecute::Invoke(call),
+                results,
+                ..
+            } => {
+                let values = results
+                    .into_iter()
+                    .map(expected)
+                    .collect::<Option<Vec<_>>>();
+                values.map(|v| (call, v.join(" ")))
+            }
+            AssertTrap {
+                exec: WastExecute::Invoke(call),
+                message,
+                ..
+            } => Some((call, message.into())),
+            _ => None,
+        };
+        let Some((call, result)) = case else {
+            unsupported += 1;
+            continue;
+        };
+        let args = call
+            .args
+            .into_iter()
+            .map(argument)
+            .collect::<Option<Vec<_>>>();
+        let Some(args) = args.filter(|_| call.module.is_none()) else {
+            unsupported += 1;
+            continue;
+        };
+        let args = args
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(" ");
+        writeln!(lines, "{}\t{args}\t{result}\t{name}:{line}", call.name).unwrap();
+    }
+    println!(
+        "{name}: {} invocations, {negative} negative cases, {unsupported} unsupported directives",
+        lines.lines().count()
+    );
+    assert_eq!(
+        unsupported, 0,
+        "new unsupported directives in pinned scripts"
+    );
+    assert!(!lines.is_empty());
+    fs::write(out.join("cases.txt"), lines).unwrap();
+    fs::write(out.join("src/main.rs"), include_str!("fixtures/spec.in")).unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
+            .arg(out.join("Cargo.toml"))
+            .env("CARGO_TARGET_DIR", out.join("target"))
+            .status()
+            .unwrap()
+            .success(),
+        "{name} failed"
+    );
+    fs::remove_dir_all(out).unwrap();
+}
+
+#[test]
+#[ignore = "requires pinned upstream fixtures via scripts/spec.sh"]
+fn upstream_spec() {
+    let dir = std::env::temp_dir().join(format!("igata-spec-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
+    for name in [
+        "i32",
+        "i64",
+        "f32",
+        "f64",
+        "conversions",
+        "br_if",
+        "br_table",
+        "loop",
+    ] {
+        let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
+        script(&dir, name, &source);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

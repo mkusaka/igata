@@ -1,0 +1,16 @@
+[package]
+name = "igata-add"
+version = "0.1.0"
+license = "MIT"
+
+[build]
+system = "clang"
+files = ["add.c"]
+flags = ["-nostdlib"]
+exports = ["add", "scale", "status"]
+rust_tests = ["smoke.rs"]
+
+[bindings]
+headers = ["add.h"]
+include = ["add", "scale", "status"]
+errors = ["status"]

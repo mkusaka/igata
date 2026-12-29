@@ -99,8 +99,9 @@ pub(super) fn lower(
     if !stack.is_empty() {
         return Err("missing function end".into());
     }
+    let slots = slots.max(locals + m.sig(id).results().len());
     let mut s = format!(
-        "fn f{id}(rt:&mut Runtime,x:&mut [u64],mut pc:usize)->Result<Step,Trap>{{loop{{match pc{{\n"
+        "fn f{id}(rt:&mut Runtime,x:&mut [u64],mut pc:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}loop{{match pc{{\n"
     );
     let mut block = String::new();
     let mut start = 0;
@@ -262,7 +263,33 @@ pub(super) fn lower(
                 writeln!(out, "x[{a}]=unary({tag},x[{a}])?;")?
             }
             _ if (0x45..=0xa6).contains(&tag) => {
-                writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
+                let (kind, op) = if tag >= 0x7c {
+                    ("u64", tag - 0x7c)
+                } else {
+                    ("u32", tag.wrapping_sub(0x6a))
+                };
+                let method = match op {
+                    0 => "wrapping_add",
+                    1 => "wrapping_sub",
+                    2 => "wrapping_mul",
+                    10 => "wrapping_shl",
+                    12 => "wrapping_shr",
+                    13 => "rotate_left",
+                    14 => "rotate_right",
+                    _ => "",
+                };
+                if !method.is_empty() {
+                    let rhs = if op >= 10 { "u32" } else { kind };
+                    writeln!(
+                        out,
+                        "x[{b}]=(x[{b}] as {kind}).{method}(x[{a}] as {rhs}) as u64;"
+                    )?
+                } else if (7..=9).contains(&op) {
+                    let operator = ["&", "|", "^"][(op - 7) as usize];
+                    writeln!(out, "x[{b}]=((x[{b}]{operator}x[{a}]) as {kind}) as u64;")?
+                } else {
+                    writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
+                }
             }
             _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
                 writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
@@ -274,5 +301,5 @@ pub(super) fn lower(
         s,
         "{start}=>{{rt.tick({cost})?;{block}}},_=>return Err(Trap::Unreachable)}}}}}}"
     )?;
-    Ok((slots.max(locals + m.sig(id).results().len()), s))
+    Ok((slots, s))
 }

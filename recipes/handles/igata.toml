@@ -1,0 +1,17 @@
+[package]
+name = "igata-handles"
+version = "0.1.0"
+license = "MIT"
+
+[build]
+system = "clang++"
+files = ["handle.cpp"]
+flags = ["-nostdlib", "-fno-exceptions", "-fno-rtti"]
+exports = ["acquire", "release", "get_value"]
+rust_tests = ["smoke.rs"]
+
+[bindings]
+headers = ["handle.h"]
+include = ["acquire", "release", "get_value", "Cell"]
+nullable = ["acquire"]
+resources = { acquire = "release" }
