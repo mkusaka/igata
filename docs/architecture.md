@@ -2,7 +2,7 @@
 
 ## Trust boundary
 
-The compiler consumes one core Wasm module or a WAT file. The validator checks each function, including code eliminated from the output. Unsupported features are rejected. The trusted computing base includes the translator, generated support code, toolchain and host callbacks. Source generation does not establish equivalence to a particular C build. Preserve the recipe lock, tool versions and the upstream project's own tests.
+The compiler accepts core Wasm modules and WAT files. The optional `components` feature adds [binary component input](components.md). The validator checks each function, including code eliminated from the output. Unsupported features are rejected. The trusted computing base includes the translator, generated support code, toolchain and host callbacks. Source generation does not establish equivalence to a particular C build. Preserve the recipe lock, tool versions and the upstream project's own tests.
 
 ## Lowering
 

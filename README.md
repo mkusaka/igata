@@ -52,7 +52,7 @@ fn main() -> Result<(), Trap> {
 
 ## Execution model
 
-Every instance owns its memories, globals and tables. Imports receive guest bytes and the exact requested module and symbol names. Memory and table imports allocate isolated storage. Imported globals are initialized through the host. Mutable imports do not synchronize with a second instance.
+Each fresh core instance allocates its own memories and tables, including imports. The host initializes imported globals. Imports receive guest bytes and the requested module and symbol names. Workers, forks and snapshots preserve the identity of [shared memories](docs/threads.md). Restoring a snapshot cannot undo writes to shared memory.
 
 The default host rejects function calls. The WASI host exposes a capability-based subset of Preview 1. Give it only the data and directories required by the workload. The embedding application trusts its own host implementation. Treat recipes as executable build scripts. Run compilation and untrusted workloads under OS resource limits. An in-process sandbox cannot enforce a hard process memory quota.
 

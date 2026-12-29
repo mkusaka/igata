@@ -1,6 +1,6 @@
 # Runtime contract
 
-Generated guests use independent Rust-owned linear memories, independently sized tables, and separate global slots per instance. Each scalar or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
+Each fresh core instance allocates Rust-owned linear memories, independently sized tables and separate global slots. Forks and snapshots copy private memory and preserve shared memory identity. See [threads](threads.md) for the resulting isolation boundaries. Each scalar or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
 
 Modules using SIMD keep a parallel high half for vector registers. Use `invoke128` to pass and return vectors as little-endian packed `u128` values, with lane 0 occupying the low bits. Scalar results are zero-extended. The regular `invoke` entry rejects signatures containing vectors. Memory operations use checked byte slices and accept unaligned addresses. Portable Rust is the default implementation. The compiler emits seven bitwise and truth operations directly and specializes 23 integer operations by opcode. Wrapping addition and subtraction use packed integer arithmetic in portable builds.
 
