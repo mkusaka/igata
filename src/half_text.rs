@@ -10,13 +10,16 @@ use wast::{
     parser,
 };
 
-pub fn read(path: &Path) -> Res<Vec<u8>> {
+pub fn read(path: &Path) -> Res<(Vec<u8>, BTreeMap<u32, super::constructors::Constructor>)> {
     match wat::parse_file(path) {
-        Ok(bytes) => Ok(bytes),
+        Ok(bytes) => Ok((bytes, BTreeMap::new())),
         Err(e) => {
             let Ok(text) = std::fs::read_to_string(path) else {
                 return Err(e.into());
             };
+            if text.contains("array.new_") {
+                return super::constructors::encode(&text);
+            }
             if !text.contains("f16")
                 && !text.contains("_ceil")
                 && !text.contains("_floor")
@@ -24,7 +27,7 @@ pub fn read(path: &Path) -> Res<Vec<u8>> {
             {
                 return Err(e.into());
             }
-            encode(&text)
+            Ok((encode(&text)?, BTreeMap::new()))
         }
     }
 }
@@ -136,7 +139,7 @@ fn leb(mut n: usize, v: &mut Vec<u8>) {
     }
     v.push(n as u8);
 }
-fn encode(text: &str) -> Res<Vec<u8>> {
+pub fn encode(text: &str) -> Res<Vec<u8>> {
     let mut input = String::new();
     let mut marks = BTreeMap::new();
     for token in Lexer::new(text).iter(0) {

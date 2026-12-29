@@ -3,6 +3,7 @@
 pub mod build;
 #[cfg(feature = "components")]
 pub mod component;
+mod constructors;
 mod fold;
 pub mod gc;
 pub mod half;
@@ -25,6 +26,8 @@ use wasmparser::*;
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
+    arrays: std::collections::BTreeMap<usize, StorageType>,
+    constructors: std::collections::BTreeMap<u32, constructors::Constructor>,
     relaxed_dead_code: bool,
     packed_arrays: Vec<(u32, u8)>,
     string_constants: bool,
@@ -152,6 +155,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                                 None
                             }
                             CompositeInnerType::Array(a) => {
+                                m.arrays.insert(m.types.len(), a.0.element_type);
                                 if singleton
                                     && ty.is_final
                                     && ty.supertype_idxs.is_empty()
@@ -440,7 +444,7 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
 }
 mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
-    let bytes = half_text::read(input)?;
+    let (bytes, constructors) = half_text::read(input)?;
     #[cfg(feature = "components")]
     let mut bytes = bytes;
     #[cfg(feature = "components")]
@@ -477,6 +481,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     let half = half_lower::decode(&mut bytes)?;
     let (mut m, bodies) = parse(&bytes)?;
     m.half = half;
+    m.constructors = constructors;
     m.relaxed_dead_code = o.relaxed_dead_code;
     if !o.entries.is_empty() {
         for name in &o.entries {
@@ -1040,7 +1045,7 @@ fn typed(s: &mut String, name: &str, sig: &FuncType, id: u32) -> Res<()> {
     Ok(())
 }
 pub fn inspect(path: &Path) -> Result<(), String> {
-    let bytes = half_text::read(path).map_err(|e| e.to_string())?;
+    let (bytes, _) = half_text::read(path).map_err(|e| e.to_string())?;
     #[cfg(feature = "components")]
     if Parser::is_component(&bytes) {
         for (i, module) in component::modules(&bytes)

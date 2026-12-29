@@ -90,3 +90,8 @@ fn relaxed_validation_is_explicit_and_checks_dead_immediates() {
 fn directed_rounding() {
     check("rounding", include_str!("fixtures/rounding.in"));
 }
+
+#[test]
+fn more_constructors() {
+    check("constructors", include_str!("fixtures/constructors.in"));
+}

@@ -5,6 +5,7 @@ use Operator::*;
 mod bulk;
 mod entities;
 mod expressions;
+mod pretest;
 
 #[derive(Clone, Copy, Default)]
 struct Label {
@@ -58,6 +59,11 @@ fn check_leaf(out: &mut String, off: usize, callee: usize) -> std::fmt::Result {
     )
 }
 
+fn total_integer(tag: u8) -> bool {
+    matches!(tag, 0x01|0x1a..=0x1c|0x20|0x41..=0x42|0x45..=0x5a|
+                    0x67..=0x6c|0x71..=0x7e|0x83..=0x8a|0xa7|0xac..=0xad|0xc0..=0xc4)
+}
+
 // Recognize single-block loops with a final i32 countdown. The body may
 // affect only locals outside the separately guarded memory patterns. It
 // must neither trap nor change the counter in the arithmetic case. Thus
@@ -74,6 +80,7 @@ fn countdowns(
     if m.wide || !m.continuations.is_empty() {
         return Ok(headers);
     }
+    pretest::loops(ops, starts, raw, &mut headers);
     'candidate: for (&start, &end) in starts.iter().zip(starts.iter().skip(1)) {
         if start == 0
             || end - start > 64
@@ -125,8 +132,7 @@ fn countdowns(
                 }
                 // Constants, local reads, select, comparisons, bit operations,
                 // non-trapping integer arithmetic and integer conversions.
-                _ if matches!(raw[*pos], 0x01|0x1a..=0x1c|0x20|0x41..=0x42|0x45..=0x5a|
-                    0x67..=0x6c|0x71..=0x7e|0x83..=0x8a|0xa7|0xac..=0xad|0xc0..=0xc4) => {}
+                _ if total_integer(raw[*pos]) => {}
                 _ => continue 'candidate,
             }
         }
@@ -295,7 +301,13 @@ pub(super) fn lower(
         ops.push((op, pos as usize, top, dead));
     }
     reader.finish()?;
-    let batches = countdowns(m, &ops, &starts, raw)?;
+    let mut batches = countdowns(m, &ops, &starts, raw)?;
+    if let Some((entry, header)) = pretest::tail(m, id, &ops, &starts, raw)
+        && (m.sig(id).params().len()..declared)
+            .all(|j| !v.get_local_type(j as u32).unwrap().is_reference_type())
+    {
+        batches.insert(entry, header);
+    }
     if m.half
         .range(body.range().start as usize..body.range().end as usize)
         .next()
@@ -678,6 +690,9 @@ pub(super) fn lower(
                 terminated = true
             }
             Br { relative_depth } => {
+                if batches.contains_key(&start) {
+                    out.push('}');
+                }
                 out.push_str(&jump(label(relative_depth), h));
                 terminated = true
             }
@@ -704,6 +719,9 @@ pub(super) fn lower(
                 out.push_str(&jump(labels[0], h));
                 terminated = true
             }
+            Call { function_index } if m.constructors.contains_key(&function_index) => {
+                m.constructors[&function_index].emit(h, out)?;
+            }
             Call { function_index } if m.inline[function_index as usize].is_some() => {
                 let callee = m.inline[function_index as usize].unwrap();
                 let sig = m.sig(function_index);
@@ -729,19 +747,34 @@ pub(super) fn lower(
                 // its locals and scratch registers just like a fresh entry.
                 let p = m.sig(id).params().len();
                 let off = h - p;
-                if p != 0 {
+                let batched = batches.contains_key(&start);
+                if batched && p <= 16 {
+                    // The operand stack starts above all parameters. Express
+                    // short disjoint moves directly so LLVM can carry values
+                    // in registers across successive trips.
+                    for j in 0..p {
+                        writeln!(out, "x[{j}]=x[{}];", off + j)?;
+                    }
+                } else if p != 0 {
                     writeln!(out, "x.copy_within({off}..{h},0);")?;
                     if m.wide {
                         writeln!(out, "hi.copy_within({off}..{h},0);")?;
                     }
                 }
-                writeln!(out, "x[{p}..].fill(0);")?;
+                if batched {
+                    // The validated body never reads scratch slots before
+                    // defining them. Clear scratch on exit from the batch.
+                    writeln!(out, "x[{p}..{declared}].fill(0);}}x[{declared}..].fill(0);")?;
+                } else {
+                    writeln!(out, "x[{p}..].fill(0);")?;
+                }
                 if m.wide {
                     writeln!(out, "hi[{p}..].fill(0);")?;
                 }
+                let entries = if batched { "extra+1" } else { "1" };
                 writeln!(
                     out,
-                    "if let Some(n)=rt.function_counts.get_mut({id}){{*n=n.saturating_add(1);}}pc=0;continue;"
+                    "if let Some(n)=rt.function_counts.get_mut({id}){{*n=n.saturating_add({entries});}}pc=0;continue;"
                 )?;
                 terminated = true;
             }

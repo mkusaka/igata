@@ -385,3 +385,71 @@ fn skewed_worker_batches_are_deterministic() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn zero_tested_batches_preserve_partial_charges_and_profile_counts() {
+    let mut module = String::from("(module");
+    for (suffix, step) in [("", "i32.const 1"), ("_ref", "local.get 0")] {
+        module.push_str(&format!(
+            r#"
+        (func $tail{suffix} (export "tail{suffix}") (param i32 i32 i32) (result i32) (local i32)
+            local.get 2 i32.eqz if local.get 1 return end
+            local.get 3 if unreachable end
+            i32.const 1 local.set 3
+            local.get 0 local.get 1 local.get 2 i32.mul
+            local.get 2 {step} i32.sub return_call $tail{suffix})
+        (func (export "scan{suffix}") (param i32 i32 i32) (result i32)
+            block loop
+              local.get 2 i32.eqz br_if 1
+              local.get 1 local.get 2 i32.mul local.set 1
+              local.get 2 {step} i32.sub local.set 2 br 0
+            end end local.get 1)"#
+        ));
+    }
+    module.push_str(
+        r#"
+        (func (export "trap") (param i32) (result i32)
+            block loop
+              local.get 0 i32.eqz br_if 1
+              i32.const 1 local.get 0 i32.const 3 i32.sub i32.div_u drop
+              local.get 0 i32.const 1 i32.sub local.set 0 br 0
+            end end local.get 0)
+        (func (export "reset") (param i32) (result i32)
+            block loop
+              local.get 0 i32.eqz br_if 1
+              i32.const 1 local.set 0
+              local.get 0 i32.const 1 i32.sub local.set 0 br 0
+            end end local.get 0))"#,
+    );
+    guest(
+        "pretest",
+        &module,
+        r#"
+        use igata_guest::{Instance, Limits, Trap};
+        fn main(){
+            let mut vm=Instance::new((),Limits::default()).unwrap();
+            for (i,name) in ["tail","scan"].iter().enumerate() {
+                let reference=format!("{name}_ref");
+                for n in [0,1,2,63,64,65,127,128,129,257,0x8000_0000,u32::MAX] {
+                    for fuel in (0..=1300).chain([4096,8192]) {
+                        let mut check=|func:&str,index:usize| {
+                            vm.rt.limits.fuel=fuel;
+                            vm.rt.function_counts.fill(0);
+                            let value=vm.invoke(func,&[1,7,n as u64]);
+                            (value,vm.rt.limits.fuel,vm.rt.function_counts[index])
+                        };
+                        assert_eq!(check(name,i),check(&reference,i+2),"{name} {n} {fuel}");
+                    }
+                }
+            }
+            vm.rt.limits.fuel=10000;
+            assert_eq!(vm.export_trap(64),Err(Trap::IntegerDivisionByZero));
+            assert_eq!(vm.export_reset(90),Ok(0));
+            vm.rt.function_counts[0]=u64::MAX-1;
+            vm.export_tail(1,2,65).unwrap();
+            assert_eq!(vm.rt.function_counts[0],u64::MAX);
+        }
+    "#,
+        true,
+    );
+}

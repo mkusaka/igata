@@ -1,0 +1,12 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.export_mem(3, 2).unwrap(), 22);
+    assert_eq!(vm.export_mem(65534, 2), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(vm.export_tab(0).unwrap(), 0);
+    assert_eq!(vm.export_tab(1).unwrap(), 1);
+    assert_eq!(vm.export_tab(2), Err(Trap::TableOutOfBounds));
+    assert_eq!(vm.export_arr(1).unwrap(), 5);
+    assert_eq!(vm.export_arr(2), Err(Trap::ArrayOutOfBounds));
+    assert!(vm.export_null().is_err());
+}
