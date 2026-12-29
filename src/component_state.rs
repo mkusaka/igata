@@ -132,4 +132,5 @@ pub struct GuestThread {
 pub enum ThreadWait {
     Set(u32, usize, usize),
     Copy(u32),
+    Cancel(u32),
 }

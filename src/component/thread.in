@@ -212,6 +212,20 @@ impl<H: Host> Instance<H> {
 }
 
 impl<H: Host> Instance<H> {
+    // Handles are globally fresh, so a set, endpoint and subtask never
+    // alias one another even when different kinds of wait coexist.
+    fn has_waiter(&self, id: u32) -> bool {
+        self.rt
+            .resources
+            .as_ref()
+            .and_then(|r| r.scheduler.task.as_ref())
+            .and_then(|t| t.threads.as_ref())
+            .is_some_and(|g| {
+                g.waiting.values().any(|(_, wait)| match *wait {
+                    ThreadWait::Set(x, ..) | ThreadWait::Copy(x) | ThreadWait::Cancel(x) => x == id,
+                })
+            })
+    }
     fn has_ready_thread(&self) -> bool {
         self.rt.resources.as_ref().is_some_and(|r| {
             r.scheduler.task.as_ref().is_some_and(|t| {
@@ -256,6 +270,13 @@ impl<H: Host> Instance<H> {
                             continue;
                         }
                         self.store_wait(memory, p, event)?
+                    }
+                    ThreadWait::Cancel(handle) => {
+                        let Some(status) = self.poll_subtask(handle)? else {
+                            pending = true;
+                            continue;
+                        };
+                        status
                     }
                     ThreadWait::Copy(end) => {
                         let Some(event) = self.take_event(end)? else {

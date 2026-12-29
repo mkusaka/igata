@@ -348,12 +348,18 @@ impl<H: Host> Instance<H> {
                 return one(set);
             }
             SetDrop => {
+                if self.has_waiter(id) {
+                    return Err(INVALID);
+                }
                 let s = self.scheduler();
                 if s.membership.values().any(|&set| set == id) || !s.sets.remove(&id) {
                     return Err(INVALID);
                 }
             }
             Join => {
+                if self.has_waiter(id) {
+                    return Err(INVALID);
+                }
                 let set = arg(1)?;
                 let s = self.scheduler();
                 if !s.tasks.contains_key(&id) && !s.ends.get(&id).is_some_and(|e| !e.host) {
@@ -399,6 +405,10 @@ impl<H: Host> Instance<H> {
                     }
                     if asynchronous {
                         return one(BLOCKED);
+                    }
+                    if self.has_ready_thread() {
+                        self.park_wait(base, ThreadWait::Cancel(id))?;
+                        return one(0);
                     }
                     std::thread::yield_now();
                 }

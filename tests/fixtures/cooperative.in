@@ -1,5 +1,56 @@
+use igata_guest::{ComponentCall, ComponentValue, Host};
 use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
+#[derive(Default)]
+struct Backend(bool);
+impl Host for Backend {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(
+        &mut self,
+        _: &str,
+        name: &str,
+        _: &[ComponentValue],
+    ) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "pending");
+        self.0 = false;
+        Ok(ComponentCall::Pending(42))
+    }
+    fn canonical(
+        &mut self,
+        _: &str,
+        name: &str,
+        _: &[ComponentValue],
+    ) -> Result<Option<ComponentValue>, Trap> {
+        assert_eq!(name, "signal");
+        self.0 = true;
+        Ok(None)
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert!(cancel && token < 48);
+        Ok(if self.0 {
+            ComponentCall::Cancelled
+        } else {
+            ComponentCall::Pending(token + 1)
+        })
+    }
+}
 fn main() {
+    let mut backend = Instance::new(Backend::default(), Limits::default()).unwrap();
+    assert_eq!(
+        backend.invoke_component("interact", &[N(0)]),
+        Ok(Some(N(4)))
+    );
+    for mode in 1..=3 {
+        let mut guest = Instance::new((), Limits::default()).unwrap();
+        let bound = guest.rt.limits.max_stack_values;
+        assert_eq!(
+            guest.invoke_component("interact", &[N(mode)]),
+            Err(Trap::InvalidReference)
+        );
+        assert_eq!(guest.rt.limits.max_stack_values, bound);
+        assert_eq!(guest.invoke_component("run", &[N(6)]), Ok(Some(N(7))));
+    }
     let mut vm = Instance::new((), Limits::default()).unwrap();
     let bound = vm.rt.limits.max_stack_values;
     for mode in 0..32 {
@@ -21,8 +72,8 @@ fn main() {
         (1, Trap::IndirectCallTypeMismatch),
         (2, Trap::IndirectCallTypeMismatch),
         (3, Trap::Unreachable),
-        (7, Trap::UninitializedElement),
-        (8, Trap::TableOutOfBounds),
+        (8, Trap::UninitializedElement),
+        (9, Trap::TableOutOfBounds),
     ] {
         assert_eq!(vm.invoke_component("invalid", &[N(i)]), Err(trap));
         assert_eq!(vm.rt.limits.max_stack_values, bound);

@@ -335,7 +335,8 @@ impl<H: Host> Instance<H> {
     }
     fn cancel_copy(&mut self, id: u32, ty: T, write: bool, async_: bool) -> R<u32> {
         let e = self.guest_end(id, ty, write)?;
-        if (!async_ && self.scheduler().membership.contains_key(&id))
+        if self.has_waiter(id)
+            || (!async_ && self.scheduler().membership.contains_key(&id))
             || (e.buffer.is_none() && e.event.is_none())
         {
             return Err(INVALID);

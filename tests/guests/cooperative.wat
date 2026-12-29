@@ -1,5 +1,7 @@
 (component
-  (core module $store (table (export "calls") 8 funcref) (memory (export "memory") 1))
+  (import "pending" (func $host async))
+  (import "signal" (func $signal))
+  (core module $store (table (export "calls") 9 funcref) (memory (export "memory") 1))
   (core instance $s (instantiate $store))
   (alias core export $s "calls" (core table $calls))
   (alias core export $s "memory" (core memory $mem))
@@ -14,6 +16,11 @@
   (core func $join (canon waitable.join))
   (core func $make (canon waitable-set.new))
   (core func $close (canon waitable-set.drop))
+  (core func $start (canon lower (func $host) async))
+  (core func $signal (canon lower (func $signal)))
+  (core func $stop (canon subtask.cancel))
+  (core func $drop-task (canon subtask.drop))
+  (core func $cancel-read (canon future.cancel-read $future async))
   (core type $entry (func (param i32)))
   (core type $wide (func (param i64)))
   (core func $new (canon thread.new-indirect $entry $calls))
@@ -29,6 +36,11 @@
   (core func $get (canon context.get i32 0))
   (core func $set (canon context.set i32 0))
   (core instance $api
+    (export "start" (func $start))
+    (export "signal" (func $signal))
+    (export "stop" (func $stop))
+    (export "drop-task" (func $drop-task))
+    (export "cancel-read" (func $cancel-read))
     (export "pair" (func $pair))
     (export "read" (func $read))
     (export "read-async" (func $read-async))
@@ -46,7 +58,12 @@
     (export "sp" (func $sp)) (export "yp" (func $yp))
     (export "get" (func $get)) (export "set" (func $set)))
   (core module $app
-    (import "s" "calls" (table 8 funcref))
+    (import "s" "calls" (table 9 funcref))
+    (import "a" "start" (func $start (result i32)))
+    (import "a" "signal" (func $signal ))
+    (import "a" "stop" (func $stop (param i32) (result i32)))
+    (import "a" "drop-task" (func $drop-task (param i32)))
+    (import "a" "cancel-read" (func $cancel-read (param i32) (result i32)))
     (import "s" "memory" (memory 1))
     (import "a" "pair" (func $pair (result i64)))
     (import "a" "read" (func $read (param i32 i32) (result i32)))
@@ -97,7 +114,28 @@
     (func $writer (param i32)
       i32.const 40 i32.const 793 i32.store
       local.get 0 i32.const 40 call $write if unreachable end)
-    (elem (i32.const 0) $worker $wide $bad $boom $nested $loop $writer)
+    (global $mode (mut i32) (i32.const 0))
+    (func $interact (param i32)
+      global.get $mode i32.eqz if call $signal return end
+      global.get $mode i32.const 1 i32.eq if local.get 0 call $close return end
+      global.get $mode i32.const 2 i32.eq if local.get 0 call $cancel-read drop return end
+      local.get 0 i32.const 0 call $join)
+    (elem (i32.const 0) $worker $wide $bad $boom $nested $loop $writer $interact)
+    (func (export "interact") (param i32) (result i32) (local $id i32)
+      local.get 0 global.set $mode
+      local.get 0 i32.eqz if
+        call $start i32.const 4 i32.shr_u local.set $id
+        i32.const 7 local.get $id call $new call $later
+        local.get $id call $stop local.get $id call $drop-task return
+      end
+      local.get 0 i32.const 1 i32.eq if
+        call $make local.set $id
+        i32.const 7 local.get $id call $new call $later
+        local.get $id i32.const 48 call $wait return
+      end
+      call $pair i32.wrap_i64 local.set $id
+      i32.const 7 local.get $id call $new call $later
+      local.get $id i32.const 44 call $read)
     (func (export "channel") (param i32) (result i32)
       (local $pair i64) (local $r i32) (local $w i32) (local $set i32)
       call $pair local.tee $pair i32.wrap_i64 local.set $r
@@ -146,6 +184,7 @@
     (func (export "blocked") call $suspend drop))
   (core instance $a (instantiate $app (with "s" (instance $s)) (with "a" (instance $api))))
   (func (export "run") (param "n" u32) (result u32) (canon lift (core func $a "run")))
+  (func (export "interact") (param "mode" u32) (result u32) (canon lift (core func $a "interact")))
   (func (export "channel") (param "mode" u32) (result u32) (canon lift (core func $a "channel")))
   (func (export "wide") (param "n" u64) (result u32) (canon lift (core func $a "wide")))
   (func (export "nested") (result u32) (canon lift (core func $a "nested")))
