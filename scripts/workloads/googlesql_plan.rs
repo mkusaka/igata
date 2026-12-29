@@ -50,6 +50,7 @@ pub(super) struct Analyzer {
     catalog: Handle,
     tables: Vec<Handle>,
     ctes: BTreeMap<String, Rc<Scan>>,
+    named: BTreeMap<String, usize>,
 }
 
 impl Drop for Analyzer {
@@ -87,16 +88,7 @@ impl Analyzer {
             let t = register(&mut vm, "w_1520_0", &req)?;
             for (name, kind) in &table.columns {
                 let mut req = encode(10, &factory);
-                req.extend([
-                    16,
-                    match kind {
-                        Type::Int64 => 3,
-                        Type::Double => 8,
-                        Type::Date => 11,
-                        Type::Bool => 6,
-                        Type::String => 9,
-                    },
-                ]);
+                req.extend([16, kind.kind()]);
                 let ty = register(&mut vm, "w_1561_34", &req)?;
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
@@ -118,6 +110,7 @@ impl Analyzer {
             catalog,
             tables: handles,
             ctes: BTreeMap::new(),
+            named: BTreeMap::new(),
         })
     }
 
@@ -186,6 +179,19 @@ impl Analyzer {
                         ty => return Err(format!("unsupported literal type {ty}")),
                     }
                 })
+            }
+            5 => {
+                let position = self.num("w_1311_11", node)?;
+                let index = if position > 0 {
+                    position as usize - 1
+                } else {
+                    let name = string(&self.read("w_1311_7", node)?)?;
+                    *self
+                        .named
+                        .get(&name.to_ascii_lowercase())
+                        .ok_or("unknown parameter")?
+                };
+                Expr::Ref(slot(index))
             }
             7 => Expr::Ref(self.column("w_925_6", node)?),
             9 => {
@@ -468,15 +474,13 @@ impl Analyzer {
                 Op::OrderBy(self.input("w_1305_9", node)?, keys)
             }
             29 => {
-                let mut bound = |method| -> ResultOf<usize> {
+                let mut bound = |method| -> ResultOf<Expr> {
                     let expr = self.read(method, node)?;
                     if expr.is_empty() {
-                        return Ok(0);
+                        Ok(Expr::Literal(Int(0)))
+                    } else {
+                        self.expr(&expr)
                     }
-                    let Int(n) = self.expr(&expr)?.eval(&Row::new(), &[])? else {
-                        return Err("expected integer bound".into());
-                    };
-                    n.try_into().map_err(|_| "invalid bound".into())
                 };
                 let count = bound("w_1245_10")?;
                 let offset = bound("w_1245_14")?;
@@ -514,13 +518,64 @@ impl Analyzer {
         Ok(Scan { ids, op })
     }
 
-    pub(super) fn prepare(&mut self, sql: &str, tables: &[Table]) -> ResultOf<Query> {
+    fn analyze(&mut self, method: &str, sql: &str, parameters: &[Parameter]) -> ResultOf<Handle> {
+        let mut options = encode(10, &self.options);
+        // The guest stores positional and named declarations separately.
+        for op in ["w_611_21", "w_611_22"] {
+            self.read(op, &options)?;
+        }
+        self.named.clear();
+        let named = parameters.first().is_none_or(|p| p.name.is_some());
+        options.extend([16, if named { 1 } else { 2 }]);
+        self.read("w_611_77", &options)?;
+        for (i, p) in parameters.iter().enumerate() {
+            if p.name.is_some() != named {
+                return Err("cannot mix named and positional parameters".into());
+            }
+            if !p.ty.accepts(&p.value) {
+                return Err(format!("parameter {} type mismatch", i + 1));
+            }
+            let mut req = encode(10, &self.factory);
+            req.extend([16, p.ty.kind()]);
+            let ty = self.read("w_1561_34", &req)?;
+            let mut req = encode(10, &self.options);
+            if let Some(name) = &p.name {
+                if name.is_empty() || self.named.insert(name.to_ascii_lowercase(), i).is_some() {
+                    return Err("empty or duplicate parameter".into());
+                }
+                req.extend(encode(18, name.as_bytes()));
+                req.extend(encode(26, take_field(10, &ty)?.0));
+                self.read("w_611_4", &req)?;
+            } else {
+                req.extend(encode(18, take_field(10, &ty)?.0));
+                self.read("w_611_3", &req)?;
+            }
+        }
         let mut request = encode(10, sql.as_bytes());
         request.extend(encode(18, &self.options));
         request.extend(encode(26, &self.catalog));
         request.extend(encode(34, &self.factory));
-        let response = register(&mut self.vm, "w_0_2", &request)?;
-        let owner = encode(10, take_field(18, &response)?.0);
+        let response = register(&mut self.vm, method, &request)?;
+        Ok(encode(10, take_field(18, &response)?.0))
+    }
+
+    pub(super) fn expression(&mut self, expr: &str, parameters: &[Parameter]) -> ResultOf<Expr> {
+        let owner = self.analyze("w_0_0", expr, parameters)?;
+        let result = self
+            .read("w_615_7", &owner)
+            .and_then(|node| self.expr(&node));
+        self.ctes.clear();
+        self.read("w_615_12", &owner)?;
+        result
+    }
+
+    pub(super) fn prepare(
+        &mut self,
+        sql: &str,
+        tables: &[Table],
+        parameters: &[Parameter],
+    ) -> ResultOf<Query> {
+        let owner = self.analyze("w_0_2", sql, parameters)?;
         let query = (|| {
             let stmt = self.read("w_615_9", &owner)?;
             if self.num("w_1293_23", &stmt)? != 39 {
@@ -542,6 +597,7 @@ impl Analyzer {
                 .map(|t| (t.name.clone(), t.columns.clone()))
                 .collect();
             Ok(Query {
+                parameters: parameters.to_vec(),
                 schema,
                 output,
                 input,

@@ -28,6 +28,9 @@ done
     "${files[@]}" -lwasi-emulated-signal -lwasi-emulated-process-clocks -lsetjmp -o ../lua.wasm
 )
 if [[ -z ${IGATA_BIN:-} ]]; then cargo build --locked --bin igata; fi
+if [[ ${IGATA_LUA_PROFILE:-0} == 1 ]]; then
+    bash scripts/perf-lua-profile.sh "$work/lua.wasm"
+fi
 "${IGATA_BIN:-target/debug/igata}" compile "$work/lua.wasm" -o "$work/guest" --split-crates 36 --split 20 --jobs 2
 mkdir "$work/guest/tests"
 cp scripts/workloads/lua_suite.rs "$work/lua/testes/"*.lua "$work/guest/tests/"

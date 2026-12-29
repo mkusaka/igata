@@ -107,6 +107,18 @@ or `\r`. Output includes the column names on its first line. The CLI reads
 only the named files. The guest receives column metadata and SQL, with a
 private timezone mount and a bounded diagnostic buffer for Abseil.
 
+Use repeated `--param NAME:TYPE=VALUE` entries for named parameters
+or `--param TYPE=VALUE` for positional parameters. Keep one mode per query.
+Quote SQL in the shell. The CLI passes types to GoogleSQL and binds values
+to resolved parameter slots without interpolating them into SQL.
+`--expr` selects AnalyzeExpression and returns one field named `value`.
+
+```sh
+target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
+  --param min:INT64=2 'SELECT item FROM sales WHERE qty > @min ORDER BY item'
+target/sql/target/debug/igata-googlesql --param INT64=7 --param INT64=2 --expr '? * ?'
+```
+
 For Rust callers, use the generated directory as a Cargo path dependency
 named `igata-googlesql`. This example prepares a query, releases the guest,
 then applies the owned Rust plan to a new batch of rows.
@@ -131,6 +143,12 @@ fn main() -> Result<(), String> {
 }
 ```
 
+Pass a slice of `Parameter::named(name, ty, value)` or
+`Parameter::positional(ty, value)` to `Database::query_with`,
+`Database::prepare_with` or `Database::evaluate`. The latter accepts an
+expression. Use `Query::execute_with(tables, values)` to replace parameter
+values in declaration order while retaining the prepared types.
+
 ### Execution model and limits
 
 The translated guest registers builtin functions and creates a SimpleTable
@@ -150,7 +168,16 @@ DISTINCT semantics, correlated NOT EXISTS,
 IN and scalar subqueries, conditional expressions, string functions and
 casts. It checks empty inputs, duplicate rows, NULLs, unknown names,
 unsupported functions and a scalar subquery that returns multiple rows.
-A separate process checks the CLI's complete TSV output.
+Additional cases join multiple references to one CTE, use JOIN USING,
+check ORDER BY aliases against conflicting input names, preserve duplicate
+output names and reject ambiguous input references. The analyzer keeps
+named and positional parameters in separate collections. Clearing both
+before each analysis prevents stale bindings when switching modes.
+
+Separate processes check the CLI's complete TSV output and require nonzero
+status, empty stdout and a diagnostic for ten invalid inputs. These include
+bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
+invalid parameter declarations and malformed SQL.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. The executor handles ROW_NUMBER, RANK, DENSE_RANK and aggregate

@@ -48,6 +48,8 @@ fi
     --entry w_1449_11 --entry w_1449_20 --entry w_1449_9 --entry w_1450_9 --entry w_1453_16 --entry w_1455_22 \
     --entry w_1570_123 --entry w_1570_128 --entry w_611_47 --entry w_742_6 --entry w_865_12 --entry w_867_15 \
     --entry w_867_17 --entry w_867_9 --entry w_869_13 --entry w_869_9 \
+    --entry w_1311_11 --entry w_1311_7 --entry w_611_21 --entry w_611_22 --entry w_611_3 --entry w_611_4 \
+    --entry w_611_77 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
@@ -81,3 +83,33 @@ printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > "$work/sales.t
     'SELECT item, SUM(qty) AS total FROM sales GROUP BY item ORDER BY total DESC' > "$work/out.tsv"
 printf 'item\ttotal\napple\t7\nbread\t2\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
+cli="$out/target/debug/igata-googlesql"
+"$cli" --param min:INT64=2 --param your_name:STRING=visitor \
+    --expr "IF(@min > 1, CONCAT('hello ', @your_name), '')" > "$work/out.tsv"
+printf 'value\nhello visitor\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+"$cli" --param INT64=7 --param INT64=2 --expr '? * ?' > "$work/out.tsv"
+printf 'value\n14\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error() {
+    if "$cli" "$@" > "$work/out.tsv" 2> "$work/err"; then
+        echo "invalid CLI input unexpectedly succeeded" >&2
+        exit 1
+    fi
+    [[ ! -s $work/out.tsv && -s $work/err ]]
+    if grep -Eq 'panicked|stack backtrace|GOOGLESQL_RET_CHECK' "$work/err"; then
+        echo "unexpected internal error" >&2
+        exit 1
+    fi
+}
+printf 'x:INT64\tflag:BOOL\n1\n' > "$work/bad.tsv"
+expect_error --table "bad=$work/bad.tsv" 'SELECT * FROM bad'
+expect_error --table "x=$work/sales.tsv" --table "X=$work/sales.tsv" 'SELECT * FROM x'
+expect_error --param DATE=2025-02-29 --expr '?'
+expect_error --param DOUBLE=NaN --expr '?'
+expect_error --param id:INT64=not-a-number --expr '@id'
+expect_error --param INT64=1 --param id:INT64=2 --expr '@id'
+expect_error --expr '@missing'
+expect_error 'SELECT * FROM missing'
+expect_error 'SELECT FROM'
+expect_error --unknown

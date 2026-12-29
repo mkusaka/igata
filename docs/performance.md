@@ -192,3 +192,201 @@ stage repeated at 5.987 and 7.127 ns for portable code and 8.692 and
 evaluator. The faster of the two final paths varied between runs on this
 shared host. The test has no timing pass threshold. On unsupported targets
 the feature uses the portable implementation.
+
+## Scalar and contiguous loops
+
+The [optimization audit](optimization-audit.md) lists which techniques apply
+to this runtime and which checks they must preserve. To reproduce the
+generated release kernels on a Linux GNU host with mold and cached crates:
+
+```sh
+RUSTUP_TOOLCHAIN=ohm bash scripts/perf-passes.sh
+```
+
+Set `IGATA_BIN` to a previously built translator to compare revisions.
+`IGATA_SIZE_MODULE` adds a body-size measurement for another Wasm module.
+These experiments used Ohm 1.100.0-18 on shared Linux x86-64 hardware.
+Each number is a median over 101 guest invocations after three warmups,
+in nanoseconds per iteration. The two measurements in a cell come from
+separate runs. The last column includes the integer unary and constant
+divisor changes. For subsequent top-tested loop and self-tail changes see
+the [external comparison](#isolated-translator-comparison). There is no timing requirement in the correctness suite.
+
+| Loop | Earlier | Expression, tail and slice passes | Unary and divisor passes | Checksum |
+|---|---:|---:|---:|---|
+| Self-tail call | 23.8306 / 22.9096 | 10.8518 / 10.5212 | 11.1707 | `474e0160` |
+| Scan | 4.1426 / 3.8668 | 3.7202 / 4.0157 | 3.9157 | `474e0160` |
+| Arithmetic | 2.7301 / 2.6230 | 2.8302 / 2.6511 | 2.8062 | `efbae5fa` |
+| Copy | 3.6492 / 3.4965 | 0.2065 / 0.2129 | 0.1440 | `5293744a` |
+| Fill | 2.3549 / 2.3022 | 0.0965 / 0.1253 | 0.0714 | `bdef86d4` |
+| Wrapping sum | 2.2647 / 2.2797 | 0.1703 / 0.1615 | 0.1390 | `1ba24a80` |
+
+The first three loops run 100,000 iterations. The others process 8,000
+elements in a single 64 KiB page. Each result and the entire memory image
+are checked against independent Rust computations outside the timer.
+Scan and arithmetic showed no consistent improvement. Generated body
+source shrank from 3,373 to 2,633 bytes for the scalar fixture. Guarded
+slice operations increased the contiguous fixture from 2,709 to 4,013
+and then 4,027 bytes. On the Lua module below, combined `src/part*.rs`
+size fell from 3,713,700 to 2,792,244 and finally 2,784,760 bytes.
+
+Only validated contiguous patterns in private memory32 use these slice
+operations. The guard checks the span, remaining fuel and harmful forward
+overlap. A batch covers at most 64 trips or 1,024 instructions, whichever
+is smaller. Falling back to scalar execution preserves the first trap
+and all earlier writes. [Regression tests](../tests/optimizer.rs) compare
+5,700 paired executions over different offsets, lengths and fuel budgets.
+They also cover host-truncated memory and binary16 operations that look
+like f32 accesses during validation but touch only two bytes.
+
+## Integer comparisons and products
+
+```sh
+cargo +ohm test --offline --locked -j1 --test native_simd -- generated_compare_loop --ignored --nocapture
+```
+
+This second generated SIMD kernel combines unsigned 32-bit lane comparison,
+absolute value, multiplication, XOR and wrapping subtraction. Each build
+returned checksum `0x400f7f9c6dfb3f6f`. Values below are median nanoseconds
+per iteration over 11 calls of 500,000 iterations on x86-64 with SSE2.
+
+| Experiment | Portable | With `native-simd` |
+|---|---:|---:|
+| Generic evaluator | 241.078 | 277.785 |
+| Constant operation selection and hardware paths | 166.457 | 9.781 |
+| Force inline scalar operations | 120.976 | 10.099 |
+| Also force inline packing | 109.246 | 10.994 |
+| Retained packed portable arithmetic and hardware paths | 11.137 | 11.538 |
+
+Packed portable operations use per-lane masks to prevent carries from
+changing neighboring results. This replaced the force-inline experiments.
+SSE2 uses partial products for wrapping 32-bit and 64-bit lane multiplication.
+The final measurements do not establish a winner between the two paths.
+The test matrix checks 77 integer operations on 1,024 generated inputs
+each against scalar lane arithmetic, plus generated code for those operations
+and seven bitwise and boolean operations. The AArch64 NEON helper was
+cross-checked for compilation only. The native register operations introduce
+no unchecked guest memory accesses.
+
+## Cold packages
+
+In balanced release builds with both `--hot-funcs` and `--split-crates`,
+the compiler can reserve separate packages for cold code when both classes
+are present. A profile mentioning a duplicate function marks its canonical
+body hot. The partitioner distributes packages in proportion to emitted
+bytes and balances each class separately. Cargo's per-package release
+profile sets `opt-level = "s"` for the cold class. Other profiles retain
+their requested optimization level.
+
+```sh
+RUSTUP_TOOLCHAIN=ohm IGATA_LUA_PROFILE=1 bash scripts/lua-suite.sh
+```
+
+Set `WASI_SDK_PATH` to the WASI SDK directory. With an existing Lua command
+module, use `RUSTUP_TOOLCHAIN=ohm bash scripts/perf-lua-profile.sh lua.wasm`.
+The measured Lua 5.4.7 binary built with WASI SDK 35 had SHA-256
+`530e8a23a4d5c187be1897e69a8afb926995ca1da1c0e65a2fca3a8e14243889`.
+A 2,500-iteration Lua command generated the profile. Both variants used
+the same placement in 12 packages, 11 of them cold. The uniform build
+removed only the Cargo package overrides. Each run used 24 separate
+instances with 50,000 through 50,023 iterations, checking exit status,
+empty stderr and stdout against independent Rust arithmetic. Timing covers
+the guest invocation. The median omits the first three calls.
+
+| Release build | Fresh build, one job | Executable bytes | Median invocation |
+|---|---:|---:|---:|
+| Uniform | 131.97 s | 4,731,160 | 36.498 ms |
+| Size optimization for cold packages | 126.77 s | 4,255,560 | 40.888 ms |
+
+The smaller executable ran more slowly in this trial. Use the speed
+profile when optimizing for runtime. Separately, all 19 upstream Lua
+scripts selected by the suite passed on the generated guest.
+
+## Parallel generation
+
+```sh
+cargo +ohm build --locked --offline -j1 --bin igata
+IGATA_BIN=target/debug/igata python3 -B scripts/perf-workers.py
+```
+
+The Python harness uses Linux `wait4` to measure the translator process
+and hashes every relative path and file payload outside the timer.
+It checks one serial translation against three four-worker runs using
+16 output packages. The synthetic module has 128 distinct functions,
+with the 20 largest clustered at the start. A Wasm filename may be
+supplied to run the same checks on a different module.
+
+| Debug translator | Serial seconds | Serial peak KiB | Four-worker seconds | Highest four-worker peak KiB |
+|---|---:|---:|---:|---:|
+| Earlier | 2.229 | 77,128 | 1.913 / 1.895 / 1.749 | 80,312 |
+| Bounded size-balanced batches | 2.060 | 26,932 | 0.795 / 0.969 / 0.800 | 74,876 |
+
+Within each revision all four outputs matched byte for byte. The trees
+were 40,851,581 and 40,851,688 bytes respectively because other runtime
+changes landed between builds. The measurements include file generation
+and exclude compiling the emitted code. These are debug translator
+measurements on a shared machine, not a release throughput estimate.
+
+The scheduler limits a batch to 32 bodies per job and 256 KiB of encoded
+input per job capped at 2 MiB. An oversized body runs alone. Small batches
+use at most one worker per 4 KiB rounded up. The scheduler assigns larger
+bodies first and then restores source order, including the first validation
+error. This trades extra scheduling for a smaller peak on large bodies
+without spawning a thread per tiny function.
+
+## Isolated translator comparison
+
+The [paired harness](../scripts/perf-translators.sh) takes two optional
+external executables, WABT 1.0.36 `wat2wasm` and `wasm2rs` 0.8.1. Put
+them on PATH or set `WAT2WASM` and `WASM2RS` to their executable paths.
+
+```sh
+RUSTUP_TOOLCHAIN=ohm bash scripts/perf-translators.sh
+```
+
+Each translator receives the same Wasm file. Independent temporary Cargo
+projects compile the output with the same release toolchain and mold.
+The external runner adapts the fixture to call the reference translator's
+typed functions directly. Igata uses `Instance::invoke` with its ordinary
+fuel, cancellation and trap machinery. Both use checked memory.
+No external translator code ships in Igata or its generated guests.
+
+The script runs both executables three times, reversing the order for
+the middle pair. The fixture verifies all 104 invocations against Rust,
+including final page contents in the memory tests. The script additionally
+requires identical checksums across translators. All six checksums matched
+in all rounds. Each number below is the median of the three reported
+medians in nanoseconds per iteration on the shared x86-64 host.
+
+| Loop | Igata before pre-test batching | wasm2rs in first run | Igata after batching and moves | wasm2rs in second run |
+|---|---:|---:|---:|---:|
+| Self-tail | 10.7077 | 0.5685 | 0.5900 | 0.5794 |
+| Scan | 1.9632 | 0.5684 | 0.5919 | 0.5852 |
+| Arithmetic | 2.5893 | 2.6008 | 2.7013 | 2.8049 |
+| Copy | 0.1376 | 0.5621 | 0.2116 | 1.0065 |
+| Fill | 0.0701 | 0.0238 | 0.1201 | 0.0400 |
+| Wrapping sum | 0.1139 | 0.2866 | 0.2366 | 0.5859 |
+
+The initial scan and self-tail gaps motivated a pass for zero-tested
+countdowns. It preserves the first and final tests and prepays only complete
+trips, including the cost of the skipped tests. A self-tail transfer
+requires a decreasing last parameter, a zero base case and a straight-line
+body with no possible traps. Calls still count toward profile totals.
+In 31,272 paired checks a dynamic step forces the ordinary path and the
+test compares return value or trap, fuel remainder and profile counts.
+
+In the intermediate version batching alone brought scan to 0.5814 ns
+while self-tail remained at 10.4727 ns. Direct disjoint moves for up to 16
+arguments exposed register reuse across iterations. Scratch slots now
+clear once on leaving a pure tail batch. Declared locals still reset on
+every trip. Together these changes brought the scalar fixture to 2,940
+bytes of generated body code.
+
+The memory loops were unchanged between the two tabulated runs. Variation
+in both implementations shows why a small absolute difference should not
+be interpreted as a stable ranking. Igata's copy and sum were faster here,
+while its byte fill remained slower. An additional fixed-size branch for
+full fill batches increased generated body size from 4,027 to 4,115 bytes
+and measured 0.1151 ns versus 0.0362 ns externally. This did not improve
+the relative gap and the branch was discarded. Increasing the batch size
+would delay cancellation checks, so the 64-trip cap remains in effect.

@@ -49,6 +49,59 @@ pub struct ResultSet {
     pub rows: Vec<Vec<Value>>,
 }
 
+impl Type {
+    fn accepts(self, v: &Value) -> bool {
+        matches!(
+            (self, v),
+            (_, Null)
+                | (Type::Int64, Int(_))
+                | (Type::Bool, Bool(_))
+                | (Type::Double, Double(_))
+                | (Type::Date, Date(_))
+                | (Type::String, Text(_))
+        )
+    }
+    fn kind(self) -> u8 {
+        match self {
+            Type::Int64 => 3,
+            Type::Bool => 6,
+            Type::Double => 8,
+            Type::String => 9,
+            Type::Date => 11,
+        }
+    }
+}
+
+/// Typed bindings never enter the SQL text. Use either all named or all
+/// positional parameters. The declared type also applies to NULL values.
+#[derive(Clone, Debug)]
+pub struct Parameter {
+    pub name: Option<String>,
+    pub ty: Type,
+    pub value: Value,
+}
+impl Parameter {
+    pub fn named(name: impl Into<String>, ty: Type, value: Value) -> Self {
+        Self {
+            name: Some(name.into()),
+            ty,
+            value,
+        }
+    }
+    pub fn positional(ty: Type, value: Value) -> Self {
+        Self {
+            name: None,
+            ty,
+            value,
+        }
+    }
+}
+
+// ResolvedColumn IDs are 32-bit. Parameter slots cannot alias a column.
+fn slot(index: usize) -> Column {
+    u64::MAX - index as u64
+}
+
 fn validate(tables: &[Table]) -> ResultOf<()> {
     let mut names = BTreeSet::new();
     for table in tables {
@@ -69,15 +122,7 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
                 return Err(format!("{} row {i} has wrong width", table.name));
             }
             for ((name, ty), v) in table.columns.iter().zip(row) {
-                if !matches!(
-                    (ty, v),
-                    (_, Null)
-                        | (Type::Int64, Int(_))
-                        | (Type::Bool, Bool(_))
-                        | (Type::Double, Double(_))
-                        | (Type::Date, Date(_))
-                        | (Type::String, Text(_))
-                ) {
+                if !ty.accepts(v) {
                     return Err(format!("{} row {i}, {name}: expected {ty:?}", table.name));
                 }
             }
@@ -102,16 +147,33 @@ impl Database {
     }
     /// Analyze SQL once. The plan is independent of the guest's lifetime.
     pub fn prepare(&mut self, sql: &str) -> ResultOf<Query> {
-        self.analyzer.prepare(sql, &self.tables)
+        self.prepare_with(sql, &[])
+    }
+    pub fn prepare_with(&mut self, sql: &str, parameters: &[Parameter]) -> ResultOf<Query> {
+        self.analyzer.prepare(sql, &self.tables, parameters)
+    }
+    pub fn query_with(&mut self, sql: &str, parameters: &[Parameter]) -> ResultOf<ResultSet> {
+        self.prepare_with(sql, parameters)?.run(&self.tables, None)
+    }
+    /// Analyze a standalone scalar expression using AnalyzeExpression.
+    pub fn evaluate(&mut self, expr: &str, parameters: &[Parameter]) -> ResultOf<Value> {
+        let tree = self.analyzer.expression(expr, parameters)?;
+        let bindings = parameters
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (slot(i), p.value.clone()))
+            .collect();
+        tree.eval(&bindings, &self.tables)
     }
     /// Analyze and execute against the tables supplied to new.
     pub fn query(&mut self, sql: &str) -> ResultOf<ResultSet> {
-        self.prepare(sql)?.run(&self.tables)
+        self.query_with(sql, &[])
     }
 }
 
 /// A resolved, reusable plan scoped to an ordered schema.
 pub struct Query {
+    parameters: Vec<Parameter>,
     schema: Vec<(String, Vec<(String, Type)>)>,
     output: Vec<(String, Column)>,
     input: Scan,
@@ -120,6 +182,15 @@ pub struct Query {
 impl Query {
     /// Reuse this plan on a new batch of rows with the same schema.
     pub fn execute(&self, tables: &[Table]) -> ResultOf<ResultSet> {
+        self.validate_schema(tables)?;
+        self.run(tables, None)
+    }
+    /// Override all parameter values in declaration order.
+    pub fn execute_with(&self, tables: &[Table], values: &[Value]) -> ResultOf<ResultSet> {
+        self.validate_schema(tables)?;
+        self.run(tables, Some(values))
+    }
+    fn validate_schema(&self, tables: &[Table]) -> ResultOf<()> {
         validate(tables)?;
         if !tables
             .iter()
@@ -128,12 +199,23 @@ impl Query {
         {
             return Err("table schema does not match the plan".into());
         }
-        self.run(tables)
+        Ok(())
     }
-    fn run(&self, tables: &[Table]) -> ResultOf<ResultSet> {
+    fn run(&self, tables: &[Table], values: Option<&[Value]>) -> ResultOf<ResultSet> {
+        if values.is_some_and(|v| v.len() != self.parameters.len()) {
+            return Err("parameter count mismatch".into());
+        }
+        let mut bindings = Row::new();
+        for (i, p) in self.parameters.iter().enumerate() {
+            let v = values.map_or(&p.value, |v| &v[i]);
+            if !p.ty.accepts(v) {
+                return Err(format!("parameter {} type mismatch", i + 1));
+            }
+            bindings.insert(slot(i), v.clone());
+        }
         let rows = self
             .input
-            .rows(tables, &Row::new())?
+            .rows(tables, &bindings)?
             .iter()
             .map(|row| self.output.iter().map(|(_, id)| lookup(row, *id)).collect())
             .collect::<ResultOf<_>>()?;
@@ -288,6 +370,13 @@ impl Expr {
             }
             ("$and", a) if a.contains(&Bool(false)) => Bool(false),
             ("$or", a) if a.contains(&Bool(true)) => Bool(true),
+            // BETWEEN is two comparisons joined by AND. A definite false
+            // comparison still dominates an unknown bound.
+            ("$between", [x, lo, hi])
+                if *x != Null && ((*lo != Null && x < lo) || (*hi != Null && x > hi)) =>
+            {
+                Bool(false)
+            }
             (_, a) if a.contains(&Null) => Null,
             ("$and", _) => Bool(true),
             ("$or", _) => Bool(false),
@@ -311,6 +400,7 @@ impl Expr {
             ("$multiply", [Int(a), Int(b)]) => checked(a.checked_mul(*b))?,
             ("$unary_minus", [Int(a)]) => checked(a.checked_neg())?,
             ("div", [Int(a), Int(b)]) => checked(a.checked_div(*b))?,
+            ("mod", [Int(i64::MIN), Int(-1)]) => Int(0),
             ("mod", [Int(a), Int(b)]) => checked(a.checked_rem(*b))?,
             ("abs", [Int(a)]) => checked(a.checked_abs())?,
             ("length" | "char_length", [Text(s)]) => Int(s.chars().count() as i64),
@@ -392,7 +482,7 @@ impl Aggregate {
             }
             "string_agg" => {
                 let sep = if let Some(delim) = self.args.get(1) {
-                    let Text(s) = delim.eval(&Row::new(), tables)? else {
+                    let Text(s) = delim.eval(&rows[0], tables)? else {
                         return Err("expected string delimiter".into());
                     };
                     s
@@ -580,7 +670,7 @@ enum Op {
     Project(Box<Scan>, Vec<(Column, Expr)>),
     Group(Box<Scan>, Vec<(Column, Expr)>, Vec<(Column, Aggregate)>),
     OrderBy(Box<Scan>, Vec<Order>),
-    Limit(Box<Scan>, usize, usize),
+    Limit(Box<Scan>, Expr, Expr),
     Remap(Rc<Scan>),
     Set(Vec<(Scan, Vec<Column>)>, u64),
     Window(Box<Scan>, Vec<Window>),
@@ -686,12 +776,21 @@ impl Scan {
                 rows.sort_by(|a, b| compare(keys, a, b));
                 rows
             }
-            Op::Limit(input, skip, take) => input
-                .rows(tables, outer)?
-                .into_iter()
-                .skip(*skip)
-                .take(*take)
-                .collect(),
+            Op::Limit(input, skip, take) => {
+                let bound = |expr: &Expr| -> ResultOf<usize> {
+                    let Int(n) = expr.eval(outer, tables)? else {
+                        return Err("integer limit or offset required".into());
+                    };
+                    n.try_into().map_err(|_| "invalid limit or offset".into())
+                };
+                let (skip, take) = (bound(skip)?, bound(take)?);
+                input
+                    .rows(tables, outer)?
+                    .into_iter()
+                    .skip(skip)
+                    .take(take)
+                    .collect()
+            }
             Op::Remap(src) => src
                 .rows(tables, outer)?
                 .iter()
@@ -1015,5 +1114,115 @@ fn sqlite_differential() -> ResultOf<()> {
         count += 1;
     }
     assert_eq!(count, 64);
+    Ok(())
+}
+
+#[test]
+fn parameterized_ctes_aliases_and_scalar_expressions() -> ResultOf<()> {
+    let tables = [Table {
+        name: "items".into(),
+        columns: vec![("k".into(), Type::Int64), ("label".into(), Type::String)],
+        rows: vec![
+            vec![Int(1), Text("c".into())],
+            vec![Int(2), Text("a".into())],
+            vec![Int(3), Text("b".into())],
+            vec![Int(4), Null],
+        ],
+    }];
+    let mut db = Database::new(tables.to_vec())?;
+    let sql = "WITH pairs AS (SELECT k, label AS tag FROM items WHERE k >= @floor)
+             SELECT a.tag AS source,b.tag AS destination, a.k AS position
+             FROM pairs a LEFT JOIN pairs b ON a.k+1=b.k ORDER BY position DESC LIMIT @n";
+    let bindings = [
+        Parameter::named("Floor", Type::Int64, Int(1)),
+        Parameter::named("n", Type::Int64, Int(3)),
+    ];
+    let plan = db.prepare_with(sql, &bindings)?;
+    let result = plan.execute(&tables)?;
+    assert_eq!(result.columns, ["source", "destination", "position"]);
+    assert_eq!(
+        result.rows,
+        [
+            vec![Null, Null, Int(4)],
+            vec![Text("b".into()), Null, Int(3)],
+            vec![Text("a".into()), Text("b".into()), Int(2)]
+        ]
+    );
+    assert_eq!(
+        plan.execute_with(&tables, &[Int(3), Int(1)])?.rows,
+        [vec![Null, Null, Int(4)]]
+    );
+    assert!(plan.execute_with(&tables, &[Int(1), Int(-1)]).is_err());
+    assert!(plan.execute_with(&tables, &[Int(1)]).is_err());
+    assert!(
+        plan.execute_with(&tables, &[Int(1), Text("bad".into())])
+            .is_err()
+    );
+    let p = |i| Parameter::positional(Type::Int64, Int(i));
+    assert_eq!(
+        db.query_with(
+            "SELECT k AS x FROM items WHERE k>? ORDER BY x DESC LIMIT ? OFFSET ?",
+            &[p(1), p(2), p(1)]
+        )?
+        .rows,
+        [vec![Int(3)], vec![Int(2)]]
+    );
+    assert_eq!(
+        db.evaluate("IF(@n > 0, @n + 2, DIV(1,0))", &bindings)?,
+        Int(5)
+    );
+    assert_eq!(db.evaluate("? - ? * ?", &[p(11), p(2), p(3)])?, Int(5));
+    assert_eq!(
+        db.evaluate("2 BETWEEN 3 AND CAST(NULL AS INT64)", &[])?,
+        Bool(false)
+    );
+    assert_eq!(
+        db.evaluate("2 BETWEEN 1 AND CAST(NULL AS INT64)", &[])?,
+        Null
+    );
+    assert_eq!(db.evaluate("MOD(-9223372036854775808, -1)", &[])?, Int(0));
+    let quoted = Text("x' OR 1=1 --".into());
+    assert_eq!(
+        db.evaluate("@s", &[Parameter::named("s", Type::String, quoted.clone())])?,
+        quoted
+    );
+    assert_eq!(
+        db.evaluate(
+            "COALESCE(@s, 'empty')",
+            &[Parameter::named("s", Type::String, Null)]
+        )?,
+        Text("empty".into())
+    );
+    assert!(db.evaluate("@s", &[]).is_err());
+    assert!(db.evaluate("@n", &[p(1), bindings[1].clone()]).is_err());
+    assert!(
+        db.evaluate("@n", &[bindings[1].clone(), bindings[1].clone()])
+            .is_err()
+    );
+    assert!(
+        db.query("SELECT a.k FROM items a JOIN items b ON a.k=b.k ORDER BY label")
+            .is_err()
+    );
+    assert_eq!(
+        db.query("SELECT k AS label FROM items ORDER BY label DESC")?
+            .rows,
+        [vec![Int(4)], vec![Int(3)], vec![Int(2)], vec![Int(1)]]
+    );
+    assert_eq!(
+        db.query("SELECT label, k AS x FROM items ORDER BY 1 DESC, x")?
+            .rows,
+        [
+            vec![Text("c".into()), Int(1)],
+            vec![Text("b".into()), Int(3)],
+            vec![Text("a".into()), Int(2)],
+            vec![Null, Int(4)]
+        ]
+    );
+    assert_eq!(db.query("WITH a AS (SELECT k,label FROM items), b AS (SELECT k FROM a WHERE k<3) SELECT a.k FROM a JOIN b USING(k) ORDER BY 1")?.rows,[vec![Int(1)],vec![Int(2)]]);
+    assert_eq!(
+        db.query("SELECT k AS n,k+1 AS n FROM items WHERE k=1")?
+            .columns,
+        ["n", "n"]
+    );
     Ok(())
 }
