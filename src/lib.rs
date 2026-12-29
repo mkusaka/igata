@@ -16,6 +16,8 @@ mod objects;
 pub mod rounding;
 pub mod runtime;
 pub mod simd;
+mod string_text;
+pub mod stringref;
 pub mod strings;
 const STRING_ARRAYS: &[(&str, &str, u32, u8)] = &[];
 pub use runtime::*;
@@ -26,6 +28,7 @@ use wasmparser::*;
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
+    array_mut: std::collections::BTreeSet<usize>,
     arrays: std::collections::BTreeMap<usize, StorageType>,
     constructors: std::collections::BTreeMap<u32, constructors::Constructor>,
     relaxed_dead_code: bool,
@@ -156,6 +159,9 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                             }
                             CompositeInnerType::Array(a) => {
                                 m.arrays.insert(m.types.len(), a.0.element_type);
+                                if a.0.mutable {
+                                    m.array_mut.insert(m.types.len());
+                                }
                                 if singleton
                                     && ty.is_final
                                     && ty.supertype_idxs.is_empty()
@@ -537,6 +543,28 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     {
         output.put(&dir.join("half.rs"), include_str!("half.rs"))?;
         support.push_str("pub mod half;\n");
+    }
+    if m.constructors
+        .values()
+        .any(constructors::Constructor::is_string)
+    {
+        let arrays = m
+            .arrays
+            .iter()
+            .filter_map(|(&i, t)| {
+                let width = match t {
+                    StorageType::I8 => 1,
+                    StorageType::I16 => 2,
+                    _ => return None,
+                };
+                Some((m.canonical(i as u32), width, m.array_mut.contains(&i)))
+            })
+            .collect::<Vec<_>>();
+        output.put(&dir.join("stringref.rs"), include_str!("stringref.rs"))?;
+        writeln!(
+            support,
+            "pub mod stringref;pub const STRING_TYPES:&[(u32,usize,bool)]=&{arrays:?};"
+        )?;
     }
     writeln!(support, "pub const WIDE:bool={};", m.wide)?;
     if m.wide {

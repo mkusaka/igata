@@ -190,6 +190,10 @@ include!("threads.rs");
 #[derive(Clone, Debug)]
 pub struct Runtime {
     #[doc(hidden)]
+    pub string_pool: Vec<(std::sync::Arc<[u16]>, Option<usize>)>,
+    #[doc(hidden)]
+    pub string_units: usize,
+    #[doc(hidden)]
     pub fibers: fibers::Store,
     /// Primary private memory. For shared memory use with_memory and with_memory_mut.
     pub memory: Vec<u8>,
@@ -363,6 +367,8 @@ impl Runtime {
             extra_tables: Vec::new(),
             table_caps: Vec::new(),
             globals: Vec::new(),
+            string_pool: Vec::new(),
+            string_units: 0,
             heap: crate::gc::Heap::new(limits.max_stack_values),
             high_globals: Vec::new(),
             function_counts: Vec::new(),

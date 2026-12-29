@@ -95,3 +95,8 @@ fn directed_rounding() {
 fn more_constructors() {
     check("constructors", include_str!("fixtures/constructors.in"));
 }
+
+#[test]
+fn string_views() {
+    check("stringref", include_str!("fixtures/stringref.in"));
+}
