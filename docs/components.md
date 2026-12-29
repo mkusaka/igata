@@ -108,9 +108,9 @@ callee with its own allocation and post-return hooks. A cross-component
 async lower drives the child to completion and returns the ready status.
 The caller stays suspended during the child call. Reentry into an active
 component traps. The bridge accepts scalar values, strings, error contexts,
-readable streams and futures, and aggregates of these types. Resource
-handles stay scoped to the defining component and its host. A channel
-payload cannot itself contain a channel, resource or error context.
+owned and borrowed resources, readable streams and futures, and aggregates
+of these types. A channel payload cannot itself contain a channel, resource
+or error context.
 
 The compiler caps expansion at 4,096 component instances, 24 levels and
 512 MiB of cumulative input and lexical environment charges. An instance
@@ -133,7 +133,13 @@ guest receives the representation directly.
 Local i32 resources support `resource.new`, `resource.rep` and `resource.drop`.
 Dropping an owner removes the entry before invoking the optional guest
 destructor, even when that call traps. Nested calls reuse the original
-instance and fuel budget. The adapter limits nested allocator and destructor
+instance and fuel budget. An explicitly bound resource type retains its defining
+instance across nested imports and aliases. A receiver gets a fresh local
+handle. A borrow passed to the defining component supplies its underlying
+representation. Dropping a transferred owner invokes the destructor on the
+original instance. The [ownership test](../tests/guests/ownership.wat)
+binds two instances of one factory through direct and interface imports,
+then checks cleanup, stale handles and destructor traps. The adapter limits nested allocator and destructor
 calls to eight levels. For an imported type the host receives a
 `resource-drop` callback with the type ordinal as the function name and
 the representation as its argument. Embedders are trusted to provide

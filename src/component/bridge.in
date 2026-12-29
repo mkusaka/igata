@@ -74,7 +74,6 @@ impl T {
     }
     fn portable(self) -> bool {
         match self {
-            T::Own(_) | T::Borrow(_) => false,
             T::Future(payload) | T::Stream(payload) => payload.channel_payload(),
             T::Product(ts) | T::Sum(ts) => ts.iter().all(|t| t.portable()),
             T::List(ty) => ty.portable(),

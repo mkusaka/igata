@@ -66,7 +66,7 @@ impl<H: Host> Instance<H> {
     }
     fn resource_call(&mut self, op: Lower, id: u32) -> R<Vec<u64>> {
         if let Lower::New(ty) = op {
-            if local(ty).is_none() {
+            if local(ty).is_none() || self.scheduler().owner != ty >> 20 {
                 return Err(Trap::InvalidReference);
             }
             return Ok(vec![self.insert_handle(ty, id, true)? as u64]);
@@ -74,7 +74,11 @@ impl<H: Host> Instance<H> {
         let table = self.rt.resources.as_mut().ok_or(Trap::InvalidReference)?;
         let &(ty, rep, owned) = table.entries.get(&id).ok_or(Trap::InvalidReference)?;
         match op {
-            Lower::Rep(expected) if expected == ty && local(ty).is_some() => Ok(vec![rep as u64]),
+            Lower::Rep(expected)
+                if expected == ty && local(ty).is_some() && table.scheduler.owner == ty >> 20 =>
+            {
+                Ok(vec![rep as u64])
+            }
             Lower::Drop(expected) if expected == ty && !table.scheduler.lent.contains_key(&id) => {
                 // Remove before calling untrusted code. Even a trapping destructor
                 // may have performed effects, so the handle must stay consumed.
@@ -83,7 +87,22 @@ impl<H: Host> Instance<H> {
                     table.borrow_count = table.borrow_count.checked_sub(1).ok_or(BAD)?;
                 } else if let Some(dtor) = local(ty) {
                     if let Some(name) = dtor {
-                        self.nested_canonical(name, &[rep as u64], false)?;
+                        let owner = ty >> 20;
+                        if table.scheduler.owner == owner {
+                            self.nested_canonical(name, &[rep as u64], false)?;
+                        } else {
+                            self.with_suspended(false, |vm| {
+                                let caller = vm.select_component(owner, true)?;
+                                vm.scheduler().task = Some(Task {
+                                    lift: usize::MAX,
+                                    ..Task::default()
+                                });
+                                let result = vm.invoke(name, &[rep as u64]);
+                                vm.scheduler().task = None;
+                                vm.select_component(caller, false)?;
+                                result
+                            })?;
+                        }
                     }
                 } else if self
                     .host

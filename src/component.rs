@@ -64,6 +64,7 @@ pub(super) struct Linked {
 enum Func<'a> {
     Imported(Cow<'a, str>, Cow<'a, str>),
     Lifted(usize),
+    Resource(u32),
 }
 
 #[derive(Clone)]
@@ -96,6 +97,25 @@ impl Schema<'_> {
     fn resource(&mut self, ty: ct::AliasableResourceId) -> u32 {
         let n = (self.owner << 20) | self.resources.len() as u32;
         *self.resources.entry(ty.resource()).or_insert(n)
+    }
+    fn resource_type(&mut self, index: u32) -> Option<u32> {
+        match self.types.component_any_type_at(index) {
+            ct::ComponentAnyTypeId::Resource(ty) => Some(self.resource(ty)),
+            _ => None,
+        }
+    }
+    fn bind_resource(&mut self, index: u32, identity: u32) -> Res<()> {
+        let ct::ComponentAnyTypeId::Resource(ty) = self.types.component_any_type_at(index) else {
+            return Err("resource alias mismatch".into());
+        };
+        if self
+            .resources
+            .insert(ty.resource(), identity)
+            .is_some_and(|old| old != identity)
+        {
+            return Err("inconsistent component resource identity".into());
+        }
+        Ok(())
     }
     fn resource_at(&mut self, index: u32) -> Res<u32> {
         if index >= self.types.as_ref().component_type_count() {
@@ -302,6 +322,9 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     )?;
     bindings.push_str("static EXPORTED:&[(&str,usize)]=&[");
     for (name, func) in exports {
+        if matches!(func, Func::Resource(_)) {
+            continue;
+        }
         let Func::Lifted(binding) = func else {
             return Err("cannot directly export a host function".into());
         };

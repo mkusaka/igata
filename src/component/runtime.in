@@ -412,7 +412,7 @@ impl<H: Host> Instance<H> {
             (T::ErrorContext, V::String(msg)) => self.new_error(msg.clone())? as u64,
             (T::Own(ty), V::Handle(x)) => self.insert_handle(ty, *x, true)? as u64,
             (T::Borrow(ty), V::Handle(x)) => {
-                if local(ty).is_some() {
+                if local(ty).is_some() && self.scheduler().owner == ty >> 20 {
                     *x as u64
                 } else {
                     self.insert_handle(ty, *x, false)? as u64
@@ -523,7 +523,12 @@ impl<H: Host> Instance<H> {
         let (interface, function, sig, guest) = match binding {
             Lower::Host(interface, function, sig) => (interface, function, sig, None),
             Lower::Guest(ordinal, sig) => {
-                if !sig.result.portable() || !T::Product(sig.params).portable() {
+                let (_, _, target) = LIFT[ordinal];
+                if target.params != sig.params
+                    || target.result != sig.result
+                    || !sig.result.portable()
+                    || !T::Product(sig.params).portable()
+                {
                     return Err(BAD);
                 }
                 ("", "", sig, Some(ordinal))

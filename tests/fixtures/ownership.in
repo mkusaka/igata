@@ -1,0 +1,25 @@
+use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let ok = |n| Ok(Some(N(n)));
+    for n in [0, 1, 99, u32::MAX as u64, 77, 42] {
+        let expected = if n == 77 {
+            Err(Trap::Unreachable)
+        } else {
+            ok(n)
+        };
+        assert_eq!(vm.invoke_component("client#run", &[N(n)]), expected);
+        assert_eq!(vm.invoke_component("a#last", &[]), ok(n));
+        assert_eq!(vm.invoke_component("b#last", &[]), ok(0));
+        assert_eq!(
+            vm.invoke_component("client#stale", &[]),
+            Err(Trap::InvalidReference)
+        );
+        let table = vm.rt.resources.as_ref().unwrap();
+        assert!(table.entries.is_empty());
+        assert_eq!(table.scheduler.count(), 0);
+    }
+    assert_eq!(vm.invoke_component("adapted#run", &[N(593)]), ok(593));
+    assert_eq!(vm.invoke_component("a#last", &[]), ok(42));
+    assert_eq!(vm.invoke_component("b#last", &[]), ok(593));
+}

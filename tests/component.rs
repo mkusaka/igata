@@ -116,6 +116,11 @@ fn nested_components_share_bindings_and_isolate_state() {
 }
 
 #[test]
+fn resource_ownership_across_components() {
+    run_fixture("ownership", include_str!("fixtures/ownership.in"));
+}
+
+#[test]
 fn channels_between_components() {
     run_fixture("pipeline", include_str!("fixtures/pipeline.in"));
 }

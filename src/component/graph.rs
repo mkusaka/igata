@@ -50,7 +50,7 @@ enum Argument<'a> {
     Instance(Interface<'a>),
     Module(&'a [u8]),
     Component(Definition<'a>),
-    Type,
+    Type(Option<u32>),
 }
 
 // Capture the validator's exact environment at each component end. In
@@ -221,7 +221,12 @@ impl<'a> Graph<'a> {
                                 Argument::Instance(i) => instances.push(i.clone()),
                                 Argument::Module(m) => scope.modules.push(m),
                                 Argument::Component(c) => scope.components.push(c.clone()),
-                                Argument::Type => type_count += 1,
+                                Argument::Type(identity) => {
+                                    if let Some(id) = identity {
+                                        schema.bind_resource(type_count, *id)?
+                                    }
+                                    type_count += 1;
+                                }
                             }
                             continue;
                         }
@@ -256,13 +261,33 @@ impl<'a> Graph<'a> {
                 ComponentInstanceSection(s) => {
                     for inst in s {
                         let group = match inst? {
-                            ComponentInstance::FromExports(items) => Interface::Local(
-                                items
-                                    .iter()
-                                    .filter(|e| e.kind == K::Func)
-                                    .map(|e| (e.name.full_name(), funcs[e.index as usize].clone()))
-                                    .collect(),
-                            ),
+                            ComponentInstance::FromExports(items) => {
+                                let mut fields = BTreeMap::new();
+                                for item in items.iter() {
+                                    match item.kind {
+                                        K::Func => {
+                                            fields.insert(
+                                                item.name.full_name(),
+                                                funcs[item.index as usize].clone(),
+                                            );
+                                        }
+                                        K::Type => {
+                                            if let Some(id) = schema.resource_type(item.index) {
+                                                fields.insert(
+                                                    item.name.full_name(),
+                                                    Func::Resource(id),
+                                                );
+                                            }
+                                        }
+                                        _ => {
+                                            return Err(
+                                                "unsupported component instance member".into()
+                                            );
+                                        }
+                                    }
+                                }
+                                Interface::Local(fields)
+                            }
                             ComponentInstance::Instantiate {
                                 component_index,
                                 args,
@@ -277,7 +302,7 @@ impl<'a> Graph<'a> {
                                         K::Component => {
                                             Argument::Component(scope.components[i].clone())
                                         }
-                                        K::Type => Argument::Type,
+                                        K::Type => Argument::Type(schema.resource_type(arg.index)),
                                         _ => return Err("unsupported component argument".into()),
                                     };
                                     bindings.insert(arg.name, value);
@@ -311,7 +336,19 @@ impl<'a> Graph<'a> {
                                 instance_index,
                                 name,
                             } => funcs.push(instances[instance_index as usize].get(name)?),
-                            ComponentAlias::InstanceExport { kind: K::Type, .. } => type_count += 1,
+                            ComponentAlias::InstanceExport {
+                                kind: K::Type,
+                                instance_index,
+                                name,
+                            } => {
+                                if let Interface::Local(fields) =
+                                    &instances[instance_index as usize]
+                                    && let Some(Func::Resource(id)) = fields.get(name)
+                                {
+                                    schema.bind_resource(type_count, *id)?;
+                                }
+                                type_count += 1;
+                            }
                             ComponentAlias::Outer { kind, count, index } => {
                                 let i = index as usize;
                                 match kind {
@@ -377,6 +414,9 @@ impl<'a> Graph<'a> {
                                         format!("Lower::Host({interface:?},{name:?},{sig})")
                                     }
                                     Func::Lifted(index) => format!("Lower::Guest({index},{sig})"),
+                                    Func::Resource(_) => {
+                                        return Err("expected a function binding".into());
+                                    }
                                 });
                             }
                             intrinsic @ (CanonicalFunction::ResourceDrop { resource }
@@ -424,7 +464,12 @@ impl<'a> Graph<'a> {
                                 }
                                 instances.push(group);
                             }
-                            K::Type => type_count += 1,
+                            K::Type => {
+                                if let Some(id) = schema.resource_type(exp.index) {
+                                    exports.insert(exp.name.full_name(), Func::Resource(id));
+                                }
+                                type_count += 1;
+                            }
                             _ => return Err("unsupported component export".into()),
                         }
                     }
