@@ -20,6 +20,7 @@ type Handle = Vec<u8>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Type {
     Int64,
+    Array(&'static Type),
     Double,
     Date,
     Bool,
@@ -31,6 +32,7 @@ pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    Array(Vec<Value>),
     Double(Float64),
     Date(CivilDate),
     Text(String),
@@ -51,6 +53,9 @@ pub struct ResultSet {
 
 impl Type {
     fn accepts(self, v: &Value) -> bool {
+        if let (Self::Array(ty), Array(values)) = (self, v) {
+            return !matches!(ty, Self::Array(_)) && values.iter().all(|item| ty.accepts(item));
+        }
         matches!(
             (self, v),
             (_, Null)
@@ -63,6 +68,7 @@ impl Type {
     }
     fn kind(self) -> u8 {
         match self {
+            Type::Array(_) => 17,
             Type::Int64 => 3,
             Type::Bool => 6,
             Type::Double => 8,
@@ -313,6 +319,11 @@ impl Expr {
                         [r] => lookup(r, *col),
                         _ => Err("scalar subquery returned multiple rows".into()),
                     },
+                    (2, None) => Ok(Array(
+                        rows.iter()
+                            .map(|r| lookup(r, *col))
+                            .collect::<ResultOf<_>>()?,
+                    )),
                     (4, Some(expr)) => Ok(contains(
                         &expr.eval(row, tables)?,
                         rows.iter().map(|r| r[col].clone()),
@@ -360,6 +371,8 @@ impl Expr {
             ("$is_null", [v]) => Bool(*v == Null),
             ("$is_true", [v]) => Bool(*v == Bool(true)),
             ("$is_false", [v]) => Bool(*v == Bool(false)),
+            ("$make_array", _) => Array(args),
+            ("$in_array", [v, Array(items)]) => contains(v, items.iter().cloned()),
             ("$in", [v, items @ ..]) => contains(v, items.iter().cloned()),
             ("nullif", [a, b]) => {
                 if a == b {
@@ -381,6 +394,83 @@ impl Expr {
             ("$and", _) => Bool(true),
             ("$or", _) => Bool(false),
             ("$not", [Bool(b)]) => Bool(!b),
+            ("array_length", [Array(a)]) => Int(a.len() as i64),
+            ("array_reverse", [Array(a)]) => Array(a.iter().rev().cloned().collect()),
+            ("array_concat", items) => {
+                let mut v = vec![];
+                for item in items {
+                    let Array(a) = item else {
+                        return Err("expected array".into());
+                    };
+                    v.extend_from_slice(a);
+                }
+                Array(v)
+            }
+            ("array_to_string", [Array(values), Text(delimiter), rest @ ..]) => {
+                let mut pieces = vec![];
+                for value in values {
+                    match value {
+                        Text(s) => pieces.push(s.as_str()),
+                        Null => {
+                            if let [Text(s)] = rest {
+                                pieces.push(s.as_str())
+                            }
+                        }
+                        _ => return Err("expected ARRAY<STRING>".into()),
+                    }
+                }
+                Text(pieces.join(delimiter))
+            }
+            (
+                "$array_at_offset"
+                | "$safe_array_at_offset"
+                | "$array_at_ordinal"
+                | "$safe_array_at_ordinal",
+                [Array(items), Int(n)],
+            ) => {
+                let index = n
+                    .checked_sub(i64::from(name.ends_with("ordinal")))
+                    .and_then(|i| usize::try_from(i).ok());
+                match index.and_then(|i| items.get(i)) {
+                    Some(v) => v.clone(),
+                    None if name.starts_with("$safe") => Null,
+                    _ => return Err("array index out of range".into()),
+                }
+            }
+            ("split", [Text(s), rest @ ..]) => {
+                let delimiter = match rest {
+                    [] => ",",
+                    [Text(sep)] => sep,
+                    _ => return Err("expected string delimiter".into()),
+                };
+                Array(if delimiter.is_empty() {
+                    s.chars().map(|c| Text(c.to_string())).collect()
+                } else {
+                    s.split(delimiter).map(|part| Text(part.into())).collect()
+                })
+            }
+            ("generate_array", [Int(first), Int(last), rest @ ..]) => {
+                let step = match rest {
+                    [] => 1,
+                    [Int(n)] if *n != 0 => *n,
+                    _ => return Err("expected nonzero integer step".into()),
+                };
+                let distance = i128::from(*last) - i128::from(*first);
+                let step = i128::from(step);
+                let len = if distance != 0 && distance.signum() != step.signum() {
+                    0
+                } else {
+                    distance / step + 1
+                };
+                if len > 1_000_000 {
+                    return Err("GENERATE_ARRAY exceeds the element limit".into());
+                }
+                Array(
+                    (0..len)
+                        .map(|i| Int((i128::from(*first) + i * step) as i64))
+                        .collect(),
+                )
+            }
             ("$add", [Double(a), Double(b)]) => number(a.get() + b.get())?,
             ("$subtract", [Double(a), Double(b)]) => number(a.get() - b.get())?,
             ("$multiply", [Double(a), Double(b)]) => number(a.get() * b.get())?,
@@ -475,7 +565,9 @@ impl Accumulator {
             return Err(format!("missing argument for {}", func.name));
         };
         let v = expr.eval(row, tables)?;
-        if v == Null || (func.distinct && !self.seen.insert(v.clone())) {
+        if (v == Null && func.name != "array_agg")
+            || (func.distinct && !self.seen.insert(v.clone()))
+        {
             return Ok(());
         }
         match (func.name.as_str(), &v) {
@@ -503,6 +595,13 @@ impl Accumulator {
                 } else {
                     v
                 };
+            }
+            ("array_agg", _) => {
+                if let Array(items) = &mut self.value {
+                    items.push(v)
+                } else {
+                    self.value = Array(vec![v])
+                }
             }
             ("string_agg", Text(next)) => {
                 if let Text(current) = &mut self.value {
@@ -538,7 +637,7 @@ impl Accumulator {
                     .map_err(|_| "INT64 overflow")?)),
             },
             "min" | "max" | "bit_and" | "bit_or" | "bit_xor" | "logical_and" | "logical_or"
-            | "string_agg" => Ok(self.value.clone()),
+            | "string_agg" | "array_agg" => Ok(self.value.clone()),
             _ => Err(format!("unsupported aggregate {}", func.name)),
         }
     }
@@ -674,6 +773,14 @@ enum Op {
     Single,
     Table(usize, Vec<usize>),
     Join(Box<Scan>, Box<Scan>, Expr, u64),
+    Unnest {
+        input: Box<Scan>,
+        array: Expr,
+        element: Column,
+        offset: Option<Column>,
+        predicate: Option<Expr>,
+        left: bool,
+    },
     Filter(Box<Scan>, Expr),
     Project(Box<Scan>, Vec<(Column, Expr)>),
     Group(Box<Scan>, Vec<(Column, Expr)>, Vec<(Column, Aggregate)>),
@@ -724,6 +831,45 @@ impl Scan {
                     row
                 })
                 .collect(),
+            Op::Unnest {
+                input,
+                array,
+                element,
+                offset,
+                predicate,
+                left,
+            } => {
+                let mut result = vec![];
+                for mut row in input.rows(tables, outer)? {
+                    let items = match array.eval(&row, tables)? {
+                        Array(a) => a,
+                        Null => vec![],
+                        _ => return Err("UNNEST requires an array".into()),
+                    };
+                    let mut matched = false;
+                    for (i, v) in items.into_iter().enumerate() {
+                        row.insert(*element, v);
+                        if let Some(col) = offset {
+                            row.insert(*col, Int(i as i64));
+                        }
+                        if let Some(test) = predicate
+                            && test.eval(&row, tables)? != Bool(true)
+                        {
+                            continue;
+                        }
+                        matched = true;
+                        result.push(row.clone());
+                    }
+                    if *left && !matched {
+                        row.insert(*element, Null);
+                        if let Some(col) = offset {
+                            row.insert(*col, Null);
+                        }
+                        result.push(row);
+                    }
+                }
+                result
+            }
             Op::Join(left, right, on, kind) => {
                 let rhs = right.rows(tables, outer)?;
                 // Preserve input order and duplicate matches. NULL keys
@@ -1341,5 +1487,77 @@ fn time_prepared_plans() -> ResultOf<()> {
         }
         println!("{} us {}", start.elapsed().as_micros(), sql);
     }
+    Ok(())
+}
+
+#[test]
+fn arrays_and_correlated_unnest() -> ResultOf<()> {
+    let table = Table {
+        name: "lists".into(),
+        columns: vec![
+            ("id".into(), Type::Int64),
+            ("vals".into(), Type::Array(&Type::Int64)),
+        ],
+        rows: vec![
+            vec![Int(1), Array(vec![Int(9), Null, Int(8)])],
+            vec![Int(2), Null],
+            vec![Int(3), Array(vec![])],
+        ],
+    };
+    let mut db = Database::new(vec![table])?;
+    assert_eq!(
+        db.query(
+            "SELECT id,x,i FROM lists LEFT JOIN UNNEST(vals) x WITH OFFSET i ON x>=8 ORDER BY id,i"
+        )?
+        .rows,
+        [
+            vec![Int(1), Int(9), Int(0)],
+            vec![Int(1), Int(8), Int(2)],
+            vec![Int(2), Null, Null],
+            vec![Int(3), Null, Null]
+        ]
+    );
+    assert_eq!(
+        db.query("SELECT x,i FROM UNNEST([1,NULL,3]) x WITH OFFSET i ORDER BY i")?
+            .rows,
+        [
+            vec![Int(1), Int(0)],
+            vec![Null, Int(1)],
+            vec![Int(3), Int(2)]
+        ]
+    );
+    assert_eq!(
+        db.query("SELECT ARRAY_AGG(x) FROM UNNEST(GENERATE_ARRAY(4,1,-1)) x")?
+            .rows,
+        [vec![Array(vec![Int(4), Int(3), Int(2), Int(1)])]]
+    );
+    assert_eq!(
+        db.query("SELECT ARRAY(SELECT id FROM lists ORDER BY id)")?
+            .rows,
+        [vec![Array(vec![Int(1), Int(2), Int(3)])]]
+    );
+    assert_eq!(
+        db.query("SELECT ARRAY_LENGTH([1,2]),[3,4][OFFSET(1)],[5][SAFE_ORDINAL(3)]")?
+            .rows,
+        [vec![Int(2), Int(4), Null]]
+    );
+    assert_eq!(
+        db.evaluate("ARRAY_TO_STRING(ARRAY_REVERSE(SPLIT('a:b',':')),',')", &[])?,
+        Text("b,a".into())
+    );
+    assert_eq!(
+        db.query_with(
+            "SELECT id FROM lists WHERE id IN UNNEST(@ids) ORDER BY id",
+            &[Parameter::named(
+                "ids",
+                Type::Array(&Type::Int64),
+                Array(vec![Int(2), Int(3)])
+            )]
+        )?
+        .rows,
+        [vec![Int(2)], vec![Int(3)]]
+    );
+    assert!(db.evaluate("[1][OFFSET(1)]", &[]).is_err());
+    assert!(db.evaluate("GENERATE_ARRAY(1,10,0)", &[]).is_err());
     Ok(())
 }

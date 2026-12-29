@@ -50,6 +50,8 @@ fi
     --entry w_867_17 --entry w_867_9 --entry w_869_13 --entry w_869_9 \
     --entry w_1311_11 --entry w_1311_7 --entry w_611_21 --entry w_611_22 --entry w_611_3 --entry w_611_4 \
     --entry w_611_77 \
+    --entry w_1561_12 --entry w_1570_124 --entry w_1570_147 --entry w_885_11 --entry w_885_15 --entry w_885_20 \
+    --entry w_885_24 --entry w_885_26 --entry w_885_28 --entry w_922_6 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
@@ -113,3 +115,12 @@ expect_error --expr '@missing'
 expect_error 'SELECT * FROM missing'
 expect_error 'SELECT FROM'
 expect_error --unknown
+"$cli" --param 'ids:ARRAY<INT64>=[1,null,3]' 'SELECT n FROM UNNEST(@ids) n ORDER BY n' > "$work/out.tsv"
+printf 'n\n\\N\n1\n3\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+"$cli" --param 'ARRAY<STRING>=["a,b","z","\u03b1"]' --expr 'ARRAY_REVERSE(?)' > "$work/out.tsv"
+printf 'value\n["α","z","a,b"]\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param 'ARRAY<BOOL>=[true,3]' --expr '?'
+expect_error --param 'ARRAY<INT64>=[1,]' --expr '?'
+expect_error --param 'ARRAY<STRING>=["\ud800"]' --expr '?'

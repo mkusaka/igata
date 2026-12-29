@@ -43,6 +43,25 @@ fn register(vm: &mut Vm, method: &str, request: &[u8]) -> ResultOf<Handle> {
     Ok(r)
 }
 
+fn catalog_type(vm: &mut Vm, factory: &Handle, kind: Type) -> ResultOf<Handle> {
+    let element = match kind {
+        Type::Array(Type::Array(_)) => {
+            return Err("nested arrays unsupported".into());
+        }
+        Type::Array(ty) => *ty,
+        ty => ty,
+    };
+    let mut request = encode(10, factory);
+    request.extend([16, element.kind()]);
+    let ty = register(vm, "w_1561_34", &request)?;
+    if !matches!(kind, Type::Array(_)) {
+        return Ok(ty);
+    }
+    let mut request = encode(10, factory);
+    request.extend(encode(18, take_field(10, &ty)?.0));
+    register(vm, "w_1561_12", &request)
+}
+
 pub(super) struct Analyzer {
     vm: Vm,
     options: Handle,
@@ -87,9 +106,7 @@ impl Analyzer {
             req.extend([16, (index + 1) as u8]);
             let t = register(&mut vm, "w_1520_0", &req)?;
             for (name, kind) in &table.columns {
-                let mut req = encode(10, &factory);
-                req.extend([16, kind.kind()]);
-                let ty = register(&mut vm, "w_1561_34", &req)?;
+                let ty = catalog_type(&mut vm, &factory, *kind)?;
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
                 req.extend(encode(26, take_field(10, &ty)?.0));
@@ -150,35 +167,54 @@ impl Analyzer {
             .collect::<ResultOf<_>>()?;
         Ok((name, args))
     }
+    fn literal(&mut self, v: Handle) -> ResultOf<Value> {
+        Ok(if self.num("w_1570_140", &v)? != 0 {
+            Null
+        } else {
+            match self.num("w_1570_158", &v)? {
+                3 => Int(self.num("w_1570_137", &v)? as i64),
+                6 => Bool(self.num("w_1570_118", &v)? != 0),
+                9 => Text(string(&self.read("w_1570_155", &v)?)?),
+                8 => {
+                    let bytes = self.read("w_1570_123", &v)?;
+                    let f = if bytes.is_empty() {
+                        0.0
+                    } else if bytes.first() == Some(&9) && bytes.len() == 9 {
+                        f64::from_le_bytes(bytes[1..].try_into().unwrap())
+                    } else {
+                        return Err("invalid DOUBLE encoding".into());
+                    };
+                    number(f)?
+                }
+                11 => Date(CivilDate::from_days(
+                    self.num("w_1570_121", &v)? as i32 as i64
+                )?),
+                16 => Int(self.num("w_1570_128", &v)? as i64),
+                17 => {
+                    let n = self.num("w_1570_147", &v)?;
+                    let mut items = vec![];
+                    for mut i in 0..n {
+                        let mut req = v.clone();
+                        req.push(16);
+                        while i >= 128 {
+                            req.push(i as u8 | 128);
+                            i >>= 7
+                        }
+                        req.push(i as u8);
+                        let child = self.read("w_1570_124", &req)?;
+                        items.push(self.literal(child)?);
+                    }
+                    Array(items)
+                }
+                ty => return Err(format!("unsupported literal type {ty}")),
+            }
+        })
+    }
     fn expr(&mut self, node: &[u8]) -> ResultOf<Expr> {
         Ok(match self.num("w_1293_23", node)? {
             4 => {
                 let v = self.read("w_1247_17", node)?;
-                Expr::Literal(if self.num("w_1570_140", &v)? != 0 {
-                    Null
-                } else {
-                    match self.num("w_1570_158", &v)? {
-                        3 => Int(self.num("w_1570_137", &v)? as i64),
-                        6 => Bool(self.num("w_1570_118", &v)? != 0),
-                        9 => Text(string(&self.read("w_1570_155", &v)?)?),
-                        8 => {
-                            let bytes = self.read("w_1570_123", &v)?;
-                            let f = if bytes.is_empty() {
-                                0.0
-                            } else if bytes.first() == Some(&9) && bytes.len() == 9 {
-                                f64::from_le_bytes(bytes[1..].try_into().unwrap())
-                            } else {
-                                return Err("invalid DOUBLE encoding".into());
-                            };
-                            number(f)?
-                        }
-                        11 => Date(CivilDate::from_days(
-                            self.num("w_1570_121", &v)? as i32 as i64
-                        )?),
-                        16 => Int(self.num("w_1570_128", &v)? as i64),
-                        ty => return Err(format!("unsupported literal type {ty}")),
-                    }
-                })
+                Expr::Literal(self.literal(v)?)
             }
             5 => {
                 let position = self.num("w_1311_11", node)?;
@@ -201,6 +237,18 @@ impl Analyzer {
                     "if" | "nullif"
                         | "ifnull"
                         | "coalesce"
+                        | "$make_array"
+                        | "array_length"
+                        | "array_reverse"
+                        | "array_concat"
+                        | "array_to_string"
+                        | "generate_array"
+                        | "split"
+                        | "$array_at_offset"
+                        | "$array_at_ordinal"
+                        | "$safe_array_at_offset"
+                        | "$safe_array_at_ordinal"
+                        | "$in_array"
                         | "$case_no_value"
                         | "$case_with_value"
                         | "$like"
@@ -420,6 +468,42 @@ impl Analyzer {
                     kind,
                 )
             }
+            23 => {
+                let src = self.read("w_885_24", node)?;
+                let input = if src.is_empty() {
+                    Box::new(Scan {
+                        ids: vec![],
+                        op: Op::Single,
+                    })
+                } else {
+                    Box::new(self.scan(&src)?)
+                };
+                let arrays = self.list("w_885_11", node)?;
+                let columns = self.ids("w_885_20", node)?;
+                let ([expr], [element]) = (arrays.as_slice(), columns.as_slice()) else {
+                    return Err("expected single-array UNNEST".into());
+                };
+                let offset = self.read("w_885_15", node)?;
+                let offset = if offset.is_empty() {
+                    None
+                } else {
+                    Some(self.column("w_922_6", &offset)?)
+                };
+                let condition = self.read("w_885_28", node)?;
+                let predicate = if condition.is_empty() {
+                    None
+                } else {
+                    Some(self.expr(&condition)?)
+                };
+                Op::Unnest {
+                    input,
+                    array: self.expr(expr)?,
+                    element: *element,
+                    offset,
+                    predicate,
+                    left: self.num("w_885_26", node)? != 0,
+                }
+            }
             25 => {
                 let expr = self.read("w_1087_8", node)?;
                 Op::Filter(self.input("w_1087_10", node)?, self.expr(&expr)?)
@@ -535,9 +619,7 @@ impl Analyzer {
             if !p.ty.accepts(&p.value) {
                 return Err(format!("parameter {} type mismatch", i + 1));
             }
-            let mut req = encode(10, &self.factory);
-            req.extend([16, p.ty.kind()]);
-            let ty = self.read("w_1561_34", &req)?;
+            let ty = catalog_type(&mut self.vm, &self.factory, p.ty)?;
             let mut req = encode(10, &self.options);
             if let Some(name) = &p.name {
                 if name.is_empty() || self.named.insert(name.to_ascii_lowercase(), i).is_some() {

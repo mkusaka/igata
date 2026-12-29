@@ -5,7 +5,7 @@ use std::{
     io::{self, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--expr] SQL\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL or STRING), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--expr] SQL\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -39,6 +39,11 @@ fn kind(ty: &str) -> Result<Type, String> {
         "DATE" => Type::Date,
         "BOOL" => Type::Bool,
         "STRING" => Type::String,
+        "ARRAY<STRING>" => Type::Array(&Type::String),
+        "ARRAY<INT64>" => Type::Array(&Type::Int64),
+        "ARRAY<DOUBLE>" => Type::Array(&Type::Double),
+        "ARRAY<DATE>" => Type::Array(&Type::Date),
+        "ARRAY<BOOL>" => Type::Array(&Type::Bool),
         _ => return Err(format!("unsupported type {ty}")),
     })
 }
@@ -54,7 +59,136 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
         Type::Bool => Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?),
         Type::String => Value::Text(unescape(s)?),
+        Type::Array(element) => array(*element, s)?,
     })
+}
+
+// Each array occupies one TSV field. The element type is declared in the
+// header. Only JSON arrays of scalar values are accepted.
+fn quoted(input: &mut &str) -> Result<String, String> {
+    let mut chars = input
+        .strip_prefix('"')
+        .ok_or("expected quoted string")?
+        .chars();
+    let mut units = vec![];
+    while let Some(c) = chars.next() {
+        let c = match c {
+            '"' => {
+                *input = chars.as_str();
+                return String::from_utf16(&units).map_err(|_| "invalid surrogate".into());
+            }
+            '\\' => match chars.next() {
+                Some(c @ ('"' | '\\' | '/')) => c,
+                Some('t') => '\t',
+                Some('r') => '\r',
+                Some('n') => '\n',
+                Some('b') => '\x08',
+                Some('f') => '\x0c',
+                Some('u') => {
+                    let mut n = 0;
+                    for _ in 0..4 {
+                        n = n * 16
+                            + chars
+                                .next()
+                                .and_then(|c| c.to_digit(16))
+                                .ok_or("invalid Unicode escape")?;
+                    }
+                    units.push(n as u16);
+                    continue;
+                }
+                _ => return Err("invalid string escape".into()),
+            },
+            c if c < ' ' => return Err("control character in JSON".into()),
+            c => c,
+        };
+        units.extend_from_slice(c.encode_utf16(&mut [0; 2]));
+    }
+    Err("unterminated JSON string".into())
+}
+fn json_number(s: &str) -> bool {
+    let (n, expo) = s
+        .split_once(['e', 'E'])
+        .map_or((s, None), |(n, e)| (n, Some(e)));
+    let (integer, fraction) = n
+        .strip_prefix('-')
+        .unwrap_or(n)
+        .split_once('.')
+        .map_or((n.strip_prefix('-').unwrap_or(n), None), |(n, f)| {
+            (n, Some(f))
+        });
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    digits(integer)
+        && (!integer.starts_with('0') || integer.len() == 1)
+        && fraction.is_none_or(digits)
+        && expo.is_none_or(|e| digits(e.strip_prefix(['+', '-']).unwrap_or(e)))
+}
+fn array(element: Type, s: &str) -> Result<Value, String> {
+    let mut rest = s
+        .trim()
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .ok_or("expected JSON array")?
+        .trim();
+    let mut items = vec![];
+    while !rest.is_empty() {
+        let item = if rest.starts_with('"') {
+            let text = quoted(&mut rest)?;
+            match element {
+                Type::String => Value::Text(text),
+                Type::Date => Value::Date(text.parse()?),
+                _ => return Err("unexpected string in array".into()),
+            }
+        } else {
+            let (token, tail) = rest.split_at(rest.find(',').unwrap_or(rest.len()));
+            rest = tail;
+            let token = token.trim();
+            match (token, element) {
+                ("null", _) => Value::Null,
+                ("true" | "false", Type::Bool) => value(element, token)?,
+                (_, Type::Double | Type::Int64) if json_number(token) => value(element, token)?,
+                _ => return Err("invalid JSON element".into()),
+            }
+        };
+        items.push(item);
+        rest = rest.trim_start();
+        if rest.is_empty() {
+            break;
+        }
+        rest = rest.strip_prefix(',').ok_or("missing comma")?.trim_start();
+        if rest.is_empty() {
+            return Err("trailing comma".into());
+        }
+    }
+    Ok(Value::Array(items))
+}
+
+fn json(v: &Value) -> String {
+    match v {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Int(i) => i.to_string(),
+        Value::Double(n) => n.to_string(),
+        Value::Date(d) => format!("\"{d}\""),
+        Value::Array(items) => {
+            format!("[{}]", items.iter().map(json).collect::<Vec<_>>().join(","))
+        }
+        Value::Text(s) => {
+            use std::fmt::Write;
+            let mut out = String::from("\"");
+            for c in s.chars() {
+                match c {
+                    '"' | '\\' => {
+                        out.push('\\');
+                        out.push(c)
+                    }
+                    c if c < ' ' => write!(out, "\\u{:04x}", c as u32).unwrap(),
+                    _ => out.push(c),
+                }
+            }
+            out.push('"');
+            out
+        }
+    }
 }
 
 fn parameter(spec: &str) -> Result<Parameter, String> {
@@ -162,6 +296,7 @@ fn run() -> Result<(), String> {
                     Value::Double(n) => n.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
+                    Value::Array(_) => json(&v),
                 })
                 .collect(),
         )?;

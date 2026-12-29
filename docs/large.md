@@ -100,7 +100,10 @@ target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
 The output has columns `item` and `total` with rows `apple`, 7 and `bread`, 2.
 Repeat `--table NAME=FILE` to supply more tables. Use a tab-separated header
 of `name:TYPE` fields with types `INT64`, `STRING`, `BOOL`, finite `DOUBLE` or
-`DATE` (YYYY-MM-DD). Each UTF-8 row
+`DATE` (YYYY-MM-DD). A one-dimensional `ARRAY<T>` of these types uses a
+JSON array in a single field. Use JSON null for a missing element and
+`\N` for a missing array. String and date elements use JSON double quotes.
+Array output uses the same JSON representation. Each UTF-8 row
 must have the same number of fields as the header. Use `\N` for SQL NULL.
 Escape a backslash, tab, newline or carriage return as `\\`, `\t`, `\n`
 or `\r`. Output includes the column names on its first line. The CLI reads
@@ -117,6 +120,8 @@ to resolved parameter slots without interpolating them into SQL.
 target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
   --param min:INT64=2 'SELECT item FROM sales WHERE qty > @min ORDER BY item'
 target/sql/target/debug/igata-googlesql --param INT64=7 --param INT64=2 --expr '? * ?'
+target/sql/target/debug/igata-googlesql --param 'ids:ARRAY<INT64>=[3,1,null]' \
+  'SELECT n, i FROM UNNEST(@ids) n WITH OFFSET i ORDER BY i'
 ```
 
 For Rust callers, use the generated directory as a Cargo path dependency
@@ -147,7 +152,9 @@ Pass a slice of `Parameter::named(name, ty, value)` or
 `Parameter::positional(ty, value)` to `Database::query_with`,
 `Database::prepare_with` or `Database::evaluate`. The latter accepts an
 expression. Use `Query::execute_with(tables, values)` to replace parameter
-values in declaration order while retaining the prepared types.
+values in declaration order while retaining the prepared types. For array
+columns and parameters, use `Type::Array(&Type::Int64)` with values such as
+`Value::Array(vec![Value::Int(1), Value::Null])`.
 
 ### Execution model and limits
 
@@ -174,10 +181,19 @@ output names and reject ambiguous input references. The analyzer keeps
 named and positional parameters in separate collections. Clearing both
 before each analysis prevents stale bindings when switching modes.
 
+Array cases exercise constant and computed elements, typed table columns,
+typed parameters, scalar array subqueries and correlated LEFT JOIN UNNEST
+with offsets. An empty array or a NULL array yields no elements. A left
+join still returns an unmatched input row. ARRAY_AGG, ARRAY_LENGTH,
+ARRAY_TO_STRING, SPLIT, ARRAY_CONCAT and ARRAY_REVERSE work on supported
+elements. OFFSET and ORDINAL reject invalid indices. Their SAFE variants
+return NULL. GENERATE_ARRAY accepts an integer step and caps each generated
+array at one million elements.
+
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for ten invalid inputs. These include
+status, empty stdout and a diagnostic for thirteen invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations and malformed SQL.
+invalid parameter declarations, malformed arrays and malformed SQL.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. The executor handles ROW_NUMBER, RANK, DENSE_RANK and aggregate
@@ -195,7 +211,8 @@ took 3.22 seconds and the CLI output also matched. These measurements
 precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
-and 127 columns per table. Recursive CTEs, arbitrary window frame bounds,
+and 127 columns per table. Nested arrays, multi-array UNNEST, recursive
+CTEs, arbitrary window frame bounds,
 DML, DDL and general GoogleSQL library coverage are outside this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. Native row processing runs
