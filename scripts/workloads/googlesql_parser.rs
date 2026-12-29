@@ -1,7 +1,67 @@
 //! The small-message subset of the pinned wasmify ABI needed for these fixed queries.
-use igata_guest::{Instance, Limits, wasi::Wasi};
+use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 
-type Vm = Instance<Wasi>;
+mod googlesql_execute;
+type Vm = Instance<SqlHost>;
+
+// The builtin registry logs during initialization. The pinned C++ runtime
+// passes a wasm32 string_view to Abseil before it initializes logging.
+struct SqlHost {
+    wasi: Wasi,
+    diagnostics: Vec<u8>,
+}
+
+impl Host for SqlHost {
+    fn validate_import(
+        &self,
+        module: &str,
+        name: &str,
+        params: &[&str],
+        results: &[&str],
+    ) -> Result<(), Trap> {
+        self.wasi.validate_import(module, name, params, results)
+    }
+
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u64],
+        memory: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        if module != "env" {
+            return self.wasi.call(module, name, args, memory);
+        }
+        let suffix = name
+            .strip_prefix("_ZN4absl12lts_2026081712log_internal")
+            .ok_or(Trap::UnknownImport)?;
+        match (suffix, args) {
+            // No initialized process logger or custom timezone.
+            ("13IsInitializedEv" | "8TimeZoneEv", []) => Ok(vec![0]),
+            (
+                "13WriteToStderrENSt3__217basic_string_viewIcNS2_11char_traitsIcEEEENS0_11LogSeverityE",
+                &[view, _],
+            ) => {
+                let view = memory
+                    .get(view as u32 as usize..)
+                    .and_then(|b| b.first_chunk::<8>())
+                    .ok_or(Trap::MemoryOutOfBounds)?;
+                let ptr = u32::from_le_bytes(view[..4].try_into().unwrap()) as usize;
+                let len = u32::from_le_bytes(view[4..].try_into().unwrap()) as usize;
+                let msg = memory
+                    .get(ptr..)
+                    .and_then(|b| b.get(..len))
+                    .ok_or(Trap::MemoryOutOfBounds)?;
+                if len > 65536 - self.diagnostics.len() {
+                    return Err(Trap::ResourceLimitExceeded);
+                }
+                self.diagnostics.extend_from_slice(msg);
+                Ok(vec![])
+            }
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
 
 fn call(vm: &mut Vm, method: &str, bytes: &[u8]) -> Vec<u8> {
     let length = i32::try_from(bytes.len()).unwrap();
@@ -62,7 +122,10 @@ fn instance() -> Vm {
         })
         .build();
     let mut vm = Instance::new(
-        host,
+        SqlHost {
+            wasi: host,
+            diagnostics: Vec::new(),
+        },
         Limits {
             max_pages: 2048,
             max_call_depth: 4096,

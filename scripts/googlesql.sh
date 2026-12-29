@@ -24,9 +24,16 @@ fi
     --entry w_1570_137 --entry w_1570_155 --entry w_1570_121 --entry w_1570_118 \
     --entry w_0_2 --entry w_611_0 --entry w_611_87 --entry w_615_9 --entry w_615_12 --entry w_1293_23 \
     --entry w_1482_0 --entry w_1482_129 --entry w_1561_0 --entry w_1561_69 \
+    --entry w_1482_3 --entry w_1482_79 --entry w_1561_34 --entry w_1485_0 --entry w_1520_0 --entry w_1520_4 --entry w_1520_30 \
+    --entry w_1335_13 --entry w_1335_17 --entry w_1307_8 --entry w_1307_6 --entry w_915_8 --entry w_1375_13 \
+    --entry w_1421_12 --entry w_1421_40 --entry w_1333_9 --entry w_1333_13 --entry w_929_8 --entry w_929_10 \
+    --entry w_1087_8 --entry w_1087_10 --entry w_925_6 --entry w_1102_22 --entry w_1102_12 --entry w_700_31 \
+    --entry w_802_22 --entry w_802_14 --entry w_802_34 --entry w_1295_8 --entry w_797_28 --entry w_797_30 --entry w_797_34 \
+    --entry w_1245_8 --entry w_1245_10 --entry w_1245_14 --entry w_1305_9 --entry w_1305_13 \
+    --entry w_1303_12 --entry w_1303_14 --entry w_1303_18 --entry w_1243_13 --entry w_1243_15 --entry w_1243_17 --entry w_1243_29 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir -p "$work/guest/tests"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_parser.rs "$work/guest/tests/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{parser,execute}.rs "$work/guest/tests/"
 flags=()
 if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
     flags=(-Zohm-defaults=no)
