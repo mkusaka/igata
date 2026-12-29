@@ -102,6 +102,19 @@ case ${1:-smoke} in
             --entry sqlite3_close_v2 --entry sqlite3_exec --entry sqlite3_prepare_v2 --entry sqlite3_step \
             --entry sqlite3_finalize --entry sqlite3_column_int64 --entry sqlite3_errmsg
         ;;
+    cpython)
+        if [[ -n ${IGATA_WORKLOAD_DIR:-} ]]; then
+            cp "$IGATA_WORKLOAD_DIR/cpython.wasm" "$work/cpython.wasm"
+        else
+            curl -fsSL --retry 3 https://registry.npmjs.org/pyodide/-/pyodide-0.27.7.tgz -o "$work/python.tgz"
+            echo "89d5d952675eb08e11286e52c7238f1248ce71726e896db9703e73bef23dc343  $work/python.tgz" | sha256sum -c -
+            tar -xOzf "$work/python.tgz" package/pyodide.asm.wasm > "$work/cpython.wasm"
+        fi
+        echo "a50dd1843f805a0b7c45b61037ee0d7b26dfe85efe0e18ef95a34ad24e401f5f  $work/cpython.wasm" | sha256sum -c -
+        test_guest cpython cpython --split 32 --split-crates 12 --entry _PyUnicode_IsAlpha \
+            --entry _PyUnicode_ToNumeric --entry _PyUnicode_ToDecimalDigit --entry _PyUnicode_IsWhitespace \
+            --entry _PyUnicode_IsXidStart --entry _PyUnicode_IsXidContinue --entry _PyUnicode_ToUppercase
+        ;;
     googlesql)
         fixture 'https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql.wasm' googlesql \
             f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c
@@ -113,5 +126,5 @@ case ${1:-smoke} in
             "$bin" test "recipes/$recipe/igata.toml"
         done
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|googlesql|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|cpython|googlesql|sdk]' >&2; exit 2 ;;
 esac

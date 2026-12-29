@@ -72,6 +72,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
         WasmFeatures::WASM2
             | WasmFeatures::EXCEPTIONS
+            | WasmFeatures::LEGACY_EXCEPTIONS
             | WasmFeatures::GC
             | WasmFeatures::FUNCTION_REFERENCES
             | WasmFeatures::RELAXED_SIMD
@@ -347,10 +348,12 @@ pub struct Options {
     pub extract_core: Option<usize>,
 }
 pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), String> {
-    emit(input, output, opts).map_err(|e| e.to_string())
+    emit(input, output, opts)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 mod output;
-fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
+fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     let bytes = wat::parse_file(input)?;
     #[cfg(feature = "components")]
     let mut bytes = bytes;
@@ -410,6 +413,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     }
     let signatures = m.funcs.iter().map(|&t| m.canonical(t)).collect::<Vec<_>>();
     writeln!(support, "static SIGNATURES:&[usize]=&{signatures:?};")?;
+    objects::emit_subtyping(&m, &mut support)?;
     support.push_str(include_str!("support.in"));
     let mut deps = String::new();
     if shards > 1 {
@@ -688,7 +692,9 @@ path="../support.rs"
             "[package]\nname = \"igata-guest\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n{deps}\n[profile.release]\n{profile}\n"
         ),
     )?;
-    output.commit()
+    let files = std::mem::take(&mut output.files);
+    output.commit()?;
+    Ok(files)
 }
 fn flush_data(init: &mut String, run: &mut String) -> Res<()> {
     if !run.is_empty() {

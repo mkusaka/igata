@@ -42,6 +42,8 @@ The exception fixtures cover `throw`, `throw_ref` and `try_table`, including nes
 
 The object heap stores arrays and structs in nonmoving slots. Handles include a generation and a slot index. Null, stale, out-of-bounds and wrong-kind accesses return typed traps. An i31 reference is an immediate value and does not allocate. Packed field reads truncate to 8 or 16 bits before signed or unsigned extension. Dynamic element segments run their initializers once per instance. Plain function-index segments borrow static data.
 
+Concrete cast and type-test sites share a single canonical parent table. The earlier generator walked every type and emitted descendant lists at each site. The parent table keeps each site independent of descendant count, and exact matches avoid the table. Other checks walk the validated parent chain. A regression test compares the generated expression for one and 4,096 subtype declarations.
+
 Host-provided external reference IDs occupy the low 32 bits. Reserve the upper bits for guest handles and the all-ones null sentinel. The two extern/any conversions preserve the raw representation, including tagged guest values returned through externref. The upstream i31 fixture registers an immutable exported global and reads it through the receiving host. That registration works for immediates only.
 
 The heap quota counts one header per object and one value per field or array element, including packed fields. It starts at the configured stack-value limit. A zero-length object still costs one slot. Allocation over quota returns `ResourceLimitExceeded`. The quota is a logical count. Metadata, backing capacity, mark worklists and snapshots use additional memory.

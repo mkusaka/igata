@@ -6,6 +6,7 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
     IGATA_SPEC_DIR=$(mktemp -d)
     trap 'rm -rf "$IGATA_SPEC_DIR"' EXIT
     while IFS= read -r name; do
+        [[ "$name" == "${IGATA_SPEC_PREFIX:-}"* ]] || continue
         curl --fail --silent --show-error --retry 3 \
             "https://raw.githubusercontent.com/WebAssembly/testsuite/$rev/$name.wast" \
             -o "$IGATA_SPEC_DIR/$name.wast"

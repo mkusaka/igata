@@ -211,3 +211,84 @@ fn folding_preserves_fuel_and_runtime_traps() {
             .success()
     );
 }
+
+#[test]
+fn packed_segments_preserve_indices_order_and_empty_ranges() {
+    let tmp = Temp::new("packed");
+    let input = tmp.0.join("packed.wat");
+    let output = tmp.0.join("crate");
+    fs::write(
+        &input,
+        r#"(module
+        (memory 1)
+        (global $offset i32 (i32.const 1))
+        (data (i32.const 0) "abc")
+        (data $passive "def")
+        (data (global.get $offset) "g")
+        (data (i32.const 2) "h")
+        (data (i32.const 65536) "")
+        (func (export "copy") i32.const 3 i32.const 0 i32.const 3 memory.init $passive)
+        (func) (func) (func))"#,
+    )
+    .unwrap();
+    igata::generate(
+        &input,
+        &output,
+        &igata::Options {
+            split: 1,
+            split_crates: 8,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(fs::read(output.join("src/data.bin")).unwrap(), b"abcdefgh");
+    assert!(!output.join("src/part1.rs").exists());
+    fs::write(
+        output.join("src/main.rs"),
+        r#"
+        fn main() {
+            let mut guest = igata_guest::Instance::new((),Default::default()).unwrap();
+            guest.export_copy().unwrap();
+            assert_eq!(&guest.rt.memory[..6],b"aghdef");
+            assert_eq!(guest.rt.data.len(),5);
+            assert_eq!(guest.rt.data[1],b"def");
+            assert!(guest.rt.data[2].is_empty());
+        }
+    "#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "--manifest-path"])
+            .arg(output.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
+fn legacy_exceptions_must_be_pruned() {
+    let tmp = Temp::new("legacy");
+    let input = tmp.0.join("module.wat");
+    fs::write(
+        &input,
+        r#"(module
+      (func $old try nop catch_all nop end)
+      (func (export "live") call $old)
+      (func (export "independent")))"#,
+    )
+    .unwrap();
+    let select = |name: &str| {
+        igata::generate(
+            &input,
+            &tmp.0.join("out"),
+            &igata::Options {
+                entries: vec![name.into()],
+                ..Default::default()
+            },
+        )
+    };
+    assert!(select("live").unwrap_err().contains("legacy exception"));
+    select("independent").unwrap();
+}

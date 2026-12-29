@@ -65,6 +65,7 @@ fn lock_regeneration_api_and_provenance() {
     let lock = f.get("igata.lock");
     assert_eq!(lock, include_str!("../recipes/wat/igata.lock"));
     assert!(!lock.contains(&*f.0.to_string_lossy()));
+    f.put("target/igata/igata-gcd/crate/src/obsolete.rs", "// old");
     f.run(&["build", "--locked"], true);
     f.run(&["generate"], true);
     assert_eq!(f.get("target/igata/igata-gcd/crate/igata.lock"), lock);
@@ -72,6 +73,10 @@ fn lock_regeneration_api_and_provenance() {
     assert!(manifest.contains("autotests = false"));
     assert!(manifest.contains("build = false"));
     assert!(manifest.contains("tests/recipe_0.rs"));
+    assert!(manifest.contains("/src/lib.rs"));
+    assert!(manifest.contains("/src/part0.rs"));
+    assert!(!manifest.contains("obsolete.rs"));
+    assert!(!manifest.contains("src/**"));
     let sbom = f.get("target/igata/igata-gcd/crate/bom.cdx.json");
     assert!(sbom.contains("SHA-256"));
     assert!(!sbom.contains(&*f.0.to_string_lossy()));
@@ -174,4 +179,50 @@ support_files=["wrapper.c"]
         f.put(name, &original);
     }
     f.run(&["build", "--locked"], true);
+}
+
+#[test]
+fn pinned_checkout_detects_ignored_and_untracked_inputs_offline() {
+    let f = Fixture::new("checkout");
+    let source = f.0.join("source");
+    fs::create_dir(&source).unwrap();
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(&source)
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    git(&["init", "--quiet", "--object-format=sha1"]);
+    f.put("source/.gitignore", "*.h\n");
+    git(&["add", ".gitignore"]);
+    git(&["commit", "--no-gpg-sign", "-m", "fixture"]);
+    let head = git(&["rev-parse", "HEAD"]);
+    let rev = head.trim();
+    let cache = format!("target/igata/igata-gcd/checkout/{rev}");
+    let path = f.0.join(&cache);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::rename(&source, path).unwrap();
+    f.put(
+        "igata.toml",
+        &format!(
+            "{}\n[source]\ngit = 'https://example.invalid/repo'\nrev = '{rev}'\n",
+            include_str!("../recipes/wat/igata.toml")
+        ),
+    );
+    f.run(&["fetch"], true);
+    for file in ["local.h", "other.c", ".gitignore"] {
+        let input = format!("{cache}/{file}");
+        f.put(&input, "changed\n");
+        f.run(&["fetch"], false);
+        fs::remove_file(f.0.join(input)).unwrap();
+    }
 }

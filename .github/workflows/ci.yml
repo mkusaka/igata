@@ -33,6 +33,15 @@ jobs:
       - run: cargo test --locked --test throughput -- --ignored --nocapture
       - run: IGATA_BIN=target/debug/igata IGATA_PGO=1 IGATA_SAMPLES=5 IGATA_ITERATIONS=10000 bash scripts/perf.sh balanced
       - run: cargo test --locked --test run -- --ignored
+  workloads:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold nodejs
+      - run: rustup default stable
       - run: bash scripts/workloads.sh
       - run: bash scripts/workloads.sh large
       - run: bash scripts/workloads.sh inflate
@@ -40,6 +49,10 @@ jobs:
       - run: bash scripts/workloads.sh database
       - run: bash scripts/workloads.sh javascript
       - run: bash scripts/workloads.sh googlesql
+      - run: bash scripts/workloads.sh cpython
+      - run: bash scripts/spidermonkey.sh
+      - run: bash scripts/linux.sh
+      - run: bash scripts/llama.sh
   upstream:
     runs-on: instabox-medium
     timeout-minutes: 45

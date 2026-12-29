@@ -62,6 +62,12 @@ pub(super) fn lower(
     let mut reader = body.get_operators_reader()?;
     while !reader.eof() {
         let (op, pos) = reader.read_with_offset()?;
+        if matches!(op, Operator::Try { .. } | Operator::Rethrow { .. }) {
+            return Err(format!(
+                "legacy exception handling at byte {pos} is unsupported in reachable functions"
+            )
+            .into());
+        }
         let top = locals + v.operand_stack_height() as usize;
         slots = slots.max(top);
         let dead = v.get_control_frame(0).is_some_and(|x| x.unreachable);

@@ -57,6 +57,8 @@ The default host rejects function calls. The WASI host exposes a capability-base
 
 ## Development and status
 
+- [Implementation status and evidence](docs/progress.md)
+- [Recipe source drift](docs/build-monitor.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Roadmap and acceptance criteria](docs/roadmap.md)
 - [Runtime, resource limits and verification](docs/runtime.md)
@@ -70,7 +72,7 @@ The default host rejects function calls. The WASI host exposes a capability-base
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo test --locked -j1 -- --test-threads=1
 bash scripts/spec.sh
 bash scripts/workloads.sh
 bash scripts/workloads.sh large
@@ -78,4 +80,4 @@ bash scripts/workloads.sh inflate
 bash scripts/perf.sh balanced
 ```
 
-The last three workload suites and the specification harness fetch pinned public fixtures. See the linked documents for offline inputs and additional prerequisites. MIT license. Check each guest's license before redistribution.
+The workload suites and the specification harness fetch pinned public fixtures. See the linked documents for offline inputs and additional prerequisites. MIT license. Check each guest's license before redistribution.

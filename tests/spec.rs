@@ -66,7 +66,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
     })
 }
 
-fn script(dir: &Path, name: &str, source: &str) {
+fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     use WastDirective::*;
     let buf = parser::ParseBuffer::new(source).unwrap();
     let script = parser::parse::<Wast<'_>>(&buf).unwrap();
@@ -187,6 +187,7 @@ fn script(dir: &Path, name: &str, source: &str) {
     );
     assert!(invoked > 0);
     execute_module(&out, name, &lines, imported, registration);
+    (invoked, negative)
 }
 
 // This fixture models a single stateless no-argument throwing import.
@@ -270,14 +271,19 @@ fn upstream_spec() {
     let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
     let prefix = std::env::var("IGATA_SPEC_PREFIX").unwrap_or_default();
     let mut count = 0;
+    let mut invocations = 0;
+    let mut negatives = 0;
     for name in include_str!("fixtures/spec-files.txt")
         .lines()
         .filter(|s| s.starts_with(&prefix))
     {
         count += 1;
         let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
-        script(&dir, name, &source);
+        let (invoked, negative) = script(&dir, name, &source);
+        invocations += invoked;
+        negatives += negative;
     }
     assert!(count > 0, "no matching spec scripts");
+    println!("Passed {count} scripts, {invocations} invocations and {negatives} negative cases");
     fs::remove_dir_all(dir).unwrap();
 }

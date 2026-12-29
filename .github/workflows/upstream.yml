@@ -1,0 +1,25 @@
+name: Recipe source drift
+
+on:
+  schedule:
+    - cron: '23 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main'
+    runs-on: instabox-medium
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check report formatting offline
+        run: python3 scripts/test_upstream.py
+      - name: Compare pinned source revisions with default branches
+        run: |
+          set -eo pipefail
+          python3 scripts/upstream.py | tee -a "$GITHUB_STEP_SUMMARY"

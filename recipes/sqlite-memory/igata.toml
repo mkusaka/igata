@@ -26,7 +26,7 @@ steps = [
       -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_AUTOINIT -DSQLITE_OMIT_JSON \
       -Wl,--export=db_open -Wl,--export=db_close -Wl,--export=db_buffer \
       -Wl,--export=db_execute -Wl,--export=db_query -Wl,--export=db_value \
-      -Wl,--strip-all -I. sqlite3.c "$IGATA_RECIPE/adapter.c" -o "$IGATA_WASM"
+      "-ffile-prefix-map=$IGATA_RECIPE=." -Wl,--strip-all -I. sqlite3.c "$IGATA_RECIPE/adapter.c" -o "$IGATA_WASM"
   ''']
 ]
 

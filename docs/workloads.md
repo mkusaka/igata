@@ -10,6 +10,8 @@ bash scripts/workloads.sh
 bash scripts/workloads.sh large
 bash scripts/workloads.sh inflate
 bash scripts/workloads.sh micropython
+bash scripts/workloads.sh javascript
+bash scripts/workloads.sh database
 ```
 
 The script downloads each Wasm fixture to a temporary directory and verifies
@@ -29,6 +31,8 @@ Bash, curl, sha256sum and Node.
 | smoke | `mal.wasm` | Ran three real Lisp REPL programs using standard input, including lexical scope and higher-order functions |
 | smoke | `test-opt.wasm` | WASI command consumed arguments and input, ran constructors and printed Fibonacci output |
 | micropython | `micropython.wasm` | Ran Python from a WASI command, raised and caught a ValueError, evaluated a generator and printed `14 3` |
+| javascript | `qjs.wasm` | Full QuickJS runtime evaluated arithmetic, array reduction, exception handling and JSON parsing |
+| database | `sqlite3.wasm` | In-memory SQLite transactions, rollback, prepared statements, ordered rows, signed 64-bit results and recovery from SQL errors |
 | inflate | `zlib.wasm` | Pinned zlib-streams decompression of a 24-byte Python zlib stream to 352 bytes, checking consumption, status and content |
 | large | `mpy.wasm` | MicroPython scheduler interrupt state and Emscripten stack allocation and restoration |
 | large | `qjs.wasm` | QuickJS null, undefined, integer, float and boolean tags and predicates, compared with Node |
@@ -48,8 +52,17 @@ The large fixtures come from [MicroPython](https://github.com/hd3a/micropython-w
 [SQLite](https://github.com/sqlite/sqlite-wasm) and
 [Lua](https://github.com/wapm-packages/lua). They exercise selected exports
 using repeated `--entry` flags. The complete modules are validated, while
-the code generator can drop unreachable functions. Scope excludes general
-Python, JavaScript, Lua and SQL evaluation and full graph rendering.
+the code generator can drop unreachable functions. The `large` suite alone
+does not run interpreters or render graphs. Separate `micropython`,
+`javascript` and `database` suites execute programs or queries.
+
+The [database harness](../scripts/workloads/database.rs) opens an in-memory
+database, creates a table and reads the sum of two rows. After a rollback
+it verifies that only the original rows remain. It handles a duplicate
+primary key, a missing table and an embedded NUL in the SQL, then reuses
+the connection for a row count and a negative 64-bit integer. This tests
+the pinned SQLite Wasm directly. The SDK recipe builds SQLite from C with
+a separate adapter.
 
 ## Build experiments
 
@@ -93,13 +106,18 @@ guest, passes lengths separately, evaluates four expressions, checks for
 JavaScript exceptions and releases the values and runtime. A reference
 run using Node's WebAssembly implementation returned 42 for arithmetic,
 10 for array reduction, 1 for a caught exception's message length and
-123 for JSON field access.
+123 for JSON field access. The translated Rust guest matched all four
+results locally.
 
 The original module is 1,151,919 bytes and contains 1,315 functions,
 including imports. An initial full translation generated 16,453,006 bytes
 of Rust sources using `--split-crates 192`. The script uses a single Cargo
 worker because compiling two of the largest groups concurrently exhausted
-memory on the development host.
+memory on the development host. Even with one worker, Ohm needed
+`-Zmir-opt-level=0 -C codegen-units=1` on one large shard (group 90).
+On a constrained Linux host using Ohm, try
+`RUSTFLAGS="-C link-arg=-fuse-ld=mold -Zthreads=1 -Zmir-opt-level=0 -C codegen-units=1"`
+for that suite. Stable CI uses its own compiler defaults.
 
 ## Building from upstream C sources
 
@@ -113,3 +131,39 @@ The local host lacked Clang and a WASI SDK. The separate SQLite owner
 example uses a memory-only VFS and an explicit C shim. Its native adapter
 passed an independent test against the system SQLite library.
 Review each recipe and the [build trust boundary](build.md) before running.
+
+## CPython data and identifier operations
+
+Run `bash scripts/workloads.sh cpython`. The input is the 10,105,545-byte
+CPython module from Pyodide 0.27.7. The archive and extracted module are
+both pinned. Supply `cpython.wasm` for offline runs. The compiler scans
+13,218 functions and keeps seven operations and their dependencies.
+The harness checks alphabetic classification and uppercase conversion for
+all ASCII values. It also checks decimal digits from three writing systems,
+CJK numerals, fractions, Roman numerals, whitespace and identifier rules.
+All 270 assertions passed on the generated crate.
+
+The fixed memory and table bases and placeholder relocation globals are
+only for these static database functions. All host calls fail closed.
+This does not initialize the interpreter, load the standard library or
+support the Pyodide JavaScript bridge. For execution of Python source see
+the separate MicroPython check above.
+
+## GoogleSQL allocation ABI
+
+Run `bash scripts/workloads.sh googlesql` or supply `googlesql.wasm` in
+the offline directory. The 16,440,445-byte v0.5.0 [GoogleSQL Wasm release](https://github.com/goccy/googlesql-wasm/releases/tag/v0.5.0)
+contains 47,370 functions including 64 imports. The experiment selects
+`wasm_alloc` and `wasm_free` before C++ initialization. It checks four
+allocation sizes, address reuse against V8, disjoint live buffers and
+release. These checks passed. No parsing, catalog or SQL execution is
+exercised here.
+
+The first build exhausted memory. Its generated tree contained 12,617
+separate data files and 2,364 empty function fragments. Packing segments,
+looping over static initializer records, reusing metadata for discarded
+functions and omitting empty fragments reduced the root Rust file from
+5,587,737 to 1,243,765 bytes in this experiment. The retry used two code
+groups and one support crate. A fresh offline Ohm debug test build with
+one worker, debug info disabled and mold finished in 6.32 seconds.
+This observation excludes translation and applies only to the selected ABI.

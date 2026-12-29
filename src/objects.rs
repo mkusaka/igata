@@ -216,6 +216,35 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
     }
     Ok(())
 }
+// Share the validated single-inheritance graph across all ref.test, ref.cast
+// and br_on_cast sites. Parent IDs are canonical, including for type aliases.
+// Roots point to themselves. Exact matches avoid touching the table.
+pub(super) fn emit_subtyping(m: &Module, out: &mut String) -> Res<()> {
+    let parents = if m.parents.iter().any(Option::is_some) {
+        m.parents
+            .iter()
+            .enumerate()
+            .map(|(i, &parent)| m.canonical(parent.unwrap_or(i as u32)))
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    writeln!(out, "static GC_PARENTS:&[u32]=&{parents:?};")?;
+    out.push_str(
+        r#"#[inline]
+pub fn gc_subtype(mut actual: u32, target: u32) -> bool {
+    while actual != target {
+        let Some(&parent) = GC_PARENTS.get(actual as usize) else { return false };
+        if parent == actual { return false; }
+        actual = parent;
+    }
+    true
+}
+"#,
+    );
+    Ok(())
+}
+
 pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res<String> {
     use AbstractHeapType::*;
     let r = format!("x[{slot}]");
@@ -223,22 +252,10 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
         HeapType::Concrete(index) => {
             let i = index.as_module_index().ok_or("non-module heap type")?;
             if m.object[i as usize] {
-                let mut ids = vec![];
-                for mut j in 0..m.types.len() {
-                    let id = m.canonical(j as u32);
-                    loop {
-                        if m.canonical(j as u32) == m.canonical(i) {
-                            ids.push(id);
-                            break;
-                        }
-                        if let Some(parent) = m.parents[j] {
-                            j = parent as usize
-                        } else {
-                            break;
-                        }
-                    }
-                }
-                format!("rt.heap.type_id({r}).is_ok_and(|id|{ids:?}.contains(&id))")
+                format!(
+                    "rt.heap.type_id({r}).is_ok_and(|id|gc_subtype(id,{}))",
+                    m.canonical(i)
+                )
             } else {
                 format!("indirect({r},{}).is_ok()", m.canonical(i))
             }
@@ -254,4 +271,24 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
         },
     };
     Ok(format!("if {r}==u64::MAX{{{nullable}}}else{{{check}}}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cast_site_size_is_independent_of_descendant_count() {
+        fn check(n: usize) -> String {
+            let source = format!(
+                "(module (type (sub (struct))) {})",
+                "(type (sub 0 (struct (field i32))))".repeat(n)
+            );
+            let bytes = wat::parse_str(source).unwrap();
+            let (module, _) = parse(&bytes).unwrap();
+            let ty = HeapType::Concrete(UnpackedIndex::Module(0));
+            test(&module, ty, 0, false).unwrap()
+        }
+        assert_eq!(check(1), check(4096));
+    }
 }

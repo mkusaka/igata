@@ -5,6 +5,15 @@ use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 struct Environment(Wasi);
 
 impl Host for Environment {
+    fn validate_import(
+        &self,
+        module: &str,
+        name: &str,
+        params: &[&str],
+        results: &[&str],
+    ) -> Result<(), Trap> {
+        self.0.validate_import(module, name, params, results)
+    }
     fn call(
         &mut self,
         module: &str,

@@ -75,6 +75,8 @@ struct Change {
 pub(super) struct Output {
     root: PathBuf,
     stage: PathBuf,
+    // Includes unchanged files so recipe packages can use an exact allowlist.
+    pub(super) files: Vec<PathBuf>,
     pending: Vec<Change>,
     keep_stage: bool,
 }
@@ -115,6 +117,7 @@ impl Output {
         let mut result = Self {
             root: root.into(),
             stage,
+            files: vec![],
             pending: vec![],
             keep_stage: false,
         };
@@ -149,6 +152,7 @@ impl Output {
     pub(super) fn put(&mut self, path: &Path, bytes: impl AsRef<[u8]>) -> Res<()> {
         let bytes = bytes.as_ref();
         let old = self.preflight(path, false)?;
+        self.files.push(path.strip_prefix(&self.root)?.to_owned());
         if old && matches(path, bytes)? {
             return Ok(());
         }

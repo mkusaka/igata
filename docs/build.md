@@ -98,6 +98,9 @@ types alone.
 ## Updates and release checks
 
 1. `fetch` obtains the pinned commit and checks any listed file digests.
+   Cached Git checkouts must be clean, including untracked and ignored
+   files. Keep generated files under `IGATA_WORK` so the next build sees
+   the same source tree. This check also applies to `generate`.
    `update-check` compares upstream HEAD to the pin without changing files.
 2. `build` produces a guest, bindings, the Cargo project in `crate/`,
    a minimal CycloneDX inventory and `igata.lock`. Review and commit the
@@ -113,7 +116,9 @@ types alone.
 5. `test` runs configured upstream tests and Cargo tests. `recipe-bench`
    runs configured benchmarks and Cargo bench. `package` runs configured
    upstream tests and offline Cargo packaging. Run `test` before packaging.
-   No command publishes a crate.
+   The Cargo package allowlist tracks generated source files, including
+   unchanged files. Obsolete sources left on disk by earlier builds are
+   excluded. No command publishes a crate.
 
 ## SQLite owner example
 

@@ -114,7 +114,15 @@ fn generated_guest_preserves_packed_fields_arrays_and_i31() {
     use std::{fs, path::Path, process::Command};
     let dir = std::env::temp_dir().join(format!("igata-objects-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    igata::compile(Path::new("tests/guests/objects.wat"), &dir).unwrap();
+    igata::generate(
+        Path::new("tests/guests/objects.wat"),
+        &dir,
+        &igata::Options {
+            split_crates: 2,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     fs::write(dir.join("src/main.rs"), include_str!("fixtures/objects.in")).unwrap();
     assert!(
         Command::new(env!("CARGO"))

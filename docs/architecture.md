@@ -23,4 +23,27 @@ A direct pointer backend would enlarge the safety review surface. The current im
 
 ## Known limits
 
-The compiler does not recover source-level aliasing or ownership from bytecode. The binding generator uses header metadata and explicit policy. Supported C++ interfaces require wrappers for complex types. A complete optimizing SSA pipeline, source-level debug reconstruction, shared memory and threads, GC, components, stack switching, WASI Preview 2 and unrestricted POSIX compatibility remain outside the verified feature set. No claim of complete upstream compatibility follows from passing the selected scripts.
+The compiler does not recover source-level aliasing or ownership from bytecode. The binding generator uses header metadata and explicit policy. Supported C++ interfaces require wrappers for complex types. A complete optimizing SSA pipeline, source-level debug reconstruction, shared memory and threads, full GC coverage, component linking, stack switching, WASI Preview 2 and unrestricted POSIX compatibility remain outside the verified feature set. No claim of complete upstream compatibility follows from passing the selected scripts.
+
+
+## Scale and feature boundaries
+
+The compiler emits a single data payload per module. It batches neighboring
+constant-offset segments into static records. Each dynamic offset ends the
+batch so overlapping writes and passive segment indices retain their original
+order. The allocator smoke test in [workloads](workloads.md) motivated this
+change. Large basic-block groups can also be split inside one Wasm function.
+
+GC object operations have an explicit collection API and a bounded heap.
+See [runtime](runtime.md) for roots, supported casts and caveats. Legacy
+exception instructions can be validated in pruned functions. A reachable
+legacy try or rethrow rejects translation. Modern try_table uses the guest
+exception unwinder.
+
+Build with `cargo build --locked --features components` to inspect a component.
+Use `igata inspect input.wasm` to list embedded core definitions in binary order
+and `igata compile input.wasm --extract-core 0 -o guest` to translate one.
+Validation covers the enclosing component, including nested components.
+Imported modules do not count toward the index. The extracted guest needs
+its own host implementation. Component wiring, canonical ABI adapters and
+WIT bindings are outside this operation.

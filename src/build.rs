@@ -182,6 +182,12 @@ impl Source {
     fn fetch(&self, base: &Path, out: &Path) -> Res<PathBuf> {
         let src = if let Some((url, rev)) = self.upstream()? {
             let src = out.join("checkout").join(rev);
+            if out.join("checkout").is_symlink()
+                || src.is_symlink()
+                || src.join(".git").is_symlink()
+            {
+                return Err("refusing a symlink in the cached checkout".into());
+            }
             if !src.exists() {
                 fs::create_dir_all(&src).map_err(io)?;
                 execute(git().current_dir(&src).args(["init", "--quiet"]))?;
@@ -204,7 +210,8 @@ impl Source {
                 || !read(git().current_dir(&src).args([
                     "status",
                     "--porcelain",
-                    "--untracked-files=no",
+                    "--untracked-files=all",
+                    "--ignored=matching",
                 ]))?
                 .is_empty()
             {
@@ -450,7 +457,7 @@ impl Recipe {
             profile: self.codegen.profile.clone(),
             ..Default::default()
         };
-        crate::generate(wasm, &out, &options)?;
+        let generated = crate::emit(wasm, &out, &options)?;
         let mut stage = crate::output::Output::new(&out)?;
         let manifest = out.join("Cargo.toml");
         let mut toml: toml::Table = toml::from_str(&fs::read_to_string(&manifest).map_err(io)?)
@@ -477,14 +484,26 @@ impl Recipe {
         ] {
             package.insert(field.into(), toml::Value::Boolean(false));
         }
+        // Cargo include entries follow gitignore syntax. Anchor every path at
+        // the root and include only files emitted for this particular guest.
         let mut include = vec![
-            "src/**".to_owned(),
-            "api.json".into(),
-            "igata.lock".into(),
-            "bom.cdx.json".into(),
+            "/api.json".to_owned(),
+            "/igata.lock".into(),
+            "/bom.cdx.json".into(),
         ];
-        include.extend((0..pkg.notices.len()).map(|i| format!("NOTICE-{i}")));
-        include.extend((0..self.build.rust_tests.len()).map(|i| format!("tests/recipe_{i}.rs")));
+        for file in generated {
+            if file.starts_with("src") {
+                include.push(format!("/{}", file.to_string_lossy().replace('\\', "/")));
+            }
+        }
+        if !self.bindings.headers.is_empty() {
+            include.push("/src/bindings.rs".into());
+        }
+        if self.build.rust_api.is_some() {
+            include.push("/src/api.rs".into());
+        }
+        include.extend((0..pkg.notices.len()).map(|i| format!("/NOTICE-{i}")));
+        include.extend((0..self.build.rust_tests.len()).map(|i| format!("/tests/recipe_{i}.rs")));
         package.insert("include".into(), toml::Value::try_from(include)?);
         let tests: Vec<_> = (0..self.build.rust_tests.len())
             .map(|i| {
