@@ -74,3 +74,53 @@ the two high bits set together for the string arena.
 Run `cargo +ohm test --locked -j1 --test strings` for a generated multi-crate
 guest exercising all 17 imports, malformed UTF-8, lone surrogates, null
 handling, invalid code points, copy boundaries and signature errors.
+
+## JavaScript primitive imports
+
+The same adapter implements the 20 imports in the
+[JS Primitive Builtins draft](https://github.com/WebAssembly/js-primitive-builtins/blob/5e5973510b4ef20d980102a1ecd358e9e8064372/proposals/js-primitive-builtins/Overview.md).
+The draft uses ordinary core imports. A guest can use these imports without
+a JavaScript engine, including when it has no string operations.
+
+| Module | Functions |
+|---|---|
+| `wasm:js-string` | `fromI32`, `fromU32`, `fromI64`, `fromU64`, `fromF64` |
+| `wasm:js-number` | `test`, `testI32`, `testU32`, `fromI32`, `fromU32`, `fromF64`, `toI32`, `toU32`, `toF64` |
+| `wasm:js-boolean` | `test`, `cast` |
+| `wasm:js-undefined` | `test` |
+| `wasm:js-symbol` | `test`, `equals` |
+| `wasm:js-bigint` | `test` |
+
+All constructors return `(ref extern)`. The input to each type test is
+`externref`. Tests return zero for null or other types. Integer tests and
+extractions reject fractional values, negative zero, out-of-range values,
+infinities and NaNs. Numeric string formatting emits `0` for either zero
+and uses JavaScript's fixed-point interval from 1e-6 inclusive to 1e21
+exclusive in absolute value. Exact decimal ties use the even coefficient.
+
+Use `insert_number` and `number` to exchange binary64 numbers. Signed
+31-bit integers share Wasm's immediate i31 representation. All other
+numbers are interned by bit pattern, preserving negative zero and NaN
+payloads. `boolean` and `undefined` return immediate handles. Supply them
+as arguments or return them from the wrapped host's global lookup.
+`symbol` creates a fresh identity. Reuse that handle for a registered
+symbol. Symbol equality accepts null on either side and traps on other
+types. The embedder owns arbitrary-precision integers. `insert_bigint`
+associates a stable host key with a BigInt handle and `bigint_key` recovers
+it. The proposal specifies only a type test for that value.
+
+Each new boxed number, BigInt key or symbol costs one arena unit.
+Immediate values and lookups of already interned values cost nothing.
+All handles belong to the creating instance and its existing snapshots.
+
+```sh
+cargo +ohm test --locked --offline -j1 --test primitives --test strings
+```
+
+The [generated guest](../tests/guests/primitives.wat) exercises all 20
+imports and an ordinary host global. The [Node oracle](../tests/fixtures/primitives.js)
+uses JavaScript's own number formatting and integer tests for 43,020
+binary64 inputs. The corpus includes 4,096 decimal ties, every normal
+power of two with both adjacent bit patterns, special values, conversion
+boundaries and 32,768 seeded random inputs. The runner also compares
+round-trip bits, integer results, traps and symbol identity.

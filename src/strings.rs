@@ -1,9 +1,14 @@
-//! Opt-in WebAssembly JavaScript string builtins. Store UTF-16 code units
+//! Opt-in JavaScript string and primitive builtins. Store UTF-16 code units
 //! so unpaired surrogates survive substring, concatenation and array copies.
 use super::{Host, STRING_ARRAYS, Trap, gc::Heap};
 use std::{collections::BTreeMap, sync::Arc};
 
 const JS: &str = "wasm:js-string";
+const NUMBER: &str = "wasm:js-number";
+const BOOLEAN: &str = "wasm:js-boolean";
+const UNDEFINED: &str = "wasm:js-undefined";
+const SYMBOL: &str = "wasm:js-symbol";
+const BIGINT: &str = "wasm:js-bigint";
 const ENCODER: &str = "wasm:text-encoder";
 const DECODER: &str = "wasm:text-decoder";
 const NULL: u64 = u64::MAX;
@@ -11,17 +16,35 @@ const NULL: u64 = u64::MAX;
 const TAG: u64 = 3 << 62;
 
 pub(crate) fn builtin(module: &str) -> bool {
-    matches!(module, JS | ENCODER | DECODER)
+    matches!(
+        module,
+        JS | ENCODER | DECODER | NUMBER | BOOLEAN | UNDEFINED | SYMBOL | BIGINT
+    )
 }
 
-/// A per-instance string arena. Clones retain existing immutable strings
-/// but intern new strings independently. The quota counts UTF-16 units
-/// plus one unit per distinct string, including the empty string.
+// The disjoint top nibble also keeps these handles separate from stringref.
+const BOXED: u64 = 0xe000_0000_0000_0000;
+const FALSE: u64 = 0xf000_0000_0000_0000;
+const TRUE: u64 = FALSE + 1;
+const VOID: u64 = FALSE + 2;
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Primitive {
+    Number(u64),
+    BigInt(u64),
+    Symbol,
+}
+
+/// Per-instance arena. Clones retain existing values and allocate new ones
+/// independently. Each distinct string costs one unit plus its UTF-16 length.
+/// Each symbol, distinct boxed number and BigInt key costs one unit.
 #[derive(Clone)]
 pub struct StringHost<H = ()> {
     pub inner: H,
     strings: Vec<Arc<[u16]>>,
     interned: BTreeMap<Arc<[u16]>, u64>,
+    primitive_values: Vec<Primitive>,
+    primitive_index: BTreeMap<Primitive, u64>,
     remaining: usize,
 }
 
@@ -37,8 +60,79 @@ impl<H> StringHost<H> {
             inner,
             strings: vec![],
             interned: BTreeMap::new(),
+            primitive_values: Vec::new(),
+            primitive_index: BTreeMap::new(),
             remaining: max_units,
         }
+    }
+
+    fn boxed(&mut self, value: Primitive) -> Result<u64, Trap> {
+        if let Some(&handle) = self.primitive_index.get(&value) {
+            return Ok(handle);
+        }
+        if self.remaining == 0 || self.primitive_values.len() as u64 >= 1 << 60 {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        self.primitive_values
+            .try_reserve(1)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        let handle = BOXED | self.primitive_values.len() as u64;
+        self.remaining -= 1;
+        self.primitive_values.push(value);
+        if value != Primitive::Symbol {
+            self.primitive_index.insert(value, handle);
+        }
+        Ok(handle)
+    }
+
+    fn primitive(&self, h: u64) -> Option<Primitive> {
+        self.primitive_values
+            .get(usize::try_from(h ^ BOXED).ok()?)
+            .copied()
+    }
+
+    /// Use immediate i31 references for signed integers that fit. Preserve
+    /// negative zero and all other binary64 representations in the arena.
+    pub fn insert_number(&mut self, x: f64) -> Result<u64, Trap> {
+        if let Some(n) = integer(x, true)
+            && (-(1 << 30)..(1 << 30)).contains(&(n as i32))
+        {
+            return Ok(super::gc::i31(n));
+        }
+        self.boxed(Primitive::Number(x.to_bits()))
+    }
+
+    pub fn number(&self, h: u64) -> Result<f64, Trap> {
+        if super::gc::is_i31(h) {
+            return Ok(super::gc::i31_get(h, true)? as i32 as f64);
+        }
+        if let Some(Primitive::Number(bits)) = self.primitive(h) {
+            return Ok(f64::from_bits(bits));
+        }
+        Err(invalid(h))
+    }
+
+    /// A fresh symbol has distinct identity even for equal descriptions.
+    pub fn symbol(&mut self) -> Result<u64, Trap> {
+        self.boxed(Primitive::Symbol)
+    }
+
+    /// The embedder owns the arbitrary-precision value and supplies a stable key.
+    pub fn insert_bigint(&mut self, key: u64) -> Result<u64, Trap> {
+        self.boxed(Primitive::BigInt(key))
+    }
+    pub fn bigint_key(&self, h: u64) -> Result<u64, Trap> {
+        if let Some(Primitive::BigInt(key)) = self.primitive(h) {
+            Ok(key)
+        } else {
+            Err(invalid(h))
+        }
+    }
+    pub fn boolean(&self, value: bool) -> u64 {
+        if value { TRUE } else { FALSE }
+    }
+    pub fn undefined(&self) -> u64 {
+        VOID
     }
 
     pub fn insert(&mut self, s: &str) -> Result<u64, Trap> {
@@ -81,6 +175,40 @@ impl<H> StringHost<H> {
     fn scalar(&mut self, module: &str, name: &str, args: &[u64]) -> Result<u64, Trap> {
         let index = |i: u64| i as u32 as usize;
         match (module, name, args) {
+            (JS, "fromI32", &[n]) => self.insert(&(n as i32).to_string()),
+            (JS, "fromU32", &[n]) => self.insert(&(n as u32).to_string()),
+            (JS, "fromI64", &[n]) => self.insert(&(n as i64).to_string()),
+            (JS, "fromU64", &[n]) => self.insert(&n.to_string()),
+            (JS, "fromF64", &[bits]) => self.insert(&number_text(f64::from_bits(bits))),
+            (NUMBER, "fromF64", &[bits]) => self.insert_number(f64::from_bits(bits)),
+            (NUMBER, "fromI32", &[n]) => self.insert_number(n as i32 as f64),
+            (NUMBER, "fromU32", &[n]) => self.insert_number(n as u32 as f64),
+            (NUMBER, "test", &[h]) => Ok(self.number(h).is_ok() as u64),
+            (NUMBER, "testI32" | "testU32", &[h]) => Ok(self
+                .number(h)
+                .is_ok_and(|n| integer(n, name == "testI32").is_some())
+                as u64),
+            (NUMBER, "toF64", &[h]) => Ok(self.number(h)?.to_bits()),
+            (NUMBER, "toI32" | "toU32", &[h]) => {
+                integer(self.number(h)?, name == "toI32").ok_or(Trap::InvalidArguments)
+            }
+            (BOOLEAN, "test", &[h]) => Ok(matches!(h, TRUE | FALSE) as u64),
+            (BOOLEAN, "cast", &[h]) => match h {
+                TRUE => Ok(1),
+                FALSE => Ok(0),
+                _ => Err(invalid(h)),
+            },
+            (UNDEFINED, "test", &[h]) => Ok((h == VOID) as u64),
+            (SYMBOL, "test", &[h]) => Ok((self.primitive(h) == Some(Primitive::Symbol)) as u64),
+            (SYMBOL, "equals", &[a, b]) => {
+                for h in [a, b] {
+                    if h != NULL && self.primitive(h) != Some(Primitive::Symbol) {
+                        return Err(invalid(h));
+                    }
+                }
+                Ok((a == b) as u64)
+            }
+            (BIGINT, "test", &[h]) => Ok(self.bigint_key(h).is_ok() as u64),
             (JS, "test", &[s]) => Ok(self.get(s).is_ok() as u64),
             (JS, "cast", &[s]) => self.get(s).map(|_| s),
             (JS, "fromCharCode", &[ch]) => self.insert_utf16(&[ch as u16]),
@@ -195,6 +323,95 @@ impl<H> StringHost<H> {
     }
 }
 
+fn invalid(handle: u64) -> Trap {
+    if handle == NULL {
+        Trap::NullReference
+    } else {
+        Trap::InvalidReference
+    }
+}
+
+// Comparing the round-tripped bits rules out fractions, both infinities,
+// NaN, negative zero, and the clamped endpoints of saturating conversions.
+fn integer(x: f64, signed: bool) -> Option<u64> {
+    let n = if signed { x as i32 as u32 } else { x as u32 };
+    let y = if signed { n as i32 as f64 } else { n as f64 };
+    (x.to_bits() == y.to_bits()).then_some(n.into())
+}
+
+fn number_text(x: f64) -> String {
+    if x.is_nan() {
+        return "NaN".into();
+    }
+    if x == 0.0 {
+        return "0".into();
+    }
+    if x.abs() <= (1u64 << 53) as f64 && x.trunc() == x {
+        return (x as i64).to_string();
+    }
+    let mut out = String::with_capacity(25);
+    if x.is_sign_negative() {
+        out.push('-');
+    }
+    if x.is_infinite() {
+        out.push_str("Infinity");
+        return out;
+    }
+    let x = x.abs();
+    let mut text = format!("{x:e}");
+    let (m, exponent) = text.split_once('e').unwrap();
+    let mut scale = exponent.parse::<i32>().unwrap();
+    // An exact halfway value at decimal step 10^d has the form
+    // odd * 10^d / 2, so the binary exponent after stripping factors
+    // of two must equal d - 1. Avoid reformatting all other values.
+    let precision = m.len().saturating_sub(2);
+    let bits = x.to_bits();
+    let power =
+        ((bits >> 52) as i32).max(1) - 1023 - 52 + (bits | (1 << 52)).trailing_zeros() as i32;
+    if power == scale - precision as i32 - 1 && m.as_bytes()[m.len() - 1] & 1 != 0 {
+        // The shortest decimal can round ties upward. Explicit precision
+        // uses ties-to-even. Keep only candidates that still round-trip.
+        let rounded = format!("{x:.precision$e}");
+        if rounded != text && rounded.parse::<f64>() == Ok(x) {
+            scale = rounded.split_once('e').unwrap().1.parse().unwrap();
+            text = rounded;
+        }
+    }
+    let (mantissa, _) = text.split_once('e').unwrap();
+    if !(-6..21).contains(&scale) {
+        out.push_str(mantissa);
+        out.push('e');
+        if scale > 0 {
+            out.push('+');
+        }
+        out.push_str(&scale.to_string());
+    } else {
+        let mut digits = [0u8; 17];
+        let mut len = 0;
+        for d in mantissa.bytes().filter(|&d| d != b'.') {
+            digits[len] = d;
+            len += 1;
+        }
+        let digits = std::str::from_utf8(&digits[..len]).unwrap();
+        if scale < 0 {
+            out.push_str("0.");
+            out.extend(std::iter::repeat_n('0', (-scale - 1) as usize));
+            out.push_str(digits);
+        } else {
+            let point = scale as usize + 1;
+            if point >= digits.len() {
+                out.push_str(digits);
+                out.extend(std::iter::repeat_n('0', point - digits.len()));
+            } else {
+                out.push_str(&digits[..point]);
+                out.push('.');
+                out.push_str(&digits[point..]);
+            }
+        }
+    }
+    out
+}
+
 fn array_type(bits: u8) -> Result<u32, Trap> {
     STRING_ARRAYS
         .iter()
@@ -243,7 +460,15 @@ fn signature(module: &str, name: &str, params: &[&str], results: &[&str]) -> boo
     const REF: &str = "externref";
     const STRING: &str = "(ref extern)";
     match (module, name, params, results) {
-        (JS, "cast", [REF], [STRING])
+        (JS | NUMBER, "fromI32" | "fromU32", ["i32"], [STRING])
+        | (JS | NUMBER, "fromF64", ["f64"], [STRING])
+        | (JS, "fromI64" | "fromU64", ["i64"], [STRING])
+        | (NUMBER | BOOLEAN | UNDEFINED | SYMBOL | BIGINT, "test", [REF], ["i32"])
+        | (NUMBER, "testI32" | "testU32" | "toI32" | "toU32", [REF], ["i32"])
+        | (NUMBER, "toF64", [REF], ["f64"])
+        | (BOOLEAN, "cast", [REF], ["i32"])
+        | (SYMBOL, "equals", [REF, REF], ["i32"])
+        | (JS, "cast", [REF], [STRING])
         | (JS, "test" | "length", [REF], ["i32"])
         | (JS, "fromCharCode" | "fromCodePoint", ["i32"], [STRING])
         | (JS, "charCodeAt" | "codePointAt", [REF, "i32"], ["i32"])

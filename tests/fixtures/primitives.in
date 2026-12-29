@@ -1,0 +1,119 @@
+use igata_guest::{Host, Instance, Limits, Trap, strings::StringHost};
+use std::io::BufRead;
+
+struct Env(u64);
+impl Host for Env {
+    fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+        assert_eq!((module, name), ("env", "enabled"));
+        Ok(self.0)
+    }
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+}
+
+fn main() {
+    let mut host = StringHost::new(Env(0), 1 << 22);
+    let t = host.boolean(true);
+    let f = host.boolean(false);
+    let undefined = host.undefined();
+    let bigint = host.insert_bigint(42).unwrap();
+    let sym = host.symbol().unwrap();
+    let other = host.symbol().unwrap();
+    let string = host.insert("0").unwrap();
+    let zero = host.insert_number(0.0).unwrap();
+    let null = u64::MAX;
+    host.inner.0 = t;
+    let mut vm = Instance::new(host, Limits::default()).unwrap();
+    macro_rules! run { ($name:expr $(,$arg:expr)*)=>{vm.invoke($name,&[$($arg),*]).unwrap()[0]} }
+    for (test, values) in [
+        ("number", &[zero][..]),
+        ("boolean", &[f, t]),
+        ("symbol", &[sym, other]),
+        ("bigint", &[bigint]),
+        ("undefined", &[undefined]),
+    ] {
+        for h in [zero, f, t, sym, other, undefined, bigint, string, null, 0] {
+            assert_eq!(run!(test, h), values.contains(&h) as u64);
+        }
+    }
+    assert_eq!(run!("enabled"), 1);
+    assert_eq!(run!("cast", f), 0);
+    assert_eq!(run!("cast", t), 1);
+    assert_eq!(vm.invoke("cast", &[zero]), Err(Trap::InvalidReference));
+    assert_eq!(vm.invoke("f64", &[string]), Err(Trap::InvalidReference));
+    assert_eq!(vm.invoke("i32", &[null]), Err(Trap::NullReference));
+    assert_eq!(vm.invoke("u32", &[bigint]), Err(Trap::InvalidReference));
+    for x in [sym, other, null] {
+        for y in [sym, other, null] {
+            assert_eq!(run!("equals", x, y), (x == y) as u64);
+        }
+        assert!(vm.invoke("equals", &[x, t]).is_err());
+        assert!(vm.invoke("equals", &[string, x]).is_err());
+    }
+    for (name, arg, want) in [
+        ("si32", 1 << 31, "-2147483648"),
+        ("su32", u64::MAX, "4294967295"),
+        ("si64", 1 << 63, "-9223372036854775808"),
+        ("su64", u64::MAX, "18446744073709551615"),
+    ] {
+        let value = run!(name, arg);
+        assert_eq!(
+            String::from_utf16(vm.host.get(value).unwrap()).unwrap(),
+            want
+        );
+    }
+    for n in [
+        0,
+        1,
+        (1 << 30) - 1,
+        1 << 30,
+        0x7fff_ffff,
+        0x8000_0000,
+        0xc000_0000,
+        u32::MAX,
+    ] {
+        let arg = u64::from(n);
+        let signed = run!("ni32", arg);
+        let unsigned = run!("nu32", arg);
+        assert_eq!(run!("i32", signed), arg);
+        assert_eq!(run!("u32", unsigned), arg);
+        assert_eq!(run!("i31", arg), (((n << 1) as i32) >> 1) as u32 as u64);
+        assert_eq!(
+            run!("immediate", arg),
+            (n < 1 << 30 || n >= 0xc000_0000) as u64
+        );
+    }
+    let mut count = 0;
+    for line in std::io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let mut fields = line.split_ascii_whitespace();
+        let bits = u64::from_str_radix(fields.next().unwrap(), 16).unwrap();
+        let x = f64::from_bits(bits);
+        let text = run!("sf64", bits);
+        let expected = fields.next().unwrap();
+        assert_eq!(
+            String::from_utf16(vm.host.get(text).unwrap()).unwrap(),
+            expected,
+            "{bits:016x}"
+        );
+        let boxed = run!("nf64", bits);
+        assert_eq!(run!("f64", boxed), bits);
+        for (test, to) in [("is_i32", "i32"), ("is_u32", "u32")] {
+            let ok = fields.next().unwrap() == "1";
+            assert_eq!(run!(test, boxed), ok as u64, "{x} {test}");
+            if ok {
+                let wanted = if to == "i32" {
+                    x as i32 as u32
+                } else {
+                    x as u32
+                };
+                assert_eq!(run!(to, boxed), wanted as u64);
+            } else {
+                assert_eq!(vm.invoke(to, &[boxed]), Err(Trap::InvalidArguments));
+            }
+        }
+        count += 1;
+    }
+    assert_eq!(count, 43_020);
+}
