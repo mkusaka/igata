@@ -1,0 +1,205 @@
+#![forbid(unsafe_code)]
+
+#[path = "../src/runtime.rs"]
+#[allow(dead_code)]
+mod runtime;
+use runtime::{Host, Trap};
+#[path = "../src/wasi.rs"]
+mod wasi;
+use wasi::Wasi;
+
+const P1: &str = "wasi_snapshot_preview1";
+
+fn call(w: &mut Wasi, name: &str, a: &[u64], mem: &mut [u8]) -> u64 {
+    w.call(P1, name, a, mem).unwrap()[0]
+}
+fn u32_at(m: &[u8], p: usize) -> u32 {
+    u32::from_le_bytes(m[p..p + 4].try_into().unwrap())
+}
+fn iov(m: &mut [u8], p: usize, addr: u32, n: u32) {
+    m[p..p + 4].copy_from_slice(&addr.to_le_bytes());
+    m[p + 4..p + 8].copy_from_slice(&n.to_le_bytes());
+}
+
+#[test]
+fn neither_process_nor_ambient_capabilities_are_inherited() {
+    let mut w = Wasi::default();
+    let mut m = [255; 32];
+    for (name, args, code) in [
+        ("random_get", &[0, 1][..], 76),
+        ("clock_time_get", &[0, 1, 0], 76),
+        ("sock_send", &[0, 0, 0, 0, 0], 76),
+        ("fd_prestat_get", &[3, 0], 8),
+        ("environ_sizes_get", &[0, 4], 0),
+        ("path_create_directory", &[3, 0, 0], 52),
+    ] {
+        assert_eq!(call(&mut w, name, args, &mut m), code);
+    }
+    assert_eq!(&m[..8], &[0; 8]);
+    assert_eq!(w.call(P1, "proc_exit", &[7], &mut m), Err(Trap::Exit(7)));
+    assert_eq!(
+        w.call(P1, "fd_write", &[], &mut m),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        w.call("custom", "proc_exit", &[0], &mut m),
+        Err(Trap::UnknownImport)
+    );
+}
+
+#[test]
+fn arguments_and_environment_are_packed_as_nul_terminated_vectors() {
+    let mut w = Wasi::builder().arg("test").arg("x").env("k", "abc").build();
+    let mut m = [255; 32];
+    assert_eq!(call(&mut w, "args_sizes_get", &[0, 4], &mut m), 0);
+    assert_eq!((u32_at(&m, 0), u32_at(&m, 4)), (2, 7));
+    assert_eq!(call(&mut w, "args_get", &[0, 8], &mut m), 0);
+    assert_eq!((u32_at(&m, 0), u32_at(&m, 4)), (8, 13));
+    assert_eq!(&m[8..15], b"test\0x\0");
+    assert_eq!(call(&mut w, "environ_get", &[4, 12], &mut m), 0);
+    assert_eq!(&m[12..18], b"k=abc\0");
+    assert_eq!(call(&mut w, "args_get", &[0, 26], &mut m), 21);
+}
+
+#[test]
+fn injected_clock_and_entropy_are_deterministic() {
+    let mut w = Wasi::default()
+        .clock(|id| (id == 1).then_some(42))
+        .random(|b| {
+            b.fill(9);
+            true
+        });
+    let mut m = [0; 16];
+    assert_eq!(call(&mut w, "clock_time_get", &[1, 0, 0], &mut m), 0);
+    assert_eq!(call(&mut w, "clock_time_get", &[0, 0, 0], &mut m), 76);
+    assert_eq!(call(&mut w, "random_get", &[8, 8], &mut m), 0);
+    assert_eq!(m[0], 42);
+    assert_eq!(&m[8..], &[9; 8]);
+}
+
+#[test]
+fn sparse_iovecs_stdin_eof_and_shared_capture_limit() {
+    let mut w = Wasi::default().stdin(b"abcd".to_vec()).output_limit(6);
+    let mut m = [0; 64];
+    iov(&mut m, 0, 32, 2);
+    iov(&mut m, 8, 42, 3);
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 2, 24], &mut m), 0);
+    assert_eq!(u32_at(&m, 24), 4);
+    assert_eq!(&m[32..34], b"ab");
+    assert_eq!(&m[42..44], b"cd");
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 2, 24], &mut m), 0);
+    assert_eq!(u32_at(&m, 24), 0);
+    assert_eq!(call(&mut w, "fd_write", &[2, 0, 1, 24], &mut m), 0);
+    assert_eq!(call(&mut w, "fd_write", &[1, 0, 2, 24], &mut m), 51);
+    assert_eq!(call(&mut w, "fd_write", &[1, 8, 1, 24], &mut m), 0);
+    assert_eq!(w.stdout(), b"cd\0");
+    assert_eq!(w.stderr(), b"ab");
+    assert_eq!(call(&mut w, "fd_close", &[1], &mut m), 0);
+    assert_eq!(call(&mut w, "fd_write", &[1, 8, 1, 24], &mut m), 8);
+}
+
+#[test]
+fn invalid_iovecs_do_not_partially_consume_input_or_output() {
+    let mut w = Wasi::default().stdin(vec![5]);
+    let mut m = [0; 64];
+    iov(&mut m, 0, 32, 1);
+    iov(&mut m, 8, u32::MAX, 3);
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 2, 24], &mut m), 21);
+    assert_eq!(call(&mut w, "fd_write", &[1, 0, 2, 24], &mut m), 21);
+    assert!(w.stdout().is_empty());
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 1, 63], &mut m), 21);
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 1, 24], &mut m), 0);
+    assert_eq!(m[32], 5);
+    assert_eq!(
+        call(&mut w, "fd_write", &[1, 0, u32::MAX as u64, 24], &mut m),
+        28
+    );
+}
+
+#[test]
+fn readonly_snapshot_stays_immutable_even_with_writable_scratch() {
+    let mut w = Wasi::default()
+        .scratch(80)
+        .mount_readonly("x", vec![7, 8])
+        .unwrap();
+    let mut m = [0; 64];
+    m[0] = b'x';
+    assert_eq!(
+        call(&mut w, "path_open", &[3, 0, 0, 1, 0, 64, 0, 0, 4], &mut m),
+        76
+    );
+    assert_eq!(
+        call(&mut w, "path_open", &[3, 0, 0, 1, 8, 2, 0, 0, 4], &mut m),
+        76
+    );
+    assert_eq!(call(&mut w, "path_unlink_file", &[3, 0, 1], &mut m), 76);
+    assert_eq!(
+        call(&mut w, "path_open", &[3, 0, 0, 1, 0, 2, 0, 0, 4], &mut m),
+        0
+    );
+    assert_eq!(u32_at(&m, 4), 4);
+    iov(&mut m, 8, 32, 8);
+    assert_eq!(call(&mut w, "fd_read", &[4, 8, 1, 24], &mut m), 0);
+    assert_eq!(&m[32..34], &[7, 8]);
+    assert_eq!(call(&mut w, "fd_write", &[4, 8, 1, 24], &mut m), 76);
+    assert_eq!(w.file("x"), Some(&[7, 8][..]));
+}
+
+#[test]
+fn path_traversal_and_invalid_names_are_rejected() {
+    let mut w = Wasi::default().scratch(4096);
+    let mut m = [0; 64];
+    for name in ["..", "../x", "a/../x", "/x", "x\\y", "x\0", "././../x"] {
+        m[..name.len()].copy_from_slice(name.as_bytes());
+        assert_eq!(
+            call(
+                &mut w,
+                "path_open",
+                &[3, 0, 0, name.len() as u64, 1, 64, 0, 0, 32],
+                &mut m
+            ),
+            76
+        );
+    }
+}
+
+#[test]
+fn virtual_file_seek_resize_quota_and_rights_attenuation() {
+    let mut w = Wasi::default().scratch(8);
+    let mut m = [0; 64];
+    m[0] = b'x';
+    let rights = 2 | 4 | 32 | 64 | (1 << 22);
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[3, 0, 0, 1, 1, rights, 0, 0, 4],
+            &mut m
+        ),
+        0
+    );
+    iov(&mut m, 8, 32, 3);
+    m[32..35].copy_from_slice(b"abc");
+    assert_eq!(call(&mut w, "fd_pwrite", &[4, 8, 1, 2, 24], &mut m), 0);
+    assert_eq!(call(&mut w, "fd_tell", &[4, 24], &mut m), 0);
+    assert_eq!(u32_at(&m, 24), 0);
+    assert_eq!(w.file("x"), Some(&b"\0\0abc"[..]));
+    assert_eq!(
+        call(&mut w, "fd_seek", &[4, (-2i64) as u64, 2, 24], &mut m),
+        0
+    );
+    assert_eq!(u32_at(&m, 24), 3);
+    assert_eq!(call(&mut w, "fd_write", &[4, 8, 1, 24], &mut m), 0);
+    assert_eq!(w.file("x"), Some(&b"\0\0aabc"[..]));
+    assert_eq!(call(&mut w, "fd_write", &[4, 8, 1, 24], &mut m), 51);
+    assert_eq!(call(&mut w, "fd_filestat_set_size", &[4, 4], &mut m), 0);
+    assert_eq!(call(&mut w, "fd_fdstat_set_rights", &[4, 2, 0], &mut m), 0);
+    assert_eq!(
+        call(&mut w, "fd_fdstat_set_rights", &[4, rights, 0], &mut m),
+        76
+    );
+    assert_eq!(call(&mut w, "fd_write", &[4, 8, 1, 24], &mut m), 76);
+    assert_eq!(call(&mut w, "fd_close", &[4], &mut m), 0);
+    assert_eq!(call(&mut w, "path_unlink_file", &[3, 0, 1], &mut m), 0);
+    assert!(w.file("x").is_none());
+}

@@ -1,0 +1,533 @@
+// Standalone support code. Keep dependencies in the standard library so this file
+// can also be embedded directly in the generated crate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Trap {
+    Unreachable,
+    MemoryOutOfBounds,
+    TableOutOfBounds,
+    IntegerDivisionByZero,
+    IntegerOverflow,
+    InvalidConversionToInteger,
+    IndirectCallTypeMismatch,
+    UninitializedElement,
+    StackOverflow,
+    FuelExhausted,
+    DeadlineExceeded,
+    Cancelled,
+    ResourceLimitExceeded,
+    Exit(u32),
+    UnknownImport,
+    InvalidArguments,
+    UnknownExport,
+}
+
+impl std::fmt::Display for Trap {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for Trap {}
+
+/// Only explicitly provided imports can observe or affect the outside world.
+pub trait Host {
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u64],
+        memory: &mut [u8],
+    ) -> Result<Vec<u64>, Trap>;
+}
+
+impl Host for () {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+}
+
+/// Cloning this configuration shares the cancellation token.
+#[derive(Clone, Debug)]
+pub struct Limits {
+    pub max_pages: u32,
+    pub max_table: u32,
+    pub max_call_depth: u32,
+    pub max_stack_values: usize,
+    pub fuel: u64,
+    pub deadline: Option<std::time::Instant>,
+    pub cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            max_pages: 1024,
+            max_table: 1 << 20,
+            max_call_depth: 512,
+            max_stack_values: 1 << 20,
+            fuel: 100_000_000,
+            deadline: None,
+            cancel: Default::default(),
+        }
+    }
+}
+
+/// A deep copy snapshots guest state. Host capabilities are held separately.
+#[derive(Clone, Debug)]
+pub struct Runtime {
+    pub memory: Vec<u8>,
+    pub table: Vec<u64>,
+    pub globals: Vec<u64>,
+    pub limits: Limits,
+    pub data: Vec<&'static [u8]>,
+    pub elements: Vec<&'static [u64]>,
+    depth: u32,
+    page_cap: u32,
+    table_cap: u32,
+}
+
+const PAGE_SIZE: usize = 65536;
+const GROW_FAILED: u64 = u32::MAX as u64;
+
+fn extend_to<T: Clone>(values: &mut Vec<T>, len: usize, init: T) -> Result<(), Trap> {
+    if len > values.len() {
+        values
+            .try_reserve_exact(len - values.len())
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        values.resize(len, init);
+    }
+    Ok(())
+}
+
+#[inline]
+fn checked_span(
+    start: u64,
+    len: u64,
+    bound: usize,
+    trap: Trap,
+) -> Result<std::ops::Range<usize>, Trap> {
+    let end = start.checked_add(len).ok_or(trap)?;
+    if end > bound as u64 {
+        return Err(trap);
+    }
+    Ok(start as usize..end as usize)
+}
+
+impl Runtime {
+    pub fn new(
+        limits: Limits,
+        min_pages: u32,
+        max_pages: u32,
+        min_table: u32,
+        max_table: u32,
+    ) -> Result<Self, Trap> {
+        let page_cap = max_pages.min(limits.max_pages).min(65536);
+        let table_cap = max_table.min(limits.max_table);
+        if min_pages > page_cap || min_table > table_cap {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        let mut rt = Self {
+            memory: Vec::new(),
+            table: Vec::new(),
+            globals: Vec::new(),
+            limits,
+            data: Vec::new(),
+            elements: Vec::new(),
+            depth: 0,
+            page_cap,
+            table_cap,
+        };
+        rt.tick(0)?;
+        if rt.grow(min_pages.into()) == GROW_FAILED
+            || rt.table_grow(u64::MAX, min_table.into()) == GROW_FAILED
+        {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        Ok(rt)
+    }
+
+    #[inline]
+    pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
+        if self
+            .limits
+            .cancel
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return Err(Trap::Cancelled);
+        }
+        if self
+            .limits
+            .deadline
+            .is_some_and(|end| std::time::Instant::now() >= end)
+        {
+            return Err(Trap::DeadlineExceeded);
+        }
+        self.limits.fuel = self
+            .limits
+            .fuel
+            .checked_sub(cost)
+            .ok_or(Trap::FuelExhausted)?;
+        Ok(())
+    }
+
+    #[inline]
+    pub fn enter(&mut self) -> Result<(), Trap> {
+        if self.depth >= self.limits.max_call_depth {
+            return Err(Trap::StackOverflow);
+        }
+        self.depth += 1;
+        Ok(())
+    }
+
+    #[inline]
+    pub fn leave(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
+    pub fn size(&self) -> u64 {
+        (self.memory.len() / PAGE_SIZE) as u64
+    }
+
+    pub fn grow(&mut self, delta: u64) -> u64 {
+        let old = self.size();
+        let Some(new) = old
+            .checked_add(delta)
+            .filter(|n| *n <= u64::from(self.page_cap.min(self.limits.max_pages)))
+        else {
+            return GROW_FAILED;
+        };
+        let Some(bytes) = (new as usize).checked_mul(PAGE_SIZE) else {
+            return GROW_FAILED;
+        };
+        if extend_to(&mut self.memory, bytes, 0).is_err() {
+            return GROW_FAILED;
+        }
+        old
+    }
+
+    pub fn table_grow(&mut self, init: u64, delta: u64) -> u64 {
+        let old = self.table.len() as u64;
+        let Some(new) = old
+            .checked_add(delta)
+            .filter(|n| *n <= u64::from(self.table_cap.min(self.limits.max_table)))
+        else {
+            return GROW_FAILED;
+        };
+        if extend_to(&mut self.table, new as usize, init).is_err() {
+            return GROW_FAILED;
+        }
+        old
+    }
+
+    #[inline]
+    pub fn table_get(&self, index: u64) -> Result<u64, Trap> {
+        let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+        self.table.get(idx).copied().ok_or(Trap::TableOutOfBounds)
+    }
+
+    #[inline]
+    pub fn table_set(&mut self, index: u64, val: u64) -> Result<(), Trap> {
+        let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+        *self.table.get_mut(idx).ok_or(Trap::TableOutOfBounds)? = val;
+        Ok(())
+    }
+
+    #[inline]
+    pub fn load(&self, op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
+        let pos = effective_address(addr, offset)?;
+        let bytes = self.memory.get(pos..).ok_or(Trap::MemoryOutOfBounds)?;
+        macro_rules! read {
+            ($ty:ty) => {
+                <$ty>::from_le_bytes(*bytes.first_chunk().ok_or(Trap::MemoryOutOfBounds)?)
+            };
+        }
+        Ok(match op {
+            0x28 | 0x2a => read!(u32) as u64,
+            0x29 | 0x2b => read!(u64),
+            0x2c => read!(i8) as u32 as u64,
+            0x2d | 0x31 => read!(u8) as u64,
+            0x2e => read!(i16) as u32 as u64,
+            0x2f | 0x33 => read!(u16) as u64,
+            0x30 => read!(i8) as u64,
+            0x32 => read!(i16) as u64,
+            0x34 => read!(i32) as u64,
+            0x35 => read!(u32) as u64,
+            _ => return Err(Trap::Unreachable),
+        })
+    }
+
+    #[inline]
+    pub fn store(&mut self, op: u8, addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
+        let pos = effective_address(addr, offset)?;
+        let bytes = self.memory.get_mut(pos..).ok_or(Trap::MemoryOutOfBounds)?;
+        macro_rules! write {
+            ($ty:ty) => {
+                *bytes.first_chunk_mut().ok_or(Trap::MemoryOutOfBounds)? =
+                    (value as $ty).to_le_bytes()
+            };
+        }
+        match op {
+            0x36 | 0x38 | 0x3e => write!(u32),
+            0x37 | 0x39 => write!(u64),
+            0x3a | 0x3c => write!(u8),
+            0x3b | 0x3d => write!(u16),
+            _ => return Err(Trap::Unreachable),
+        }
+        Ok(())
+    }
+
+    pub fn memory_copy(&mut self, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
+        let from = checked_span(src, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
+        let to = checked_span(dst, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
+        self.memory.copy_within(from, to.start);
+        Ok(())
+    }
+
+    pub fn memory_fill(&mut self, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
+        let to = checked_span(dst, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
+        self.memory[to].fill(val as u8);
+        Ok(())
+    }
+
+    pub fn memory_init(
+        &mut self,
+        data_index: usize,
+        dst: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let data = self.data.get(data_index).ok_or(Trap::MemoryOutOfBounds)?;
+        let from = checked_span(src, len, data.len(), Trap::MemoryOutOfBounds)?;
+        let to = checked_span(dst, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
+        self.memory[to].copy_from_slice(&data[from]);
+        Ok(())
+    }
+
+    pub fn table_copy(&mut self, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
+        let from = checked_span(src, len, self.table.len(), Trap::TableOutOfBounds)?;
+        let to = checked_span(dst, len, self.table.len(), Trap::TableOutOfBounds)?;
+        self.table.copy_within(from, to.start);
+        Ok(())
+    }
+
+    pub fn table_fill(&mut self, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
+        let to = checked_span(dst, len, self.table.len(), Trap::TableOutOfBounds)?;
+        self.table[to].fill(val);
+        Ok(())
+    }
+
+    pub fn table_init(
+        &mut self,
+        element_index: usize,
+        dst: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let data = self
+            .elements
+            .get(element_index)
+            .ok_or(Trap::TableOutOfBounds)?;
+        let from = checked_span(src, len, data.len(), Trap::TableOutOfBounds)?;
+        let to = checked_span(dst, len, self.table.len(), Trap::TableOutOfBounds)?;
+        self.table[to].copy_from_slice(&data[from]);
+        Ok(())
+    }
+}
+
+#[inline]
+fn effective_address(addr: u64, offset: u64) -> Result<usize, Trap> {
+    addr.checked_add(offset)
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or(Trap::MemoryOutOfBounds)
+}
+
+// Converting the truncated integral part avoids rounding the upper bound to
+// a representable integer. The upper bound is always an exact power of two.
+#[inline]
+fn truncated(x: f64, signed: bool, wide: bool) -> Result<u64, Trap> {
+    let n = x.trunc();
+    if n.is_nan() {
+        return Err(Trap::InvalidConversionToInteger);
+    }
+    let upper = match (signed, wide) {
+        (true, false) => 2147483648.0,
+        (false, false) => 4294967296.0,
+        (true, true) => 9223372036854775808.0,
+        (false, true) => 18446744073709551616.0,
+    };
+    if n >= upper || n < (if signed { -upper } else { 0.0 }) {
+        return Err(Trap::IntegerOverflow);
+    }
+    let bits = if signed { n as i64 as u64 } else { n as u64 };
+    Ok(if wide { bits } else { bits as u32 as u64 })
+}
+
+/// Raw scalar instructions use WebAssembly opcode bytes. The eight saturating
+/// conversions are assigned internal codes 0xc5..=0xcc in subopcode order.
+#[inline]
+pub fn unary(op: u8, a: u64) -> Result<u64, Trap> {
+    let x = a as u32;
+    let f = f32::from_bits(x);
+    let d = f64::from_bits(a);
+    Ok(match op {
+        0x45 => (x == 0) as u64,
+        0x50 => (a == 0) as u64,
+        0x67 => x.leading_zeros() as u64,
+        0x68 => x.trailing_zeros() as u64,
+        0x69 => x.count_ones() as u64,
+        0x79 => a.leading_zeros() as u64,
+        0x7a => a.trailing_zeros() as u64,
+        0x7b => a.count_ones() as u64,
+        0x8b => f.abs().to_bits() as u64,
+        0x8c => (-f).to_bits() as u64,
+        0x8d => f.ceil().to_bits() as u64,
+        0x8e => f.floor().to_bits() as u64,
+        0x8f => f.trunc().to_bits() as u64,
+        0x90 => f.round_ties_even().to_bits() as u64,
+        0x91 => f.sqrt().to_bits() as u64,
+        0x99 => d.abs().to_bits(),
+        0x9a => (-d).to_bits(),
+        0x9b => d.ceil().to_bits(),
+        0x9c => d.floor().to_bits(),
+        0x9d => d.trunc().to_bits(),
+        0x9e => d.round_ties_even().to_bits(),
+        0x9f => d.sqrt().to_bits(),
+        0xa7 | 0xad | 0xbc | 0xbe => x as u64,
+        0xa8 | 0xa9 | 0xae | 0xaf => truncated(f.into(), op & 1 == 0, op >= 0xae)?,
+        0xaa | 0xab | 0xb0 | 0xb1 => truncated(d, op & 1 == 0, op >= 0xb0)?,
+        0xac | 0xc4 => a as i32 as u64,
+        0xb2 => (x as i32 as f32).to_bits() as u64,
+        0xb3 => (x as f32).to_bits() as u64,
+        0xb4 => (a as i64 as f32).to_bits() as u64,
+        0xb5 => (a as f32).to_bits() as u64,
+        0xb6 => (d as f32).to_bits() as u64,
+        0xb7 => (x as i32 as f64).to_bits(),
+        0xb8 => (x as f64).to_bits(),
+        0xb9 => (a as i64 as f64).to_bits(),
+        0xba => (a as f64).to_bits(),
+        0xbb => (f as f64).to_bits(),
+        0xbd | 0xbf => a,
+        0xc0 => x as i8 as u32 as u64,
+        0xc1 => x as i16 as u32 as u64,
+        0xc2 => a as i8 as u64,
+        0xc3 => a as i16 as u64,
+        0xc5 => f as i32 as u32 as u64,
+        0xc6 => f as u32 as u64,
+        0xc7 => d as i32 as u32 as u64,
+        0xc8 => d as u32 as u64,
+        0xc9 => f as i64 as u64,
+        0xca => f as u64,
+        0xcb => d as i64 as u64,
+        0xcc => d as u64,
+        _ => return Err(Trap::Unreachable),
+    })
+}
+
+// Rust's min/max skip single NaNs. Wasm propagates NaNs and specifies the
+// sign of zero for mixed signs.
+macro_rules! float_extreme {
+    ($x:expr, $y:expr, $min:expr) => {{
+        let (left, right) = ($x, $y);
+        if left.is_nan() || right.is_nan() {
+            (left + right).to_bits()
+        } else if left == right {
+            if $min {
+                left.to_bits() | right.to_bits()
+            } else {
+                left.to_bits() & right.to_bits()
+            }
+        } else if (left < right) == $min {
+            left.to_bits()
+        } else {
+            right.to_bits()
+        }
+    }};
+}
+
+#[inline]
+pub fn binary(op: u8, a: u64, b: u64) -> Result<u64, Trap> {
+    let (x, y) = (a as u32, b as u32);
+    let (i, j) = (x as i32, y as i32);
+    let (s, t) = (a as i64, b as i64);
+    let (f, g) = (f32::from_bits(x), f32::from_bits(y));
+    let (d, e) = (f64::from_bits(a), f64::from_bits(b));
+    Ok(match op {
+        0x46 => (x == y) as u64,
+        0x47 => (x != y) as u64,
+        0x48 => (i < j) as u64,
+        0x49 => (x < y) as u64,
+        0x4a => (i > j) as u64,
+        0x4b => (x > y) as u64,
+        0x4c => (i <= j) as u64,
+        0x4d => (x <= y) as u64,
+        0x4e => (i >= j) as u64,
+        0x4f => (x >= y) as u64,
+        0x51 => (a == b) as u64,
+        0x52 => (a != b) as u64,
+        0x53 => (s < t) as u64,
+        0x54 => (a < b) as u64,
+        0x55 => (s > t) as u64,
+        0x56 => (a > b) as u64,
+        0x57 => (s <= t) as u64,
+        0x58 => (a <= b) as u64,
+        0x59 => (s >= t) as u64,
+        0x5a => (a >= b) as u64,
+        0x5b => (f == g) as u64,
+        0x5c => (f != g) as u64,
+        0x5d => (f < g) as u64,
+        0x5e => (f > g) as u64,
+        0x5f => (f <= g) as u64,
+        0x60 => (f >= g) as u64,
+        0x61 => (d == e) as u64,
+        0x62 => (d != e) as u64,
+        0x63 => (d < e) as u64,
+        0x64 => (d > e) as u64,
+        0x65 => (d <= e) as u64,
+        0x66 => (d >= e) as u64,
+        0x6a => x.wrapping_add(y) as u64,
+        0x6b => x.wrapping_sub(y) as u64,
+        0x6c => x.wrapping_mul(y) as u64,
+        0x6d..=0x70 if y == 0 => return Err(Trap::IntegerDivisionByZero),
+        0x6d => i.checked_div(j).ok_or(Trap::IntegerOverflow)? as u32 as u64,
+        0x6e => (x / y) as u64,
+        0x6f => i.wrapping_rem(j) as u32 as u64,
+        0x70 => (x % y) as u64,
+        0x71 => (x & y) as u64,
+        0x72 => (x | y) as u64,
+        0x73 => (x ^ y) as u64,
+        0x74 => x.wrapping_shl(y) as u64,
+        0x75 => i.wrapping_shr(y) as u32 as u64,
+        0x76 => x.wrapping_shr(y) as u64,
+        0x77 => x.rotate_left(y) as u64,
+        0x78 => x.rotate_right(y) as u64,
+        0x7c => a.wrapping_add(b),
+        0x7d => a.wrapping_sub(b),
+        0x7e => a.wrapping_mul(b),
+        0x7f..=0x82 if b == 0 => return Err(Trap::IntegerDivisionByZero),
+        0x7f => s.checked_div(t).ok_or(Trap::IntegerOverflow)? as u64,
+        0x80 => a / b,
+        0x81 => s.wrapping_rem(t) as u64,
+        0x82 => a % b,
+        0x83 => a & b,
+        0x84 => a | b,
+        0x85 => a ^ b,
+        0x86 => a.wrapping_shl(y),
+        0x87 => s.wrapping_shr(y) as u64,
+        0x88 => a.wrapping_shr(y),
+        0x89 => a.rotate_left(y),
+        0x8a => a.rotate_right(y),
+        0x92 => (f + g).to_bits() as u64,
+        0x93 => (f - g).to_bits() as u64,
+        0x94 => (f * g).to_bits() as u64,
+        0x95 => (f / g).to_bits() as u64,
+        0x96 | 0x97 => float_extreme!(f, g, op == 0x96) as u64,
+        0x98 => f.copysign(g).to_bits() as u64,
+        0xa0 => (d + e).to_bits(),
+        0xa1 => (d - e).to_bits(),
+        0xa2 => (d * e).to_bits(),
+        0xa3 => (d / e).to_bits(),
+        0xa4 | 0xa5 => float_extreme!(d, e, op == 0xa4),
+        0xa6 => d.copysign(e).to_bits(),
+        _ => return Err(Trap::Unreachable),
+    })
+}
