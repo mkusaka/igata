@@ -1,0 +1,55 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+#[derive(Default)]
+struct Backend(u32);
+impl Host for Backend {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "host");
+        let [N(arg)] = args else { panic!() };
+        self.0 = 0;
+        Ok(ComponentCall::Pending(*arg))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert!(!cancel);
+        self.0 += 1;
+        Ok(if self.0 < 4 {
+            ComponentCall::Pending(token)
+        } else {
+            ComponentCall::Ready(Some(N(token + 17)))
+        })
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
+    let ok = |v| Ok(Some(N(v)));
+    let bound = vm.rt.limits.max_stack_values;
+    for input in 1..21 {
+        assert_eq!(vm.invoke_component("deliver", &[N(input)]), Ok(None));
+        assert_eq!(vm.invoke_component("finish", &[N(0)]), ok(input));
+        for (mode, expected) in [(0, input * 9), (1, input + 10), (2, input + 17)] {
+            assert_eq!(vm.invoke_component("start", &[N(mode), N(input)]), ok(1));
+            if mode == 2 {
+                assert_eq!(vm.host.0, 1);
+            }
+            assert_eq!(
+                vm.invoke_component("finish", &[N((mode != 1) as u64)]),
+                ok(expected)
+            );
+            assert_eq!(vm.rt.limits.max_stack_values, bound);
+            assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+        }
+        assert_eq!(vm.invoke_component("start", &[N(1), N(input)]), ok(1));
+        assert_eq!(vm.invoke_component("cancel", &[]), ok(4));
+    }
+    assert_eq!(vm.invoke_component("start", &[N(0), N(77)]), ok(1));
+    assert_eq!(
+        vm.invoke_component("finish", &[N(0)]),
+        Err(Trap::Unreachable)
+    );
+    assert_eq!(vm.rt.limits.max_stack_values, bound);
+    assert_eq!(vm.invoke_component("start", &[N(0), N(3)]), ok(1));
+    assert_eq!(vm.invoke_component("finish", &[N(1)]), ok(27));
+}

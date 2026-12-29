@@ -223,7 +223,7 @@ impl<H: Host> Instance<H> {
         if let Some(event) = self.take_event(id)? {
             return Ok(event[2]);
         }
-        if sig.async_ || self.has_ready_thread() {
+        if sig.async_ || self.has_ready_thread() || self.can_defer() {
             Ok(BLOCKED)
         } else {
             self.end_mut(id)?.buffer = None;

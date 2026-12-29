@@ -368,7 +368,9 @@ impl<H: Host> Instance<H> {
         let result = call(self);
         self.rt.resources.as_mut().ok_or(BAD)?.nesting -= 1;
         self.rt.canonical_lock = false;
-        self.rt.limits.max_stack_values = stack_limit;
+        // Suspended guest calls may have parked a stack or consumed a
+        // previous reservation. Only restore the caller's own register file.
+        self.rt.limits.max_stack_values += suspended;
         (self.values, self.high, self.frames, self.rt.pending) = saved;
         self.rt.leave();
         for r in pinned {
@@ -591,11 +593,11 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         };
         if let Some(ordinal) = guest {
-            let value = self.bridge(ordinal, &values)?;
             if sig.async_ {
-                self.store_async(sig, dst.map_or(0, |r| r.start), value)?;
-                return Ok(vec![SUBTASK_RETURNED as u64]);
+                let call = self.start_bridge(ordinal, &values)?;
+                return self.start_subtask(index, sig, dst.map_or(0, |r| r.start), call, loans);
             }
+            let value = self.bridge(ordinal, &values)?;
             return self.lower_result(sig, value, dst);
         }
         if sig.async_ {
@@ -639,6 +641,14 @@ impl<H: Host> Instance<H> {
     }
 
     fn invoke_lift(&mut self, ordinal: usize, args: &[V]) -> R<Option<V>> {
+        self.begin_lift(ordinal, args, None)
+    }
+    fn begin_lift(
+        &mut self,
+        ordinal: usize,
+        args: &[V],
+        bridge_token: Option<u64>,
+    ) -> R<Option<V>> {
         let (_, core, sig) = LIFT[ordinal];
         if args.len() != sig.params.len() {
             return Err(BAD);
@@ -666,10 +676,17 @@ impl<H: Host> Instance<H> {
         let nesting = self.rt.resources.as_ref().map_or(0, |t| t.nesting);
         self.scheduler().task = Some(Task {
             lift: ordinal,
+            bridge_token,
             nesting,
             ..Task::default()
         });
         let raw = self.call_task(core, sig, &flat);
+        self.finish_lift(sig, raw)
+    }
+    fn finish_lift(&mut self, sig: Sig, raw: R<Vec<u64>>) -> R<Option<V>> {
+        if raw.is_ok() && self.task()?.pause.is_some() {
+            return Ok(None);
+        }
         let mut task = self.scheduler().task.take().ok_or(BAD)?;
         if let Some(group) = task.threads.take() {
             self.release_threads(*group)?;

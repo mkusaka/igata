@@ -67,20 +67,33 @@ impl<H: Host> Instance<H> {
             return Ok(false);
         }
         let task = self.task()?;
-        if task.result.is_none() && !task.cancellation && self.host.canonical_cancel_requested() {
+        if task.result.is_none()
+            && !task.cancellation
+            && (task.cancel_requested || self.host.canonical_cancel_requested())
+        {
             self.task()?.cancellation = true;
             return Ok(true);
         }
         Ok(false)
     }
     fn call_task(&mut self, core: &str, sig: Sig, args: &[u64]) -> R<Vec<u64>> {
-        let mut raw = self.invoke(core, args)?;
+        let raw = self.invoke(core, args)?;
+        self.drive_callback(sig, raw)
+    }
+    fn drive_callback(&mut self, sig: Sig, mut raw: Vec<u64>) -> R<Vec<u64>> {
         if let Some(callback) = sig.callback {
             loop {
                 let [packed] = raw.as_slice() else {
                     return Err(BAD);
                 };
                 let packed = *packed as u32;
+                if matches!(packed & 15, 1 | 2)
+                    && self.task()?.bridge_token.is_some()
+                    && self.task()?.result.is_none()
+                {
+                    self.task()?.pause = Some(Box::new(Pause::Callback(packed)));
+                    return Ok(Vec::new());
+                }
                 let event = match packed & 15 {
                     0 => break,
                     1 if self.cancel_event()? => [6, 0, 0],
@@ -211,12 +224,36 @@ impl<H: Host> Instance<H> {
             return Ok(None);
         }
         self.rt.tick(1)?;
-        let status = match self.host.canonical_poll(task.token, task.cancelling)? {
+        let (sig, call) = match *LOWER.get(task.binding).ok_or(BAD)? {
+            Lower::Host(_, _, sig) => (sig, self.host.canonical_poll(task.token, task.cancelling)?),
+            Lower::Guest(ordinal, sig) => {
+                match self.poll_bridge(ordinal, task.token, task.cancelling) {
+                    Ok(call) => (sig, call),
+                    Err(error) => {
+                        // A trapped child with no remaining continuation cannot
+                        // produce a second event. Release all borrowed entries.
+                        let owner = LIFT[ordinal].0;
+                        let pending = self
+                            .scheduler()
+                            .parked
+                            .get(&owner)
+                            .and_then(|r| r.scheduler.task.as_ref())
+                            .is_some_and(|t| t.bridge_token == Some(task.token));
+                        if !pending {
+                            self.discard_subtask(id)?;
+                        }
+                        return Err(error);
+                    }
+                }
+            }
+            _ => return Err(BAD),
+        };
+        let status = match call {
             ComponentCall::Ready(value) => {
-                let Lower::Host(_, _, sig) = *LOWER.get(task.binding).ok_or(BAD)? else {
-                    return Err(BAD);
-                };
-                self.store_async(sig, task.destination, value)?;
+                if let Err(error) = self.store_async(sig, task.destination, value) {
+                    self.discard_subtask(id)?;
+                    return Err(error);
+                }
                 SUBTASK_RETURNED
             }
             ComponentCall::Cancelled if task.cancelling => CANCELLED_BEFORE_RETURN,
@@ -231,6 +268,16 @@ impl<H: Host> Instance<H> {
             .get_mut(&id)
             .ok_or(INVALID)?
             .delivered = true;
+        self.release_loans(id)?;
+        Ok(Some(status))
+    }
+    fn discard_subtask(&mut self, id: u32) -> R<()> {
+        let s = self.scheduler();
+        s.tasks.remove(&id);
+        s.membership.remove(&id);
+        self.release_loans(id)
+    }
+    fn release_loans(&mut self, id: u32) -> R<()> {
         let s = self.scheduler();
         if let Some(loans) = s.loans.remove(&id) {
             s.outstanding -= loans.len();
@@ -242,7 +289,7 @@ impl<H: Host> Instance<H> {
                 }
             }
         }
-        Ok(Some(status))
+        Ok(())
     }
     // A stable round-robin order prevents a busy endpoint from starving peers.
     fn wait_event(&mut self, set: u32, wait: bool) -> R<Event> {
@@ -341,7 +388,9 @@ impl<H: Host> Instance<H> {
                 return one(0);
             }
             Yield => {
-                if self.task()?.threads.is_some() {
+                if self.can_defer() {
+                    self.task()?.request = Some((base, ThreadWait::Yield));
+                } else if self.task()?.threads.is_some() {
                     self.switch_thread(true, None, false)?;
                 } else {
                     std::thread::yield_now();
@@ -390,7 +439,7 @@ impl<H: Host> Instance<H> {
             Wait(memory, wait) => {
                 let p = arg(1)? as usize;
                 span(self.rt.memory_at(memory).ok_or(OOB)?.len(), p, 8, 4)?;
-                let defer = wait && self.has_ready_thread();
+                let defer = wait && (self.has_ready_thread() || self.can_defer());
                 let event = self.wait_event(id, wait && !defer)?;
                 if defer && event[0] == 0 {
                     self.park_wait(base, ThreadWait::Set(id, memory, p))?;
@@ -420,7 +469,7 @@ impl<H: Host> Instance<H> {
                     if asynchronous {
                         return one(BLOCKED);
                     }
-                    if self.has_ready_thread() {
+                    if self.has_ready_thread() || self.can_defer() {
                         self.park_wait(base, ThreadWait::Cancel(id))?;
                         return one(0);
                     }

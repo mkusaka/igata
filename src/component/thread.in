@@ -115,6 +115,11 @@ impl<H: Host> Instance<H> {
         let Some(task) = table.scheduler.task.as_mut() else {
             return Ok(ThreadReturn::Continue);
         };
+        if let Some(request) = task.request.take() {
+            let thread = self.park_stack()?;
+            self.task()?.pause = Some(Box::new(Pause::Stack(request, thread)));
+            return Ok(ThreadReturn::Finish(Vec::new()));
+        }
         if task.nesting != table.nesting
             || task.threads.as_ref().is_none_or(|g| {
                 g.request.is_none() && g.waiting.is_empty() && !self.frames.is_empty()
@@ -136,42 +141,7 @@ impl<H: Host> Instance<H> {
         }
         loop {
             let id = if let Some((next, ready)) = g.request.take() {
-                let remaining = self
-                    .rt
-                    .limits
-                    .max_stack_values
-                    .checked_sub(self.values.len())
-                    .ok_or(Trap::StackOverflow)?;
-                let mut pins = Vec::new();
-                if HAS_HEAP {
-                    for &r in &self.values {
-                        if self.rt.heap.type_id(r).is_ok() {
-                            if let Err(error) = self.rt.heap.pin(r) {
-                                for p in pins {
-                                    self.rt.heap.unpin(p)?;
-                                }
-                                return Err(error);
-                            }
-                            pins.push(r);
-                        }
-                    }
-                }
-                self.rt.limits.max_stack_values = remaining;
-                let resume = self.frames.pop();
-                if resume.is_some() {
-                    self.rt.leave();
-                }
-                g.parked.insert(
-                    g.active,
-                    GuestThread {
-                        values: std::mem::take(&mut self.values),
-                        high: std::mem::take(&mut self.high),
-                        frames: std::mem::take(&mut self.frames),
-                        resume,
-                        pins,
-                        context: self.task()?.context,
-                    },
-                );
+                g.parked.insert(g.active, self.park_stack()?);
                 if ready {
                     g.ready.push_back(g.active);
                 }
@@ -222,6 +192,7 @@ impl<H: Host> Instance<H> {
             .and_then(|t| t.threads.as_ref())
             .is_some_and(|g| {
                 g.waiting.values().any(|(_, wait)| match *wait {
+                    ThreadWait::Yield => false,
                     ThreadWait::Set(x, ..) | ThreadWait::Copy(x) | ThreadWait::Cancel(x) => x == id,
                 })
             })
@@ -234,6 +205,10 @@ impl<H: Host> Instance<H> {
         })
     }
     fn park_wait(&mut self, base: usize, wait: ThreadWait) -> R<()> {
+        if self.can_defer() {
+            self.task()?.request = Some((base, wait));
+            return Ok(());
+        }
         self.switch_thread(false, None, false)?;
         let g = self.thread_group()?;
         g.waiting.insert(g.active, (base, wait));
@@ -260,6 +235,7 @@ impl<H: Host> Instance<H> {
                 }
                 self.rt.tick(1)?;
                 let status = match wait {
+                    ThreadWait::Yield => 0,
                     ThreadWait::Set(set, memory, p) => {
                         let event = self.wait_event(set, false)?;
                         if event[0] == 0 {
@@ -300,5 +276,43 @@ impl<H: Host> Instance<H> {
             }
             std::thread::yield_now();
         }
+    }
+}
+
+impl<H: Host> Instance<H> {
+    fn park_stack(&mut self) -> R<GuestThread> {
+        let remaining = self
+            .rt
+            .limits
+            .max_stack_values
+            .checked_sub(self.values.len())
+            .ok_or(Trap::StackOverflow)?;
+        let mut pins = Vec::new();
+        if HAS_HEAP {
+            for &r in &self.values {
+                if self.rt.heap.type_id(r).is_ok() {
+                    if let Err(error) = self.rt.heap.pin(r) {
+                        for p in pins {
+                            self.rt.heap.unpin(p)?;
+                        }
+                        return Err(error);
+                    }
+                    pins.push(r);
+                }
+            }
+        }
+        self.rt.limits.max_stack_values = remaining;
+        let resume = self.frames.pop();
+        if resume.is_some() {
+            self.rt.leave();
+        }
+        Ok(GuestThread {
+            values: std::mem::take(&mut self.values),
+            high: std::mem::take(&mut self.high),
+            frames: std::mem::take(&mut self.frames),
+            resume,
+            pins,
+            context: self.task()?.context,
+        })
     }
 }

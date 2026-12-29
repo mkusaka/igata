@@ -88,3 +88,128 @@ fn exported(name: &str) -> R<usize> {
         .map(|i| EXPORTED[i].1)
         .map_err(|_| Trap::UnknownExport)
 }
+
+use component_state::Pause;
+impl<H: Host> Instance<H> {
+    fn can_defer(&self) -> bool {
+        !CAN_SWITCH
+            && self.rt.resources.as_ref().is_some_and(|r| {
+                r.scheduler.task.as_ref().is_some_and(|task| {
+                    task.bridge_token.is_some()
+                        && task.nesting == r.nesting
+                        && task.threads.is_none()
+                        && task.result.is_none()
+                        && LIFT
+                            .get(task.lift)
+                            .is_some_and(|t| t.2.async_ && t.2.callback.is_none())
+                })
+            })
+    }
+    fn start_bridge(&mut self, ordinal: usize, args: &[V]) -> R<ComponentCall> {
+        let token = self.reserve_handles(1)? as u64;
+        self.scoped_bridge(ordinal, token, false, |vm| {
+            vm.begin_lift(ordinal, args, Some(token))
+        })
+    }
+    fn scoped_bridge(
+        &mut self,
+        ordinal: usize,
+        token: u64,
+        resume: bool,
+        call: impl FnOnce(&mut Self) -> R<Option<V>>,
+    ) -> R<ComponentCall> {
+        let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
+        self.with_suspended(false, |vm| {
+            let caller = vm.select_component(owner, !resume)?;
+            let outcome = call(vm);
+            let pending = vm
+                .scheduler()
+                .task
+                .as_ref()
+                .is_some_and(|task| task.pause.is_some() && task.bridge_token == Some(token));
+            vm.select_component(caller, false)?;
+            let value = outcome?;
+            Ok(if pending {
+                ComponentCall::Pending(token)
+            } else {
+                ComponentCall::Ready(value)
+            })
+        })
+    }
+    fn poll_bridge(&mut self, ordinal: usize, token: u64, cancelling: bool) -> R<ComponentCall> {
+        let mut acknowledged = false;
+        let outcome = self.scoped_bridge(ordinal, token, true, |vm| {
+            let nesting = vm.rt.resources.as_ref().ok_or(BAD)?.nesting;
+            let task = vm.task()?;
+            if task.lift != ordinal || task.bridge_token != Some(token) {
+                return Err(INVALID);
+            }
+            task.nesting = nesting;
+            task.cancel_requested |= cancelling;
+            let pause = *task.pause.take().ok_or(INVALID)?;
+            let sig = LIFT[ordinal].2;
+            let raw = vm.resume_bridge(sig, pause);
+            acknowledged = vm.task()?.cancelled;
+            vm.finish_lift(sig, raw)
+        });
+        if acknowledged && cancelling && matches!(outcome, Err(Trap::Cancelled)) {
+            return Ok(ComponentCall::Cancelled);
+        }
+        outcome
+    }
+    fn resume_bridge(&mut self, sig: Sig, pause: Pause) -> R<Vec<u64>> {
+        match pause {
+            Pause::Callback(packed) => {
+                let event = if self.cancel_event()? {
+                    [6, 0, 0]
+                } else if packed & 15 == 1 {
+                    [0; 3]
+                } else {
+                    let event = self.wait_event(packed >> 4, false)?;
+                    if event[0] == 0 {
+                        self.task()?.pause = Some(Box::new(Pause::Callback(packed)));
+                        return Ok(Vec::new());
+                    }
+                    event
+                };
+                let raw = self.invoke(sig.callback.ok_or(BAD)?, &event.map(u64::from))?;
+                self.drive_callback(sig, raw)
+            }
+            Pause::Stack(request, thread) => {
+                let (slot, wait) = request;
+                let status = self.bridge_status(wait);
+                if matches!(status, Ok(None)) {
+                    self.task()?.pause = Some(Box::new(Pause::Stack(request, thread)));
+                    return Ok(Vec::new());
+                }
+                self.rt.limits.max_stack_values += thread.values.len();
+                self.values = thread.values;
+                self.high = thread.high;
+                self.frames = thread.frames;
+                for r in thread.pins {
+                    self.rt.heap.unpin(r)?;
+                }
+                let raw = (|| {
+                    *self.values.get_mut(slot).ok_or(BAD)? = status?.ok_or(BAD)? as u64;
+                    let (id, base, pc) = thread.resume.ok_or(BAD)?;
+                    self.dispatch_at(id, base, pc)
+                })();
+                self.finish_execution(raw)
+            }
+        }
+    }
+    fn bridge_status(&mut self, wait: ThreadWait) -> R<Option<u32>> {
+        match wait {
+            ThreadWait::Yield => Ok(Some(0)),
+            ThreadWait::Cancel(handle) => self.poll_subtask(handle),
+            ThreadWait::Copy(handle) => Ok(self.take_event(handle)?.map(|event| event[2])),
+            ThreadWait::Set(set, memory, p) => {
+                let event = self.wait_event(set, false)?;
+                if event[0] == 0 {
+                    return Ok(None);
+                }
+                self.store_wait(memory, p, event).map(Some)
+            }
+        }
+    }
+}

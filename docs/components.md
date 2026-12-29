@@ -120,10 +120,15 @@ The [nested guest](../tests/guests/nested.wat) instantiates one worker twice.
 A client imports an interface and two functions from these workers. It
 re-lowers their exports to core imports. Adapters copy typed argument and
 result values across the memory boundary. A UTF-8 caller can use a UTF-16
-callee with its own allocation and post-return hooks. A cross-component
-async lower drives the child to completion and returns the ready status.
-The caller stays suspended during the child call. Reentry into an active
-component traps. The bridge accepts scalar values, strings, error contexts,
+callee with its own allocation and post-return hooks. A cross-component async lower can complete immediately or return a
+pending subtask. The [deferred guest](../tests/guests/deferred.wat) parks
+stackful calls at yields, wait sets and synchronous future reads, then
+resumes them from a separate caller export. Callback calls can also yield, wait or acknowledge cancellation.
+A poll advances a suspended child. Blocking waits drive it to completion.
+Register stacks remain charged against the caller's stack limit, and GC
+roots stay pinned until resume. Reentry into the same active component
+traps. Child tasks that use explicit cooperative threads or core stack
+switching run their own scheduler to completion before returning. The bridge accepts scalar values, strings, error contexts,
 owned and borrowed resources, readable streams and futures, and aggregates
 of these types. Borrowed resources cannot outlive their call and are
 excluded from channel payloads.

@@ -205,3 +205,8 @@ fn bounded_parallel_component_agents() {
 fn channel_payloads_move_nested_handles() {
     run_fixture("payloads", include_str!("fixtures/payloads.in"));
 }
+
+#[test]
+fn nested_async_calls_resume_across_invocations() {
+    run_fixture("deferred", include_str!("fixtures/deferred.in"));
+}

@@ -69,7 +69,10 @@ impl<H: Host> Instance<H> {
         }
         self.values.clear();
         self.values.extend_from_slice(args);
-        let result = self.dispatch(id);
+        let result = self.dispatch_at(id, 0, 0);
+        self.finish_execution(result)
+    }
+    fn finish_execution(&mut self, result: Result<Vec<u64>, Trap>) -> Result<Vec<u64>, Trap> {
         if HAS_HEAP {
             self.rt.heap.suspend(&[])?;
         }
@@ -85,9 +88,12 @@ impl<H: Host> Instance<H> {
         result
     }
 
-    fn dispatch(&mut self, mut id: usize) -> Result<Vec<u64>, Trap> {
-        let mut base = 0usize;
-        let mut pc = 0;
+    fn dispatch_at(
+        &mut self,
+        mut id: usize,
+        mut base: usize,
+        mut pc: usize,
+    ) -> Result<Vec<u64>, Trap> {
         loop {
             let f = &FUNCS[id];
             if PROFILE_FUNCS && pc == 0 {

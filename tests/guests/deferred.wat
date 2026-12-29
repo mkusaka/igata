@@ -1,0 +1,151 @@
+(component
+  (import "host" (func $host async (param "arg" u32) (result u32)))
+  (component $service
+    (import "host" (func $host async (param "arg" u32) (result u32)))
+    (core module $data (memory (export "m") 1))
+    (core instance $d (instantiate $data))
+    (alias core export $d "m" (core memory $m))
+    (type $data-in (future u32))
+    (core func $read (canon future.read $data-in (memory $m)))
+    (core func $release (canon future.drop-readable $data-in))
+    (core func $resolve (canon task.return (result u32)))
+    (core func $cancel (canon task.cancel))
+    (core func $yield (canon thread.yield))
+    (core func $host (canon lower (func $host) async (memory $m)))
+    (core func $new (canon waitable-set.new))
+    (core func $join (canon waitable.join))
+    (core func $wait (canon waitable-set.wait (memory $m)))
+    (core func $drop (canon waitable-set.drop))
+    (core func $finish (canon subtask.drop))
+    (core instance $ops
+      (export "read" (func $read)) (export "release" (func $release))
+      (export "resolve" (func $resolve)) (export "cancel" (func $cancel))
+      (export "yield" (func $yield)) (export "host" (func $host))
+      (export "new" (func $new)) (export "join" (func $join))
+      (export "wait" (func $wait)) (export "drop" (func $drop))
+      (export "finish" (func $finish)))
+    (core module $work
+      (import "data" "m" (memory 1))
+      (import "ops" "read" (func $read (param i32 i32) (result i32)))
+      (import "ops" "release" (func $release (param i32)))
+      (import "ops" "resolve" (func $resolve (param i32)))
+      (import "ops" "cancel" (func $cancel))
+      (import "ops" "yield" (func $yield (result i32)))
+      (import "ops" "host" (func $host (param i32 i32) (result i32)))
+      (import "ops" "new" (func $new (result i32)))
+      (import "ops" "join" (func $join (param i32 i32)))
+      (import "ops" "wait" (func $wait (param i32 i32) (result i32)))
+      (import "ops" "drop" (func $drop (param i32)))
+      (import "ops" "finish" (func $finish (param i32)))
+      (global $state (mut i32) (i32.const 0))
+      (func (export "receive") (param i32)
+        local.get 0 i32.const 48 call $read if unreachable end
+        local.get 0 call $release
+        i32.const 48 i32.load call $resolve)
+      (func $pause (param i32) (result i32)
+        call $yield drop
+        local.get 0 i32.const 77 i32.eq if unreachable end
+        local.get 0 i32.const 3 i32.mul)
+      (func (export "stack") (param i32)
+        local.get 0 call $pause call $pause call $resolve)
+      (func (export "start") (param i32) (result i32)
+        local.get 0 global.set $state i32.const 1)
+      (func (export "callback") (param i32 i32 i32) (result i32)
+        local.get 0 i32.const 6 i32.eq if call $cancel else
+          global.get $state i32.const 10 i32.add call $resolve
+        end i32.const 0)
+      (func (export "io") (param i32) (local $id i32) (local $set i32)
+        local.get 0 i32.const 8 call $host i32.const 4 i32.shr_u local.tee $id
+        call $new local.tee $set call $join
+        local.get $set i32.const 16 call $wait i32.const 1 i32.ne if unreachable end
+        local.get $id call $finish local.get $set call $drop
+        i32.const 8 i32.load call $resolve))
+    (core instance $i (instantiate $work (with "data" (instance $d)) (with "ops" (instance $ops))))
+    (alias core export $i "callback" (core func $callback))
+    (func (export "receive") async (param "message" $data-in) (result u32)
+      (canon lift (core func $i "receive") async))
+    (func (export "stack") async (param "arg" u32) (result u32)
+      (canon lift (core func $i "stack") async))
+    (func (export "callback") async (param "arg" u32) (result u32)
+      (canon lift (core func $i "start") async (callback $callback)))
+    (func (export "io") async (param "arg" u32) (result u32)
+      (canon lift (core func $i "io") async)))
+  (instance $s (instantiate $service (with "host" (func $host))))
+  (alias export $s "stack" (func $stack))
+  (alias export $s "callback" (func $callback))
+  (alias export $s "io" (func $io))
+  (core module $data (memory (export "m") 1))
+  (core instance $d (instantiate $data))
+  (alias core export $d "m" (core memory $m))
+  (alias export $s "receive" (func $receive))
+  (type $data-out (future u32))
+  (core func $make (canon future.new $data-out))
+  (core func $write (canon future.write $data-out (memory $m)))
+  (core func $release (canon future.drop-writable $data-out))
+  (core func $receive (canon lower (func $receive) async (memory $m)))
+  (core func $stack (canon lower (func $stack) async (memory $m)))
+  (core func $callback (canon lower (func $callback) async (memory $m)))
+  (core func $io (canon lower (func $io) async (memory $m)))
+  (core func $new (canon waitable-set.new))
+  (core func $join (canon waitable.join))
+  (core func $wait (canon waitable-set.wait (memory $m)))
+  (core func $poll (canon waitable-set.poll (memory $m)))
+  (core func $drop (canon waitable-set.drop))
+  (core func $finish (canon subtask.drop))
+  (core func $cancel (canon subtask.cancel))
+  (core instance $api
+    (export "make" (func $make)) (export "write" (func $write))
+    (export "release" (func $release)) (export "receive" (func $receive))
+    (export "stack" (func $stack)) (export "callback" (func $callback)) (export "io" (func $io))
+    (export "new" (func $new)) (export "join" (func $join)) (export "cancel" (func $cancel))
+    (export "wait" (func $wait)) (export "poll" (func $poll)) (export "drop" (func $drop))
+    (export "finish" (func $finish)))
+  (core module $caller
+    (import "data" "m" (memory 1))
+    (import "api" "make" (func $make (result i64)))
+    (import "api" "write" (func $write (param i32 i32) (result i32)))
+    (import "api" "release" (func $release (param i32)))
+    (import "api" "receive" (func $receive (param i32 i32) (result i32)))
+    (import "api" "stack" (func $stack (param i32 i32) (result i32)))
+    (import "api" "callback" (func $callback (param i32 i32) (result i32)))
+    (import "api" "io" (func $io (param i32 i32) (result i32)))
+    (import "api" "new" (func $new (result i32)))
+    (import "api" "join" (func $join (param i32 i32)))
+    (import "api" "wait" (func $wait (param i32 i32) (result i32)))
+    (import "api" "poll" (func $poll (param i32 i32) (result i32)))
+    (import "api" "drop" (func $drop (param i32)))
+    (import "api" "finish" (func $finish (param i32)))
+    (import "api" "cancel" (func $cancel (param i32) (result i32)))
+    (global $pending (mut i32) (i32.const 0))
+    (func (export "deliver") (param i32) (local i64 i32)
+      call $make local.tee 1 i32.wrap_i64 i32.const 32 call $receive
+      i32.const 4 i32.shr_u global.set $pending
+      global.get $pending i32.eqz if unreachable end
+      i32.const 56 local.get 0 i32.store
+      local.get 1 i64.const 32 i64.shr_u i32.wrap_i64 local.tee 2
+      i32.const 56 call $write if unreachable end
+      local.get 2 call $release)
+    (func (export "start") (param i32 i32) (result i32) (local $status i32)
+      local.get 0 i32.eqz if
+        local.get 1 i32.const 32 call $stack local.set $status
+      else local.get 0 i32.const 1 i32.eq if
+        local.get 1 i32.const 32 call $callback local.set $status
+      else
+        local.get 1 i32.const 32 call $io local.set $status
+      end end
+      local.get $status i32.const 4 i32.shr_u global.set $pending
+      local.get $status i32.const 15 i32.and)
+    (func (export "cancel") (result i32)
+      global.get $pending call $cancel global.get $pending call $finish)
+    (func (export "finish") (param i32) (result i32) (local $set i32)
+      global.get $pending call $new local.tee $set call $join
+      local.get 0 if local.get $set i32.const 0 call $poll if unreachable end end
+      local.get $set i32.const 0 call $wait i32.const 1 i32.ne if unreachable end
+      i32.const 0 i32.load global.get $pending i32.ne if unreachable end
+      global.get $pending call $finish local.get $set call $drop
+      i32.const 32 i32.load))
+  (core instance $c (instantiate $caller (with "data" (instance $d)) (with "api" (instance $api))))
+  (func (export "deliver") (param "n" u32) (canon lift (core func $c "deliver")))
+  (func (export "start") (param "mode" u32) (param "arg" u32) (result u32) (canon lift (core func $c "start")))
+  (func (export "finish") (param "poll" u32) (result u32) (canon lift (core func $c "finish")))
+  (func (export "cancel") (result u32) (canon lift (core func $c "cancel"))))

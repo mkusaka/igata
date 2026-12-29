@@ -73,6 +73,10 @@ pub struct Task {
     pub nesting: usize,
     pub context: [u64; 2],
     pub threads: Option<Box<ThreadGroup>>,
+    pub bridge_token: Option<u64>,
+    pub pause: Option<Box<Pause>>,
+    pub request: Option<(usize, ThreadWait)>,
+    pub cancel_requested: bool,
     pub cancellation: bool,
     pub cancelled: bool,
     pub result: Option<Option<ComponentValue>>,
@@ -131,6 +135,7 @@ pub struct GuestThread {
 
 #[derive(Clone, Copy, Debug)]
 pub enum ThreadWait {
+    Yield,
     Set(u32, usize, usize),
     Copy(u32),
     Cancel(u32),
@@ -147,4 +152,10 @@ pub struct AgentState {
     pub spawned: u32,
     pub first_error: Option<super::Trap>,
     pub children: Vec<std::thread::JoinHandle<u64>>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Pause {
+    Callback(u32),
+    Stack((usize, ThreadWait), GuestThread),
 }
