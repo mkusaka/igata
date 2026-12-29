@@ -43,7 +43,7 @@ fi
     --entry w_1303_12 --entry w_1303_14 --entry w_1303_18 --entry w_1243_13 --entry w_1243_15 --entry w_1243_17 --entry w_1243_29 \
     --entry w_1075_10 --entry w_1102_20 --entry w_1295_16 --entry w_1385_12 --entry w_1385_18 --entry w_1387_13 \
     --entry w_1387_19 --entry w_1413_16 --entry w_1413_34 --entry w_1413_35 --entry w_1457_13 --entry w_1457_15 \
-    --entry w_1463_8 --entry w_1465_11 --entry w_1465_13 --entry w_1465_20 --entry w_1559_96 --entry w_797_22 \
+    --entry w_1463_8 --entry w_1465_11 --entry w_1465_20 --entry w_1559_96 --entry w_797_22 \
     --entry w_802_30 --entry w_905_20 --entry w_905_8 \
     --entry w_1449_11 --entry w_1449_20 --entry w_1449_9 --entry w_1450_9 --entry w_1453_16 --entry w_1455_22 \
     --entry w_1570_123 --entry w_1570_128 --entry w_611_47 --entry w_742_6 --entry w_865_12 --entry w_867_15 \
@@ -52,6 +52,9 @@ fi
     --entry w_611_77 \
     --entry w_1561_12 --entry w_1570_124 --entry w_1570_147 --entry w_885_11 --entry w_885_15 --entry w_885_20 \
     --entry w_885_24 --entry w_885_26 --entry w_885_28 --entry w_922_6 \
+    --entry w_1125_12 --entry w_1125_8 --entry w_1263_9 --entry w_1343_10 --entry w_1343_12 --entry w_1343_14 \
+    --entry w_1343_16 --entry w_1528_17 --entry w_1559_13 --entry w_1561_35 --entry w_1570_130 --entry w_1570_157 \
+    --entry w_611_31 --entry w_885_17 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
@@ -124,3 +127,11 @@ cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param 'ARRAY<BOOL>=[true,3]' --expr '?'
 expect_error --param 'ARRAY<INT64>=[1,]' --expr '?'
 expect_error --param 'ARRAY<STRING>=["\ud800"]' --expr '?'
+"$cli" 'SELECT STRUCT(x AS n,y AS label) AS pair FROM UNNEST([1,2] AS x,["a"] AS y) ORDER BY x' > "$work/out.tsv"
+printf 'pair\n{"n":1,"label":"a"}\n{"n":2,"label":null}\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+"$cli" 'WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n+1 FROM seq WHERE n<5) SELECT SUM(n) AS total FROM seq' > "$work/out.tsv"
+printf 'total\n15\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error "SELECT * FROM UNNEST([1] AS x,[2,3] AS y,mode=>'STRICT')"
+expect_error 'WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n FROM seq) SELECT n FROM seq'

@@ -103,7 +103,10 @@ of `name:TYPE` fields with types `INT64`, `STRING`, `BOOL`, finite `DOUBLE` or
 `DATE` (YYYY-MM-DD). A one-dimensional `ARRAY<T>` of these types uses a
 JSON array in a single field. Use JSON null for a missing element and
 `\N` for a missing array. String and date elements use JSON double quotes.
-Array output uses the same JSON representation. Each UTF-8 row
+Array output uses the same JSON representation. STRUCT results use JSON
+objects in field order. Prefer named, unique fields for JSON consumers,
+since duplicate names may collapse when parsed. The Rust API preserves
+anonymous and repeated field names. Each UTF-8 row
 must have the same number of fields as the header. Use `\N` for SQL NULL.
 Escape a backslash, tab, newline or carriage return as `\\`, `\t`, `\n`
 or `\r`. Output includes the column names on its first line. The CLI reads
@@ -154,7 +157,11 @@ Pass a slice of `Parameter::named(name, ty, value)` or
 expression. Use `Query::execute_with(tables, values)` to replace parameter
 values in declaration order while retaining the prepared types. For array
 columns and parameters, use `Type::Array(&Type::Int64)` with values such as
-`Value::Array(vec![Value::Int(1), Value::Null])`.
+`Value::Array(vec![Value::Int(1), Value::Null])`. The Rust API also accepts
+`Type::Struct(&[("id", Type::Int64)])` with ordered fields such as
+`Value::Struct(vec![("id".into(), Value::Int(7))])`. The names, types
+and order must match the declaration. Input schemas may nest up to 32
+levels, including arrays of structs.
 
 ### Execution model and limits
 
@@ -188,10 +195,22 @@ join still returns an unmatched input row. ARRAY_AGG, ARRAY_LENGTH,
 ARRAY_TO_STRING, SPLIT, ARRAY_CONCAT and ARRAY_REVERSE work on supported
 elements. OFFSET and ORDINAL reject invalid indices. Their SAFE variants
 return NULL. GENERATE_ARRAY accepts an integer step and caps each generated
-array at one million elements.
+array at one million elements. Multi-array UNNEST accepts the constant
+modes PAD (default), TRUNCATE and STRICT. The executor pads missing values
+with NULL, stops at the shortest array or rejects unequal lengths,
+respectively. The analyzer keeps these array scans intact by disabling
+the multiway UNNEST rewrite.
+
+Struct tests cover SELECT AS STRUCT, nested field access, arrays of
+structs and positional comparisons with NULL fields. Recursive CTEs
+process each generation separately. The Fibonacci query binds its
+termination condition as a parameter. A nonterminating CTE exercises
+the guard of 500 recursive steps or one million accumulated rows per
+recursive scan. The guard runs between steps, so a single step can
+still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for thirteen invalid inputs. These include
+status, empty stdout and a diagnostic for fifteen invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL.
 
@@ -211,8 +230,8 @@ took 3.22 seconds and the CLI output also matched. These measurements
 precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
-and 127 columns per table. Nested arrays, multi-array UNNEST, recursive
-CTEs, arbitrary window frame bounds,
+and 127 columns per table. Direct arrays of arrays, dynamic UNNEST modes,
+recursion depth modifiers, arbitrary window frame bounds,
 DML, DDL and general GoogleSQL library coverage are outside this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. Native row processing runs

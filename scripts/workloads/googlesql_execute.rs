@@ -21,6 +21,7 @@ type Handle = Vec<u8>;
 pub enum Type {
     Int64,
     Array(&'static Type),
+    Struct(&'static [(&'static str, Type)]),
     Double,
     Date,
     Bool,
@@ -33,6 +34,7 @@ pub enum Value {
     Bool(bool),
     Int(i64),
     Array(Vec<Value>),
+    Struct(Vec<(String, Value)>),
     Double(Float64),
     Date(CivilDate),
     Text(String),
@@ -52,7 +54,25 @@ pub struct ResultSet {
 }
 
 impl Type {
+    fn validate(self, depth: u8) -> ResultOf<()> {
+        if depth > 32 {
+            return Err("schema nesting exceeds 32 levels".into());
+        }
+        match self {
+            Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
+            Type::Array(element) => element.validate(depth + 1),
+            Type::Struct(fields) => fields.iter().try_for_each(|(_, ty)| ty.validate(depth + 1)),
+            _ => Ok(()),
+        }
+    }
     fn accepts(self, v: &Value) -> bool {
+        if let (Self::Struct(fields), Struct(values)) = (self, v) {
+            return fields.len() == values.len()
+                && fields
+                    .iter()
+                    .zip(values)
+                    .all(|((name, ty), (n, v))| *name == n && ty.accepts(v));
+        }
         if let (Self::Array(ty), Array(values)) = (self, v) {
             return !matches!(ty, Self::Array(_)) && values.iter().all(|item| ty.accepts(item));
         }
@@ -69,6 +89,7 @@ impl Type {
     fn kind(self) -> u8 {
         match self {
             Type::Array(_) => 17,
+            Type::Struct(_) => 18,
             Type::Int64 => 3,
             Type::Bool => 6,
             Type::Double => 8,
@@ -118,7 +139,8 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
             return Err(format!("invalid or duplicate table {}", table.name));
         }
         let mut cols = BTreeSet::new();
-        for (name, _) in &table.columns {
+        for (name, ty) in &table.columns {
+            ty.validate(0)?;
             if name.is_empty() || !cols.insert(name.to_ascii_lowercase()) {
                 return Err(format!("invalid or duplicate column {name}"));
             }
@@ -240,6 +262,8 @@ fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
 
 enum Expr {
     Literal(Value),
+    Struct(Vec<(String, Expr)>),
+    Field(Box<Expr>, usize),
     Ref(Column),
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
@@ -280,13 +304,33 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     }
 }
 
+// Struct equality compares fields positionally. A mismatch takes
+// precedence over an unknown comparison from a NULL field.
+fn equal(a: &Value, b: &Value) -> Value {
+    match (a, b) {
+        (Null, _) | (_, Null) => Null,
+        (Struct(xs), Struct(ys)) if xs.len() == ys.len() => {
+            let mut result = Bool(true);
+            for ((_, x), (_, y)) in xs.iter().zip(ys) {
+                match equal(x, y) {
+                    Bool(false) => return Bool(false),
+                    Null => result = Null,
+                    _ => {}
+                }
+            }
+            result
+        }
+        _ => Bool(a == b),
+    }
+}
+
 fn contains(value: &Value, mut list: impl Iterator<Item = Value>) -> Value {
     let mut result = Bool(false);
     for item in &mut list {
-        if value == &Null || item == Null {
-            result = Null
-        } else if &item == value {
-            return Bool(true);
+        match equal(value, &item) {
+            Bool(true) => return Bool(true),
+            Null => result = Null,
+            _ => {}
         }
     }
     result
@@ -295,6 +339,25 @@ fn contains(value: &Value, mut list: impl Iterator<Item = Value>) -> Value {
 impl Expr {
     fn eval(&self, row: &Row, tables: &[Table]) -> ResultOf<Value> {
         let (name, children) = match self {
+            Self::Struct(fields) => {
+                return Ok(Struct(
+                    fields
+                        .iter()
+                        .map(|(n, e)| Ok((n.clone(), e.eval(row, tables)?)))
+                        .collect::<ResultOf<_>>()?,
+                ));
+            }
+            Self::Field(expr, index) => {
+                return match expr.eval(row, tables)? {
+                    Null => Ok(Null),
+                    Struct(fields) => fields
+                        .into_iter()
+                        .nth(*index)
+                        .map(|(_, v)| v)
+                        .ok_or_else(|| "field index out of range".into()),
+                    _ => Err("expected STRUCT".into()),
+                };
+            }
             Self::Literal(v) => return Ok(v.clone()),
             Self::Ref(id) => return lookup(row, *id),
             Self::Cast(expr, ty, safe) => {
@@ -349,7 +412,7 @@ impl Expr {
             ("$case_with_value", [input, args @ ..]) if args.len() % 2 == 1 => {
                 let key = eval(input)?;
                 for pair in args.as_chunks::<2>().0 {
-                    if key != Null && eval(&pair[0])? == key {
+                    if equal(&key, &eval(&pair[0])?) == Bool(true) {
                         return eval(&pair[1]);
                     }
                 }
@@ -375,7 +438,7 @@ impl Expr {
             ("$in_array", [v, Array(items)]) => contains(v, items.iter().cloned()),
             ("$in", [v, items @ ..]) => contains(v, items.iter().cloned()),
             ("nullif", [a, b]) => {
-                if a == b {
+                if equal(a, b) == Bool(true) {
                     Null
                 } else {
                     a.clone()
@@ -519,8 +582,11 @@ impl Expr {
                     })
                     .collect::<Result<String, _>>()?,
             ),
-            ("$equal", [a, b]) => Bool(a == b),
-            ("$not_equal", [a, b]) => Bool(a != b),
+            ("$equal", [a, b]) => equal(a, b),
+            ("$not_equal", [a, b]) => match equal(a, b) {
+                Bool(v) => Bool(!v),
+                _ => Null,
+            },
             ("$less", [a, b]) => Bool(a < b),
             ("$less_or_equal", [a, b]) => Bool(a <= b),
             ("$greater", [a, b]) => Bool(a > b),
@@ -769,14 +835,26 @@ struct Scan {
     op: Op,
 }
 
+enum ZipMode {
+    Pad,
+    Truncate,
+    Strict,
+}
+
 enum Op {
+    Recursive {
+        seed: (Box<Scan>, Vec<Column>),
+        step: (Box<Scan>, Vec<Column>),
+        distinct: bool,
+    },
+    RecursiveRef,
     Single,
     Table(usize, Vec<usize>),
     Join(Box<Scan>, Box<Scan>, Expr, u64),
     Unnest {
         input: Box<Scan>,
-        array: Expr,
-        element: Column,
+        arrays: Vec<(Column, Expr)>,
+        mode: ZipMode,
         offset: Option<Column>,
         predicate: Option<Expr>,
         left: bool,
@@ -808,6 +886,15 @@ fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column
 
 impl Scan {
     fn rows(&self, tables: &[Table], outer: &Row) -> ResultOf<Vec<Row>> {
+        self.rows_with(tables, outer, None)
+    }
+
+    fn rows_with(
+        &self,
+        tables: &[Table],
+        outer: &Row,
+        recursive: Option<(&[Column], &[Row])>,
+    ) -> ResultOf<Vec<Row>> {
         let remap = |row: &Row, ids: &[Column]| -> ResultOf<Row> {
             if ids.len() != self.ids.len() {
                 return Err("column count mismatch".into());
@@ -831,24 +918,80 @@ impl Scan {
                     row
                 })
                 .collect(),
+            Op::RecursiveRef => {
+                let (ids, rows) = recursive.ok_or("missing recursive input")?;
+                rows.iter()
+                    .map(|r| remap(r, ids))
+                    .collect::<ResultOf<_>>()?
+            }
+            Op::Recursive {
+                seed,
+                step,
+                distinct,
+            } => {
+                let mut seen = BTreeSet::new();
+                let mut project = |rows: Vec<Row>, ids: &[Column]| -> ResultOf<Vec<Row>> {
+                    let mut out = Vec::new();
+                    for r in rows {
+                        let row = remap(&r, ids)?;
+                        if !distinct || seen.insert(row.clone()) {
+                            out.push(row)
+                        }
+                    }
+                    Ok(out)
+                };
+                let mut frontier = project(seed.0.rows_with(tables, outer, recursive)?, &seed.1)?;
+                let mut result = Vec::new();
+                let mut rounds = 0;
+                while !frontier.is_empty() {
+                    if rounds >= 500 || result.len().saturating_add(frontier.len()) > 1_000_000 {
+                        return Err("recursive CTE limit exceeded".into());
+                    }
+                    rounds += 1;
+                    let next = step
+                        .0
+                        .rows_with(tables, outer, Some((&self.ids, &frontier)))?;
+                    result.append(&mut frontier);
+                    frontier = project(next, &step.1)?;
+                }
+                result
+            }
             Op::Unnest {
                 input,
-                array,
-                element,
+                arrays,
+                mode,
                 offset,
                 predicate,
                 left,
             } => {
                 let mut result = vec![];
-                for mut row in input.rows(tables, outer)? {
-                    let items = match array.eval(&row, tables)? {
-                        Array(a) => a,
-                        Null => vec![],
-                        _ => return Err("UNNEST requires an array".into()),
+                for mut row in input.rows_with(tables, outer, recursive)? {
+                    let mut lists = Vec::with_capacity(arrays.len());
+                    for (column, expr) in arrays {
+                        let list = match expr.eval(&row, tables)? {
+                            Array(a) => a,
+                            Null => vec![],
+                            _ => return Err("UNNEST requires an array".into()),
+                        };
+                        lists.push((*column, list.into_iter()));
+                    }
+                    let lengths = lists.iter().map(|(_, list)| list.len());
+                    let count = match mode {
+                        ZipMode::Pad => lengths.max().unwrap_or(0),
+                        ZipMode::Truncate => lengths.min().unwrap_or(0),
+                        ZipMode::Strict => {
+                            let n = lists[0].1.len();
+                            if !lengths.into_iter().all(|m| m == n) {
+                                return Err("STRICT requires equal array lengths".into());
+                            }
+                            n
+                        }
                     };
                     let mut matched = false;
-                    for (i, v) in items.into_iter().enumerate() {
-                        row.insert(*element, v);
+                    for i in 0..count {
+                        for (column, list) in &mut lists {
+                            row.insert(*column, list.next().unwrap_or(Null));
+                        }
                         if let Some(col) = offset {
                             row.insert(*col, Int(i as i64));
                         }
@@ -861,7 +1004,9 @@ impl Scan {
                         result.push(row.clone());
                     }
                     if *left && !matched {
-                        row.insert(*element, Null);
+                        for (column, _) in arrays {
+                            row.insert(*column, Null);
+                        }
                         if let Some(col) = offset {
                             row.insert(*col, Null);
                         }
@@ -871,10 +1016,11 @@ impl Scan {
                 result
             }
             Op::Join(left, right, on, kind) => {
-                let rhs = right.rows(tables, outer)?;
+                let rhs = right.rows_with(tables, outer, recursive)?;
                 // Preserve input order and duplicate matches. NULL keys
                 // never compare equal, including NULL on both sides.
-                let keys = equality_keys(on, left, right);
+                let keys = equality_keys(on, left, right)
+                    .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_))));
                 let mut index = BTreeMap::<&Value, Vec<usize>>::new();
                 let mut all = vec![];
                 if let Some((_, key)) = keys {
@@ -888,7 +1034,7 @@ impl Scan {
                 }
                 let mut matched = vec![false; rhs.len()];
                 let mut out = vec![];
-                for l in left.rows(tables, outer)? {
+                for l in left.rows_with(tables, outer, recursive)? {
                     let mut found = false;
                     let candidates = if let Some((key, _)) = keys {
                         index.get(&l[&key]).map_or(&[][..], Vec::as_slice)
@@ -922,7 +1068,7 @@ impl Scan {
             }
             Op::Filter(input, expr) => {
                 let mut out = vec![];
-                for r in input.rows(tables, outer)? {
+                for r in input.rows_with(tables, outer, recursive)? {
                     if expr.eval(&r, tables)? == Bool(true) {
                         out.push(r)
                     }
@@ -930,7 +1076,7 @@ impl Scan {
                 out
             }
             Op::Project(input, cols) => {
-                let mut rows = input.rows(tables, outer)?;
+                let mut rows = input.rows_with(tables, outer, recursive)?;
                 for row in &mut rows {
                     for (id, expr) in cols {
                         row.insert(*id, expr.eval(row, tables)?);
@@ -949,7 +1095,7 @@ impl Scan {
                 if keys.is_empty() {
                     groups.insert(outer.clone(), initial());
                 }
-                for row in input.rows(tables, outer)? {
+                for row in input.rows_with(tables, outer, recursive)? {
                     let mut key = outer.clone();
                     for (id, expr) in keys {
                         key.insert(*id, expr.eval(&row, tables)?);
@@ -969,7 +1115,7 @@ impl Scan {
                 out
             }
             Op::OrderBy(input, keys) => {
-                let mut rows = input.rows(tables, outer)?;
+                let mut rows = input.rows_with(tables, outer, recursive)?;
                 rows.sort_by(|a, b| compare(keys, a, b));
                 rows
             }
@@ -982,19 +1128,19 @@ impl Scan {
                 };
                 let (skip, take) = (bound(skip)?, bound(take)?);
                 input
-                    .rows(tables, outer)?
+                    .rows_with(tables, outer, recursive)?
                     .into_iter()
                     .skip(skip)
                     .take(take)
                     .collect()
             }
             Op::Remap(src) => src
-                .rows(tables, outer)?
+                .rows_with(tables, outer, recursive)?
                 .iter()
                 .map(|r| remap(r, &src.ids))
                 .collect::<ResultOf<_>>()?,
             Op::Window(input, windows) => {
-                let mut rows = input.rows(tables, outer)?;
+                let mut rows = input.rows_with(tables, outer, recursive)?;
                 for window in windows {
                     rows = window.evaluate(rows, tables)?;
                 }
@@ -1005,7 +1151,7 @@ impl Scan {
                 let mut counts = BTreeMap::<Row, usize>::new();
                 for (i, (src, cols)) in inputs.iter().enumerate() {
                     let mut next = BTreeMap::<Row, usize>::new();
-                    for r in src.rows(tables, outer)? {
+                    for r in src.rows_with(tables, outer, recursive)? {
                         let row = remap(&r, cols)?;
                         if *kind == 1 {
                             out.push(row)
@@ -1559,5 +1705,93 @@ fn arrays_and_correlated_unnest() -> ResultOf<()> {
     );
     assert!(db.evaluate("[1][OFFSET(1)]", &[]).is_err());
     assert!(db.evaluate("GENERATE_ARRAY(1,10,0)", &[]).is_err());
+    Ok(())
+}
+
+#[test]
+fn struct_fields_literals_and_catalog() -> ResultOf<()> {
+    static CYCLE: Type = Type::Struct(&[("field", CYCLE_REF)]);
+    static CYCLE_REF: Type = Type::Array(&CYCLE);
+    assert!(CYCLE.validate(0).is_err());
+    let sample = Struct(vec![
+        ("n".into(), Int(3)),
+        ("label".into(), Text("a".into())),
+    ]);
+    let table = Table {
+        name: "records".into(),
+        columns: vec![(
+            "data".into(),
+            Type::Struct(&[("n", Type::Int64), ("label", Type::String)]),
+        )],
+        rows: vec![vec![sample.clone()], vec![Null]],
+    };
+    let mut db = Database::new(vec![table])?;
+    assert_eq!(
+        db.query("SELECT STRUCT(3 AS n,'a' AS label)")?.rows,
+        [vec![sample.clone()]]
+    );
+    assert_eq!(
+        db.query("SELECT AS STRUCT data.n AS n,data.label FROM records WHERE data IS NOT NULL")?
+            .rows,
+        [vec![sample]]
+    );
+    assert_eq!(
+        db.query("SELECT STRUCT(data AS nested).nested.n FROM records ORDER BY 1")?
+            .rows,
+        [vec![Null], vec![Int(3)]]
+    );
+    assert_eq!(
+        db.query("SELECT s.n FROM UNNEST([STRUCT(7 AS n), STRUCT(6 AS n)]) s ORDER BY s.n")?
+            .rows,
+        [vec![Int(6)], vec![Int(7)]]
+    );
+    assert_eq!(
+        db.query(
+            "SELECT (1, NULL)=(1, NULL), (1, NULL)!=(2, NULL), STRUCT(1 AS x)=STRUCT(1 AS y)"
+        )?
+        .rows,
+        [vec![Null, Bool(true), Bool(true)]]
+    );
+    Ok(())
+}
+
+#[test]
+fn recursive_cte_steps_and_limits() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    assert_eq!(db.query_with("WITH RECURSIVE r AS (SELECT 1 AS n,0 AS a,1 AS b UNION ALL SELECT n+1,b,a+b FROM r WHERE n<@k) SELECT a FROM r ORDER BY n",&[Parameter::named("k",Type::Int64,Int(7))])?.rows,
+      [0,1,1,2,3,5,8].map(|n|vec![Int(n)]));
+    let error = db
+        .query("WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n FROM r) SELECT n FROM r")
+        .unwrap_err();
+    assert!(error.contains("recursive CTE limit"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn multiway_unnest_modes() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    assert_eq!(
+        db.query("SELECT x,y,i FROM UNNEST([1,2] AS x, [3,4,5] AS y) WITH OFFSET i ORDER BY i")?
+            .rows,
+        [
+            vec![Int(1), Int(3), Int(0)],
+            vec![Int(2), Int(4), Int(1)],
+            vec![Null, Int(5), Int(2)]
+        ]
+    );
+    assert_eq!(
+        db.query("SELECT x,y FROM UNNEST([1,2] AS x, [3,4,5] AS y, mode=>'TRUNCATE') ORDER BY x")?
+            .rows,
+        [vec![Int(1), Int(3)], vec![Int(2), Int(4)]]
+    );
+    assert_eq!(
+        db.query("SELECT x,y FROM UNNEST([1] AS x, [2] AS y, mode=>'STRICT')")?
+            .rows,
+        [vec![Int(1), Int(2)]]
+    );
+    let error = db
+        .query("SELECT x FROM UNNEST([1] AS x,[2,3] AS y,mode=>'STRICT')")
+        .unwrap_err();
+    assert!(error.contains("equal array lengths"), "{error}");
     Ok(())
 }

@@ -44,22 +44,40 @@ fn register(vm: &mut Vm, method: &str, request: &[u8]) -> ResultOf<Handle> {
 }
 
 fn catalog_type(vm: &mut Vm, factory: &Handle, kind: Type) -> ResultOf<Handle> {
-    let element = match kind {
-        Type::Array(Type::Array(_)) => {
-            return Err("nested arrays unsupported".into());
+    let mut request = encode(10, factory);
+    match kind {
+        Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
+        Type::Array(child) => {
+            let ty = catalog_type(vm, factory, *child)?;
+            request.extend(encode(18, take_field(10, &ty)?.0));
+            register(vm, "w_1561_12", &request)
         }
-        Type::Array(ty) => *ty,
-        ty => ty,
-    };
-    let mut request = encode(10, factory);
-    request.extend([16, element.kind()]);
-    let ty = register(vm, "w_1561_34", &request)?;
-    if !matches!(kind, Type::Array(_)) {
-        return Ok(ty);
+        Type::Struct(fields) => {
+            for (name, ty) in fields {
+                let ty = catalog_type(vm, factory, *ty)?;
+                let mut field = encode(10, name.as_bytes());
+                field.extend(encode(18, take_field(10, &ty)?.0));
+                request.extend(encode(18, &field));
+            }
+            let response = register(vm, "w_1561_35", &request)?;
+            Ok(encode(10, take_field(18, &response)?.0))
+        }
+        ty => {
+            request.extend([16, ty.kind()]);
+            register(vm, "w_1561_34", &request)
+        }
     }
-    let mut request = encode(10, factory);
-    request.extend(encode(18, take_field(10, &ty)?.0));
-    register(vm, "w_1561_12", &request)
+}
+
+// Append protobuf field 2 (varint) after the receiver.
+fn argument(mut req: Handle, mut i: u64) -> Handle {
+    req.push(16);
+    while i >= 128 {
+        req.push(i as u8 | 128);
+        i >>= 7
+    }
+    req.push(i as u8);
+    req
 }
 
 pub(super) struct Analyzer {
@@ -88,10 +106,12 @@ impl Analyzer {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
-        let mut enable = language;
-        // LanguageFeature::FEATURE_ANALYTIC_FUNCTIONS.
-        enable.extend([16, 2]);
-        register(&mut vm, "w_742_6", &enable)?;
+        // Analytic functions, recursive WITH and multiway UNNEST.
+        for feature in [2, 13012, 14034] {
+            register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
+        }
+        // Keep resolved array scans intact for native zip execution.
+        register(&mut vm, "w_611_31", &argument(encode(10, &options), 26))?;
         let factory = register(&mut vm, "w_1561_0", &[])?;
         let mut request = encode(10, b"catalog");
         request.extend(encode(18, &factory));
@@ -167,6 +187,20 @@ impl Analyzer {
             .collect::<ResultOf<_>>()?;
         Ok((name, args))
     }
+    fn field_names(&mut self, ty: Handle) -> ResultOf<Vec<String>> {
+        let st = self.read("w_1559_13", &ty)?;
+        self.list("w_1528_17", &st)?
+            .into_iter()
+            .map(|field| {
+                let msg = take_field(10, &field)?.0;
+                if msg.first() == Some(&10) {
+                    string(msg)
+                } else {
+                    Ok(String::new())
+                }
+            })
+            .collect()
+    }
     fn literal(&mut self, v: Handle) -> ResultOf<Value> {
         Ok(if self.num("w_1570_140", &v)? != 0 {
             Null
@@ -193,18 +227,22 @@ impl Analyzer {
                 17 => {
                     let n = self.num("w_1570_147", &v)?;
                     let mut items = vec![];
-                    for mut i in 0..n {
-                        let mut req = v.clone();
-                        req.push(16);
-                        while i >= 128 {
-                            req.push(i as u8 | 128);
-                            i >>= 7
-                        }
-                        req.push(i as u8);
+                    for i in 0..n {
+                        let req = argument(v.clone(), i);
                         let child = self.read("w_1570_124", &req)?;
                         items.push(self.literal(child)?);
                     }
                     Array(items)
+                }
+                18 => {
+                    let ty = self.read("w_1570_157", &v)?;
+                    let fields = self.field_names(ty)?;
+                    let mut values = Vec::with_capacity(fields.len());
+                    for (i, name) in fields.into_iter().enumerate() {
+                        let child = self.read("w_1570_130", &argument(v.clone(), i as u64))?;
+                        values.push((name, self.literal(child)?));
+                    }
+                    Struct(values)
                 }
                 ty => return Err(format!("unsupported literal type {ty}")),
             }
@@ -230,6 +268,28 @@ impl Analyzer {
                 Expr::Ref(slot(index))
             }
             7 => Expr::Ref(self.column("w_925_6", node)?),
+            13 => {
+                let ty = self.read("w_1075_10", node)?;
+                let names = self.field_names(ty)?;
+                let fields = self.list("w_1263_9", node)?;
+                if names.len() != fields.len() {
+                    return Err("STRUCT arity mismatch".into());
+                }
+                Expr::Struct(
+                    names
+                        .into_iter()
+                        .zip(fields)
+                        .map(|(name, v)| Ok((name, self.expr(&v)?)))
+                        .collect::<ResultOf<_>>()?,
+                )
+            }
+            16 => {
+                let parent = self.read("w_1125_8", node)?;
+                Expr::Field(
+                    Box::new(self.expr(&parent)?),
+                    self.num("w_1125_12", node)? as usize,
+                )
+            }
             9 => {
                 let (name, args) = self.function(node)?;
                 if !matches!(
@@ -480,8 +540,24 @@ impl Analyzer {
                 };
                 let arrays = self.list("w_885_11", node)?;
                 let columns = self.ids("w_885_20", node)?;
-                let ([expr], [element]) = (arrays.as_slice(), columns.as_slice()) else {
-                    return Err("expected single-array UNNEST".into());
+                if arrays.is_empty() || arrays.len() != columns.len() {
+                    return Err("invalid UNNEST arity".into());
+                }
+                let arrays = columns
+                    .into_iter()
+                    .zip(arrays)
+                    .map(|(col, v)| Ok((col, self.expr(&v)?)))
+                    .collect::<ResultOf<_>>()?;
+                let mode = self.read("w_885_17", node)?;
+                let mode = if mode.is_empty() {
+                    ZipMode::Pad
+                } else {
+                    match self.expr(&mode)? {
+                        Expr::Literal(Int(1)) => ZipMode::Pad,
+                        Expr::Literal(Int(2)) => ZipMode::Truncate,
+                        Expr::Literal(Int(3)) => ZipMode::Strict,
+                        _ => return Err("unsupported UNNEST mode".into()),
+                    }
                 };
                 let offset = self.read("w_885_15", node)?;
                 let offset = if offset.is_empty() {
@@ -497,8 +573,8 @@ impl Analyzer {
                 };
                 Op::Unnest {
                     input,
-                    array: self.expr(expr)?,
-                    element: *element,
+                    arrays,
+                    mode,
                     offset,
                     predicate,
                     left: self.num("w_885_26", node)? != 0,
@@ -586,10 +662,30 @@ impl Analyzer {
                 self.input("w_1333_13", node)?,
                 self.expressions("w_1333_9", node)?,
             ),
-            52 => {
-                if self.num("w_1465_13", node)? != 0 {
-                    return Err("recursive CTE unsupported".into());
+            148 => Op::RecursiveRef,
+            149 => {
+                if !self.read("w_1343_14", node)?.is_empty() {
+                    return Err("unsupported recursion depth modifier".into());
                 }
+                let distinct = match self.num("w_1343_12", node)? {
+                    1 => false,
+                    2 => true,
+                    _ => return Err("unsupported recursive set operation".into()),
+                };
+                let mut item = |method| {
+                    let item = self.read(method, node)?;
+                    Ok::<_, String>((
+                        self.input("w_1385_18", &item)?,
+                        self.ids("w_1385_12", &item)?,
+                    ))
+                };
+                Op::Recursive {
+                    seed: item("w_1343_10")?,
+                    step: item("w_1343_16")?,
+                    distinct,
+                }
+            }
+            52 => {
                 for entry in self.list("w_1465_20", node)? {
                     let name = string(&self.read("w_1457_13", &entry)?)?;
                     let scan = self.input("w_1457_15", &entry)?;
@@ -616,6 +712,7 @@ impl Analyzer {
             if p.name.is_some() != named {
                 return Err("cannot mix named and positional parameters".into());
             }
+            p.ty.validate(0)?;
             if !p.ty.accepts(&p.value) {
                 return Err(format!("parameter {} type mismatch", i + 1));
             }

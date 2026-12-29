@@ -59,6 +59,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
         Type::Bool => Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?),
         Type::String => Value::Text(unescape(s)?),
+        Type::Struct(_) => return Err("STRUCT inputs require the Rust API".into()),
         Type::Array(element) => array(*element, s)?,
     })
 }
@@ -169,6 +170,14 @@ fn json(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::Double(n) => n.to_string(),
         Value::Date(d) => format!("\"{d}\""),
+        Value::Struct(fields) => format!(
+            "{{{}}}",
+            fields
+                .iter()
+                .map(|(n, v)| format!("{}:{}", json(&Value::Text(n.clone())), json(v)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
         Value::Array(items) => {
             format!("[{}]", items.iter().map(json).collect::<Vec<_>>().join(","))
         }
@@ -296,7 +305,7 @@ fn run() -> Result<(), String> {
                     Value::Double(n) => n.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
-                    Value::Array(_) => json(&v),
+                    Value::Array(_) | Value::Struct(_) => json(&v),
                 })
                 .collect(),
         )?;
