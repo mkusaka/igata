@@ -122,13 +122,20 @@ fn countdowns(
         }
         let mut cost = (end - start).to_string();
         let mut checks = String::new();
-        for (op, pos, h, _) in body {
+        let mut after_call = None;
+        for (j, (op, pos, h, _)) in body.iter().enumerate() {
             match *op {
                 LocalSet { local_index } | LocalTee { local_index } if local_index != *counter => {}
                 Call { function_index } if m.inline[function_index as usize].is_some() => {
                     let callee = m.inline[function_index as usize].unwrap();
                     let off = h - m.sig(function_index).params().len();
                     write!(cost, "+C{callee}")?;
+                    // The block entry pays through the first call. Charge
+                    // subsequent segments in dispatch order so partial fuel
+                    // and stack traps agree with the unbatched path.
+                    if let Some(previous) = after_call.replace(j + 1) {
+                        write!(checks, "rt.tick({})?;", j + 1 - previous)?;
+                    }
                     check_leaf(&mut checks, off, callee)?;
                 }
                 // Constants, local reads, select, comparisons, bit operations,
@@ -136,6 +143,9 @@ fn countdowns(
                 _ if total_integer(raw[*pos]) => {}
                 _ => continue 'candidate,
             }
+        }
+        if let Some(previous) = after_call {
+            write!(checks, "rt.tick({})?;", end - start - previous)?;
         }
         headers.insert(
             start,
@@ -197,6 +207,7 @@ pub(super) fn lower(
     }];
     let mut stack = vec![0];
     let mut starts = std::collections::BTreeSet::from([0]);
+    let mut inline_returns = Vec::new();
     let mut reader = body.get_operators_reader()?;
     let mut dead_depth = None;
     while !reader.eof() {
@@ -287,7 +298,9 @@ pub(super) fn lower(
                     l.otherwise = l.target
                 }
             }
-            Call { function_index } if m.inline[*function_index as usize].is_some() => {}
+            Call { function_index } if m.inline[*function_index as usize].is_some() => {
+                inline_returns.push((*starts.last().unwrap(), i + 1));
+            }
             Call { .. }
             | CallIndirect { .. }
             | Suspend { .. }
@@ -316,6 +329,13 @@ pub(super) fn lower(
             .all(|j| !v.get_local_type(j as u32).unwrap().is_reference_type())
     {
         batches.insert(entry, header);
+    }
+    // Substitution must preserve the checkpoint after each call. Only
+    // verified pure countdowns can move these charges to the batch header.
+    for (entry, resume) in inline_returns {
+        if !batches.contains_key(&entry) {
+            starts.insert(resume);
+        }
     }
     if !half_lower::affected(&m.half, &body) {
         crate::fold::simplify(&mut ops, &starts, raw);
@@ -359,6 +379,7 @@ pub(super) fn lower(
     let mut start = 0;
     let mut terminated = false;
     let mut cost = 0;
+    let mut batch_first_cost = None;
     // After br_if or if, the next instruction has only its fallthrough predecessor,
     // except for the final End shared by all function returns. Preserve
     // the original tick at each join without re-entering the dispatcher.
@@ -377,7 +398,8 @@ pub(super) fn lower(
             if !in_chain {
                 write!(code, "{start}=>{{")?;
             }
-            writeln!(code, "rt.tick({cost})?;{batch}{block}")?;
+            let charge = batch_first_cost.take().unwrap_or(cost);
+            writeln!(code, "rt.tick({charge})?;{batch}{block}")?;
             if !fallthrough {
                 code.push_str("},");
             }
@@ -743,8 +765,11 @@ pub(super) fn lower(
                 let p = sig.params().len();
                 let n = sig.results().len();
                 let off = h - p;
-                if !batches.contains_key(&start) {
+                if batches.contains_key(&start) {
+                    batch_first_cost.get_or_insert(cost);
+                } else {
                     check_leaf(out, off, callee)?;
+                    fallthrough = !split && i + 1 < final_end;
                 }
                 write!(
                     out,

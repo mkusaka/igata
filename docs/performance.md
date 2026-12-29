@@ -447,3 +447,21 @@ a hot target beyond the helper budget, disabled profiles, frame depth
 and fragmented callers. [Counted-loop checks](../tests/loops.rs) run
 against single-package and four-package builds, comparing traps,
 remaining fuel and results under the same budgets.
+
+### Accounting after an inlined call
+
+An inline call used to combine the caller's prefix and suffix into one
+charge. A low budget could then prevent a memory write before the call
+that ordinary dispatch would have completed. Generated code now charges
+the suffix separately. Pure countdowns retain batching by reproducing
+the first iteration's call, frame and suffix checks in order before
+prepaying any further complete trips. [Leaf tests](../tests/leaf.rs)
+compare 12,030 outcomes per configuration with normal dispatch, single
+package substitution and four-package substitution. They check visible
+writes, traps, results and unspent fuel across depth and stack limits.
+
+A further pair of four-package runs with the same 101-sample command
+measured 0.5578 ns per Calls iteration before this correction and
+0.6081 ns after. Native Rust measured 0.5566 and 0.5929 respectively.
+These samples include host variation. The additional check increased
+generated Rust from 148,976 to 148,988 bytes.

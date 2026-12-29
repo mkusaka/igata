@@ -241,3 +241,24 @@ fn inspect_extended_names_without_copying_paths_to_output() {
         }
     }
 }
+
+#[test]
+fn hot_metadata_on_alias_promotes_its_emitted_body() {
+    let dir = Fixture::new("alias");
+    let mut wasm = wat::parse_str(
+        r#"(module
+        (func (export "canonical") (result i32) block nop end i32.const 1)
+        (func (export "same") (result i32) block nop end i32.const 1)
+        (func (export "other") (result i32) block nop end i32.const 2))"#,
+    )
+    .unwrap();
+    section(
+        &mut wasm,
+        "metadata.code.compilation_priority",
+        &[1, 1, 1, 0, 2, 0, 1],
+    );
+    let hinted = dir.source(&wasm, &[]);
+    assert!(!hinted.contains("pub fn f1("));
+    assert!(!cold(&hinted, 0) && cold(&hinted, 2));
+    assert_eq!(hinted, dir.source(&wasm, &[1]));
+}

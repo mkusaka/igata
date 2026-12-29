@@ -835,11 +835,10 @@ native-simd=[]
             serde_json::to_vec_pretty(&map)?,
         )?;
     }
-    for &id in &o.hot_funcs {
-        if let Some(real) = plan[id] {
-            m.hot.insert(real);
-        }
-    }
+    // Both embedded hints and explicit profiles can name an alias. Keep
+    // its canonical emitted body hot regardless of the hint source.
+    let originals = m.hot.iter().filter_map(|&id| plan[id]).collect::<Vec<_>>();
+    m.hot.extend(originals);
     m.inline = vec![None; m.funcs.len()];
     if !o.profile_funcs
         && m.continuations.is_empty()
