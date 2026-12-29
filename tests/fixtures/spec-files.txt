@@ -68,3 +68,10 @@ desc-descriptors
 desc-exact
 new-wide-arithmetic
 new-basic
+link-binary-compact-imports
+link-custom-page-sizes-invalid
+link-custom-page-sizes
+link-imports-compact
+link-ref_get_desc
+link-struct_new_desc
+link-exact-func-import

@@ -25,7 +25,9 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
 }
 
 mod asynchronous;
+mod core_link;
 mod linker;
+pub use core_link::link_core;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
         | WasmFeatures::COMPONENT_MODEL

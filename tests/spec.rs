@@ -76,6 +76,10 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     let mut invoked = 0;
     let mut negative = 0;
     let mut unsupported = 0;
+    #[cfg(feature = "components")]
+    let mut providers = Vec::<(&str, Vec<u8>)>::new();
+    #[cfg(feature = "components")]
+    let mut current = Vec::new();
     let mut registered = false;
     let mut registration = None;
     let mut exported = None;
@@ -107,6 +111,79 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 .unwrap();
                 continue;
             }
+            #[cfg(feature = "components")]
+            Register { name: alias, .. } if name.starts_with("link-") => {
+                assert!(!current.is_empty());
+                providers.push((alias, current.clone()));
+                continue;
+            }
+            #[cfg(feature = "components")]
+            AssertUnlinkable { mut module, .. } if name.starts_with("link-") => {
+                let bytes = module.encode().unwrap();
+                wasmparser::Validator::new_with_features(wasmparser::WasmFeatures::all())
+                    .validate_all(&bytes)
+                    .unwrap();
+                let inputs = providers
+                    .iter()
+                    .map(|(n, b)| (*n, b.as_slice()))
+                    .collect::<Vec<_>>();
+                assert!(
+                    igata::component::link_core(&inputs, &bytes).is_err(),
+                    "{name}:{line}: unexpectedly linked"
+                );
+                negative += 1;
+                continue;
+            }
+            ModuleDefinition(mut module) if name.starts_with("link-") => {
+                let bytes = module.encode().unwrap();
+                fs::write(&input, bytes).unwrap();
+                igata::compile(&input, &dir.join("definition")).unwrap();
+                continue;
+            }
+            AssertTrap {
+                exec: WastExecute::Wat(mut module),
+                message: "null descriptor reference",
+                ..
+            } => {
+                let bytes = module.encode().unwrap();
+                fs::write(&input, bytes).unwrap();
+                let bad = dir.join("init-trap");
+                igata::compile(&input, &bad).unwrap();
+                execute_module(&bad, name, "init-null", None, None);
+                negative += 1;
+                continue;
+            }
+            AssertReturn {
+                exec:
+                    WastExecute::Get {
+                        module: None,
+                        global,
+                        ..
+                    },
+                results,
+                ..
+            } if name.starts_with("link-") => {
+                assert!(matches!(
+                    results.as_slice(),
+                    [WastRet::Core(Ret::RefStruct)]
+                ));
+                let bytes = fs::read(&input).unwrap();
+                let mut found = false;
+                for part in wasmparser::Parser::new(0).parse_all(&bytes) {
+                    if let wasmparser::Payload::ExportSection(s) = part.unwrap() {
+                        for e in s {
+                            let e = e.unwrap();
+                            if e.kind == wasmparser::ExternalKind::Global && e.name == global {
+                                writeln!(lines, "get-struct\t{}", e.index).unwrap();
+                                found = true;
+                            }
+                        }
+                    }
+                }
+                assert!(found);
+                invoked += 1;
+                continue;
+            }
             Module(mut module) => {
                 if out.exists() {
                     execute_module(&out, name, &lines, imported, registration);
@@ -114,6 +191,18 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     lines.clear();
                 }
                 let bytes = module.encode().unwrap();
+                #[cfg(feature = "components")]
+                let bytes = if name.starts_with("link-") {
+                    current = bytes;
+                    let inputs = providers
+                        .iter()
+                        .map(|(n, b)| (*n, b.as_slice()))
+                        .collect::<Vec<_>>();
+                    igata::component::link_core(&inputs, &current)
+                        .unwrap_or_else(|e| panic!("{name}:{line}: {e}"))
+                } else {
+                    bytes
+                };
                 let (tag_export, tag_import, global) = fixture_bindings(&bytes);
                 global_index = global;
                 exported = tag_export;
@@ -187,7 +276,8 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     );
     assert!(
         invoked > 0
-            || (name.starts_with("stack-validation") && negative > 0)
+            || ((name.starts_with("stack-validation") || name == "link-custom-page-sizes-invalid")
+                && negative > 0)
             || matches!(
                 name,
                 "desc-array_new_exact"
@@ -253,6 +343,7 @@ fn execute_module(
             .arg(out.join("Cargo.toml"))
             .env("CARGO_TARGET_DIR", out.join("target"))
             .env("IGATA_G_FILE", out.with_extension("global"))
+            .env("IGATA_SPEC_CASE", name)
             .env(
                 "IGATA_TAG_IMPORT",
                 imported.map(|n| n.to_string()).unwrap_or_default()

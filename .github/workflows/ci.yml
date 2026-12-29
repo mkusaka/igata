@@ -25,7 +25,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked --all-targets
       - run: cargo test --locked --features native-simd --lib --test simd
-      - run: cargo test --locked --features wit --test component
+      - run: cargo test --locked --features wit --test component --test core_link
       - run: bash scripts/wasip2.sh
       - run: cargo test --locked --release
       - run: cargo run --locked -- test recipes/add/igata.toml

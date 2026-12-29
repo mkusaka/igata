@@ -33,6 +33,7 @@ pub(super) struct Linker<'a> {
     element_count: u32,
     imports: BTreeMap<usize, (u32, u32)>,
     pub exports: BTreeMap<String, Symbol>,
+    pub public_items: Vec<(&'a str, ExternalKind, u32)>,
     pub start: Option<Symbol>,
     pub after_start: bool,
 }
@@ -195,6 +196,9 @@ impl<'a> Linker<'a> {
         };
         for (name, &symbol) in &self.exports {
             exports.export(name, ExportKind::Func, resolve(symbol)?);
+        }
+        for (name, kind, index) in self.public_items {
+            exports.export(name, kind.into(), index);
         }
         for part in &self.modules {
             let mut map = Map {

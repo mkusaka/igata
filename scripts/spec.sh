@@ -20,10 +20,31 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
         if [[ $name == new-basic ]]; then
             src="acquire-release-atomics/c232051c97a5fd463698fcfe82fb63ba6eed0eb0/test/core/acquire-release-atomics/basic.wast"
         fi
+        if [[ $name == link-binary-compact-imports ]]; then
+            src="compact-import-section/c968af8596355ad5ba4f78a1d2b291bd136ca249/test/core/compact-import-section/binary-compact-imports.wast"
+        fi
+        if [[ $name == link-custom-page-sizes-invalid ]]; then
+            src="custom-page-sizes/61c873a1860acad2772539164f284cc5110f1b1b/test/core/custom-page-sizes/custom-page-sizes-invalid.wast"
+        fi
+        if [[ $name == link-custom-page-sizes ]]; then
+            src="custom-page-sizes/61c873a1860acad2772539164f284cc5110f1b1b/test/core/custom-page-sizes/custom-page-sizes.wast"
+        fi
+        if [[ $name == link-imports-compact ]]; then
+            src="compact-import-section/c968af8596355ad5ba4f78a1d2b291bd136ca249/test/core/compact-import-section/imports-compact.wast"
+        fi
+        if [[ $name == link-ref_get_desc ]]; then
+            src="custom-descriptors/99291ab1628bac3eace36e086744b5ec0c9ebedf/test/core/custom-descriptors/ref_get_desc.wast"
+        fi
+        if [[ $name == link-struct_new_desc ]]; then
+            src="custom-descriptors/99291ab1628bac3eace36e086744b5ec0c9ebedf/test/core/custom-descriptors/struct_new_desc.wast"
+        fi
+        if [[ $name == link-exact-func-import ]]; then
+            src="custom-descriptors/99291ab1628bac3eace36e086744b5ec0c9ebedf/test/core/custom-descriptors/exact-func-import.wast"
+        fi
         curl --fail --silent --show-error --retry 3 \
             "https://raw.githubusercontent.com/WebAssembly/$src" \
             -o "$IGATA_SPEC_DIR/$name.wast"
     done < tests/fixtures/spec-files.txt
 fi
 export IGATA_SPEC_DIR
-cargo test --locked -j1 --test spec -- --ignored --nocapture
+cargo test --features components --locked -j1 --test spec -- --ignored --nocapture
