@@ -96,7 +96,8 @@ draft binary encodings are outside these tests.
   [Phased globals](../tests/guests/phases.wat) use named functions and
   direct calls. The compiler orders starts by phase, freezes source globals
   before running each destination phase and traps later reads or writes
-  of retired globals. Named nullable source globals start in phase zero.
+  of retired globals. Named nullable source globals
+  default to phase zero and retire at the end of their declared phase.
   Same-type promotion seals the binding and checks for null. Changing to
   a frozen layout additionally validates the graph. The phased subset
   rejects indirect calls, global exports and forward phase references.
@@ -105,7 +106,8 @@ draft binary encodings are outside these tests.
   `"records"` against named type exports. The linker accepts closed
   function, struct and array layouts, including named self references.
   It renames the self reference to the imported name, checks abstract
-  bounds and ignores provider code. It exposes concrete layouts after linking. It does not
+  bounds and ignores provider code. Imports precede local type definitions.
+  The implicit bound is `(sub any)`. Use `(sub func)` for function layouts. It exposes concrete layouts after linking. It does not
   implement dynamic type identity, private definitions or mutually recursive
   type linking.
 - [JIT interface](../tests/guests/environment.wat) uses a finite AOT

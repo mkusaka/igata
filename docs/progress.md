@@ -50,3 +50,28 @@ The project is experimental.
 - [Directed rounding](../tests/rounding.rs) compares 60 operators with 8,192 cases each against a separate C implementation using the hardware rounding environment. [Flexible vectors](../tests/flex.rs) compare 311 entries with 64 input sets. The FP16 suite also checks that decoder padding consumes no guest fuel.
 - An inline leaf moved the next fuel checkpoint past a second store. At fuel four, the ordinary call preserved the first write while the inlined form trapped before it. Restoring the boundary and testing 12,030 outcomes per configuration now checks partial writes as well as return values and remaining fuel across package layouts.
 - The [translated GoogleSQL run](https://github.com/mkusaka/igata/actions/runs/52606051559/job/162784106616) built 256 groups and passed all 12 enabled test groups, including 128 differential queries. The separate verify job on that revision caught an outdated decoder-padding assertion. Later commits corrected the assertion and extended the query suite.
+
+## Integration checks after the proposal audit
+
+The [nine-job run](https://github.com/mkusaka/igata/actions/runs/52610914808)
+verified the generated Rust together with the SDK, large workloads and the
+32-bit table handle regression. It passed 77 pinned scripts with 14,516
+invocations and 1,301 negative cases. The translated GoogleSQL build
+passed 16 active groups and 38 CLI checks. The opt-in timing test runs
+separately. This baseline precedes analytic NULL modifiers and the scalar
+GC canonical ABI fixture.
+
+- [Phase validation](../tests/guests/phases.wat) separates starts with
+  empty-stack blocks. A result from one start cannot satisfy an argument of
+  the next. The host cannot read a retired mutable global through an
+  earlier exported function. Each source belongs to one phase and can be
+  promoted once at the next boundary.
+- [Named type linking](../src/type_link.rs) checks closed layouts against
+  their abstract bounds before expansion. The original validation functions
+  were visible to numeric references beyond the last source function.
+  Removing them preserves the source function count. Field and parameter
+  names occupy separate scopes from self references.
+- The first single-size fill experiment showed inconsistent results. The
+  [later implementation](performance.md) bounds a whole writable prefix,
+  retains a check every 64 elements and uses fixed-length stores between
+  checks. The external translator still won the isolated fill kernel.

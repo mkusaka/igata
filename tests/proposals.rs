@@ -159,6 +159,7 @@ fn named_type_linkage() {
         ("array i8", false),
         ("func", false),
         ("struct (field i32)", true),
+        ("struct (field $key i32)", true),
         ("struct (field (ref null $Missing))", false),
         ("struct (field (ref null 0x0))", false),
         ("struct (field (ref null $X))", true),
@@ -232,8 +233,66 @@ fn main() {
         guest.replace("(start $first (phase 0))", "(start $first (phase 1))"),
         guest.replace("global.get $second", "global.set $second"),
         guest.replace("i32.const 41", "call $middle i32.const 41"),
+        guest.replace("$h (phase 1)", "$h (phase 0)"),
+        guest.replace("$middle (phase 1)\n", "$middle (phase 0)\n"),
+        "(module (func $a (phase 0))) (module (func $b))".into(),
+        "(module (memory (phase 0) 1))".into(),
+        guest.replace("(freeze $h)", "(freeze $g)"),
+        guest.replace("(ref.null $source)", "(ref.func $inspect)"),
+        "(module (func $a (phase 0) (result i32) i32.const 1)
+         (func $b (phase 1) (param i32)) (start $a (phase 0)) (start $b (phase 1)))"
+            .into(),
+        r#"(module (func $f (import "host" "f") (phase 0)))"#.into(),
     ] {
         fs::write(&path, bad).unwrap();
         assert!(igata::compile(&path, &tmp.0.join("out")).is_err());
+    }
+}
+
+#[test]
+fn type_imports_never_create_callable_validation_functions() {
+    let dir = Temp::new("type-index");
+    let path = dir.0.join("client.wat");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "types".into(),
+        r#"(module (type $x (struct)) (export "x" (type $x)))"#.into(),
+    );
+    fs::write(
+        &path,
+        r#"(module (import "types" "x" (type $t (sub struct))) (export "leak" (func 0)))"#,
+    )
+    .unwrap();
+    assert!(igata::generate(&path, &dir.0.join("out"), &opts).is_err());
+}
+
+#[test]
+fn imported_bounds_and_named_field_scopes() {
+    let dir = Temp::new("type-scope");
+    let path = dir.0.join("client.wat");
+    let mut opts = igata::Options::default();
+    for (layout, bound, use_site, valid) in [
+        ("func (param $p i32)", "", "", false),
+        ("func (param $p i32)", "(sub func)", "", true),
+        ("struct", "(sub eq)", "", true),
+        ("struct (field $y (ref null $y))", "", "", false),
+        (
+            "struct (field $x (ref null $x))",
+            "",
+            "(func (param (ref $t)) local.get 0 struct.get $t $x drop)",
+            true,
+        ),
+    ] {
+        opts.type_providers.insert(
+            "types".into(),
+            format!(r#"(module (type $x ({layout})) (export "x" (type $x)))"#),
+        );
+        fs::write(
+            &path,
+            format!(r#"(module (import "types" "x" (type $t {bound})) {use_site})"#),
+        )
+        .unwrap();
+        let result = igata::generate(&path, &dir.0.join("out"), &opts);
+        assert_eq!(result.is_ok(), valid, "{layout}");
     }
 }

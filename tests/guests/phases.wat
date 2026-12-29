@@ -3,7 +3,7 @@
   (type $snapshot (freeze $source) (struct (field i32)))
   (global $g (mut (ref null $source)) freezable (ref.null $source))
   (global $f (ref $snapshot) (freeze $g) (phase 1))
-  (global $h (mut (ref null $source)) freezable (ref.null $source))
+  (global $h (phase 1) (mut (ref null $source)) freezable (ref.null $source))
   (global $second (ref $snapshot) (freeze $h) (phase 2))
   (func $first (phase 0)
     i32.const 41 struct.new $source global.set $g)

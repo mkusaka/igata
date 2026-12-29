@@ -2,7 +2,7 @@
 //! Turn phase boundaries into calls in one private core start function.
 //! Only direct calls are allowed so the phase order is statically checkable.
 use super::Res;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 fn split<'a>(tokens: &[&'a str]) -> Res<(u32, Vec<&'a str>)> {
@@ -43,12 +43,18 @@ pub fn lower(text: &str) -> Res<String> {
     let mut starts = BTreeMap::new();
     let mut sources = BTreeMap::new();
     let mut frozen = BTreeMap::new();
+    let mut retired = BTreeSet::new();
     let mut bodies = Vec::new();
     let mut out = String::from("(module ");
     let mut helpers = String::new();
     let mut transitions = BTreeMap::<u32, String>::new();
     for field in &fields {
         let (phase, tokens) = split(&field.tokens)?;
+        if !matches!(tokens.get(1), Some(&"start" | &"func" | &"global"))
+            && tokens.len() != field.tokens.len()
+        {
+            return Err("unexpected phase annotation".into());
+        }
         match tokens.as_slice() {
             ["(", "start", id, ")"] => {
                 if starts.insert(phase, *id).is_some() {
@@ -56,18 +62,24 @@ pub fn lower(text: &str) -> Res<String> {
                 }
             }
             ["(", "func", id, ..] if id.starts_with('$') => {
+                if tokens.contains(&"import") {
+                    return Err("imported function in phased module".into());
+                }
                 funcs.insert(*id, phase);
                 bodies.push((phase, tokens));
             }
-            ["(", "global", id, "(", "mut", rest @ .., ")"] if phase == 0 => {
+            ["(", "global", id, "(", "mut", rest @ .., ")"] => {
                 let ["(", "ref", "null", ty, ")", ")", "freezable", init @ ..] = rest else {
                     return Err("expected a freezable global".into());
                 };
-                if init.contains(&"global.get") {
+                if init.contains(&"global.get") || init.contains(&"ref.func") {
                     return Err("invalid reference in freezable initializer".into());
                 }
                 let n = sources.len();
-                sources.insert(*id, (*ty, n));
+                let end = phase.checked_add(1).ok_or("phase overflow")?;
+                sources.insert(*id, (*ty, n, phase));
+                let step = transitions.entry(end).or_default();
+                write!(step, "i32.const 1 global.set {prefix}_done{n} ")?;
                 let init = init.join(" ");
                 write!(out, "(global {id} (mut (ref null {ty})) {init})")?;
             }
@@ -75,7 +87,13 @@ pub fn lower(text: &str) -> Res<String> {
                 let ["(", "ref", ty, ")", "(", "freeze", source, ")"] = rest else {
                     return Err("expected a frozen global".into());
                 };
-                let (src, index) = sources.get(source).ok_or("unknown source global")?;
+                let (src, _, owner) = sources.get(source).ok_or("unknown source global")?;
+                if *owner != phase - 1 {
+                    return Err("freeze must follow the owning phase".into());
+                }
+                if !retired.insert(*source) {
+                    return Err("source global is already frozen".into());
+                }
                 let n = frozen.len();
                 frozen.insert(*id, (phase, n));
                 write!(out, "(global {id} (mut (ref null {ty})) (ref.null {ty}))")?;
@@ -90,8 +108,7 @@ pub fn lower(text: &str) -> Res<String> {
                 } else {
                     write!(step, "ref.freeze {ty} {src} ")?;
                 }
-                let flag = format!("{prefix}_done{index}");
-                write!(step, "global.set {id} i32.const 1 global.set {flag} ")?;
+                write!(step, "global.set {id} ")?;
             }
             ["(", "type" | "memory" | "data", ..] if phase == 0 => {
                 if tokens.contains(&"global.get") {
@@ -102,7 +119,7 @@ pub fn lower(text: &str) -> Res<String> {
             _ => return Err("unsupported declaration in phased module".into()),
         }
     }
-    for (id, (ty, index)) in &sources {
+    for (id, (ty, index, _)) in &sources {
         let done = format!("{prefix}_done{index}");
         write!(out, "(global {done} (mut i32) (i32.const 0))")?;
         let guard = format!("global.get {done} if unreachable end");
@@ -119,7 +136,10 @@ pub fn lower(text: &str) -> Res<String> {
                 "global.get" | "global.set" => {
                     let id = words.next().ok_or("missing global")?;
                     let op = if word == "global.set" { "set" } else { "get" };
-                    if let Some((_, n)) = sources.get(id) {
+                    if let Some((_, n, owner)) = sources.get(id) {
+                        if *owner > phase {
+                            return Err("forward global reference".into());
+                        }
                         write!(out, "call {prefix}_{op}{n} ")?;
                     } else {
                         let &(available, n) = frozen.get(id).ok_or("unknown phase global")?;
@@ -156,7 +176,8 @@ pub fn lower(text: &str) -> Res<String> {
             if funcs.get(start) != Some(phase) {
                 return Err("start phase mismatch".into());
             }
-            write!(out, "call {start} ")?;
+            // Each start must consume and produce exactly zero values.
+            write!(out, "block call {start} end ")?;
         }
     }
     write!(out, ")(start {prefix}_start))")?;

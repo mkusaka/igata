@@ -13,6 +13,7 @@ pub(super) fn fields(s: &str) -> Res<Vec<Field<'_>>> {
     use TokenKind::{BlockComment, LParen, LineComment, RParen, Whitespace};
     let mut depth = 0usize;
     let mut fields = vec![];
+    let mut root = Vec::new();
     let mut start = 0;
     let mut tokens = vec![];
     for tok in Lexer::new(s).iter(0) {
@@ -26,6 +27,9 @@ pub(super) fn fields(s: &str) -> Res<Vec<Field<'_>>> {
             if depth == 2 {
                 start = t.offset;
             }
+        }
+        if depth < 2 {
+            root.push(word);
         }
         if depth >= 2 {
             tokens.push(word)
@@ -45,6 +49,11 @@ pub(super) fn fields(s: &str) -> Res<Vec<Field<'_>>> {
     }
     if depth != 0 {
         return Err("unclosed type provider".into());
+    }
+    match root.as_slice() {
+        ["(", "module", ")"] => {}
+        ["(", "module", id, ")"] if id.starts_with('$') => {}
+        _ => return Err("expected one core module".into()),
     }
     Ok(fields)
 }
@@ -80,8 +89,9 @@ fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
         if let ["(", "export", key, "(", "type", id, ")", ")"] = field.tokens.as_slice() {
             let body = types.get(name(id)?).ok_or("unknown exported type")?;
             if !matches!(body.get(1), Some(&"struct" | &"array" | &"func"))
-                || body.iter().any(|t| {
-                    (t.starts_with('$') && t != id)
+                || body.iter().enumerate().any(|(i, t)| {
+                    let binding = i > 0 && matches!(body[i - 1], "field" | "param");
+                    (t.starts_with('$') && t != id && !binding)
                         || t.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '+' | '-'))
                 })
             {
@@ -112,8 +122,9 @@ pub fn link(source: &str, providers: &BTreeMap<String, String>) -> Res<String> {
     }
     let mut out = String::new();
     let mut at = 0;
-    let mut checks = String::new();
+    let mut defined = false;
     for field in fields(source)? {
+        defined |= matches!(field.tokens.get(1), Some(&"type" | &"rec"));
         if let [
             "(",
             "import",
@@ -127,6 +138,9 @@ pub fn link(source: &str, providers: &BTreeMap<String, String>) -> Res<String> {
             ")",
         ] = field.tokens.as_slice()
         {
+            if defined {
+                return Err("type imports must precede type definitions".into());
+            }
             let ty = name(id)?;
             let constraint = match bound {
                 [] => "any",
@@ -145,31 +159,30 @@ pub fn link(source: &str, providers: &BTreeMap<String, String>) -> Res<String> {
             let body = def
                 .tokens
                 .iter()
-                .map(|&t| if t == def.name { ty } else { t })
+                .enumerate()
+                .map(|(i, &t)| {
+                    let binding = i > 0 && matches!(def.tokens[i - 1], "field" | "param");
+                    if !binding && t == def.name { ty } else { t }
+                })
                 .collect::<Vec<_>>()
                 .join(" ");
             out.push_str(&format!("(type {ty} {body})"));
-            checks.push_str(&format!(
-                "(func (param (ref null {ty})) (result (ref null {constraint})) local.get 0)"
-            ));
+            // A synthetic witness function would make out-of-range numeric
+            // function references observable. Closed layouts need only this test.
+            let kind = def.tokens[1];
+            let matches = match constraint {
+                "any" | "eq" => matches!(kind, "array" | "struct"),
+                _ => kind == constraint,
+            };
+            if !matches {
+                return Err("provider type does not satisfy the import bound".into());
+            }
             at = field.end;
         }
     }
     if at == 0 {
         return Err("no named type imports found".into());
     }
-    // Insert validation witnesses before the module's final token. Appending them
-    // keeps all original function indices stable.
-    let mut close = None;
-    for token in Lexer::new(source).iter(0) {
-        let t = token?;
-        if t.kind == TokenKind::RParen {
-            close = Some(t.offset)
-        }
-    }
-    let end = close.filter(|&n| n >= at).ok_or("expected a module")?;
-    out.push_str(&source[at..end]);
-    out.push_str(&checks);
-    out.push_str(&source[end..]);
+    out.push_str(&source[at..]);
     Ok(out)
 }
