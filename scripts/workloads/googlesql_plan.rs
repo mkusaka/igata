@@ -369,6 +369,14 @@ impl Analyzer {
                     11 => Type::Date,
                     6 => Type::Bool,
                     9 => Type::String,
+                    16 if string(&self.read("w_1559_89", &argument(ty.clone(), 0))?)?
+                        == "ARRAY_ZIP_MODE" =>
+                    {
+                        return Ok(Expr::ZipCast(
+                            Box::new(self.expr(&source)?),
+                            self.num("w_905_20", node)? != 0,
+                        ));
+                    }
                     k => return Err(format!("unsupported cast type {k}")),
                 };
                 Expr::Cast(
@@ -435,6 +443,21 @@ impl Analyzer {
             })
             .collect()
     }
+    fn boundary(&mut self, node: &[u8], end: bool) -> ResultOf<Boundary> {
+        Ok(match self.num("w_1450_9", node)? {
+            1 if !end => Boundary::Unbounded,
+            5 if end => Boundary::Unbounded,
+            3 => Boundary::Current,
+            kind @ (2 | 4) => {
+                let expr = self.read("w_1450_11", node)?;
+                Boundary::Offset {
+                    amount: self.expr(&expr)?,
+                    following: kind == 4,
+                }
+            }
+            _ => return Err("unsupported window boundary".into()),
+        })
+    }
     fn window(&mut self, group: &[u8]) -> ResultOf<Window> {
         let ordering = self.read("w_867_15", group)?;
         let order = if ordering.is_empty() {
@@ -462,15 +485,22 @@ impl Analyzer {
             } else {
                 let start = self.read("w_1449_20", &frame)?;
                 let end = self.read("w_1449_9", &frame)?;
-                match (
-                    self.num("w_1450_9", &start)?,
-                    self.num("w_1450_9", &end)?,
-                    self.num("w_1449_11", &frame)?,
-                ) {
-                    (1, 5, _) => Frame::All,
-                    (1, 3, 1) => Frame::Rows,
-                    (1, 3, 2) => Frame::Range,
-                    _ => return Err("unsupported window bounds".into()),
+                let start = self.boundary(&start, false)?;
+                let end = self.boundary(&end, true)?;
+                let range = match self.num("w_1449_11", &frame)? {
+                    1 => false,
+                    2 => true,
+                    _ => return Err("unsupported window unit".into()),
+                };
+                if matches!(name.as_str(), "first_value" | "last_value" | "nth_value") {
+                    Frame::Bounded { start, end, range }
+                } else {
+                    match (&start, &end, range) {
+                        (Boundary::Unbounded, Boundary::Unbounded, _) => Frame::All,
+                        (Boundary::Unbounded, Boundary::Current, false) => Frame::Rows,
+                        (Boundary::Unbounded, Boundary::Current, true) => Frame::Range,
+                        _ => Frame::Bounded { start, end, range },
+                    }
                 }
             };
             calls.push((
@@ -550,14 +580,9 @@ impl Analyzer {
                     .collect::<ResultOf<_>>()?;
                 let mode = self.read("w_885_17", node)?;
                 let mode = if mode.is_empty() {
-                    ZipMode::Pad
+                    Expr::Literal(Int(1))
                 } else {
-                    match self.expr(&mode)? {
-                        Expr::Literal(Int(1)) => ZipMode::Pad,
-                        Expr::Literal(Int(2)) => ZipMode::Truncate,
-                        Expr::Literal(Int(3)) => ZipMode::Strict,
-                        _ => return Err("unsupported UNNEST mode".into()),
-                    }
+                    self.expr(&mode)?
                 };
                 let offset = self.read("w_885_15", node)?;
                 let offset = if offset.is_empty() {

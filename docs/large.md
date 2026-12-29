@@ -195,11 +195,14 @@ join still returns an unmatched input row. ARRAY_AGG, ARRAY_LENGTH,
 ARRAY_TO_STRING, SPLIT, ARRAY_CONCAT and ARRAY_REVERSE work on supported
 elements. OFFSET and ORDINAL reject invalid indices. Their SAFE variants
 return NULL. GENERATE_ARRAY accepts an integer step and caps each generated
-array at one million elements. Multi-array UNNEST accepts the constant
+array at one million elements. Multi-array UNNEST accepts the
 modes PAD (default), TRUNCATE and STRICT. The executor pads missing values
 with NULL, stops at the shortest array or rejects unequal lengths,
 respectively. The analyzer keeps these array scans intact by disabling
-the multiway UNNEST rewrite.
+the multiway UNNEST rewrite. A STRING parameter or input column can
+choose the mode dynamically. Use `mode => CAST(@zip AS ARRAY_ZIP_MODE)`
+with an uppercase mode name. The expression runs once per input row.
+NULL and invalid modes produce errors.
 
 Struct tests cover SELECT AS STRUCT, nested field access, arrays of
 structs and positional comparisons with NULL fields. Recursive CTEs
@@ -210,17 +213,31 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for fifteen invalid inputs. These include
+status, empty stdout and a diagnostic for eighteen invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL.
+invalid parameter declarations, malformed arrays and malformed SQL. Three
+cases also require specific diagnostics for invalid mode names, negative
+window offsets and unknown columns. Nine valid calls compare exact TSV.
 
 Enabling the analyzer's analytic functions feature makes window plans
-available. The executor handles ROW_NUMBER, RANK, DENSE_RANK and aggregate
-windows over a whole partition or from UNBOUNDED PRECEDING to CURRENT ROW.
-RANGE includes every peer of the current row. ROWS ends at the physical row.
+available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
+CUME_DIST, NTILE, LAG, LEAD, FIRST_VALUE, LAST_VALUE and NTH_VALUE. ROWS
+uses physical positions. RANGE uses peer groups and binary searches a
+single sorted numeric key for offset bounds. Both units handle preceding,
+following, current and unbounded endpoints, including empty frames.
+Integer RANGE calculations use wider intermediate values at INT64 limits.
+Offset parameters are checked during execution.
+
+Prefix windows consume each input row once. For bounded COUNT, COUNTIF,
+integer SUM and integer AVG, the executor stores cumulative counts and
+sums for each partition. A frame result needs two lookups after locating
+the endpoints. DISTINCT and other aggregates rescan each bounded frame,
+which can require quadratic work. This also preserves the accumulation
+order of floating-point sums.
+
 A [Python oracle](../scripts/workloads/googlesql_oracle.py) independently
-runs 64 queries in the SQLite and GoogleSQL common subset. The Rust tests
-compare all 1,562 fields across 734 ordered rows, including NULLs, ties,
+runs 128 queries in the SQLite and GoogleSQL common subset. The Rust tests
+compare all 5,018 fields across 2,270 ordered rows, including NULLs, ties,
 missing join matches, group keys and empty results. SQLite is a test-only
 dependency and is never called by the generated library or CLI.
 
@@ -230,11 +247,14 @@ took 3.22 seconds and the CLI output also matched. These measurements
 precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
-and 127 columns per table. Direct arrays of arrays, dynamic UNNEST modes,
-recursion depth modifiers, arbitrary window frame bounds,
+and 127 columns per table. Direct arrays of arrays, recursion depth
+modifiers, explicit analytic IGNORE NULLS modifiers,
 DML, DDL and general GoogleSQL library coverage are outside this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
-materialized and can be large. Native row processing runs
+materialized and can be large. The generated CLI uses only the standard
+library and the local generated guest crates. The guest has a 128 MiB
+linear memory limit and a 20 billion instruction fuel budget per instance.
+Native row processing runs
 outside guest fuel accounting. Use trusted queries and bounded inputs.
 Wasmtime with the same Rust host verified the expanded SQL tests. The CLI and library use the generated Rust guest
 and do not require Wasmtime.

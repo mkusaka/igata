@@ -18,6 +18,14 @@ for n in range(8):
         f"SELECT id, RANK() OVER (PARTITION BY g ORDER BY v) FROM sample WHERE id >= {n} ORDER BY id",
         f"SELECT id, SUM(v) OVER (ORDER BY id ROWS UNBOUNDED PRECEDING) FROM sample WHERE id >= {n} ORDER BY id",
         f"WITH t AS (SELECT g, SUM(v) AS total FROM sample WHERE id > {n} GROUP BY g) SELECT g,total FROM t ORDER BY total,g",
+        f"SELECT id, SUM(v) OVER (PARTITION BY g ORDER BY id ROWS BETWEEN {n} PRECEDING AND 1 FOLLOWING) FROM sample ORDER BY id",
+        f"SELECT id, COUNT(v) OVER (ORDER BY id ROWS BETWEEN 1 FOLLOWING AND {n+1} FOLLOWING) FROM sample ORDER BY id",
+        f"SELECT id, MIN(id) OVER (ORDER BY v RANGE BETWEEN {n} PRECEDING AND 2 FOLLOWING) FROM sample ORDER BY id",
+        f"SELECT id, MAX(id) OVER (ORDER BY v DESC RANGE BETWEEN 2 PRECEDING AND {n} FOLLOWING) FROM sample ORDER BY id",
+        f"SELECT id, LAG(v,{n},42) OVER (PARTITION BY g ORDER BY id), LEAD(v,{n}) OVER (ORDER BY id) FROM sample ORDER BY id",
+        f"SELECT id, FIRST_VALUE(v) OVER (ORDER BY id ROWS BETWEEN {n} PRECEDING AND 1 PRECEDING) FROM sample ORDER BY id",
+        f"SELECT id, LAST_VALUE(v) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND {n} FOLLOWING), NTH_VALUE(v,{n+1}) OVER (ORDER BY id) FROM sample ORDER BY id",
+        f"SELECT id, NTILE({n+1}) OVER (PARTITION BY g ORDER BY id) FROM sample ORDER BY id",
     ]
     for sql in queries:
         rows = db.execute(sql)

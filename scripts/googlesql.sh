@@ -55,6 +55,7 @@ fi
     --entry w_1125_12 --entry w_1125_8 --entry w_1263_9 --entry w_1343_10 --entry w_1343_12 --entry w_1343_14 \
     --entry w_1343_16 --entry w_1528_17 --entry w_1559_13 --entry w_1561_35 --entry w_1570_130 --entry w_1570_157 \
     --entry w_611_31 --entry w_885_17 \
+    --entry w_1450_11 --entry w_1559_89 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
@@ -135,3 +136,15 @@ printf 'total\n15\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error "SELECT * FROM UNNEST([1] AS x,[2,3] AS y,mode=>'STRICT')"
 expect_error 'WITH RECURSIVE seq AS (SELECT 1 AS n UNION ALL SELECT n FROM seq) SELECT n FROM seq'
+"$cli" --param zip:STRING=TRUNCATE 'SELECT x,y FROM UNNEST([1] AS x,[2,3] AS y,mode=>CAST(@zip AS ARRAY_ZIP_MODE))' > "$work/out.tsv"
+printf 'x\ty\n1\t2\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+"$cli" --param width:INT64=1 'SELECT x,SUM(x) OVER(ORDER BY x ROWS BETWEEN @width PRECEDING AND 1 FOLLOWING) AS total FROM UNNEST([4,1,2]) x ORDER BY x' > "$work/out.tsv"
+printf 'x\ttotal\n1\t3\n2\t7\n4\t6\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param zip:STRING=UNKNOWN 'SELECT x FROM UNNEST([1] AS x,[2] AS y,mode=>CAST(@zip AS ARRAY_ZIP_MODE))'
+grep -Fq 'ARRAY_ZIP_MODE' "$work/err"
+expect_error --param width:INT64=-1 'SELECT SUM(x) OVER(ORDER BY x ROWS @width PRECEDING) FROM UNNEST([1]) x'
+grep -Fq 'offset' "$work/err"
+expect_error 'SELECT no_such_column'
+grep -Fq 'no_such_column' "$work/err"

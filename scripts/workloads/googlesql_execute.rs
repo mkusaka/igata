@@ -268,6 +268,7 @@ enum Expr {
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
     Cast(Box<Expr>, Type, bool),
+    ZipCast(Box<Expr>, bool),
 }
 
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
@@ -360,6 +361,17 @@ impl Expr {
             }
             Self::Literal(v) => return Ok(v.clone()),
             Self::Ref(id) => return lookup(row, *id),
+            Self::ZipCast(expr, safe) => {
+                return match expr.eval(row, tables)? {
+                    Null => Ok(Null),
+                    Int(n @ 1..=3) => Ok(Int(n)),
+                    Text(s) if s == "PAD" => Ok(Int(1)),
+                    Text(s) if s == "TRUNCATE" => Ok(Int(2)),
+                    Text(s) if s == "STRICT" => Ok(Int(3)),
+                    _ if *safe => Ok(Null),
+                    _ => Err("invalid ARRAY_ZIP_MODE".into()),
+                };
+            }
             Self::Cast(expr, ty, safe) => {
                 let result = cast(expr.eval(row, tables)?, *ty);
                 return if *safe {
@@ -741,7 +753,231 @@ fn compare(keys: &[Order], a: &Row, b: &Row) -> std::cmp::Ordering {
     std::cmp::Ordering::Equal
 }
 
+enum Boundary {
+    Unbounded,
+    Current,
+    Offset { amount: Expr, following: bool },
+}
+
+struct Position<'a> {
+    rows: &'a [Row],
+    order: &'a [Order],
+    tables: &'a [Table],
+    i: usize,
+    first: usize,
+    limit: usize,
+}
+
+fn nonnegative(v: Value) -> ResultOf<usize> {
+    match v {
+        Int(n) if n >= 0 => Ok(usize::try_from(n).unwrap_or(usize::MAX)),
+        _ => Err("expected nonnegative INT64 offset".into()),
+    }
+}
+
+impl Position<'_> {
+    fn index(&self, bound: &Boundary, range: bool, end: bool) -> ResultOf<usize> {
+        let row = &self.rows[self.i];
+        let current = if range {
+            if end { self.limit } else { self.first }
+        } else {
+            self.i + usize::from(end)
+        };
+        let (offset, following) = match bound {
+            Boundary::Unbounded => return Ok(if end { self.rows.len() } else { 0 }),
+            Boundary::Current => return Ok(current),
+            Boundary::Offset { amount, following } => (amount.eval(row, self.tables)?, *following),
+        };
+        if !range {
+            let n = nonnegative(offset)?;
+            return Ok(if following {
+                current.saturating_add(n).min(self.rows.len())
+            } else {
+                current.saturating_sub(n)
+            });
+        }
+        let [key] = self.order else {
+            return Err("RANGE offsets require one numeric key".into());
+        };
+        let positive = following != key.descending;
+        enum Target {
+            Integer(i128),
+            Float(f64),
+        }
+        let target = match (&row[&key.id], offset) {
+            (Null, Int(0..)) => return Ok(current),
+            (Null, Double(n)) if n.get() >= 0.0 => return Ok(current),
+            (Int(n), Int(d @ 0..)) => {
+                let delta = i128::from(d);
+                let t = i128::from(*n) + if positive { delta } else { -delta };
+                Target::Integer(t)
+            }
+            (Double(n), Double(d)) if d.get() >= 0.0 => {
+                Target::Float(n.get() + if positive { d.get() } else { -d.get() })
+            }
+            (Double(n), Int(d @ 0..)) => {
+                Target::Float(n.get() + if positive { d as f64 } else { -(d as f64) })
+            }
+            _ => return Err("invalid RANGE offset".into()),
+        };
+        // Binary search the sorted numeric region. NULLs are peers only
+        // with NULLs, even when explicitly sorted last.
+        let (mut lo, mut hi) = (0, self.rows.len());
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let before = match (&self.rows[mid][&key.id], &target) {
+                (Null, _) => key.nulls_first,
+                (v, t) => {
+                    let cmp = match (v, t) {
+                        (Int(n), Target::Integer(bound)) => i128::from(*n).cmp(bound),
+                        (Double(n), Target::Float(bound)) => n
+                            .get()
+                            .partial_cmp(bound)
+                            .ok_or("invalid floating RANGE key")?,
+                        _ => return Err("inconsistent RANGE key types".into()),
+                    };
+                    (if key.descending { cmp.reverse() } else { cmp }).is_lt()
+                        || (end && cmp.is_eq())
+                }
+            };
+            if before { lo = mid + 1 } else { hi = mid }
+        }
+        Ok(lo)
+    }
+
+    fn offset(&self, func: &Aggregate, index: usize) -> ResultOf<usize> {
+        let expr = func.args.get(index).ok_or("missing analytic argument")?;
+        nonnegative(expr.eval(&self.rows[self.i], self.tables)?)
+    }
+
+    fn ranked(&self, func: &Aggregate, dense: usize) -> ResultOf<Value> {
+        let n = self.rows.len();
+        Ok(match func.name.as_str() {
+            "row_number" => Int((self.i + 1) as i64),
+            "rank" => Int((self.first + 1) as i64),
+            "dense_rank" => Int(dense as i64),
+            "percent_rank" => number(self.first as f64 / (n - 1).max(1) as f64)?,
+            "cume_dist" => number(self.limit as f64 / n as f64)?,
+            "ntile" => {
+                let buckets = self.offset(func, 0)?.min(n);
+                if buckets == 0 {
+                    return Err("NTILE requires a positive bucket count".into());
+                }
+                let base = n / buckets;
+                let extra = n % buckets;
+                let wide = extra * (base + 1);
+                let bucket = if self.i < wide {
+                    self.i / (base + 1)
+                } else {
+                    extra + (self.i - wide) / base
+                };
+                Int((bucket + 1) as i64)
+            }
+            "lead" | "lag" => {
+                let d = if func.args.len() > 1 {
+                    self.offset(func, 1)?
+                } else {
+                    1
+                };
+                let target = if func.name == "lag" {
+                    self.i.checked_sub(d)
+                } else {
+                    self.i.checked_add(d)
+                };
+                match target.and_then(|i| self.rows.get(i)) {
+                    Some(row) => func.args[0].eval(row, self.tables)?,
+                    None => {
+                        if let Some(expr) = func.args.get(2) {
+                            expr.eval(&self.rows[self.i], self.tables)?
+                        } else {
+                            Null
+                        }
+                    }
+                }
+            }
+            name => return Err(format!("unsupported ranking function {name}")),
+        })
+    }
+    fn bounded(
+        &self,
+        func: &Aggregate,
+        start: &Boundary,
+        end: &Boundary,
+        range: bool,
+        prefix: &[Totals],
+    ) -> ResultOf<Value> {
+        let a = self.index(start, range, false)?;
+        let b = self.index(end, range, true)?;
+        let a = a.min(b);
+        if !prefix.is_empty() {
+            let mut result = Accumulator::new();
+            result.count = prefix[b].count - prefix[a].count;
+            result.integer = prefix[b].sum - prefix[a].sum;
+            return result.finish(func);
+        }
+        let rows = &self.rows[a..b];
+        let selected = match func.name.as_str() {
+            "first_value" => rows.first(),
+            "last_value" => rows.last(),
+            "nth_value" => {
+                let i = self
+                    .offset(func, 1)?
+                    .checked_sub(1)
+                    .ok_or("NTH_VALUE requires a positive index")?;
+                rows.get(i)
+            }
+            _ => return func.eval(rows, self.tables),
+        };
+        selected.map_or(Ok(Null), |r| func.args[0].eval(r, self.tables))
+    }
+}
+
+// Prefix differences answer arbitrary integer SUM, AVG and count frames
+// without rescanning their rows. Floating-point sums keep their original
+// order because subtracting prefixes can lose significant digits.
+#[derive(Default)]
+struct Totals {
+    count: i64,
+    sum: i128,
+}
+
+fn prefix_totals(
+    func: &Aggregate,
+    frame: &Frame,
+    rows: &[Row],
+    tables: &[Table],
+) -> ResultOf<Vec<Totals>> {
+    if func.distinct
+        || !matches!(frame, Frame::Bounded { .. })
+        || !matches!(
+            func.name.as_str(),
+            "sum" | "avg" | "$count_star" | "count" | "countif"
+        )
+    {
+        return Ok(vec![]);
+    }
+    let mut prefix = Vec::with_capacity(rows.len() + 1);
+    prefix.push(Totals::default());
+    let mut state = Accumulator::new();
+    for r in rows {
+        state.push(func, r, tables)?;
+        if state.floating.is_some() {
+            return Ok(vec![]);
+        }
+        prefix.push(Totals {
+            count: state.count,
+            sum: state.integer,
+        });
+    }
+    Ok(prefix)
+}
+
 enum Frame {
+    Bounded {
+        start: Boundary,
+        end: Boundary,
+        range: bool,
+    },
     All,
     Rows,
     Range,
@@ -773,8 +1009,13 @@ impl Window {
             let mut states = self
                 .calls
                 .iter()
-                .map(|_| Accumulator::new())
-                .collect::<Vec<_>>();
+                .map(|(_, func, frame)| {
+                    Ok((
+                        Accumulator::new(),
+                        prefix_totals(func, frame, &rows, tables)?,
+                    ))
+                })
+                .collect::<ResultOf<Vec<_>>>()?;
             while start < rows.len() {
                 dense += 1;
                 let mut end = start + 1;
@@ -782,7 +1023,7 @@ impl Window {
                     end += 1
                 }
                 // RANGE ends at the last peer. ROWS ends at the physical row.
-                for ((col, func, frame), state) in self.calls.iter().zip(&mut states) {
+                for ((col, func, frame), (state, prefix)) in self.calls.iter().zip(&mut states) {
                     match frame {
                         Frame::All => {
                             if start == 0 {
@@ -807,17 +1048,22 @@ impl Window {
                                 row.insert(*col, state.finish(func)?);
                             }
                         }
-                        Frame::Ranking => {
-                            for (i, row) in rows.iter_mut().enumerate().take(end).skip(start) {
-                                let n = match func.name.as_str() {
-                                    "row_number" => i + 1,
-                                    "rank" => start + 1,
-                                    "dense_rank" => dense,
-                                    name => {
-                                        return Err(format!("unsupported ranking function {name}"));
-                                    }
+                        Frame::Ranking | Frame::Bounded { .. } => {
+                            for i in start..end {
+                                let pos = Position {
+                                    rows: &rows,
+                                    order: &self.order,
+                                    tables,
+                                    i,
+                                    first: start,
+                                    limit: end,
                                 };
-                                row.insert(*col, Int(n as i64));
+                                let value = if let Frame::Bounded { start, end, range } = frame {
+                                    pos.bounded(func, start, end, *range, prefix)?
+                                } else {
+                                    pos.ranked(func, dense)?
+                                };
+                                rows[i].insert(*col, value);
                             }
                         }
                     }
@@ -835,12 +1081,6 @@ struct Scan {
     op: Op,
 }
 
-enum ZipMode {
-    Pad,
-    Truncate,
-    Strict,
-}
-
 enum Op {
     Recursive {
         seed: (Box<Scan>, Vec<Column>),
@@ -854,7 +1094,7 @@ enum Op {
     Unnest {
         input: Box<Scan>,
         arrays: Vec<(Column, Expr)>,
-        mode: ZipMode,
+        mode: Expr,
         offset: Option<Column>,
         predicate: Option<Expr>,
         left: bool,
@@ -976,16 +1216,18 @@ impl Scan {
                         lists.push((*column, list.into_iter()));
                     }
                     let lengths = lists.iter().map(|(_, list)| list.len());
-                    let count = match mode {
-                        ZipMode::Pad => lengths.max().unwrap_or(0),
-                        ZipMode::Truncate => lengths.min().unwrap_or(0),
-                        ZipMode::Strict => {
+                    let count = match mode.eval(&row, tables)? {
+                        Int(1) => lengths.max().unwrap_or(0),
+                        Int(2) => lengths.min().unwrap_or(0),
+                        Int(3) => {
                             let n = lists[0].1.len();
                             if !lengths.into_iter().all(|m| m == n) {
                                 return Err("STRICT requires equal array lengths".into());
                             }
                             n
                         }
+                        Null => return Err("UNNEST mode cannot be NULL".into()),
+                        _ => return Err("invalid ARRAY_ZIP_MODE".into()),
                     };
                     let mut matched = false;
                     for i in 0..count {
@@ -1456,7 +1698,7 @@ fn sqlite_differential() -> ResultOf<()> {
         assert_eq!(result, expected, "{sql}");
         count += 1;
     }
-    assert_eq!(count, 64);
+    assert_eq!(count, 128);
     Ok(())
 }
 
@@ -1793,5 +2035,41 @@ fn multiway_unnest_modes() -> ResultOf<()> {
         .query("SELECT x FROM UNNEST([1] AS x,[2,3] AS y,mode=>'STRICT')")
         .unwrap_err();
     assert!(error.contains("equal array lengths"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn dynamic_modes_and_offsets() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let mode = |s: &str| Parameter::named("mode", Type::String, Text(s.into()));
+    let sql =
+        "SELECT COUNT(*) FROM UNNEST([1] AS x,[2,3] AS y,mode=>CAST(@mode AS ARRAY_ZIP_MODE))";
+    assert_eq!(
+        db.query_with(sql, &[mode("TRUNCATE")])?.rows,
+        [vec![Int(1)]]
+    );
+    assert_eq!(db.query_with(sql, &[mode("PAD")])?.rows, [vec![Int(2)]]);
+    assert!(db.query_with(sql, &[mode("STRICT")]).is_err());
+    assert!(db.query_with(sql, &[mode("OTHER")]).is_err());
+    let sql = "SELECT SUM(n) OVER (ORDER BY n ROWS BETWEEN @d PRECEDING AND CURRENT ROW) FROM UNNEST([1,2,3]) n ORDER BY n";
+    let d = |n| Parameter::named("d", Type::Int64, Int(n));
+    assert_eq!(
+        db.query_with(sql, &[d(1)])?.rows,
+        [vec![Int(1)], vec![Int(3)], vec![Int(5)]]
+    );
+    assert!(db.query_with(sql, &[d(-1)]).is_err());
+    assert_eq!(db.query("SELECT PERCENT_RANK() OVER(ORDER BY n),CUME_DIST() OVER(ORDER BY n) FROM UNNEST([1,2]) n ORDER BY n")?.rows,
+        [vec![number(0.0)?,number(0.5)?],vec![number(1.0)?,number(1.0)?]]);
+    Ok(())
+}
+
+#[test]
+fn window_boundaries_and_dynamic_zip_per_row() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    assert_eq!(db.query("SELECT mode_name,x,y FROM UNNEST(['PAD','TRUNCATE']) AS mode_name, UNNEST([1] AS x,[2,3] AS y,mode=>CAST(mode_name AS ARRAY_ZIP_MODE)) ORDER BY mode_name,y")?.rows,
+        [vec![Text("PAD".into()),Int(1),Int(2)],vec![Text("PAD".into()),Null,Int(3)],vec![Text("TRUNCATE".into()),Int(1),Int(2)]]);
+    assert_eq!(db.query("SELECT COUNT(*) OVER(ORDER BY n RANGE BETWEEN 0.5 PRECEDING AND 0.5 FOLLOWING) FROM UNNEST([1.0,1.5,5.0]) n ORDER BY n")?.rows,[vec![Int(2)],vec![Int(2)],vec![Int(1)]]);
+    assert_eq!(db.query("SELECT AVG(n) OVER(ORDER BY n ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING), SUM(n) OVER(ORDER BY n ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) FROM UNNEST([1,2,3]) n ORDER BY n")?.rows,[vec![number(1.5)?,Int(5)],vec![number(2.5)?,Int(3)],vec![number(3.0)?,Null]]);
+    assert_eq!(db.query("SELECT COUNT(n) OVER(ORDER BY n RANGE BETWEEN 2 PRECEDING AND 2 FOLLOWING) FROM UNNEST([9223372036854775806,9223372036854775807]) n ORDER BY n")?.rows,[vec![Int(2)],vec![Int(2)]]);
     Ok(())
 }
