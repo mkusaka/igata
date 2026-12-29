@@ -1,6 +1,6 @@
 # Runtime contract
 
-Generated guests use one Rust-owned linear memory, one table, and separate global slots per instance. Each numeric or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
+Generated guests use independent Rust-owned linear memories, up to one table, and separate global slots per instance. Each numeric or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
 
 The default host `()` rejects imports. A host implementation is trusted code. It receives mutable guest bytes for the duration of each call and must bound its own allocations, I/O, deadlines and permissions. Instance snapshots clone the host according to its own clone semantics. Restoring guest state cannot roll back external effects.
 
@@ -8,7 +8,7 @@ The default host `()` rejects imports. A host implementation is trusted code. It
 
 | Limit | Default | Semantics |
 |---|---:|---|
-| Linear memory | 1,024 pages (64 MiB) | The lower of the configured cap and the module maximum applies. |
+| Linear memory | 1,024 pages (64 MiB) | The cap spans all memories. Each memory also obeys its declared maximum. |
 | Table | 1,048,576 entries | Growth fails before mutation when over quota. |
 | Call depth | 512 | Explicit guest call frames are separate from the native stack. |
 | Stack | 1,048,576 slots | Includes locals and operands. |
@@ -24,9 +24,9 @@ Budgets are cooperative. A memory copy, a host call or an allocation can outlast
 
 - `cargo test --test runtime` covers resource caps, address overflow, sign extension, unaligned access, overlap, dropped segments, division, NaNs, signed zero and conversions.
 - `cargo test --test differential` uses Node.js to run a reproducible V8 oracle over 96 exports and 96 inputs per export. Integer wrappers pass float bits across the ABI. Comparisons accept NaN payload differences. Arithmetic and memory traps are compared as trap outcomes.
-- `bash scripts/spec.sh` fetches eight pinned upstream WAST scripts. Set `IGATA_SPEC_DIR` to use pre-fetched files. The harness compares exact return bits, canonical and arithmetic NaN patterns, and expected trap kinds. Negative cases must fail text encoding or compilation. The harness does not compare validation diagnostics. Unsupported directives fail the selected scripts.
+- `bash scripts/spec.sh` fetches the pinned upstream WAST scripts listed in `tests/fixtures/spec-files.txt`. Set `IGATA_SPEC_DIR` to use pre-fetched files. The harness compares exact return bits, canonical and arithmetic NaN patterns, and expected trap kinds. Negative cases must fail text encoding or compilation. The harness does not compare validation diagnostics. Unsupported directives fail the selected scripts.
 - `cargo test --release --test throughput -- --ignored --nocapture` times an integer dependency chain in generated code against native Rust. Set `IGATA_BENCH_PROFILE` to change the guest profile. The harness verifies a checksum and reports median nanoseconds per iteration across 11 runs, guest build time and binary size. This microbenchmark excludes most workloads, including floating point, memory bandwidth and host imports.
 
 ## Upstream coverage boundary
 
-The pinned selection covers i32, i64, f32, f64, conversions, br, br_if and loop. The newer upstream br_table script also uses multiple tables and indexed function references. The current validator rejects it before execution. It is excluded from these totals. The f32 script exposed platform-dependent rounding of signaling NaNs. The runtime now sets the quiet bit for such arithmetic inputs and preserves the payload for bitwise operators.
+The pinned selection covers scalar math, comparisons, conversions, branches, loops, locals, calls, stack exhaustion and memory redundancy. The newer upstream br_table script also uses multiple tables and indexed function references. The current validator rejects it before execution. It is excluded from these totals. The f32 script exposed platform-dependent rounding of signaling NaNs. The runtime now sets the quiet bit for such arithmetic inputs and preserves the payload for bitwise operators.

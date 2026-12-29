@@ -25,12 +25,17 @@ fixture() {
 test_guest() {
     local name=$1 harness=$2
     local project="$work/$name"
-    "$bin" compile "$work/$name.wasm" -o "$project"
+    shift 2
+    "$bin" compile "$work/$name.wasm" -o "$project" "$@"
     mkdir -p "$project/tests"
     cp "scripts/workloads/$harness.rs" "$project/tests/workload.rs"
     printf 'Testing %s\n' "$name"
+    local flags=()
+    if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
+        flags=(-Zohm-defaults=no)
+    fi
     IGATA_CASE=$name CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
-        cargo test --offline -j1 --manifest-path "$project/Cargo.toml" --test workload
+        cargo "${flags[@]}" test --offline -j1 --manifest-path "$project/Cargo.toml" --test workload
 }
 
 case ${1:-smoke} in
@@ -49,11 +54,20 @@ case ${1:-smoke} in
             af36a334f5df8456eaf9aa96adb07ce6d20e2a9a125c2d6362af5bfad3c3443a
         test_guest test-opt wasi
         ;;
+    large)
+        fixture 'sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm' sqlite3 \
+            179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5
+        test_guest sqlite3 sqlite --entry sqlite3_libversion_number --entry sqlite3_stricmp \
+            --entry sqlite3_keyword_check
+        fixture 'wapm-packages/lua/15bb0e8eff2f598cc2e066e9ea71ee1fcba7d1ca/lua.wasm' lua \
+            9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8
+        test_guest lua lua --entry _llvm_bswap_i32 --entry _memcpy --entry _memset
+        ;;
     sdk)
         : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
-        for recipe in zlib sqlite; do
+        for recipe in zlib lua sqlite; do
             "$bin" test "recipes/$recipe/igata.toml"
         done
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|sdk]' >&2; exit 2 ;;
 esac

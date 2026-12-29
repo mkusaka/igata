@@ -10,6 +10,7 @@ use wasmparser::*;
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
+    inline: Vec<Option<usize>>,
     types: Vec<FuncType>,
     signatures: Vec<usize>,
     funcs: Vec<u32>,
@@ -278,6 +279,49 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     let mut code = String::new();
     let mut files = 0;
     let plan = plan_functions(&m, &bodies)?;
+    m.inline = vec![None; m.funcs.len()];
+    if !matches!(o.profile.as_str(), "fast-build" | "size") {
+        for (f, b) in &bodies {
+            let i = f.index as usize;
+            if b.as_bytes().len() > 32
+                || m.sig(f.index).params().len() > 8
+                || m.sig(f.index).results().len() > 4
+            {
+                continue;
+            }
+            if b.get_locals_reader()?.get_count() != 0 {
+                continue;
+            }
+            // Leaf-only substitution bounds native stack usage independently of recursion.
+            if b.get_operators_reader()?.into_iter().all(|op| {
+                matches!(
+                    op,
+                    Ok(Operator::End
+                        | Operator::LocalGet { .. }
+                        | Operator::I32Const { .. }
+                        | Operator::I64Const { .. }
+                        | Operator::I32Add
+                        | Operator::I32Sub
+                        | Operator::I32Mul
+                        | Operator::I32Xor
+                        | Operator::I32And
+                        | Operator::I32Or
+                        | Operator::I32Rotl
+                        | Operator::I32Rotr
+                        | Operator::I64Add
+                        | Operator::I64Sub
+                        | Operator::I64Mul
+                        | Operator::I64Xor
+                        | Operator::I64And
+                        | Operator::I64Or
+                        | Operator::I64Rotl
+                        | Operator::I64Rotr)
+                )
+            }) {
+                m.inline[i] = plan[i];
+            }
+        }
+    }
     let mut iter = bodies.into_iter();
     let mut id = 0;
     for (module, name) in &m.imports {

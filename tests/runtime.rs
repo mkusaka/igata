@@ -265,3 +265,43 @@ fn memory64_distinguishes_address_width_from_resource_quota() {
         Trap::ResourceLimitExceeded
     );
 }
+
+#[test]
+fn multi_memory_shares_quota_and_checks_both_sides_before_copy() {
+    let limits = Limits {
+        max_pages: 4,
+        ..Limits::default()
+    };
+    let mut rt = Runtime::new(limits.clone(), 1, 4, 0, 0).unwrap();
+    rt.extra
+        .push(Runtime::new64(limits.clone(), 1, 4, 0, 0).unwrap());
+    rt.extra.push(Runtime::new(limits, 1, 4, 0, 0).unwrap());
+    assert_eq!(rt.grow_at(1, 1), 1);
+    assert_eq!(rt.total_pages(), 4);
+    assert_eq!(rt.grow_at(1, 1), u64::MAX);
+    assert_eq!(rt.grow_at(0, 1), GROW_FAILED);
+    assert_eq!(rt.grow_at(2, 1), GROW_FAILED);
+    rt.data.push(b"hello");
+    rt.init_at(1, 0, 65536, 0, 5).unwrap();
+    rt.copy_between(2, 1, 0, 65536, 5).unwrap();
+    rt.copy_between(2, 2, 1, 0, 5).unwrap();
+    rt.copy_between(0, 2, 1, 1, 5).unwrap();
+    rt.copy_between(1, 0, 0, 1, 5).unwrap();
+    for i in 0..3 {
+        let offset = usize::from(i != 1);
+        assert_eq!(&rt.memory_at(i).unwrap()[offset..offset + 5], b"hello");
+    }
+    for (di, si, dst, src) in [
+        (0, 1, 0, 131070),
+        (0, 1, 65533, 0),
+        (0, 3, 1, 0),
+        (3, 0, 1, 0),
+    ] {
+        assert_eq!(
+            rt.copy_between(di, si, dst, src, 5),
+            Err(Trap::MemoryOutOfBounds)
+        );
+    }
+    assert_eq!(&rt.memory[..6], b"\0hello");
+    assert_eq!(&rt.memory[65533..], &[0; 3]);
+}

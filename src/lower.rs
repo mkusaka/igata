@@ -95,6 +95,7 @@ pub(super) fn lower(
                     l.otherwise = l.target
                 }
             }
+            Call { function_index } if m.inline[*function_index as usize].is_some() => {}
             Call { .. } | CallIndirect { .. } | BrIf { .. } => {
                 starts.insert(i + 1);
             }
@@ -107,8 +108,13 @@ pub(super) fn lower(
         return Err("missing function end".into());
     }
     let slots = slots.max(locals + m.sig(id).results().len());
+    let attr = if m.inline[id as usize].is_some() {
+        "#[inline(always)]"
+    } else {
+        ""
+    };
     let mut s = format!(
-        "fn f{id}(rt:&mut Runtime,x:&mut [u64],mut pc:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}loop{{match pc{{\n"
+        "const N{id}:usize={slots};{attr}fn f{id}(rt:&mut Runtime,x:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}loop{{match pc{{\n"
     );
     let mut block = String::new();
     let mut start = 0;
@@ -196,6 +202,23 @@ pub(super) fn lower(
             Return => {
                 out.push_str(&jump(labels[0], h));
                 terminated = true
+            }
+            Call { function_index } if m.inline[function_index as usize].is_some() => {
+                let callee = m.inline[function_index as usize].unwrap();
+                let sig = m.sig(function_index);
+                let p = sig.params().len();
+                let n = sig.results().len();
+                let off = h - p;
+                write!(out,"{{
+                rt.enter()?;
+                if (base+{off}).saturating_add(N{callee})>rt.limits.max_stack_values{{rt.leave();return Err(Trap::StackOverflow)}}
+                let mut tmp=[0u64;N{callee}];
+                tmp[..{p}].copy_from_slice(&x[{off}..{h}]);
+                let result=f{callee}(rt,&mut tmp,0,base+{off});
+                rt.leave();
+                result?;
+                x[{off}..{}].copy_from_slice(&tmp[..{n}]);
+                }}",off+n)?;
             }
             Call { function_index } | ReturnCall { function_index } => {
                 let off = h - m.sig(function_index).params().len();

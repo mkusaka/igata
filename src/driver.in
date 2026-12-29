@@ -10,7 +10,7 @@ enum Step {
     Call(usize, usize, usize),
     Tail(usize, usize),
 }
-type Code = fn(&mut Runtime, &mut [u64], usize) -> Result<Step, Trap>;
+type Code = fn(&mut Runtime, &mut [u64], usize, usize) -> Result<Step, Trap>;
 struct Func {
     params: usize,
     results: usize,
@@ -83,7 +83,7 @@ impl<H: Host> Instance<H> {
                 regs[..f.results].copy_from_slice(&values);
                 Step::Return
             } else {
-                f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, pc)?
+                f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, pc, base)?
             };
             match action {
                 Step::Return => {

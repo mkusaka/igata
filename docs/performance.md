@@ -39,3 +39,15 @@ A second smoke test used the three-kernel matrix on Linux x86-64 with Ohm 1.100.
 
 | Profile | Mix | Ring | Calls | Build seconds | Build peak KiB | Binary bytes |
 |---|---:|---:|---:|---:|---:|---:|
+| balanced | 1.617 / 1.386 | 3.744 / 2.441 | 25.305 / 0.571 | 5.48 | 210,432 | 356,720 |
+| fast-build | 2.717 / 1.424 | 7.096 / 2.575 | 71.369 / 0.719 | 5.89 | 206,904 | 359,568 |
+| speed | 1.562 / 1.422 | 3.265 / 2.470 | 15.669 / 0.572 | 11.56 | 215,388 | 346,088 |
+| size | 5.253 / 2.503 | 6.541 / 3.200 | 42.114 / 2.496 | 7.96 | 204,900 | 304,360 |
+
+The combined WAT was 1,191 bytes and produced 63,319 bytes of Rust in each profile. These are development snapshots on a shared machine with other builds running. Eleven samples leave the high percentiles dominated by individual scheduling interruptions. Use a quiet runner and more samples before setting regression gates. Generation measurements from a debug translator should never be compared with release throughput targets.
+
+The function-call loop exposed the largest remaining gap. Native Rust can inline and simplify the helper. Explicit Wasm call frames perform additional dispatch and accounting. Prioritize measurements of leaf-call specialization with tests for fuel, depth limits, return values and traps. The ring workload should guard future bounds-check changes. Passing the mix benchmark alone says little about these two cases.
+
+## Leaf substitution
+
+A second pass replaces direct calls to short integer-only leaves with bounded inline frames in balanced and speed builds. Recursion stays on the explicit guest stack. The caller checks the same stack quota and call depth and propagates traps through the same typed results. A balanced run of 21 samples of 50,000 iterations measured 4.597 ns per call-loop iteration against 0.584 ns native. Mix measured 1.741 vs 1.482 and ring 3.542 vs 2.851. Samples and host contention differed from the earlier run, so these are observations, not a controlled speedup claim.
