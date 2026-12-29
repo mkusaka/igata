@@ -20,6 +20,15 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
     if name == "pretest" {
         assert_eq!(source.matches("for _ in 0..=extra").count(), 4);
     }
+    if matches!(name, "bulk" | "bulk64") {
+        assert_eq!(
+            source.matches("let last=len.saturating_sub(bytes)").count(),
+            3
+        );
+        if name == "bulk64" {
+            assert!(!source.contains("min(1<<32)"));
+        }
+    }
     fs::write(out.join("src/main.rs"), driver).unwrap();
     assert!(
         Command::new(env!("CARGO"))
@@ -205,21 +214,26 @@ fn profile_places_aliases_and_cold_functions_in_separate_packages() {
 
 #[test]
 fn contiguous_loops_preserve_first_trap_and_partial_writes() {
-    let mut wat = include_str!("fixtures/contiguous.wat")
-        .trim_end()
-        .strip_suffix(')')
-        .unwrap()
-        .to_owned();
-    let body = wat.split_once("(memory 1)").unwrap().1;
+    check_contiguous("bulk", include_str!("fixtures/contiguous.wat"));
+}
+
+#[test]
+fn memory64_batches_preserve_full_addresses_and_first_trap() {
+    check_contiguous("bulk64", include_str!("fixtures/contiguous64.wat"));
+}
+
+fn check_contiguous(name: &str, fixture: &str) {
+    let mut wat = fixture.trim_end().strip_suffix(')').unwrap().to_owned();
+    let body = wat.split_once(')').unwrap().1;
     let mut scalar = body
         .replace("(export \"", "(export \"scalar_")
         .replace("local.get $n i32.const 1", "local.get $n local.get $unit");
     scalar.push(')');
     wat.push_str(&scalar);
     guest(
-        "bulk",
+        name,
         &wat,
-        r#"
+        &r#"
         use igata_guest::{Instance, Limits, Trap};
         fn main(){
             let mut fast=Instance::new((),Limits::default()).unwrap();
@@ -227,10 +241,21 @@ fn contiguous_loops_preserve_first_trap_and_partial_writes() {
             let original=(0..65536).map(|i|(i*37) as u8).collect::<Vec<_>>();
             for name in ["copy","fill","sum"] {
                 let reference=format!("scalar_{name}");
-                for (d,s) in [(0,500),(1,0),(0,1),(0,2),(2000,0),(65510,10),
-                              (3,65512),(65535,65535),(u32::MAX,0),(2,u32::MAX)] {
+                let mut addresses=vec![(0,500),(1,0),(0,1),(0,2),(2000,0),(65510,10),
+                              (3,65512),(65535,65535),(u32::MAX as u64,0),(2,u32::MAX as u64)];
+                if MEMORY64 {
+                    // Include pointers whose lower half alone would be valid,
+                    // as well as base+offset and end-of-span overflow.
+                    if name!="sum" {
+                        addresses.extend([(1<<32,0),(u64::MAX-1,7),(u64::MAX,3)]);
+                    }
+                    if name!="fill" {
+                        addresses.extend([(0,(1<<32)+1),(10,1<<63),(20,u64::MAX)]);
+                    }
+                }
+                for (d,s) in addresses {
                     for n in [0,1,2,4,63,64,65,128,129,u32::MAX] {
-                        let args=[d as u64,s as u64,n as u64,1];
+                        let args=[d,s,n as u64,1];
                         for fuel in [0,1,13,14,15,18,32,33,34,35,47,63,64,100,250,511,1024,2048,4096] {
                             fast.rt.memory.copy_from_slice(&original);
                             slow.rt.memory.copy_from_slice(&original);
@@ -252,7 +277,7 @@ fn contiguous_loops_preserve_first_trap_and_partial_writes() {
             assert_eq!(fast.invoke("fill",&[3,7,10,1]),Err(Trap::MemoryOutOfBounds));
             assert_eq!(&fast.rt.memory[3..],&[7;4]);
         }
-    "#,
+    "#.replace("MEMORY64", if name=="bulk64" { "true" } else { "false" }),
         false,
     );
 }

@@ -8,9 +8,14 @@ use wasmparser::{
 
 fn advance(ops: &[Instruction<'_>], index: u32, width: u32) -> bool {
     matches!(ops, [
-        (LocalGet { local_index: from }, ..), (I32Const { value }, ..),
-        (I32Add, ..), (LocalSet { local_index: to }, ..)
-    ] if *from==index && *to==index && *value==width as i32)
+        (LocalGet { local_index: from }, ..), (literal, ..),
+        (add, ..), (LocalSet { local_index: to }, ..)
+    ] if *from == index && *to == index && match (literal,add) {
+        // Validation ties the local type to the memory's address type.
+        (I32Const { value }, I32Add) => *value == width as i32,
+        (I64Const { value }, I64Add) => *value == width as i64,
+        _ => false,
+    })
 }
 
 fn access(arg: &MemArg) -> Option<(u32, u64)> {
@@ -64,8 +69,7 @@ pub(super) fn header(
     let memory = m.memories.first()?;
     // Binary16 loads and stores carry f32 placeholders through validation.
     // Their physical width and conversion semantics differ.
-    if memory.memory64
-        || memory.shared
+    if memory.shared
         || !matches!(body.len(), 7 | 9 | 12)
         || (!m.half.is_empty() && body.iter().any(|op| m.half.contains_key(&op.1)))
     {
@@ -77,7 +81,17 @@ pub(super) fn header(
     if dst == counter {
         return None;
     }
-    let advance_dst = format!("x[{dst}]=(x[{dst}] as u32).wrapping_add(bytes as u32) as u64;");
+    // Effective offsets saturate on overflow. The span guard proves
+    // both endpoints fit a host slice index before either one is cast.
+    // Only memory32 caps a host-extended buffer at its address space.
+    let (kind, length) = if memory.memory64 {
+        ("u64", "rt.memory.len() as u64")
+    } else {
+        ("u32", "(rt.memory.len() as u64).min(1<<32)")
+    };
+    let bump =
+        |index| format!("x[{index}]=(x[{index}] as {kind}).wrapping_add(bytes as {kind}) as u64;");
+    let advance_dst = bump(dst);
     let (width, setup, guard, action) = match body.len() {
         7 => {
             let (width, offset) = store(&body[2].0)?;
@@ -119,10 +133,11 @@ pub(super) fn header(
                 _ => return None,
             };
             let setup = format!("let s=x[{src}].saturating_add({offset});");
+            let advance_src = bump(src);
             let action = format!(
                     "let words=rt.memory[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
                     x[{dst}]=words.iter().fold(x[{dst}] as u32,|sum,word|sum.wrapping_add({read})) as u64;
-                    x[{src}]=(x[{src}] as u32).wrapping_add(bytes as u32) as u64;"
+                    {advance_src}"
                 );
             (width, setup, "s<=last", action)
         }
@@ -141,6 +156,7 @@ pub(super) fn header(
             {
                 return None;
             }
+            let advance_src = bump(src);
             // A forward loop whose destination overlaps and follows its
             // source can observe previous writes in the same batch.
             (
@@ -151,7 +167,7 @@ pub(super) fn header(
                 "s<=last && d<=last && (d<=s || d>=s+bytes)",
                 format!(
                     "rt.memory.copy_within(s as usize..(s+bytes) as usize,d as usize);
-                x[{src}]=(x[{src}] as u32).wrapping_add(bytes as u32) as u64;{advance_dst}"
+                {advance_src}{advance_dst}"
                 ),
             )
         }
@@ -159,7 +175,7 @@ pub(super) fn header(
     let cost = body.len() + 5;
     Some(format!("let extra=((x[{counter}] as u32).wrapping_sub(1) as u64).min({}).min(rt.limits.fuel/{cost});
         let bytes=(extra+1)*{width};
-        let len=(rt.memory.len() as u64).min(1<<32);
+        let len={length};
         let last=len.saturating_sub(bytes);
         {setup}
         if extra>0 && bytes<=len && {guard} {{

@@ -50,8 +50,9 @@ invoke external tools in temporary directories.
 - General Wasm pre-optimization can change instruction counts, function IDs,
   debug offsets and entry names. The compiler does not invoke Binaryen before
   validating the input. Profiles must match the exact module being compiled.
-- Checked batching handles primary private memory32 only. Shared memory,
-  memory64, GC array operands, noncontiguous addressing and binary16
+- Checked batching handles primary private memory32 and
+  [memory64](performance.md#checked-memory64-batches). Shared memory,
+  GC array operands, noncontiguous addressing and binary16
   conversions keep the ordinary per-instruction access rules. The early
   [ring experiment](aot.md) did not support a generic memory-loop shortcut.
 - Comparison results here are workload-specific. The isolated comparisons

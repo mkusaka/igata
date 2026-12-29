@@ -230,7 +230,7 @@ slice operations increased the contiguous fixture from 2,709 to 4,013
 and then 4,027 bytes. On the Lua module below, combined `src/part*.rs`
 size fell from 3,713,700 to 2,792,244 and finally 2,784,760 bytes.
 
-Only validated contiguous patterns in private memory32 use these slice
+The original pass recognized contiguous patterns in private memory32 for slice
 operations. The guard checks the span, remaining fuel and harmful forward
 overlap. A batch covers at most 64 trips or 1,024 instructions, whichever
 is smaller. Falling back to scalar execution preserves the first trap
@@ -238,6 +238,33 @@ and all earlier writes. [Regression tests](../tests/optimizer.rs) compare
 5,700 paired executions over different offsets, lengths and fuel budgets.
 They also cover host-truncated memory and binary16 operations that look
 like f32 accesses during validation but touch only two bytes.
+
+### Checked memory64 batches
+
+The same pass now handles private memory64 at index zero. It matches
+64-bit pointer increments and retains a 32-bit countdown. The guard
+uses the full pointer and displacement. A saturating effective address
+or an incomplete span fails the check before conversion to a host
+slice index. Shared memories and other memory indices use scalar access.
+
+The `contiguous64` fixture in `scripts/perf-passes.sh` processes the
+same 8,000 elements and uses the same reference driver as memory32.
+The order was scalar, batched, batched, scalar on the same shared host.
+Each run used Ohm and mold, three warmups and 101 measured calls per
+kernel. Results are medians in nanoseconds per iteration.
+
+| Loop | Scalar memory64 | Batched memory64 | Checksum |
+|---|---:|---:|---|
+| Copy | 2.1006 / 2.0831 | 0.1653 / 0.1415 | `5293744a` |
+| Fill | 1.6663 / 1.7139 | 0.0914 / 0.0739 | `bdef86d4` |
+| Wrapping sum | 2.2045 / 2.6765 | 0.1051 / 0.0965 | `1ba24a80` |
+
+Generated body source grew from 2,038 to 3,988 bytes. Another 7,980
+paired executions in [the optimizer suite](../tests/optimizer.rs)
+compare results, traps, fuel and page contents, including addresses
+above 4 GiB and overflowing effective addresses. The allocated page
+is 64 KiB. These tests exercise rejection of large invalid pointers
+and do not measure throughput on multi-gigabyte allocations.
 
 ## Integer comparisons and products
 

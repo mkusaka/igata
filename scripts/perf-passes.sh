@@ -8,10 +8,12 @@ if [[ -z ${IGATA_BIN:-} ]]; then
     cargo build --offline --locked --release -j1 --bin igata
 fi
 tool=${IGATA_BIN:-target/release/igata}
-for suite in passes contiguous count64; do
+for suite in passes contiguous contiguous64 count64; do
     "$tool" compile "tests/fixtures/$suite.wat" -o "$work/$suite"
     printf '%s kernel source bytes %s\n' "$suite" "$(wc -c < "$work/$suite/src/part0.rs")"
-    cp "tests/fixtures/$suite.in" "$work/$suite/src/main.rs"
+    runner=$suite
+    if [[ $suite == contiguous64 ]]; then runner=contiguous; fi
+    cp "tests/fixtures/$runner.in" "$work/$suite/src/main.rs"
     cargo run --offline --release --quiet -j1 --manifest-path "$work/$suite/Cargo.toml"
 done
 if [[ -n ${IGATA_SIZE_MODULE:-} ]]; then
