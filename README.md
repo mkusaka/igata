@@ -52,13 +52,17 @@ fn main() -> Result<(), Trap> {
 
 ## Execution model
 
-Each fresh core instance allocates its own memories and tables, including imports. The host initializes imported globals. Imports receive guest bytes and the requested module and symbol names. Workers, forks and snapshots preserve the identity of [shared memories](docs/threads.md). Restoring a snapshot cannot undo writes to shared memory.
+Each fresh core instance allocates its own memories and tables, including imports. The host initializes imported globals. Imports receive guest bytes and the requested module and symbol names. Workers, forks and snapshots preserve the identity of [shared memories and declared shared entities](docs/threads.md). Restoring a snapshot cannot undo writes to shared state.
 
 The default host rejects function calls. The WASI host exposes a capability-based subset of Preview 1. Give it only the data and directories required by the workload. The embedding application trusts its own host implementation. Treat recipes as executable build scripts. Run compilation and untrusted workloads under OS resource limits. An in-process sandbox cannot enforce a hard process memory quota.
 
 ## Development and status
 
 - [Implementation status and evidence](docs/progress.md)
+- [Proposal matrix, input formats and limitations](docs/proposals.md)
+- [Optimization audit against wasm2rs, wasm2c and Binaryen](docs/optimization-audit.md)
+- [JS string, text encoding and primitive builtins](docs/strings.md)
+- [GoogleSQL query library and CLI](docs/large.md)
 - [Full guest execution](docs/large.md)
 - [Threads and atomics](docs/threads.md)
 - [Components, WIT and WASI Preview 2](docs/components.md)

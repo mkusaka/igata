@@ -10,7 +10,7 @@ a.join().expect("first agent panicked")?;
 b.join().expect("second agent panicked")?;
 ```
 
-The host must implement `Clone + Send + 'static`. Each agent receives its own registers, guest stack, tables, heap, globals, private memories and cloned host. Host-defined clone semantics still apply to external resources. Shared memories retain identity across forks and snapshots. Restoring a checkpoint cannot undo shared writes. A fresh `Instance::new` creates a new group, even for imported memories. Inter-module imported-memory linking is not implemented.
+The host must implement `Clone + Send + 'static`. Each agent receives its own registers, guest stack, private tables, heap, private globals, private memories and cloned host. Host-defined clone semantics still apply to external resources. Shared memories retain identity across forks and snapshots. Restoring a checkpoint cannot undo shared writes. A fresh `Instance::new` creates a new group, even for imported memories. Inter-module imported-memory linking is not implemented.
 
 ```rust
 let mut vm = Instance::new(host, limits)?.into_threaded(8)?;
@@ -26,7 +26,7 @@ The second example assumes a returning command with a `wasi_thread_start(i32, i3
 - `rt.memory` holds private bytes only. Use `rt.with_memory` or `rt.with_memory_mut` for a primary memory of either kind. `rt.shared_memory(index)` returns a clonable handle for a shared region. Use `with_bytes` to inspect that handle. Never block on another agent, re-enter the region or retain the slice during these callbacks. Host imports borrow the primary memory under the same rule.
 - Growth is serialized across the group. A high-water reservation per memory ensures that concurrent growth cannot exceed the aggregate page limit. Private memory growth in one branch can conservatively reduce subsequent growth elsewhere.
 - Waiters compare and register under the memory lock. Notification chooses up to the requested number at one address. A waiting agent releases the lock and checks deadlines and cancellation at most every five milliseconds plus scheduling and lock contention. Zero means woken, one means a mismatched value and two means timeout. An unaligned atomic or a wait on unshared memory traps.
-- Fuel, stack and heap limits are per agent. The cancellation token is shared and the absolute deadline is inherited. Bound total OS resources separately. No shared-everything GC or process-wide POSIX thread semantics are implied.
+- Fuel, stack and heap limits are per agent. The cancellation token is shared and the absolute deadline is inherited. Bound total OS resources separately. Shared managed objects have a separate lifetime and quota. POSIX process semantics are outside this runtime.
 
 ## Tests
 
@@ -45,3 +45,20 @@ condition variable. The guest checks 8,192 atomic increments and a mutex-
 protected sum of 110,592, joins all workers, and reports success through
 WASI stdout. The host checks the exit status, the output and child traps.
 A local Ohm and mold run passed 64 repeats of this generated test.
+
+## Shared globals, tables and managed objects
+
+Instances publish declared shared entities after initialization. Forks share
+a mutex-protected store. Each access selects the shared slots and restores
+the agent's private slots on return, including trap returns. The lock gives
+acquire-release operations the stronger sequential ordering. The memory
+fence uses sequential consistency and the pause hint lowers to
+`std::hint::spin_loop`.
+
+Shared object handles carry a namespace bit. Private collections cannot
+move or recycle shared references. The bounded shared store retains objects
+until the last agent releases the group. It does not run a concurrent
+collector. Checkpoints preserve the identity of that group. Rollback of
+private guest state leaves other agents' writes visible. The [shared
+guest](../tests/guests/entities.wat) exercises global, table, struct and
+array operations across agents and restored checkpoints.

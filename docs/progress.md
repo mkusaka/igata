@@ -18,7 +18,7 @@ The project is experimental.
 | 7. Recipes | [Build recipes](build.md), lock checking, explicit files for packaging and offline guest tests. Build commands run with the builder's permissions. |
 | 8. Bindings | Clang declarations and explicit handle policies. The [SQLite example](../recipes/sqlite-memory) combines generated ownership and a handwritten VFS and SQL API. The [SDK job](https://github.com/mkusaka/igata/actions/runs/52561230490/job/162628874130) passed. |
 | 9. Proposals | [Runtime tests](runtime.md) cover SIMD, memory64, legacy and modern EH, GC and stack switching. [Threads](threads.md) adds atomics and SDK pthreads. [Components](components.md) covers core linking, WIT, canonical adapters and Rust WASI Preview 2 commands. |
-| 10. Large inputs | [Full programs](large.md) exercise CPython startup and standard library imports, GoogleSQL formatting, AST parsing and catalog analysis. |
+| 10. Large inputs | [Full programs](large.md) exercise CPython startup and standard library imports, GoogleSQL formatting, parsing, catalog analysis, prepared execution, the query CLI and SQLite comparisons. |
 | 11. Maintenance | [Scheduled revision reports](build-monitor.md) and [manual provenance](provenance.md). No release or attestation was published as part of development. |
 | 12. Experiments | [SpiderMonkey](spidermonkey.md) executes JavaScript, [Linux](linux.md) boots to a shell on an RV32 emulator, and [llama.cpp](llama.md) has a four-token GGUF inference regression. |
 
@@ -28,6 +28,14 @@ The project is experimental.
 - Thousands of static data initializers overwhelmed rustc on GoogleSQL. Packing bytes and looping over adjacent constant offsets made the allocator-only crate build. A regression covers overlapping offsets, passive indices and a zero-length segment at the memory boundary.
 - Early C++ experiments stopped at legacy exception handlers. Lowering catch chains, delegate and rethrow enabled the full single-thread llama.cpp module. The model reader has to skip empty iovecs before filling later buffers.
 - Simultaneous nested Ohm builds can exceed memory. Use `cargo +ohm test --locked -j1 -- --test-threads=1` on a constrained host. The CI workflow uses upstream Cargo, mold on GNU/Linux and separate InstaBox lanes for verification, guests, SDK builds and portability. Cross-target checks verify compilation only.
+
+## Follow-up implementation and measurements
+
+- [Proposal matrix](proposals.md) separates core binary support, text experiments and host integration. The ten new upstream scripts added 744 invocations and 198 negative cases with zero skipped directives. The pinned inputs cover descriptors, wide arithmetic and acquire-release atomics.
+- [Component tests](components.md) exercise multiple independently instantiated guests, async tasks, post-return, typed cross-instance channels, cancellation, resource transfer and cooperative waiting.
+- [Query execution](large.md) pairs the translated analyzer with a Rust evaluator of resolved scans. The [first translated query suite](https://github.com/mkusaka/igata/actions/runs/52600245251) passed in the full CI matrix. Later tests exercise additional plan nodes, prepared parameter bindings and malformed inputs.
+- [Optimization audit](optimization-audit.md) documents sources, semantics and decisions. The [measurements](performance.md) cover compiler scheduling and memory, profile-guided package placement, loop variants, native SIMD and direct comparison with an isolated external translator.
+- The release build retains checked memory and explicit trap results. A constant-size fill specialization was discarded when repetitions failed to show a consistent gain. Cold package optimization stays profile-controlled because the smaller executable slowed down one Lua workload.
 
 ## Extended verification
 
