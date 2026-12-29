@@ -407,3 +407,43 @@ extended, extended, earlier with the same generated release profiles.
 |---|---:|---:|
 | Self-tail | 10.2903 / 10.0216 | 0.8092 / 0.8422 |
 | Scan | 3.7895 / 3.8206 | 0.8344 / 0.8428 |
+
+## Direct calls across generated packages
+
+The first split-crate implementation disabled integer leaf substitution.
+As a result a loop calling a five-instruction arithmetic helper returned to
+the frame dispatcher on every trip. The compiler now records direct call
+targets during reachability analysis. For balanced and speed builds it
+places up to 256 distinct eligible helpers in the existing support package.
+This avoids a cycle between caller and callee packages. Identical bodies
+share a helper and hot entries have priority. The original function entry
+stays in its assigned package for exports and indirect calls. Instrumented
+builds, size and fast-build profiles, vector modules and continuation
+modules retain normal calls.
+
+```sh
+RUSTUP_TOOLCHAIN=ohm IGATA_SPLIT_CRATES=4 bash scripts/perf.sh balanced
+```
+
+These measurements used 101 samples of 50,000 iterations after three
+warmups. All outputs were checked by the same Rust driver. The order
+was earlier, optimized, optimized, earlier, each with a fresh release
+build using one job, Ohm and mold. Each cell reports two medians in
+nanoseconds per iteration.
+
+| Loop | Split, earlier | Split, shared helpers | Native Rust during shared-helper runs |
+|---|---:|---:|---:|
+| Calls | 31.7873 / 31.0899 | 0.5841 / 0.5741 | 0.5662 / 0.5727 |
+| Mix | 1.3833 / 1.3963 | 1.4460 / 1.4762 | 1.4398 / 1.4594 |
+| Ring | 2.4807 / 2.3616 | 3.4969 / 2.4926 | 2.5104 / 2.3159 |
+
+Only Calls uses the new helper. Its result reflects both inlining and
+the now eligible countdown batch. The two other loops show the variation
+on this shared host. Generated Rust grew from 147,903 to 148,530 bytes,
+and executables from 648,696 to 649,008 bytes. Fresh builds took
+9.203 / 8.294 seconds before and 10.302 / 10.185 seconds after.
+The [sharding suite](../tests/sharding.rs) checks cross-package aliases,
+a hot target beyond the helper budget, disabled profiles, frame depth
+and fragmented callers. [Counted-loop checks](../tests/loops.rs) run
+against single-package and four-package builds, comparing traps,
+remaining fuel and results under the same budgets.

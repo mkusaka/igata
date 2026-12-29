@@ -638,10 +638,6 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     let mut deps = String::new();
     if shards > 1 {
         output.put(
-            &dir.join("support.rs"),
-            format!("{support_header}{support}"),
-        )?;
-        output.put(
             &dir.join("support/Cargo.toml"),
             r#"[package]
 name="igata-support"
@@ -830,7 +826,8 @@ native-simd=[]
     let mut file_sizes = Vec::new();
     let mut hot_files = std::collections::BTreeSet::new();
     let mut dispatchers = String::new();
-    let plan = plan_functions(&m, &bodies)?;
+    let mut direct = vec![false; if shards > 1 { m.funcs.len() } else { 0 }];
+    let plan = plan_functions(&m, &bodies, &mut direct)?;
     if o.debug_map {
         let map=bodies.iter().map(|(f,b)|serde_json::json!({"index":f.index,"source_start":b.range().start,"source_end":b.range().end,"emitted":plan[f.index as usize]})).collect::<Vec<_>>();
         output.put(
@@ -846,13 +843,41 @@ native-simd=[]
     m.inline = vec![None; m.funcs.len()];
     if !o.profile_funcs
         && m.continuations.is_empty()
-        && shards <= 1
         && !m.wide
         && !matches!(o.profile.as_str(), "fast-build" | "size")
     {
-        for (f, b) in &bodies {
+        // Keep the shared dependency small even for modules with thousands
+        // of short exported routines. Only directly invoked bodies need a
+        // cross-package helper. Prefer hot targets within this bound.
+        let mut budget = if shards > 1 { 256 } else { usize::MAX };
+        let hot = |i: usize| {
+            m.hot.contains(&i) || plan[i].is_some_and(|original| m.hot.contains(&original))
+        };
+        let prioritize = shards > 1 && !m.hot.is_empty();
+        // Stream two passes only when prioritizing. Ordinary builds do
+        // not allocate a second copy of the full function index.
+        let candidates = bodies
+            .iter()
+            .filter(|(f, _)| shards <= 1 || direct[f.index as usize]);
+        let preferred = candidates.clone().filter(|(f, _)| hot(f.index as usize));
+        let others = candidates.filter(|(f, _)| !prioritize || !hot(f.index as usize));
+        for (f, b) in prioritize
+            .then_some(preferred)
+            .into_iter()
+            .flatten()
+            .chain(others)
+        {
             let i = f.index as usize;
-            if b.as_bytes().len() > (if m.hot.contains(&i) { 96 } else { 32 })
+            let Some(original) = plan[i] else {
+                continue;
+            };
+            if m.inline[original].is_some() {
+                m.inline[i] = Some(original);
+                continue;
+            }
+            if budget == 0
+                || half_lower::affected(&m.half, b)
+                || b.as_bytes().len() > (if hot(i) { 96 } else { 32 })
                 || m.sig(f.index).params().len() > 8
                 || m.sig(f.index).results().len() > 4
             {
@@ -887,7 +912,9 @@ native-simd=[]
                         | Operator::I64Rotr)
                 )
             }) {
-                m.inline[i] = plan[i];
+                budget -= 1;
+                m.inline[i] = Some(original);
+                m.inline[original] = Some(original);
             }
         }
     }
@@ -920,6 +947,9 @@ native-simd=[]
             lower::lower(&m, f, b, &bytes, shards > 1)
         })?;
         for lowered in outputs {
+            if let Some(helper) = lowered.shared_leaf {
+                support.push_str(&helper);
+            }
             sizes[id] = lowered.slots;
             if let Some(original) = plan[id] {
                 metadata(
@@ -978,6 +1008,10 @@ native-simd=[]
     root.push_str(&dispatchers);
     let mut overrides = String::new();
     if shards > 1 {
+        output.put(
+            &dir.join("support.rs"),
+            format!("{support_header}{support}"),
+        )?;
         let (groups, first_cold) = partition::groups(&file_sizes, shards, &hot_files);
         for (shard, files) in groups.into_iter().enumerate() {
             if shard >= first_cold {
@@ -1174,7 +1208,7 @@ pub fn inspect(path: &Path) -> Result<(), String> {
 // Keep original indices for tables. Every omitted body is still validated.
 // Retain every compatible signature for indirect calls. Host-provided references
 // may target any matching function. Only identical, typed bodies share code.
-fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
+fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<Vec<Option<usize>>> {
     let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
     // thread.new-indirect reaches table entries outside the core call graph.
     for (i, &width) in m.cm_closures.iter().enumerate() {
@@ -1202,9 +1236,13 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
         };
         for op in bodies[j].1.get_operators_reader()? {
             match op? {
-                Operator::Call { function_index } | Operator::ReturnCall { function_index } => {
+                Operator::Call { function_index } => {
+                    if let Some(target) = direct.get_mut(function_index as usize) {
+                        *target = true;
+                    }
                     pending.push(function_index)
                 }
+                Operator::ReturnCall { function_index } => pending.push(function_index),
                 Operator::ContNew { cont_type_index } => {
                     pending.append(
                         &mut by_type[m.canonical(

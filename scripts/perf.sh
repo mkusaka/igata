@@ -35,6 +35,9 @@ if aot:
 profiles = sys.argv[1:] or ["balanced", "speed", "size", "fast-build"]
 if not set(profiles) <= {"balanced", "speed", "size", "fast-build"}:
     sys.exit("expected balanced, speed, size or fast-build")
+split_crates = int(os.environ.get("IGATA_SPLIT_CRATES", "0"))
+if not (0 <= split_crates <= 256):
+    sys.exit("expected 0..256 split crates")
 samples = int(os.environ.get("IGATA_SAMPLES", "101"))
 n = int(os.environ.get("IGATA_ITERATIONS", "50000"))
 if not (1 <= samples <= 10001 and 1 <= n <= 10000000):
@@ -161,6 +164,9 @@ for profile in profiles:
                      arch=platform.machine(), os=platform.system(), rust=rust, cargo=cargo,
                      input_wat_bytes=len(wat.encode()))
         command = [tool, "compile", source, "-o", out, "--profile", profile]
+        if split_crates:
+            command.extend(["--split-crates", str(split_crates)])
+            stats["split_crates"] = split_crates
         stats["generate"] = measure(command)
         stats["regenerate"] = measure(command)
         emitted = sorted(out.rglob("*.rs"))

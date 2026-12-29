@@ -47,6 +47,7 @@ fn bounds(m: &Module, b: BlockType) -> (usize, usize) {
 pub(super) struct Lowered {
     pub slots: usize,
     pub function: String,
+    pub shared_leaf: Option<String>,
     // Empty for functions emitted in a single code group. Otherwise the
     // function is a root dispatcher calling these independent modules.
     pub groups: Vec<String>,
@@ -337,9 +338,14 @@ pub(super) fn lower(
     } else {
         ""
     };
-    let mut s = format!(
-        "const N{id}:usize={slots};{attr}pub fn f{id}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}"
-    );
+    let mut s = String::new();
+    if !sharded || !leaf {
+        write!(s, "const N{id}:usize={slots};")?;
+    }
+    write!(
+        s,
+        "{attr}pub fn f{id}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}"
+    )?;
     // Large interpreter loops otherwise become one giant Rust MIR body.
     // Keep inter-block jumps local when possible, and return a continuation
     // only when crossing between fragments of the same guest activation.
@@ -650,17 +656,22 @@ pub(super) fn lower(
                     s,
                     "if pc!=0{{return Err(Trap::Unreachable)}}rt.tick({body_cost})?;leaf{id}(x);rt.tick(1)?;Ok(Step::Return)}}"
                 )?;
+                let mut shared_leaf =
+                    sharded.then(|| format!("#[doc(hidden)]pub const N{id}:usize={slots};"));
+                let visibility = if sharded { "#[doc(hidden)]pub " } else { "" };
+                let destination = shared_leaf.as_mut().unwrap_or(&mut s);
                 write!(
-                    s,
-                    "const C{id}:u64={cost};#[inline(always)]fn leaf{id}(x:&mut[u64]){{let hi:&mut [u64]=&mut [];{block}"
+                    destination,
+                    "{visibility}const C{id}:u64={cost};#[inline(always)]{visibility}fn leaf{id}(x:&mut[u64]){{let hi:&mut [u64]=&mut [];{block}"
                 )?;
                 if n > 0 {
-                    write!(s, "x.copy_within({locals}..{},0);", locals + n)?;
+                    write!(destination, "x.copy_within({locals}..{},0);", locals + n)?;
                 }
-                s.push_str("}\n");
+                destination.push_str("}\n");
                 return Ok(Lowered {
                     slots,
                     function: s,
+                    shared_leaf,
                     groups: Vec::new(),
                 });
             }
@@ -1059,7 +1070,7 @@ pub(super) fn lower(
         fragments.push((first, start, code));
         // Group the fragments of unusually large functions across code
         // crates. Only the dispatcher in the root depends on the groups.
-        // Inline leaf substitution is disabled for sharded builds.
+        // Direct integer leaf helpers are available through igata_support.
         const GROUP_BYTES: usize = 180_000;
         const FLOW: &str = "type Flow=core::ops::ControlFlow<Step,usize>;fn done(step:Step)->Result<Flow,Trap>{Ok(Flow::Break(step))}";
         let distribute =
@@ -1109,6 +1120,7 @@ pub(super) fn lower(
     Ok(Lowered {
         slots,
         function: s,
+        shared_leaf: None,
         groups,
     })
 }

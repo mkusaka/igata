@@ -73,3 +73,78 @@ fn oversized_function_distributes_blocks_and_resumes_after_calls() {
     fs::remove_dir_all(root).unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn direct_helpers_share_aliases_and_prioritize_profiled_targets() {
+    use std::fmt::Write;
+    let dir = std::env::temp_dir().join(format!("igata-shard-budget-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let input = dir.join("leaf.wat");
+    let mut wat = String::from(
+        r#"(module
+        (func (export "original") (param i32) (result i32) local.get 0)
+        (func $alias (param i32) (result i32) local.get 0)"#,
+    );
+    for i in 0..258 {
+        writeln!(wat, "(func $f{i} (result i32) i32.const {i})").unwrap();
+    }
+    wat.push_str(r#"(func (export "sum") (param i32) (result i32) local.get 0 call $alias "#);
+    for i in 0..258 {
+        writeln!(wat, "call $f{i} i32.add").unwrap();
+    }
+    wat.push_str("))");
+    fs::write(&input, wat).unwrap();
+    let opts = igata::Options {
+        jobs: 4,
+        split_crates: 4,
+        split: 24,
+        hot_funcs: vec![259],
+        ..Default::default()
+    };
+    let out = dir.join("guest");
+    igata::generate(&input, &out, &opts).unwrap();
+    let support = fs::read_to_string(out.join("src/support.rs")).unwrap();
+    assert_eq!(support.matches("pub fn leaf").count(), 256);
+    assert!(support.contains("pub fn leaf0("));
+    assert!(!support.contains("pub fn leaf1("));
+    assert!(!support.contains("pub fn leaf258("));
+    assert!(support.contains("pub fn leaf259("));
+    fs::write(
+        out.join("src/main.rs"),
+        r#"
+        use igata_guest::{Instance,Limits,Trap};
+        fn main() {
+            let mut vm=Instance::new((),Limits::default()).unwrap();
+            assert_eq!(vm.export_original(-7),Ok(-7));
+            assert_eq!(vm.export_sum(17),Ok(17+257*258/2));
+            vm.rt.limits.max_call_depth=0;
+            assert_eq!(vm.export_sum(1),Err(Trap::StackOverflow));
+        }
+    "#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
+            .arg(out.join("Cargo.toml"))
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
+            .status()
+            .unwrap()
+            .success()
+    );
+    for (profile, counts) in [("size", false), ("fast-build", false), ("balanced", true)] {
+        let options = igata::Options {
+            split_crates: 4,
+            profile: profile.into(),
+            profile_funcs: counts,
+            ..Default::default()
+        };
+        igata::generate(&input, &out, &options).unwrap();
+        assert!(
+            !fs::read_to_string(out.join("src/support.rs"))
+                .unwrap()
+                .contains("pub fn leaf")
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

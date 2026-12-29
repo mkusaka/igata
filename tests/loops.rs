@@ -54,13 +54,7 @@ fn counted_loops_preserve_scalar_results_traps_and_unspent_fuel() {
     }
     module.push(')');
     fs::write(&input, module).unwrap();
-    let out = dir.join("guest");
-    igata::compile(&input, &out).unwrap();
-    let source = fs::read_to_string(out.join("src/part0.rs")).unwrap();
-    assert_eq!(source.matches("const PER_ITER").count(), 3);
-    fs::write(
-        out.join("src/main.rs"),
-        r#"
+    let driver = r#"
         use igata_guest::{Instance,Limits,Trap};
         fn main(){
             let mut vm=Instance::new((),Limits::default()).unwrap();
@@ -101,16 +95,39 @@ fn counted_loops_preserve_scalar_results_traps_and_unspent_fuel() {
                     assert_eq!(left,vm.rt.limits.fuel);
                 }
             }
-        }"#,
-    )
-    .unwrap();
-    assert!(
-        Command::new(env!("CARGO"))
-            .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
-            .arg(out.join("Cargo.toml"))
-            .status()
+        }"#;
+    for split_crates in [1, 4] {
+        let out = dir.join(format!("guest-{split_crates}"));
+        igata::generate(
+            &input,
+            &out,
+            &igata::Options {
+                split_crates,
+                split: 1,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let source = fs::read_dir(out.join("src"))
             .unwrap()
-            .success()
-    );
+            .map(|file| file.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("part"))
+            .map(|path| fs::read_to_string(path).unwrap())
+            .collect::<String>();
+        assert_eq!(source.matches("const PER_ITER").count(), 3);
+        if split_crates > 1 {
+            let support = fs::read_to_string(out.join("src/support.rs")).unwrap();
+            assert_eq!(support.matches("pub fn leaf").count(), 2);
+        }
+        fs::write(out.join("src/main.rs"), driver).unwrap();
+        assert!(
+            Command::new(env!("CARGO"))
+                .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
+                .arg(out.join("Cargo.toml"))
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
     fs::remove_dir_all(dir).unwrap();
 }
