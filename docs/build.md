@@ -38,6 +38,7 @@ directory or name. Use fresh build directories in CI to avoid stale products.
 | `source` | Optional public HTTPS `git` and 40-hex `rev`. `sha256` maps relative file names to expected digests |
 | `build` | `system`, `files`, `exports`, `flags`, optional numeric Clang `tool_version`, `steps`, `artifact` |
 | `build` tests | `rust_tests` copies recipe-relative integration tests. `tests` and `benches` are command arrays run in the source directory |
+| `build` adapters | `support_files` locks extra recipe-relative sources. `rust_api` adds a recipe-local Rust module as `crate::api` |
 | `bindings` | `headers`, allowlist `include` (exact name or trailing star), `flags`, `nullable`, `errors`, `resources`, and `methods` |
 | `codegen` | Optional `entry` export names, `jobs`, `split`, `split_crates`, `profile`. Packaging requires single-crate output |
 
@@ -65,6 +66,8 @@ artifact = "target/wasm32-wasip1/release/example.wasm"
 
 The generator walks the Clang JSON AST, removes source locations and emits
 `api.json` and `src/bindings.rs`. Use ordinary C linkage for C++ exports.
+For a shim beside a recipe with a separate upstream checkout, set
+`bindings.recipe_relative = true` to resolve the headers beside the recipe.
 Unsupported signatures remain metadata. Never infer ownership from pointer
 types alone.
 
@@ -111,3 +114,32 @@ types alone.
    runs configured benchmarks and Cargo bench. `package` runs configured
    upstream tests and offline Cargo packaging. Run `test` before packaging.
    No command publishes a crate.
+
+## SQLite owner example
+
+The [memory-only SQLite recipe](../recipes/sqlite-memory/igata.toml)
+builds the upstream amalgamation with a small, explicit C ABI. Its virtual
+filesystem refuses file opens and path resolution. The clock and random
+callbacks are deterministic test fixtures. This example is unsuitable for
+production workloads that need time, entropy or persistence.
+
+```sh
+igata test recipes/sqlite-memory/igata.toml
+```
+
+The binding generator maps the constructor and destructor to a resource
+guard. A reviewed [Rust API](../recipes/sqlite-memory/api.rs) copies SQL into
+the guest's bounded input buffer. It rejects embedded NULs and inputs of
+4,096 bytes or more before entering SQLite. The integer accessor reads the
+first column of the first row and reports a type error for non-integers.
+Opening another connection after drop starts with an empty database.
+
+```rust
+use igata_sqlite_memory::{api::Database, Instance, Limits, wasi::Wasi};
+
+let mut vm = Instance::new(Wasi::default(), Limits::default()).unwrap();
+vm.export__initialize().unwrap();
+let mut db = Database::open(&mut vm).unwrap();
+db.execute("CREATE TABLE n(x INTEGER); INSERT INTO n VALUES (10), (32);").unwrap();
+assert_eq!(db.query_i64("SELECT SUM(x) FROM n").unwrap(), 42);
+```

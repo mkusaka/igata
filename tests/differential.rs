@@ -75,6 +75,8 @@ fn generated_crate_matches_v8() {
     }
     add("demote_f64".into(), "f64", "f32", 1);
     add("promote_f32".into(), "f32", "f64", 1);
+    folded_cases(&mut module, &mut specs);
+    assert_eq!(specs.len(), 177);
     module.push(')');
     let dir = std::env::temp_dir().join(format!("igata-diff-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
@@ -114,4 +116,119 @@ fn generated_crate_matches_v8() {
     }
     assert!(cargo.status().unwrap().success());
     fs::remove_dir_all(dir).unwrap();
+}
+
+// Each constant expression is embedded in dynamic arithmetic so a changed
+// stack height or an overwritten neighboring register affects the result.
+fn folded_cases(module: &mut String, specs: &mut Vec<(String, u32, u32)>) {
+    let mut emit = |name: String, width: u32, body: String| {
+        let name = format!("fold.{name}");
+        writeln!(module,"(func (export \"{name}\") (param i{width} i{width}) (result i{width}) local.get 0 {body} i{width}.xor local.get 1 i{width}.add)").unwrap();
+        specs.push((name, width, width));
+    };
+    for width in [32, 64] {
+        let ty = format!("i{width}");
+        for op in "add sub mul div_s div_u rem_s rem_u and or xor shl shr_s shr_u rotl rotr"
+            .split_ascii_whitespace()
+        {
+            emit(
+                format!("{ty}.{op}"),
+                width,
+                format!("{ty}.const -2147483583 {ty}.const 67 {ty}.{op}"),
+            );
+        }
+        for op in "eq ne lt_s lt_u gt_s gt_u le_s le_u ge_s ge_u".split_ascii_whitespace() {
+            emit(
+                format!("{ty}.{op}"),
+                32,
+                format!("{ty}.const -3 {ty}.const 4 {ty}.{op}"),
+            );
+        }
+        for op in "clz ctz popcnt extend8_s extend16_s".split_ascii_whitespace() {
+            emit(
+                format!("{ty}.{op}"),
+                width,
+                format!("{ty}.const 0xdeadbeef {ty}.{op}"),
+            );
+        }
+        emit(format!("{ty}.eqz"), 32, format!("{ty}.const 0 {ty}.eqz"));
+    }
+    for (name, width, body) in [
+        ("wrap", 32, "i64.const -2147483649 i32.wrap_i64"),
+        ("extend_s", 64, "i32.const -1 i64.extend_i32_s"),
+        ("extend_u", 64, "i32.const -1 i64.extend_i32_u"),
+        ("extend32_s", 64, "i64.const 0x80000000 i64.extend32_s"),
+        (
+            "chain",
+            32,
+            "i32.const 2 i32.const 3 i32.add i32.const 5 i32.const 6 i32.mul drop i32.const 1 i32.sub",
+        ),
+        (
+            "br",
+            32,
+            "block (result i32) i32.const -9 i32.const 7 i32.mul br 0 i32.add i32.const 1 i32.sub end",
+        ),
+        (
+            "join",
+            32,
+            "local.get 1 if (result i32) i32.const 73 i32.const 3 i32.div_s else i32.const 3 i32.const 8 i32.shl end i32.const 1 i32.sub",
+        ),
+        (
+            "tee",
+            32,
+            "i32.const 2147483647 i32.const 1 i32.add local.set 0 local.get 0",
+        ),
+        (
+            "min",
+            32,
+            "i32.const 0 i32.const 31 i32.shl f32.reinterpret_i32 f32.const -0 f32.min i32.reinterpret_f32",
+        ),
+        (
+            "nearest",
+            64,
+            "f64.const -0.5 f64.nearest i64.reinterpret_f64",
+        ),
+        ("saturate", 32, "f64.const nan i32.trunc_sat_f64_s"),
+        (
+            "remainder",
+            32,
+            "i32.const -2147483648 i32.const -1 i32.rem_s",
+        ),
+        (
+            "vector",
+            32,
+            "i32.const -3 i32.const 1 i32.add i32x4.splat i32.const 1 i32.const 32 i32.add i32x4.shr_s i32x4.extract_lane 3",
+        ),
+        (
+            "shuffle",
+            64,
+            "v128.const i64x2 1 2 v128.const i64x2 -3 -4 i8x16.shuffle 0 1 2 3 4 5 6 7 31 30 29 28 27 26 25 24 i64x2.extract_lane 1",
+        ),
+        (
+            "overflow",
+            32,
+            "local.get 0 local.get 1 call $observe drop i32.const -2147483648 i32.const -1 i32.div_s",
+        ),
+        (
+            "zero",
+            32,
+            "local.get 0 local.get 1 call $observe drop i32.const 1 i32.const 0 i32.div_u drop i32.const 0",
+        ),
+        ("nan", 32, "f32.const nan i32.trunc_f32_s"),
+        (
+            "dead",
+            32,
+            "block (result i32) i32.const 17 br 0 i32.div_s i32.const 3 i32.const 8 i32.add drop end",
+        ),
+    ] {
+        emit(name.into(), width, body.into());
+    }
+    // Place a fold and an adjacent set/get pair across separate 384-op chunks.
+    let body = format!(
+        "{}i32.const 42 i32.const 7 i32.add {}local.set 1 local.get 1 {}",
+        "nop ".repeat(381),
+        "nop ".repeat(382),
+        "nop ".repeat(20)
+    );
+    emit("fragments".into(), 32, body);
 }

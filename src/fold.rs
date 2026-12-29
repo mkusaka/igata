@@ -68,3 +68,96 @@ pub(crate) fn simplify(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>, ra
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn integer_chain_keeps_fuel_positions_and_surrounding_slots() {
+        let mut ops = [
+            (I32Const { value: -1 }, 0, 4, false),
+            (I32Const { value: 1 }, 1, 5, false),
+            (I32Add, 2, 6, false),
+            (I32Eqz, 3, 5, false),
+            (I32Const { value: 3 }, 4, 5, false),
+            (Drop, 5, 6, false),
+        ];
+        simplify(
+            &mut ops,
+            &BTreeSet::from([0]),
+            &[0x41, 0x41, 0x6a, 0x45, 0x41, 0x1a],
+        );
+        for (index, (op, pos, slot, dead)) in ops.iter().enumerate() {
+            assert_eq!(*pos, index);
+            assert!(!dead);
+            if index == 3 {
+                assert_eq!(*slot, 4);
+                assert!(matches!(op, I64Const { value: 1 }));
+            } else {
+                assert!(matches!(op, Nop));
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_predecessors_and_unreachable_stack_shapes_are_barriers() {
+        let mut ops = [
+            (I32Const { value: 1 }, 0, 0, false),
+            (I32Const { value: 2 }, 1, 1, false),
+            (I32Add, 2, 2, false),
+            (I32Const { value: 3 }, 3, 0, true),
+            (I32Const { value: 4 }, 4, 0, true),
+            (I32Add, 5, 0, true),
+            (Drop, 6, 0, true),
+            (LocalSet { local_index: 2 }, 7, 4, false),
+            (LocalGet { local_index: 2 }, 8, 3, false),
+        ];
+        simplify(
+            &mut ops,
+            &BTreeSet::from([0, 1, 8]),
+            &[0x41, 0x41, 0x6a, 0x41, 0x41, 0x6a, 0x1a, 0x21, 0x20],
+        );
+        assert!(matches!(ops[2].0, I32Add));
+        assert!(matches!(ops[5].0, I32Add));
+        assert!(matches!(ops[6].0, Drop));
+        assert!(matches!(ops[7].0, LocalSet { .. }));
+        assert!(matches!(ops[8].0, LocalGet { .. }));
+    }
+
+    #[test]
+    fn discarded_trapping_results_still_execute() {
+        for (x, y) in [(i64::MIN, -1), (7, 0)] {
+            let mut ops = [
+                (I64Const { value: x }, 0, 0, false),
+                (I64Const { value: y }, 1, 1, false),
+                (I64DivS, 2, 2, false),
+                (Drop, 3, 1, false),
+            ];
+            simplify(&mut ops, &BTreeSet::new(), &[0x42, 0x42, 0x7f, 0x1a]);
+            assert!(matches!(ops[0].0, I64Const { .. }));
+            assert!(matches!(ops[1].0, I64Const { .. }));
+            assert!(matches!(ops[2].0, I64DivS));
+        }
+    }
+
+    #[test]
+    fn floats_and_vectors_do_not_reuse_integer_producers() {
+        let mut ops = [
+            (I32Const { value: i32::MIN }, 0, 0, false),
+            (F32ReinterpretI32, 1, 1, false),
+            (F32Abs, 2, 1, false),
+            (I32ReinterpretF32, 3, 1, false),
+            (I32Const { value: 1 }, 4, 1, false),
+            (I32x4Splat, 5, 2, false),
+            (Drop, 6, 2, false),
+            (I32Eqz, 7, 1, false),
+        ];
+        simplify(
+            &mut ops,
+            &BTreeSet::new(),
+            &[0x41, 0xbe, 0x8b, 0xbc, 0x41, 0xfd, 0x1a, 0x45],
+        );
+        assert!(ops.iter().all(|(op, _, _, _)| !matches!(op, Nop)));
+    }
+}

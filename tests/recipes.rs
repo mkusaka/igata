@@ -137,3 +137,41 @@ fn recipe_refuses_linked_artifacts() {
     f.run(&["generate"], false);
     assert_eq!(f.get("sentinel"), "unchanged");
 }
+
+#[test]
+fn recipe_relative_adapter_inputs_are_locked() {
+    let f = Fixture::new("adapters");
+    f.put("guest.wat", "(module)");
+    f.put("api.rs", "pub const LIMIT: usize = 5;");
+    f.put("wrapper.c", "int wrapper(void) { return 5; }");
+    f.put(
+        "igata.toml",
+        r#"
+[package]
+name="igata-adapters"
+version="0.1.0"
+license="MIT"
+
+[build]
+system="wat"
+artifact="guest.wat"
+rust_api="api.rs"
+support_files=["wrapper.c"]
+"#,
+    );
+    f.run(&["build"], true);
+    f.run(&["generate"], true);
+    let lib = f.get("target/igata/igata-adapters/crate/src/lib.rs");
+    assert_eq!(lib.matches("pub mod api;").count(), 1);
+    assert_eq!(
+        f.get("target/igata/igata-adapters/crate/src/api.rs"),
+        f.get("api.rs")
+    );
+    for name in ["api.rs", "wrapper.c"] {
+        let original = f.get(name);
+        f.put(name, "// changed");
+        f.run(&["build", "--locked"], false);
+        f.put(name, &original);
+    }
+    f.run(&["build", "--locked"], true);
+}

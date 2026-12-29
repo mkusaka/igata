@@ -60,6 +60,9 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
     };
     let fields = |ty: u32| &m.fields[ty as usize];
     match op {
+        // Host extern identifiers use the low 32 bits. A guest reference
+        // round-tripped through externref retains its tagged representation.
+        AnyConvertExtern | ExternConvertAny => {}
         RefEq => writeln!(out, "x[{b}]=(x[{b}]==x[{a}]) as u64;")?,
         RefI31 => writeln!(out, "x[{a}]=gc::i31(x[{a}]);")?,
         I31GetS | I31GetU => writeln!(

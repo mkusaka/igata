@@ -38,7 +38,8 @@ struct Module {
     table_init: String,
     table_count: usize,
     table: (u64, u64),
-    data: Vec<Vec<u8>>,
+    data: Vec<u8>,
+    has_data: bool,
 }
 impl Module {
     fn table(&mut self, a: TableType) -> Res<()> {
@@ -261,23 +262,40 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                 }
             }
             DataSection(s) => {
-                for (i, d) in s.into_iter().enumerate() {
+                // Pack data in one file. Run adjacent constant initializers in a
+                // loop to keep rustc's control-flow graph small on C++ modules.
+                m.has_data = true;
+                m.init
+                    .push_str("let packed: &'static [u8]=include_bytes!(\"data.bin\");\n");
+                let mut run = String::new();
+                for d in s {
                     let d = d?;
-                    m.data.push(d.data.to_vec());
-                    writeln!(m.init, "rt.data.push(include_bytes!(\"data{i}.bin\"));")?;
-                    if let DataKind::Active {
-                        offset_expr,
-                        memory_index,
-                    } = d.kind
+                    let start = m.data.len();
+                    m.data.extend_from_slice(d.data);
+                    let end = m.data.len();
+                    let (mem, offset) = match d.kind {
+                        DataKind::Passive => (None, "0u128".to_string()),
+                        DataKind::Active {
+                            offset_expr,
+                            memory_index,
+                        } => (Some(memory_index), initializers::value(&m, offset_expr)?),
+                    };
+                    if let Some(literal) = offset
+                        .strip_suffix("u128")
+                        .and_then(|s| s.parse::<u64>().ok())
                     {
+                        writeln!(run, "({start}usize,{end}usize,{mem:?},{literal}u64),")?;
+                    } else {
+                        flush_data(&mut m.init, &mut run)?;
+                        let mem = mem.ok_or("dynamic passive segment")?;
                         writeln!(
                             m.init,
-                            "rt.init_at({memory_index},{i},{} as u64,0,{})?;rt.data[{i}]=&[];",
-                            initializers::value(&m, offset_expr)?,
+                            "{{let i=rt.data.len();rt.data.push(&packed[{start}..{end}]);rt.init_at({mem},i,{offset} as u64,0,{})?;rt.data[i]=&[];}}",
                             d.data.len()
                         )?;
                     }
                 }
+                flush_data(&mut m.init, &mut run)?;
             }
             _ => {}
         }
@@ -432,6 +450,18 @@ path="../support.rs"
         writeln!(root, "{name:?}=>Some({id}),")?
     }
     root.push_str("_=>None}}\nimpl<H:Host> Instance<H>{ pub fn new(mut host:H,limits:Limits)->Result<Self,Trap>{\n");
+    // Validate the declared host ABI before global initializers or the start
+    // function can trigger side effects. Use static type names, never guest code.
+    for (i, (module, name)) in m.imports.iter().enumerate() {
+        let sig = m.sig(i as u32);
+        let types = |values: &[ValType]| values.iter().map(ToString::to_string).collect::<Vec<_>>();
+        writeln!(
+            root,
+            "host.validate_import({module:?},{name:?},&{:?},&{:?})?;",
+            types(sig.params()),
+            types(sig.results())
+        )?;
+    }
     let pages = m.memories.iter().map(|a| a.initial).sum::<u64>();
     if pages != 0 {
         writeln!(
@@ -549,8 +579,10 @@ path="../support.rs"
             "None",
             &format!("Some(({module:?},{name:?}))"),
         )?;
+        root.push_str(",\n");
         id += 1;
     }
+    let mut unused = std::collections::BTreeMap::new();
     let mut sizes = vec![0; m.funcs.len()];
     while iter.len() > 0 {
         let chunk = iter.by_ref().take(jobs * 32).collect::<Vec<_>>();
@@ -591,14 +623,18 @@ path="../support.rs"
                     &format!("Some(f{original})"),
                     "None",
                 )?;
+                root.push_str(",\n");
             } else {
-                metadata(&mut root, &m, id, 0, "None", "None")?;
+                let ty = m.funcs[id];
+                unused.entry(ty).or_insert(id);
+                writeln!(root, "UNUSED{ty},")?;
             }
             code.push_str(&src);
             id += 1;
-            if (id - m.imports.len()).is_multiple_of(split)
-                || code.len() > 2_000_000
-                || id == m.funcs.len()
+            if !code.is_empty()
+                && ((id - m.imports.len()).is_multiple_of(split)
+                    || code.len() > 2_000_000
+                    || id == m.funcs.len())
             {
                 output.put(&dir.join(format!("part{files}.rs")), &code)?;
                 files += 1;
@@ -607,6 +643,12 @@ path="../support.rs"
         }
     }
     root.push_str("];\n");
+    for (ty, id) in unused {
+        write!(root, "const UNUSED{ty}:Func=")?;
+        metadata(&mut root, &m, id, 0, "None", "None")?;
+
+        root.push_str(";\n");
+    }
     if shards > 1 {
         for shard in 0..shards.min(files) {
             let mut part = format!("{header}use igata_support::*;\n");
@@ -623,8 +665,8 @@ path="../support.rs"
             writeln!(root, "include!(\"part{i}.rs\");")?
         }
     }
-    for (i, d) in m.data.iter().enumerate() {
-        output.put(&dir.join(format!("data{i}.bin")), d)?
+    if m.has_data {
+        output.put(&dir.join("data.bin"), &m.data)?
     }
     output.put(&dir.join("lib.rs"), root)?;
     if m.wide {
@@ -648,6 +690,24 @@ path="../support.rs"
     )?;
     output.commit()
 }
+fn flush_data(init: &mut String, run: &mut String) -> Res<()> {
+    if !run.is_empty() {
+        writeln!(
+            init,
+            "{{static SEGMENTS:&[(usize,usize,Option<usize>,u64)]=&[{run}];
+        for &(start,end,mem,dst) in SEGMENTS {{
+            let i=rt.data.len();
+            rt.data.push(&packed[start..end]);
+            if let Some(mem)=mem {{
+                rt.init_at(mem,i,dst,0,(end-start) as u64)?;
+                rt.data[i]=&[];
+            }}
+        }} }}"
+        )?;
+        run.clear();
+    }
+    Ok(())
+}
 fn metadata(s: &mut String, m: &Module, id: usize, n: usize, code: &str, imp: &str) -> Res<()> {
     let sig = m.sig(id as u32);
     let p = sig.params().len();
@@ -659,9 +719,9 @@ fn metadata(s: &mut String, m: &Module, id: usize, n: usize, code: &str, imp: &s
         .filter_map(|(i, t)| (*t == ValType::V128).then_some(i))
         .collect::<Vec<_>>();
     let vector_abi = !vectors.is_empty() || sig.params().contains(&ValType::V128);
-    writeln!(
+    write!(
         s,
-        "Func{{vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{},code:{code},import:{imp}}},",
+        "Func{{vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{},code:{code},import:{imp}}}",
         n.max(p).max(r)
     )?;
     Ok(())

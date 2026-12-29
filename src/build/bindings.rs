@@ -10,6 +10,7 @@ use std::{collections::BTreeMap, path::Path, process::Command};
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Config {
     pub headers: Vec<String>,
+    pub recipe_relative: bool,
     pub include: Vec<String>,
     pub flags: Vec<String>,
     pub nullable: Vec<String>,

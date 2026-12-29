@@ -284,3 +284,25 @@ fn stdin_snapshot_preserves_non_utf8_and_embedded_nul() {
     assert_eq!(out.stdout, bytes);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn malformed_wasi_import_is_rejected_before_start_side_effects() {
+    let dir = std::env::temp_dir().join(format!("igata-abi-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("bad.wat");
+    std::fs::write(
+        &path,
+        r#"(module
+        (import "wasi_snapshot_preview1" "fd_write" (func (param i32 i32 i32 i32)))
+        (import "wasi_snapshot_preview1" "proc_exit" (func $exit (param i32)))
+        (start $init)
+        (func $init i32.const 7 call $exit)
+        (func (export "_start")))"#,
+    )
+    .unwrap();
+    let out = igata(&["run", path.to_str().unwrap()], false);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("InvalidArguments"), "{stderr}");
+    assert!(!stderr.contains("Exit(7)"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

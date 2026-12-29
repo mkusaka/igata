@@ -106,6 +106,10 @@ memory on the development host.
 `bash scripts/workloads.sh sdk` is an opt-in lane for a trusted build host.
 Install a WASI SDK, set `WASI_SDK_PATH`, and provide Git, a native C compiler,
 Make and Tcl for SQLite amalgamation generation. The pinned recipes cover
-zlib Adler-32, Lua object helpers and SQLite SQL completeness. These source
-builds require the external toolchain and have not been verified locally.
+zlib Adler-32, Lua object helpers and SQLite SQL completeness. These three source
+builds passed [the SDK 35 CI job](https://github.com/mkusaka/igata/actions/runs/52559281643/job/162622073521)
+after switching from the historical target spelling to `wasm32-wasip1`.
+The local host lacked Clang and a WASI SDK. The separate SQLite owner
+example uses a memory-only VFS and an explicit C shim. Its native adapter
+passed an independent test against the system SQLite library.
 Review each recipe and the [build trust boundary](build.md) before running.

@@ -336,3 +336,126 @@ fn nonblocking_poll_handles_readable_streams_timers_and_aliased_buffers() {
     assert_eq!(call(&mut w, "poll_oneoff", &[0, 48, 1, 255], &mut mem), 21);
     assert_eq!(call(&mut w, "poll_oneoff", &[0, 48, 0, 200], &mut mem), 28);
 }
+
+#[test]
+fn invalid_output_spans_do_not_invoke_host_callbacks() {
+    let mut w = Wasi::default()
+        .clock(|_| panic!("unexpected clock call"))
+        .random(|_| panic!("unexpected random call"));
+    let mut memory = [0; 16];
+    assert_eq!(call(&mut w, "clock_time_get", &[1, 0, 9], &mut memory), 21);
+    assert_eq!(call(&mut w, "clock_res_get", &[1, 9], &mut memory), 21);
+    assert_eq!(call(&mut w, "random_get", &[15, 2], &mut memory), 21);
+    assert_eq!(memory, [0; 16]);
+}
+
+#[test]
+#[ignore = "manual host checkpoint timing, run with release optimization"]
+fn snapshot_large_host_timing() {
+    let mut host = Wasi::default()
+        .stdin(vec![42; 4 << 20])
+        .scratch(8 << 20)
+        .mount_readonly("data", vec![7; 4 << 20])
+        .unwrap();
+    let mut mem = [0; 64];
+    mem[0] = b'x';
+    let rights = 4 | 64 | (1 << 22);
+    assert_eq!(
+        call(
+            &mut host,
+            "path_open",
+            &[3, 0, 0, 1, 1, rights, 0, 0, 4],
+            &mut mem
+        ),
+        0
+    );
+    assert_eq!(
+        call(&mut host, "fd_filestat_set_size", &[4, 4 << 20], &mut mem),
+        0
+    );
+    iov(&mut mem, 8, 32, 1);
+    mem[32] = 1;
+    let mut clones = [0u128; 101];
+    let mut writes = [0u128; 101];
+    for (clone, write) in clones.iter_mut().zip(writes.iter_mut()) {
+        let start = std::time::Instant::now();
+        let mut copy = std::hint::black_box(&host).clone();
+        *clone = start.elapsed().as_nanos();
+        let start = std::time::Instant::now();
+        assert_eq!(call(&mut copy, "fd_pwrite", &[4, 8, 1, 0, 24], &mut mem), 0);
+        *write = start.elapsed().as_nanos();
+        assert_eq!(std::hint::black_box(copy).file("x").unwrap()[0], 1);
+    }
+    assert_eq!(host.file("x").unwrap()[0], 0);
+    clones.sort_unstable();
+    writes.sort_unstable();
+    println!(
+        "12 MiB host, medians of 101 trials, checkpoint {} ns, first write {} ns",
+        clones[50], writes[50]
+    );
+}
+
+#[test]
+fn checkpoints_share_buffers_and_isolate_mutations_and_cursors() {
+    let mut w = Wasi::default()
+        .stdin(b"1234".to_vec())
+        .scratch(8)
+        .mount_readonly("ro", vec![9])
+        .unwrap();
+    let mut m = [0; 64];
+    m[0] = b'x';
+    let rights = 2 | 4 | 32 | 64 | (1 << 22);
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[3, 0, 0, 1, 1, rights, 0, 0, 4],
+            &mut m
+        ),
+        0
+    );
+    iov(&mut m, 8, 32, 3);
+    m[32..35].copy_from_slice(b"abc");
+    for fd in [1, 2, 4] {
+        assert_eq!(call(&mut w, "fd_write", &[fd, 8, 1, 24], &mut m), 0);
+    }
+    let mut fork = w.clone();
+    for name in ["x", "ro"] {
+        assert!(std::ptr::eq(
+            w.file(name).unwrap(),
+            fork.file(name).unwrap()
+        ));
+    }
+    assert!(std::ptr::eq(w.stdout(), fork.stdout()));
+    assert!(std::ptr::eq(w.stderr(), fork.stderr()));
+    assert_eq!(call(&mut fork, "fd_filestat_set_size", &[4, 8], &mut m), 51);
+    assert!(std::ptr::eq(w.file("x").unwrap(), fork.file("x").unwrap()));
+    iov(&mut m, 8, 32, 1);
+    for branch in [&mut fork, &mut w] {
+        assert_eq!(call(branch, "fd_read", &[0, 8, 1, 24], &mut m), 0);
+        assert_eq!(m[32], b'1');
+    }
+    assert_eq!(call(&mut fork, "fd_pwrite", &[4, 8, 1, 1, 24], &mut m), 0);
+    assert_eq!(fork.file("x").unwrap(), b"a1c");
+    for fd in [1, 2, 4] {
+        assert_eq!(call(&mut fork, "fd_write", &[fd, 8, 1, 24], &mut m), 0);
+    }
+    assert_eq!(fork.stdout(), b"abc1");
+    assert_eq!(fork.stderr(), b"abc1");
+    assert_eq!(fork.file("x").unwrap(), b"a1c1");
+    assert_eq!(w.stdout(), b"abc");
+    assert_eq!(w.stderr(), b"abc");
+    assert_eq!(w.file("x").unwrap(), b"abc");
+    assert_eq!(call(&mut w, "fd_tell", &[4, 24], &mut m), 0);
+    assert_eq!(u32_at(&m, 24), 3);
+    let mut truncated = w.clone();
+    assert_eq!(
+        call(&mut truncated, "fd_filestat_set_size", &[4, 1], &mut m),
+        0
+    );
+    assert_eq!(truncated.file("x").unwrap(), b"a");
+    let mut grown = w.clone();
+    assert_eq!(call(&mut grown, "fd_filestat_set_size", &[4, 7], &mut m), 0);
+    assert_eq!(grown.file("x").unwrap(), b"abc\0\0\0\0");
+    assert_eq!(w.file("x").unwrap(), b"abc");
+}

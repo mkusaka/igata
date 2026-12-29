@@ -143,3 +143,14 @@ The instrumented build took 5.27 seconds, training 0.33 seconds, merging 0.12 se
 The standard runtime checks the owner cancellation token at budget checkpoints. When a worker is active, a second optional token can cancel the current request without signalling unrelated snapshots. The ordinary synchronous execution path pays an option check and performs no additional atomic load when no worker token is installed.
 
 A 101-sample balanced run of direct calls after adding worker support measured 1.434 ns per mix iteration, 2.532 ns per ring iteration and 5.597 ns per calls iteration. This run includes concurrent development changes and does not isolate the cost of cancellation. It excludes thread startup, queueing and waking an executor.
+
+## WASI checkpoint cost
+
+Run `cargo test --release --test wasi snapshot_large_host_timing -- --ignored --nocapture` to measure a host clone and a one-byte positional write on the new branch. Each trial starts with 4 MiB of stdin, a 4 MiB read-only file and an open 4 MiB zero-filled scratch file. The original host stays live. This isolates host state, excluding guest memory, guest execution, setup and branch destruction.
+
+| Buffer strategy | Host clone | First scratch write |
+| --- | ---: | ---: |
+| Eager copies | 6.66–10.03 ms | 4.52–4.74 µs |
+| Copy on write | 0.25–0.45 µs | 115–259 µs |
+
+These ranges cover four local optimized runs per strategy, each reporting the median of 101 trials on a shared machine. Allocator reuse, zero pages, cache state and scheduling affect the numbers. The first write now copies the affected 4 MiB file. A branch that only reads input skips all three payload copies. Metadata costs still scale with descriptor and file counts. Benchmark the complete guest separately, especially when large linear memories dominate checkpoint time.

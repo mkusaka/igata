@@ -1,0 +1,43 @@
+[package]
+name = "igata-sqlite-memory"
+version = "3.49.1"
+license = "MIT AND blessing"
+notices = ["LICENSE.md"]
+
+[source]
+git = "https://github.com/sqlite/sqlite.git"
+rev = "3cd92ce875fd4e5601e535c35fef33494a6684e3"
+
+[build]
+system = "make"
+support_files = ["adapter.c"]
+rust_api = "api.rs"
+rust_tests = ["smoke.rs"]
+steps = [
+  ["sh", "-ec", '''
+    src="$PWD"
+    mkdir -p "$IGATA_WORK/amalgamation"
+    cd "$IGATA_WORK/amalgamation"
+    CC=cc CXX=c++ "$src/configure" --disable-shared
+    CC=cc CXX=c++ make sqlite3.c
+    "$CC" --target=wasm32-wasip1 -mexec-model=reactor -Oz -DSQLITE_OS_OTHER=1 \
+      -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 -DSQLITE_TEMP_STORE=3 \
+      -DSQLITE_OMIT_WAL -DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_LOCALTIME \
+      -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_AUTOINIT -DSQLITE_OMIT_JSON \
+      -Wl,--export=db_open -Wl,--export=db_close -Wl,--export=db_buffer \
+      -Wl,--export=db_execute -Wl,--export=db_query -Wl,--export=db_value \
+      -Wl,--strip-all -I. sqlite3.c "$IGATA_RECIPE/adapter.c" -o "$IGATA_WASM"
+  ''']
+]
+
+[bindings]
+recipe_relative = true
+headers = ["adapter.h"]
+include = ["db_*"]
+nullable = ["db_open"]
+errors = ["db_execute", "db_query"]
+resources = { db_open = "db_close" }
+methods = { db_open = ["db_buffer", "db_execute", "db_query", "db_value"] }
+
+[codegen]
+split_crates = 192

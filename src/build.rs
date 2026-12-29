@@ -78,6 +78,9 @@ struct Build {
     benches: Vec<Vec<String>>,
     #[serde(default)]
     rust_tests: Vec<String>,
+    rust_api: Option<String>,
+    #[serde(default)]
+    support_files: Vec<String>,
 }
 
 fn io(e: std::io::Error) -> String {
@@ -400,12 +403,7 @@ fn diff(path: &Path, new: &Value) -> Res<()> {
 impl Recipe {
     fn inputs(&self, src: &Path, base: &Path) -> Res<Value> {
         let mut inputs = BTreeMap::new();
-        let files = self
-            .build
-            .files
-            .iter()
-            .chain(&self.bindings.headers)
-            .chain(&self.package.notices);
+        let files = self.build.files.iter().chain(&self.package.notices);
         for name in files {
             inputs.insert(format!("source/{name}"), digest(&child(src, name)?)?);
         }
@@ -414,7 +412,21 @@ impl Recipe {
         {
             inputs.insert(format!("source/{name}"), digest(&child(src, name)?)?);
         }
-        for name in &self.build.rust_tests {
+        for name in &self.bindings.headers {
+            let (origin, path) = if self.bindings.recipe_relative {
+                ("recipe", base)
+            } else {
+                ("source", src)
+            };
+            inputs.insert(format!("{origin}/{name}"), digest(&child(path, name)?)?);
+        }
+        for name in self
+            .build
+            .rust_tests
+            .iter()
+            .chain(&self.build.support_files)
+            .chain(&self.build.rust_api)
+        {
             inputs.insert(format!("recipe/{name}"), digest(&child(base, name)?)?);
         }
         Ok(json!(inputs))
@@ -489,14 +501,20 @@ impl Recipe {
             toml.insert("test".into(), toml::Value::Array(tests));
         }
         stage.put(&manifest, toml::to_string(&toml)?)?;
-        if !self.bindings.headers.is_empty() {
-            stage.put(
-                &out.join("src/bindings.rs"),
-                fs::read(work.join("bindings.rs"))?,
-            )?;
+        if !self.bindings.headers.is_empty() || self.build.rust_api.is_some() {
             let lib = out.join("src/lib.rs");
             let mut source = fs::read_to_string(&lib)?;
-            source.push_str("\npub mod bindings;\n");
+            if !self.bindings.headers.is_empty() {
+                stage.put(
+                    &out.join("src/bindings.rs"),
+                    fs::read(work.join("bindings.rs"))?,
+                )?;
+                source.push_str("\npub mod bindings;\n");
+            }
+            if let Some(api) = &self.build.rust_api {
+                stage.put(&out.join("src/api.rs"), fs::read(child(base, api)?)?)?;
+                source.push_str("\npub mod api;\n");
+            }
             stage.put(&lib, source)?;
         }
         stage.put(&out.join("api.json"), fs::read(work.join("api.json"))?)?;
@@ -594,7 +612,13 @@ pub fn run(args: &[String]) -> Res<()> {
         return Ok(());
     }
     let build = &recipe.build;
-    let generate = || bindings::generate(&recipe.bindings, &src, &work, build.system == "clang++");
+    let headers = if recipe.bindings.recipe_relative {
+        base
+    } else {
+        &src
+    };
+    let generate =
+        || bindings::generate(&recipe.bindings, headers, &work, build.system == "clang++");
     if cmd == "api-diff" || cmd == "bindgen" {
         let api = generate()?;
         return if cmd == "api-diff" {

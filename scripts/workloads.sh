@@ -15,6 +15,8 @@ fixture() {
     local input="$work/$name.wasm"
     if [[ -n ${IGATA_WORKLOAD_DIR:-} ]]; then
         cp "$IGATA_WORKLOAD_DIR/$name.wasm" "$input"
+    elif [[ $url == https://github.com/* ]]; then
+        curl -fsSL --retry 3 "$url" -o "$input"
     else
         curl --fail --silent --show-error --retry 3 \
             "https://raw.githubusercontent.com/$url" -o "$input"
@@ -100,11 +102,16 @@ case ${1:-smoke} in
             --entry sqlite3_close_v2 --entry sqlite3_exec --entry sqlite3_prepare_v2 --entry sqlite3_step \
             --entry sqlite3_finalize --entry sqlite3_column_int64 --entry sqlite3_errmsg
         ;;
+    googlesql)
+        fixture 'https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql.wasm' googlesql \
+            f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c
+        test_guest googlesql googlesql --entry wasm_alloc --entry wasm_free --split-crates 16 --split 20
+        ;;
     sdk)
         : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
         for recipe in zlib lua sqlite; do
             "$bin" test "recipes/$recipe/igata.toml"
         done
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|googlesql|sdk]' >&2; exit 2 ;;
 esac

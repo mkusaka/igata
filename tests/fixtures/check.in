@@ -27,6 +27,12 @@ fn main() {
         let expected = fields.next().unwrap();
         let actual = guest.invoke(name, &args);
         if expected == "trap" {
+            match name {
+                "fold.overflow" => assert_eq!(actual, Err(Trap::IntegerOverflow)),
+                "fold.zero" => assert_eq!(actual, Err(Trap::IntegerDivisionByZero)),
+                "fold.nan" => assert_eq!(actual, Err(Trap::InvalidConversionToInteger)),
+                _ => {}
+            }
             assert!(
                 matches!(
                     actual,

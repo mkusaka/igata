@@ -39,6 +39,7 @@ jobs:
       - run: bash scripts/workloads.sh micropython
       - run: bash scripts/workloads.sh database
       - run: bash scripts/workloads.sh javascript
+      - run: bash scripts/workloads.sh googlesql
   upstream:
     runs-on: instabox-medium
     timeout-minutes: 45
@@ -49,7 +50,7 @@ jobs:
       - name: Install build prerequisites
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y mold make tcl
+          sudo apt-get install -y mold make tcl clang
           rustup default stable
       - name: Verify WASI SDK archive
         run: |
@@ -60,6 +61,8 @@ jobs:
           tar -xzf sdk.tar.gz --strip-components=1 -C sdk
       - name: Test pinned zlib, Lua and SQLite C recipes
         run: WASI_SDK_PATH="$PWD/sdk" bash scripts/workloads.sh sdk
+      - name: Exercise the memory-only SQLite API
+        run: WASI_SDK_PATH="$PWD/sdk" CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 target/debug/igata test recipes/sqlite-memory/igata.toml
   portability:
     runs-on: instabox-medium
     timeout-minutes: 25

@@ -77,6 +77,13 @@ fn main() {
     assert_eq!(blocked.wait(), Ok(vec![]));
     assert_eq!(stale.wait(), Err(Trap::DeadlineExceeded));
 
+    // A cooperative deadline or cancellation can occur inside a synchronous host.
+    // No subsequent guest operation is allowed to hide that signal.
+    let host = w.submit("wait", &[]).unwrap();
+    entered.recv_timeout(MAX).unwrap();
+    host.cancel();
+    release.send(()).unwrap();
+    assert_eq!(host.wait(), Err(Trap::Cancelled));
     let spin = w.submit("spin", &[]).unwrap();
     entered.recv_timeout(MAX).unwrap();
     release.send(()).unwrap();

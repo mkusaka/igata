@@ -4,6 +4,14 @@ use igata_guest::{Host, Instance, Limits, Trap};
 // The try_table fixture also binds a stateless, no-argument throwing import.
 struct Spectest(Option<u32>);
 impl Host for Spectest {
+    fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+        if (module, name) != ("env", "g") {
+            return Err(Trap::UnknownImport);
+        }
+        let path = std::env::var_os("IGATA_G_FILE").unwrap();
+        let bytes = std::fs::read(path).map_err(|_| Trap::UnknownImport)?;
+        Ok(u64::from_le_bytes(bytes.try_into().unwrap()))
+    }
     fn call(
         &mut self,
         module: &str,
@@ -54,6 +62,15 @@ fn main() {
     for line in include_str!("../cases.txt").lines() {
         let mut fields = line.split('\t');
         let name = fields.next().unwrap();
+        if name == "register-global" {
+            let index = fields.next().unwrap().parse::<usize>().unwrap();
+            std::fs::write(
+                std::env::var_os("IGATA_G_FILE").unwrap(),
+                guest.rt.globals[index].to_le_bytes(),
+            )
+            .unwrap();
+            continue;
+        }
         let args = fields
             .next()
             .unwrap()
@@ -73,6 +90,11 @@ fn main() {
                 actual == Err(Trap::NullReference)
             }
             "cast failure" => actual == Err(Trap::InvalidReference),
+            "eqref" => actual.as_ref().is_ok_and(|v| {
+                v.len() == 1
+                    && (igata_guest::gc::is_i31(v[0] as u64)
+                        || guest.rt.heap.type_id(v[0] as u64).is_ok())
+            }),
             "struct" => actual
                 .as_ref()
                 .is_ok_and(|v| v.len() == 1 && guest.rt.heap.is_struct(v[0] as u64)),

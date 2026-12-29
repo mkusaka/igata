@@ -5,6 +5,12 @@
     (struct.new $box (i32.const 0xff) (i32.const 0x8000) (ref.i31 (i32.const 91))))
   (global $fixed (ref $words)
     (array.new_fixed $words 3 (i32.const 0) (i32.const 23) (i32.const 52)))
+  (global $converted anyref
+    (any.convert_extern (extern.convert_any (ref.i31 (i32.const 81)))))
+  (func (export "extern") (param externref) (result i32 externref i32)
+    global.get $converted ref.cast (ref i31) i31.get_u
+    local.get 0 any.convert_extern extern.convert_any
+    local.get 0 any.convert_extern ref.test (ref eq))
   (func (export "initialized") (result i32 i32)
     global.get $nested struct.get $box 2 ref.cast (ref i31) i31.get_u
     global.get $fixed i32.const 2 array.get_s $words)

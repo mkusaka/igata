@@ -3,6 +3,7 @@ use super::{Host, Trap};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Range,
+    sync::Arc,
 };
 
 type Sys<T> = Result<T, u32>;
@@ -108,9 +109,21 @@ fn path(name: &str) -> Sys<&str> {
     Ok(name)
 }
 
+// Detach only the affected buffer. Reserve before discarding shared data so
+// allocation failure leaves the checkpoint and the active branch intact.
+fn private_bytes(shared: &mut Arc<Vec<u8>>, wanted: usize) -> Sys<&mut Vec<u8>> {
+    if Arc::strong_count(shared) > 1 {
+        let mut copy = Vec::new();
+        copy.try_reserve_exact(wanted).map_err(|_| NOSPC)?;
+        copy.extend_from_slice(&shared[..wanted.min(shared.len())]);
+        *shared = Arc::new(copy);
+    }
+    Arc::get_mut(shared).ok_or(IO)
+}
+
 #[derive(Clone)]
 struct File {
-    bytes: Vec<u8>,
+    bytes: Arc<Vec<u8>>,
     writable: bool,
 }
 
@@ -130,10 +143,10 @@ struct Open {
 pub struct Wasi {
     args: Vec<String>,
     env: Vec<String>,
-    stdin: Vec<u8>,
+    stdin: Arc<Vec<u8>>,
     consumed: usize,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
+    stdout: Arc<Vec<u8>>,
+    stderr: Arc<Vec<u8>>,
     stream_open: [bool; 3],
     rights_mask: [u64; 4],
     inherit_mask: u64,
@@ -154,10 +167,10 @@ impl Default for Wasi {
         Self {
             args: Vec::new(),
             env: Vec::new(),
-            stdin: Vec::new(),
+            stdin: Arc::default(),
             consumed: 0,
-            stdout: Vec::new(),
-            stderr: Vec::new(),
+            stdout: Arc::default(),
+            stderr: Arc::default(),
             stream_open: [true; 3],
             rights_mask: [u64::MAX; 4],
             inherit_mask: u64::MAX,
@@ -188,7 +201,7 @@ impl Wasi {
         self
     }
     pub fn stdin(mut self, data: impl Into<Vec<u8>>) -> Self {
-        self.stdin = data.into();
+        self.stdin = Arc::new(data.into());
         self.consumed = 0;
         self
     }
@@ -233,7 +246,7 @@ impl Wasi {
         self.files.insert(
             name.into(),
             File {
-                bytes,
+                bytes: Arc::new(bytes),
                 writable: false,
             },
         );
@@ -466,14 +479,18 @@ impl Wasi {
             .checked_add(len)
             .filter(|&s| s <= self.fs_limit)
             .ok_or(NOSPC)?;
-        f.bytes
-            .try_reserve_exact(len.saturating_sub(f.bytes.len()))
+        if len == f.bytes.len() {
+            return Ok(());
+        }
+        let bytes = private_bytes(&mut f.bytes, len)?;
+        bytes
+            .try_reserve_exact(len.saturating_sub(bytes.len()))
             .map_err(|_| NOSPC)?;
-        f.bytes.resize(len, 0);
-        if f.bytes.capacity() > len.saturating_mul(2) {
+        bytes.resize(len, 0);
+        if bytes.capacity() > len.saturating_mul(2) {
             // A succession of truncate-and-grow operations across different files
             // must not retain a full scratch budget in each allocation.
-            f.bytes.shrink_to_fit();
+            bytes.shrink_to_fit();
         }
         self.fs_size = new_size;
         Ok(())
@@ -539,7 +556,7 @@ impl Wasi {
                 self.files.insert(
                     name.clone(),
                     File {
-                        bytes: Vec::new(),
+                        bytes: Arc::default(),
                         writable: true,
                     },
                 );
@@ -587,9 +604,12 @@ impl Wasi {
             } else {
                 &mut self.stderr
             };
-            sink.try_reserve(total).map_err(|_| NOSPC)?;
-            for span in spans {
-                sink.extend_from_slice(&mem[span]);
+            if total > 0 {
+                let sink = private_bytes(sink, sink.len() + total)?;
+                sink.try_reserve(total).map_err(|_| NOSPC)?;
+                for span in spans {
+                    sink.extend_from_slice(&mem[span]);
+                }
             }
             done = total;
         } else if write {
@@ -608,7 +628,10 @@ impl Wasi {
                 if end > size as u64 {
                     self.resize(&key, end)?;
                 }
-                let bytes = &mut self.files.get_mut(&key).ok_or(BADF)?.bytes;
+                let bytes = private_bytes(
+                    &mut self.files.get_mut(&key).ok_or(BADF)?.bytes,
+                    size.max(end as usize),
+                )?;
                 for span in spans {
                     let start = base as usize + done;
                     let n = span.len();
@@ -655,6 +678,7 @@ impl Wasi {
                 strings(mem, &self.env, p(0), p(1), name == "environ_sizes_get")
             }
             "clock_time_get" | "clock_res_get" => {
+                range(mem, p(a.len() - 1), 8)?;
                 let ns = self.clock.and_then(|f| f(p(0))).ok_or(NOTCAPABLE)?;
                 let value = if name == "clock_time_get" { ns } else { 1 };
                 put(mem, p(a.len() - 1), &value.to_le_bytes())
@@ -891,7 +915,62 @@ impl Wasi {
     }
 }
 
+// Preview 1 uses 32-bit pointers. Keep arity and type checks in one table
+// so malformed imports cannot cause output, consume input or mutate files.
+fn parameters(name: &str) -> Option<&'static [&'static str]> {
+    const I: &str = "i32";
+    const L: &str = "i64";
+    Some(match name {
+        "sched_yield" => &[],
+        "proc_exit" | "fd_close" | "fd_sync" | "fd_datasync" => &[I],
+        "args_get"
+        | "args_sizes_get"
+        | "environ_get"
+        | "environ_sizes_get"
+        | "random_get"
+        | "clock_res_get"
+        | "fd_prestat_get"
+        | "fd_fdstat_get"
+        | "fd_filestat_get"
+        | "fd_tell"
+        | "fd_fdstat_set_flags" => &[I, I],
+        "fd_filestat_set_size" => &[I, L],
+        "fd_prestat_dir_name"
+        | "path_create_directory"
+        | "path_remove_directory"
+        | "path_unlink_file" => &[I, I, I],
+        "clock_time_get" => &[I, L, I],
+        "fd_allocate" | "fd_fdstat_set_rights" => &[I, L, L],
+        "fd_read" | "fd_write" | "poll_oneoff" => &[I, I, I, I],
+        "fd_seek" => &[I, L, I, I],
+        "fd_advise" => &[I, L, L, I],
+        "fd_pread" | "fd_pwrite" | "fd_readdir" => &[I, I, I, L, I],
+        "path_filestat_get" => &[I, I, I, I, I],
+        "path_rename" => &[I, I, I, I, I, I],
+        "path_open" => &[I, I, I, I, I, L, L, I, I],
+        _ => return None,
+    })
+}
+
 impl Host for Wasi {
+    fn validate_import(
+        &self,
+        module: &str,
+        name: &str,
+        params: &[&str],
+        results: &[&str],
+    ) -> Result<(), Trap> {
+        if module == "wasi_snapshot_preview1"
+            && let Some(expected) = parameters(name)
+        {
+            let output: &[&str] = if name == "proc_exit" { &[] } else { &["i32"] };
+            if expected != params || output != results {
+                return Err(Trap::InvalidArguments);
+            }
+        }
+        Ok(())
+    }
+
     fn call(
         &mut self,
         module: &str,
@@ -902,35 +981,7 @@ impl Host for Wasi {
         if module != "wasi_snapshot_preview1" {
             return Err(Trap::UnknownImport);
         }
-        let arity = match name {
-            "sched_yield" => 0,
-            "proc_exit" | "fd_close" | "fd_sync" | "fd_datasync" => 1,
-            "args_get"
-            | "args_sizes_get"
-            | "environ_get"
-            | "environ_sizes_get"
-            | "random_get"
-            | "clock_res_get"
-            | "fd_prestat_get"
-            | "fd_fdstat_get"
-            | "fd_filestat_get"
-            | "fd_tell"
-            | "fd_filestat_set_size"
-            | "fd_fdstat_set_flags" => 2,
-            "fd_prestat_dir_name"
-            | "clock_time_get"
-            | "fd_allocate"
-            | "path_create_directory"
-            | "path_remove_directory"
-            | "path_unlink_file"
-            | "fd_fdstat_set_rights" => 3,
-            "fd_read" | "fd_write" | "fd_seek" | "fd_advise" | "poll_oneoff" => 4,
-            "fd_pread" | "fd_pwrite" | "path_filestat_get" | "fd_readdir" => 5,
-            "path_rename" => 6,
-            "path_open" => 9,
-            _ => args.len(),
-        };
-        if arity != args.len() {
+        if parameters(name).is_some_and(|p| p.len() != args.len()) {
             return Err(Trap::InvalidArguments);
         }
         if name == "proc_exit" {

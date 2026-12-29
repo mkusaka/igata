@@ -72,7 +72,7 @@ worker.invoke("step", &[])?;
 worker.restore(&baseline)?;
 ```
 
-Snapshot and fork perform deep copies of mutable memory, globals, tables, live segment descriptors and the built-in WASI state. Immutable segment payloads stay shared. Transient execution frames and registers are discarded. Host callbacks and custom host objects retain their own clone semantics. A checkpoint cannot reverse external side effects.
+Snapshot and fork copy mutable guest memory, globals, tables and live segment descriptors. Immutable segment payloads stay shared. Built-in WASI clones share stdin and read-only file contents. Each branch owns its descriptors, cursors, quotas and file names. A write to shared scratch data or captured output detaches only that file or stream, copying the retained bytes before mutation. Budget for the first write to each shared buffer and for branches retaining older data. Transient execution frames and registers are discarded. Host callbacks and custom host objects retain their own clone semantics. A checkpoint cannot reverse external side effects.
 
 Fresh branches receive the snapshot's remaining fuel and absolute deadline, sharing its cancellation token. Restore keeps the destination's current limits, including remaining fuel, deadline and cancellation. Oversized restores fail before the destination changes. Restore replaces host capabilities, output, descriptors, scratch files and input position. Only use trusted snapshots within one authority domain. Budget checkpoint storage and branch count separately from per-instance limits.
 
@@ -90,3 +90,9 @@ The uppercase fixture compiles a standalone Rust command, imports Preview 1 dire
 ## Robustness checks
 
 `cargo test --test robustness` uses a fixed seed to vary arguments, descriptor numbers, guest memory lengths, memory contents and argument counts across the supported Preview 1 imports. Assertions cover immutable snapshots and output and storage quotas. The same target checks invalid section lengths, malformed code, truncated modules and incompatible versions against a pre-existing generated output. The watchdog integration test uses a spinning guest, a generous fuel budget and an independent longer cooperative deadline to distinguish parent termination from a guest trap.
+
+## Validating host signatures
+
+Generated instances call `Host::validate_import` before initialization, including the Wasm start function. The built-in Preview 1 host checks the parameter and result types of each implemented import, including 64-bit file offsets and timestamps. A mismatch produces `Trap::InvalidArguments` before any guest-triggered host effects. Unknown imports remain lazy and fail only when invoked. Custom hosts default to accepting signatures. A host delegating calls to `Wasi` should also delegate signature validation.
+
+The regression suite checks mismatched declarations, denied imports, invalid clock and entropy destinations, cancellation during a synchronous callback, and memory and table faults that cross the end of a valid range. After a failed transfer, tests compare the entire affected memory and neighboring memory with their original contents.

@@ -3,6 +3,11 @@ fn main() {
     let mut g = Instance::new((), Limits::default()).unwrap();
     assert_eq!(g.invoke("initialized", &[]), Ok(vec![91, 52]));
     assert_eq!(g.rt.collect(&[]), Ok(0));
+    for id in [0, 0xffff_ffff, u64::MAX] {
+        assert_eq!(g.invoke("extern", &[id]), Ok(vec![81, id, 0]));
+    }
+    let tagged = igata_guest::gc::i31(31);
+    assert_eq!(g.invoke("extern", &[tagged]), Ok(vec![81, tagged, 1]));
     assert_eq!(
         g.invoke("packed", &[0x1ff, 0x10002]),
         Ok(vec![0xffff_ffff, 2, 1])

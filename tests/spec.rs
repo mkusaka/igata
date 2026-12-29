@@ -47,6 +47,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
             };
             u128::from_le_bytes(v.to_le_bytes()).to_string()
         }
+        WastRet::Core(Ret::RefEq) => "eqref".into(),
         WastRet::Core(Ret::RefStruct) => "struct".into(),
         WastRet::Core(Ret::RefArray) => "array".into(),
         WastRet::Core(Ret::RefI31) => "i31".into(),
@@ -79,6 +80,7 @@ fn script(dir: &Path, name: &str, source: &str) {
     let mut registration = None;
     let mut exported = None;
     let mut imported = None;
+    let mut global_index = None;
     for directive in script.directives {
         let line = directive.span().linecol_in(source).0 + 1;
         let case = match directive {
@@ -92,6 +94,19 @@ fn script(dir: &Path, name: &str, source: &str) {
                 registration = Some(exported.expect("missing e0 export"));
                 continue;
             }
+            Register {
+                name: "env",
+                module: None,
+                ..
+            } if name == "i31" => {
+                writeln!(
+                    lines,
+                    "register-global\t{}",
+                    global_index.expect("missing global export")
+                )
+                .unwrap();
+                continue;
+            }
             Module(mut module) => {
                 if out.exists() {
                     execute_module(&out, name, &lines, imported, registration);
@@ -99,7 +114,8 @@ fn script(dir: &Path, name: &str, source: &str) {
                     lines.clear();
                 }
                 let bytes = module.encode().unwrap();
-                let (tag_export, tag_import) = fixture_tags(&bytes);
+                let (tag_export, tag_import, global) = fixture_bindings(&bytes);
+                global_index = global;
                 exported = tag_export;
                 imported = registered.then_some(tag_import.unwrap_or(u32::MAX));
                 fs::write(&input, bytes).unwrap();
@@ -175,7 +191,8 @@ fn script(dir: &Path, name: &str, source: &str) {
 
 // This fixture models a single stateless no-argument throwing import.
 // Resolve its identity from each guest's own tag namespace.
-fn fixture_tags(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
+fn fixture_bindings(bytes: &[u8]) -> (Option<u32>, Option<u32>, Option<u32>) {
+    let mut global = None;
     use wasmparser::{ExternalKind, Parser, Payload, TypeRef};
     let mut index = 0;
     let mut imported = None;
@@ -196,6 +213,9 @@ fn fixture_tags(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
             Payload::ExportSection(exports) => {
                 for export in exports {
                     let e = export.unwrap();
+                    if e.kind == ExternalKind::Global && e.name == "g" {
+                        global = Some(e.index);
+                    }
                     if e.kind == ExternalKind::Tag && e.name == "e0" {
                         exported = Some(e.index);
                     }
@@ -204,7 +224,7 @@ fn fixture_tags(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
             _ => {}
         }
     }
-    (exported, imported)
+    (exported, imported, global)
 }
 
 fn execute_module(
@@ -221,6 +241,7 @@ fn execute_module(
             .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
             .arg(out.join("Cargo.toml"))
             .env("CARGO_TARGET_DIR", out.join("target"))
+            .env("IGATA_G_FILE", out.with_extension("global"))
             .env(
                 "IGATA_TAG_IMPORT",
                 imported.map(|n| n.to_string()).unwrap_or_default()

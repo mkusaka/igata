@@ -164,3 +164,93 @@ fn malformed_inputs_fail_without_overwriting_previous_output() {
     assert_eq!(generated, fs::read(out.join("src/lib.rs")).unwrap());
     fs::remove_dir_all(temp).unwrap();
 }
+
+#[test]
+fn memory_and_table_faults_leave_prior_state_intact() {
+    use igata::{Limits, Runtime};
+    let limits = Limits {
+        max_pages: 2,
+        max_table: 4,
+        ..Default::default()
+    };
+    let mut rt = Runtime::new(limits.clone(), 1, 2, 2, 4).unwrap();
+    rt.extra.push(Runtime::new64(limits, 1, 2, 0, 0).unwrap());
+    rt.memory[65535] = 42;
+    rt.extra[0].memory[0] = 17;
+    rt.table[1] = 9;
+    rt.data.push(b"xy");
+    rt.elements.push(std::borrow::Cow::Borrowed(&[2, 3]));
+    let initial = rt.memory.clone();
+    let adjacent = rt.extra[0].memory.clone();
+    let table = rt.table.clone();
+    let mem = Err(Trap::MemoryOutOfBounds);
+    assert_eq!(rt.store(0x36, 65535, 0, 7), mem);
+    assert_eq!(rt.store(0x37, u64::MAX, 1, 3), mem);
+    assert_eq!(rt.memory_copy(65535, 0, 2), mem);
+    assert_eq!(rt.copy_between(0, 1, 65535, 0, 2), mem);
+    assert_eq!(rt.copy_between(1, 0, 0, 65535, 2), mem);
+    assert_eq!(rt.copy_between(1, 0, 0, u64::MAX, 2), mem);
+    assert_eq!(rt.memory_init(0, 65535, 0, 2), mem);
+    assert_eq!(rt.memory_fill(65535, 0, 2), mem);
+    assert_eq!(rt.memory_fill(65536, 0, 0), Ok(()));
+    assert_eq!(rt.grow_at(0, 1), u32::MAX as u64);
+    assert_eq!(rt.grow_at(1, 1), u64::MAX);
+    assert_eq!(rt.memory, initial);
+    assert_eq!(rt.extra[0].memory, adjacent);
+    let bounds = Err(Trap::TableOutOfBounds);
+    assert_eq!(rt.table_init(0, 1, 0, 2), bounds);
+    assert_eq!(rt.table_copy(1, 0, 2), bounds);
+    assert_eq!(rt.table_fill(1, 0, u64::MAX), bounds);
+    assert_eq!(rt.table, table);
+}
+
+#[test]
+fn unsupported_imports_stay_lazy_and_preview1_checks_widths() {
+    const P1: &str = "wasi_snapshot_preview1";
+    let mut wasi = Wasi::default();
+    let mut memory = [0; 32];
+    let params = ["i32"; 4];
+    assert!(
+        wasi.validate_import(P1, "fd_write", &params, &["i32"])
+            .is_ok()
+    );
+    assert_eq!(
+        wasi.validate_import(P1, "fd_write", &params, &[]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        wasi.validate_import(P1, "fd_write", &["i64"; 4], &["i32"]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        wasi.validate_import(P1, "fd_seek", &params, &["i32"]),
+        Err(Trap::InvalidArguments)
+    );
+    assert!(
+        wasi.validate_import(P1, "fd_seek", &["i32", "i64", "i32", "i32"], &["i32"])
+            .is_ok()
+    );
+    assert_eq!(
+        wasi.validate_import(P1, "proc_exit", &["i32"], &["i32"]),
+        Err(Trap::InvalidArguments)
+    );
+    assert!(
+        wasi.validate_import(P1, "future_extension", &[], &[])
+            .is_ok()
+    );
+    assert!(wasi.validate_import("custom", "fd_write", &[], &[]).is_ok());
+    assert_eq!(
+        wasi.call("custom", "fd_write", &[], &mut memory),
+        Err(Trap::UnknownImport)
+    );
+    assert_eq!(
+        wasi.call(P1, "future_extension", &[], &mut memory),
+        Ok(vec![52])
+    );
+    assert_eq!(
+        wasi.call(P1, "sock_accept", &[0, 0, 0], &mut memory),
+        Ok(vec![76])
+    );
+    assert!(wasi.stdout().is_empty());
+    assert_eq!(memory, [0; 32]);
+}

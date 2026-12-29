@@ -37,6 +37,17 @@ impl std::error::Error for Trap {}
 
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
+    /// Check an imported Wasm signature before guest initialization. Hosts
+    /// that forward a capability should also forward this validation hook.
+    fn validate_import(
+        &self,
+        _module: &str,
+        _name: &str,
+        _params: &[&str],
+        _results: &[&str],
+    ) -> Result<(), Trap> {
+        Ok(())
+    }
     fn global(&mut self, _module: &str, _name: &str) -> Result<u64, Trap> {
         Err(Trap::UnknownImport)
     }

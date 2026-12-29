@@ -130,6 +130,7 @@ impl Database {
                 match self.vm.export_sqlite3_step(stmt)? {
                     100 => rows.push(self.vm.export_sqlite3_column_int64(stmt, 0)?),
                     101 => return Ok(rows),
+                    0 => return Err(Error::InvalidInput),
                     code => self.check(code)?,
                 }
             }

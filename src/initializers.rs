@@ -40,6 +40,7 @@ pub(super) fn value(m: &Module, e: ConstExpr) -> Res<String> {
             GlobalGet { global_index: i } => {
                 format!("(rt.globals[{i}] as u128)|((rt.high_globals[{i}] as u128)<<64)")
             }
+            AnyConvertExtern | ExternConvertAny => continue,
             RefI31 => format!("u128::from(gc::i31(v{} as u64))", pop(&mut stack)?),
             StructNew {
                 struct_type_index: t,
