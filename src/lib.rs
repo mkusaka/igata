@@ -5,12 +5,16 @@ pub mod build;
 pub mod component;
 mod fold;
 pub mod gc;
+pub mod half;
+mod half_lower;
 mod initializers;
 mod lower;
 mod metadata;
 mod objects;
 pub mod runtime;
 pub mod simd;
+pub mod strings;
+const STRING_ARRAYS: &[(&str, &str, u32, u8)] = &[];
 pub use runtime::*;
 pub mod wasi;
 
@@ -19,7 +23,12 @@ use wasmparser::*;
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
+    relaxed_dead_code: bool,
+    packed_arrays: Vec<(u32, u8)>,
+    string_constants: bool,
+    half: half_lower::Sites,
     shared_types: Vec<bool>,
+    has_entities: bool,
     global_types: Vec<GlobalType>,
     shared_tables: Vec<usize>,
     wide: bool,
@@ -50,9 +59,7 @@ struct Module {
 }
 impl Module {
     fn entities(&self) -> bool {
-        !self.shared_tables.is_empty()
-            || self.shared_types.contains(&true)
-            || self.global_types.iter().any(|g| g.shared)
+        self.has_entities
     }
     fn table(&mut self, a: TableType) -> Res<()> {
         if a.shared {
@@ -129,7 +136,9 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
         match p {
             TypeSection(s) => {
                 for group in s {
-                    for ty in group?.into_types() {
+                    let group = group?;
+                    let singleton = group.types().len() == 1;
+                    for ty in group.into_types() {
                         m.shared_types.push(ty.composite_type.shared);
                         m.parents
                             .push(ty.supertype_idxs.first().and_then(|i| i.as_module_index()));
@@ -141,6 +150,25 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                                 None
                             }
                             CompositeInnerType::Array(a) => {
+                                if singleton
+                                    && ty.is_final
+                                    && ty.supertype_idxs.is_empty()
+                                    && !ty.composite_type.shared
+                                    && a.0.mutable
+                                    && matches!(
+                                        a.0.element_type,
+                                        StorageType::I8 | StorageType::I16
+                                    )
+                                {
+                                    m.packed_arrays.push((
+                                        m.types.len() as u32,
+                                        if a.0.element_type == StorageType::I8 {
+                                            8
+                                        } else {
+                                            16
+                                        },
+                                    ));
+                                }
                                 fields.push(objects::Field::new(a.0));
                                 None
                             }
@@ -179,6 +207,18 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                                 m.init,
                                 "let v=host.global128({:?},{:?})?;rt.high_globals.push((v>>64) as u64);rt.globals.push(v as u64);",
                                 i.module, i.name
+                            )?;
+                        }
+                        TypeRef::Global(g)
+                            if i.module == "strings"
+                                && !g.mutable
+                                && matches!(g.content_type,ValType::Ref(r) if r.heap_type()==HeapType::EXTERN) =>
+                        {
+                            m.string_constants = true;
+                            writeln!(
+                                m.init,
+                                "rt.high_globals.push(0);rt.globals.push(host.string_constant({:?})?);",
+                                i.name
                             )?;
                         }
                         TypeRef::Global(_) => writeln!(
@@ -369,6 +409,9 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             ops.read()?;
         }
     }
+    m.has_entities = !m.shared_tables.is_empty()
+        || m.shared_types.contains(&true)
+        || m.global_types.iter().any(|g| g.shared);
     Ok((m, bodies))
 }
 pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
@@ -376,6 +419,8 @@ pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
 }
 #[derive(Default)]
 pub struct Options {
+    /// Permit the experimental stack-polymorphic dead code rules.
+    pub relaxed_dead_code: bool,
     pub jobs: usize,
     pub split: usize,
     pub split_crates: usize,
@@ -425,7 +470,12 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
         return Err("rebuild Igata with --features components".into());
     }
 
+    #[cfg(not(feature = "components"))]
+    let mut bytes = bytes;
+    let half = half_lower::decode(&mut bytes)?;
     let (mut m, bodies) = parse(&bytes)?;
+    m.half = half;
+    m.relaxed_dead_code = o.relaxed_dead_code;
     if !o.entries.is_empty() {
         for name in &o.entries {
             if !m.exports.iter().any(|e| &e.0 == name) {
@@ -470,6 +520,10 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     writeln!(root, "const HAS_HEAP:bool={};", m.object.iter().any(|&b| b))?;
     writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
     let mut support = String::from("pub mod gc;mod runtime;pub use runtime::*;\n");
+    if !m.half.is_empty() {
+        output.put(&dir.join("half.rs"), include_str!("half.rs"))?;
+        support.push_str("pub mod half;\n");
+    }
     writeln!(support, "pub const WIDE:bool={};", m.wide)?;
     if m.wide {
         support.push_str("pub mod simd;\n");
@@ -503,6 +557,21 @@ native-simd=[]
         root.push_str(&support)
     }
     root.push_str("pub mod wasi;\n");
+    if m.string_constants || m.imports.iter().any(|(module, _)| strings::builtin(module)) {
+        root.push_str("pub mod strings;\nconst STRING_ARRAYS:&[(&str,&str,u32,u8)]=&[");
+        for &(i, bits) in &m.packed_arrays {
+            let id = PackedIndex::from_module_index(i).ok_or("invalid array type index")?;
+            let nullable = RefType::concrete(true, id).to_string();
+            let required = RefType::concrete(false, id).to_string();
+            writeln!(
+                root,
+                "({nullable:?},{required:?},{},{bits}),",
+                m.canonical(i)
+            )?;
+        }
+        root.push_str("];\n");
+        output.put(&dir.join("strings.rs"), include_str!("strings.rs"))?;
+    }
     let host_tags = m
         .tags
         .iter()
@@ -650,8 +719,7 @@ native-simd=[]
     root.push_str("}\nstatic FUNCS:&[Func]=&[\n");
     // Profiled split builds keep cold and hot code in separate files
     // so stable Cargo can choose optimization levels per package.
-    let guided =
-        shards > 1 && !m.hot.is_empty() && matches!(o.profile.as_str(), "" | "balanced" | "speed");
+    let guided = shards > 1 && !m.hot.is_empty() && matches!(o.profile.as_str(), "" | "balanced");
     let mut buffers = [String::new(), String::new()];
     let mut file_sizes = Vec::new();
     let mut hot_files = std::collections::BTreeSet::new();
@@ -734,34 +802,18 @@ native-simd=[]
     let mut unused = std::collections::BTreeMap::new();
     let mut sizes = vec![0; m.funcs.len()];
     while iter.len() > 0 {
-        let chunk = iter.by_ref().take(jobs * 32).collect::<Vec<_>>();
-        let outputs = std::thread::scope(|scope| {
-            let mut workers = vec![];
-            let mut it = chunk.into_iter();
-            let n = it.len().div_ceil(jobs);
-            while it.len() > 0 {
-                let part = it.by_ref().take(n).collect::<Vec<_>>();
-                let module = &m;
-                let raw = bytes.as_slice();
-                let plan = &plan;
-                workers.push(scope.spawn(move || {
-                    part.into_iter()
-                        .map(|(f, b)| {
-                            if plan[f.index as usize] != Some(f.index as usize) {
-                                f.into_validator(Default::default()).validate(&b)?;
-                                return Ok(lower::Lowered::default());
-                            }
-                            lower::lower(module, f, b, raw, shards > 1)
-                        })
-                        .collect::<Res<Vec<_>>>()
-                }));
+        let outputs = partition::lower_batch(&mut iter, jobs, |(f, b)| {
+            if plan[f.index as usize] != Some(f.index as usize) {
+                if m.relaxed_dead_code {
+                    lower::lower(&m, f, b, &bytes, false)?;
+                } else {
+                    f.into_validator(Default::default()).validate(&b)?;
+                }
+                return Ok(lower::Lowered::default());
             }
-            workers
-                .into_iter()
-                .map(|w| w.join().unwrap())
-                .collect::<Res<Vec<_>>>()
+            lower::lower(&m, f, b, &bytes, shards > 1)
         })?;
-        for lowered in outputs.into_iter().flatten() {
+        for lowered in outputs {
             sizes[id] = lowered.slots;
             if let Some(original) = plan[id] {
                 metadata(
@@ -991,6 +1043,8 @@ pub fn inspect(path: &Path) -> Result<(), String> {
         }
         return Ok(());
     }
+    let mut bytes = bytes;
+    half_lower::decode(&mut bytes).map_err(|e| e.to_string())?;
     let (m, bodies) = parse(&bytes).map_err(|e| e.to_string())?;
     for (f, b) in bodies {
         f.into_validator(Default::default())
@@ -1069,7 +1123,15 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
         if live[i] {
             plan[i] = Some(
                 *seen
-                    .entry((m.canonical(m.funcs[i]), b.as_bytes()))
+                    .entry((
+                        m.canonical(m.funcs[i]),
+                        b.as_bytes(),
+                        if m.half.is_empty() {
+                            0
+                        } else {
+                            b.range().start
+                        },
+                    ))
                     .or_insert(i),
             );
         }

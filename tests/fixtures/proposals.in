@@ -2,8 +2,8 @@ use igata_guest::{Host, Instance, Limits, Trap};
 struct Vectors;
 const V: u128 = 0xff000000000000000000000000001234;
 impl Host for Vectors {
-    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
-        Err(Trap::UnknownImport)
+    fn call(&mut self, _: &str, name: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Ok(vec![name.as_bytes()[0] as u64])
     }
     fn global128(&mut self, _: &str, _: &str) -> Result<u128, Trap> {
         Ok(V)
@@ -15,6 +15,7 @@ impl Host for Vectors {
 }
 fn main() {
     let mut vm = Instance::new(Vectors, Limits::default()).unwrap();
+    assert_eq!(vm.export_compact().unwrap(), (97, 98, 99, 100, 0x12cafe));
     for a in [0u64, 1, 21, 1 << 63, u64::MAX, u64::MAX - 1] {
         for b in [0u64, 1, 2, 7, 1 << 63, u64::MAX] {
             let pair = |v: u128| (v as i64, (v >> 64) as i64);

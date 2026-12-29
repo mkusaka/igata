@@ -85,11 +85,36 @@ impl Expressions {
                 self.flush(out)?;
                 value.assign(out, local_index as usize)?;
             }
-            _ if matches!(tag, 0x45 | 0x50) => {
+            _ if matches!(tag,0x45|0x50|0x67..=0x69|0x79..=0x7b|0xa7|0xac|0xad|0xbc..=0xc4) => {
                 let value = self.take(h - 1);
-                let ty = if tag == 0x45 { "u32" } else { "u64" };
-                self.pending
-                    .push((h - 1, Value::Term(format!("({value} as {ty}==0) as u64"))));
+                self.pending.push((h - 1, unary(tag, value)));
+            }
+            // Division is a barrier unless a literal divisor excludes
+            // division by zero and signed division of MIN by minus one.
+            _ if matches!(tag,0x6d..=0x70|0x7f..=0x82)
+                && matches!(self.pending.last(), Some((_,Value::Bits(n))) if safe_divisor(tag,*n)) =>
+            {
+                let rhs = self.take(h - 1);
+                let lhs = self.take(h - 2);
+                let kind = if tag <= 0x70 { "u32" } else { "u64" };
+                let ty = if tag.is_multiple_of(2) {
+                    kind
+                } else if tag <= 0x70 {
+                    "i32"
+                } else {
+                    "i64"
+                };
+                let method = if matches!(tag, 0x6d | 0x6e | 0x7f | 0x80) {
+                    "wrapping_div"
+                } else {
+                    "wrapping_rem"
+                };
+                self.pending.push((
+                    h - 2,
+                    Value::Term(format!(
+                        "({lhs} as {ty}).{method}({rhs} as {ty}) as {kind} as u64"
+                    )),
+                ));
             }
             _ if matches!(tag,0x46..=0x4f|0x51..=0x5a|0x6a..=0x6c|0x71..=0x78|0x7c..=0x7e|0x83..=0x8a) =>
             {
@@ -107,6 +132,40 @@ impl Expressions {
     }
 }
 
+fn safe_divisor(tag: u8, n: u64) -> bool {
+    if tag <= 0x70 {
+        n as u32 != 0 && !(tag == 0x6d && n as u32 == u32::MAX)
+    } else {
+        n != 0 && !(tag == 0x7f && n == u64::MAX)
+    }
+}
+
+fn unary(tag: u8, value: Value) -> Value {
+    Value::Term(match tag {
+        0x45 | 0x50 => {
+            let ty = if tag == 0x45 { "u32" } else { "u64" };
+            format!("({value} as {ty}==0) as u64")
+        }
+        0x67..=0x69 | 0x79..=0x7b => {
+            let (ty, kind) = if tag < 0x79 {
+                ("u32", tag - 0x67)
+            } else {
+                ("u64", tag - 0x79)
+            };
+            let method = ["leading_zeros", "trailing_zeros", "count_ones"][kind as usize];
+            format!("({value} as {ty}).{method}() as u64")
+        }
+        0xa7 | 0xad | 0xbc | 0xbe => format!("{value} as u32 as u64"),
+        0xac | 0xc4 => format!("{value} as i32 as u64"),
+        0xbd | 0xbf => return value,
+        0xc0 => format!("{value} as i8 as u32 as u64"),
+        0xc1 => format!("{value} as i16 as u32 as u64"),
+        0xc2 => format!("{value} as i8 as u64"),
+        0xc3 => format!("{value} as i16 as u64"),
+        _ => unreachable!("only total integer operations can be deferred"),
+    })
+}
+
 fn binary(tag: u8, lhs: Value, rhs: Value) -> String {
     if tag <= 0x5a {
         let (width, op) = if tag < 0x51 {
@@ -119,14 +178,7 @@ fn binary(tag: u8, lhs: Value, rhs: Value) -> String {
         } else {
             "u"
         };
-        let cmp = ["==", "!=", "<", "<=", ">", ">="];
-        let relation = match op {
-            0 | 1 => cmp[op as usize],
-            2 | 3 => cmp[2],
-            4 | 5 => cmp[4],
-            6 | 7 => cmp[3],
-            _ => cmp[5],
-        };
+        let relation = ["==", "!=", "<", "<", ">", ">", "<=", "<=", ">=", ">="][op as usize];
         return format!("(({lhs} as {sign}{width}){relation}({rhs} as {sign}{width})) as u64");
     }
     let (kind, op) = if tag >= 0x7c {

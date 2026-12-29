@@ -72,3 +72,56 @@ fn classes_do_not_mix_or_create_empty_packages() {
         }
     }
 }
+
+/// Bound the amount of live translation state both by function count and
+/// by encoded size. A single oversized function is processed on its own.
+pub(super) fn lower_batch<'a>(
+    iter: &mut std::vec::IntoIter<crate::Body<'a>>,
+    jobs: usize,
+    lower: impl Fn(crate::Body<'a>) -> crate::Res<crate::lower::Lowered> + Sync,
+) -> crate::Res<Vec<crate::lower::Lowered>> {
+    let budget = jobs.min(8) * 256 * 1024;
+    let mut bytes = 0;
+    let mut sizes = Vec::new();
+    for (_, body) in iter.as_slice().iter().take(jobs * 32) {
+        let len = body.as_bytes().len();
+        if !sizes.is_empty() && bytes + len > budget {
+            break;
+        }
+        bytes += len;
+        sizes.push(len);
+    }
+    let workers = jobs.min(bytes.div_ceil(4096)).min(sizes.len());
+    if workers < 2 {
+        return iter.by_ref().take(sizes.len()).map(lower).collect();
+    }
+    // Schedule by encoded size, then restore input order for both source
+    // concatenation and validation diagnostics.
+    let groups = balance_groups(&sizes, workers, (0..sizes.len()).collect());
+    let mut batch = iter
+        .by_ref()
+        .take(sizes.len())
+        .map(Some)
+        .collect::<Vec<_>>();
+    let mut results = std::thread::scope(|scope| {
+        let mut tasks = Vec::with_capacity(workers);
+        let emit = &lower;
+        for group in groups {
+            let work = group
+                .into_iter()
+                .map(|i| (i, batch[i].take().unwrap()))
+                .collect::<Vec<_>>();
+            tasks.push(scope.spawn(move || {
+                work.into_iter()
+                    .map(|(i, b)| (i, emit(b)))
+                    .collect::<Vec<_>>()
+            }));
+        }
+        tasks
+            .into_iter()
+            .flat_map(|t| t.join().unwrap())
+            .collect::<Vec<_>>()
+    });
+    results.sort_unstable_by_key(|&(i, _)| i);
+    results.into_iter().map(|(_, result)| result).collect()
+}

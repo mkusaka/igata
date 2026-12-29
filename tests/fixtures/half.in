@@ -1,0 +1,71 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let lanes = |v: u128| v * (u128::MAX / 65535);
+    let one = lanes(0x3c00);
+    let two = lanes(0x4000);
+    assert_eq!(vm.export_memory(0, 1.5), Ok(1.5));
+    assert_eq!(&vm.rt.memory[1..3], &[0, 62]);
+    assert_eq!(vm.export_memory(65534, 0.0), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(
+        vm.invoke128("splat", &[1f32.to_bits() as u128]),
+        Ok(vec![one])
+    );
+    assert_eq!(
+        vm.invoke128("extract", &[one]),
+        Ok(vec![1f32.to_bits() as u128])
+    );
+    assert_eq!(
+        vm.invoke128("replace", &[0, 1f32.to_bits() as u128]),
+        Ok(vec![0x3c00 << 112])
+    );
+    let expected = [
+        one,
+        lanes(0xbc00),
+        one,
+        one,
+        one,
+        one,
+        one,
+        0,
+        u128::MAX,
+        u128::MAX,
+        0,
+        u128::MAX,
+        0,
+        lanes(0x4200),
+        lanes(0xbc00),
+        two,
+        lanes(0x3800),
+        one,
+        two,
+        one,
+        two,
+        lanes(1),
+        lanes(1),
+        lanes(0x7380),
+        lanes(0x7380),
+        0x3c00_3c00_3c00_3c00,
+        0,
+        0x3f800000_3f800000_3f800000_3f800000,
+        lanes(1),
+        lanes(1),
+        lanes(0x4200),
+        lanes(0xbc00),
+    ];
+    for (i, want) in expected.into_iter().enumerate() {
+        let op = i + 0x130;
+        let x = if op == 0x149 {
+            0x3f800000_3f800000_3f800000_3f800000
+        } else if op == 0x14a {
+            0
+        } else {
+            one
+        };
+        assert_eq!(
+            vm.invoke128(&format!("v{op}"), &[x, two, one]),
+            Ok(vec![want]),
+            "op {op:x}"
+        );
+    }
+}

@@ -1,0 +1,179 @@
+//! Checked contiguous memory loops. Generate a guarded fast path alongside
+//! the ordinary scalar block, preserving per-access trap order on failure.
+use crate::{Module, fold::Instruction};
+use wasmparser::{
+    MemArg, MemArgTarget,
+    Operator::{self, *},
+};
+
+fn advance(ops: &[Instruction<'_>], index: u32, width: u32) -> bool {
+    matches!(ops, [
+        (LocalGet { local_index: from }, ..), (I32Const { value }, ..),
+        (I32Add, ..), (LocalSet { local_index: to }, ..)
+    ] if *from==index && *to==index && *value==width as i32)
+}
+
+fn access(arg: &MemArg) -> Option<(u32, u64)> {
+    if !matches!(arg.target, MemArgTarget::Memory(0)) || arg.ordering.is_some() {
+        return None;
+    }
+    Some((1 << arg.max_align, arg.offset))
+}
+
+fn load(op: &Operator<'_>) -> Option<(u32, u64)> {
+    match op {
+        I32Load { memarg }
+        | I64Load { memarg }
+        | I32Load8U { memarg }
+        | I32Load8S { memarg }
+        | I32Load16U { memarg }
+        | I32Load16S { memarg }
+        | I64Load8U { memarg }
+        | I64Load8S { memarg }
+        | I64Load16U { memarg }
+        | I64Load16S { memarg }
+        | I64Load32U { memarg }
+        | I64Load32S { memarg }
+        | F32Load { memarg }
+        | F64Load { memarg } => access(memarg),
+        _ => None,
+    }
+}
+
+fn store(op: &Operator<'_>) -> Option<(u32, u64)> {
+    match op {
+        I32Store { memarg }
+        | I64Store { memarg }
+        | I32Store8 { memarg }
+        | I32Store16 { memarg }
+        | I64Store8 { memarg }
+        | I64Store16 { memarg }
+        | I64Store32 { memarg }
+        | F32Store { memarg }
+        | F64Store { memarg } => access(memarg),
+        _ => None,
+    }
+}
+
+pub(super) fn header(
+    m: &Module,
+    body: &[Instruction<'_>],
+    counter: u32,
+    condition: usize,
+) -> Option<String> {
+    let memory = m.memories.first()?;
+    // Binary16 loads and stores carry f32 placeholders through validation.
+    // Their physical width and conversion semantics differ.
+    if memory.memory64
+        || memory.shared
+        || !matches!(body.len(), 7 | 9 | 12)
+        || (!m.half.is_empty() && body.iter().any(|op| m.half.contains_key(&op.1)))
+    {
+        return None;
+    }
+    let LocalGet { local_index: dst } = body[0].0 else {
+        return None;
+    };
+    if dst == counter {
+        return None;
+    }
+    let advance_dst = format!("x[{dst}]=(x[{dst}] as u32).wrapping_add(bytes as u32) as u64;");
+    let (width, setup, guard, action) = match body.len() {
+        7 => {
+            let (width, offset) = store(&body[2].0)?;
+            if !advance(&body[3..], dst, width) {
+                return None;
+            }
+            let byte = match body[1].0 {
+                LocalGet { local_index: i } if width == 1 && i != counter && i != dst => {
+                    format!("x[{i}] as u8")
+                }
+                I32Const { value } => repeated(value as u32 as u64, width)?,
+                I64Const { value } => repeated(value as u64, width)?,
+                _ => return None,
+            };
+            (
+                width,
+                format!("let d=x[{dst}].saturating_add({offset});"),
+                "d<=last",
+                format!("rt.memory[d as usize..(d+bytes) as usize].fill({byte});{advance_dst}"),
+            )
+        }
+        9 => {
+            let LocalGet { local_index: src } = body[1].0 else {
+                return None;
+            };
+            let (width, offset) = load(&body[2].0)?;
+            if src == counter
+                || src == dst
+                || !matches!(body[3].0, I32Add)
+                || !matches!(body[4].0, LocalSet{local_index:i} if i==dst)
+                || !advance(&body[5..], src, width)
+            {
+                return None;
+            }
+            let read = match body[2].0 {
+                I32Load8U { .. } => "word[0] as u32",
+                I32Load16U { .. } => "u16::from_le_bytes(*word) as u32",
+                I32Load { .. } => "u32::from_le_bytes(*word)",
+                _ => return None,
+            };
+            let setup = format!("let s=x[{src}].saturating_add({offset});");
+            let action = format!(
+                    "let words=rt.memory[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
+                    x[{dst}]=words.iter().fold(x[{dst}] as u32,|sum,word|sum.wrapping_add({read})) as u64;
+                    x[{src}]=(x[{src}] as u32).wrapping_add(bytes as u32) as u64;"
+                );
+            (width, setup, "s<=last", action)
+        }
+        _ => {
+            let LocalGet { local_index: src } = body[1].0 else {
+                return None;
+            };
+            let (width, from) = load(&body[2].0)?;
+            let (out, to) = store(&body[3].0)?;
+            let (first, second) = body[4..].split_at(4);
+            if src == counter
+                || src == dst
+                || width != out
+                || !((advance(first, src, width) && advance(second, dst, width))
+                    || (advance(first, dst, width) && advance(second, src, width)))
+            {
+                return None;
+            }
+            // A forward loop whose destination overlaps and follows its
+            // source can observe previous writes in the same batch.
+            (
+                width,
+                format!(
+                    "let s=x[{src}].saturating_add({from});let d=x[{dst}].saturating_add({to});"
+                ),
+                "s<=last && d<=last && (d<=s || d>=s+bytes)",
+                format!(
+                    "rt.memory.copy_within(s as usize..(s+bytes) as usize,d as usize);
+                x[{src}]=(x[{src}] as u32).wrapping_add(bytes as u32) as u64;{advance_dst}"
+                ),
+            )
+        }
+    };
+    let cost = body.len() + 5;
+    Some(format!("let extra=((x[{counter}] as u32).wrapping_sub(1) as u64).min({}).min(rt.limits.fuel/{cost});
+        let bytes=(extra+1)*{width};
+        let len=(rt.memory.len() as u64).min(1<<32);
+        let last=len.saturating_sub(bytes);
+        {setup}
+        if extra>0 && bytes<=len && {guard} {{
+            rt.limits.fuel-=extra*{cost};
+            {action}
+            x[{counter}]=(x[{counter}] as u32).wrapping_sub((extra+1) as u32) as u64;
+            x[{condition}]=x[{counter}];
+        }} else {{", (1024/cost-1).min(63)))
+}
+
+fn repeated(value: u64, width: u32) -> Option<String> {
+    let byte = value as u8;
+    value.to_le_bytes()[..width as usize]
+        .iter()
+        .all(|&b| b == byte)
+        .then(|| byte.to_string())
+}

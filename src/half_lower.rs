@@ -1,0 +1,147 @@
+//! The upstream decoder has no binary16 or pause operators. Decode at instruction
+//! boundaries and validate with equivalent stack signatures, keeping all
+//! offsets (including those of user metadata) intact. Only the original
+//! operations reach the Rust emitter.
+use super::*;
+use std::collections::BTreeMap;
+pub type Sites = BTreeMap<usize, (u32, u8)>;
+
+// Only skip immediates here. The validating pass checks the real frame stack.
+struct Skip(u8);
+impl FrameStack for Skip {
+    fn current_frame(&self) -> Option<FrameKind> {
+        Some(match self.0 {
+            5 => FrameKind::If,
+            7 | 0x18 | 0x19 => FrameKind::LegacyTry,
+            _ => FrameKind::Block,
+        })
+    }
+}
+macro_rules! skip_ops {
+    ($( @$prop:ident $op:ident $({$($arg:ident:$ty:ty),*})? => $visit:ident ($($ann:tt)*))*)=>{
+        $(fn $visit(&mut self $($(,_:$ty)*)?){})*
+    }
+}
+impl<'a> VisitOperator<'a> for Skip {
+    type Output = ();
+    fn simd_visitor(&mut self) -> Option<&mut dyn VisitSimdOperator<'a, Output = ()>> {
+        Some(self)
+    }
+    wasmparser::for_each_visit_operator!(skip_ops);
+}
+impl<'a> VisitSimdOperator<'a> for Skip {
+    wasmparser::for_each_visit_simd_operator!(skip_ops);
+}
+
+pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
+    let mut sites = Sites::new();
+    let mut parser = Parser::new(0);
+    parser.set_features(WasmFeatures::all());
+    let mut patches = Vec::new();
+    for part in parser.parse_all(bytes) {
+        let Payload::CodeSectionEntry(body) = part? else {
+            continue;
+        };
+        if !body.as_bytes().windows(2).any(
+            |v| matches!(v,[0xfe,4|0x84]|[0xfd,0xa0..=0xa2|0xb0..=0xcf]|[0xfc,0x30|0x31|0xb0|0xb1]),
+        ) {
+            continue;
+        }
+        let mut r = body.get_operators_reader()?.get_binary_reader();
+        while !r.eof() {
+            let pos = r.original_position() as usize;
+            let tag = bytes[pos];
+            if matches!(tag, 0xfc..=0xfe) {
+                let mut p = r.clone();
+                p.read_u8()?;
+                let op = p.read_var_u32()?;
+                if tag == 0xfe && op == 4 {
+                    // Preserve byte offsets for the spin hint, including padded LEBs.
+                    sites.insert(pos, (op, 0));
+                    patches.push((pos, vec![1; p.original_position() as usize - pos]));
+                    r = p;
+                    continue;
+                }
+                if tag == 0xfd && matches!(op,0x120..=0x122|0x130..=0x14f) {
+                    let replacement = match op {
+                        0x120 => 19,
+                        0x121 => 31,
+                        0x122 => 32,
+                        0x137..=0x144 => 0x4e,
+                        0x14e | 0x14f => 0x52,
+                        _ => 0x4d,
+                    };
+                    let end = p.original_position() as usize;
+                    let mut patch = vec![0x80; end - pos - 1];
+                    patch[0] |= replacement;
+                    *patch.last_mut().unwrap() = 0;
+                    let lane = if matches!(op, 0x121 | 0x122) {
+                        let n = p.read_u8()?;
+                        if n >= 8 {
+                            return Err("invalid binary16 lane".into());
+                        }
+                        patch.push(0);
+                        n
+                    } else {
+                        0
+                    };
+                    sites.insert(pos, (op, lane));
+                    patches.push((pos + 1, patch));
+                    r = p;
+                    continue;
+                }
+                if tag == 0xfc && matches!(op, 0x30 | 0x31) {
+                    let flags = p.read_var_u32()?;
+                    if flags & 15 > 1 || flags & !0x6f != 0 {
+                        return Err("invalid binary16 memory alignment".into());
+                    }
+                    let n = p.original_position() as usize - pos;
+                    if n > 6 {
+                        return Err("oversized binary16 memory immediate".into());
+                    }
+                    let mut patch = vec![0x80; n];
+                    patch[0] = if op == 0x30 { 0x2a } else { 0x38 };
+                    patch[1] |= flags as u8;
+                    patch[n - 1] = 0;
+                    if flags & 96 != 0 {
+                        p.read_var_u32()?;
+                    }
+                    p.read_var_u64()?;
+                    sites.insert(pos, (op, 0));
+                    patches.push((pos, patch));
+                    r = p;
+                    continue;
+                }
+            }
+            r.visit_operator(&mut Skip(tag))?;
+        }
+    }
+    for (pos, p) in patches {
+        bytes[pos..pos + p.len()].copy_from_slice(&p);
+    }
+    Ok(sites)
+}
+
+pub fn emit(out: &mut String, op: u32, lane: u8, h: usize) -> Res<()> {
+    let arity = match op {
+        0x122 | 0x137..=0x144 => 2,
+        0x14e | 0x14f => 3,
+        _ => 1,
+    };
+    let dst = h.checked_sub(arity).ok_or("invalid half operands")?;
+    let src = |i| {
+        if i < arity {
+            format!("combine(x[{0}],hi[{0}])", dst + i)
+        } else {
+            "0".to_string()
+        }
+    };
+    writeln!(
+        out,
+        "{{let v=half::eval({op},{lane},{},{},{})?;x[{dst}]=v as u64;hi[{dst}]=(v>>64) as u64;}}",
+        src(0),
+        src(1),
+        src(2)
+    )?;
+    Ok(())
+}

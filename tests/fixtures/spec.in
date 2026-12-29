@@ -115,6 +115,7 @@ fn main() {
             }
             "undefined element" => actual == Err(Trap::TableOutOfBounds),
             "call stack exhausted" => actual == Err(Trap::StackOverflow),
+            "unaligned atomic" => actual == Err(Trap::UnalignedAtomic),
             "unreachable" => actual == Err(Trap::Unreachable),
             "out of bounds memory access" => actual == Err(Trap::MemoryOutOfBounds),
             _ => actual.as_ref().is_ok_and(|values| {

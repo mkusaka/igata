@@ -39,3 +39,49 @@ fn core_proposals() {
 fn shared_entities() {
     check("entities", include_str!("fixtures/entities.in"));
 }
+#[test]
+fn relaxed_validation_is_explicit_and_checks_dead_immediates() {
+    let tmp = Temp::new("dead");
+    let p = tmp.0.join("guest.wat");
+    let options = igata::Options {
+        relaxed_dead_code: true,
+        ..Default::default()
+    };
+    let out = tmp.0.join("output");
+    fs::write(
+        &p,
+        r#"(module (func (export "ok") (param i32) (result i32)
+ local.get 0 if (result i32)
+   unreachable i32.const 0 f64.sqrt drop block f64.const 0 ref.is_null end
+ else i32.const 7 end))"#,
+    )
+    .unwrap();
+    assert!(igata::compile(&p, &out).is_err());
+    igata::generate(&p, &out, &options).unwrap();
+    fs::write(
+        out.join("src/main.rs"),
+        r#"use igata_guest::{Instance,Limits,Trap};fn main(){
+ let mut g=Instance::new((),Limits::default()).unwrap();
+ assert_eq!(g.export_ok(0),Ok(7));
+ assert_eq!(g.export_ok(1),Err(Trap::Unreachable));
+ }"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1"])
+            .current_dir(&out)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for bad in [
+        "unreachable local.get 999",
+        "unreachable call 999",
+        "i32.const 0 f64.sqrt drop",
+        "i32.const 0 if unreachable else i64.const 1 f64.sqrt drop end",
+    ] {
+        fs::write(&p, format!(r#"(module (func (export "bad") {bad}))"#)).unwrap();
+        assert!(igata::generate(&p, &out, &options).is_err(), "{bad}");
+    }
+}

@@ -112,6 +112,18 @@ mod guest_threads {
         ) -> Result<(), Trap> {
             self.inner.validate_import(module, name, params, results)
         }
+        fn call_gc(
+            &mut self,
+            m: &str,
+            n: &str,
+            a: &[u64],
+            heap: &mut crate::gc::Heap,
+        ) -> Option<Result<Vec<u64>, Trap>> {
+            self.inner.call_gc(m, n, a, heap)
+        }
+        fn string_constant(&mut self, value: &str) -> Result<u64, Trap> {
+            self.inner.string_constant(value)
+        }
         fn call128(
             &mut self,
             m: &str,

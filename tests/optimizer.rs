@@ -53,6 +53,11 @@ fn tail_profile_and_scalar_effects() {
           i32.const 42 local.get 0 br_if 0
           drop i32.const 5 local.set 0 local.get 0
         end)
+      (func (export "div") (param i32) (result i32 i32)
+        local.get 0 i32.const 7 i32.div_s
+        local.get 0 i32.const -1 i32.rem_s)
+      (func (export "overflow") (param i64) (result i64)
+        local.get 0 i64.const -1 i64.div_s)
       (func (export "deep") (param i64) (result i64)
         local.get 0 "#,
     );
@@ -74,6 +79,9 @@ fn tail_profile_and_scalar_effects() {
             assert_eq!(vm.export_caught(0),Ok(5));
             assert_eq!(vm.export_caught(-1),Ok(42));
             assert_eq!(vm.export_deep(-1025),Ok(64));
+            assert_eq!(vm.invoke("div",&[0x8000_0000]),Ok(vec![(i32::MIN/7) as u32 as u64,0]));
+            assert_eq!(vm.export_overflow(i64::MIN),Err(Trap::IntegerOverflow));
+            assert_eq!(vm.export_overflow(123),Ok(-123));
             vm.rt.limits.fuel=100;
             assert_eq!(vm.export_tail(7,-1),Err(Trap::FuelExhausted));
             vm.rt.limits.fuel=100;
@@ -134,6 +142,21 @@ fn profile_places_aliases_and_cold_functions_in_separate_packages() {
     let manifest = fs::read_to_string(out.join("Cargo.toml")).unwrap();
     assert!(manifest.contains("[profile.release.package.igata-group1]\nopt-level = \"s\""));
     assert!(!manifest.contains("[profile.release.package.igata-group0]"));
+    let speed = root.join("speed");
+    igata::generate(
+        &input,
+        &speed,
+        &igata::Options {
+            profile: "speed".into(),
+            ..opts
+        },
+    )
+    .unwrap();
+    assert!(
+        !fs::read_to_string(speed.join("Cargo.toml"))
+            .unwrap()
+            .contains("[profile.release.package.")
+    );
     for i in 0..2 {
         let group = fs::read_to_string(out.join(format!("src/group{i}.rs"))).unwrap();
         let parts = group
@@ -169,6 +192,126 @@ fn profile_places_aliases_and_cold_functions_in_separate_packages() {
                 "-j1",
                 "--manifest-path"
             ])
+            .arg(out.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn contiguous_loops_preserve_first_trap_and_partial_writes() {
+    let mut wat = include_str!("fixtures/contiguous.wat")
+        .trim_end()
+        .strip_suffix(')')
+        .unwrap()
+        .to_owned();
+    let body = wat.split_once("(memory 1)").unwrap().1;
+    let mut scalar = body
+        .replace("(export \"", "(export \"scalar_")
+        .replace("local.get $n i32.const 1", "local.get $n local.get $unit");
+    scalar.push(')');
+    wat.push_str(&scalar);
+    guest(
+        "bulk",
+        &wat,
+        r#"
+        use igata_guest::{Instance, Limits, Trap};
+        fn main(){
+            let mut fast=Instance::new((),Limits::default()).unwrap();
+            let mut slow=Instance::new((),Limits::default()).unwrap();
+            let original=(0..65536).map(|i|(i*37) as u8).collect::<Vec<_>>();
+            for name in ["copy","fill","sum"] {
+                let reference=format!("scalar_{name}");
+                for (d,s) in [(0,500),(1,0),(0,1),(0,2),(2000,0),(65510,10),
+                              (3,65512),(65535,65535),(u32::MAX,0),(2,u32::MAX)] {
+                    for n in [0,1,2,4,63,64,65,128,129,u32::MAX] {
+                        let args=[d as u64,s as u64,n as u64,1];
+                        for fuel in [0,1,13,14,15,18,32,33,34,35,47,63,64,100,250,511,1024,2048,4096] {
+                            fast.rt.memory.copy_from_slice(&original);
+                            slow.rt.memory.copy_from_slice(&original);
+                            fast.rt.limits.fuel=fuel;
+                            slow.rt.limits.fuel=fuel;
+                            let a=fast.invoke(name,&args);
+                            let b=slow.invoke(&reference,&args);
+                            assert_eq!(a,b,"{name} {args:?} {fuel}");
+                            assert_eq!(fast.rt.limits.fuel,slow.rt.limits.fuel);
+                            assert!(fast.rt.memory==slow.rt.memory,"{name} {args:?} {fuel}");
+                        }
+                    }
+                }
+            }
+            // Host-side truncation must not allow a stale declaration
+            // to bypass range checks on a partially completed operation.
+            fast.rt.memory.truncate(7);
+            fast.rt.limits.fuel=1000;
+            assert_eq!(fast.invoke("fill",&[3,7,10,1]),Err(Trap::MemoryOutOfBounds));
+            assert_eq!(&fast.rt.memory[3..],&[7;4]);
+        }
+    "#,
+        false,
+    );
+}
+
+#[test]
+fn binary16_placeholders_are_neither_fused_nor_aliased_with_f32() {
+    let root = std::env::temp_dir().join(format!("igata-opt-f16-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let input = root.join("loop.wasm");
+    let out = root.join("guest");
+    let mut wat = String::from("(module (memory 1)");
+    for (name, placeholder) in [("half", 128), ("single", 129)] {
+        wat.push_str(&format!(r#"
+          (func (export "{name}") (param $d i32) (param $s i32) (param $n i32)
+            loop $again
+              local.get $d local.get $s f32.load offset={placeholder} align=2 f32.store offset={placeholder} align=2
+              local.get $s i32.const 4 i32.add local.set $s
+              local.get $d i32.const 4 i32.add local.set $d
+              local.get $n i32.const 1 i32.sub local.tee $n br_if $again
+            end)"#));
+    }
+    wat.push(')');
+    let mut bytes = wat::parse_str(wat).unwrap();
+    // The f32 immediates deliberately use a valid padded alignment encoding
+    // so its entire body matches the temporary binary16 validation form.
+    for (op, half) in [(0x2a, 0x30), (0x38, 0x31)] {
+        for (placeholder, replacement) in [(128, [0xfc, half, 1, 0]), (129, [op, 0x81, 0, 0])] {
+            let at = bytes
+                .windows(4)
+                .position(|window| window == [op, 1, placeholder, 1])
+                .unwrap();
+            bytes[at..at + 4].copy_from_slice(&replacement);
+        }
+    }
+    fs::write(&input, bytes).unwrap();
+    igata::compile(&input, &out).unwrap();
+    let code = fs::read_to_string(out.join("src/part0.rs")).unwrap();
+    assert_eq!(code.matches("rt.memory.copy_within(").count(), 1);
+    fs::write(
+        out.join("src/main.rs"),
+        r#"
+        use igata_guest::{Instance, Limits, Trap};
+        fn main() {
+            let mut g=Instance::new((),Limits::default()).unwrap();
+            g.rt.memory.fill(0xaa);
+            let data=[0x00,0x3c,0x13,0x14,0x00,0x80,0x15,0x16];
+            g.rt.memory[..8].copy_from_slice(&data);
+            g.export_single(100,0,2).unwrap();
+            assert_eq!(&g.rt.memory[100..108],&data);
+            g.export_half(200,0,2).unwrap();
+            assert_eq!(&g.rt.memory[200..208],&[0,0x3c,0xaa,0xaa,0,0x80,0xaa,0xaa]);
+            g.export_half(65530,0,2).unwrap();
+            assert_eq!(&g.rt.memory[65530..],&[0,0x3c,0xaa,0xaa,0,0x80]);
+            assert_eq!(g.export_single(65530,0,2),Err(Trap::MemoryOutOfBounds));
+            assert_eq!(&g.rt.memory[65530..],&[0,0x3c,0x13,0x14,0,0x80]);
+        }
+    "#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
             .arg(out.join("Cargo.toml"))
             .status()
             .unwrap()

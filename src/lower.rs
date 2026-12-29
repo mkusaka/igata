@@ -2,6 +2,7 @@
 //! to basic blocks. Guest calls trampoline through the explicit frame stack.
 use super::*;
 use Operator::*;
+mod bulk;
 mod entities;
 mod expressions;
 
@@ -58,7 +59,8 @@ fn check_leaf(out: &mut String, off: usize, callee: usize) -> std::fmt::Result {
 }
 
 // Recognize single-block loops with a final i32 countdown. The body may
-// affect only locals and must neither trap nor change the counter. Thus
+// affect only locals outside the separately guarded memory patterns. It
+// must neither trap nor change the counter in the arithmetic case. Thus
 // every leaf frame check is invariant and can run once per batch. Charge
 // the first iteration in ordinary order, then prepay up to 63 more, never
 // crossing the last fully funded iteration or the final backedge.
@@ -104,6 +106,10 @@ fn countdowns(
             || !matches!((step, *value), (I32Sub, 1) | (I32Add, -1))
             || ops[start..end].iter().any(|it| it.3)
         {
+            continue;
+        }
+        if let Some(header) = bulk::header(m, body, *counter, ops[end - 1].2 - 1) {
+            headers.insert(start, header);
             continue;
         }
         let mut cost = (end - start).to_string();
@@ -180,8 +186,29 @@ pub(super) fn lower(
     let mut stack = vec![0];
     let mut starts = std::collections::BTreeSet::from([0]);
     let mut reader = body.get_operators_reader()?;
+    let mut dead_depth = None;
     while !reader.eof() {
         let (op, pos) = reader.read_with_offset()?;
+        if m.relaxed_dead_code {
+            let depth = v.control_stack_height();
+            if dead_depth.is_some_and(|d| {
+                depth < d || (depth == d && matches!(op, Else | Operator::Catch { .. } | CatchAll))
+            }) {
+                dead_depth = None;
+            }
+            if v.get_control_frame(0).is_some_and(|f| f.unreachable) || dead_depth.is_some() {
+                // Reset only the operand stack of this dead frame. The actual
+                // operation still goes through the validator for immediate,
+                // local, tag, mutability and index checks.
+                v.op(pos, &Unreachable)?;
+                dead_depth.get_or_insert(depth);
+                if matches!(op, Else | Operator::Catch { .. } | CatchAll)
+                    && dead_depth == Some(depth)
+                {
+                    dead_depth = None;
+                }
+            }
+        }
         let top = locals + v.operand_stack_height() as usize;
         slots = slots.max(top);
         let dead = v.get_control_frame(0).is_some_and(|x| x.unreachable);
@@ -404,7 +431,49 @@ pub(super) fn lower(
         let tag = raw[pos];
         let label = |depth: u32| labels[stack[stack.len() - 1 - depth as usize]];
         let out = &mut block;
+        if tag == 1 && m.half.contains_key(&pos) {
+            block.push_str("std::hint::spin_loop();");
+            continue;
+        }
         if expressions.emit(out, &op, tag, h, m.wide)? {
+            continue;
+        }
+        if !m.half.is_empty()
+            && let Some(&(op, lane)) = m.half.get(&pos)
+        {
+            if op >= 0x120 {
+                crate::half_lower::emit(out, op, lane, h)?;
+            } else {
+                let mut reader = BinaryReader::new(&raw[pos + 1..], 0);
+                let (mem, _, offset, array) = memory_operand(m, &mut reader)?;
+                let store = op == 0x31;
+                let addr = if store { b } else { a };
+                let val = format!("half::narrow(f32::from_bits(x[{a}] as u32) as f64) as u64");
+                let expr = if let Some((bytes, shared)) = array {
+                    let cmd = if store {
+                        format!("Runtime::store_to(bytes,0x3b,0,0,{val})")
+                    } else {
+                        "Runtime::load_from(bytes,0x2f,0,0)".into()
+                    };
+                    format!(
+                        "rt.entities({shared},|rt|rt.heap.array_bytes(x[{}],{bytes},x[{addr}],{offset},{store},|bytes|{cmd}))?",
+                        addr - 1
+                    )
+                } else if store {
+                    format!("{mem}.store(0x3b,x[{addr}],{offset},{val})?")
+                } else {
+                    format!("{mem}.load(0x2f,x[{addr}],{offset})?")
+                };
+                if store {
+                    writeln!(out, "{expr};")?;
+                } else {
+                    writeln!(
+                        out,
+                        "x[{}]=half::widen({expr} as u16).to_bits() as u64;",
+                        addr - usize::from(array.is_some())
+                    )?;
+                }
+            }
             continue;
         }
         let guard = entities::guard(m, &op, h);

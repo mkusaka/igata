@@ -8,6 +8,9 @@ impl<H: Host> Instance<H> {
         count: usize,
     ) -> Result<Vec<u64>, Trap> {
         let args = &self.values[base..base + count];
+        if let Some(result) = self.host.call_gc(module, name, args, &mut self.rt.heap) {
+            return result;
+        }
         self.rt
             .with_memory_mut(|memory| self.host.call(module, name, args, memory))
     }

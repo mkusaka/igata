@@ -113,6 +113,21 @@ pub trait Host {
     ) -> Result<(), Trap> {
         Ok(())
     }
+    /// Return None to use the normal linear-memory import path. GC-aware
+    /// adapters can access packed arrays without exposing a memory pointer.
+    fn call_gc(
+        &mut self,
+        _module: &str,
+        _name: &str,
+        _args: &[u64],
+        _heap: &mut crate::gc::Heap,
+    ) -> Option<Result<Vec<u64>, Trap>> {
+        None
+    }
+    /// An immutable extern reference imported from the strings namespace.
+    fn string_constant(&mut self, value: &str) -> Result<u64, Trap> {
+        self.global("strings", value)
+    }
     fn call128(
         &mut self,
         _module: &str,

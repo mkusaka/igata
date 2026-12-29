@@ -14,6 +14,12 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
         if [[ $name == stack-* ]]; then
             src="stack-switching/f0b43efd4952e6520592e4d601f2c271ea6cd659/test/core/stack-switching/${name#stack-}.wast"
         fi
+        if [[ $name == new-wide-arithmetic ]]; then
+            src="wide-arithmetic/93d0a5a7f5a2e09671fd1a6f1320d6af97a10b0a/test/core/wide-arithmetic.wast"
+        fi
+        if [[ $name == new-basic ]]; then
+            src="acquire-release-atomics/c232051c97a5fd463698fcfe82fb63ba6eed0eb0/test/core/acquire-release-atomics/basic.wast"
+        fi
         curl --fail --silent --show-error --retry 3 \
             "https://raw.githubusercontent.com/WebAssembly/$src" \
             -o "$IGATA_SPEC_DIR/$name.wast"
