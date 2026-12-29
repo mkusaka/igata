@@ -255,7 +255,9 @@ fn folded_and_flat() {
         ops.values().copied().collect::<Vec<_>>(),
         [
             (49, 0),
+            (0, 0), // padding, excluded from guest fuel
             (48, 0),
+            (0, 0),
             (288, 0),
             (288, 0),
             (317, 0),
