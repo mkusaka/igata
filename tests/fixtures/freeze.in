@@ -1,0 +1,8 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.export_cycle(0), Err(Trap::NullReference));
+    assert_eq!(vm.export_alias().unwrap(), -1);
+    assert_eq!(vm.export_cycle(1).unwrap(), -1);
+    assert_eq!(vm.export_alias(), Err(Trap::InvalidReference));
+}

@@ -5,6 +5,7 @@ use Operator::*;
 
 #[derive(Clone, Copy)]
 pub(super) struct Field {
+    pub(super) ty: FieldType,
     bits: u8,
     pub(super) bytes: usize,
     pub(super) default: u64,
@@ -17,6 +18,7 @@ impl Field {
             _ => 0,
         };
         Self {
+            ty,
             bits,
             bytes: match ty.element_type {
                 StorageType::I8 => 1,

@@ -6,6 +6,7 @@ pub mod component;
 mod constructors;
 mod flex;
 mod fold;
+mod freeze;
 pub mod gc;
 pub mod half;
 mod half_lower;

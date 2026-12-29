@@ -134,3 +134,8 @@ fn language_profiles() {
         );
     }
 }
+
+#[test]
+fn frozen_cycles() {
+    check("freeze", include_str!("fixtures/freeze.in"));
+}

@@ -60,6 +60,7 @@ fn invalid(r: u64) -> Trap {
 
 #[derive(Clone, Debug)]
 struct Object {
+    frozen: bool,
     descriptor: u64,
     ty: u32,
     array: bool,
@@ -208,7 +209,7 @@ impl Heap {
             .object
             .as_mut()
             .ok_or(Trap::InvalidReference)?;
-        if o.array != array {
+        if o.array != array || o.frozen {
             return Err(Trap::InvalidReference);
         }
         Ok(&mut o.fields)
@@ -258,6 +259,7 @@ impl Heap {
         };
         let slot = &mut self.slots[i];
         slot.object = Some(Object {
+            frozen: false,
             ty,
             array,
             fields,
@@ -384,6 +386,9 @@ impl Heap {
                 .map_err(|_| Trap::InvalidReference)?;
             let d = left.object.as_mut().ok_or(Trap::InvalidReference)?;
             let s = right.object.as_ref().ok_or(Trap::InvalidReference)?;
+            if d.frozen {
+                return Err(Trap::InvalidReference);
+            }
             d.fields[to].copy_from_slice(&s.fields[from]);
         }
         Ok(())
@@ -539,7 +544,7 @@ impl Heap {
         write: bool,
         access: impl FnOnce(&mut [u8]) -> Result<T, Trap>,
     ) -> Result<T, Trap> {
-        let fields = self.fields_mut(handle, true)?;
+        let fields = self.fields(handle, true)?;
         let bad = Trap::ArrayOutOfBounds;
         if !matches!(element, 1 | 2 | 4 | 8 | 16) {
             return Err(Trap::InvalidReference);
@@ -562,6 +567,7 @@ impl Heap {
         let result =
             access(bytes).map_err(|e| if e == Trap::MemoryOutOfBounds { bad } else { e })?;
         if write {
+            let fields = self.fields_mut(handle, true)?;
             for (i, b) in bytes.iter().enumerate() {
                 let p = start + i;
                 let shift = (p % element) * 8;
@@ -570,5 +576,76 @@ impl Heap {
             }
         }
         Ok(result)
+    }
+}
+
+/// A checked source/destination type pair, layout and reference edges.
+/// Edges record a field index, whether null is allowed and the source type.
+/// Array elements share the rule at index zero.
+pub type FreezeRule<'a> = (u32, u32, bool, &'a [(usize, bool, u32)]);
+
+impl Heap {
+    /// Validate the graph before advancing any generations. This preserves
+    /// aliasing and cycles and makes all old handles stale in one commit.
+    pub fn freeze(&mut self, root: u64, rules: &[FreezeRule<'_>]) -> Result<u64, Trap> {
+        let fail = Trap::InvalidReference;
+        let mut seen = std::collections::BTreeMap::new();
+        let mut pending = vec![(root, rules.first().ok_or(fail)?.0)];
+        while let Some((r, expected)) = pending.pop() {
+            let i = self.index(r)?;
+            let obj = self.object(r)?;
+            if obj.ty != expected || obj.descriptor != NULL || self.pins.contains_key(&r) {
+                return Err(fail);
+            }
+            if seen.contains_key(&r) {
+                continue;
+            }
+            if self.slots[i].generation >= GENERATION_MAX {
+                return Err(Trap::ResourceLimitExceeded);
+            }
+            let &(_, dst, array, edges) =
+                rules.iter().find(|rule| rule.0 == expected).ok_or(fail)?;
+            if array != obj.array {
+                return Err(fail);
+            }
+            seen.insert(r, (i, dst));
+            for &(pos, nullable, ty) in edges {
+                let fields = if array {
+                    &obj.fields[..]
+                } else {
+                    std::slice::from_ref(obj.fields.get(pos).ok_or(fail)?)
+                };
+                for &item in fields {
+                    if item as u64 == NULL {
+                        if !nullable {
+                            return Err(Trap::NullReference);
+                        }
+                    } else {
+                        pending.push((item as u64, ty))
+                    }
+                }
+            }
+        }
+        for (i, dst) in seen.values().copied() {
+            let slot = &mut self.slots[i];
+            let obj = slot.object.as_mut().unwrap();
+            let edges = rules.iter().find(|r| r.0 == obj.ty).unwrap().3;
+            for &(pos, _, _) in edges {
+                let fields = if obj.array {
+                    &mut obj.fields[..]
+                } else {
+                    std::slice::from_mut(&mut obj.fields[pos])
+                };
+                for f in fields {
+                    if *f as u64 != NULL {
+                        *f += 1u128 << 32;
+                    }
+                }
+            }
+            slot.generation += 1;
+            obj.ty = dst;
+            obj.frozen = true;
+        }
+        Ok(root + (1u64 << 32))
     }
 }
