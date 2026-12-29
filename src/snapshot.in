@@ -1,0 +1,54 @@
+/// A trusted, in-process checkpoint at an export boundary. External effects of
+/// a custom host are outside the checkpoint. The host defines its own clone semantics.
+#[derive(Clone)]
+pub struct Snapshot<H: Host> {
+    rt: Runtime,
+    host: H,
+}
+
+impl<H: Host + Clone> Instance<H> {
+    /// Capture guest state and host capabilities. No temporary registers are retained.
+    pub fn snapshot(&self) -> Snapshot<H> {
+        Snapshot {
+            rt: self.rt.clone(),
+            host: self.host.clone(),
+        }
+    }
+
+    /// Start an independent execution branch without repeating initialization.
+    /// Cancellation is shared. The original absolute deadline is retained.
+    pub fn from_snapshot(snapshot: &Snapshot<H>) -> Self {
+        Self::with_state(snapshot.rt.clone(), snapshot.host.clone())
+    }
+
+    pub fn fork(&self) -> Self {
+        Self::with_state(self.rt.clone(), self.host.clone())
+    }
+
+    fn with_state(rt: Runtime, host: H) -> Self {
+        Self {
+            rt,
+            host,
+            values: Vec::new(),
+            frames: Vec::new(),
+        }
+    }
+
+    /// Roll back data and host state while preserving this instance's live
+    /// execution limits. Reject a checkpoint that exceeds those limits before mutation.
+    pub fn restore(&mut self, snapshot: &Snapshot<H>) -> Result<(), Trap> {
+        if snapshot.rt.size() > u64::from(self.rt.limits.max_pages)
+            || snapshot.rt.table.len() > self.rt.limits.max_table as usize
+        {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        let mut restored = snapshot.rt.clone();
+        restored.limits = self.rt.limits.clone();
+        let host = snapshot.host.clone();
+        self.rt = restored;
+        self.host = host;
+        self.values.clear();
+        self.frames.clear();
+        Ok(())
+    }
+}

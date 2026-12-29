@@ -1,0 +1,533 @@
+//! Build recipes are trusted build scripts, like Cargo build.rs files.
+//! Only relative input names are recorded, never the developer's checkout path.
+
+mod bindings;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    env,
+    ffi::OsString,
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+type Res<T> = Result<T, String>;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recipe {
+    package: Package,
+    #[serde(default)]
+    source: Source,
+    build: Build,
+    #[serde(default)]
+    bindings: bindings::Config,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Package {
+    name: String,
+    version: String,
+    license: String,
+    #[serde(default)]
+    notices: Vec<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Source {
+    git: Option<String>,
+    rev: Option<String>,
+    #[serde(default)]
+    sha256: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Build {
+    system: String,
+    #[serde(default)]
+    files: Vec<String>,
+    #[serde(default)]
+    flags: Vec<String>,
+    #[serde(default)]
+    exports: Vec<String>,
+    #[serde(default)]
+    steps: Vec<Vec<String>>,
+    artifact: Option<String>,
+    tool_version: Option<String>,
+    #[serde(default)]
+    tests: Vec<Vec<String>>,
+    #[serde(default)]
+    benches: Vec<Vec<String>>,
+    #[serde(default)]
+    rust_tests: Vec<String>,
+}
+
+fn io(e: std::io::Error) -> String {
+    e.to_string()
+}
+
+fn child(parent: &Path, input: &str) -> Res<PathBuf> {
+    if input.is_empty()
+        || input.starts_with('-')
+        || Path::new(input)
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+    {
+        return Err("expected a relative file name without '..'".into());
+    }
+    Ok(parent.join(input))
+}
+
+fn execute(cmd: &mut Command) -> Res<()> {
+    if cmd.status().map_err(io)?.success() {
+        Ok(())
+    } else {
+        Err("recipe command failed".into())
+    }
+}
+
+fn read(cmd: &mut Command) -> Res<String> {
+    let out = cmd.output().map_err(io)?;
+    if !out.status.success() {
+        return Err(format!("{} failed", cmd.get_program().to_string_lossy()));
+    }
+    String::from_utf8(out.stdout).map_err(|_| "tool output is not UTF-8".into())
+}
+
+fn digest(file: &Path) -> Res<String> {
+    let mut cmd = if cfg!(target_os = "macos") {
+        let mut cmd = Command::new("shasum");
+        cmd.args(["-a", "256"]);
+        cmd
+    } else {
+        Command::new("sha256sum")
+    };
+    let hash = read(cmd.stdin(File::open(file).map_err(io)?))?;
+    let hash = hash.split_whitespace().next().unwrap_or_default();
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("invalid SHA-256 result".into());
+    }
+    Ok(hash.to_owned())
+}
+
+fn json_file(path: &Path, data: &Value) -> Res<()> {
+    let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
+    fs::write(path, format!("{json}\n")).map_err(io)
+}
+
+fn git() -> Command {
+    let mut cmd = Command::new("git");
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    cmd
+}
+
+impl Source {
+    fn upstream(&self) -> Res<Option<(&str, &str)>> {
+        match (&self.git, &self.rev) {
+            (None, None) => Ok(None),
+            (Some(url), Some(rev))
+                if url.starts_with("https://")
+                    && !url.contains(['@', '?', '#'])
+                    && rev.len() == 40
+                    && rev.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
+                Ok(Some((url, rev)))
+            }
+            _ => Err("git sources require a public HTTPS URL and a full commit SHA".into()),
+        }
+    }
+
+    fn fetch(&self, base: &Path, out: &Path) -> Res<PathBuf> {
+        let src = if let Some((url, rev)) = self.upstream()? {
+            let src = out.join("checkout").join(rev);
+            if !src.exists() {
+                fs::create_dir_all(&src).map_err(io)?;
+                execute(git().current_dir(&src).args(["init", "--quiet"]))?;
+            }
+            if !src.join(".git").is_dir() {
+                return Err("expected an independent Git checkout".into());
+            }
+            let head = || read(git().current_dir(&src).args(["rev-parse", "HEAD"]));
+            if head().is_err() {
+                execute(git().current_dir(&src).args([
+                    "fetch",
+                    "--depth=1",
+                    "--no-tags",
+                    url,
+                    rev,
+                ]))?;
+                execute(git().current_dir(&src).args(["checkout", "--detach", rev]))?;
+            }
+            if head()?.trim() != rev
+                || !read(git().current_dir(&src).args([
+                    "status",
+                    "--porcelain",
+                    "--untracked-files=no",
+                ]))?
+                .is_empty()
+            {
+                return Err(
+                    "cached source differs from pinned revision; move the checkout aside and retry"
+                        .into(),
+                );
+            }
+            src
+        } else {
+            base.to_owned()
+        };
+        for (name, expected) in &self.sha256 {
+            if digest(&child(&src, name)?)? != *expected {
+                return Err(format!("SHA-256 mismatch for {name}"));
+            }
+        }
+        Ok(src)
+    }
+}
+
+fn compiler(cxx: bool) -> OsString {
+    let name = if cxx { "clang++" } else { "clang" };
+    env::var_os(if cxx { "IGATA_CXX" } else { "IGATA_CC" })
+        .or_else(|| {
+            env::var_os("WASI_SDK_PATH")
+                .map(|p| PathBuf::from(p).join("bin").join(name).into_os_string())
+        })
+        .unwrap_or_else(|| name.into())
+}
+
+fn command(src: &Path, base: &Path, work: &Path, argv: &[String]) -> Res<Command> {
+    let (program, args) = argv.split_first().ok_or("empty recipe command")?;
+    let mut cmd = Command::new(program);
+    cmd.current_dir(src)
+        .env("IGATA_RECIPE", base)
+        .env("IGATA_WORK", work)
+        .env("IGATA_WASM", work.join("guest.wasm"))
+        .env("IGATA_CRATE", work.join("crate"))
+        .env("CC", compiler(false))
+        .env("CXX", compiler(true))
+        .env("SOURCE_DATE_EPOCH", "0")
+        .stdin(Stdio::null())
+        .args(args);
+    Ok(cmd)
+}
+
+impl Build {
+    fn compile(&self, src: &Path, base: &Path, work: &Path) -> Res<String> {
+        let wasm = work.join("guest.wasm");
+        let cxx = self.system == "clang++";
+        let mut tool = self.system.clone();
+        if matches!(self.system.as_str(), "clang" | "clang++") {
+            let line = read(Command::new(compiler(cxx)).arg("--version"))?;
+            // Keep only the numeric version. Vendor banners can contain paths.
+            tool = format!(
+                "{} {}",
+                self.system,
+                line.split_whitespace()
+                    .find(|s| s.as_bytes().first().is_some_and(u8::is_ascii_digit))
+                    .unwrap_or("unknown")
+                    .trim_matches(|c: char| !c.is_ascii_digit() && c != '.')
+            );
+            if self
+                .tool_version
+                .as_ref()
+                .is_some_and(|v| tool != format!("{} {v}", self.system))
+            {
+                return Err(format!("compiler pin mismatch, found {tool}"));
+            }
+        } else if self.tool_version.is_some() {
+            return Err("tool_version requires clang or clang++".into());
+        }
+        if wasm.exists() {
+            fs::remove_file(&wasm).map_err(io)?;
+        }
+        for step in &self.steps {
+            execute(&mut command(src, base, work, step)?)?;
+        }
+        match self.system.as_str() {
+            "clang" | "clang++" => {
+                let mut cmd = Command::new(compiler(cxx));
+                cmd.current_dir(src)
+                    .env("SOURCE_DATE_EPOCH", "0")
+                    .args([
+                        "--target=wasm32-wasi",
+                        "-O3",
+                        "-Wl,--no-entry",
+                        "-Wl,--strip-all",
+                    ])
+                    .arg(format!("-ffile-prefix-map={}=.", src.display()))
+                    .args(&self.flags);
+                for export in &self.exports {
+                    if !bindings::ident(export) {
+                        return Err("expected an identifier in exports".into());
+                    }
+                    cmd.arg(format!("-Wl,--export={export}"));
+                }
+                for file in &self.files {
+                    child(src, file)?;
+                    cmd.arg(file);
+                }
+                execute(cmd.arg("-o").arg(&wasm))?;
+            }
+            "wasm" | "wat" => {
+                let file = self.artifact.as_deref().ok_or("missing build.artifact")?;
+                let bytes = wat::parse_file(child(src, file)?).map_err(|e| e.to_string())?;
+                fs::write(&wasm, bytes).map_err(io)?;
+            }
+            "custom" | "cmake" | "make" | "autotools" | "meson" | "ninja" | "bazel" | "cargo" => {
+                if self.steps.is_empty() {
+                    return Err("non-Clang builds require explicit build.steps".into());
+                }
+                if let Some(artifact) = &self.artifact {
+                    fs::copy(child(src, artifact)?, &wasm).map_err(io)?;
+                }
+            }
+            _ => return Err("unsupported build system".into()),
+        }
+        if !wasm.is_file() {
+            return Err("build did not produce guest.wasm".into());
+        }
+        Ok(tool)
+    }
+}
+
+fn init(base: &Path) -> Res<()> {
+    fs::create_dir_all(base).map_err(io)?;
+    let file = base.join("igata.toml");
+    let guest = base.join("guest.c");
+    if file.exists() || guest.exists() {
+        return Err("refusing to overwrite an existing recipe or guest.c".into());
+    }
+    for (path, body) in [
+        (
+            file,
+            r#"[package]
+name = "igata-example"
+version = "0.1.0"
+license = "MIT"
+
+[build]
+system = "clang"
+files = ["guest.c"]
+flags = ["-nostdlib"]
+exports = ["add"]
+
+[bindings]
+headers = ["guest.c"]
+include = ["add"]
+"#,
+        ),
+        (
+            guest,
+            "unsigned add(unsigned a, unsigned b) { return a + b; }\n",
+        ),
+    ] {
+        OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(path)
+            .map_err(io)?
+            .write_all(body.as_bytes())
+            .map_err(io)?;
+    }
+    Ok(())
+}
+
+fn diff(path: &Path, new: &Value) -> Res<()> {
+    let old: Value =
+        serde_json::from_str(&fs::read_to_string(path).map_err(io)?).map_err(|e| e.to_string())?;
+    let old = old.as_object().ok_or("expected a JSON API object")?;
+    let new = new.as_object().ok_or("invalid bindings metadata")?;
+    for k in old.keys() {
+        match new.get(k) {
+            None => println!("- {k}"),
+            Some(v) if v != &old[k] => println!("~ {k}"),
+            _ => (),
+        }
+    }
+    for k in new.keys().filter(|k| !old.contains_key(*k)) {
+        println!("+ {k}");
+    }
+    if old == new {
+        Ok(())
+    } else {
+        Err("API drift".into())
+    }
+}
+
+impl Recipe {
+    fn emit(&self, src: &Path, base: &Path, work: &Path, wasm: &Path, lock: &Value) -> Res<()> {
+        let out = work.join("crate");
+        let pkg = &self.package;
+        crate::compile(wasm, &out)?;
+        let manifest = out.join("Cargo.toml");
+        let mut toml: toml::Table = toml::from_str(&fs::read_to_string(&manifest).map_err(io)?)
+            .map_err(|e| e.to_string())?;
+        let package = toml
+            .get_mut("package")
+            .and_then(|p| p.as_table_mut())
+            .ok_or("invalid guest manifest")?;
+        for (key, value) in [
+            ("name", &pkg.name),
+            ("version", &pkg.version),
+            ("license", &pkg.license),
+        ] {
+            package.insert(key.into(), toml::Value::String(value.clone()));
+        }
+        fs::write(manifest, toml::to_string(&toml).map_err(|e| e.to_string())?).map_err(io)?;
+        if !self.bindings.headers.is_empty() {
+            fs::copy(work.join("bindings.rs"), out.join("src/bindings.rs")).map_err(io)?;
+            writeln!(
+                OpenOptions::new()
+                    .append(true)
+                    .open(out.join("src/lib.rs"))
+                    .map_err(io)?,
+                "\npub mod bindings;"
+            )
+            .map_err(io)?;
+        }
+        fs::copy(work.join("api.json"), out.join("api.json")).map_err(io)?;
+        for (i, notice) in pkg.notices.iter().enumerate() {
+            fs::copy(child(src, notice)?, out.join(format!("NOTICE-{i}"))).map_err(io)?;
+        }
+        for (i, test) in self.build.rust_tests.iter().enumerate() {
+            fs::create_dir_all(out.join("tests")).map_err(io)?;
+            fs::copy(child(base, test)?, out.join(format!("tests/recipe_{i}.rs"))).map_err(io)?;
+        }
+        json_file(&out.join("igata.lock"), lock)?;
+        json_file(
+            &out.join("bom.cdx.json"),
+            &json!({
+                "bomFormat":"CycloneDX","specVersion":"1.5","version":1,
+                "metadata":{"component":{"type":"library","name":pkg.name,"version":pkg.version,
+                    "licenses":[{"expression":pkg.license}]}},
+                "components":[{"type":"file","name":"guest.wasm",
+                    "hashes":[{"alg":"SHA-256","content":lock["wasm_sha256"]}]}]
+            }),
+        )
+    }
+}
+
+/// Run a trusted recipe command. Pass the subcommand as argv[0].
+pub fn run(args: &[String]) -> Res<()> {
+    let Some(cmd) = args.first().map(String::as_str) else {
+        return Err("missing recipe command".into());
+    };
+    let locked = args.iter().any(|s| s == "--locked");
+    let mut rest = args[1..].iter().filter(|s| s.as_str() != "--locked");
+    if cmd == "init" {
+        return init(Path::new(rest.next().map(String::as_str).unwrap_or(".")));
+    }
+    if !matches!(
+        cmd,
+        "fetch"
+            | "update-check"
+            | "build"
+            | "generate"
+            | "test"
+            | "package"
+            | "bindgen"
+            | "api-diff"
+            | "recipe-bench"
+    ) {
+        return Err(format!("unknown command: {cmd}"));
+    }
+    let file = Path::new(rest.next().map(String::as_str).unwrap_or("igata.toml"))
+        .canonicalize()
+        .map_err(io)?;
+    let base = file.parent().ok_or("missing recipe directory")?;
+    if rest.next().is_some() {
+        return Err("unexpected extra argument".into());
+    }
+    let recipe: Recipe = toml::from_str(&fs::read_to_string(&file).map_err(io)?)
+        .map_err(|e| format!("invalid recipe: {e}"))?;
+    let name = &recipe.package.name;
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err("invalid package name".into());
+    }
+    if cmd == "update-check" {
+        let (url, pinned) = recipe.source.upstream()?.ok_or("expected Git source")?;
+        let remote = read(git().args(["ls-remote", url, "HEAD"]))?;
+        let current = remote.split_whitespace().next().ok_or("no upstream HEAD")?;
+        println!("{name}: pinned {pinned}, upstream HEAD {current}");
+        return if current == pinned {
+            Ok(())
+        } else {
+            Err("upstream HEAD differs from pin".into())
+        };
+    }
+    let work = base.join("target/igata").join(name);
+    fs::create_dir_all(&work).map_err(io)?;
+    let src = recipe.source.fetch(base, &work)?;
+    if cmd == "fetch" {
+        return Ok(());
+    }
+    let build = &recipe.build;
+    let generate = || bindings::generate(&recipe.bindings, &src, &work, build.system == "clang++");
+    if cmd == "api-diff" || cmd == "bindgen" {
+        let api = generate()?;
+        return if cmd == "api-diff" {
+            diff(&base.join("api.json"), &api)
+        } else {
+            Ok(())
+        };
+    }
+    let wasm = work.join("guest.wasm");
+    let lock_path = base.join("igata.lock");
+    let before: Option<Value> = if locked || cmd == "generate" {
+        Some(
+            serde_json::from_str(&fs::read_to_string(&lock_path).map_err(io)?)
+                .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
+    let tool = if cmd == "generate" {
+        before
+            .as_ref()
+            .and_then(|v| v["tool"].as_str())
+            .ok_or("missing locked compiler")?
+            .to_owned()
+    } else {
+        build.compile(&src, base, &work)?
+    };
+    generate()?;
+    let lock = json!({
+        "format": 1, "igata": env!("CARGO_PKG_VERSION"), "tool": tool,
+        "git":recipe.source.git,"revision":recipe.source.rev,
+        "recipe_sha256": digest(&file)?, "wasm_sha256":digest(&wasm)?,
+        "api_sha256":digest(&work.join("api.json"))?,
+    });
+    if before.is_some_and(|v| v != lock) {
+        return Err("igata.lock differs from build output".into());
+    }
+    recipe.emit(&src, base, &work, &wasm, &lock)?;
+    if !locked && cmd != "generate" {
+        json_file(&lock_path, &lock)?;
+    }
+    let (steps, cargo_cmd) = match cmd {
+        "test" => (&build.tests, "test"),
+        "recipe-bench" => (&build.benches, "bench"),
+        "package" => (&build.tests, "package"),
+        _ => return Ok(()),
+    };
+    for step in steps {
+        execute(&mut command(&src, base, &work, step)?)?;
+    }
+    let mut cargo = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    cargo
+        .current_dir(work.join("crate"))
+        .args([cargo_cmd, "--offline"]);
+    if cmd == "package" {
+        cargo.arg("--allow-dirty");
+    }
+    execute(&mut cargo)
+}

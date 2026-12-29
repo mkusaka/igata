@@ -1,0 +1,115 @@
+pub struct Instance<H: Host = ()> {
+    pub rt: Runtime,
+    pub host: H,
+    values: Vec<u64>,
+    frames: Vec<(usize, usize, usize)>,
+}
+
+enum Step {
+    Return,
+    Call(usize, usize, usize),
+    Tail(usize, usize),
+}
+type Code = fn(&mut Runtime, &mut [u64], usize) -> Result<Step, Trap>;
+struct Func {
+    params: usize,
+    results: usize,
+    sig: usize,
+    slots: usize,
+    code: Option<Code>,
+    import: Option<(&'static str, &'static str)>,
+}
+fn indirect(rt: &Runtime, i: u64, sig: usize) -> Result<usize, Trap> {
+    let id = rt.table_get(i)?;
+    if id == u64::MAX {
+        return Err(Trap::UninitializedElement);
+    }
+    let f = FUNCS
+        .get(id as usize)
+        .ok_or(Trap::IndirectCallTypeMismatch)?;
+    if f.sig != sig {
+        return Err(Trap::IndirectCallTypeMismatch);
+    }
+    Ok(id as usize)
+}
+impl<H: Host> Instance<H> {
+    pub fn invoke(&mut self, name: &str, args: &[u64]) -> Result<Vec<u64>, Trap> {
+        let id = export(name).ok_or(Trap::UnknownExport)?;
+        self.execute(id, args)
+    }
+
+    fn execute(&mut self, id: usize, args: &[u64]) -> Result<Vec<u64>, Trap> {
+        let f = &FUNCS[id];
+        if args.len() != f.params {
+            return Err(Trap::InvalidArguments);
+        }
+        self.frames.clear();
+        self.values.clear();
+        self.values.extend_from_slice(args);
+        let result = self.dispatch(id);
+        for _ in self.frames.drain(..) {
+            self.rt.leave();
+        }
+        result
+    }
+
+    fn dispatch(&mut self, mut id: usize) -> Result<Vec<u64>, Trap> {
+        let mut base = 0usize;
+        let mut pc = 0;
+        loop {
+            let f = &FUNCS[id];
+            if pc == 0 || self.values.len() < base + f.slots {
+                let end = base
+                    .checked_add(f.slots)
+                    .filter(|&n| n <= self.rt.limits.max_stack_values)
+                    .ok_or(Trap::StackOverflow)?;
+                if pc == 0 {
+                    self.values.truncate(base + f.params);
+                }
+                self.values
+                    .try_reserve(end - self.values.len())
+                    .map_err(|_| Trap::ResourceLimitExceeded)?;
+                self.values.resize(end, 0);
+            }
+            let regs = &mut self.values[base..base + f.slots];
+            let action = if let Some((m, n)) = f.import {
+                self.rt.tick(1)?;
+                let values = self
+                    .host
+                    .call(m, n, &regs[..f.params], &mut self.rt.memory)?;
+                if values.len() != f.results {
+                    return Err(Trap::InvalidArguments);
+                }
+                regs[..f.results].copy_from_slice(&values);
+                Step::Return
+            } else {
+                f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, pc)?
+            };
+            match action {
+                Step::Return => {
+                    if let Some(frame) = self.frames.pop() {
+                        self.rt.leave();
+                        (id, base, pc) = frame;
+                    } else {
+                        return Ok(regs[..f.results].to_vec());
+                    }
+                }
+                Step::Call(next, offset, resume) => {
+                    self.frames
+                        .try_reserve(1)
+                        .map_err(|_| Trap::ResourceLimitExceeded)?;
+                    self.rt.enter()?;
+                    self.frames.push((id, base, resume));
+                    base += offset;
+                    id = next;
+                    pc = 0;
+                }
+                Step::Tail(next, offset) => {
+                    regs.copy_within(offset..offset + FUNCS[next].params, 0);
+                    id = next;
+                    pc = 0;
+                }
+            }
+        }
+    }
+}

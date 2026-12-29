@@ -1,0 +1,39 @@
+use igata_guest::{Instance, Limits};
+use std::{hint::black_box, time::Instant};
+
+const N: u32 = 1_000_000;
+fn reference(mut seed: u32, n: u32) -> u32 {
+    for i in (1..=n).rev() {
+        seed = (seed.rotate_left(7) ^ i).wrapping_mul(16777619);
+    }
+    seed
+}
+
+fn median(mut work: impl FnMut(u32, u32) -> u32) -> (u32, f64) {
+    let mut check = 0;
+    let mut samples = [0_u128; 11];
+    for (i, sample) in samples.iter_mut().enumerate() {
+        let start = Instant::now();
+        check ^= black_box(work(black_box(i as u32), black_box(N)));
+        *sample = start.elapsed().as_nanos();
+    }
+    samples.sort_unstable();
+    (check, samples[samples.len() / 2] as f64 / N as f64)
+}
+
+fn main() {
+    let limits = Limits {
+        fuel: u64::MAX,
+        ..Limits::default()
+    };
+    let mut guest = Instance::new((), limits).unwrap();
+    let (expected, rust) = median(reference);
+    let (actual, generated) =
+        median(|seed, n| guest.export_mix(seed as i32, n as i32).unwrap() as u32);
+    assert_eq!(actual, expected);
+    println!("mix, median of 11 runs × {N} iterations, checksum {actual:#x}");
+    println!(
+        "native Rust {rust:.3} ns/iteration, generated {generated:.3} ns/iteration, ratio {:.2}x",
+        generated / rust
+    );
+}

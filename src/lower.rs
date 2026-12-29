@@ -1,0 +1,278 @@
+//! Lower validated stack heights to fixed register slots and structured labels
+//! to basic blocks. Guest calls trampoline through the explicit frame stack.
+use super::*;
+use Operator::*;
+
+#[derive(Clone, Copy, Default)]
+struct Label {
+    target: usize,
+    otherwise: usize,
+    base: usize,
+    count: usize,
+}
+fn jump(l: Label, top: usize) -> String {
+    let from = top - l.count;
+    let copy = if l.count > 0 && from != l.base {
+        format!("x.copy_within({from}..{top},{});", l.base)
+    } else {
+        String::new()
+    };
+    format!("{copy}pc={};continue;", l.target)
+}
+fn bounds(m: &Module, b: BlockType) -> (usize, usize) {
+    match b {
+        BlockType::Empty => (0, 0),
+        BlockType::Type(_) => (0, 1),
+        BlockType::FuncType(i) => {
+            let t = &m.types[i as usize];
+            (t.params().len(), t.results().len())
+        }
+    }
+}
+pub(super) fn lower(
+    m: &Module,
+    f: FuncToValidate<ValidatorResources>,
+    body: FunctionBody,
+    raw: &[u8],
+) -> Res<(usize, String)> {
+    let id = f.index;
+    let mut v = f.into_validator(Default::default());
+    let mut r = body.get_binary_reader();
+    v.read_locals(&mut r)?;
+    let locals = v.len_locals() as usize;
+    let mut slots = locals;
+    let mut ops = vec![];
+    let mut labels = vec![Label {
+        count: m.sig(id).results().len(),
+        base: locals,
+        ..Label::default()
+    }];
+    let mut stack = vec![0];
+    let mut starts = std::collections::BTreeSet::from([0]);
+    let mut reader = body.get_operators_reader()?;
+    while !reader.eof() {
+        let (op, pos) = reader.read_with_offset()?;
+        let top = locals + v.operand_stack_height() as usize;
+        slots = slots.max(top);
+        let dead = v.get_control_frame(0).is_some_and(|x| x.unreachable);
+        v.op(pos, &op)?;
+        let i = ops.len();
+        match &op {
+            If { blockty } | Block { blockty } | Loop { blockty } => {
+                let (p, n) = bounds(m, *blockty);
+                stack.push(i + 1);
+                let loop_ = matches!(op, Loop { .. });
+                let base = locals + v.get_control_frame(0).unwrap().height;
+                labels.resize(i + 1, Label::default());
+                labels.push(Label {
+                    base,
+                    count: if loop_ { p } else { n },
+                    target: if loop_ { i + 1 } else { 0 },
+                    otherwise: 0,
+                });
+                if loop_ || matches!(op, If { .. }) {
+                    starts.insert(i + 1);
+                }
+            }
+            Else => {
+                labels[*stack.last().unwrap()].otherwise = i + 1;
+                starts.insert(i + 1);
+            }
+            End => {
+                let l = &mut labels[stack.pop().unwrap()];
+                if l.target == 0 {
+                    l.target = if stack.is_empty() { i } else { i + 1 };
+                    starts.insert(l.target);
+                }
+                if l.otherwise == 0 {
+                    l.otherwise = l.target
+                }
+            }
+            Call { .. } | CallIndirect { .. } | BrIf { .. } => {
+                starts.insert(i + 1);
+            }
+            _ => {}
+        }
+        ops.push((op, pos, top, dead));
+    }
+    reader.finish()?;
+    if !stack.is_empty() {
+        return Err("missing function end".into());
+    }
+    let mut s = format!(
+        "fn f{id}(rt:&mut Runtime,x:&mut [u64],mut pc:usize)->Result<Step,Trap>{{loop{{match pc{{\n"
+    );
+    let mut block = String::new();
+    let mut start = 0;
+    let mut terminated = false;
+    let mut cost = 0;
+    stack.push(0);
+    for (i, (op, pos, h, dead)) in ops.into_iter().enumerate() {
+        if i != 0 && starts.contains(&i) {
+            if !terminated {
+                writeln!(block, "pc={i};")?
+            }
+            writeln!(s, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+            block.clear();
+            terminated = false;
+            start = i;
+            cost = 0;
+        }
+        let outer = stack.len() == 1;
+        let cur = *stack.last().unwrap();
+        match op {
+            Block { .. } | If { .. } | Loop { .. } => stack.push(i + 1),
+            End => {
+                stack.pop();
+            }
+            _ => {}
+        }
+        if terminated || (dead && !matches!(op, End)) {
+            continue;
+        }
+        cost += 1;
+        if i == 0 {
+            for j in m.sig(id).params().len()..locals {
+                if v.get_local_type(j as u32).unwrap().is_reference_type() {
+                    writeln!(block, "x[{j}]=u64::MAX;")?
+                }
+            }
+        }
+        let a = h.saturating_sub(1);
+        let b = h.saturating_sub(2);
+        let c = h.saturating_sub(3);
+        let tag = raw[pos];
+        let label = |depth: u32| labels[stack[stack.len() - 1 - depth as usize]];
+        let out = &mut block;
+        match op {
+            Nop | Block { .. } | Loop { .. } | Drop => {}
+            End if outer => {
+                let n = m.sig(id).results().len();
+                if n > 0 {
+                    writeln!(out, "x.copy_within({locals}..{},0);", locals + n)?
+                }
+                out.push_str("return Ok(Step::Return);");
+                terminated = true;
+            }
+            End => {}
+            If { .. } => write!(
+                out,
+                "if x[{a}] as u32==0{{pc={};continue;}}",
+                labels[i + 1].otherwise
+            )?,
+            Else => {
+                write!(out, "pc={};continue;", labels[cur].target)?;
+                terminated = true
+            }
+            Unreachable => {
+                out.push_str("return Err(Trap::Unreachable);");
+                terminated = true
+            }
+            Br { relative_depth } => {
+                out.push_str(&jump(label(relative_depth), h));
+                terminated = true
+            }
+            BrIf { relative_depth } => write!(
+                out,
+                "if x[{a}] as u32!=0{{{}}}",
+                jump(label(relative_depth), a)
+            )?,
+            Operator::BrTable { targets } => {
+                write!(out, "match x[{a}] as u32{{")?;
+                for (k, d) in targets.targets().enumerate() {
+                    write!(out, "{k}=>{{{}}},", jump(label(d?), a))?
+                }
+                write!(out, "_=>{{{}}}}}", jump(label(targets.default()), a))?;
+                terminated = true
+            }
+            Return => {
+                out.push_str(&jump(labels[0], h));
+                terminated = true
+            }
+            Call { function_index } | ReturnCall { function_index } => {
+                let off = h - m.sig(function_index).params().len();
+                if tag == 0x12 {
+                    write!(out, "return Ok(Step::Tail({function_index},{off}));")?
+                } else {
+                    write!(
+                        out,
+                        "return Ok(Step::Call({function_index},{off},{}));",
+                        i + 1
+                    )?
+                }
+                terminated = true
+            }
+            CallIndirect { type_index, .. } | ReturnCallIndirect { type_index, .. } => {
+                let off = a - m.types[type_index as usize].params().len();
+                write!(
+                    out,
+                    "let dest=indirect(rt,x[{a}],{})?;",
+                    m.canonical(type_index)
+                )?;
+                if tag == 0x13 {
+                    write!(out, "return Ok(Step::Tail(dest,{off}));")?
+                } else {
+                    write!(out, "return Ok(Step::Call(dest,{off},{}));", i + 1)?
+                }
+                terminated = true
+            }
+            Select | TypedSelect { .. } => writeln!(out, "if x[{a}] as u32==0{{x[{c}]=x[{b}];}}")?,
+            LocalGet { local_index } => writeln!(out, "x[{h}]=x[{local_index}];")?,
+            LocalSet { local_index } | LocalTee { local_index } => {
+                writeln!(out, "x[{local_index}]=x[{a}];")?
+            }
+            GlobalGet { global_index } => writeln!(out, "x[{h}]=rt.globals[{global_index}];")?,
+            GlobalSet { global_index } => writeln!(out, "rt.globals[{global_index}]=x[{a}];")?,
+            I32Const { value } => writeln!(out, "x[{h}]={};", value as u32)?,
+            I64Const { value } => writeln!(out, "x[{h}]={};", value as u64)?,
+            F32Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
+            F64Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
+            RefNull { .. } => writeln!(out, "x[{h}]=u64::MAX;")?,
+            RefIsNull => writeln!(out, "x[{a}]=(x[{a}]==u64::MAX) as u64;")?,
+            RefFunc { function_index } => writeln!(out, "x[{h}]={function_index};")?,
+            MemorySize { .. } => writeln!(out, "x[{h}]=rt.size();")?,
+            MemoryGrow { .. } => writeln!(out, "x[{a}]=rt.grow(x[{a}]);")?,
+            MemoryFill { .. } => writeln!(out, "rt.memory_fill(x[{c}],x[{b}],x[{a}])?;")?,
+            MemoryCopy { .. } => writeln!(out, "rt.memory_copy(x[{c}],x[{b}],x[{a}])?;")?,
+            MemoryInit { data_index, .. } => {
+                writeln!(out, "rt.memory_init({data_index},x[{c}],x[{b}],x[{a}])?;")?
+            }
+            DataDrop { data_index } => writeln!(out, "rt.data[{data_index}]=&[];")?,
+            TableSize { .. } => writeln!(out, "x[{h}]=rt.table.len() as u64;")?,
+            TableGrow { .. } => writeln!(out, "x[{b}]=rt.table_grow(x[{b}],x[{a}]);")?,
+            TableGet { .. } => writeln!(out, "x[{a}]=rt.table_get(x[{a}])?;")?,
+            TableSet { .. } => writeln!(out, "rt.table_set(x[{b}],x[{a}])?;")?,
+            TableFill { .. } => writeln!(out, "rt.table_fill(x[{c}],x[{b}],x[{a}])?;")?,
+            TableCopy { .. } => writeln!(out, "rt.table_copy(x[{c}],x[{b}],x[{a}])?;")?,
+            Operator::TableInit { elem_index, .. } => {
+                writeln!(out, "rt.table_init({elem_index},x[{c}],x[{b}],x[{a}])?;")?
+            }
+            ElemDrop { elem_index } => writeln!(out, "rt.elements[{elem_index}]=&[];")?,
+            _ if (0x28..=0x3e).contains(&tag) => {
+                let mut r = BinaryReader::new(&raw[pos + 1..], pos + 1);
+                let _align = r.read_var_u32()?;
+                let offset = r.read_var_u32()?;
+                if tag < 0x36 {
+                    writeln!(out, "x[{a}]=rt.load({tag},x[{a}],{offset})?;")?
+                } else {
+                    writeln!(out, "rt.store({tag},x[{b}],{offset},x[{a}])?;")?
+                }
+            }
+            _ if matches!(tag,0x45|0x50|0x67..=0x69|0x79..=0x7b|0x8b..=0x91|0x99..=0x9f|0xa7..=0xc4) => {
+                writeln!(out, "x[{a}]=unary({tag},x[{a}])?;")?
+            }
+            _ if (0x45..=0xa6).contains(&tag) => {
+                writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
+            }
+            _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
+                writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
+            }
+            _ => return Err(format!("unsupported operator {op:?} at byte {pos}").into()),
+        }
+    }
+    writeln!(
+        s,
+        "{start}=>{{rt.tick({cost})?;{block}}},_=>return Err(Trap::Unreachable)}}}}}}"
+    )?;
+    Ok((slots.max(locals + m.sig(id).results().len()), s))
+}

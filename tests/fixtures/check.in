@@ -1,0 +1,40 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut guest = Instance::new((), Limits::default()).unwrap();
+    for line in include_str!("../cases.txt").lines() {
+        let mut fields = line.split_ascii_whitespace();
+        let name = fields.next().unwrap();
+        let mut number = || fields.next().unwrap().parse::<u64>().unwrap();
+        let args = [number(), number()];
+        let expected = fields.next().unwrap();
+        let actual = guest.invoke(name, &args);
+        if expected == "trap" {
+            assert!(
+                matches!(
+                    actual,
+                    Err(Trap::MemoryOutOfBounds
+                        | Trap::IntegerDivisionByZero
+                        | Trap::IntegerOverflow
+                        | Trap::InvalidConversionToInteger)
+                ),
+                "{line}: {actual:?}"
+            );
+            continue;
+        }
+        let result = actual.unwrap_or_else(|err| panic!("{line}: {err:?}"));
+        let value = expected.parse::<u64>().unwrap();
+        assert_eq!(result.len(), 1);
+        let equivalent_nan = if name.starts_with("f32.") {
+            f32::from_bits(value as u32).is_nan() && f32::from_bits(result[0] as u32).is_nan()
+        } else if name.starts_with("f64.") {
+            f64::from_bits(value).is_nan() && f64::from_bits(result[0]).is_nan()
+        } else {
+            false
+        };
+        assert!(
+            result[0] == value || equivalent_nan,
+            "{line}: got {}",
+            result[0]
+        );
+    }
+}

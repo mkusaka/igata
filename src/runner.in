@@ -1,0 +1,93 @@
+#![forbid(unsafe_code)]
+
+use igata_guest::{Instance, Limits, Trap, wasi::Wasi};
+use std::{
+    hint::black_box,
+    io::{self, Write},
+    time::{Duration, Instant},
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    let bench = args.next().as_deref() == Some("bench");
+    let iterations = args.next().ok_or("missing iterations")?.parse::<u64>()?;
+    let name = args.next().ok_or("missing export")?;
+    let mut host = Wasi::default();
+    let mut limits = Limits::default();
+    let mut params = Vec::new();
+    let mut timeout = None;
+    while let Some(k) = args.next() {
+        let v = args.next().ok_or("missing argument")?;
+        match k.as_str() {
+            "raw" => params.push(v.parse::<u64>()?),
+            "pages" => limits.max_pages = v.parse()?,
+            "fuel" => limits.fuel = v.parse()?,
+            "depth" => limits.max_call_depth = v.parse()?,
+            "timeout" => timeout = Some(Duration::from_millis(v.parse()?)),
+            "output" => host = host.output_limit(v.parse()?),
+            "scratch" => host = host.scratch(v.parse()?),
+            "stdin" => host = host.stdin(v.into_bytes()),
+            "arg" => host = host.arg(v),
+            "env" => host = host.env(&v, &args.next().ok_or("missing environment value")?),
+            "mount" => {
+                let file = std::fs::File::open(args.next().ok_or("missing mount source")?)?;
+                if !file.metadata()?.is_file() {
+                    return Err("mount requires a regular file".into());
+                }
+                let mut bytes = Vec::new();
+                use std::io::Read;
+                file.take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+                if bytes.len() > 16 * 1024 * 1024 {
+                    return Err("snapshot too large".into());
+                }
+                host = host
+                    .mount_readonly(&v, bytes)
+                    .map_err(|errno| format!("snapshot rejected (errno {errno})"))?;
+            }
+            _ => return Err("invalid runner argument".into()),
+        }
+    }
+    let start = Instant::now();
+    if let Some(delay) = timeout {
+        limits.deadline = Some(start.checked_add(delay).ok_or("invalid timeout")?);
+    }
+    let mut guest = Instance::new(host, limits)?;
+    let initialization = start.elapsed();
+    let start = Instant::now();
+    let mut result = Vec::new();
+    let mut completed = 0u64;
+    let mut failure = None;
+    for _ in 0..iterations {
+        match guest.invoke(black_box(&name), black_box(&params)) {
+            Ok(v) => result = black_box(v),
+            Err(Trap::Exit(0)) => {
+                completed += 1;
+                break;
+            }
+            Err(trap) => {
+                failure = Some(trap);
+                break;
+            }
+        }
+        completed += 1;
+    }
+    let elapsed = start.elapsed();
+    io::stdout().write_all(guest.host.stdout())?;
+    io::stderr().write_all(guest.host.stderr())?;
+    if let Some(trap) = failure {
+        return Err(trap.into());
+    }
+    if !result.is_empty() {
+        println!("{result:?}");
+    }
+    if bench {
+        eprintln!(
+            "init_ns={} calls={} elapsed_ns={} ns_per_call={:.2}",
+            initialization.as_nanos(),
+            completed,
+            elapsed.as_nanos(),
+            elapsed.as_nanos() as f64 / completed as f64
+        );
+    }
+    Ok(())
+}
