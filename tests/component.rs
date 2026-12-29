@@ -190,3 +190,8 @@ fn reject_component_expansion_before_emitting_rust() {
 fn component_start_order_and_traps() {
     run_fixture("start", include_str!("fixtures/start.in"));
 }
+
+#[test]
+fn cooperative_component_threads() {
+    run_fixture("cooperative", include_str!("fixtures/cooperative.in"));
+}

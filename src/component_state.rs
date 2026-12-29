@@ -56,6 +56,11 @@ impl Scheduler {
         self.parked_handles
             + self.sets.len()
             + self.tasks.len()
+            + self
+                .task
+                .as_ref()
+                .and_then(|t| t.threads.as_ref())
+                .map_or(0, |g| 1 + g.parked.len())
             + self.ends.len()
             + self.errors.len()
     }
@@ -66,6 +71,7 @@ pub struct Task {
     pub lift: usize,
     pub nesting: usize,
     pub context: u64,
+    pub threads: Option<Box<ThreadGroup>>,
     pub cancellation: bool,
     pub cancelled: bool,
     pub result: Option<Option<ComponentValue>>,
@@ -98,4 +104,32 @@ pub struct Endpoint {
     pub host_id: u32,
     pub buffer: Option<Buffer>,
     pub event: Option<u32>,
+}
+
+/// Suspended dispatch frames are owned by a single canonical task.
+#[derive(Clone, Debug, Default)]
+pub struct ThreadGroup {
+    pub implicit: u32,
+    pub active: u32,
+    pub request: Option<(u32, bool)>,
+    pub ready: std::collections::VecDeque<u32>,
+    pub waiting: BTreeMap<u32, (usize, ThreadWait)>,
+    pub parked: BTreeMap<u32, GuestThread>,
+    pub output: Option<Vec<u64>>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct GuestThread {
+    pub values: Vec<u64>,
+    pub high: Vec<u64>,
+    pub frames: Vec<(usize, usize, usize)>,
+    pub resume: Option<(usize, usize, usize)>,
+    pub pins: Vec<u64>,
+    pub context: u64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ThreadWait {
+    Set(u32, usize, usize),
+    Copy(u32),
 }

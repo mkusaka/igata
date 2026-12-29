@@ -11,6 +11,7 @@ pub(super) struct Graph<'a> {
     pub linker: Linker<'a>,
     pub lowers: Vec<String>,
     pub starts: Vec<String>,
+    pub threads: bool,
     pub lifts: Vec<String>,
     pub channels: BTreeSet<String>,
     pub resource_types: Vec<(u32, Option<String>)>,
@@ -461,6 +462,8 @@ impl<'a> Graph<'a> {
                                 self.lowers.push(format!("Lower::{kind}({ty})"));
                             }
                             builtin => {
+                                self.threads |=
+                                    matches!(builtin, CanonicalFunction::ThreadNewIndirect { .. });
                                 core[f].push(Symbol::Import(self.lowers.len()));
                                 self.lowers.push(schema.intrinsic(
                                     builtin,

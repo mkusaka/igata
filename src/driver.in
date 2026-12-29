@@ -6,6 +6,12 @@ pub struct Instance<H: Host = ()> {
     frames: Vec<(usize, usize, usize)>,
 }
 
+enum ThreadReturn {
+    Continue,
+    Resume(usize, usize, usize),
+    Finish(Vec<u64>),
+}
+
 type Code = fn(&mut Runtime, &mut [u64], &mut [u64], usize, usize) -> Result<Step, Trap>;
 struct Func {
     vector_params: &'static [usize],
@@ -196,6 +202,16 @@ impl<H: Host> Instance<H> {
                     }
                 }
                 Step::Return => {
+                    if f.import.is_some() || self.frames.is_empty() {
+                        match self.thread_return(f.results)? {
+                            ThreadReturn::Continue => {}
+                            ThreadReturn::Resume(next, offset, resume) => {
+                                (id, base, pc) = (next, offset, resume);
+                                continue;
+                            }
+                            ThreadReturn::Finish(values) => return Ok(values),
+                        }
+                    }
                     if let Some(frame) = self.frames.pop() {
                         self.rt.leave();
                         (id, base, pc) = frame;
@@ -203,7 +219,7 @@ impl<H: Host> Instance<H> {
                         if CAN_SWITCH && self.rt.fibers.depth() != 0 {
                             (id, base, pc) = self.return_fiber(f.results)?;
                         } else {
-                            return Ok(regs[..f.results].to_vec());
+                            return Ok(self.values[base..base + f.results].to_vec());
                         }
                     }
                 }

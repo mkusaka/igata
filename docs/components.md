@@ -88,7 +88,7 @@ instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
 Adapters require private 32-bit memories. Non-i32 resource representations,
-component-level threads and GC ABI options remain unsupported.
+shared component threads and GC ABI options remain unsupported.
 
 ## Initialization
 
@@ -213,13 +213,38 @@ copies its result there and finishes running the guest before exposing that
 result to the embedder. It checks types and memory options at return.
 
 Waitable sets use deterministic round-robin delivery. Polling consumes fuel.
-A wait with no possible producer traps. A synchronous channel operation
-needs an immediately available peer. Blocking host I/O, concurrent entry
-into a component and guest green-thread scheduling are outside this model.
+A waiting guest can pass control to a ready cooperative thread. A wait
+or synchronous channel operation with no possible producer traps. Blocking
+host I/O and concurrent external entry into one component are unsupported.
 Backpressure counters reject new async entry until released. Runtime
 cancellation and deadlines remain independent of protocol cancellation.
 The host owns external work and any cleanup of outstanding tokens after
 a hard interrupt. Snapshots cannot rewind an external service.
+
+### Cooperative component threads
+
+`thread.new-indirect` uses the selected table at the time of creation. The
+compiler retains function bodies eligible for an i32 or i64 closure call.
+A new thread starts suspended. Guests can enqueue it with
+`thread.resume-later` or switch directly with the suspend-then-resume and
+yield-then-resume operations. Promotion preferentially selects an already
+ready thread. The scheduler otherwise uses a FIFO queue. Context slots
+are private to each thread. Guest memory, globals and task results are
+shared by the group.
+
+Parked threads keep their own register stacks, return frames and GC roots.
+They share the invocation's stack, call-depth and fuel limits. A trap
+discards the parked stacks and releases the roots and stack reservations.
+The [cooperative fixture](../tests/guests/cooperative.wat) covers 8,192
+yields, context switches, wait-set delivery and synchronous future transfers,
+table errors and recovery after a worker traps.
+
+At most 4,096 threads can belong to a single group. Guest threads run
+cooperatively within one invocation on the same native thread. A task must
+drain its group before returning control to its caller or a callback.
+Resuming a thread owned by another task, mixing cooperative threads with
+core continuation instructions, and parallel shared-memory component
+`thread.spawn-ref` and `thread.spawn-indirect` are unsupported.
 
 ### Streams, futures and errors
 

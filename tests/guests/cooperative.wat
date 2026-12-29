@@ -1,0 +1,155 @@
+(component
+  (core module $store (table (export "calls") 8 funcref) (memory (export "memory") 1))
+  (core instance $s (instantiate $store))
+  (alias core export $s "calls" (core table $calls))
+  (alias core export $s "memory" (core memory $mem))
+  (type $future (future u32))
+  (core func $pair (canon future.new $future))
+  (core func $read (canon future.read $future (memory $mem)))
+  (core func $read-async (canon future.read $future async (memory $mem)))
+  (core func $write (canon future.write $future (memory $mem)))
+  (core func $drop-r (canon future.drop-readable $future))
+  (core func $drop-w (canon future.drop-writable $future))
+  (core func $wait (canon waitable-set.wait (memory $mem)))
+  (core func $join (canon waitable.join))
+  (core func $make (canon waitable-set.new))
+  (core func $close (canon waitable-set.drop))
+  (core type $entry (func (param i32)))
+  (core type $wide (func (param i64)))
+  (core func $new (canon thread.new-indirect $entry $calls))
+  (core func $new64 (canon thread.new-indirect $wide $calls))
+  (core func $index (canon thread.index))
+  (core func $later (canon thread.resume-later))
+  (core func $suspend (canon thread.suspend))
+  (core func $yield (canon thread.yield))
+  (core func $sr (canon thread.suspend-then-resume))
+  (core func $yr (canon thread.yield-then-resume))
+  (core func $sp (canon thread.suspend-then-promote))
+  (core func $yp (canon thread.yield-then-promote))
+  (core func $get (canon context.get i32 0))
+  (core func $set (canon context.set i32 0))
+  (core instance $api
+    (export "pair" (func $pair))
+    (export "read" (func $read))
+    (export "read-async" (func $read-async))
+    (export "write" (func $write))
+    (export "drop-r" (func $drop-r))
+    (export "drop-w" (func $drop-w))
+    (export "wait" (func $wait))
+    (export "join" (func $join))
+    (export "make" (func $make))
+    (export "close" (func $close))
+    (export "new" (func $new)) (export "new64" (func $new64))
+    (export "index" (func $index)) (export "later" (func $later))
+    (export "yield" (func $yield)) (export "suspend" (func $suspend))
+    (export "sr" (func $sr)) (export "yr" (func $yr))
+    (export "sp" (func $sp)) (export "yp" (func $yp))
+    (export "get" (func $get)) (export "set" (func $set)))
+  (core module $app
+    (import "s" "calls" (table 8 funcref))
+    (import "s" "memory" (memory 1))
+    (import "a" "pair" (func $pair (result i64)))
+    (import "a" "read" (func $read (param i32 i32) (result i32)))
+    (import "a" "read-async" (func $read-async (param i32 i32) (result i32)))
+    (import "a" "write" (func $write (param i32 i32) (result i32)))
+    (import "a" "drop-r" (func $drop-r (param i32)))
+    (import "a" "drop-w" (func $drop-w (param i32)))
+    (import "a" "wait" (func $wait (param i32 i32) (result i32)))
+    (import "a" "join" (func $join (param i32 i32)))
+    (import "a" "make" (func $make (result i32)))
+    (import "a" "close" (func $close (param i32)))
+    (import "a" "new" (func $new (param i32 i32) (result i32)))
+    (import "a" "new64" (func $new64 (param i32 i64) (result i32)))
+    (import "a" "index" (func $index (result i32)))
+    (import "a" "later" (func $later (param i32)))
+    (import "a" "yield" (func $yield (result i32)))
+    (import "a" "suspend" (func $suspend (result i32)))
+    (import "a" "sr" (func $sr (param i32) (result i32)))
+    (import "a" "yr" (func $yr (param i32) (result i32)))
+    (import "a" "sp" (func $sp (param i32) (result i32)))
+    (import "a" "yp" (func $yp (param i32) (result i32)))
+    (import "a" "get" (func $get (result i32)))
+    (import "a" "set" (func $set (param i32)))
+    (global $main (mut i32) (i32.const 0))
+    (global $child (mut i32) (i32.const 0))
+    (global $sum (mut i32) (i32.const 0))
+    (func $worker (param i32)
+      call $index global.get $child i32.ne if unreachable end
+      call $get if unreachable end
+      i32.const 55 call $set
+      local.get 0 global.set $sum
+      global.get $main call $yr drop
+      call $get i32.const 55 i32.ne if unreachable end
+      global.get $sum i32.const 1 i32.add global.set $sum)
+    (func $wide (param i64) local.get 0 i64.const 32 i64.shr_u i32.wrap_i64 global.set $sum)
+    (func $bad)
+    (func $boom (param i32) unreachable)
+    (func $nested (param i32)
+      local.get 0 call $later
+      call $suspend drop
+      i32.const 413 global.set $sum)
+    (func $loop (param i32)
+      loop
+        global.get $sum i32.const 1 i32.add global.set $sum
+        call $yield drop
+        local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0
+      end)
+    (func $writer (param i32)
+      i32.const 40 i32.const 793 i32.store
+      local.get 0 i32.const 40 call $write if unreachable end)
+    (elem (i32.const 0) $worker $wide $bad $boom $nested $loop $writer)
+    (func (export "channel") (param i32) (result i32)
+      (local $pair i64) (local $r i32) (local $w i32) (local $set i32)
+      call $pair local.tee $pair i32.wrap_i64 local.set $r
+      local.get $pair i64.const 32 i64.shr_u i32.wrap_i64 local.set $w
+      i32.const 6 local.get $w call $new call $later
+      local.get 0 if
+        local.get $r i32.const 44 call $read-async i32.const -1 i32.ne if unreachable end
+        local.get $r call $make local.tee $set call $join
+        local.get $set i32.const 48 call $wait i32.const 4 i32.ne if unreachable end
+        i32.const 48 i32.load local.get $r i32.ne if unreachable end
+        local.get $r i32.const 0 call $join
+        local.get $set call $close
+      else
+        local.get $r i32.const 44 call $read if unreachable end
+      end
+      local.get $r call $drop-r
+      local.get $w call $drop-w
+      i32.const 44 i32.load)
+    (func (export "run") (param i32) (result i32)
+      i32.const 93 call $set
+      call $index global.set $main
+      i32.const 0 local.get 0 call $new global.set $child
+      global.get $child call $sr drop
+      call $get i32.const 93 i32.ne if unreachable end
+      global.get $sum local.get 0 i32.ne if unreachable end
+      global.get $child call $yp drop
+      global.get $sum)
+    (func (export "wide") (param i64) (result i32)
+      i32.const 1 local.get 0 call $new64 call $later
+      call $yield drop global.get $sum)
+    (func (export "nested") (result i32)
+      i32.const 4 call $index call $new global.set $child
+      global.get $child call $later
+      global.get $child call $sp drop
+      global.get $child call $yr drop global.get $sum)
+    (func (export "many") (param i32) (result i32)
+      i32.const 0 global.set $sum
+      i32.const 5 local.get 0 call $new call $later
+      loop
+        call $yield drop
+        global.get $sum local.get 0 i32.lt_u br_if 0
+      end global.get $sum)
+    (func (export "invalid") (param i32)
+      local.get 0 i32.const 0 call $new call $yr drop)
+    (func (export "self") call $index call $later)
+    (func (export "blocked") call $suspend drop))
+  (core instance $a (instantiate $app (with "s" (instance $s)) (with "a" (instance $api))))
+  (func (export "run") (param "n" u32) (result u32) (canon lift (core func $a "run")))
+  (func (export "channel") (param "mode" u32) (result u32) (canon lift (core func $a "channel")))
+  (func (export "wide") (param "n" u64) (result u32) (canon lift (core func $a "wide")))
+  (func (export "nested") (result u32) (canon lift (core func $a "nested")))
+  (func (export "many") (param "n" u32) (result u32) (canon lift (core func $a "many")))
+  (func (export "invalid") (param "n" u32) (canon lift (core func $a "invalid")))
+  (func (export "self") (canon lift (core func $a "self")))
+  (func (export "blocked") (canon lift (core func $a "blocked"))))

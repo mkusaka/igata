@@ -6,6 +6,11 @@ enum Async {
     CancelTask,
     Get,
     Set,
+    ThreadIndex,
+    Parallelism,
+    ThreadNew(usize, u8),
+    ResumeLater,
+    Switch(bool, bool, bool),
     Yield,
     Pressure(bool),
     SetNew,
@@ -292,7 +297,7 @@ impl<H: Host> Instance<H> {
         self.scheduler().errors.insert(id, msg);
         Ok(id)
     }
-    fn async_call(&mut self, index: usize, op: Async, args: &[u64]) -> R<Vec<u64>> {
+    fn async_call(&mut self, index: usize, op: Async, args: &[u64], base: usize) -> R<Vec<u64>> {
         use Async::*;
         let id = args.first().copied().unwrap_or_default() as u32;
         let arg = |n: usize| args.get(n).copied().map(|v| v as u32).ok_or(BAD);
@@ -309,8 +314,24 @@ impl<H: Host> Instance<H> {
                 }
                 .ok_or(BAD)?;
             }
+            ThreadIndex => return one(self.thread_group()?.active),
+            Parallelism => return one(1),
+            ThreadNew(table, bits) => {
+                let index = *args.first().ok_or(BAD)?;
+                let arg = *args.get(1).ok_or(BAD)?;
+                return one(self.new_thread(table, bits, index, arg)?);
+            }
+            ResumeLater => self.resume_later(id)?,
+            Switch(ready, targeted, promote) => {
+                self.switch_thread(ready, targeted.then_some(id), promote)?;
+                return one(0);
+            }
             Yield => {
-                std::thread::yield_now();
+                if self.task()?.threads.is_some() {
+                    self.switch_thread(true, None, false)?;
+                } else {
+                    std::thread::yield_now();
+                }
                 return one(0);
             }
             Return(sig) => self.return_task(sig, args)?,
@@ -349,15 +370,13 @@ impl<H: Host> Instance<H> {
             Wait(memory, wait) => {
                 let p = arg(1)? as usize;
                 span(self.rt.memory_at(memory).ok_or(OOB)?.len(), p, 8, 4)?;
-                let [code, handle, status] = self.wait_event(id, wait)?;
-                let mem = if memory == 0 {
-                    &mut self.rt.memory
-                } else {
-                    &mut self.rt.extra.get_mut(memory - 1).ok_or(OOB)?.memory
-                };
-                mem[p..p + 4].copy_from_slice(&handle.to_le_bytes());
-                mem[p + 4..p + 8].copy_from_slice(&status.to_le_bytes());
-                return one(code);
+                let defer = wait && self.has_ready_thread();
+                let event = self.wait_event(id, wait && !defer)?;
+                if defer && event[0] == 0 {
+                    self.park_wait(base, ThreadWait::Set(id, memory, p))?;
+                    return one(0);
+                }
+                return one(self.store_wait(memory, p, event)?);
             }
             DropTask => {
                 let s = self.scheduler();
@@ -409,7 +428,12 @@ impl<H: Host> Instance<H> {
                 } else {
                     arg(2)? as usize
                 };
-                return one(self.copy_end(index, sig, id, write, arg(1)? as usize, count)?);
+                let result = self.copy_end(index, sig, id, write, arg(1)? as usize, count)?;
+                if !sig.async_ && result == BLOCKED {
+                    self.park_wait(base, ThreadWait::Copy(id))?;
+                    return one(0);
+                }
+                return one(result);
             }
             CancelCopy(ty, write, a) => return one(self.cancel_copy(id, ty, write, a)?),
             DropEnd(ty, write) => self.drop_end(id, ty, write)?,

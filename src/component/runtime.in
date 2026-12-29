@@ -518,7 +518,7 @@ impl<H: Host> Instance<H> {
         let &binding = LOWER.get(index).ok_or(BAD)?;
         if let Lower::Async(op) = binding {
             let args = self.values[base..base + count].to_vec();
-            return self.async_call(index, op, &args);
+            return self.async_call(index, op, &args, base);
         }
         let (interface, function, sig, guest) = match binding {
             Lower::Host(interface, function, sig) => (interface, function, sig, None),
@@ -667,7 +667,10 @@ impl<H: Host> Instance<H> {
             ..Task::default()
         });
         let raw = self.call_task(core, sig, &flat);
-        let task = self.scheduler().task.take().ok_or(BAD)?;
+        let mut task = self.scheduler().task.take().ok_or(BAD)?;
+        if let Some(group) = task.threads.take() {
+            self.release_threads(*group)?;
+        }
         // A borrow is scoped to this call, even if guest code trapped or
         // neglected to drop the borrowed handle. Keep the original trap.
         if let Some(table) = self.rt.resources.as_mut() {

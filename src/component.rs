@@ -29,6 +29,7 @@ mod linker;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
         | WasmFeatures::COMPONENT_MODEL
+        | WasmFeatures::CM_THREADING
         | WasmFeatures::CM_VALUES
         | WasmFeatures::CM_ASYNC
         | WasmFeatures::CM_ASYNC_STACKFUL
@@ -59,6 +60,7 @@ fn core_space(kind: ExternalKind) -> usize {
 pub(super) struct Linked {
     pub wasm: Vec<u8>,
     pub bindings: String,
+    pub threads: bool,
 }
 
 #[derive(Clone)]
@@ -294,6 +296,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
         linker,
         resource_types,
         starts,
+        threads,
         lowers,
         lifts,
         channels,
@@ -303,6 +306,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     bindings.push_str(include_str!("component/runtime.in"));
     bindings.push_str(include_str!("component/bridge.in"));
     bindings.push_str(include_str!("component/start.in"));
+    bindings.push_str(include_str!("component/thread.in"));
     writeln!(bindings, "static STARTS:&[Init]=&[{}];", starts.join(","))?;
     bindings.push_str(include_str!("component/async.in"));
     bindings.push_str(include_str!("component/future.in"));
@@ -346,6 +350,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     )?;
     Ok(Linked {
         wasm: linker.encode()?,
+        threads,
         bindings,
     })
 }

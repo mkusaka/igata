@@ -39,7 +39,33 @@ impl Schema<'_> {
                 format!("Return({})", sig(self.value(result)?, &options)?)
             }
             TaskCancel => "CancelTask".into(),
+            ThreadIndex => "ThreadIndex".into(),
+            ThreadAvailableParallelism => "Parallelism".into(),
+            ThreadNewIndirect {
+                func_ty_index,
+                table_index,
+            } => {
+                let table = core[ExternalKind::Table as usize][table_index as usize].defined()?;
+                let ty = self
+                    .types
+                    .as_ref()
+                    .core_type_at_in_component(func_ty_index)
+                    .unwrap_sub();
+                let sig = self.types[ty].unwrap_func();
+                let bits = if sig.params() == [ValType::I64] {
+                    64
+                } else {
+                    32
+                };
+                format!("ThreadNew({table},{bits})")
+            }
+            ThreadResumeLater => "ResumeLater".into(),
             ThreadYield => "Yield".into(),
+            ThreadSuspend => "Switch(false,false,false)".into(),
+            ThreadYieldThenResume => "Switch(true,true,false)".into(),
+            ThreadSuspendThenResume => "Switch(false,true,false)".into(),
+            ThreadYieldThenPromote => "Switch(true,true,true)".into(),
+            ThreadSuspendThenPromote => "Switch(false,true,true)".into(),
             SubtaskDrop => "DropTask".into(),
             SubtaskCancel { async_ } => format!("CancelSubtask({async_})"),
             WaitableSetNew => "SetNew".into(),

@@ -1,0 +1,47 @@
+use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let bound = vm.rt.limits.max_stack_values;
+    for mode in 0..32 {
+        assert_eq!(
+            vm.invoke_component("channel", &[N(mode % 2)]),
+            Ok(Some(N(793)))
+        );
+    }
+    for n in [0, 42, u32::MAX as u64] {
+        assert_eq!(
+            vm.invoke_component("run", &[N(n)]),
+            Ok(Some(N((n + 1) as u32 as u64)))
+        );
+        assert_eq!(vm.invoke_component("wide", &[N(n << 32)]), Ok(Some(N(n))));
+        assert_eq!(vm.invoke_component("nested", &[]), Ok(Some(N(413))));
+    }
+    assert_eq!(vm.invoke_component("many", &[N(8192)]), Ok(Some(N(8192))));
+    for (i, trap) in [
+        (1, Trap::IndirectCallTypeMismatch),
+        (2, Trap::IndirectCallTypeMismatch),
+        (3, Trap::Unreachable),
+        (7, Trap::UninitializedElement),
+        (8, Trap::TableOutOfBounds),
+    ] {
+        assert_eq!(vm.invoke_component("invalid", &[N(i)]), Err(trap));
+        assert_eq!(vm.rt.limits.max_stack_values, bound);
+        assert_eq!(vm.invoke_component("run", &[N(i)]), Ok(Some(N(i + 1))));
+    }
+    assert_eq!(
+        vm.invoke_component("self", &[]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(
+        vm.invoke_component("blocked", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(vm.rt.limits.max_stack_values, bound);
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    vm.rt.limits.max_stack_values = 2;
+    assert_eq!(
+        vm.invoke_component("run", &[N(0)]),
+        Err(Trap::StackOverflow)
+    );
+    assert_eq!(vm.rt.limits.max_stack_values, 2);
+}

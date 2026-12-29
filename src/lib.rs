@@ -54,6 +54,7 @@ struct Module {
     object: Vec<bool>,
     parents: Vec<Option<u32>>,
     signatures: Vec<usize>,
+    cm_closures: Vec<u8>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
     exports: Vec<(String, u32)>,
@@ -502,7 +503,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
             }
             let linked = component::link(&bytes)?;
             bytes = linked.wasm;
-            component_plan = Some(linked.bindings);
+            component_plan = Some((linked.bindings, linked.threads));
         }
         #[cfg(not(feature = "components"))]
         return Err("rebuild Igata with --features components".into());
@@ -515,6 +516,21 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
         return Err("floating point disabled by deterministic profile".into());
     }
     let (mut m, bodies) = parse_profile(&bytes, &o.wasm_profile)?;
+    #[cfg(feature = "components")]
+    if matches!(component_plan, Some((_, true))) {
+        m.cm_closures = m
+            .funcs
+            .iter()
+            .map(|&ty| {
+                let sig = &m.types[ty as usize];
+                match (sig.params(), sig.results()) {
+                    ([ValType::I32], []) => 32,
+                    ([ValType::I64], []) => 64,
+                    _ => 0,
+                }
+            })
+            .collect();
+    }
     m.half = half;
     m.constructors = constructors;
     m.relaxed_dead_code = o.relaxed_dead_code;
@@ -973,10 +989,11 @@ native-simd=[]
         output.put(&dir.join("data.bin"), &m.data)?
     }
     #[cfg(feature = "components")]
-    let bindings = component_plan;
+    let bindings = component_plan.map(|(source, _)| source);
     #[cfg(not(feature = "components"))]
     let bindings: Option<String> = None;
     if let Some(source) = bindings {
+        writeln!(root, "static CM_CLOSURES:&[u8]=&{:?};", m.cm_closures)?;
         root.push_str(&source);
     } else {
         root.push_str(include_str!("core_import.in"));
@@ -1144,6 +1161,12 @@ pub fn inspect(path: &Path) -> Result<(), String> {
 // may target any matching function. Only identical, typed bodies share code.
 fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
     let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
+    // thread.new-indirect reaches table entries outside the core call graph.
+    for (i, &width) in m.cm_closures.iter().enumerate() {
+        if width != 0 {
+            pending.push(i as u32);
+        }
+    }
     let mut live = vec![false; m.funcs.len()];
     let mut by_type = vec![vec![]; m.types.len()];
     for (id, &t) in m.funcs.iter().enumerate() {

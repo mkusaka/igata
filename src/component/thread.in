@@ -1,0 +1,283 @@
+// Core execution already uses explicit register and return stacks. Saving
+// those stacks on a canonical thread switch avoids Rust stack recursion.
+use component_state::{GuestThread, ThreadGroup, ThreadWait};
+impl<H: Host> Instance<H> {
+    fn thread_group(&mut self) -> R<&mut ThreadGroup> {
+        let nesting = self.rt.resources.as_ref().ok_or(BAD)?.nesting;
+        let task = self.task()?;
+        if task.nesting != nesting || task.lift == usize::MAX || CAN_SWITCH {
+            return Err(BAD);
+        }
+        if task.threads.is_none() {
+            let id = self.reserve_handles(1)?;
+            self.task()?.threads = Some(Box::new(ThreadGroup {
+                implicit: id,
+                active: id,
+                ..ThreadGroup::default()
+            }));
+        }
+        self.task()?.threads.as_deref_mut().ok_or(BAD)
+    }
+    fn new_thread(&mut self, table: usize, bits: u8, index: u64, arg: u64) -> R<u32> {
+        let entry = self.rt.table_get_at(table, index)?;
+        if entry == u64::MAX {
+            return Err(Trap::UninitializedElement);
+        }
+        let entry = usize::try_from(entry).map_err(|_| Trap::IndirectCallTypeMismatch)?;
+        if CM_CLOSURES.get(entry) != Some(&bits) {
+            return Err(Trap::IndirectCallTypeMismatch);
+        }
+        if self.thread_group()?.parked.len() >= 4095 {
+            return Ok(u32::MAX);
+        }
+        let id = self.reserve_handles(1)?;
+        self.rt.limits.max_stack_values = self
+            .rt
+            .limits
+            .max_stack_values
+            .checked_sub(1)
+            .ok_or(Trap::StackOverflow)?;
+        self.thread_group()?.parked.insert(
+            id,
+            GuestThread {
+                values: vec![arg],
+                high: if WIDE { vec![0] } else { Vec::new() },
+                resume: Some((entry, 0, 0)),
+                ..GuestThread::default()
+            },
+        );
+        Ok(id)
+    }
+    fn resume_later(&mut self, id: u32) -> R<()> {
+        let g = self.thread_group()?;
+        if !g.parked.contains_key(&id) || g.ready.contains(&id) || g.waiting.contains_key(&id) {
+            return Err(INVALID);
+        }
+        g.ready.push_back(id);
+        Ok(())
+    }
+    fn switch_thread(&mut self, ready: bool, target: Option<u32>, promote: bool) -> R<()> {
+        let g = self.thread_group()?;
+        let selected = if let Some(id) = target {
+            if !g.parked.contains_key(&id) {
+                return Err(INVALID);
+            }
+            if !promote && g.waiting.contains_key(&id) {
+                return Err(INVALID);
+            }
+            match (promote, g.ready.iter().position(|&i| i == id)) {
+                (true, Some(i)) => g.ready.remove(i),
+                (true, None) => g.ready.pop_front(),
+                (false, Some(_)) => return Err(INVALID),
+                (false, None) => Some(id),
+            }
+        } else {
+            g.ready.pop_front()
+        };
+        let Some(id) = selected else {
+            if !ready {
+                return Err(BAD);
+            }
+            std::thread::yield_now();
+            return Ok(());
+        };
+        g.request = Some((id, ready));
+        Ok(())
+    }
+    fn release_threads(&mut self, group: ThreadGroup) -> R<()> {
+        for (_, wait) in group.waiting.into_values() {
+            if let ThreadWait::Copy(id) = wait
+                && let Some(e) = self.scheduler().ends.get_mut(&id)
+            {
+                e.buffer = None;
+                e.event = None;
+            }
+        }
+        for thread in group.parked.into_values() {
+            self.rt.limits.max_stack_values += thread.values.len();
+            for _ in thread.frames {
+                self.rt.leave();
+            }
+            for r in thread.pins {
+                self.rt.heap.unpin(r)?;
+            }
+        }
+        Ok(())
+    }
+    // Called at the dispatch boundary, after a canonical instruction returns.
+    // A callback, allocator or destructor nested in the same component must
+    // never accidentally switch out its caller's stack.
+    #[inline]
+    pub(super) fn thread_return(&mut self, results: usize) -> R<ThreadReturn> {
+        let Some(table) = self.rt.resources.as_mut() else {
+            return Ok(ThreadReturn::Continue);
+        };
+        let Some(task) = table.scheduler.task.as_mut() else {
+            return Ok(ThreadReturn::Continue);
+        };
+        if task.nesting != table.nesting
+            || task.threads.as_ref().is_none_or(|g| {
+                g.request.is_none() && g.waiting.is_empty() && !self.frames.is_empty()
+            })
+        {
+            return Ok(ThreadReturn::Continue);
+        }
+        let mut group = task.threads.take().ok_or(BAD)?;
+        let outcome = self.dispatch_threads(&mut group, results);
+        self.task()?.threads = Some(group);
+        outcome
+    }
+    fn dispatch_threads(&mut self, g: &mut ThreadGroup, mut results: usize) -> R<ThreadReturn> {
+        if !g.waiting.is_empty() {
+            self.wake_threads(g)?;
+            if g.request.is_none() && !self.frames.is_empty() {
+                return Ok(ThreadReturn::Continue);
+            }
+        }
+        loop {
+            let id = if let Some((next, ready)) = g.request.take() {
+                let remaining = self
+                    .rt
+                    .limits
+                    .max_stack_values
+                    .checked_sub(self.values.len())
+                    .ok_or(Trap::StackOverflow)?;
+                let mut pins = Vec::new();
+                if HAS_HEAP {
+                    for &r in &self.values {
+                        if self.rt.heap.type_id(r).is_ok() {
+                            if let Err(error) = self.rt.heap.pin(r) {
+                                for p in pins {
+                                    self.rt.heap.unpin(p)?;
+                                }
+                                return Err(error);
+                            }
+                            pins.push(r);
+                        }
+                    }
+                }
+                self.rt.limits.max_stack_values = remaining;
+                let resume = self.frames.pop();
+                if resume.is_some() {
+                    self.rt.leave();
+                }
+                g.parked.insert(
+                    g.active,
+                    GuestThread {
+                        values: std::mem::take(&mut self.values),
+                        high: std::mem::take(&mut self.high),
+                        frames: std::mem::take(&mut self.frames),
+                        resume,
+                        pins,
+                        context: self.task()?.context,
+                    },
+                );
+                if ready {
+                    g.ready.push_back(g.active);
+                }
+                next
+            } else {
+                if g.active == g.implicit {
+                    g.output = Some(self.values[..results].to_vec());
+                }
+                let Some(next) = g.ready.pop_front() else {
+                    if !g.parked.is_empty() {
+                        return Err(BAD);
+                    }
+                    g.active = g.implicit;
+                    return Ok(ThreadReturn::Finish(g.output.take().ok_or(BAD)?));
+                };
+                next
+            };
+            let thread = g.parked.remove(&id).ok_or(INVALID)?;
+            self.rt.limits.max_stack_values += thread.values.len();
+            self.values = thread.values;
+            self.high = thread.high;
+            self.frames = thread.frames;
+            self.task()?.context = thread.context;
+            g.active = id;
+            if HAS_HEAP {
+                self.rt.heap.suspend(&[])?;
+                for r in thread.pins {
+                    self.rt.heap.unpin(r)?;
+                }
+            }
+            if let Some((id, base, pc)) = thread.resume {
+                return Ok(ThreadReturn::Resume(id, base, pc));
+            }
+            // A tail call of a switching intrinsic resumes by returning 0.
+            results = 1;
+        }
+    }
+}
+
+impl<H: Host> Instance<H> {
+    fn has_ready_thread(&self) -> bool {
+        self.rt.resources.as_ref().is_some_and(|r| {
+            r.scheduler.task.as_ref().is_some_and(|t| {
+                t.nesting == r.nesting && t.threads.as_ref().is_some_and(|g| !g.ready.is_empty())
+            })
+        })
+    }
+    fn park_wait(&mut self, base: usize, wait: ThreadWait) -> R<()> {
+        self.switch_thread(false, None, false)?;
+        let g = self.thread_group()?;
+        g.waiting.insert(g.active, (base, wait));
+        Ok(())
+    }
+    fn store_wait(&mut self, memory: usize, p: usize, [code, handle, status]: Event) -> R<u32> {
+        let mem = if memory == 0 {
+            &mut self.rt.memory
+        } else {
+            &mut self.rt.extra.get_mut(memory - 1).ok_or(OOB)?.memory
+        };
+        span(mem.len(), p, 8, 4)?;
+        mem[p..p + 4].copy_from_slice(&handle.to_le_bytes());
+        mem[p + 4..p + 8].copy_from_slice(&status.to_le_bytes());
+        Ok(code)
+    }
+    fn wake_threads(&mut self, g: &mut ThreadGroup) -> R<()> {
+        loop {
+            let mut pending = false;
+            let mut signalled = Vec::new();
+            for (&id, &(base, wait)) in &g.waiting {
+                if id == g.active {
+                    continue;
+                }
+                self.rt.tick(1)?;
+                let status = match wait {
+                    ThreadWait::Set(set, memory, p) => {
+                        let event = self.wait_event(set, false)?;
+                        if event[0] == 0 {
+                            let s = self.scheduler();
+                            pending |= s.membership.iter().any(|(id, &member)| {
+                                member == set && s.tasks.get(id).is_some_and(|t| !t.delivered)
+                            });
+                            continue;
+                        }
+                        self.store_wait(memory, p, event)?
+                    }
+                    ThreadWait::Copy(end) => {
+                        let Some(event) = self.take_event(end)? else {
+                            continue;
+                        };
+                        event[2]
+                    }
+                };
+                *g.parked
+                    .get_mut(&id)
+                    .and_then(|thread| thread.values.get_mut(base))
+                    .ok_or(BAD)? = status as u64;
+                signalled.push(id);
+            }
+            for id in signalled {
+                g.waiting.remove(&id);
+                g.ready.push_back(id);
+            }
+            if !pending || !g.ready.is_empty() || g.request.is_some() || !self.frames.is_empty() {
+                return Ok(());
+            }
+            std::thread::yield_now();
+        }
+    }
+}
