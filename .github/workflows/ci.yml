@@ -96,13 +96,17 @@ jobs:
             cargo check --locked --target "$triple"
             cargo check --offline --features native-simd --target "$triple" --manifest-path target/control/Cargo.toml
           done
-  cpython:
+  large:
+    strategy:
+      fail-fast: false
+      matrix:
+        guest: [cpython, googlesql, inference]
     runs-on: instabox-medium
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold unzip curl
       - run: rustup default stable
-      - run: IGATA_LARGE_JOBS=2 bash scripts/cpython.sh
+      - run: IGATA_LARGE_JOBS=2 bash scripts/${{ matrix.guest }}.sh

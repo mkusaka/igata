@@ -1,0 +1,138 @@
+mod guest_threads {
+    use super::{FUNCS, Host, Instance, Runtime, Trap, export};
+    use std::sync::{Arc, Mutex};
+    use std::thread::{Builder, JoinHandle};
+
+    type Completion = JoinHandle<Result<(), Trap>>;
+    struct Group {
+        initial: Runtime,
+        start: usize,
+        max: u32,
+        children: Mutex<(u32, Vec<Completion>)>,
+    }
+
+    /// An explicit capability for the wasi.thread-spawn ABI.
+    #[derive(Clone)]
+    pub struct ThreadHost<H> {
+        pub inner: H,
+        group: Arc<Group>,
+    }
+
+    impl<H: Host + Clone + Send + 'static> Instance<H> {
+        /// Start one export in a fresh agent. Private state is cloned at this
+        /// boundary. Shared memories and the cancellation handle retain identity.
+        pub fn spawn_export(
+            &self,
+            name: &str,
+            args: &[u64],
+        ) -> Result<JoinHandle<Result<Vec<u64>, Trap>>, Trap> {
+            let id = export(name).ok_or(Trap::UnknownExport)?;
+            if FUNCS[id].params != args.len() || FUNCS[id].vector_abi {
+                return Err(Trap::InvalidArguments);
+            }
+            let mut child = self.fork();
+            let args = args.to_vec();
+            Builder::new()
+                .spawn(move || child.execute(id, &args))
+                .map_err(|_| Trap::ResourceLimitExceeded)
+        }
+
+        /// Permit at most max_threads guest-created agents over the life of
+        /// the group. Children start with private state from this boundary.
+        pub fn into_threaded(self, max_threads: u32) -> Result<Instance<ThreadHost<H>>, Trap> {
+            if !(1..=65_536).contains(&max_threads) {
+                return Err(Trap::ResourceLimitExceeded);
+            }
+            let start = export("wasi_thread_start").ok_or(Trap::UnknownExport)?;
+            if FUNCS[start].params != 2 || FUNCS[start].results != 0 || FUNCS[start].vector_abi {
+                return Err(Trap::InvalidArguments);
+            }
+            let group = Arc::new(Group {
+                initial: self.rt.clone(),
+                start,
+                max: max_threads,
+                children: Mutex::new((0, Vec::new())),
+            });
+            Ok(Instance::with_state(
+                self.rt,
+                ThreadHost {
+                    inner: self.host,
+                    group,
+                },
+            ))
+        }
+    }
+
+    impl<H: Host + Clone + Send + 'static> ThreadHost<H> {
+        fn spawn(&self, argument: u32) -> Result<u32, Trap> {
+            let mut children = self.group.children.lock().map_err(|_| Trap::Cancelled)?;
+            if children.0 >= self.group.max || children.1.try_reserve(1).is_err() {
+                return Err(Trap::ResourceLimitExceeded);
+            }
+            let tid = children.0 + 1;
+            let start = self.group.start;
+            let mut child = Instance::with_state(self.group.initial.clone(), self.clone());
+            let thread = Builder::new()
+                .spawn(move || {
+                    child
+                        .execute(start, &[tid.into(), argument.into()])
+                        .map(|_| ())
+                })
+                .map_err(|_| Trap::ResourceLimitExceeded)?;
+            children.0 = tid;
+            children.1.push(thread);
+            Ok(tid)
+        }
+
+        /// Call from the owner after the last root invocation. Drain descendants
+        /// as well, returning the first observed failure after joining all agents.
+        pub fn join_all(&self) -> Result<(), Trap> {
+            let mut result = Ok(());
+            loop {
+                let thread = self
+                    .group
+                    .children
+                    .lock()
+                    .map_err(|_| Trap::Cancelled)?
+                    .1
+                    .pop();
+                let Some(thread) = thread else { return result };
+                result = result.and(thread.join().unwrap_or(Err(Trap::Cancelled)));
+            }
+        }
+    }
+
+    impl<H: Host + Clone + Send + 'static> Host for ThreadHost<H> {
+        fn validate_import(
+            &self,
+            module: &str,
+            name: &str,
+            params: &[&str],
+            results: &[&str],
+        ) -> Result<(), Trap> {
+            self.inner.validate_import(module, name, params, results)
+        }
+        fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+            self.inner.global(module, name)
+        }
+        fn call(
+            &mut self,
+            module: &str,
+            name: &str,
+            args: &[u64],
+            bytes: &mut [u8],
+        ) -> Result<Vec<u64>, Trap> {
+            if module == "wasi" && name == "thread-spawn" {
+                let [argument] = args else {
+                    return Err(Trap::InvalidArguments);
+                };
+                // The proposal specifies a negative i32 on spawn failure.
+                return Ok(vec![u64::from(
+                    self.spawn(*argument as u32).unwrap_or(u32::MAX),
+                )]);
+            }
+            self.inner.call(module, name, args, bytes)
+        }
+    }
+}
+pub use guest_threads::ThreadHost;

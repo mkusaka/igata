@@ -1,0 +1,147 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+struct Env;
+impl Host for Env {
+    fn call(
+        &mut self,
+        m: &str,
+        n: &str,
+        args: &[u64],
+        memory: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        match (m, n, args) {
+            ("env", "write", [byte]) => {
+                memory[16] = *byte as u8;
+                Ok(vec![])
+            }
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
+
+fn new() -> Instance<Env> {
+    Instance::new(
+        Env,
+        Limits {
+            max_pages: 6,
+            deadline: Some(Instant::now() + Duration::from_secs(30)),
+            ..Limits::default()
+        },
+    )
+    .unwrap()
+}
+
+fn registered(g: &Instance<Env>, addr: usize, n: usize) {
+    let start = Instant::now();
+    let shared = g.rt.shared_memory(0).unwrap();
+    while shared.waiter_count(addr) != n {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn atomic_fanout_and_private_state() {
+    let mut g = new();
+    assert_eq!(g.export_seed(), Ok(0xfeca));
+    let mut other = g.fork();
+    let children = (0..8)
+        .map(|_| g.spawn_export("bump", &[4096]).unwrap())
+        .collect::<Vec<_>>();
+    for child in children {
+        child.join().unwrap().unwrap();
+    }
+    assert_eq!(g.export_load(0), Ok(32768));
+    assert_eq!(other.export_load(0), Ok(32768));
+    assert_eq!(new().export_load(0), Ok(0));
+    assert_eq!(g.export_load(1), Err(Trap::UnalignedAtomic));
+    assert_eq!(g.export_load(65536), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(g.export_cas8(256, 0x1ff), Ok(0));
+    assert_eq!(other.export_cas8(10, 2), Ok(255));
+    assert_eq!(other.export_sub16(256), Ok(255));
+    assert_eq!(g.export_load(12), Ok(65535));
+    other.export_private_store(99).unwrap();
+    assert_eq!(g.invoke("private_read", &[]), Ok(vec![42, 0]));
+    assert_eq!(other.invoke("private_read", &[]), Ok(vec![99, 99]));
+    g.export_via_host(234).unwrap();
+    assert_eq!(other.export_load(16), Ok(234));
+    g.invoke128("vector", &[u128::MAX - 1]).unwrap();
+    assert_eq!(other.invoke128("vector_read", &[]), Ok(vec![u128::MAX - 1]));
+    assert!(g.rt.memory.is_empty());
+    g.rt.with_memory_mut(|m| m[16] = 1);
+    assert_eq!(other.rt.with_memory(|m| m[16]), 1);
+}
+
+#[test]
+fn selective_wake_mismatch_timeout_and_cancellation() {
+    let mut g = new();
+    assert_eq!(g.export_wait(4, 1, -1), Ok(1));
+    assert_eq!(g.export_wait(4, 0, 0), Ok(2));
+    assert_eq!(g.export_wait(4, 0, 1_000_000), Ok(2));
+    assert_eq!(g.export_wait64(4, 0, 1), Err(Trap::UnalignedAtomic));
+    assert_eq!(g.export_notify(1, 1), Err(Trap::UnalignedAtomic));
+    assert_eq!(g.export_wait(65536, 0, 0), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(g.export_notify(65536, 1), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(g.export_wait_private(), Err(Trap::WaitOnUnsharedMemory));
+    let a = g.spawn_export("wait", &[0, 0, u64::MAX]).unwrap();
+    registered(&g, 0, 1);
+    let b = g.spawn_export("wait64", &[0, 0, u64::MAX]).unwrap();
+    registered(&g, 0, 2);
+    let c = g.spawn_export("wait", &[4, 0, u64::MAX]).unwrap();
+    registered(&g, 4, 1);
+    assert_eq!(g.export_notify(0, 0), Ok(0));
+    assert_eq!(g.export_notify(0, 1), Ok(1));
+    assert_eq!(a.join().unwrap(), Ok(vec![0]));
+    assert_eq!(g.export_notify(0, -1), Ok(1));
+    assert_eq!(b.join().unwrap(), Ok(vec![0]));
+    assert_eq!(g.export_notify(0, 1), Ok(0));
+    g.rt.limits.cancel.store(true, Ordering::Release);
+    assert_eq!(c.join().unwrap(), Err(Trap::Cancelled));
+    registered(&g, 4, 0);
+    let mut late = new();
+    late.rt.limits.deadline = Some(Instant::now() + Duration::from_millis(15));
+    assert_eq!(late.export_wait(0, 0, -1), Err(Trap::DeadlineExceeded));
+    registered(&late, 0, 0);
+}
+
+#[test]
+fn mixed_memory_widths_bulk_copy_and_group_growth() {
+    let mut g = new();
+    let mut other = g.fork();
+    g.export_bulk().unwrap();
+    assert_eq!(other.export_load(4), Ok(i32::from_le_bytes(*b"abcd")));
+    assert_eq!(other.export_exchange64(0, 42), Ok(0x0101010101010101));
+    assert_eq!(g.export_exchange64(0, -1), Ok(42));
+    assert_eq!(g.export_exchange64(-8, 0), Err(Trap::MemoryOutOfBounds));
+    other.export_grow_private(1).unwrap();
+    let a = g.spawn_export("grow", &[2]).unwrap();
+    let b = g.spawn_export("grow_extra", &[2]).unwrap();
+    let (a, b) = (a.join().unwrap().unwrap()[0], b.join().unwrap().unwrap()[0]);
+    assert!((a == 1 && b == u64::MAX) || (a == u32::MAX as u64 && b == 1));
+    assert_eq!(other.rt.total_pages(), 6);
+    assert_eq!(g.rt.total_pages(), 5);
+    assert_eq!(other.export_grow(1), Ok(-1));
+    assert_eq!(other.export_grow_extra(1), Ok(-1));
+}
+
+#[test]
+fn wasi_spawn_is_explicit_bounded_and_transitive() {
+    let mut g = new();
+    assert_eq!(g.export_start(128), Err(Trap::UnknownImport));
+    let mut g = g.into_threaded(3).unwrap();
+    assert_eq!(g.export_start(128), Ok(1));
+    g.host.join_all().unwrap();
+    assert_eq!(g.export_load(128), Ok(1));
+    assert_eq!(g.export_load(132), Ok(2));
+    assert_eq!(g.export_start(136), Ok(3));
+    assert_eq!(g.export_start(140), Ok(-1));
+    g.host.join_all().unwrap();
+    assert_eq!(g.export_load(136), Ok(3));
+    assert_eq!(g.export_load(140), Ok(0));
+    let mut fail = new().into_threaded(1).unwrap();
+    assert_eq!(fail.export_start(1), Ok(1));
+    assert_eq!(fail.host.join_all(), Err(Trap::UnalignedAtomic));
+}
