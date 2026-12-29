@@ -63,9 +63,12 @@ The following draft extensions use WAT. Keep experimental syntax separate
 from the binary input contract. Several use internal typed functions for
 validation and compiler-owned call sites for lowering. Ordinary guest strings
 and comments are lexed separately from instruction tokens. The draft parsers
-support standalone core modules. Combining several draft syntaxes in one
-input, using draft operators in component WAT and round-tripping draft binary
-encodings are outside these tests.
+support standalone core modules. The [composition test](../tests/guests/composed.wat)
+uses seven extensions in a single function. Each lowering pass accounts for
+the auxiliary functions emitted by subsequent passes when mapping call sites.
+The static type provider test also combines a recursive type import with
+a string global. Draft operators in component WAT and round-tripping
+draft binary encodings are outside these tests.
 
 - [More array constructors](../tests/guests/constructors.wat) reads slices
   of another array, memory or table. Length is an element count. The
@@ -95,9 +98,10 @@ encodings are outside these tests.
 - [Type imports](../src/type_link.rs) use static type providers.
   `--type-provider records=records.wat` resolves imports from
   `"records"` against named type exports. The linker accepts closed
-  function, struct and array layouts, checks abstract bounds and ignores
-  provider code. It exposes concrete layouts after linking. It does not
-  implement dynamic type identity, private definitions or general recursive
+  function, struct and array layouts, including named self references.
+  It renames the self reference to the imported name, checks abstract
+  bounds and ignores provider code. It exposes concrete layouts after linking. It does not
+  implement dynamic type identity, private definitions or mutually recursive
   type linking.
 - [JIT interface](../tests/guests/environment.wat) uses a finite AOT
   specialization of `func.new`. Declare a named environment with function

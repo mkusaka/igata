@@ -24,31 +24,37 @@ pub fn read_with_globals(
             let Ok(text) = std::fs::read_to_string(path) else {
                 return Err(e.into());
             };
-            if text.contains("func.new") {
-                return Ok((super::function_env::encode(&text)?, BTreeMap::new()));
-            }
-            if text.contains("ref.freeze") {
-                return super::freeze::encode(&text);
-            }
-            if text.contains("vec.") {
-                return super::flex::encode(&text);
-            }
-            if text.contains("string.") || text.contains("stringview_") {
-                return super::string_text::encode(&text, globals);
-            }
-            if text.contains("array.new_") {
-                return super::constructors::encode(&text);
-            }
-            if !text.contains("f16")
-                && !text.contains("_ceil")
-                && !text.contains("_floor")
-                && !text.contains("_trunc")
-            {
-                return Err(e.into());
-            }
-            Ok((encode(&text)?, BTreeMap::new()))
+            fallback(&text, globals, e)
         }
     }
+}
+
+pub fn fallback(
+    text: &str,
+    globals: &mut super::string_text::Globals,
+    original: wat::Error,
+) -> Res<(Vec<u8>, super::constructors::Map)> {
+    // Each stage appends its helpers after the previous stage. Probe
+    // passes discount the inner helper suffix to preserve function IDs.
+    let mut draft = false;
+    for token in Lexer::new(text).iter(0) {
+        let word = token?.src(text);
+        if word == "func.new" {
+            return super::function_env::encode(text, globals);
+        }
+        draft |= word == "ref.freeze"
+            || word.starts_with("vec.")
+            || word.starts_with("string")
+            || word.starts_with("array.new_")
+            || word.contains("f16")
+            || word.ends_with("_ceil")
+            || word.ends_with("_floor")
+            || word.ends_with("_trunc");
+    }
+    if !draft {
+        return Err(original.into());
+    }
+    super::freeze::encode(text, globals)
 }
 const ROUND: &[(&str, u32)] = &[
     ("f32.sqrt_ceil", 0x80),

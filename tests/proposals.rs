@@ -149,7 +149,9 @@ fn named_type_linkage() {
     fs::write(
         &path,
         r#"(module (import "records" "Record" (type $R (sub struct)))
-      (func (export "accept") (param (ref null $R)) (result i32) local.get 0 ref.is_null))"#,
+      (global $s stringref (string.const "ok"))
+      (func (export "accept") (param (ref null $R)) (result i32)
+         global.get $s string.measure_wtf16 local.get 0 ref.is_null i32.add))"#,
     )
     .unwrap();
     assert!(igata::generate(&path, &output, &opts).is_err());
@@ -157,6 +159,9 @@ fn named_type_linkage() {
         ("array i8", false),
         ("func", false),
         ("struct (field i32)", true),
+        ("struct (field (ref null $Missing))", false),
+        ("struct (field (ref null 0x0))", false),
+        ("struct (field (ref null $X))", true),
     ] {
         opts.type_providers.insert(
             "records".into(),
@@ -165,7 +170,7 @@ fn named_type_linkage() {
         assert_eq!(igata::generate(&path, &output, &opts).is_ok(), success);
     }
     fs::write(output.join("src/main.rs"),r#"use igata_guest::{Instance,Limits};
-    fn main(){let mut m=Instance::new((),Limits::default()).unwrap();assert_eq!(m.invoke("accept",&[u64::MAX]).unwrap(),vec![1]);}"#).unwrap();
+    fn main(){let mut m=Instance::new((),Limits::default()).unwrap();assert_eq!(m.invoke("accept",&[u64::MAX]).unwrap(),vec![3]);}"#).unwrap();
     assert!(
         Command::new(env!("CARGO"))
             .args(["run", "--offline", "--quiet"])
@@ -192,6 +197,18 @@ fn main() {
     limits.max_stack_values = 4;
     let mut guest = Instance::new((), limits).unwrap();
     assert_eq!(guest.export_present(), Ok(1));
+}"#,
+    );
+}
+
+#[test]
+fn composed_text_extensions_preserve_helper_ids() {
+    check(
+        "composed",
+        r#"use igata_guest::{Instance, Limits};
+fn main() {
+    let mut guest = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(guest.export_mixed(), Ok((38, 17, 7, 2, 32, 0x3fb504f4, 3)));
 }"#,
     );
 }

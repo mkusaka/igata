@@ -103,6 +103,9 @@ impl Site {
 pub type Globals = std::collections::BTreeMap<usize, Vec<u8>>;
 pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::Map)> {
     use TokenKind::{BlockComment, Id, Integer, LineComment, RParen, Whitespace};
+    if !text.contains("string") {
+        return arrays(text);
+    }
     let lexer = Lexer::new(text);
     let mut ts = lexer
         .iter(0)
@@ -211,13 +214,13 @@ pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::
         write!(probe, "(func {prefix}{i} {check} unreachable)")?;
     }
     probe.push_str(&text[t.offset..]);
-    let mut bytes = super::half_text::encode(&probe)?;
+    let (mut bytes, nested) = arrays(&probe)?;
     super::half_lower::decode(&mut bytes)?;
     let (m, bodies) = parse(&bytes)?;
     let mut map = constructors::Map::new();
     let start = bodies
         .len()
-        .checked_sub(sites.len())
+        .checked_sub(sites.len() + nested.len())
         .ok_or("invalid string helper count")?;
     for ((f, b), (mut site, _)) in bodies[start..].iter().zip(sites) {
         let (p, r) = signature(site.op);
@@ -243,5 +246,18 @@ pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::
         map.insert(f.index, constructors::Constructor::string(site));
     }
     source.push_str(&text[t.offset..]);
-    Ok((super::half_text::encode(&source)?, map))
+    let (bytes, inner) = arrays(&source)?;
+    map.extend(inner);
+    Ok((bytes, map))
+}
+
+fn arrays(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
+    if ["array.new_memory", "array.new_table", "array.new_array"]
+        .iter()
+        .any(|op| text.contains(op))
+    {
+        constructors::encode(text)
+    } else {
+        Ok((super::half_text::encode(text)?, Default::default()))
+    }
 }

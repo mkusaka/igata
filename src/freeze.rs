@@ -62,7 +62,10 @@ fn rules(m: &Module, a: usize, b: usize) -> Res<String> {
     text.push(']');
     Ok(text)
 }
-pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
+pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
+    if !text.contains("ref.freeze") {
+        return super::flex::encode(text, globals);
+    }
     let mut tokens = Vec::new();
     for t in Lexer::new(text).iter(0) {
         let t = t?;
@@ -127,10 +130,11 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
         )?;
     }
     out.push(')');
-    let bytes = wat::parse_str(out)?;
-    let (m, bodies) = parse(&bytes)?;
-    let mut map = constructors::Map::new();
-    for (f, _) in bodies.iter().rev().take(funcs.len()) {
+    let (bytes, mut map) = super::flex::encode(&out, globals)?;
+    let mut copy = bytes.clone();
+    super::half_lower::decode(&mut copy)?;
+    let (m, bodies) = parse(&copy)?;
+    for (f, _) in bodies.iter().rev().skip(map.len()).take(funcs.len()) {
         let sig = m.sig(f.index);
         map.insert(
             f.index,

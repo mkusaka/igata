@@ -118,7 +118,10 @@ fn lower(name: &str, op: &str, helpers: &mut Vec<(Site, String)>, prefix: &str) 
     };
     Ok(ordinary)
 }
-pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
+pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
+    if !text.contains("vec.") {
+        return super::string_text::encode(text, globals);
+    }
     let mut input = String::new();
     let mut end = 0;
     let mut helpers = vec![];
@@ -144,23 +147,19 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
         extra.push_str(helper)
     }
     input.insert_str(end, &extra);
-    let bytes = super::half_text::encode(&input)?;
+    let (bytes, mut map) = super::string_text::encode(&input, globals)?;
     let mut copy = bytes.clone();
     super::half_lower::decode(&mut copy)?;
     let (m, _) = parse(&copy)?;
     let first = m
         .funcs
         .len()
-        .checked_sub(helpers.len())
+        .checked_sub(helpers.len() + map.len())
         .ok_or("invalid flexible vector helpers")?;
-    Ok((
-        bytes,
-        helpers
-            .into_iter()
-            .enumerate()
-            .map(|(i, (s, _))| ((i + first) as u32, constructors::Constructor::vector(s)))
-            .collect(),
-    ))
+    for (i, (site, _)) in helpers.into_iter().enumerate() {
+        map.insert((first + i) as u32, constructors::Constructor::vector(site));
+    }
+    Ok((bytes, map))
 }
 impl Site {
     pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {

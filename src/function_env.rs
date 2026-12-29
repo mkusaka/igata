@@ -107,7 +107,7 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
     }
     Err("missing end".into())
 }
-pub fn encode(text: &str) -> Res<Vec<u8>> {
+pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
     use TokenKind::{BlockComment, Id, LineComment, RParen, Whitespace};
     let mut tokens = vec![];
     for t in Lexer::new(text).iter(0) {
@@ -202,11 +202,12 @@ pub fn encode(text: &str) -> Res<Vec<u8>> {
         )?;
     }
     probe.push(')');
-    let bytes = wat::parse_str(&probe)?;
+    let (mut bytes, nested) = freeze::encode(&probe, &mut Default::default())?;
+    half_lower::decode(&mut bytes)?;
     let (m, bodies) = parse(&bytes)?;
     let offset = bodies
         .len()
-        .checked_sub(sites.len())
+        .checked_sub(sites.len() + nested.len())
         .ok_or("invalid site count")?;
     let mut funcs = String::new();
     for (i, &(mem, ty, id)) in sites.iter().enumerate() {
@@ -230,9 +231,13 @@ pub fn encode(text: &str) -> Res<Vec<u8>> {
             let label = format!("{prefix}{i}_{j}");
             // Validate each generated body as a separate, unexported function.
             let f = format!("(func {label} (type {ty}) {code})(elem declare func {label})");
-            let trial = wat::parse_str(format!("{}{f})", &probe[..probe.len() - 1]))?;
+            let (mut trial, nested) = freeze::encode(
+                &format!("{}{f})", &probe[..probe.len() - 1]),
+                &mut Default::default(),
+            )?;
+            half_lower::decode(&mut trial)?;
             let (_, fs) = parse(&trial)?;
-            let Some((func, b)) = fs.into_iter().next_back() else {
+            let Some((func, b)) = fs.into_iter().nth_back(nested.len()) else {
                 continue;
             };
             if func
@@ -260,5 +265,5 @@ pub fn encode(text: &str) -> Res<Vec<u8>> {
     }
     s.push_str(&funcs);
     s.push(')');
-    Ok(wat::parse_str(s)?)
+    freeze::encode(&s, globals)
 }

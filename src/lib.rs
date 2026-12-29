@@ -500,7 +500,10 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         half_text::read_with_globals(input, &mut literals)?
     } else {
         let linked = type_link::link(&std::fs::read_to_string(input)?, &o.type_providers)?;
-        (wat::parse_str(linked)?, constructors::Map::new())
+        match wat::parse_str(&linked) {
+            Ok(bytes) => (bytes, constructors::Map::new()),
+            Err(e) => half_text::fallback(&linked, &mut literals, e)?,
+        }
     };
     #[cfg(feature = "components")]
     let mut bytes = bytes;

@@ -61,7 +61,11 @@ fn name(s: &str) -> Res<&str> {
     }
     Ok(s)
 }
-fn exports(s: &str) -> Res<BTreeMap<String, String>> {
+struct Layout<'a> {
+    name: &'a str,
+    tokens: Vec<&'a str>,
+}
+fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
     let fields = fields(s)?;
     let mut types = BTreeMap::new();
     let mut exports = BTreeMap::new();
@@ -76,11 +80,25 @@ fn exports(s: &str) -> Res<BTreeMap<String, String>> {
         if let ["(", "export", key, "(", "type", id, ")", ")"] = field.tokens.as_slice() {
             let body = types.get(name(id)?).ok_or("unknown exported type")?;
             if !matches!(body.get(1), Some(&"struct" | &"array" | &"func"))
-                || body.iter().any(|t| t.starts_with('$') || *t == "ref")
+                || body.iter().any(|t| {
+                    (t.starts_with('$') && t != id)
+                        || t.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '+' | '-'))
+                })
             {
-                return Err("type export must have a closed, unnamed field layout".into());
+                return Err(
+                    "type export requires a closed layout with named self references".into(),
+                );
             }
-            if exports.insert(string(key)?, body.join(" ")).is_some() {
+            if exports
+                .insert(
+                    string(key)?,
+                    Layout {
+                        name: id,
+                        tokens: body.to_vec(),
+                    },
+                )
+                .is_some()
+            {
                 return Err("duplicate type export".into());
             }
         }
@@ -124,7 +142,13 @@ pub fn link(source: &str, providers: &BTreeMap<String, String>) -> Res<String> {
                 .and_then(|x| x.get(&string(key).ok()?))
                 .ok_or("unresolved type import")?;
             out.push_str(&source[at..field.start]);
-            out.push_str(&format!("(type {ty} {def})"));
+            let body = def
+                .tokens
+                .iter()
+                .map(|&t| if t == def.name { ty } else { t })
+                .collect::<Vec<_>>()
+                .join(" ");
+            out.push_str(&format!("(type {ty} {body})"));
             checks.push_str(&format!(
                 "(func (param (ref null {ty})) (result (ref null {constraint})) local.get 0)"
             ));
