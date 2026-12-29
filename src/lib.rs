@@ -7,6 +7,7 @@ mod fold;
 pub mod gc;
 mod initializers;
 mod lower;
+mod metadata;
 mod objects;
 pub mod runtime;
 pub mod simd;
@@ -18,6 +19,9 @@ use wasmparser::*;
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
+    shared_types: Vec<bool>,
+    global_types: Vec<GlobalType>,
+    shared_tables: Vec<usize>,
     wide: bool,
     continuations: std::collections::BTreeMap<u32, u32>,
     hot: std::collections::BTreeSet<usize>,
@@ -45,7 +49,15 @@ struct Module {
     has_data: bool,
 }
 impl Module {
+    fn entities(&self) -> bool {
+        !self.shared_tables.is_empty()
+            || self.shared_types.contains(&true)
+            || self.global_types.iter().any(|g| g.shared)
+    }
     fn table(&mut self, a: TableType) -> Res<()> {
+        if a.shared {
+            self.shared_tables.push(self.table_count);
+        }
         self.table64.push(a.table64);
         let max = a
             .maximum
@@ -80,6 +92,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             | WasmFeatures::TAIL_CALL
             | WasmFeatures::MULTI_MEMORY
             | WasmFeatures::STACK_SWITCHING
+            | WasmFeatures::SHARED_EVERYTHING_THREADS
             | WasmFeatures::THREADS
             | WasmFeatures::MEMORY64
             | WasmFeatures::EXTENDED_CONST
@@ -117,6 +130,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             TypeSection(s) => {
                 for group in s {
                     for ty in group?.into_types() {
+                        m.shared_types.push(ty.composite_type.shared);
                         m.parents
                             .push(ty.supertype_idxs.first().and_then(|i| i.as_module_index()));
                         let mut fields = Vec::new();
@@ -149,6 +163,9 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             ImportSection(s) => {
                 for imp in s.into_imports() {
                     let i = imp?;
+                    if let TypeRef::Global(g) = i.ty {
+                        m.global_types.push(g);
+                    }
                     match i.ty {
                         TypeRef::Func(t) | TypeRef::FuncExact(t) => {
                             m.imports.push((i.module.into(), i.name.into()));
@@ -221,6 +238,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             GlobalSection(s) => {
                 for g in s {
                     let g = g?;
+                    m.global_types.push(g.ty);
                     m.wide |= g.ty.content_type == ValType::V128;
                     let val = initializers::value(&m, g.init_expr)?;
                     writeln!(
@@ -419,6 +437,12 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     if o.hot_funcs.iter().any(|&id| id >= m.funcs.len()) {
         return Err("profile references an unknown function".into());
     }
+    if o.hot_funcs.is_empty()
+        && !o.profile_funcs
+        && !matches!(o.profile.as_str(), "fast-build" | "size")
+    {
+        metadata::apply(&bytes, &mut m)?;
+    }
     m.hot.extend(&o.hot_funcs);
     let dir = out.join("src");
     let mut output = output::Output::new(out)?;
@@ -500,7 +524,7 @@ native-simd=[]
     root.push_str(include_str!("switch.in"));
     root.push_str(include_str!("snapshot.in"));
     root.push_str(include_str!("worker.in"));
-    if m.memories.iter().any(|mem| mem.shared) {
+    if m.entities() || m.memories.iter().any(|mem| mem.shared) {
         // The opt-in WASI thread host only accepts the standard scalar ABI.
         // A custom host can still implement an unrelated extension of its own.
         let valid_spawn = m.imports.iter().enumerate().all(|(i, (module, name))| {
@@ -586,7 +610,23 @@ native-simd=[]
     if m.init.contains("init_types[") {
         writeln!(root, "let init_types: &[u32]=&{:?};", m.signatures)?;
     }
+    if m.entities() {
+        root.push_str("rt.prepare_entities();");
+    }
     root.push_str(&m.init);
+    if m.entities() {
+        let globals = m
+            .global_types
+            .iter()
+            .enumerate()
+            .filter_map(|(i, g)| g.shared.then_some(i))
+            .collect::<Vec<_>>();
+        writeln!(
+            root,
+            "rt.publish_entities(&{globals:?},&{:?})?;",
+            m.shared_tables
+        )?;
+    }
     let shared = m
         .memories
         .iter()
@@ -608,8 +648,13 @@ native-simd=[]
         typed(&mut root, name, m.sig(*id), *id)?
     }
     root.push_str("}\nstatic FUNCS:&[Func]=&[\n");
-    let mut code = String::new();
+    // Profiled split builds keep cold and hot code in separate files
+    // so stable Cargo can choose optimization levels per package.
+    let guided =
+        shards > 1 && !m.hot.is_empty() && matches!(o.profile.as_str(), "" | "balanced" | "speed");
+    let mut buffers = [String::new(), String::new()];
     let mut file_sizes = Vec::new();
+    let mut hot_files = std::collections::BTreeSet::new();
     let mut dispatchers = String::new();
     let plan = plan_functions(&m, &bodies)?;
     if o.debug_map {
@@ -733,24 +778,35 @@ native-simd=[]
                 unused.entry(ty).or_insert(id);
                 writeln!(root, "UNUSED{ty},")?;
             }
+            let hot = guided && m.hot.contains(&id);
             if lowered.groups.is_empty() {
-                code.push_str(&lowered.function);
+                buffers[usize::from(hot)].push_str(&lowered.function);
             } else {
                 dispatchers.push_str(&lowered.function);
                 for group in lowered.groups {
+                    if hot {
+                        hot_files.insert(file_sizes.len());
+                    }
                     output.put(&dir.join(format!("part{}.rs", file_sizes.len())), &group)?;
                     file_sizes.push(group.len());
                 }
             }
             id += 1;
-            if !code.is_empty()
-                && ((id - m.imports.len()).is_multiple_of(split)
-                    || code.len() > if shards > 1 { 300_000 } else { 2_000_000 }
-                    || id == m.funcs.len())
-            {
-                output.put(&dir.join(format!("part{}.rs", file_sizes.len())), &code)?;
-                file_sizes.push(code.len());
-                code.clear();
+            let boundary = (id - m.imports.len()).is_multiple_of(split) || id == m.funcs.len();
+            for (kind, code) in buffers.iter_mut().enumerate() {
+                if !code.is_empty()
+                    && (boundary || code.len() > if shards > 1 { 300_000 } else { 2_000_000 })
+                {
+                    if kind == 1 {
+                        hot_files.insert(file_sizes.len());
+                    }
+                    output.put(
+                        &dir.join(format!("part{}.rs", file_sizes.len())),
+                        code.as_bytes(),
+                    )?;
+                    file_sizes.push(code.len());
+                    code.clear();
+                }
             }
         }
     }
@@ -762,8 +818,16 @@ native-simd=[]
         root.push_str(";\n");
     }
     root.push_str(&dispatchers);
+    let mut overrides = String::new();
     if shards > 1 {
-        for (shard, files) in balance_groups(&file_sizes, shards).into_iter().enumerate() {
+        let (groups, first_cold) = partition::groups(&file_sizes, shards, &hot_files);
+        for (shard, files) in groups.into_iter().enumerate() {
+            if shard >= first_cold {
+                writeln!(
+                    overrides,
+                    "[profile.release.package.igata-group{shard}]\nopt-level = \"s\""
+                )?;
+            }
             let mut part = format!("{header}use igata_support::*;\n");
             for i in files {
                 writeln!(part, "include!(\"part{i}.rs\");")?;
@@ -818,30 +882,14 @@ native-simd=[]
     output.put(
         &out.join("Cargo.toml"),
         format!(
-            "[package]\nname = \"igata-guest\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n{deps}\n[profile.release]\n{profile}\n"
+            "[package]\nname = \"igata-guest\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n{deps}\n[profile.release]\n{profile}\n{overrides}"
         ),
     )?;
     let files = std::mem::take(&mut output.files);
     output.commit()?;
     Ok(files)
 }
-// Longest processing time first, using source length as a cost estimate.
-// Stable input indices break ties so worker completion order never matters.
-fn balance_groups(sizes: &[usize], limit: usize) -> Vec<Vec<usize>> {
-    use std::cmp::Reverse;
-    let mut groups = vec![Vec::new(); limit.min(sizes.len())];
-    let mut loads = (0..groups.len())
-        .map(|i| Reverse((0usize, i)))
-        .collect::<std::collections::BinaryHeap<_>>();
-    let mut files = (0..sizes.len()).collect::<Vec<_>>();
-    files.sort_unstable_by_key(|&i| (Reverse(sizes[i]), i));
-    for i in files {
-        let Reverse((load, group)) = loads.pop().unwrap();
-        groups[group].push(i);
-        loads.push(Reverse((load + sizes[i], group)));
-    }
-    groups
-}
+mod partition;
 
 fn flush_data(init: &mut String, run: &mut String) -> Res<()> {
     if !run.is_empty() {
@@ -958,6 +1006,7 @@ pub fn inspect(path: &Path) -> Result<(), String> {
     for (n, i) in &m.exports {
         println!("{n:?} {}", m.sig(*i))
     }
+    metadata::inspect(&bytes);
     Ok(())
 }
 

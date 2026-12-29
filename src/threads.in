@@ -112,6 +112,18 @@ mod guest_threads {
         ) -> Result<(), Trap> {
             self.inner.validate_import(module, name, params, results)
         }
+        fn call128(
+            &mut self,
+            m: &str,
+            n: &str,
+            a: &[u128],
+            b: &mut [u8],
+        ) -> Result<Vec<u128>, Trap> {
+            self.inner.call128(m, n, a, b)
+        }
+        fn global128(&mut self, m: &str, n: &str) -> Result<u128, Trap> {
+            self.inner.global128(m, n)
+        }
         fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
             self.inner.global(module, name)
         }

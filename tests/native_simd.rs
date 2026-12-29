@@ -69,17 +69,31 @@ fn main() {
 #[test]
 #[ignore = "manual release benchmark of generated portable and native SIMD"]
 fn generated_vector_loop() {
+    measure("mix", MODULE, DRIVER);
+}
+
+#[test]
+#[ignore = "manual release benchmark of generated integer compare, multiply and abs"]
+fn generated_compare_loop() {
+    let module = MODULE.replace("local.get $x local.get $y i32x4.add",
+        "local.get $x local.get $y i32x4.mul i32x4.abs local.get $x local.get $y i32x4.lt_u v128.xor");
+    let driver = DRIVER.replace("x[k].wrapping_add(y[k])",
+        "(x[k].wrapping_mul(y[k]) as i32).wrapping_abs() as u32 ^ 0u32.wrapping_sub((x[k]<y[k]) as u32)");
+    measure("compare", &module, &driver);
+}
+
+fn measure(name: &str, module: &str, driver: &str) {
     let root = std::env::temp_dir()
         .canonicalize()
         .unwrap()
-        .join(format!("igata-native-simd-{}", std::process::id()));
+        .join(format!("igata-native-simd-{name}-{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let _scratch = Scratch(&root);
     let guest = root.join("guest");
     let input = root.join("simd.wat");
-    fs::write(&input, MODULE).unwrap();
+    fs::write(&input, module).unwrap();
     igata::compile(&input, &guest).unwrap();
-    fs::write(guest.join("src/main.rs"), DRIVER).unwrap();
+    fs::write(guest.join("src/main.rs"), driver).unwrap();
     let run = |native| {
         let mut cmd = Command::new(env!("CARGO"));
         cmd.args([
@@ -111,7 +125,7 @@ fn generated_vector_loop() {
     let (checksum, portable) = run(false);
     let (actual, native) = run(true);
     assert_eq!(checksum, actual);
-    println!("SIMD loop, median of 11 runs × 500,000 iterations, checksum {checksum:#x}");
+    println!("SIMD {name} loop, median of 11 runs × 500,000 iterations, checksum {checksum:#x}");
     println!(
         "portable {portable:.3} ns/iteration, native-simd {native:.3} ns/iteration, portable/native {:.2}x",
         portable / native

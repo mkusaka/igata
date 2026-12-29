@@ -298,3 +298,68 @@ fn grow_buffer(memory: &mut Vec<u8>, cap: u32, delta: u64, failed: u64, page_siz
     }
     old
 }
+
+// The group owns only the declarations marked shared. A guest instruction
+// borrows them for the duration of one operation, including its trap path.
+// Never hold this lock during a call, suspension, blocking wait or host I/O.
+#[derive(Debug)]
+struct Entities {
+    globals: Vec<(usize, u64, u64)>,
+    tables: Vec<(usize, Vec<u64>)>,
+    heap: crate::gc::Heap,
+}
+impl Entities {
+    fn exchange(&mut self, rt: &mut Runtime, heap: bool) {
+        for (index, low, high) in &mut self.globals {
+            std::mem::swap(&mut rt.globals[*index], low);
+            std::mem::swap(&mut rt.high_globals[*index], high);
+        }
+        for (index, table) in &mut self.tables {
+            let slot = if *index == 0 {
+                &mut rt.table
+            } else {
+                &mut rt.extra_tables[*index - 1]
+            };
+            std::mem::swap(slot, table);
+        }
+        if heap {
+            std::mem::swap(&mut self.heap, &mut rt.heap)
+        }
+    }
+}
+impl Runtime {
+    pub fn prepare_entities(&mut self) {
+        self.entities = Some(Arc::new(Mutex::new(Entities {
+            globals: vec![],
+            tables: vec![],
+            heap: crate::gc::Heap::shared(self.limits.max_stack_values),
+        })));
+    }
+    pub fn publish_entities(&mut self, globals: &[usize], tables: &[usize]) -> Result<(), Trap> {
+        let state = self.entities.clone().ok_or(Trap::InvalidReference)?;
+        let mut s = state.lock().map_err(|_| Trap::InvalidReference)?;
+        for &i in globals {
+            s.globals.push((i, self.globals[i], self.high_globals[i]));
+        }
+        for &i in tables {
+            s.tables.push((i, std::mem::take(self.table_mut(i)?)));
+        }
+        Ok(())
+    }
+    pub fn entities<T>(
+        &mut self,
+        heap: bool,
+        op: impl FnOnce(&mut Self) -> Result<T, Trap>,
+    ) -> Result<T, Trap> {
+        let Some(state) = self.entities.take() else {
+            return op(self);
+        };
+        let mut s = state.lock().map_err(|_| Trap::InvalidReference)?;
+        s.exchange(self, heap);
+        let result = op(self);
+        s.exchange(self, heap);
+        drop(s);
+        self.entities = Some(state);
+        result
+    }
+}

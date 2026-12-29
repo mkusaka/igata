@@ -1,0 +1,17 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let copy = vm.snapshot();
+    let workers: Vec<_> = (0..4)
+        .map(|_| vm.spawn_export("increment", &[1024]).unwrap())
+        .collect();
+    for worker in workers {
+        worker.join().unwrap().unwrap();
+    }
+    assert_eq!(vm.export_count(), Ok((4096, 8193, 12288, 0)));
+    assert_eq!(vm.export_bad(), Err(Trap::ArrayOutOfBounds));
+    assert_eq!(vm.fork().export_replace(), Ok(1));
+    vm.restore(&copy).unwrap();
+    assert_eq!(vm.export_check(), Ok(1));
+    assert_eq!(vm.export_count(), Ok((4096, 8193, 12288, 0)));
+}

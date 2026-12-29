@@ -112,7 +112,7 @@ fn truth(v: bool) -> u128 {
 ))]
 #[allow(unsafe_code)]
 #[inline(always)]
-fn native_integer(op: u32, a: u128, b: u128) -> Option<u128> {
+fn native_integer(mut op: u32, mut a: u128, mut b: u128) -> Option<u128> {
     #[cfg(target_arch = "aarch64")]
     use core::arch::aarch64::*;
     #[cfg(target_arch = "x86_64")]
@@ -140,6 +140,133 @@ fn native_integer(op: u32, a: u128, b: u128) -> Option<u128> {
         }};
     }
 
+    // Return an all-ones lane for equality or signed greater-than. An
+    // unsigned ordering becomes signed after toggling both sign bits.
+    #[inline(always)]
+    fn compare(bits: u32, a: u128, b: u128, equal: bool, unsigned: bool) -> u128 {
+        let bias = if unsigned { sign_bits(bits) } else { 0 };
+        let (a, b) = (a ^ bias, b ^ bias);
+        // SAFETY: Only register values are used. The target guarantees SSE2.
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            let x = transmute::<u128, __m128i>(a);
+            let y = transmute::<u128, __m128i>(b);
+            let z = match (bits, equal) {
+                (8, true) => _mm_cmpeq_epi8(x, y),
+                (8, false) => _mm_cmpgt_epi8(x, y),
+                (16, true) => _mm_cmpeq_epi16(x, y),
+                (16, false) => _mm_cmpgt_epi16(x, y),
+                (32, true) => _mm_cmpeq_epi32(x, y),
+                (32, false) => _mm_cmpgt_epi32(x, y),
+                // SSE2 has no 64-bit compare. Duplicate each upper/lower
+                // half across both dwords. Lower halves compare unsigned.
+                _ => {
+                    let eq = _mm_cmpeq_epi32(x, y);
+                    let hi = _mm_shuffle_epi32::<0xf5>(eq);
+                    if equal {
+                        _mm_and_si128(hi, _mm_shuffle_epi32::<0xa0>(eq))
+                    } else {
+                        let sign = _mm_set1_epi32(i32::MIN);
+                        let lo = _mm_cmpgt_epi32(_mm_xor_si128(x, sign), _mm_xor_si128(y, sign));
+                        let gt = _mm_shuffle_epi32::<0xf5>(_mm_cmpgt_epi32(x, y));
+                        _mm_or_si128(gt, _mm_and_si128(hi, _mm_shuffle_epi32::<0xa0>(lo)))
+                    }
+                }
+            };
+            transmute::<__m128i, u128>(z)
+        }
+        // SAFETY: NEON is guaranteed. Mask results use unsigned lane types.
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            macro_rules! cmp {
+                ($src:ty,$dst:ty,$eq:ident,$gt:ident) => {{
+                    let x = transmute::<u128, $src>(a);
+                    let y = transmute::<u128, $src>(b);
+                    transmute::<$dst, u128>(if equal { $eq(x, y) } else { $gt(x, y) })
+                }};
+            }
+            match bits {
+                8 => cmp!(int8x16_t, uint8x16_t, vceqq_s8, vcgtq_s8),
+                16 => cmp!(int16x8_t, uint16x8_t, vceqq_s16, vcgtq_s16),
+                32 => cmp!(int32x4_t, uint32x4_t, vceqq_s32, vcgtq_s32),
+                _ => cmp!(int64x2_t, uint64x2_t, vceqq_s64, vcgtq_s64),
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn multiply(long: bool, a: u128, b: u128) -> u128 {
+        // SAFETY: These by-value conversions and operations use only SSE2.
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            let x = transmute::<u128, __m128i>(a);
+            let y = transmute::<u128, __m128i>(b);
+            let lo = _mm_mul_epu32(x, y);
+            let xh = _mm_srli_epi64::<32>(x);
+            let yh = _mm_srli_epi64::<32>(y);
+            let result = if long {
+                // The high×high term vanishes modulo 2^64.
+                let cross = _mm_add_epi64(_mm_mul_epu32(xh, y), _mm_mul_epu32(x, yh));
+                _mm_add_epi64(lo, _mm_slli_epi64::<32>(cross))
+            } else {
+                let hi = _mm_mul_epu32(xh, yh);
+                _mm_or_si128(
+                    _mm_and_si128(lo, _mm_set1_epi64x(u32::MAX as i64)),
+                    _mm_slli_epi64::<32>(hi),
+                )
+            };
+            transmute::<__m128i, u128>(result)
+        }
+        // SAFETY: The target guarantees NEON and the same lane ordering.
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            if !long {
+                let x = transmute::<u128, uint32x4_t>(a);
+                let y = transmute::<u128, uint32x4_t>(b);
+                return transmute::<uint32x4_t, u128>(vmulq_u32(x, y));
+            }
+            let x = transmute::<u128, uint64x2_t>(a);
+            let y = transmute::<u128, uint64x2_t>(b);
+            let lo = vmull_u32(vmovn_u64(x), vmovn_u64(y));
+            let cross = vadd_u32(
+                vmul_u32(vmovn_u64(x), vshrn_n_u64::<32>(y)),
+                vmul_u32(vmovn_u64(y), vshrn_n_u64::<32>(x)),
+            );
+            transmute::<uint64x2_t, u128>(vaddq_u64(lo, vshlq_n_u64::<32>(vmovl_u32(cross))))
+        }
+    }
+
+    match op {
+        0x23..=0x40 | 0xd6..=0xdb => {
+            let (width, kind) = comparison_kind(op);
+            let (x, y) = if matches!(kind, 2 | 3 | 8 | 9) {
+                (b, a)
+            } else {
+                (a, b)
+            };
+            let bits = compare(width, x, y, kind < 2, kind > 1 && kind & 1 != 0);
+            return Some(if kind == 1 || kind >= 6 { !bits } else { bits });
+        }
+        0x60 | 0x61 | 0x80 | 0x81 | 0xa0 | 0xa1 | 0xc0 | 0xc1 => {
+            let sign = if op & 1 == 0 {
+                compare(8 << ((op - 0x60) / 32), 0, a, false, false)
+            } else {
+                u128::MAX
+            };
+            // abs(x) = (x ^ sign) - sign. A constant all-ones mask negates.
+            a ^= sign;
+            b = sign;
+            op = (op & !31) + 17;
+        }
+        0x76 | 0x78 | 0x97 | 0x99 | 0xb6..=0xb9 => {
+            let width = 8 << ((op - 0x60) / 32);
+            let greater = compare(width, a, b, false, op & 1 != 0);
+            let choose_a = if op & 31 >= 24 { greater } else { !greater };
+            return Some((a & choose_a) | (b & !choose_a));
+        }
+        0xb5 | 0xd5 => return Some(multiply(op == 0xd5, a, b)),
+        _ => {}
+    }
     Some(match op {
         0x6e => lanes!(_mm_add_epi8, vaddq_u8, uint8x16_t),
         0x6f => lanes!(_mm_adds_epi8, vqaddq_s8, int8x16_t),
@@ -170,19 +297,32 @@ fn native_integer(op: u32, a: u128, b: u128) -> Option<u128> {
 
 pub(crate) const fn specialized(op: u32) -> bool {
     matches!(op,
-        0x6e..=0x73
-        | 0x77
-        | 0x79
+        0x23..=0x40
+        | 0x6e..=0x73
+        | 0x76..=0x79
         | 0x7b
         | 0x8e..=0x93
-        | 0x95
-        | 0x96
-        | 0x98
+        | 0x95..=0x99
         | 0x9b
         | 0xae
         | 0xb1
+        | 0xb5..=0xb9
         | 0xce
-        | 0xd1)
+        | 0xd1
+        | 0xd5..=0xdb)
+}
+
+pub(crate) const fn specialized_unary(op: u32) -> bool {
+    matches!(op, 0x60 | 0x61 | 0x80 | 0x81 | 0xa0 | 0xa1 | 0xc0 | 0xc1)
+}
+
+#[inline(always)]
+pub fn unary_integer<const OP: u32>(a: u128) -> Result<u128, Trap> {
+    if specialized_unary(OP) {
+        Ok(integer(OP, a, 0))
+    } else {
+        Err(Trap::Unreachable)
+    }
 }
 
 /// Specialize validated integer lane operations at generated call sites.
@@ -210,7 +350,92 @@ fn integer(op: u32, a: u128, b: u128) -> u128 {
     }
     match op {
         0x6e | 0x71 | 0x8e | 0x91 | 0xae | 0xb1 | 0xce | 0xd1 => packed_wrapping(op, a, b),
+        0x23..=0x40 | 0xd6..=0xdb => packed_compare(op, a, b),
+        0x60 | 0x61 | 0x80 | 0x81 | 0xa0 | 0xa1 | 0xc0 | 0xc1 => {
+            let sign = if op & 1 == 0 {
+                let width = 8 << ((op - 0x60) / 32);
+                expand_sign(a & sign_bits(width), width)
+            } else {
+                u128::MAX
+            };
+            packed_wrapping((op & !31) + 17, a ^ sign, sign)
+        }
+        0xb5 => packed_product::<32>(a, b),
+        0xd5 => packed_product::<64>(a, b),
         _ => portable_integer(op, a, b),
+    }
+}
+
+#[inline(always)]
+fn packed_product<const WIDTH: u32>(a: u128, b: u128) -> u128 {
+    let mut z = 0;
+    for i in 0..128 / WIDTH {
+        let xy = lane(a, i, WIDTH) * lane(b, i, WIDTH);
+        z |= (xy & mask(WIDTH)) << (i * WIDTH);
+    }
+    z
+}
+
+#[inline(always)]
+fn sign_bits(width: u32) -> u128 {
+    (u128::MAX / mask(width)) << (width - 1)
+}
+
+// Input may contain only lane sign bits. Each subtraction is independent:
+// nonzero lanes supply their own borrow and zero lanes subtract zero.
+#[inline(always)]
+fn expand_sign(sign: u128, width: u32) -> u128 {
+    sign | (sign - (sign >> (width - 1)))
+}
+
+#[inline(always)]
+fn packed_compare(op: u32, a: u128, b: u128) -> u128 {
+    let (width, kind) = comparison_kind(op);
+    let high = sign_bits(width);
+    let different = a ^ b;
+    let sign = if kind < 2 {
+        // Adding the low-bit mask produces a sign bit for every nonzero
+        // low part, without carrying across a lane boundary.
+        let neq = (different | ((different & !high) + !high)) & high;
+        if kind == 0 { high ^ neq } else { neq }
+    } else {
+        let (x, y) = if matches!(kind, 4..=7) {
+            (b, a)
+        } else {
+            (a, b)
+        };
+        // The top bit guards against underflow. For unequal signs, ignore
+        // the subtraction and choose the signed or unsigned ordering.
+        let borrow = !((x | high) - (y & !high));
+        let less = if kind & 1 == 0 { x } else { y };
+        let lt = ((different & less) | (!different & borrow)) & high;
+        if kind >= 6 { high ^ lt } else { lt }
+    };
+    expand_sign(sign, width)
+}
+
+#[test]
+fn packed_comparisons_and_transforms_match_scalar_lanes() {
+    let mut x = 0x8000_7fff_ffff_0001_0000_0000_8080_ffffu128;
+    for op in 0..256 {
+        if !(specialized(op) || specialized_unary(op)) {
+            continue;
+        }
+        for i in 0..1024 {
+            let y = match i % 6 {
+                0 => 0,
+                1 => u128::MAX,
+                2 => x,
+                3 => !x,
+                4 => x.rotate_left(32),
+                _ => x.rotate_left(11),
+            };
+            let expected = portable_integer(op, x, y);
+            assert_eq!(integer(op, x, y), expected, "{op:#x} {i}");
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 7;
+        }
     }
 }
 
@@ -251,6 +476,9 @@ fn packed_lanes_agree_with_scalar_arithmetic() {
 }
 
 fn portable_integer(op: u32, a: u128, b: u128) -> u128 {
+    if matches!(op,0x23..=0x40|0xd6..=0xdb) {
+        return comparison(op, a, b);
+    }
     let w = 8 << ((op - 0x60) / 32);
     let k = op & 31;
     let count = 128 / w;
@@ -314,12 +542,17 @@ fn portable_integer(op: u32, a: u128, b: u128) -> u128 {
     })
 }
 
-fn comparison(op: u32, a: u128, b: u128) -> u128 {
-    let (w, kind) = if op >= 0xd6 {
+#[inline(always)]
+fn comparison_kind(op: u32) -> (u32, u32) {
+    if op >= 0xd6 {
         (64, [0, 1, 2, 4, 6, 8][(op - 0xd6) as usize])
     } else {
         (8 << ((op - 0x23) / 10), (op - 0x23) % 10)
-    };
+    }
+}
+
+fn comparison(op: u32, a: u128, b: u128) -> u128 {
+    let (w, kind) = comparison_kind(op);
     pack(w, |i| {
         let x = lane(a, i, w);
         let y = lane(b, i, w);
@@ -385,7 +618,7 @@ pub fn eval(op: u32, a: u128, b: u128, c: u128, imm: u128) -> Result<u128, Trap>
                 }
             }
         }
-        0x23..=0x40 | 0xd6..=0xdb => comparison(op, a, b),
+        0x23..=0x40 | 0xd6..=0xdb => integer(op, a, b),
         0x4d => !a,
         0x4e => a & b,
         0x4f => a & !b,
@@ -508,7 +741,8 @@ fn hardware_lanes_match_portable() {
             continue;
         }
         count += 1;
-        assert_eq!(arity(op), Some(2));
+        assert!(specialized(op) || specialized_unary(op));
+        assert_eq!(arity(op), Some(if specialized_unary(op) { 1 } else { 2 }));
         for i in 0..1024 {
             x ^= x << 19;
             x ^= x >> 57;
@@ -525,5 +759,5 @@ fn hardware_lanes_match_portable() {
             assert_eq!(eval(op, x, y, 0, 0), Ok(portable), "{op:#x}");
         }
     }
-    assert_eq!(count, 23);
+    assert_eq!(count, 77);
 }

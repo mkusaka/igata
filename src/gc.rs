@@ -5,7 +5,11 @@ use super::Trap;
 const I31_TAG: u64 = 1 << 62;
 const OBJECT_TAG: u64 = 1 << 63;
 const TAG_MASK: u64 = 3 << 62;
-const GENERATION_MAX: u32 = (1 << 30) - 1;
+const GENERATION_MAX: u32 = (1 << 29) - 1;
+const SHARED: u64 = 1 << 61;
+pub fn is_shared(r: u64) -> bool {
+    r & TAG_MASK == OBJECT_TAG && r & SHARED != 0
+}
 const NULL: u64 = u64::MAX;
 
 #[inline]
@@ -73,6 +77,7 @@ struct Slot {
 /// Even zero-length arrays consume one slot.
 #[derive(Clone, Debug)]
 pub struct Heap {
+    namespace: u64,
     slots: Vec<Slot>,
     free: Option<usize>,
     used: usize,
@@ -90,8 +95,15 @@ impl Default for Heap {
 }
 
 impl Heap {
+    pub fn shared(limit: usize) -> Self {
+        Self {
+            namespace: SHARED,
+            ..Self::new(limit)
+        }
+    }
     pub fn new(max_values: usize) -> Self {
         Self {
+            namespace: 0,
             slots: Vec::new(),
             free: None,
             used: 0,
@@ -165,12 +177,12 @@ impl Heap {
     }
 
     fn index(&self, r: u64) -> Result<usize, Trap> {
-        if r & TAG_MASK != OBJECT_TAG {
+        if r & TAG_MASK != OBJECT_TAG || r & SHARED != self.namespace {
             return Err(invalid(r));
         }
         let i = r as u32 as usize;
         let slot = self.slots.get(i).ok_or(Trap::InvalidReference)?;
-        if slot.generation != ((r & !TAG_MASK) >> 32) as u32 || slot.object.is_none() {
+        if slot.generation != ((r & !(TAG_MASK | SHARED)) >> 32) as u32 || slot.object.is_none() {
             return Err(Trap::InvalidReference);
         }
         Ok(i)
@@ -252,7 +264,7 @@ impl Heap {
             descriptor: u64::MAX,
         });
         self.used += n + 1;
-        Ok(OBJECT_TAG | ((slot.generation as u64) << 32) | i as u64)
+        Ok(OBJECT_TAG | self.namespace | ((slot.generation as u64) << 32) | i as u64)
     }
 
     pub fn described(&mut self, ty: u32, values: &[u128], descriptor: u64) -> Result<u64, Trap> {

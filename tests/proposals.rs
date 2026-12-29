@@ -35,3 +35,7 @@ fn check(name: &str, driver: &str) {
 fn core_proposals() {
     check("proposals", include_str!("fixtures/proposals.in"));
 }
+#[test]
+fn shared_entities() {
+    check("entities", include_str!("fixtures/entities.in"));
+}

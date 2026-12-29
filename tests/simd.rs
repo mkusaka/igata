@@ -54,6 +54,8 @@ fn standard_simd_matches_v8() {
 #[test]
 fn invalid_and_relaxed_operations() {
     use simd::eval;
+    assert_eq!(simd::unary_integer::<0x95>(1), Err(Trap::Unreachable));
+    assert_eq!(simd::unary_integer::<0x60>(0xff80), Ok(0x0180));
     assert_eq!(simd::binary_integer::<0x53>(1, 2), Err(Trap::Unreachable));
     assert_eq!(simd::binary_integer::<0x95>(0xffff, 2), Ok(0xfffe));
     for op in [0x00, 0x0c, 0x54, 0xa2, 0xe2, 0x114, u32::MAX] {
@@ -132,6 +134,60 @@ fn specialized_functions() -> String {
     use std::fmt::Write;
     let mut wat = String::new();
     let ops = [
+        (0x23, "i8x16.eq"),
+        (0x24, "i8x16.ne"),
+        (0x25, "i8x16.lt_s"),
+        (0x26, "i8x16.lt_u"),
+        (0x27, "i8x16.gt_s"),
+        (0x28, "i8x16.gt_u"),
+        (0x29, "i8x16.le_s"),
+        (0x2a, "i8x16.le_u"),
+        (0x2b, "i8x16.ge_s"),
+        (0x2c, "i8x16.ge_u"),
+        (0x2d, "i16x8.eq"),
+        (0x2e, "i16x8.ne"),
+        (0x2f, "i16x8.lt_s"),
+        (0x30, "i16x8.lt_u"),
+        (0x31, "i16x8.gt_s"),
+        (0x32, "i16x8.gt_u"),
+        (0x33, "i16x8.le_s"),
+        (0x34, "i16x8.le_u"),
+        (0x35, "i16x8.ge_s"),
+        (0x36, "i16x8.ge_u"),
+        (0x37, "i32x4.eq"),
+        (0x38, "i32x4.ne"),
+        (0x39, "i32x4.lt_s"),
+        (0x3a, "i32x4.lt_u"),
+        (0x3b, "i32x4.gt_s"),
+        (0x3c, "i32x4.gt_u"),
+        (0x3d, "i32x4.le_s"),
+        (0x3e, "i32x4.le_u"),
+        (0x3f, "i32x4.ge_s"),
+        (0x40, "i32x4.ge_u"),
+        (0x60, "i8x16.abs"),
+        (0x61, "i8x16.neg"),
+        (0x76, "i8x16.min_s"),
+        (0x78, "i8x16.max_s"),
+        (0x80, "i16x8.abs"),
+        (0x81, "i16x8.neg"),
+        (0x97, "i16x8.min_u"),
+        (0x99, "i16x8.max_u"),
+        (0xa0, "i32x4.abs"),
+        (0xa1, "i32x4.neg"),
+        (0xb5, "i32x4.mul"),
+        (0xb6, "i32x4.min_s"),
+        (0xb7, "i32x4.min_u"),
+        (0xb8, "i32x4.max_s"),
+        (0xb9, "i32x4.max_u"),
+        (0xc0, "i64x2.abs"),
+        (0xc1, "i64x2.neg"),
+        (0xd5, "i64x2.mul"),
+        (0xd6, "i64x2.eq"),
+        (0xd7, "i64x2.ne"),
+        (0xd8, "i64x2.lt_s"),
+        (0xd9, "i64x2.gt_s"),
+        (0xda, "i64x2.le_s"),
+        (0xdb, "i64x2.ge_s"),
         (0x4d, "v128.not"),
         (0x4e, "v128.and"),
         (0x4f, "v128.andnot"),
@@ -198,5 +254,5 @@ const SPECIALIZED_CHECKS: &str = r#"
             x ^= x << 17;
         }
     }
-    assert_eq!(count, 30);
+    assert_eq!(count, 84);
 "#;

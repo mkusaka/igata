@@ -179,6 +179,7 @@ pub struct Runtime {
     /// Primary private memory. For shared memory use with_memory and with_memory_mut.
     pub memory: Vec<u8>,
     shared: Option<SharedMemory>,
+    entities: Option<Arc<Mutex<Entities>>>,
     growth_budget: Option<Arc<Mutex<Vec<u64>>>>,
     #[doc(hidden)]
     pub extra: Vec<Runtime>,
@@ -208,6 +209,7 @@ pub struct Runtime {
     table_cap: u32,
 }
 
+const PAGE_SIZE: usize = 65536;
 const GROW_FAILED: u64 = u32::MAX as u64;
 
 fn extend_to<T: Clone>(values: &mut Vec<T>, len: usize, init: T) -> Result<(), Trap> {
@@ -278,7 +280,7 @@ impl Runtime {
             min_table,
             max_table,
             GROW_FAILED,
-            65536,
+            PAGE_SIZE,
         )
     }
 
@@ -298,7 +300,7 @@ impl Runtime {
             min_table,
             max_table,
             u64::MAX,
-            65536,
+            PAGE_SIZE,
         )
     }
 
@@ -339,6 +341,7 @@ impl Runtime {
         let mut rt = Self {
             memory: Vec::new(),
             shared: None,
+            entities: None,
             growth_budget: None,
             extra: Vec::new(),
             table: Vec::new(),
@@ -599,7 +602,16 @@ impl Runtime {
     /// The first table retains a separate field for the common one-table ABI.
     /// All table sizes together consume the instance's table quota.
     pub fn total_table_entries(&self) -> u64 {
-        self.table.len() as u64
+        let shared = self.entities.as_ref().map_or(0, |s| {
+            s.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .tables
+                .iter()
+                .map(|(_, t)| t.len() as u64)
+                .sum::<u64>()
+        });
+        shared
+            + self.table.len() as u64
             + self
                 .extra_tables
                 .iter()

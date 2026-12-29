@@ -41,7 +41,7 @@ pub(super) fn value(m: &Module, e: ConstExpr) -> Res<String> {
                 format!("(rt.globals[{i}] as u128)|((rt.high_globals[{i}] as u128)<<64)")
             }
             AnyConvertExtern | ExternConvertAny => continue,
-            RefI31 => format!("u128::from(gc::i31(v{} as u64))", pop(&mut stack)?),
+            RefI31 | RefI31Shared => format!("u128::from(gc::i31(v{} as u64))", pop(&mut stack)?),
             StructNewDesc {
                 struct_type_index: t,
             }
@@ -112,6 +112,31 @@ pub(super) fn value(m: &Module, e: ConstExpr) -> Res<String> {
                 format!("u128::from((v{left} as {ty}).wrapping_{method}(v{right} as {ty}))")
             }
             _ => return Err(format!("unsupported initializer {op:?}").into()),
+        };
+        let expr = match op {
+            StructNew {
+                struct_type_index: t,
+            }
+            | StructNewDefault {
+                struct_type_index: t,
+            }
+            | StructNewDesc {
+                struct_type_index: t,
+            }
+            | StructNewDefaultDesc {
+                struct_type_index: t,
+            }
+            | ArrayNew {
+                array_type_index: t,
+            }
+            | ArrayNewDefault {
+                array_type_index: t,
+            }
+            | ArrayNewFixed {
+                array_type_index: t,
+                ..
+            } if m.shared_types[t as usize] => format!("rt.entities(true,|rt|Ok({expr}))?"),
+            _ => expr,
         };
         if id == 0 && reader.is_end_then_eof() && expr.bytes().all(|b| b.is_ascii_digit()) {
             return Ok(format!("{expr}u128"));

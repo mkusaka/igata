@@ -1,0 +1,45 @@
+use igata_guest::{Instance, Limits};
+use std::{hint::black_box, time::Instant};
+
+fn main() {
+    let mut vm = Instance::new(
+        (),
+        Limits {
+            fuel: u64::MAX,
+            max_call_depth: 0,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    let n = 100_000u32;
+    for name in ["tail", "scan", "arith"] {
+        let mut times = Vec::new();
+        let mut checksum = 0u32;
+        for i in 0..104u32 {
+            let seed = i.wrapping_mul(0x98765431);
+            let mut x = seed;
+            for k in (1..=n).rev() {
+                x = if name == "arith" {
+                    let t = (x ^ k).rotate_left(5);
+                    (x ^ ((t >> 7) + u32::from(t.wrapping_add(1) < x))).wrapping_mul(2654435761)
+                } else {
+                    x.rotate_left(7) ^ k
+                }
+            }
+            let args = black_box([seed as u64, n as u64]);
+            let start = Instant::now();
+            let got = vm.invoke(name, &args).unwrap();
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(got, [x as u64]);
+            checksum = checksum.rotate_left(1) ^ x;
+            if i >= 3 {
+                times.push(elapsed);
+            }
+        }
+        times.sort_unstable();
+        println!(
+            "{name} median {:.4} ns/iteration checksum {checksum:#010x}",
+            times[50] as f64 / n as f64
+        );
+    }
+}

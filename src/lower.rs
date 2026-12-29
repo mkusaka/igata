@@ -2,6 +2,7 @@
 //! to basic blocks. Guest calls trampoline through the explicit frame stack.
 use super::*;
 use Operator::*;
+mod entities;
 mod expressions;
 
 #[derive(Clone, Copy, Default)]
@@ -406,6 +407,10 @@ pub(super) fn lower(
         if expressions.emit(out, &op, tag, h, m.wide)? {
             continue;
         }
+        let guard = entities::guard(m, &op, h);
+        if let Some(ref shared) = guard {
+            write!(out, "rt.entities({shared},|rt|{{")?;
+        }
         match op {
             Nop
             | Block { .. }
@@ -675,9 +680,15 @@ pub(super) fn lower(
                 table_index,
             } => {
                 let off = a - m.types[type_index as usize].params().len();
+                let get = format!("rt.table_get_at({table_index},x[{a}])");
+                let source = if m.shared_tables.contains(&(table_index as usize)) {
+                    format!("rt.entities(false,|rt|{get})")
+                } else {
+                    get
+                };
                 write!(
                     out,
-                    "let dest=indirect(rt.table_get_at({table_index},x[{a}])?,{})?;",
+                    "let dest=indirect({source}?,{})?;",
                     m.canonical(type_index)
                 )?;
                 if tag == 0x13 {
@@ -807,7 +818,10 @@ pub(super) fn lower(
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos as u64 + 1);
                 let (mem, shared, offset, array) = memory_operand(m, &mut r)?;
-                if let Some(width) = array {
+                if let Some((width, shared)) = array {
+                    if shared {
+                        out.push_str("rt.entities(true,|rt|{");
+                    }
                     if tag < 0x36 {
                         writeln!(
                             out,
@@ -818,6 +832,9 @@ pub(super) fn lower(
                             out,
                             "rt.heap.array_bytes(x[{c}],{width},x[{b}],{offset},true,|bytes|Runtime::store_to(bytes,{tag},0,0,x[{a}]))?;"
                         )?;
+                    }
+                    if shared {
+                        out.push_str("Ok(())})?;");
                     }
                 } else {
                     // The memory's sharing mode is fixed by the module. Keep
@@ -858,7 +875,7 @@ pub(super) fn lower(
                 };
                 writeln!(
                     out,
-                    "if {invert}rt.heap.matches_descriptor(x[{b}],x[{a}],{})?{{{}}}",
+                    "if {invert}rt.entities(gc::is_shared(x[{a}]),|rt|rt.heap.matches_descriptor(x[{b}],x[{a}],{}))?{{{}}}",
                     to_ref_type.is_nullable(),
                     jump(label(relative_depth), h - 1)
                 )?;
@@ -875,6 +892,11 @@ pub(super) fn lower(
             } => {
                 let check =
                     crate::objects::test(m, to_ref_type.heap_type(), a, to_ref_type.is_nullable())?;
+                let check = if m.shared_types.contains(&true) {
+                    format!("rt.entities(gc::is_shared(x[{a}]),|rt|Ok({check}))?")
+                } else {
+                    check
+                };
                 let invert = if matches!(op, BrOnCastFail { .. }) {
                     "!"
                 } else {
@@ -887,12 +909,15 @@ pub(super) fn lower(
                 )?;
             }
             _ if tag == 0xfb || tag == 0xd3 => crate::objects::lower(m, &op, h, out)?,
-            _ if tag == 0xfe => atomic(out, &raw[pos + 1..], h)?,
+            _ if tag == 0xfe => atomic(m, out, &raw[pos + 1..], h)?,
             _ if tag == 0xfd => vector(m, out, &raw[pos + 1..], h)?,
             _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
                 writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
             }
             _ => return Err(format!("unsupported operator {op:?} at byte {pos}").into()),
+        }
+        if guard.is_some() {
+            writeln!(out, "Ok(())}})?;")?;
         }
     }
     if m.exceptions && handlers.is_empty() {
@@ -964,7 +989,8 @@ pub(super) fn lower(
     })
 }
 
-fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<(String, bool, u64, Option<usize>)> {
+type MemoryOperand = (String, bool, u64, Option<(usize, bool)>);
+fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<MemoryOperand> {
     let flags = r.read_var_u32()?;
     if flags & 32 != 0 {
         let t = r.read_var_u32()? as usize;
@@ -972,7 +998,7 @@ fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<(String, bool, u6
             String::new(),
             false,
             r.read_var_u64()?,
-            Some(m.fields[t][0].bytes),
+            Some((m.fields[t][0].bytes, m.shared_types[t])),
         ));
     }
     let index = if flags & 64 != 0 {
@@ -1004,10 +1030,10 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
             let addr = if pair { h - 2 } else { h - 1 };
             let input = if pair { value(h - 1) } else { "0".into() };
             let args = format!("{op},x[{addr}],{offset},{lane},{input}");
-            let expr = if let Some(width) = array {
+            let expr = if let Some((width, heap)) = array {
                 let write = op == 11 || (88..=91).contains(&op);
                 format!(
-                    "rt.heap.array_bytes(x[{}],{width},x[{addr}],{offset},{write},|bytes|vector_memory(bytes,{op},0,0,{lane},{input}))?",
+                    "rt.entities({heap},|rt|rt.heap.array_bytes(x[{}],{width},x[{addr}],{offset},{write},|bytes|vector_memory(bytes,{op},0,0,{lane},{input})))?",
                     addr - 1
                 )
             } else if shared {
@@ -1050,6 +1076,9 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
                 0x51 => format!("{}^{}", arg(0), arg(1)),
                 0x52 => format!("({}&{})|({}&!{})", arg(0), arg(2), arg(1), arg(2)),
                 0x53 => format!("({}!=0) as u128", arg(0)),
+                _ if simd::specialized_unary(op) => {
+                    format!("simd::unary_integer::<{op}>({})?", arg(0))
+                }
                 _ if simd::specialized(op) => {
                     format!("simd::binary_integer::<{op}>({},{})?", arg(0), arg(1))
                 }
@@ -1067,9 +1096,12 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
 
 // The validator has already checked each natural alignment, operand type
 // and memory index. Preserve the original offset width for memory64.
-fn atomic(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
+fn atomic(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
     let mut r = BinaryReader::new(raw, 0);
     let op = r.read_var_u32()?;
+    if op >= 0x4f {
+        return entities::atomic(m, out, &mut r, op, h);
+    }
     if op == 3 {
         writeln!(
             out,
