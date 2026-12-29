@@ -93,8 +93,13 @@ draft binary encodings are outside these tests.
   updating generations, preserving cycles and rejecting stale aliases.
   The implementation requires equal layouts with immutable destination
   fields. It rejects pinned objects, shared layouts and descriptors.
-  Multiple initialization phases for freezable globals remain experimental
-  upstream and have no implementation here.
+  [Phased globals](../tests/guests/phases.wat) use named functions and
+  direct calls. The compiler orders starts by phase, freezes source globals
+  before running each destination phase and traps later reads or writes
+  of retired globals. Named nullable source globals start in phase zero.
+  Same-type promotion seals the binding and checks for null. Changing to
+  a frozen layout additionally validates the graph. The phased subset
+  rejects indirect calls, global exports and forward phase references.
 - [Type imports](../src/type_link.rs) use static type providers.
   `--type-provider records=records.wat` resolves imports from
   `"records"` against named type exports. The linker accepts closed

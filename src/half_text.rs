@@ -39,6 +39,10 @@ pub fn fallback(
     let mut draft = false;
     for token in Lexer::new(text).iter(0) {
         let word = token?.src(text);
+        if word == "phase" {
+            let lowered = super::phase::lower(text)?;
+            return super::freeze::encode(&lowered, globals);
+        }
         if word == "func.new" {
             return super::function_env::encode(text, globals);
         }

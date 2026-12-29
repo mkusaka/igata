@@ -1,0 +1,18 @@
+(module
+  (type $source freezable (struct (field (mut i32))))
+  (type $snapshot (freeze $source) (struct (field i32)))
+  (global $g (mut (ref null $source)) freezable (ref.null $source))
+  (global $f (ref $snapshot) (freeze $g) (phase 1))
+  (global $h (mut (ref null $source)) freezable (ref.null $source))
+  (global $second (ref $snapshot) (freeze $h) (phase 2))
+  (func $first (phase 0)
+    i32.const 41 struct.new $source global.set $g)
+  (func $middle (phase 1)
+    global.get $f struct.get $snapshot 0 i32.const 1 i32.add
+    struct.new $source global.set $h)
+  (func $inspect (export "inspect") (phase 2) (result i32)
+    global.get $second struct.get $snapshot 0)
+  (func $old (export "stale") (phase 0) (result i32)
+    global.get $g ref.is_null)
+  (start $middle (phase 1))
+  (start $first (phase 0)))

@@ -212,3 +212,28 @@ fn main() {
 }"#,
     );
 }
+
+#[test]
+fn ordered_global_freezing() {
+    check(
+        "phases",
+        r#"use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut guest = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(guest.export_inspect(), Ok(42));
+    assert_eq!(guest.export_stale(), Err(Trap::Unreachable));
+}"#,
+    );
+    let tmp = Temp::new("phase-invalid");
+    let path = tmp.0.join("input.wat");
+    let guest = include_str!("guests/phases.wat");
+    for bad in [
+        guest.replace("(phase 2) (result", "(phase 1) (result"),
+        guest.replace("(start $first (phase 0))", "(start $first (phase 1))"),
+        guest.replace("global.get $second", "global.set $second"),
+        guest.replace("i32.const 41", "call $middle i32.const 41"),
+    ] {
+        fs::write(&path, bad).unwrap();
+        assert!(igata::compile(&path, &tmp.0.join("out")).is_err());
+    }
+}

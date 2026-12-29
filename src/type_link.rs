@@ -4,12 +4,12 @@ use super::Res;
 use std::collections::BTreeMap;
 use wast::lexer::{Lexer, TokenKind};
 
-struct Field<'a> {
-    tokens: Vec<&'a str>,
+pub(super) struct Field<'a> {
+    pub(super) tokens: Vec<&'a str>,
     start: usize,
     end: usize,
 }
-fn fields(s: &str) -> Res<Vec<Field<'_>>> {
+pub(super) fn fields(s: &str) -> Res<Vec<Field<'_>>> {
     use TokenKind::{BlockComment, LParen, LineComment, RParen, Whitespace};
     let mut depth = 0usize;
     let mut fields = vec![];
