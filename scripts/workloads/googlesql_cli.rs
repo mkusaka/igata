@@ -5,7 +5,7 @@ use std::{
     io::{self, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... 'SELECT ...'\nHeader: column:INT64, column:BOOL or column:STRING, separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... 'SELECT ...'\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL or STRING), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -39,6 +39,8 @@ fn table(name: &str, tsv: &str) -> Result<Table, String> {
         let (col, ty) = header.rsplit_once(':').ok_or("expected name:TYPE")?;
         let ty = match ty.to_ascii_uppercase().as_str() {
             "INT64" => Type::Int64,
+            "DOUBLE" => Type::Double,
+            "DATE" => Type::Date,
             "BOOL" => Type::Bool,
             "STRING" => Type::String,
             _ => return Err(format!("unsupported type {ty}")),
@@ -55,6 +57,8 @@ fn table(name: &str, tsv: &str) -> Result<Table, String> {
                 Value::Null
             } else {
                 match ty {
+                    Type::Double => Value::Double(s.parse().map_err(|_| invalid())?),
+                    Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
                     Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
                     Type::Bool => {
                         Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?)
@@ -112,6 +116,8 @@ fn run() -> Result<(), String> {
                     Value::Null => r"\N".into(),
                     Value::Bool(b) => b.to_string(),
                     Value::Int(i) => i.to_string(),
+                    Value::Double(n) => n.to_string(),
+                    Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
                 })
                 .collect(),

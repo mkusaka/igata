@@ -99,7 +99,8 @@ target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
 
 The output has columns `item` and `total` with rows `apple`, 7 and `bread`, 2.
 Repeat `--table NAME=FILE` to supply more tables. Use a tab-separated header
-of `name:TYPE` fields with types `INT64`, `STRING` or `BOOL`. Each UTF-8 row
+of `name:TYPE` fields with types `INT64`, `STRING`, `BOOL`, finite `DOUBLE` or
+`DATE` (YYYY-MM-DD). Each UTF-8 row
 must have the same number of fields as the header. Use `\N` for SQL NULL.
 Escape a backslash, tab, newline or carriage return as `\\`, `\t`, `\n`
 or `\r`. Output includes the column names on its first line. The CLI reads
@@ -140,23 +141,38 @@ before releasing AnalyzerOutput. The [Rust executor](../scripts/workloads/google
 reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
-The regression suite covers integer calculations, three-valued Boolean
+The regression suite covers integer and floating-point calculations,
+calendar dates, UTF-8 string operations, LIKE, three-valued Boolean
 logic, projection, filtering, inner and outer joins, grouping, HAVING,
-COUNT, COUNTIF, SUM, MIN, MAX, DISTINCT, ORDER BY, LIMIT and OFFSET.
-It also exercises nonrecursive CTEs, UNION DISTINCT, correlated NOT EXISTS,
+COUNT, COUNTIF, SUM, AVG, MIN, MAX, DISTINCT, ORDER BY, LIMIT and OFFSET.
+It also exercises nonrecursive CTEs, UNION, INTERSECT and EXCEPT with
+DISTINCT semantics, correlated NOT EXISTS,
 IN and scalar subqueries, conditional expressions, string functions and
 casts. It checks empty inputs, duplicate rows, NULLs, unknown names,
 unsupported functions and a scalar subquery that returns multiple rows.
 A separate process checks the CLI's complete TSV output.
 
+Enabling the analyzer's analytic functions feature makes window plans
+available. The executor handles ROW_NUMBER, RANK, DENSE_RANK and aggregate
+windows over a whole partition or from UNBOUNDED PRECEDING to CURRENT ROW.
+RANGE includes every peer of the current row. ROWS ends at the physical row.
+A [Python oracle](../scripts/workloads/googlesql_oracle.py) independently
+runs 64 queries in the SQLite and GoogleSQL common subset. The Rust tests
+compare all 1,562 fields across 734 ordered rows, including NULLs, ties,
+missing join matches, group keys and empty results. SQLite is a test-only
+dependency and is never called by the generated library or CLI.
+
+The [initial translated library run](https://github.com/mkusaka/igata/actions/runs/52600245251/job/162764146890)
+built the generated packages in 7 minutes 40 seconds. Its three Rust tests
+took 3.22 seconds and the CLI output also matched. These measurements
+precede the window and differential tests.
+
 This is an in-memory subset. The current binding accepts up to 127 tables
-and 127 columns per table. Floating point, window operations, recursive
-CTEs, DML, DDL and general GoogleSQL library coverage are outside this
-executor. String operations use Rust's Unicode behavior. Joins use nested
+and 127 columns per table. Recursive CTEs, arbitrary window frame bounds,
+DML, DDL and general GoogleSQL library coverage are outside this executor. String operations use Rust's Unicode behavior. Joins use nested
 loops, and intermediate results can be large. Native row processing runs
 outside guest fuel accounting. Use trusted queries and bounded inputs.
-Wasmtime with the same Rust host verified the expanded SQL tests before
-the generated-code run. The CLI and library use the generated Rust guest
+Wasmtime with the same Rust host verified the expanded SQL tests. The CLI and library use the generated Rust guest
 and do not require Wasmtime.
 
 ## Graphviz layout and rendering

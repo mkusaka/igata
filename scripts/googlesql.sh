@@ -45,9 +45,13 @@ fi
     --entry w_1387_19 --entry w_1413_16 --entry w_1413_34 --entry w_1413_35 --entry w_1457_13 --entry w_1457_15 \
     --entry w_1463_8 --entry w_1465_11 --entry w_1465_13 --entry w_1465_20 --entry w_1559_96 --entry w_797_22 \
     --entry w_802_30 --entry w_905_20 --entry w_905_8 \
+    --entry w_1449_11 --entry w_1449_20 --entry w_1449_9 --entry w_1450_9 --entry w_1453_16 --entry w_1455_22 \
+    --entry w_1570_123 --entry w_1570_128 --entry w_611_47 --entry w_742_6 --entry w_865_12 --entry w_867_15 \
+    --entry w_867_17 --entry w_867_9 --entry w_869_13 --entry w_869_9 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
+python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
 cat > "$out/Cargo.toml" <<'TOML'
@@ -70,7 +74,7 @@ if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
 fi
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 cargo_args=(--offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
-cargo "${flags[@]}" test "${cargo_args[@]}" --lib
+cargo "${flags[@]}" test "${cargo_args[@]}" --lib -- --test-threads=1
 cargo "${flags[@]}" build "${cargo_args[@]}" --bin igata-googlesql
 printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > "$work/sales.tsv"
 "$out/target/debug/igata-googlesql" --table "sales=$work/sales.tsv" \

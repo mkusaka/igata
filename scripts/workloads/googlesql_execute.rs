@@ -7,6 +7,10 @@ use std::{
 #[path = "googlesql_plan.rs"]
 mod plan;
 use plan::Analyzer;
+#[path = "googlesql_values.rs"]
+mod values;
+pub use values::{CivilDate, Float64};
+use values::{like, number, substring};
 
 type Column = u64;
 type Row = BTreeMap<Column, Value>;
@@ -16,6 +20,8 @@ type Handle = Vec<u8>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Type {
     Int64,
+    Double,
+    Date,
     Bool,
     String,
 }
@@ -25,6 +31,8 @@ pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    Double(Float64),
+    Date(CivilDate),
     Text(String),
 }
 use Value::*;
@@ -66,6 +74,8 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
                     (_, Null)
                         | (Type::Int64, Int(_))
                         | (Type::Bool, Bool(_))
+                        | (Type::Double, Double(_))
+                        | (Type::Date, Date(_))
                         | (Type::String, Text(_))
                 ) {
                     return Err(format!("{} row {i}, {name}: expected {ty:?}", table.name));
@@ -151,6 +161,18 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Double(n), Type::String) => Ok(Text(n.to_string())),
+        (Date(d), Type::String) => Ok(Text(d.to_string())),
+        (Text(s), Type::Date) => s.parse().map(Date),
+        (Text(s), Type::Double) => s.parse().map(Double),
+        (Int(n), Type::Double) => number(n as f64),
+        (Double(n), Type::Int64) => {
+            let n = n.get().round();
+            if !(i64::MIN as f64..-(i64::MIN as f64)).contains(&n) {
+                return Err("INT64 overflow".into());
+            }
+            Ok(Int(n as i64))
+        }
         (Int(n), Type::String) => Ok(Text(n.to_string())),
         (Bool(b), Type::String) => Ok(Text(b.to_string())),
         (Int(n), Type::Bool) => Ok(Bool(n != 0)),
@@ -161,7 +183,12 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
             .parse()
             .map(Bool)
             .map_err(|_| "invalid BOOL".into()),
-        (v, _) => Ok(v),
+        (v @ Int(_), Type::Int64)
+        | (v @ Bool(_), Type::Bool)
+        | (v @ Date(_), Type::Date)
+        | (v @ Double(_), Type::Double)
+        | (v @ Text(_), Type::String) => Ok(v),
+        _ => Err("unsupported cast".into()),
     }
 }
 
@@ -226,8 +253,17 @@ impl Expr {
                 }
                 return Ok(Null);
             }
+            ("$case_with_value", [input, args @ ..]) if args.len() % 2 == 1 => {
+                let key = eval(input)?;
+                for pair in args.as_chunks::<2>().0 {
+                    if key != Null && eval(&pair[0])? == key {
+                        return eval(&pair[1]);
+                    }
+                }
+                return eval(args.last().unwrap());
+            }
             ("$case_no_value", args) if args.len() % 2 == 1 => {
-                for pair in args.chunks_exact(2) {
+                for pair in args.as_chunks::<2>().0 {
                     if eval(&pair[0])? == Bool(true) {
                         return eval(&pair[1]);
                     }
@@ -256,6 +292,20 @@ impl Expr {
             ("$and", _) => Bool(true),
             ("$or", _) => Bool(false),
             ("$not", [Bool(b)]) => Bool(!b),
+            ("$add", [Double(a), Double(b)]) => number(a.get() + b.get())?,
+            ("$subtract", [Double(a), Double(b)]) => number(a.get() - b.get())?,
+            ("$multiply", [Double(a), Double(b)]) => number(a.get() * b.get())?,
+            ("$divide", [Double(a), Double(b)]) => number(a.get() / b.get())?,
+            ("$unary_minus", [Double(a)]) => number(-a.get())?,
+            ("sqrt", [Double(a)]) => number(a.get().sqrt())?,
+            ("pow", [Double(a), Double(b)]) => number(a.get().powf(b.get()))?,
+            ("round", [Double(a)]) => number(a.get().round())?,
+            ("floor", [Double(a)]) => number(a.get().floor())?,
+            ("ceil", [Double(a)]) => number(a.get().ceil())?,
+            ("abs", [Double(a)]) => number(a.get().abs())?,
+            ("$extract", [Date(d), Int(part)]) => d.extract(*part)?,
+            ("date_from_unix_date", [Int(n)]) => Date(CivilDate::from_days(*n)?),
+            ("unix_date", [Date(d)]) => Int(d.days().into()),
             ("$add", [Int(a), Int(b)]) => checked(a.checked_add(*b))?,
             ("$subtract", [Int(a), Int(b)]) => checked(a.checked_sub(*b))?,
             ("$multiply", [Int(a), Int(b)]) => checked(a.checked_mul(*b))?,
@@ -264,6 +314,20 @@ impl Expr {
             ("mod", [Int(a), Int(b)]) => checked(a.checked_rem(*b))?,
             ("abs", [Int(a)]) => checked(a.checked_abs())?,
             ("length" | "char_length", [Text(s)]) => Int(s.chars().count() as i64),
+            ("$like", [Text(s), Text(pattern)]) => Bool(like(s, pattern)?),
+            ("starts_with", [Text(s), Text(p)]) => Bool(s.starts_with(p)),
+            ("ends_with", [Text(s), Text(p)]) => Bool(s.ends_with(p)),
+            ("trim", [Text(s)]) => Text(s.trim().into()),
+            ("ltrim", [Text(s)]) => Text(s.trim_start().into()),
+            ("rtrim", [Text(s)]) => Text(s.trim_end().into()),
+            ("reverse", [Text(s)]) => Text(s.chars().rev().collect()),
+            ("replace", [Text(s), Text(from), Text(to)]) => Text(if from.is_empty() {
+                s.clone()
+            } else {
+                s.replace(from, to)
+            }),
+            ("substr", [Text(s), Int(start)]) => substring(s, *start, None)?,
+            ("substr", [Text(s), Int(start), Int(len)]) => substring(s, *start, Some(*len))?,
             ("upper", [Text(s)]) => Text(s.to_uppercase()),
             ("lower", [Text(s)]) => Text(s.to_lowercase()),
             ("concat", items) => Text(
@@ -298,7 +362,11 @@ impl Aggregate {
         if self.name == "$count_star" {
             return Ok(Int(rows.len() as i64));
         }
-        let [arg] = self.args.as_slice() else {
+        let Some(arg) = self
+            .args
+            .first()
+            .filter(|_| self.args.len() == 1 || self.name == "string_agg")
+        else {
             return Err(format!("unsupported aggregate {}", self.name));
         };
         let mut seen = BTreeSet::new();
@@ -317,7 +385,70 @@ impl Aggregate {
             "logical_and" | "logical_or" if values.is_empty() => Null,
             "logical_and" => Bool(!values.contains(&Bool(false))),
             "logical_or" => Bool(values.contains(&Bool(true))),
-            "sum" if values.is_empty() => Null,
+            "sum" | "avg" | "bit_and" | "bit_or" | "bit_xor" | "string_agg"
+                if values.is_empty() =>
+            {
+                Null
+            }
+            "string_agg" => {
+                let sep = if let Some(delim) = self.args.get(1) {
+                    let Text(s) = delim.eval(&Row::new(), tables)? else {
+                        return Err("expected string delimiter".into());
+                    };
+                    s
+                } else {
+                    ",".into()
+                };
+                let parts = values
+                    .iter()
+                    .map(|v| {
+                        if let Text(s) = v {
+                            Ok(s.as_str())
+                        } else {
+                            Err("expected string")
+                        }
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Text(parts.join(&sep))
+            }
+            "bit_and" | "bit_or" | "bit_xor" => {
+                let mut result = if self.name == "bit_and" { -1 } else { 0 };
+                for v in values {
+                    let Int(n) = v else {
+                        return Err("expected INT64".into());
+                    };
+                    match self.name.as_str() {
+                        "bit_and" => result &= n,
+                        "bit_or" => result |= n,
+                        _ => result ^= n,
+                    }
+                }
+                Int(result)
+            }
+            "avg" | "sum" if matches!(values[0], Double(_)) => {
+                let mut sum = 0.0;
+                for v in &values {
+                    let Double(n) = v else {
+                        return Err("expected DOUBLE".into());
+                    };
+                    sum += n.get();
+                }
+                number(if self.name == "avg" {
+                    sum / values.len() as f64
+                } else {
+                    sum
+                })?
+            }
+            "avg" => {
+                let mut sum = 0i128;
+                for v in &values {
+                    let Int(n) = v else {
+                        return Err("expected INT64".into());
+                    };
+                    sum += i128::from(*n);
+                }
+                number(sum as f64 / values.len() as f64)?
+            }
             "sum" => {
                 let mut sum = 0i128;
                 for v in values {
@@ -339,6 +470,103 @@ struct Order {
     nulls_first: bool,
 }
 
+fn compare(keys: &[Order], a: &Row, b: &Row) -> std::cmp::Ordering {
+    for key in keys {
+        let (a, b) = (&a[&key.id], &b[&key.id]);
+        let reverse = if a == &Null || b == &Null {
+            !key.nulls_first
+        } else {
+            key.descending
+        };
+        let order = if reverse { b.cmp(a) } else { a.cmp(b) };
+        if !order.is_eq() {
+            return order;
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
+enum Frame {
+    All,
+    Rows,
+    Range,
+    Ranking,
+}
+
+struct Window {
+    partition: Vec<Column>,
+    order: Vec<Order>,
+    calls: Vec<(Column, Aggregate, Frame)>,
+}
+
+impl Window {
+    fn evaluate(&self, input: Vec<Row>, tables: &[Table]) -> ResultOf<Vec<Row>> {
+        let mut partitions = BTreeMap::<Vec<Value>, Vec<Row>>::new();
+        for row in input {
+            let key = self
+                .partition
+                .iter()
+                .map(|&i| lookup(&row, i))
+                .collect::<ResultOf<_>>()?;
+            partitions.entry(key).or_default().push(row);
+        }
+        let mut output = vec![];
+        for mut rows in partitions.into_values() {
+            rows.sort_by(|a, b| compare(&self.order, a, b));
+            let mut start = 0;
+            let mut dense = 0;
+            while start < rows.len() {
+                dense += 1;
+                let mut end = start + 1;
+                while end < rows.len() && compare(&self.order, &rows[start], &rows[end]).is_eq() {
+                    end += 1
+                }
+                // RANGE ends at the last peer. ROWS ends at the physical row.
+                for (col, func, frame) in &self.calls {
+                    match frame {
+                        Frame::All => {
+                            if start == 0 {
+                                let v = func.eval(&rows, tables)?;
+                                for row in &mut rows {
+                                    row.insert(*col, v.clone());
+                                }
+                            }
+                        }
+                        Frame::Range => {
+                            let v = func.eval(&rows[..end], tables)?;
+                            for row in &mut rows[start..end] {
+                                row.insert(*col, v.clone());
+                            }
+                        }
+                        Frame::Rows => {
+                            for i in start..end {
+                                let v = func.eval(&rows[..=i], tables)?;
+                                rows[i].insert(*col, v);
+                            }
+                        }
+                        Frame::Ranking => {
+                            for (i, row) in rows.iter_mut().enumerate().take(end).skip(start) {
+                                let n = match func.name.as_str() {
+                                    "row_number" => i + 1,
+                                    "rank" => start + 1,
+                                    "dense_rank" => dense,
+                                    name => {
+                                        return Err(format!("unsupported ranking function {name}"));
+                                    }
+                                };
+                                row.insert(*col, Int(n as i64));
+                            }
+                        }
+                    }
+                }
+                start = end;
+            }
+            output.extend(rows);
+        }
+        Ok(output)
+    }
+}
+
 struct Scan {
     ids: Vec<Column>,
     op: Op,
@@ -354,7 +582,8 @@ enum Op {
     OrderBy(Box<Scan>, Vec<Order>),
     Limit(Box<Scan>, usize, usize),
     Remap(Rc<Scan>),
-    Union(Vec<(Scan, Vec<Column>)>, bool),
+    Set(Vec<(Scan, Vec<Column>)>, u64),
+    Window(Box<Scan>, Vec<Window>),
 }
 
 impl Scan {
@@ -454,21 +683,7 @@ impl Scan {
             }
             Op::OrderBy(input, keys) => {
                 let mut rows = input.rows(tables, outer)?;
-                rows.sort_by(|a, b| {
-                    for key in keys {
-                        let (a, b) = (&a[&key.id], &b[&key.id]);
-                        let reverse = if a == &Null || b == &Null {
-                            !key.nulls_first
-                        } else {
-                            key.descending
-                        };
-                        let order = if reverse { b.cmp(a) } else { a.cmp(b) };
-                        if !order.is_eq() {
-                            return order;
-                        }
-                    }
-                    std::cmp::Ordering::Equal
-                });
+                rows.sort_by(|a, b| compare(keys, a, b));
                 rows
             }
             Op::Limit(input, skip, take) => input
@@ -482,16 +697,44 @@ impl Scan {
                 .iter()
                 .map(|r| remap(r, &src.ids))
                 .collect::<ResultOf<_>>()?,
-            Op::Union(inputs, distinct) => {
+            Op::Window(input, windows) => {
+                let mut rows = input.rows(tables, outer)?;
+                for window in windows {
+                    rows = window.evaluate(rows, tables)?;
+                }
+                rows
+            }
+            Op::Set(inputs, kind) => {
                 let mut out = vec![];
-                let mut seen = BTreeSet::new();
-                for (src, cols) in inputs {
+                let mut counts = BTreeMap::<Row, usize>::new();
+                for (i, (src, cols)) in inputs.iter().enumerate() {
+                    let mut next = BTreeMap::<Row, usize>::new();
                     for r in src.rows(tables, outer)? {
                         let row = remap(&r, cols)?;
-                        if !distinct || seen.insert(row.clone()) {
+                        if *kind == 1 {
                             out.push(row)
+                        } else {
+                            *next.entry(row).or_default() += 1
                         }
                     }
+                    if i == 0 {
+                        counts = next;
+                    } else if *kind == 2 {
+                        counts.extend(next);
+                    } else {
+                        counts.retain(|row, n| {
+                            let right = next.get(row).copied().unwrap_or(0);
+                            *n = match *kind {
+                                3 | 4 => (*n).min(right),
+                                5 => n.saturating_sub(right),
+                                _ => usize::from(right == 0),
+                            };
+                            *n != 0
+                        });
+                    }
+                }
+                for (row, n) in counts {
+                    out.extend(std::iter::repeat_n(row, if kind % 2 == 0 { 1 } else { n }));
                 }
                 out
             }
@@ -632,8 +875,83 @@ mod tests {
             "SELECT CONCAT(item,'!'), CAST(qty AS STRING), MOD(qty,2) FROM sales WHERE price=5",
             [vec![text("bread!"), text("2"), Int(0)]]
         );
+        check!(
+            "SELECT item FROM offers INTERSECT DISTINCT SELECT item FROM sales ORDER BY item",
+            [vec![a.clone()], vec![b.clone()]]
+        );
+        check!(
+            "SELECT item FROM offers EXCEPT DISTINCT SELECT item FROM sales",
+            [vec![text("tea")]]
+        );
+        check!(
+            "SELECT qty,ROW_NUMBER() OVER(ORDER BY qty),RANK() OVER(ORDER BY qty),DENSE_RANK() OVER(ORDER BY qty) FROM sales ORDER BY 2",
+            [
+                vec![Null, Int(1), Int(1), Int(1)],
+                vec![Int(1), Int(2), Int(2), Int(2)],
+                vec![Int(2), Int(3), Int(3), Int(3)],
+                vec![Int(3), Int(4), Int(4), Int(4)],
+                vec![Int(3), Int(5), Int(4), Int(4)]
+            ]
+        );
+        check!(
+            "SELECT qty, SUM(qty) OVER(PARTITION BY item ORDER BY qty),SUM(qty) OVER(ORDER BY qty ROWS UNBOUNDED PRECEDING),COUNT(*) OVER() FROM sales ORDER BY 3",
+            [
+                vec![Null, Null, Null, Int(5)],
+                vec![Int(1), Int(1), Int(1), Int(5)],
+                vec![Int(2), Int(2), Int(3), Int(5)],
+                vec![Int(3), Int(7), Int(6), Int(5)],
+                vec![Int(3), Int(7), Int(9), Int(5)]
+            ]
+        );
         assert!(db.query("SELECT missing FROM sales").is_err());
-        assert!(db.query("SELECT SQRT(4)").is_err());
+        assert!(db.query("SELECT SQRT(-1)").is_err());
+        assert!(db.query("SELECT SIN(0.0)").is_err());
+        check!(
+            "SELECT AVG(qty),SUM(1.0+qty),COUNT(*) FROM sales",
+            [vec![number(2.25)?, number(13.0)?, Int(5)]]
+        );
+        check!(
+            "SELECT SQRT(4),1/2,ROUND(2.4),POW(2,3),ABS(-2.5),CEIL(2.9)",
+            [vec![
+                number(2.0)?,
+                number(0.5)?,
+                number(2.0)?,
+                number(8.0)?,
+                number(2.5)?,
+                number(3.0)?
+            ]]
+        );
+        check!(
+            "SELECT EXTRACT(YEAR FROM DATE '2024-02-29'),EXTRACT(DAYOFYEAR FROM DATE '2024-02-29'),UNIX_DATE(DATE '2024-02-29'),DATE_FROM_UNIX_DATE(-1)",
+            [vec![
+                Int(2024),
+                Int(60),
+                Int(19782),
+                Date("1969-12-31".parse()?)
+            ]]
+        );
+        check!(
+            "SELECT STRING_AGG(DISTINCT item, ':') FROM sales WHERE price=2",
+            [vec![a.clone()]]
+        );
+        check!(
+            "SELECT BIT_XOR(qty),BIT_AND(price),BIT_OR(price) FROM sales",
+            [vec![Int(3), Int(0), Int(7)]]
+        );
+        check!(
+            "SELECT item LIKE 'br%_',SUBSTR(item,-2,2),TRIM(' x '),REPLACE(item,'ea','oo'),REVERSE(item) FROM sales WHERE price=5",
+            [vec![
+                Bool(true),
+                text("ad"),
+                text("x"),
+                text("brood"),
+                text("daerb")
+            ]]
+        );
+        check!(
+            "SELECT CASE item WHEN 'bread' THEN 1 ELSE 0 END, SAFE_CAST(item AS INT64) FROM sales WHERE price=5",
+            [vec![Int(1), Null]]
+        );
         assert!(db.query("SELECT (SELECT qty FROM sales)").is_err());
         check!("SELECT 42", [vec![Int(42)]]);
         drop(db);
@@ -650,4 +968,52 @@ mod tests {
         assert!(totals.execute(&[]).is_err());
         Ok(())
     }
+}
+
+#[test]
+fn sqlite_differential() -> ResultOf<()> {
+    let table = Table {
+        name: "sample".into(),
+        columns: ["id", "g", "v"]
+            .into_iter()
+            .map(|name| (name.into(), Type::Int64))
+            .collect(),
+        rows: (0..24)
+            .map(|i| {
+                vec![
+                    Int(i),
+                    Int(i % 4),
+                    if i % 5 == 0 {
+                        Null
+                    } else {
+                        Int((i * 13 % 17) - 8)
+                    },
+                ]
+            })
+            .collect(),
+    };
+    let mut db = Database::new(vec![table])?;
+    let mut count = 0;
+    for line in include_str!("oracle.tsv").lines() {
+        let (sql, expected) = line.split_once('\t').unwrap();
+        let rows = db.query(sql).map_err(|e| format!("{sql}: {e}"))?.rows;
+        let result = rows
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|v| match v {
+                        Int(i) => i.to_string(),
+                        Null => "N".into(),
+                        other => panic!("unexpected {other:?}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .collect::<Vec<_>>()
+            .join(";");
+        assert_eq!(result, expected, "{sql}");
+        count += 1;
+    }
+    assert_eq!(count, 64);
+    Ok(())
 }

@@ -67,6 +67,11 @@ impl Analyzer {
     pub(super) fn new(tables: &[Table]) -> ResultOf<Self> {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
+        let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
+        let mut enable = language;
+        // LanguageFeature::FEATURE_ANALYTIC_FUNCTIONS.
+        enable.extend([16, 2]);
+        register(&mut vm, "w_742_6", &enable)?;
         let factory = register(&mut vm, "w_1561_0", &[])?;
         let mut request = encode(10, b"catalog");
         request.extend(encode(18, &factory));
@@ -86,6 +91,8 @@ impl Analyzer {
                     16,
                     match kind {
                         Type::Int64 => 3,
+                        Type::Double => 8,
+                        Type::Date => 11,
                         Type::Bool => 6,
                         Type::String => 9,
                     },
@@ -161,6 +168,21 @@ impl Analyzer {
                         3 => Int(self.num("w_1570_137", &v)? as i64),
                         6 => Bool(self.num("w_1570_118", &v)? != 0),
                         9 => Text(string(&self.read("w_1570_155", &v)?)?),
+                        8 => {
+                            let bytes = self.read("w_1570_123", &v)?;
+                            let f = if bytes.is_empty() {
+                                0.0
+                            } else if bytes.first() == Some(&9) && bytes.len() == 9 {
+                                f64::from_le_bytes(bytes[1..].try_into().unwrap())
+                            } else {
+                                return Err("invalid DOUBLE encoding".into());
+                            };
+                            number(f)?
+                        }
+                        11 => Date(CivilDate::from_days(
+                            self.num("w_1570_121", &v)? as i32 as i64
+                        )?),
+                        16 => Int(self.num("w_1570_128", &v)? as i64),
                         ty => return Err(format!("unsupported literal type {ty}")),
                     }
                 })
@@ -174,6 +196,25 @@ impl Analyzer {
                         | "ifnull"
                         | "coalesce"
                         | "$case_no_value"
+                        | "$case_with_value"
+                        | "$like"
+                        | "$extract"
+                        | "date_from_unix_date"
+                        | "unix_date"
+                        | "$divide"
+                        | "sqrt"
+                        | "pow"
+                        | "round"
+                        | "floor"
+                        | "ceil"
+                        | "starts_with"
+                        | "ends_with"
+                        | "trim"
+                        | "ltrim"
+                        | "rtrim"
+                        | "reverse"
+                        | "replace"
+                        | "substr"
                         | "$is_null"
                         | "$is_true"
                         | "$is_false"
@@ -210,6 +251,8 @@ impl Analyzer {
                 let ty = self.read("w_1075_10", node)?;
                 let ty = match self.num("w_1559_96", &ty)? {
                     3 => Type::Int64,
+                    8 => Type::Double,
+                    11 => Type::Date,
                     6 => Type::Bool,
                     9 => Type::String,
                     k => return Err(format!("unsupported cast type {k}")),
@@ -255,6 +298,84 @@ impl Analyzer {
         let child = self.read(method, node)?;
         self.scan(&child).map(Box::new)
     }
+    fn order(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<Order>> {
+        self.list(method, node)?
+            .iter()
+            .map(|key| {
+                let col = self.read("w_1303_12", key)?;
+                let Expr::Ref(id) = self.expr(&col)? else {
+                    return Err("expected sort column".into());
+                };
+                let descending = self.num("w_1303_14", key)? != 0;
+                let nulls_first = match self.num("w_1303_18", key)? {
+                    1 => !descending,
+                    2 => true,
+                    3 => false,
+                    _ => return Err("unknown null order".into()),
+                };
+                Ok(Order {
+                    id,
+                    descending,
+                    nulls_first,
+                })
+            })
+            .collect()
+    }
+    fn window(&mut self, group: &[u8]) -> ResultOf<Window> {
+        let ordering = self.read("w_867_15", group)?;
+        let order = if ordering.is_empty() {
+            vec![]
+        } else {
+            self.order("w_1453_16", &ordering)?
+        };
+        let part = self.read("w_867_17", group)?;
+        let mut partition = vec![];
+        if !part.is_empty() {
+            for col in self.list("w_1455_22", &part)? {
+                partition.push(self.column("w_925_6", &col)?);
+            }
+        }
+        let mut calls = vec![];
+        for (id, expr) in self.computed("w_867_9", group)? {
+            if self.num("w_1293_23", &expr)? != 11 {
+                return Err("expected analytic call".into());
+            }
+            let (name, args) = self.function(&expr)?;
+            let distinct = self.num("w_1295_8", &expr)? != 0;
+            let frame = self.read("w_865_12", &expr)?;
+            let frame = if frame.is_empty() {
+                Frame::Ranking
+            } else {
+                let start = self.read("w_1449_20", &frame)?;
+                let end = self.read("w_1449_9", &frame)?;
+                match (
+                    self.num("w_1450_9", &start)?,
+                    self.num("w_1450_9", &end)?,
+                    self.num("w_1449_11", &frame)?,
+                ) {
+                    (1, 5, _) => Frame::All,
+                    (1, 3, 1) => Frame::Rows,
+                    (1, 3, 2) => Frame::Range,
+                    _ => return Err("unsupported window bounds".into()),
+                }
+            };
+            calls.push((
+                id,
+                Aggregate {
+                    name,
+                    args,
+                    distinct,
+                },
+                frame,
+            ));
+        }
+        Ok(Window {
+            partition,
+            order,
+            calls,
+        })
+    }
+
     fn scan(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
@@ -330,8 +451,8 @@ impl Analyzer {
             }
             27 => {
                 let kind = self.num("w_1387_19", node)?;
-                if kind > 2 {
-                    return Err("expected UNION ALL or UNION DISTINCT".into());
+                if !(1..=6).contains(&kind) {
+                    return Err("unsupported set operation".into());
                 }
                 let mut inputs = vec![];
                 for entry in self.list("w_1387_13", node)? {
@@ -340,31 +461,10 @@ impl Analyzer {
                         self.ids("w_1385_12", &entry)?,
                     ));
                 }
-                Op::Union(inputs, kind == 2)
+                Op::Set(inputs, kind)
             }
             28 => {
-                let keys = self
-                    .list("w_1305_13", node)?
-                    .iter()
-                    .map(|key| {
-                        let col = self.read("w_1303_12", key)?;
-                        let Expr::Ref(id) = self.expr(&col)? else {
-                            return Err("expected sort column".into());
-                        };
-                        let descending = self.num("w_1303_14", key)? != 0;
-                        let nulls_first = match self.num("w_1303_18", key)? {
-                            1 => !descending,
-                            2 => true,
-                            3 => false,
-                            _ => return Err("unknown null order".into()),
-                        };
-                        Ok(Order {
-                            id,
-                            descending,
-                            nulls_first,
-                        })
-                    })
-                    .collect::<ResultOf<_>>()?;
+                let keys = self.order("w_1305_13", node)?;
                 Op::OrderBy(self.input("w_1305_9", node)?, keys)
             }
             29 => {
@@ -385,6 +485,14 @@ impl Analyzer {
             30 => {
                 let name = string(&self.read("w_1463_8", node)?)?;
                 Op::Remap(self.ctes.get(&name).ok_or("unknown CTE")?.clone())
+            }
+            31 => {
+                let windows = self
+                    .list("w_869_9", node)?
+                    .iter()
+                    .map(|g| self.window(g))
+                    .collect::<ResultOf<_>>()?;
+                Op::Window(self.input("w_869_13", node)?, windows)
             }
             36 => Op::Project(
                 self.input("w_1333_13", node)?,
