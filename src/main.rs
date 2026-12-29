@@ -93,6 +93,16 @@ fn run() -> Result<(), String> {
             print!("{}", igata::component::wit(Path::new(&args[1]))?);
             Ok(())
         }
+        Some("reflect") => {
+            let p = args.get(1).ok_or("expected module")?;
+            let esm = match &args[2..] {
+                [] => false,
+                [flag] if flag == "--esm" => true,
+                _ => return Err("expected --esm".into()),
+            };
+            println!("{}", igata::interface(Path::new(p), esm)?);
+            Ok(())
+        }
         Some("inspect") => igata::inspect(Path::new(args.get(1).ok_or("expected module")?)),
         #[cfg(feature = "components")]
         Some("component") => runner::run(&args),
@@ -100,6 +110,7 @@ fn run() -> Result<(), String> {
         None | Some("help" | "--help" | "-h") => {
             println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--type-provider NAME=PROVIDER.wat] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
+igata reflect INPUT [--esm]
 igata wit INPUT (requires wit)
 igata component INPUT [EXPORT [VALUES...]] [--arg TEXT] [--env KEY=VALUE] [--stdin TEXT] (requires components)
 igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE]

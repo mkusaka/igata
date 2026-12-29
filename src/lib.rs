@@ -14,6 +14,8 @@ mod half_text;
 mod initializers;
 mod lower;
 mod metadata;
+mod reflect;
+pub use reflect::interface;
 mod objects;
 pub mod rounding;
 pub mod runtime;
