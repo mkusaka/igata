@@ -1,0 +1,10 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.export_run(0, 7, 12).unwrap(), 19);
+    assert_eq!(vm.export_run(8, 6, 12).unwrap(), 24);
+    assert_eq!(vm.export_run(16, 6, 12), Err(Trap::Unreachable));
+    assert_eq!(vm.export_run(65534, 7, 12), Err(Trap::MemoryOutOfBounds));
+    vm.export_change().unwrap();
+    assert_eq!(vm.export_run(0, 7, 12), Err(Trap::Unreachable));
+}

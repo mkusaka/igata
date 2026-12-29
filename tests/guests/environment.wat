@@ -1,0 +1,11 @@
+(module
+  (type $ty (func (param i32) (result i32)))
+  (memory $m 1)
+  (func $double (type $ty) local.get 0 i32.const 2 i32.mul)
+  (env $e (func $double))
+  (data $code_add (i32.const 0) "\00\20\00\41\07\6a\0b")
+  (data $code_call (i32.const 8) "\00\20\00\10\00\0b")
+  (data $code_bad (i32.const 16) "\00\20\00\10\01\0b")
+  (func (export "run") (param i32 i32 i32) (result i32)
+    local.get 2 local.get 0 local.get 1 func.new $m $ty $e call_ref $ty)
+  (func (export "change") i32.const 4 i32.const 9 i32.store8))

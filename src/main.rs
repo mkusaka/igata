@@ -10,6 +10,15 @@ fn main() {
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("capi") => {
+            let input = Path::new(args.get(1).ok_or("expected module")?);
+            let dir = match &args[2..] {
+                [] => input.with_extension("igata"),
+                [key, path] if key == "-o" || key == "--output" => std::path::PathBuf::from(path),
+                _ => return Err("expected capi INPUT [-o DIR]".into()),
+            };
+            igata::c_api::generate(input, &dir)
+        }
         Some("compile") => {
             let mut o = igata::Options::default();
             let mut input = None;
@@ -109,6 +118,7 @@ fn run() -> Result<(), String> {
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
             println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--type-provider NAME=PROVIDER.wat] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
+igata capi INPUT [-o DIR]
 igata inspect INPUT
 igata reflect INPUT [--esm]
 igata wit INPUT (requires wit)

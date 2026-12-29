@@ -175,3 +175,8 @@ fn named_type_linkage() {
             .success()
     );
 }
+
+#[test]
+fn function_environments() {
+    check("environment", include_str!("fixtures/environment.in"));
+}

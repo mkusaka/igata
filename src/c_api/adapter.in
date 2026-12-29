@@ -1,0 +1,152 @@
+// Only fixed-layout integers cross the ABI. The exported symbols are
+// defined once in this adapter and must not be linked twice.
+use igata_guest::{Instance, Limits, Trap};
+use std::collections::BTreeMap;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
+
+#[repr(C)]
+#[derive(Default)]
+pub struct Status {
+    value: u64,
+    error: u32,
+}
+
+#[repr(C)]
+pub struct Packet {
+    count: u32,
+    error: u32,
+    words: [u64; 64],
+}
+
+type Guest = Arc<Mutex<Instance<()>>>;
+static LIVE: Mutex<BTreeMap<u64, Guest>> = Mutex::new(BTreeMap::new());
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn instance(id: u64) -> Result<Guest, Trap> {
+    LIVE.lock()
+        .map_err(|_| Trap::ResourceLimitExceeded)?
+        .get(&id)
+        .cloned()
+        .ok_or(Trap::InvalidReference)
+}
+
+fn error(e: Trap) -> u32 {
+    match e {
+        Trap::InvalidArguments => 1,
+        Trap::InvalidReference => 2,
+        Trap::UnknownExport => 3,
+        Trap::Unreachable => 4,
+        Trap::IntegerDivisionByZero => 5,
+        Trap::IntegerOverflow => 6,
+        Trap::MemoryOutOfBounds => 7,
+        Trap::FuelExhausted => 8,
+        Trap::StackOverflow => 9,
+        Trap::ResourceLimitExceeded => 10,
+        Trap::InvalidConversionToInteger => 11,
+        Trap::TableOutOfBounds => 12,
+        _ => 13,
+    }
+}
+
+fn status(f: impl FnOnce() -> Result<u64, Trap>) -> Status {
+    match f() {
+        Ok(value) => Status { value, error: 0 },
+        Err(e) => Status {
+            value: 0,
+            error: error(e),
+        },
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_new(fuel: u64) -> Status {
+    status(|| {
+        let vm = Instance::new(
+            (),
+            Limits {
+                fuel,
+                ..Limits::default()
+            },
+        )?;
+        let id = NEXT
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        LIVE.lock()
+            .map_err(|_| Trap::ResourceLimitExceeded)?
+            .insert(id, Arc::new(Mutex::new(vm)));
+        Ok(id)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_drop(id: u64) {
+    if let Ok(mut handles) = LIVE.lock() {
+        handles.remove(&id);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet) -> Packet {
+    let invoke = || {
+        let &(name, params, results) = FUNCTIONS.get(index).ok_or(Trap::UnknownExport)?;
+        if params != packet.count as usize {
+            return Err(Trap::InvalidArguments);
+        }
+        let guest = instance(id)?;
+        let mut vm = guest.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let values = vm.invoke(name, &packet.words[..params])?;
+        if values.len() != results {
+            return Err(Trap::InvalidArguments);
+        }
+        Ok(values)
+    };
+    match invoke() {
+        Ok(values) => {
+            packet.error = 0;
+            packet.count = values.len() as u32;
+            packet.words[..values.len()].copy_from_slice(&values);
+        }
+        Err(e) => {
+            packet.count = 0;
+            packet.error = error(e);
+        }
+    }
+    packet
+}
+
+// The memory operation checks each whole span before changing any byte.
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_memory(
+    id: u64,
+    addr: u64,
+    size: u32,
+    write: u32,
+    value: u64,
+) -> Status {
+    status(|| {
+        let guest = instance(id)?;
+        let mut vm = guest.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        if size == 0 && write == 0 {
+            return Ok(vm.rt.with_memory(|buf| buf.len() as u64));
+        }
+        if size == 0 || size > 8 || write > 1 {
+            return Err(Trap::InvalidArguments);
+        }
+        vm.rt.with_memory_mut(|mem| {
+            let end = addr
+                .checked_add(size as u64)
+                .filter(|&end| end <= mem.len() as u64)
+                .ok_or(Trap::MemoryOutOfBounds)?;
+            let span = &mut mem[addr as usize..end as usize];
+            let mut bytes = [0; 8];
+            if write == 1 {
+                span.copy_from_slice(&value.to_le_bytes()[..size as usize]);
+            }
+            bytes[..size as usize].copy_from_slice(span);
+            Ok(u64::from_le_bytes(bytes))
+        })
+    })
+}

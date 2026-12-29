@@ -17,6 +17,9 @@ pub fn read(path: &Path) -> Res<(Vec<u8>, BTreeMap<u32, super::constructors::Con
             let Ok(text) = std::fs::read_to_string(path) else {
                 return Err(e.into());
             };
+            if text.contains("func.new") {
+                return Ok((super::function_env::encode(&text)?, BTreeMap::new()));
+            }
             if text.contains("ref.freeze") {
                 return super::freeze::encode(&text);
             }

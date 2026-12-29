@@ -1,12 +1,14 @@
 #![cfg_attr(not(feature = "native-simd"), forbid(unsafe_code))]
 #![deny(unsafe_code)]
 pub mod build;
+pub mod c_api;
 #[cfg(feature = "components")]
 pub mod component;
 mod constructors;
 mod flex;
 mod fold;
 mod freeze;
+mod function_env;
 pub mod gc;
 pub mod half;
 mod half_lower;
