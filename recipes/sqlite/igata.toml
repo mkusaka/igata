@@ -1,0 +1,26 @@
+[package]
+name = "igata-sqlite-core"
+version = "3.49.1"
+license = "blessing"
+notices = ["LICENSE.md"]
+
+[source]
+git = "https://github.com/sqlite/sqlite.git"
+rev = "3cd92ce875fd4e5601e535c35fef33494a6684e3"
+
+[build]
+system = "make"
+steps = [
+  ["sh", "-ec", '''
+    src="$PWD"
+    mkdir -p "$IGATA_WORK/amalgamation"
+    cd "$IGATA_WORK/amalgamation"
+    CC=cc CXX=c++ "$src/configure" --disable-shared
+    CC=cc CXX=c++ make sqlite3.c
+    "$CC" --target=wasm32-wasi -mexec-model=reactor -O2 -DSQLITE_OS_OTHER=1 \
+      -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_AUTOINIT \
+      -Wl,--export=sqlite3_libversion_number -Wl,--export=sqlite3_stricmp \
+      -Wl,--export=sqlite3_complete -Wl,--strip-all sqlite3.c -o "$IGATA_WASM"
+  ''']
+]
+rust_tests = ["smoke.rs"]

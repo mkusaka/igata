@@ -124,3 +124,32 @@ fn malformed_options_fail_before_compilation() {
         assert!(!message.contains("No such file"), "{message}");
     }
 }
+
+#[test]
+#[ignore = "requires the wasm32-unknown-unknown Rust target"]
+fn compiled_rust_guest_transforms_multiple_stdin_buffers() {
+    let dir = std::env::temp_dir().join(format!("igata-guest-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let wasm = dir.join("uppercase.wasm");
+    let status = Command::new("rustc")
+        .args([
+            "--edition=2024",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--crate-type=cdylib",
+            "-C",
+            "opt-level=s",
+            "-C",
+            "strip=symbols",
+            "tests/guests/uppercase.rs",
+            "-o",
+        ])
+        .arg(&wasm)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let input = "Hello, WASI! ".repeat(70);
+    let result = igata(&["run", wasm.to_str().unwrap(), "--stdin", &input], true);
+    assert_eq!(result.stdout, input.to_ascii_uppercase().as_bytes());
+    std::fs::remove_dir_all(dir).unwrap();
+}

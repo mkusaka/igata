@@ -1,6 +1,9 @@
 // Capability-based WASI Preview 1 host. Guest pointers never escape a call.
 use super::{Host, Trap};
-use std::{collections::BTreeMap, ops::Range};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+};
 
 type Sys<T> = Result<T, u32>;
 const BADF: u32 = 8;
@@ -23,6 +26,13 @@ const STAT: u64 = 1 << 21;
 const RESIZE: u64 = 1 << 22;
 const FILE_RIGHTS: u64 =
     READ | SEEK | TELL | WRITE | STAT | RESIZE | 1 | 8 | 16 | 128 | 256 | (1 << 27);
+const POLL: u64 = 1 << 27;
+const OPEN: u64 = 1 << 13;
+const LIST: u64 = 1 << 14;
+const PATH_STAT: u64 = 1 << 18;
+const DIR_READ: u64 = OPEN | LIST | PATH_STAT | STAT;
+const DIR_WRITE: u64 =
+    (1 << 9) | (1 << 10) | (1 << 16) | (1 << 17) | (1 << 19) | (1 << 25) | (1 << 26);
 const MAX_PATH: usize = 4096;
 const MAX_IOV: u32 = 1024;
 const MAX_IO: usize = 16 * 1024 * 1024;
@@ -110,6 +120,8 @@ struct Open {
     pos: u64,
     rights: u64,
     flags: u16,
+    directory: bool,
+    inherit: u64,
 }
 
 /// A bounded, in-memory host. No inherited streams, environment, clocks, entropy or paths.
@@ -123,6 +135,9 @@ pub struct Wasi {
     stdout: Vec<u8>,
     stderr: Vec<u8>,
     stream_open: [bool; 3],
+    rights_mask: [u64; 4],
+    inherit_mask: u64,
+    dirs: BTreeSet<String>,
     output_limit: usize,
     fs_limit: usize,
     fs_size: usize,
@@ -144,6 +159,9 @@ impl Default for Wasi {
             stdout: Vec::new(),
             stderr: Vec::new(),
             stream_open: [true; 3],
+            rights_mask: [u64::MAX; 4],
+            inherit_mask: u64::MAX,
+            dirs: BTreeSet::new(),
             output_limit: 1024 * 1024,
             fs_limit: 16 * 1024 * 1024,
             fs_size: 0,
@@ -194,10 +212,16 @@ impl Wasi {
     /// Expose a host-supplied snapshot, never a live host path.
     pub fn mount_readonly(mut self, name: &str, data: impl Into<Vec<u8>>) -> Sys<Self> {
         let name = path(name)?;
-        if self.files.contains_key(name) {
+        if self.files.contains_key(name) || self.dirs.contains(name) {
             return Err(EXIST);
         }
-        if self.files.len() >= MAX_ENTRIES {
+        for (i, _) in name.match_indices('/') {
+            if self.files.contains_key(&name[..i]) {
+                return Err(NOTDIR);
+            }
+            self.dirs.insert(name[..i].into());
+        }
+        if self.files.len() + self.dirs.len() >= MAX_ENTRIES {
             return Err(NOSPC);
         }
         let bytes = data.into();
@@ -235,29 +259,37 @@ impl Wasi {
 
     fn rights(&self, fd: u32) -> Sys<(u8, u16, u64, u64)> {
         match fd {
-            0..=2 if self.stream_open[fd as usize] => {
-                Ok((2, 0, STAT | if fd == 0 { READ } else { WRITE }, 0))
-            }
-            3 if self.preopen => Ok((
-                3,
+            0..=2 if self.stream_open[fd as usize] => Ok((
+                2,
                 0,
-                STAT | (1 << 13)
-                    | (1 << 18)
-                    | if self.create {
-                        (1 << 10) | (1 << 19) | (1 << 26)
-                    } else {
-                        0
-                    },
-                if self.create {
+                (POLL | STAT | if fd == 0 { READ } else { WRITE }) & self.rights_mask[fd as usize],
+                0,
+            )),
+            3 if self.preopen => {
+                let dir = DIR_READ | if self.create { DIR_WRITE } else { 0 };
+                let files = if self.create {
                     FILE_RIGHTS
                 } else {
                     FILE_RIGHTS & !(WRITE | RESIZE | 256)
-                },
-            )),
+                };
+                Ok((
+                    3,
+                    0,
+                    dir & self.rights_mask[3],
+                    (dir | files) & self.inherit_mask,
+                ))
+            }
             _ => self
                 .handles
                 .get(&fd)
-                .map(|h| (4, h.flags, h.rights, 0))
+                .map(|h| {
+                    (
+                        if h.directory { 3 } else { 4 },
+                        h.flags,
+                        h.rights,
+                        h.inherit,
+                    )
+                })
                 .ok_or(BADF),
         }
     }
@@ -269,15 +301,159 @@ impl Wasi {
         Ok(())
     }
 
-    fn resolve<'a>(&self, fd: u32, mem: &'a [u8], ptr: u32, len: u32) -> Sys<&'a str> {
-        if fd != 3 || !self.preopen {
-            return Err(BADF);
+    fn dir(&self, fd: u32) -> Sys<&str> {
+        if fd == 3 && self.preopen {
+            return Ok("");
         }
+        let h = self.handles.get(&fd).ok_or(BADF)?;
+        if !h.directory {
+            return Err(NOTDIR);
+        }
+        Ok(&h.name)
+    }
+
+    fn resolve(&self, fd: u32, mem: &[u8], ptr: u32, len: u32) -> Sys<String> {
+        let base = self.dir(fd)?;
         if len as usize > MAX_PATH {
             return Err(INVAL);
         }
-        let name = std::str::from_utf8(&mem[range(mem, ptr, len as usize)?]).map_err(|_| INVAL)?;
-        path(name)
+        let raw = std::str::from_utf8(&mem[range(mem, ptr, len as usize)?]).map_err(|_| INVAL)?;
+        if matches!(raw, "." | "./") {
+            return Ok(base.to_owned());
+        }
+        let name = path(raw)?;
+        let key = if base.is_empty() {
+            name.into()
+        } else {
+            format!("{base}/{name}")
+        };
+        if key.len() > MAX_PATH {
+            return Err(INVAL);
+        }
+        if let Some((parent, _)) = key.rsplit_once('/')
+            && !self.dirs.contains(parent)
+        {
+            return Err(if self.files.contains_key(parent) {
+                NOTDIR
+            } else {
+                NOENT
+            });
+        }
+        Ok(key)
+    }
+
+    fn readdir(&self, mem: &mut [u8], a: &[u64]) -> Sys<()> {
+        let fd = a[0] as u32;
+        self.require(fd, LIST)?;
+        let dir = self.dir(fd)?;
+        let out = a[4] as u32;
+        range(mem, out, 4)?;
+        let dst = range(mem, a[1] as u32, a[2] as u32 as usize)?;
+        let mut used = 0;
+        let mut index = 0u64;
+        for (name, kind) in self
+            .dirs
+            .iter()
+            .map(|d| (d, 3u8))
+            .chain(self.files.keys().map(|f| (f, 4)))
+        {
+            let Some(entry) = (if dir.is_empty() {
+                Some(name.as_str())
+            } else {
+                name.strip_prefix(dir).and_then(|s| s.strip_prefix('/'))
+            }) else {
+                continue;
+            };
+            if entry.contains('/') {
+                continue;
+            }
+            index += 1;
+            if index <= a[3] {
+                continue;
+            }
+            let mut header = [0; 24];
+            header[..8].copy_from_slice(&index.to_le_bytes());
+            header[16..20].copy_from_slice(&(entry.len() as u32).to_le_bytes());
+            header[20] = kind;
+            for part in [header.as_slice(), entry.as_bytes()] {
+                let n = part.len().min(dst.len() - used);
+                let start = dst.start + used;
+                mem[start..start + n].copy_from_slice(&part[..n]);
+                used += n;
+            }
+            if used == dst.len() {
+                break;
+            }
+        }
+        put(mem, out, &(used as u32).to_le_bytes())
+    }
+
+    fn poll(&self, mem: &mut [u8], a: &[u64]) -> Sys<()> {
+        let count = a[2] as u32;
+        if count == 0 || count > MAX_IOV {
+            return Err(INVAL);
+        }
+        let input = range(mem, a[0] as u32, count as usize * 48)?;
+        let output = range(mem, a[1] as u32, count as usize * 32)?;
+        let out = a[3] as u32;
+        range(mem, out, 4)?;
+        // Stage all events before writes, since subscriptions can alias the output.
+        let mut events = Vec::with_capacity(output.len());
+        for sub in mem[input].as_chunks::<48>().0 {
+            let mut ev = [0u8; 32];
+            ev[..8].copy_from_slice(&sub[..8]);
+            ev[10] = sub[8];
+            let id = u32::from_le_bytes([sub[16], sub[17], sub[18], sub[19]]);
+            let status = match sub[8] {
+                0 => {
+                    let timeout = u64::from_le_bytes(sub[24..32].try_into().map_err(|_| INVAL)?);
+                    let flags = u16::from_le_bytes([sub[40], sub[41]]);
+                    if flags > 1 {
+                        return Err(INVAL);
+                    }
+                    match self.clock.and_then(|f| f(id)) {
+                        None => Err(NOTCAPABLE),
+                        Some(now) if timeout == 0 || (flags == 1 && now >= timeout) => Ok(0),
+                        Some(_) => continue,
+                    }
+                }
+                k @ 1..=2 => {
+                    let read = k == 1;
+                    self.require(id, POLL | if read { READ } else { WRITE })
+                        .map(|()| {
+                            if id == 0 {
+                                (self.stdin.len() - self.consumed) as u64
+                            } else if id <= 2 {
+                                self.output_limit
+                                    .saturating_sub(self.stdout.len() + self.stderr.len())
+                                    as u64
+                            } else if read {
+                                self.handles
+                                    .get(&id)
+                                    .and_then(|h| {
+                                        self.files
+                                            .get(&h.name)
+                                            .map(|f| (f.bytes.len() as u64).saturating_sub(h.pos))
+                                    })
+                                    .unwrap_or(0)
+                            } else {
+                                self.fs_limit.saturating_sub(self.fs_size) as u64
+                            }
+                        })
+                }
+                _ => return Err(INVAL),
+            };
+            match status {
+                Ok(n) => ev[16..24].copy_from_slice(&n.to_le_bytes()),
+                Err(e) => ev[8..10].copy_from_slice(&(e as u16).to_le_bytes()),
+            }
+            events.extend_from_slice(&ev);
+        }
+        if events.is_empty() {
+            return Err(6);
+        }
+        mem[output.start..output.start + events.len()].copy_from_slice(&events);
+        put(mem, out, &((events.len() / 32) as u32).to_le_bytes())
     }
 
     fn resize(&mut self, name: &str, len: u64) -> Sys<()> {
@@ -294,55 +470,80 @@ impl Wasi {
             .try_reserve_exact(len.saturating_sub(f.bytes.len()))
             .map_err(|_| NOSPC)?;
         f.bytes.resize(len, 0);
+        if f.bytes.capacity() > len.saturating_mul(2) {
+            // A succession of truncate-and-grow operations across different files
+            // must not retain a full scratch budget in each allocation.
+            f.bytes.shrink_to_fit();
+        }
         self.fs_size = new_size;
         Ok(())
     }
 
     fn open(&mut self, mem: &mut [u8], a: &[u64]) -> Sys<()> {
-        let name = self
-            .resolve(a[0] as u32, mem, a[2] as u32, a[3] as u32)?
-            .to_owned();
+        let parent = a[0] as u32;
+        self.require(parent, OPEN)?;
+        let name = self.resolve(parent, mem, a[2] as u32, a[3] as u32)?;
         let (of, rights, flags, out) = (a[4], a[5], a[7], a[8] as u32);
         range(mem, out, 4)?;
         if a[1] & !1 != 0 || of & !15 != 0 || flags & !31 != 0 {
             return Err(INVAL);
         }
-        if of & 2 != 0 {
-            return Err(NOTDIR);
-        }
         if self.handles.len() >= MAX_ENTRIES {
             return Err(MFILE);
         }
-        if rights & !FILE_RIGHTS != 0 {
+        if (rights | a[6]) & !self.rights(parent)?.3 != 0 {
             return Err(NOTCAPABLE);
         }
-        if let Some(f) = self.files.get(&name) {
+        if of & 1 != 0 {
+            self.require(parent, 1 << 10)?;
+        }
+        if of & 8 != 0 {
+            self.require(parent, 1 << 19)?;
+        }
+        let directory = name.is_empty() || self.dirs.contains(&name);
+        if directory {
             if of & 5 == 5 {
                 return Err(EXIST);
             }
-            if !f.writable && (rights & (WRITE | RESIZE | 256) != 0 || of & 8 != 0) {
-                return Err(NOTCAPABLE);
-            }
-            if of & 8 != 0 {
-                self.resize(&name, 0)?;
+            if of & 8 != 0 || rights & !(DIR_READ | DIR_WRITE) != 0 {
+                return Err(31);
             }
         } else {
-            if of & 1 == 0 {
-                return Err(NOENT);
+            if of & 2 != 0 {
+                return Err(if self.files.contains_key(&name) {
+                    NOTDIR
+                } else {
+                    NOENT
+                });
             }
-            if !self.create {
+            if rights & !FILE_RIGHTS != 0 {
                 return Err(NOTCAPABLE);
             }
-            if self.files.len() >= MAX_ENTRIES {
-                return Err(NOSPC);
+            if let Some(f) = self.files.get(&name) {
+                if of & 5 == 5 {
+                    return Err(EXIST);
+                }
+                if !f.writable && (rights & (WRITE | RESIZE | 256) != 0 || of & 8 != 0) {
+                    return Err(NOTCAPABLE);
+                }
+                if of & 8 != 0 {
+                    self.resize(&name, 0)?;
+                }
+            } else {
+                if of & 1 == 0 {
+                    return Err(NOENT);
+                }
+                if self.files.len() + self.dirs.len() >= MAX_ENTRIES {
+                    return Err(NOSPC);
+                }
+                self.files.insert(
+                    name.clone(),
+                    File {
+                        bytes: Vec::new(),
+                        writable: true,
+                    },
+                );
             }
-            self.files.insert(
-                name.clone(),
-                File {
-                    bytes: Vec::new(),
-                    writable: true,
-                },
-            );
         }
         let fd = (4..).find(|i| !self.handles.contains_key(i)).ok_or(MFILE)?;
         self.handles.insert(
@@ -352,6 +553,8 @@ impl Wasi {
                 pos: 0,
                 rights,
                 flags: flags as u16,
+                directory,
+                inherit: if directory { a[6] } else { 0 },
             },
         );
         put(mem, out, &fd.to_le_bytes())
@@ -505,10 +708,19 @@ impl Wasi {
             }
             "fd_fdstat_set_rights" => {
                 self.require(p(0), a[1])?;
-                if a[2] != 0 {
+                if a[2] & !self.rights(p(0))?.3 != 0 {
                     return Err(NOTCAPABLE);
                 }
-                self.handles.get_mut(&p(0)).ok_or(BADF)?.rights = a[1];
+                if p(0) <= 3 {
+                    self.rights_mask[p(0) as usize] = a[1];
+                    if p(0) == 3 {
+                        self.inherit_mask = a[2];
+                    }
+                } else {
+                    let h = self.handles.get_mut(&p(0)).ok_or(BADF)?;
+                    h.rights = a[1];
+                    h.inherit = a[2];
+                }
                 Ok(())
             }
             "fd_prestat_get" | "fd_prestat_dir_name" => {
@@ -557,8 +769,13 @@ impl Wasi {
                         .map_or(0, |f| f.bytes.len());
                     (self.rights(p(0))?.0, size)
                 } else {
+                    self.require(p(0), PATH_STAT)?;
                     let key = self.resolve(p(0), mem, p(2), p(3))?;
-                    (4, self.files.get(key).ok_or(NOENT)?.bytes.len())
+                    if key.is_empty() || self.dirs.contains(&key) {
+                        (3, 0)
+                    } else {
+                        (4, self.files.get(&key).ok_or(NOENT)?.bytes.len())
+                    }
                 };
                 let mut stat = [0; 64];
                 stat[16] = kind;
@@ -583,9 +800,81 @@ impl Wasi {
             "fd_datasync" => self.require(p(0), 1),
             "fd_advise" => self.require(p(0), 128),
             "path_open" => self.open(mem, a),
-            "path_unlink_file" => {
+            "poll_oneoff" => self.poll(mem, a),
+            "fd_readdir" => self.readdir(mem, a),
+            "path_create_directory" => {
+                self.require(p(0), 1 << 9)?;
                 let key = self.resolve(p(0), mem, p(1), p(2))?;
-                let file = self.files.get(key).ok_or(NOENT)?;
+                if key.is_empty() || self.files.contains_key(&key) || self.dirs.contains(&key) {
+                    return Err(EXIST);
+                }
+                if self.files.len() + self.dirs.len() >= MAX_ENTRIES {
+                    return Err(NOSPC);
+                }
+                self.dirs.insert(key);
+                Ok(())
+            }
+            "path_remove_directory" => {
+                self.require(p(0), 1 << 25)?;
+                let key = self.resolve(p(0), mem, p(1), p(2))?;
+                if key.is_empty() || self.handles.values().any(|h| h.name == key) {
+                    return Err(10);
+                }
+                if self.files.contains_key(&key) {
+                    return Err(NOTDIR);
+                }
+                let prefix = format!("{key}/");
+                if self
+                    .dirs
+                    .iter()
+                    .chain(self.files.keys())
+                    .any(|s| s.starts_with(&prefix))
+                {
+                    return Err(55);
+                }
+                if !self.dirs.remove(&key) {
+                    return Err(NOENT);
+                }
+                Ok(())
+            }
+            "path_rename" => {
+                self.require(p(0), 1 << 16)?;
+                self.require(p(3), 1 << 17)?;
+                let old = self.resolve(p(0), mem, p(1), p(2))?;
+                let new = self.resolve(p(3), mem, p(4), p(5))?;
+                if old.is_empty()
+                    || new.is_empty()
+                    || self.dirs.contains(&old)
+                    || self.dirs.contains(&new)
+                {
+                    return Err(31);
+                }
+                if !self.files.get(&old).ok_or(NOENT)?.writable {
+                    return Err(NOTCAPABLE);
+                }
+                if old == new {
+                    return Ok(());
+                }
+                if let Some(f) = self.files.get(&new) {
+                    if !f.writable {
+                        return Err(NOTCAPABLE);
+                    }
+                    if self.handles.values().any(|h| h.name == new) {
+                        return Err(10);
+                    }
+                    self.fs_size -= f.bytes.len();
+                }
+                let file = self.files.remove(&old).ok_or(NOENT)?;
+                for h in self.handles.values_mut().filter(|h| h.name == old) {
+                    h.name.clone_from(&new);
+                }
+                self.files.insert(new, file);
+                Ok(())
+            }
+            "path_unlink_file" => {
+                self.require(p(0), 1 << 26)?;
+                let key = self.resolve(p(0), mem, p(1), p(2))?;
+                let file = self.files.get(&key).ok_or(NOENT)?;
                 if !file.writable {
                     return Err(NOTCAPABLE);
                 }
@@ -593,7 +882,7 @@ impl Wasi {
                     return Err(10);
                 }
                 self.fs_size -= file.bytes.len();
-                self.files.remove(key);
+                self.files.remove(&key);
                 Ok(())
             }
             name if name.starts_with("sock_") => Err(NOTCAPABLE),
@@ -631,10 +920,13 @@ impl Host for Wasi {
             "fd_prestat_dir_name"
             | "clock_time_get"
             | "fd_allocate"
+            | "path_create_directory"
+            | "path_remove_directory"
             | "path_unlink_file"
             | "fd_fdstat_set_rights" => 3,
-            "fd_read" | "fd_write" | "fd_seek" | "fd_advise" => 4,
-            "fd_pread" | "fd_pwrite" | "path_filestat_get" => 5,
+            "fd_read" | "fd_write" | "fd_seek" | "fd_advise" | "poll_oneoff" => 4,
+            "fd_pread" | "fd_pwrite" | "path_filestat_get" | "fd_readdir" => 5,
+            "path_rename" => 6,
             "path_open" => 9,
             _ => args.len(),
         };

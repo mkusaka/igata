@@ -70,6 +70,8 @@ fn script(dir: &Path, name: &str, source: &str) {
                     .collect::<Option<Vec<_>>>();
                 values.map(|v| (call, v.join(" ")))
             }
+            Invoke(call) => Some((call, "invoke".to_string())),
+            AssertExhaustion { call, message, .. } => Some((call, message.into())),
             AssertTrap {
                 exec: WastExecute::Invoke(call),
                 message,
@@ -127,16 +129,7 @@ fn upstream_spec() {
     let dir = std::env::temp_dir().join(format!("igata-spec-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
-    for name in [
-        "i32",
-        "i64",
-        "f32",
-        "f64",
-        "conversions",
-        "br_if",
-        "br_table",
-        "loop",
-    ] {
+    for name in include_str!("fixtures/spec-files.txt").lines() {
         let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
         script(&dir, name, &source);
     }

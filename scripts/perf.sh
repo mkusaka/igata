@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# JSON Lines on stdout, diagnostics on stderr. No network or third-party packages.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export CARGO_NET_OFFLINE=true
+export CARGO_INCREMENTAL=0
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-1}"
+if [[ -z "${IGATA_BIN:-}" ]]; then
+    cargo build --quiet --locked --offline --release --bin igata
+    export IGATA_BIN="${CARGO_TARGET_DIR:-target}/release/igata"
+fi
+python3 - "$@" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tempfile
+import time
+
+profiles = sys.argv[1:] or ["balanced", "speed", "size", "fast-build"]
+if not set(profiles) <= {"balanced", "speed", "size", "fast-build"}:
+    sys.exit("expected balanced, speed, size or fast-build")
+samples = int(os.environ.get("IGATA_SAMPLES", "101"))
+n = int(os.environ.get("IGATA_ITERATIONS", "50000"))
+if not (1 <= samples <= 10001 and 1 <= n <= 10000000):
+    sys.exit("expected 1..10001 samples of 1..10000000 iterations")
+tool = Path(os.environ["IGATA_BIN"]).resolve(strict=True)
+rust = subprocess.check_output(["rustc", "--version"], text=True).strip()
+cargo = subprocess.check_output(["cargo", "--version"], text=True).strip()
+
+def measure(command):
+    start = time.monotonic_ns()
+    with subprocess.Popen(command, stdout=subprocess.DEVNULL) as child:
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
+    if child.returncode:
+        sys.exit("benchmark subprocess failed")
+    peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
+    return {"ms": round((time.monotonic_ns() - start) / 1e6, 3),
+            "peak_kib": peak_kib}
+
+# Share the original mix kernel with the single-case throughput test.
+wat = Path("tests/fixtures/mix.wat").read_text().rstrip()
+assert wat.endswith(")")
+wat = wat[:-1] + """
+  (memory 1)
+  (func (export "ring") (param $seed i32) (param $n i32) (result i32)
+    (loop $again
+      local.get $n i32.const 4095 i32.and i32.const 2 i32.shl
+      local.get $seed i32.store
+      local.get $seed i32.const 4095 i32.and i32.const 2 i32.shl
+      i32.load local.get $n i32.add i32.const 5 i32.rotl local.set $seed
+      local.get $n i32.const 1 i32.sub local.tee $n br_if $again)
+    local.get $seed)
+  (func $piece (param i32 i32) (result i32)
+    local.get 0 local.get 1 i32.xor i32.const 13 i32.rotl)
+  (func (export "calls") (param $seed i32) (param $n i32) (result i32)
+    (loop $again
+      local.get $seed local.get $n call $piece local.set $seed
+      local.get $n i32.const 1 i32.sub local.tee $n br_if $again)
+    local.get $seed))
+"""
+
+runner = r"""
+#![forbid(unsafe_code)]
+use igata_guest::{Instance, Limits};
+use std::{hint::black_box, time::Instant};
+
+const N: u32 = @N@;
+const SAMPLES: usize = @S@;
+fn timed(f: impl FnOnce()->u32) -> (u32, u128) {
+    let start = Instant::now();
+    let result = black_box(f());
+    (result, start.elapsed().as_nanos())
+}
+fn main() {
+    let start = Instant::now();
+    let mut guest = Instance::new((), Limits {fuel:u64::MAX,..Limits::default()}).unwrap();
+    println!("init {}",start.elapsed().as_nanos());
+    let mut ring = vec![0u32;4096];
+    for name in ["mix", "ring", "calls"] {
+        for sample in 0..SAMPLES+3 {
+            let seed = black_box((sample as u32).wrapping_mul(2654435761));
+            let n = black_box(N);
+            let mut reference = || {
+                let mut s = seed;
+                match name {
+                    "mix" => for i in (1..=n).rev() {
+                        s=(s.rotate_left(7)^i).wrapping_mul(16777619);
+                    },
+                    "ring" => for i in (1..=n).rev() {
+                        ring[(i&4095) as usize]=s;
+                        s=ring[(s&4095) as usize].wrapping_add(i).rotate_left(5);
+                    },
+                    _ => for i in (1..=n).rev() {s=(s^i).rotate_left(13);}
+                }
+                s
+            };
+            let mut generated = || match name {
+                "mix"=>guest.export_mix(seed as i32,n as i32).unwrap() as u32,
+                "ring"=>guest.export_ring(seed as i32,n as i32).unwrap() as u32,
+                _=>guest.export_calls(seed as i32,n as i32).unwrap() as u32,
+            };
+            let (native,guest) = if sample%2==0 {
+                (timed(&mut reference),timed(&mut generated))
+            } else {
+                let g=timed(&mut generated);
+                (timed(&mut reference),g)
+            };
+            assert_eq!(native.0,guest.0,"{name} sample {sample}");
+            if sample>=3 {println!("{name} {} {}",native.1,guest.1);}
+        }
+    }
+    for (i,word) in ring.iter().enumerate() {
+        assert_eq!(&guest.rt.memory[4*i..4*i+4],&word.to_le_bytes());
+    }
+}
+""".replace("@N@", str(n)).replace("@S@", str(samples))
+
+def distribution(values):
+    ordered = sorted(values)
+    return {f"p{pct}": round(ordered[(len(ordered)*pct-1)//100] / n, 4)
+            for pct in (50, 95, 99)}
+
+for profile in profiles:
+    with tempfile.TemporaryDirectory(prefix="igata-perf-") as td:
+        root = Path(td)
+        source = root / "input.wat"
+        source.write_text(wat)
+        out = root / "guest"
+        stats = dict(profile=profile, samples=samples, iterations=n,
+                     arch=platform.machine(), os=platform.system(), rust=rust, cargo=cargo,
+                     input_wat_bytes=source.stat().st_size)
+        command = [tool, "compile", source, "-o", out, "--profile", profile]
+        stats["generate"] = measure(command)
+        stats["regenerate"] = measure(command)
+        emitted = sorted(out.rglob("*.rs"))
+        stats["generated_rs_bytes"] = sum(f.stat().st_size for f in emitted)
+        digest = hashlib.sha256()
+        for f in emitted:
+            digest.update(f.relative_to(out).as_posix().encode() + b"\0")
+            digest.update(f.read_bytes())
+        stats["generated_rs_sha256"] = digest.hexdigest()
+        (out / "src/main.rs").write_text(runner)
+        target = root / "target"
+        build = ["cargo", "build", "--release", "--quiet", "--offline",
+                 "--manifest-path", out / "Cargo.toml", "--target-dir", target]
+        stats["build"] = measure(build)
+        stats["unchanged_build"] = measure(build)
+        binary = target / "release/igata-guest"
+        stats["binary_bytes"] = binary.stat().st_size
+        result = subprocess.check_output([binary], text=True).splitlines()
+        stats["init_ns"] = int(result[0].split()[1])
+        stats["ns_per_iteration"] = {}
+        for case in ("mix", "ring", "calls"):
+            rows = [line.split() for line in result[1:] if line.startswith(case+" ")]
+            assert len(rows) == samples
+            reference = distribution([int(row[1]) for row in rows])
+            generated = distribution([int(row[2]) for row in rows])
+            stats["ns_per_iteration"][case] = dict(
+                native=reference, generated=generated,
+                median_ratio=round(generated["p50"]/reference["p50"], 3) if reference["p50"] else None)
+        print(json.dumps(stats, sort_keys=True), flush=True)
+PY

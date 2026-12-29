@@ -1,0 +1,133 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+struct Temp(PathBuf);
+impl Temp {
+    fn new(label: &str) -> Self {
+        let p = std::env::temp_dir().join(format!("igata-{label}-{}", std::process::id()));
+        fs::create_dir(&p).unwrap();
+        Self(p)
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+#[test]
+fn guest_traps_survive_abort_profile() {
+    let tmp = Temp::new("abort");
+    let dir = &tmp.0;
+    igata::compile(Path::new("tests/guests/control.wat"), dir).unwrap();
+    fs::write(dir.join("src/main.rs"), include_str!("fixtures/control.in")).unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "--manifest-path"])
+            .arg(dir.join("Cargo.toml"))
+            .env("CARGO_PROFILE_DEV_PANIC", "abort")
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+#[test]
+fn parallel_codegen_is_byte_identical() {
+    let tmp = Temp::new("split");
+    let dir = &tmp.0;
+    for jobs in [1, 4] {
+        let dest = dir.join(jobs.to_string());
+        igata::generate(
+            Path::new("tests/guests/control.wat"),
+            &dest,
+            &igata::Options {
+                jobs,
+                split: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    for file in fs::read_dir(dir.join("1/src")).unwrap() {
+        let file = file.unwrap();
+        assert_eq!(
+            fs::read(file.path()).unwrap(),
+            fs::read(dir.join("4/src").join(file.file_name())).unwrap()
+        );
+    }
+    assert!(dir.join("1/src/part4.rs").exists());
+}
+#[test]
+fn rejects_bad_inputs_including_unused_code() {
+    let t = Temp::new("invalid");
+    let input = t.0.join("module.wat");
+    let output = t.0.join("out");
+    for src in [
+        "(module (func i32.add))",
+        "(module (func call 22))",
+        "(module (table 2 funcref) (table 3 funcref))",
+        "(module (memory 1 0))",
+        "(module (func (result i64) i32.const 0))",
+    ] {
+        fs::write(&input, src).unwrap();
+        assert!(igata::compile(&input, &output).is_err(), "{src}");
+    }
+    fs::write(
+        &input,
+        "(module (func) (func (export \"a\")) (func (export \"b\")))",
+    )
+    .unwrap();
+    igata::compile(&input, &output).unwrap();
+    assert_eq!(
+        fs::read_to_string(output.join("src/part0.rs"))
+            .unwrap()
+            .matches("fn f")
+            .count(),
+        1
+    );
+    assert!(igata::compile(&input, &t.0).is_err());
+}
+#[test]
+fn memory64_and_multiple_memories_share_one_quota() {
+    let t = Temp::new("wide");
+    let input = t.0.join("wide.wat");
+    let output = t.0.join("out");
+    fs::write(
+        &input,
+        r#"(module
+ (import "env" "memory" (memory 1))
+ (memory $wide i64 1 4)
+ (data (memory $wide) (i64.const 32) "AB")
+ (func (export "copy") (result i32)
+   i32.const 1 i64.const 32 i32.const 2 memory.copy 0 $wide
+   i32.const 1 i32.load16_u)
+ (func (export "grow") (result i64) i64.const 1 memory.grow $wide)
+ (func (export "trap") (result i32) i64.const -1 i32.load $wide offset=4294967296))"#,
+    )
+    .unwrap();
+    igata::compile(&input, &output).unwrap();
+    fs::write(
+        output.join("src/main.rs"),
+        r#"
+ use igata_guest::*;
+ fn main(){
+   let mut g=Instance::new((),Limits{max_pages:3,..Default::default()}).unwrap();
+   assert_eq!(g.export_copy(),Ok(0x4241));
+   assert_eq!(g.export_grow(),Ok(1));
+   assert_eq!(g.export_grow(),Ok(-1));
+   assert_eq!(g.export_trap(),Err(Trap::MemoryOutOfBounds));
+   assert_eq!(g.rt.total_pages(),3);
+ }
+ "#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "--manifest-path"])
+            .arg(output.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}

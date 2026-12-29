@@ -31,7 +31,7 @@ fn neither_process_nor_ambient_capabilities_are_inherited() {
         ("sock_send", &[0, 0, 0, 0, 0], 76),
         ("fd_prestat_get", &[3, 0], 8),
         ("environ_sizes_get", &[0, 4], 0),
-        ("path_create_directory", &[3, 0, 0], 52),
+        ("path_symlink", &[3, 0, 0], 52),
     ] {
         assert_eq!(call(&mut w, name, args, &mut m), code);
     }
@@ -202,4 +202,135 @@ fn virtual_file_seek_resize_quota_and_rights_attenuation() {
     assert_eq!(call(&mut w, "fd_close", &[4], &mut m), 0);
     assert_eq!(call(&mut w, "path_unlink_file", &[3, 0, 1], &mut m), 0);
     assert!(w.file("x").is_none());
+}
+
+#[test]
+fn directory_handles_are_scoped_and_listing_supports_resume() {
+    let mut w = Wasi::default()
+        .scratch(128)
+        .mount_readonly("d/a", vec![7])
+        .unwrap();
+    let mut mem = [0u8; 256];
+    mem[..4].copy_from_slice(b"dxyz");
+    let dir_rights = (1 << 13) | (1 << 14) | (1 << 10) | (1 << 26);
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[3, 0, 0, 1, 2, dir_rights, 66, 0, 8],
+            &mut mem
+        ),
+        0
+    );
+    assert_eq!(
+        call(&mut w, "path_open", &[4, 0, 1, 3, 1, 64, 0, 0, 8], &mut mem),
+        0
+    );
+    assert!(w.file("d/xyz").is_some());
+    assert!(w.file("xyz").is_none());
+    assert_eq!(call(&mut w, "fd_readdir", &[4, 32, 25, 0, 12], &mut mem), 0);
+    assert_eq!(u32_at(&mem, 12), 25);
+    assert_eq!(u32_at(&mem, 32), 1);
+    assert_eq!(mem[52], 4);
+    assert_eq!(mem[56], b'a');
+    assert_eq!(call(&mut w, "fd_readdir", &[4, 32, 64, 1, 12], &mut mem), 0);
+    assert_eq!(u32_at(&mem, 12), 27);
+    assert_eq!(&mem[56..59], b"xyz");
+    assert_eq!(call(&mut w, "fd_readdir", &[4, 32, 64, 2, 12], &mut mem), 0);
+    assert_eq!(u32_at(&mem, 12), 0);
+    assert_eq!(call(&mut w, "fd_readdir", &[3, 32, 64, 0, 12], &mut mem), 0);
+    assert_eq!(u32_at(&mem, 12), 25);
+    assert_eq!(mem[52], 3);
+    mem[..4].copy_from_slice(b"../a");
+    assert_eq!(
+        call(&mut w, "path_open", &[4, 0, 0, 4, 0, 2, 0, 0, 8], &mut mem),
+        76
+    );
+}
+
+#[test]
+fn cannot_regain_parent_or_stream_rights() {
+    let mut w = Wasi::default().scratch(128);
+    let mut mem = [0u8; 64];
+    mem[0] = b'x';
+    assert_eq!(
+        call(&mut w, "fd_fdstat_set_rights", &[3, 1 << 13, 2], &mut mem),
+        0
+    );
+    assert_eq!(
+        call(&mut w, "fd_fdstat_set_rights", &[3, 1 << 13, 66], &mut mem),
+        76
+    );
+    assert_eq!(
+        call(&mut w, "path_open", &[3, 0, 0, 1, 1, 2, 0, 0, 4], &mut mem),
+        76
+    );
+    assert_eq!(
+        call(&mut w, "path_open", &[3, 0, 0, 1, 0, 64, 0, 0, 4], &mut mem),
+        76
+    );
+    assert_eq!(
+        call(&mut w, "fd_fdstat_set_rights", &[1, 0, 0], &mut mem),
+        0
+    );
+    assert_eq!(call(&mut w, "fd_write", &[1, 0, 0, 4], &mut mem), 76);
+    assert_eq!(
+        call(&mut w, "fd_fdstat_set_rights", &[1, 64, 0], &mut mem),
+        76
+    );
+}
+
+#[test]
+fn mkdir_rename_unlink_rmdir_keep_file_and_directory_state_consistent() {
+    let mut w = Wasi::default().scratch(16);
+    let mut mem = [0u8; 128];
+    mem[..6].copy_from_slice(b"d/ad/b");
+    assert_eq!(
+        call(&mut w, "path_create_directory", &[3, 0, 1], &mut mem),
+        0
+    );
+    assert_eq!(
+        call(&mut w, "path_open", &[3, 0, 0, 3, 1, 64, 0, 0, 8], &mut mem),
+        0
+    );
+    assert_eq!(
+        call(&mut w, "path_remove_directory", &[3, 0, 1], &mut mem),
+        55
+    );
+    assert_eq!(
+        call(&mut w, "path_rename", &[3, 0, 3, 3, 3, 3], &mut mem),
+        0
+    );
+    assert!(w.file("d/a").is_none());
+    iov(&mut mem, 16, 0, 3);
+    assert_eq!(call(&mut w, "fd_write", &[4, 16, 1, 12], &mut mem), 0);
+    assert_eq!(w.file("d/b"), Some(&b"d/a"[..]));
+    assert_eq!(call(&mut w, "fd_close", &[4], &mut mem), 0);
+    assert_eq!(call(&mut w, "path_unlink_file", &[3, 3, 3], &mut mem), 0);
+    assert_eq!(
+        call(&mut w, "path_remove_directory", &[3, 0, 1], &mut mem),
+        0
+    );
+}
+
+#[test]
+fn nonblocking_poll_handles_readable_streams_timers_and_aliased_buffers() {
+    let mut w = Wasi::default().stdin(b"xyz".to_vec()).clock(|_| Some(42));
+    let mut mem = [0u8; 256];
+    mem[0] = 7;
+    mem[8] = 1;
+    mem[48] = 8;
+    mem[72] = 42;
+    mem[88] = 1;
+    assert_eq!(call(&mut w, "poll_oneoff", &[0, 48, 2, 200], &mut mem), 0);
+    assert_eq!(u32_at(&mem, 200), 2);
+    assert_eq!(mem[48], 7);
+    assert_eq!(mem[58], 1);
+    assert_eq!(u32_at(&mem, 64), 3);
+    assert_eq!(mem[80], 8);
+    mem[8] = 0;
+    mem[24] = 100;
+    assert_eq!(call(&mut w, "poll_oneoff", &[0, 48, 1, 200], &mut mem), 6);
+    assert_eq!(call(&mut w, "poll_oneoff", &[0, 48, 1, 255], &mut mem), 21);
+    assert_eq!(call(&mut w, "poll_oneoff", &[0, 48, 0, 200], &mut mem), 28);
 }

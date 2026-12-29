@@ -37,7 +37,7 @@ impl<H: Host + Clone> Instance<H> {
     /// Roll back data and host state while preserving this instance's live
     /// execution limits. Reject a checkpoint that exceeds those limits before mutation.
     pub fn restore(&mut self, snapshot: &Snapshot<H>) -> Result<(), Trap> {
-        if snapshot.rt.size() > u64::from(self.rt.limits.max_pages)
+        if snapshot.rt.total_pages() > u64::from(self.rt.limits.max_pages)
             || snapshot.rt.table.len() > self.rt.limits.max_table as usize
         {
             return Err(Trap::ResourceLimitExceeded);

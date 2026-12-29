@@ -31,6 +31,9 @@ impl std::error::Error for Trap {}
 
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
+    fn global(&mut self, _module: &str, _name: &str) -> Result<u64, Trap> {
+        Err(Trap::UnknownImport)
+    }
     fn call(
         &mut self,
         module: &str,
@@ -76,6 +79,7 @@ impl Default for Limits {
 #[derive(Clone, Debug)]
 pub struct Runtime {
     pub memory: Vec<u8>,
+    pub(crate) extra: Vec<Runtime>,
     pub table: Vec<u64>,
     pub globals: Vec<u64>,
     pub limits: Limits,
@@ -83,6 +87,7 @@ pub struct Runtime {
     pub elements: Vec<&'static [u64]>,
     depth: u32,
     page_cap: u32,
+    grow_failed: u64,
     table_cap: u32,
 }
 
@@ -121,13 +126,44 @@ impl Runtime {
         min_table: u32,
         max_table: u32,
     ) -> Result<Self, Trap> {
-        let page_cap = max_pages.min(limits.max_pages).min(65536);
+        Self::initialize(
+            limits,
+            min_pages.into(),
+            max_pages.min(65536).into(),
+            min_table,
+            max_table,
+            GROW_FAILED,
+        )
+    }
+
+    /// Memory64 uses 64-bit addresses and a full-width failure sentinel.
+    /// Table indices and the host-configured page quota remain 32-bit.
+    pub fn new64(
+        limits: Limits,
+        min_pages: u64,
+        max_pages: u64,
+        min_table: u32,
+        max_table: u32,
+    ) -> Result<Self, Trap> {
+        Self::initialize(limits, min_pages, max_pages, min_table, max_table, u64::MAX)
+    }
+
+    fn initialize(
+        limits: Limits,
+        min_pages: u64,
+        max_pages: u64,
+        min_table: u32,
+        max_table: u32,
+        grow_failed: u64,
+    ) -> Result<Self, Trap> {
+        let page_cap = max_pages.min(u64::from(limits.max_pages)) as u32;
         let table_cap = max_table.min(limits.max_table);
-        if min_pages > page_cap || min_table > table_cap {
+        if min_pages > u64::from(page_cap) || min_table > table_cap {
             return Err(Trap::ResourceLimitExceeded);
         }
         let mut rt = Self {
             memory: Vec::new(),
+            extra: Vec::new(),
             table: Vec::new(),
             globals: Vec::new(),
             limits,
@@ -135,10 +171,11 @@ impl Runtime {
             elements: Vec::new(),
             depth: 0,
             page_cap,
+            grow_failed,
             table_cap,
         };
         rt.tick(0)?;
-        if rt.grow(min_pages.into()) == GROW_FAILED
+        if rt.grow(min_pages) == grow_failed
             || rt.table_grow(u64::MAX, min_table.into()) == GROW_FAILED
         {
             return Err(Trap::ResourceLimitExceeded);
@@ -184,6 +221,85 @@ impl Runtime {
         self.depth = self.depth.saturating_sub(1);
     }
 
+    pub fn total_pages(&self) -> u64 {
+        self.size() + self.extra.iter().map(Self::size).sum::<u64>()
+    }
+    pub fn memory_at(&self, index: usize) -> Option<&[u8]> {
+        if index == 0 {
+            Some(&self.memory)
+        } else {
+            Some(&self.extra.get(index - 1)?.memory)
+        }
+    }
+    pub fn grow_at(&mut self, index: usize, delta: u64) -> u64 {
+        if self.total_pages().saturating_add(delta) > u64::from(self.limits.max_pages) {
+            return if index == 0 {
+                self.grow_failed
+            } else {
+                self.extra
+                    .get(index - 1)
+                    .map_or(u64::MAX, |m| m.grow_failed)
+            };
+        }
+        if index == 0 {
+            self.grow(delta)
+        } else {
+            self.extra
+                .get_mut(index - 1)
+                .map_or(u64::MAX, |m| m.grow(delta))
+        }
+    }
+    pub fn copy_between(
+        &mut self,
+        di: usize,
+        si: usize,
+        dst: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let err = Trap::MemoryOutOfBounds;
+        let from = checked_span(src, len, self.memory_at(si).ok_or(err)?.len(), err)?;
+        let to = checked_span(dst, len, self.memory_at(di).ok_or(err)?.len(), err)?;
+        if di == si {
+            return if di == 0 {
+                self.memory_copy(dst, src, len)
+            } else {
+                self.extra[di - 1].memory_copy(dst, src, len)
+            };
+        }
+        let (d, s) = if di == 0 {
+            (&mut self.memory, &self.extra[si - 1].memory)
+        } else if si == 0 {
+            (&mut self.extra[di - 1].memory, &self.memory)
+        } else {
+            let [d, s] = self
+                .extra
+                .get_disjoint_mut([di - 1, si - 1])
+                .map_err(|_| err)?;
+            (&mut d.memory, &s.memory)
+        };
+        d[to].copy_from_slice(&s[from]);
+        Ok(())
+    }
+    pub fn init_at(
+        &mut self,
+        mem: usize,
+        index: usize,
+        dst: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        if mem == 0 {
+            return self.memory_init(index, dst, src, len);
+        }
+        let err = Trap::MemoryOutOfBounds;
+        let data = self.data.get(index).ok_or(err)?;
+        let memory = &mut self.extra.get_mut(mem - 1).ok_or(err)?.memory;
+        let from = checked_span(src, len, data.len(), err)?;
+        let to = checked_span(dst, len, memory.len(), err)?;
+        memory[to].copy_from_slice(&data[from]);
+        Ok(())
+    }
     pub fn size(&self) -> u64 {
         (self.memory.len() / PAGE_SIZE) as u64
     }
@@ -194,13 +310,13 @@ impl Runtime {
             .checked_add(delta)
             .filter(|n| *n <= u64::from(self.page_cap.min(self.limits.max_pages)))
         else {
-            return GROW_FAILED;
+            return self.grow_failed;
         };
         let Some(bytes) = (new as usize).checked_mul(PAGE_SIZE) else {
-            return GROW_FAILED;
+            return self.grow_failed;
         };
         if extend_to(&mut self.memory, bytes, 0).is_err() {
-            return GROW_FAILED;
+            return self.grow_failed;
         }
         old
     }
@@ -380,6 +496,10 @@ pub fn unary(op: u8, a: u64) -> Result<u64, Trap> {
         0x7b => a.count_ones() as u64,
         0x8b => f.abs().to_bits() as u64,
         0x8c => (-f).to_bits() as u64,
+        // Some platform rounding functions return signaling NaNs unchanged.
+        // Wasm arithmetic must quiet them, while abs and neg preserve payloads.
+        0x8d..=0x91 if f.is_nan() => (x | 0x0040_0000) as u64,
+        0x9b..=0x9f if d.is_nan() => a | 0x0008_0000_0000_0000,
         0x8d => f.ceil().to_bits() as u64,
         0x8e => f.floor().to_bits() as u64,
         0x8f => f.trunc().to_bits() as u64,

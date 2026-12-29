@@ -10,6 +10,13 @@ struct Label {
     base: usize,
     count: usize,
 }
+fn memory(i: u32) -> String {
+    if i == 0 {
+        "rt".into()
+    } else {
+        format!("rt.extra[{}]", i - 1)
+    }
+}
 fn jump(l: Label, top: usize) -> String {
     let from = top - l.count;
     let copy = if l.count > 0 && from != l.base {
@@ -231,12 +238,17 @@ pub(super) fn lower(
             RefNull { .. } => writeln!(out, "x[{h}]=u64::MAX;")?,
             RefIsNull => writeln!(out, "x[{a}]=(x[{a}]==u64::MAX) as u64;")?,
             RefFunc { function_index } => writeln!(out, "x[{h}]={function_index};")?,
-            MemorySize { .. } => writeln!(out, "x[{h}]=rt.size();")?,
-            MemoryGrow { .. } => writeln!(out, "x[{a}]=rt.grow(x[{a}]);")?,
-            MemoryFill { .. } => writeln!(out, "rt.memory_fill(x[{c}],x[{b}],x[{a}])?;")?,
-            MemoryCopy { .. } => writeln!(out, "rt.memory_copy(x[{c}],x[{b}],x[{a}])?;")?,
-            MemoryInit { data_index, .. } => {
-                writeln!(out, "rt.memory_init({data_index},x[{c}],x[{b}],x[{a}])?;")?
+            MemorySize { mem } => writeln!(out, "x[{h}]={}.size();", memory(mem))?,
+            MemoryGrow { mem } => writeln!(out, "x[{a}]=rt.grow_at({mem},x[{a}]);")?,
+            MemoryFill { mem } => {
+                writeln!(out, "{}.memory_fill(x[{c}],x[{b}],x[{a}])?;", memory(mem))?
+            }
+            MemoryCopy { dst_mem, src_mem } => writeln!(
+                out,
+                "rt.copy_between({dst_mem},{src_mem},x[{c}],x[{b}],x[{a}])?;"
+            )?,
+            MemoryInit { data_index, mem } => {
+                writeln!(out, "rt.init_at({mem},{data_index},x[{c}],x[{b}],x[{a}])?;")?
             }
             DataDrop { data_index } => writeln!(out, "rt.data[{data_index}]=&[];")?,
             TableSize { .. } => writeln!(out, "x[{h}]=rt.table.len() as u64;")?,
@@ -251,12 +263,17 @@ pub(super) fn lower(
             ElemDrop { elem_index } => writeln!(out, "rt.elements[{elem_index}]=&[];")?,
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos + 1);
-                let _align = r.read_var_u32()?;
-                let offset = r.read_var_u32()?;
-                if tag < 0x36 {
-                    writeln!(out, "x[{a}]=rt.load({tag},x[{a}],{offset})?;")?
+                let flags = r.read_var_u32()?;
+                let mem = memory(if flags & 64 != 0 {
+                    r.read_var_u32()?
                 } else {
-                    writeln!(out, "rt.store({tag},x[{b}],{offset},x[{a}])?;")?
+                    0
+                });
+                let offset = r.read_var_u64()?;
+                if tag < 0x36 {
+                    writeln!(out, "x[{a}]={mem}.load({tag},x[{a}],{offset})?;")?
+                } else {
+                    writeln!(out, "{mem}.store({tag},x[{b}],{offset},x[{a}])?;")?
                 }
             }
             _ if matches!(tag,0x45|0x50|0x67..=0x69|0x79..=0x7b|0x8b..=0x91|0x99..=0x9f|0xa7..=0xc4) => {

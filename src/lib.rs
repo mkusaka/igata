@@ -17,17 +17,32 @@ struct Module {
     exports: Vec<(String, u32)>,
     start: Option<u32>,
     init: String,
-    memory: (u64, u64),
+    memories: Vec<MemoryType>,
+    has_table: bool,
     table: (u64, u64),
     data: Vec<Vec<u8>>,
 }
 impl Module {
+    fn table(&mut self, a: TableType) -> Res<()> {
+        if self.has_table || a.table64 {
+            return Err("requires a single wasm32 table".into());
+        }
+        self.has_table = true;
+        self.table = (a.initial, a.maximum.unwrap_or(u32::MAX.into()));
+        Ok(())
+    }
     fn sig(&self, i: u32) -> &FuncType {
         &self.types[self.funcs[i as usize] as usize]
     }
     fn canonical(&self, t: u32) -> usize {
         self.signatures[t as usize]
     }
+}
+fn init_value(e: ConstExpr) -> Res<String> {
+    if let Operator::GlobalGet { global_index } = e.get_operators_reader().read()? {
+        return Ok(format!("rt.globals[{global_index}]"));
+    }
+    Ok(constant(e)?.to_string())
 }
 fn constant(e: ConstExpr) -> Res<u64> {
     use Operator::*;
@@ -44,7 +59,10 @@ fn constant(e: ConstExpr) -> Res<u64> {
 type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
-        (WasmFeatures::WASM2 - WasmFeatures::SIMD) | WasmFeatures::TAIL_CALL,
+        (WasmFeatures::WASM2 - WasmFeatures::SIMD)
+            | WasmFeatures::TAIL_CALL
+            | WasmFeatures::MULTI_MEMORY
+            | WasmFeatures::MEMORY64,
     );
     let mut m = Module::default();
     let mut bodies = Vec::new();
@@ -64,11 +82,20 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             ImportSection(s) => {
                 for imp in s {
                     let i = imp?;
-                    let TypeRef::Func(t) = i.ty else {
-                        return Err("only function imports supported".into());
-                    };
-                    m.imports.push((i.module.into(), i.name.into()));
-                    m.funcs.push(t);
+                    match i.ty {
+                        TypeRef::Func(t) => {
+                            m.imports.push((i.module.into(), i.name.into()));
+                            m.funcs.push(t);
+                        }
+                        TypeRef::Memory(a) => m.memories.push(a),
+                        TypeRef::Table(a) => m.table(a)?,
+                        TypeRef::Global(_) => writeln!(
+                            m.init,
+                            "rt.globals.push(host.global({:?},{:?})?);",
+                            i.module, i.name
+                        )?,
+                        _ => return Err("unsupported import".into()),
+                    }
                 }
             }
             FunctionSection(s) => {
@@ -79,7 +106,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             MemorySection(s) => {
                 for a in s {
                     let a = a?;
-                    m.memory = (a.initial, a.maximum.unwrap_or(65536))
+                    m.memories.push(a)
                 }
             }
             TableSection(s) => {
@@ -88,12 +115,12 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                 }
                 for a in s {
                     let a = a?.ty;
-                    m.table = (a.initial, a.maximum.unwrap_or(u32::MAX.into()))
+                    m.table(a)?
                 }
             }
             GlobalSection(s) => {
                 for g in s {
-                    writeln!(m.init, "rt.globals.push({});", constant(g?.init_expr)?)?
+                    writeln!(m.init, "rt.globals.push({});", init_value(g?.init_expr)?)?
                 }
             }
             ExportSection(s) => {
@@ -123,7 +150,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                         ElementKind::Active { offset_expr, .. } => writeln!(
                             m.init,
                             "rt.table_init({i},{},0,{})?;rt.elements[{i}]=&[];",
-                            constant(offset_expr)?,
+                            init_value(offset_expr)?,
                             items.len()
                         )?,
                         ElementKind::Declared => writeln!(m.init, "rt.elements[{i}]=&[];")?,
@@ -136,11 +163,15 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                     let d = d?;
                     m.data.push(d.data.to_vec());
                     writeln!(m.init, "rt.data.push(include_bytes!(\"data{i}.bin\"));")?;
-                    if let DataKind::Active { offset_expr, .. } = d.kind {
+                    if let DataKind::Active {
+                        offset_expr,
+                        memory_index,
+                    } = d.kind
+                    {
                         writeln!(
                             m.init,
-                            "rt.memory_init({i},{},0,{})?;rt.data[{i}]=&[];",
-                            constant(offset_expr)?,
+                            "rt.init_at({memory_index},{i},{},0,{})?;rt.data[{i}]=&[];",
+                            init_value(offset_expr)?,
                             d.data.len()
                         )?;
                     }
@@ -163,6 +194,7 @@ pub struct Options {
     pub jobs: usize,
     pub split: usize,
     pub profile: String,
+    pub entries: Vec<String>,
 }
 pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), String> {
     emit(input, output, opts).map_err(|e| e.to_string())
@@ -175,7 +207,15 @@ fn put(path: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
 }
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     let bytes = wat::parse_file(input)?;
-    let (m, bodies) = parse(&bytes)?;
+    let (mut m, bodies) = parse(&bytes)?;
+    if !o.entries.is_empty() {
+        for name in &o.entries {
+            if !m.exports.iter().any(|e| &e.0 == name) {
+                return Err(format!("unknown entry {name:?}").into());
+            }
+        }
+        m.exports.retain(|e| o.entries.contains(&e.0));
+    }
     let dir = out.join("src");
     if out.exists()
         && fs::read_dir(out)?.next().is_some()
@@ -199,12 +239,33 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     for (name, id) in &m.exports {
         writeln!(root, "{name:?}=>Some({id}),")?
     }
-    root.push_str("_=>None}}\nimpl<H:Host> Instance<H>{ pub fn new(host:H,limits:Limits)->Result<Self,Trap>{\n");
-    writeln!(
-        root,
-        "let mut rt=Runtime::new(limits,{},{},{},{})?;\n{}",
-        m.memory.0, m.memory.1, m.table.0, m.table.1, m.init
-    )?;
+    root.push_str("_=>None}}\nimpl<H:Host> Instance<H>{ pub fn new(mut host:H,limits:Limits)->Result<Self,Trap>{\n");
+    let pages = m.memories.iter().map(|a| a.initial).sum::<u64>();
+    if pages != 0 {
+        writeln!(
+            root,
+            "if {pages}u64 > u64::from(limits.max_pages){{return Err(Trap::ResourceLimitExceeded)}}"
+        )?;
+    }
+    let init = |a: &MemoryType| {
+        format!(
+            "Runtime::{}(limits.clone(),{},{},",
+            if a.memory64 { "new64" } else { "new" },
+            a.initial,
+            a.maximum
+                .unwrap_or(if a.memory64 { 1 << 48 } else { 65536 })
+        )
+    };
+    let primary = m
+        .memories
+        .first()
+        .map(init)
+        .unwrap_or_else(|| "Runtime::new(limits.clone(),0,0,".into());
+    writeln!(root, "let mut rt={primary}{},{})?;", m.table.0, m.table.1)?;
+    for a in m.memories.iter().skip(1) {
+        writeln!(root, "rt.extra.push({}0,0)?);", init(a))?
+    }
+    root.push_str(&m.init);
     root.push_str("let mut instance=Self{rt,host,values:Vec::new(),frames:Vec::new()};\n");
     if let Some(id) = m.start {
         writeln!(root, "instance.execute({id},&[])?;")?
@@ -383,7 +444,7 @@ pub fn inspect(path: &Path) -> Result<(), String> {
         "{} functions, {} imports, {} initial pages",
         m.funcs.len(),
         m.imports.len(),
-        m.memory.0
+        m.memories.iter().map(|m| m.initial).sum::<u64>()
     );
     for (n, i) in &m.exports {
         println!("{n:?} {}", m.sig(*i))

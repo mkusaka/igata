@@ -230,3 +230,38 @@ fn all_scalar_opcodes_accept_well_typed_inputs() {
         assert!(result.is_ok(), "opcode {op:#x}: {result:?}");
     }
 }
+
+#[test]
+fn rounding_quiets_signaling_nan_without_changing_bitwise_ops() {
+    let single = 0xffa0_0000;
+    let double = 0xfff4_0000_0000_0000;
+    for op in 0x8d..=0x91 {
+        assert_eq!(unary(op, single), Ok(0xffe0_0000));
+    }
+    for op in 0x9b..=0x9f {
+        assert_eq!(unary(op, double), Ok(0xfffc_0000_0000_0000));
+    }
+    assert_eq!(unary(0x8b, single), Ok(0x7fa0_0000));
+    assert_eq!(unary(0x9a, double), Ok(0x7ff4_0000_0000_0000));
+}
+
+#[test]
+fn memory64_distinguishes_address_width_from_resource_quota() {
+    let limits = Limits {
+        max_pages: 2,
+        ..Limits::default()
+    };
+    let mut rt = Runtime::new64(limits.clone(), 1, 1 << 48, 0, 1).unwrap();
+    assert_eq!(rt.grow(1), 1);
+    assert_eq!(rt.grow(1), u64::MAX);
+    assert_eq!(rt.grow(u64::MAX), u64::MAX);
+    assert_eq!(rt.grow(0), 2);
+    assert_eq!(rt.store(0x36, 1 << 32, 0, 0), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(rt.load(0x28, 0, 1 << 32), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(rt.memory_copy(1 << 32, 0, 0), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(rt.table_grow(1, 2), GROW_FAILED);
+    assert_eq!(
+        Runtime::new64(limits, 1 << 32, 1 << 48, 0, 0).unwrap_err(),
+        Trap::ResourceLimitExceeded
+    );
+}

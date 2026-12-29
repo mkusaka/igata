@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Pinned external artifacts live only in a temporary workspace.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+rev=28ecb9af6d2040e474a70f7cb7f43666740141fb
+bin=${IGATA_BIN:-target/debug/igata}
+if [[ -z ${IGATA_BIN:-} ]]; then
+    cargo build --locked --bin igata
+fi
+
+fixture() {
+    local url=$1 name=$2 hash=$3
+    local input="$work/$name.wasm"
+    if [[ -n ${IGATA_WORKLOAD_DIR:-} ]]; then
+        cp "$IGATA_WORKLOAD_DIR/$name.wasm" "$input"
+    else
+        curl --fail --silent --show-error --retry 3 \
+            "https://raw.githubusercontent.com/$url" -o "$input"
+    fi
+    printf '%s  %s\n' "$hash" "$input" | sha256sum --check --status
+}
+
+test_guest() {
+    local name=$1 harness=$2
+    local project="$work/$name"
+    "$bin" compile "$work/$name.wasm" -o "$project"
+    mkdir -p "$project/tests"
+    cp "scripts/workloads/$harness.rs" "$project/tests/workload.rs"
+    printf 'Testing %s\n' "$name"
+    IGATA_CASE=$name CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+        cargo test --offline -j1 --manifest-path "$project/Cargo.toml" --test workload
+}
+
+case ${1:-smoke} in
+    smoke)
+        fixture "wasm3/wasm3/$rev/test/wasi/coremark/coremark-minimal.wasm" coremark-minimal \
+            3de536ce33ccbfd66b9d935186f1210bb02fed9f04433b637c94103e35d4242f
+        node scripts/workloads/check-coremark.cjs "$work/coremark-minimal.wasm"
+        test_guest coremark-minimal coremark
+        fixture "wasm3/wasm3/$rev/test/wasi/mal/mal.wasm" mal \
+            4032038a7929899a22596f9ec919c1b05fdc0bda0e832a890b8a4bda3f35b6b6
+        test_guest mal mal
+        fixture "wasm3/wasm3/$rev/test/wasi/coremark/coremark.wasm" coremark \
+            97dbf73f3da4c9d836ce1354f28ec8cb53b4fd63c0fad5ae3f4955de9ea246f6
+        test_guest coremark wasi
+        fixture "wasm3/wasm3/$rev/test/wasi/simple/test-opt.wasm" test-opt \
+            af36a334f5df8456eaf9aa96adb07ce6d20e2a9a125c2d6362af5bfad3c3443a
+        test_guest test-opt wasi
+        ;;
+    sdk)
+        : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
+        for recipe in zlib sqlite; do
+            "$bin" test "recipes/$recipe/igata.toml"
+        done
+        ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|sdk]' >&2; exit 2 ;;
+esac

@@ -1,0 +1,102 @@
+# From source to a Rust package
+
+Use `igata init sample` to write a small freestanding C library and a recipe.
+Run `igata test sample/igata.toml` to compile it and test the guest crate.
+The included recipes have Rust integration tests in addition to the generated
+library. Try them with these commands.
+
+```sh
+igata test recipes/wat/igata.toml --locked
+igata test recipes/add/igata.toml
+igata test recipes/handles/igata.toml
+igata package recipes/add/igata.toml --locked
+```
+
+WAT needs no guest toolchain. The C and C++ examples need Clang with the
+WebAssembly backend and wasm-ld. Select compilers with `IGATA_CC` and
+`IGATA_CXX`, or set `WASI_SDK_PATH` to a WASI SDK root. The build host needs
+Git for remote sources and `sha256sum` (macOS uses `shasum -a 256`).
+Generated crates use only the standard library.
+
+**Trust boundary.** Recipes and upstream build scripts execute on the build
+host with its privileges and environment. Review them before use, isolate
+builds, and withhold credentials from the builder. The guest limits apply
+when invoking the generated WASM exports. Arbitrary tests and build scripts
+are outside those limits. Review licensing and generated files before
+distributing a package.
+
+## Recipe format
+
+Every command except `init` accepts a recipe path (default `igata.toml`).
+Relative paths are resolved from that recipe's directory. Output goes to
+`target/igata/<package>/` beside the recipe. Each package needs a distinct
+directory or name. Use fresh build directories in CI to avoid stale products.
+
+| Section | Fields |
+| --- | --- |
+| `package` | Cargo `name`, `version`, SPDX `license`, optional `notices` copied from the source tree |
+| `source` | Optional public HTTPS `git` and 40-hex `rev`. `sha256` maps relative file names to expected digests |
+| `build` | `system`, `files`, `exports`, `flags`, optional numeric Clang `tool_version`, `steps`, `artifact` |
+| `build` tests | `rust_tests` copies recipe-relative integration tests. `tests` and `benches` are command arrays run in the source directory |
+| `bindings` | `headers`, allowlist `include` (exact name or trailing star), `flags`, `nullable`, `errors`, and `resources` |
+
+The `clang` and `clang++` backends compile for wasm32-wasi with optimization
+and stripped symbols. Use `-nostdlib` for freestanding code or
+`-mexec-model=reactor` with a suitable SDK. Include the necessary preprocessor
+options in both build and binding flags. The `wat` and `wasm` backends read
+`artifact` directly.
+
+Other build systems use explicit command arrays, including CMake, Make,
+Autotools, Meson, Ninja, Bazel and Cargo. Each step executes directly with
+no implicit shell. Commands receive `CC`, `CXX`, `IGATA_RECIPE`, `IGATA_WORK`,
+`IGATA_CRATE`, `IGATA_WASM`, and `SOURCE_DATE_EPOCH=0`. The final command must
+produce the file at `IGATA_WASM` or set a source-relative `artifact` in TOML.
+For example, a Rust project with an installed WASI target can use
+
+```toml
+[build]
+system = "cargo"
+steps = [["cargo", "build", "--release", "--locked", "--target", "wasm32-wasip1"]]
+artifact = "target/wasm32-wasip1/release/example.wasm"
+```
+
+## Bindings
+
+The generator walks the Clang JSON AST, removes source locations and emits
+`api.json` and `src/bindings.rs`. Use ordinary C linkage for C++ exports.
+Unsupported signatures remain metadata. Never infer ownership from pointer
+types alone.
+
+* Scalar wrappers use `call_<name>` and convert integer and float bit patterns.
+* `GuestPtr` holds a wasm32 offset. Its byte-slice, C string and write helpers
+  check the current memory bounds. The caller tracks instance identity,
+  allocation lifetime, nullability, and ownership. Function pointer slots
+  must be treated as table indices.
+* `nullable` converts a zero pointer return to `None`. `errors` interprets
+  nonzero signed status returns as `Error::Status`.
+* `resources = { acquire = "release" }` generates `Handle_acquire` for a
+  nullable, parameterless constructor paired with a one-pointer destructor.
+  The guard exclusively borrows the VM and attempts release on drop. A
+  destructor trap cannot be reported from drop.
+* Variadic calls, native C++ ABI methods and by-value aggregates require
+  explicit C shims. Record and enum members are exposed as metadata, with
+  no assumptions about guest layout.
+
+## Updates and release checks
+
+1. `fetch` obtains the pinned commit and checks any listed file digests.
+   `update-check` compares upstream HEAD to the pin without changing files.
+2. `build` produces a guest, bindings, the Cargo project in `crate/`,
+   a minimal CycloneDX inventory and `igata.lock`. Review and commit the
+   lock. It covers the recipe, tool identifier, guest and API digests, plus
+   Git revision. It does not attest the build or enumerate transitive native
+   libraries. Pin the build image and SDK separately.
+3. `generate` verifies the cached guest against the lock and regenerates
+   Rust. `build --locked` rebuilds the guest and rejects drift.
+4. `bindgen` refreshes the API snapshot in the work directory. Copy a reviewed
+   baseline to `api.json` beside the recipe. `api-diff` exits nonzero on any
+   changed, added or removed declaration.
+5. `test` runs configured upstream tests and Cargo tests. `recipe-bench`
+   runs configured benchmarks and Cargo bench. `package` runs configured
+   upstream tests and offline Cargo packaging. Run `test` before packaging.
+   No command publishes a crate.
