@@ -372,8 +372,10 @@ countdowns. It preserves the first and final tests and prepays only complete
 trips, including the cost of the skipped tests. A self-tail transfer
 requires a decreasing last parameter, a zero base case and a straight-line
 body with no possible traps. Calls still count toward profile totals.
-In 31,272 paired checks a dynamic step forces the ordinary path and the
-test compares return value or trap, fuel remainder and profile counts.
+In 83,392 paired checks across i32 and i64 a dynamic step forces the
+ordinary path and the test compares return value or trap, fuel remainder
+and profile counts. Inputs include the first numbers above 32 bits and the
+maximum unsigned 64-bit counter.
 
 In the intermediate version batching alone brought scan to 0.5814 ns
 while self-tail remained at 10.4727 ns. Direct disjoint moves for up to 16
@@ -390,3 +392,18 @@ full fill batches increased generated body size from 4,027 to 4,115 bytes
 and measured 0.1151 ns versus 0.0362 ns externally. This did not improve
 the relative gap and the branch was discarded. Increasing the batch size
 would delay cancellation checks, so the 64-trip cap remains in effect.
+
+
+### 64-bit counters
+
+The additional `count64` fixture in `scripts/perf-passes.sh` rotates a
+64-bit accumulator after adding the counter. The tail form adds negative
+one and the pre-tested scan subtracts one. Both variants run 100,000
+iterations per call, with three warmups and 101 timed calls. Each produced
+checksum `0x212a36d2f6b69174`. The two binaries ran in the order earlier,
+extended, extended, earlier with the same generated release profiles.
+
+| Loop | Before i64 recognition, ns/iteration | With i64 recognition, ns/iteration |
+|---|---:|---:|
+| Self-tail | 10.2903 / 10.0216 | 0.8092 / 0.8422 |
+| Scan | 3.7895 / 3.8206 | 0.8344 / 0.8428 |

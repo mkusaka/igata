@@ -1,0 +1,39 @@
+use igata_guest::{Instance, Limits};
+use std::{hint::black_box, time::Instant};
+
+fn main() {
+    let mut vm = Instance::new(
+        (),
+        Limits {
+            fuel: u64::MAX,
+            max_call_depth: 0,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    for name in ["tail64", "scan64"] {
+        let mut times = Vec::new();
+        let mut checksum = 0u64;
+        for i in 0..104u64 {
+            let seed = i.wrapping_mul(0x9e3779b97f4a7c15);
+            let n = 100_000;
+            let expected = (1..=n)
+                .rev()
+                .fold(seed, |x, k| x.wrapping_add(k).rotate_left(13));
+            let args = black_box([seed, n]);
+            let start = Instant::now();
+            let got = vm.invoke(name, &args).unwrap();
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(got, [expected]);
+            checksum = checksum.rotate_left(5) ^ expected;
+            if i >= 3 {
+                times.push(elapsed);
+            }
+        }
+        times.sort_unstable();
+        println!(
+            "{name} median {:.4} ns/iteration checksum {checksum:#018x}",
+            times[50] as f64 / 100_000.0
+        );
+    }
+}

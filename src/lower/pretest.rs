@@ -3,7 +3,7 @@
 //! entry test in their charge. The final zero test still executes normally.
 use crate::{Module, fold::Instruction};
 use std::collections::{BTreeMap, BTreeSet};
-use wasmparser::{BlockType, Operator::*};
+use wasmparser::{BlockType, Operator, Operator::*};
 
 fn pure(raw: &[u8], body: &[Instruction<'_>], counter: u32) -> bool {
     body.iter().all(|(op, pos, _, dead)| {
@@ -15,11 +15,28 @@ fn pure(raw: &[u8], body: &[Instruction<'_>], counter: u32) -> bool {
     })
 }
 
-fn header(counter: u32, cost: usize) -> String {
+fn decrement(test: &Operator<'_>, literal: &Operator<'_>, step: &Operator<'_>) -> bool {
+    matches!(
+        (test, literal, step),
+        (I32Eqz, I32Const { value: 1 }, I32Sub)
+            | (I32Eqz, I32Const { value: -1 }, I32Add)
+            | (I64Eqz, I64Const { value: 1 }, I64Sub)
+            | (I64Eqz, I64Const { value: -1 }, I64Add)
+    )
+}
+
+fn header(counter: u32, cost: usize, test: &Operator<'_>) -> String {
+    let mask = if matches!(test, I32Eqz) {
+        " as u32 as u64"
+    } else {
+        ""
+    };
     let cap = (1024 / cost - 1).min(63);
-    format!("let extra=((x[{counter}] as u32).wrapping_sub(1) as u64).min({cap}).min(rt.limits.fuel/{cost});
+    format!(
+        "let extra=(x[{counter}]{mask}).wrapping_sub(1).min({cap}).min(rt.limits.fuel/{cost});
         rt.limits.fuel-=extra*{cost};
-        for _ in 0..=extra{{")
+        for _ in 0..=extra{{"
+    )
 }
 
 pub(super) fn loops(
@@ -42,7 +59,7 @@ pub(super) fn loops(
                 },
                 ..,
             ),
-            (I32Eqz, ..),
+            (test @ (I32Eqz | I64Eqz), ..),
             (BrIf { relative_depth }, ..),
         ] = &ops[start - 4..start]
         else {
@@ -63,7 +80,7 @@ pub(super) fn loops(
         let [
             body @ ..,
             (LocalGet { local_index: from }, ..),
-            (I32Const { value }, ..),
+            (literal, ..),
             (step, ..),
             (LocalSet { local_index: to }, ..),
         ] = &ops[start..start + end]
@@ -72,14 +89,14 @@ pub(super) fn loops(
         };
         if counter == from
             && from == to
-            && matches!((step, *value), (I32Sub, 1) | (I32Add, -1))
+            && decrement(test, literal, step)
             && starts
                 .range((start + 1)..(start + end + 1))
                 .next()
                 .is_none()
             && pure(raw, body, *counter)
         {
-            batches.insert(start, header(*counter, end + 1 + 3));
+            batches.insert(start, header(*counter, end + 1 + 3, test));
         }
     }
 }
@@ -105,7 +122,7 @@ pub(super) fn tail(
             },
             ..,
         ),
-        (I32Eqz, ..),
+        (test @ (I32Eqz | I64Eqz), ..),
         (
             If {
                 blockty: BlockType::Empty,
@@ -152,7 +169,7 @@ pub(super) fn tail(
     let [
         body @ ..,
         (LocalGet { local_index }, ..),
-        (I32Const { value }, ..),
+        (literal, ..),
         (step, ..),
         (ReturnCall { function_index }, ..),
         (End, ..),
@@ -162,12 +179,12 @@ pub(super) fn tail(
     };
     if counter != local_index
         || *function_index != id
-        || !matches!((step, *value), (I32Sub, 1) | (I32Add, -1))
+        || !decrement(test, literal, step)
         || !starts.contains(&start)
         || starts.range(start + 1..ops.len() - 1).next().is_some()
         || !pure(raw, body, *counter)
     {
         return None;
     }
-    Some((start, header(*counter, checks + body.len() + 4)))
+    Some((start, header(*counter, checks + body.len() + 4, test)))
 }

@@ -447,110 +447,110 @@ struct Aggregate {
     distinct: bool,
 }
 
+// One accumulator per aggregate and partition. Prefix windows consume
+// each row once, including peers sharing the same RANGE result.
+struct Accumulator {
+    seen: BTreeSet<Value>,
+    count: i64,
+    integer: i128,
+    floating: Option<f64>,
+    value: Value,
+}
+impl Accumulator {
+    fn new() -> Self {
+        Self {
+            seen: BTreeSet::new(),
+            count: 0,
+            integer: 0,
+            floating: None,
+            value: Null,
+        }
+    }
+    fn push(&mut self, func: &Aggregate, row: &Row, tables: &[Table]) -> ResultOf<()> {
+        if func.name == "$count_star" {
+            self.count += 1;
+            return Ok(());
+        }
+        let Some(expr) = func.args.first() else {
+            return Err(format!("missing argument for {}", func.name));
+        };
+        let v = expr.eval(row, tables)?;
+        if v == Null || (func.distinct && !self.seen.insert(v.clone())) {
+            return Ok(());
+        }
+        match (func.name.as_str(), &v) {
+            ("count", _) | ("countif", Bool(true)) => {}
+            ("countif", Bool(false)) => return Ok(()),
+            ("sum" | "avg", Int(n)) => self.integer += i128::from(*n),
+            ("sum" | "avg", Double(n)) => *self.floating.get_or_insert(0.0) += n.get(),
+            ("min" | "logical_and", _) => {
+                if self.value == Null || v < self.value {
+                    self.value = v
+                }
+            }
+            ("max" | "logical_or", _) => {
+                if self.value == Null || v > self.value {
+                    self.value = v
+                }
+            }
+            ("bit_and" | "bit_or" | "bit_xor", Int(n)) => {
+                self.value = if let Int(current) = self.value {
+                    Int(match func.name.as_str() {
+                        "bit_and" => current & n,
+                        "bit_or" => current | n,
+                        _ => current ^ n,
+                    })
+                } else {
+                    v
+                };
+            }
+            ("string_agg", Text(next)) => {
+                if let Text(current) = &mut self.value {
+                    if let Some(delim) = func.args.get(1) {
+                        let Text(sep) = delim.eval(row, tables)? else {
+                            return Err("expected string delimiter".into());
+                        };
+                        current.push_str(&sep)
+                    } else {
+                        current.push(',')
+                    }
+                    current.push_str(next);
+                } else {
+                    self.value = v;
+                }
+            }
+            _ => return Err(format!("unsupported aggregate {}", func.name)),
+        }
+        self.count += 1;
+        Ok(())
+    }
+
+    fn finish(&self, func: &Aggregate) -> ResultOf<Value> {
+        match func.name.as_str() {
+            "$count_star" | "count" | "countif" => Ok(Int(self.count)),
+            "sum" | "avg" if self.count == 0 => Ok(Null),
+            "avg" => number(self.floating.unwrap_or(self.integer as f64) / self.count as f64),
+            "sum" => match self.floating {
+                Some(n) => number(n),
+                None => Ok(Int(self
+                    .integer
+                    .try_into()
+                    .map_err(|_| "INT64 overflow")?)),
+            },
+            "min" | "max" | "bit_and" | "bit_or" | "bit_xor" | "logical_and" | "logical_or"
+            | "string_agg" => Ok(self.value.clone()),
+            _ => Err(format!("unsupported aggregate {}", func.name)),
+        }
+    }
+}
+
 impl Aggregate {
     fn eval(&self, rows: &[Row], tables: &[Table]) -> ResultOf<Value> {
-        if self.name == "$count_star" {
-            return Ok(Int(rows.len() as i64));
+        let mut state = Accumulator::new();
+        for r in rows {
+            state.push(self, r, tables)?;
         }
-        let Some(arg) = self
-            .args
-            .first()
-            .filter(|_| self.args.len() == 1 || self.name == "string_agg")
-        else {
-            return Err(format!("unsupported aggregate {}", self.name));
-        };
-        let mut seen = BTreeSet::new();
-        let mut values = vec![];
-        for row in rows {
-            let v = arg.eval(row, tables)?;
-            if v != Null && (!self.distinct || seen.insert(v.clone())) {
-                values.push(v)
-            }
-        }
-        Ok(match self.name.as_str() {
-            "count" => Int(values.len() as i64),
-            "countif" => Int(values.iter().filter(|v| **v == Bool(true)).count() as i64),
-            "min" => values.into_iter().min().unwrap_or(Null),
-            "max" => values.into_iter().max().unwrap_or(Null),
-            "logical_and" | "logical_or" if values.is_empty() => Null,
-            "logical_and" => Bool(!values.contains(&Bool(false))),
-            "logical_or" => Bool(values.contains(&Bool(true))),
-            "sum" | "avg" | "bit_and" | "bit_or" | "bit_xor" | "string_agg"
-                if values.is_empty() =>
-            {
-                Null
-            }
-            "string_agg" => {
-                let sep = if let Some(delim) = self.args.get(1) {
-                    let Text(s) = delim.eval(&rows[0], tables)? else {
-                        return Err("expected string delimiter".into());
-                    };
-                    s
-                } else {
-                    ",".into()
-                };
-                let parts = values
-                    .iter()
-                    .map(|v| {
-                        if let Text(s) = v {
-                            Ok(s.as_str())
-                        } else {
-                            Err("expected string")
-                        }
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                Text(parts.join(&sep))
-            }
-            "bit_and" | "bit_or" | "bit_xor" => {
-                let mut result = if self.name == "bit_and" { -1 } else { 0 };
-                for v in values {
-                    let Int(n) = v else {
-                        return Err("expected INT64".into());
-                    };
-                    match self.name.as_str() {
-                        "bit_and" => result &= n,
-                        "bit_or" => result |= n,
-                        _ => result ^= n,
-                    }
-                }
-                Int(result)
-            }
-            "avg" | "sum" if matches!(values[0], Double(_)) => {
-                let mut sum = 0.0;
-                for v in &values {
-                    let Double(n) = v else {
-                        return Err("expected DOUBLE".into());
-                    };
-                    sum += n.get();
-                }
-                number(if self.name == "avg" {
-                    sum / values.len() as f64
-                } else {
-                    sum
-                })?
-            }
-            "avg" => {
-                let mut sum = 0i128;
-                for v in &values {
-                    let Int(n) = v else {
-                        return Err("expected INT64".into());
-                    };
-                    sum += i128::from(*n);
-                }
-                number(sum as f64 / values.len() as f64)?
-            }
-            "sum" => {
-                let mut sum = 0i128;
-                for v in values {
-                    let Int(n) = v else {
-                        return Err("expected INT64".into());
-                    };
-                    sum += i128::from(n);
-                }
-                Int(sum.try_into().map_err(|_| "INT64 overflow")?)
-            }
-            _ => return Err(format!("unsupported aggregate {}", self.name)),
-        })
+        state.finish(self)
     }
 }
 
@@ -605,6 +605,11 @@ impl Window {
             rows.sort_by(|a, b| compare(&self.order, a, b));
             let mut start = 0;
             let mut dense = 0;
+            let mut states = self
+                .calls
+                .iter()
+                .map(|_| Accumulator::new())
+                .collect::<Vec<_>>();
             while start < rows.len() {
                 dense += 1;
                 let mut end = start + 1;
@@ -612,7 +617,7 @@ impl Window {
                     end += 1
                 }
                 // RANGE ends at the last peer. ROWS ends at the physical row.
-                for (col, func, frame) in &self.calls {
+                for ((col, func, frame), state) in self.calls.iter().zip(&mut states) {
                     match frame {
                         Frame::All => {
                             if start == 0 {
@@ -623,15 +628,18 @@ impl Window {
                             }
                         }
                         Frame::Range => {
-                            let v = func.eval(&rows[..end], tables)?;
+                            for row in &rows[start..end] {
+                                state.push(func, row, tables)?;
+                            }
+                            let v = state.finish(func)?;
                             for row in &mut rows[start..end] {
                                 row.insert(*col, v.clone());
                             }
                         }
                         Frame::Rows => {
-                            for i in start..end {
-                                let v = func.eval(&rows[..=i], tables)?;
-                                rows[i].insert(*col, v);
+                            for row in &mut rows[start..end] {
+                                state.push(func, row, tables)?;
+                                row.insert(*col, state.finish(func)?);
                             }
                         }
                         Frame::Ranking => {
@@ -676,6 +684,21 @@ enum Op {
     Window(Box<Scan>, Vec<Window>),
 }
 
+fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column)> {
+    let Expr::Function(name, args) = on else {
+        return None;
+    };
+    if name != "$equal" {
+        return None;
+    }
+    let [Expr::Ref(a), Expr::Ref(b)] = args.as_slice() else {
+        return None;
+    };
+    [(*a, *b), (*b, *a)]
+        .into_iter()
+        .find(|(l, r)| left.ids.contains(l) && right.ids.contains(r))
+}
+
 impl Scan {
     fn rows(&self, tables: &[Table], outer: &Row) -> ResultOf<Vec<Row>> {
         let remap = |row: &Row, ids: &[Column]| -> ResultOf<Row> {
@@ -703,14 +726,33 @@ impl Scan {
                 .collect(),
             Op::Join(left, right, on, kind) => {
                 let rhs = right.rows(tables, outer)?;
+                // Preserve input order and duplicate matches. NULL keys
+                // never compare equal, including NULL on both sides.
+                let keys = equality_keys(on, left, right);
+                let mut index = BTreeMap::<&Value, Vec<usize>>::new();
+                let mut all = vec![];
+                if let Some((_, key)) = keys {
+                    for (i, row) in rhs.iter().enumerate() {
+                        if row[&key] != Null {
+                            index.entry(&row[&key]).or_default().push(i);
+                        }
+                    }
+                } else {
+                    all.extend(0..rhs.len());
+                }
                 let mut matched = vec![false; rhs.len()];
                 let mut out = vec![];
                 for l in left.rows(tables, outer)? {
                     let mut found = false;
-                    for (i, r) in rhs.iter().enumerate() {
+                    let candidates = if let Some((key, _)) = keys {
+                        index.get(&l[&key]).map_or(&[][..], Vec::as_slice)
+                    } else {
+                        &all
+                    };
+                    for &i in candidates {
                         let mut row = l.clone();
-                        row.extend(r.clone());
-                        if on.eval(&row, tables)? == Bool(true) {
+                        row.extend(rhs[i].clone());
+                        if keys.is_some() || on.eval(&row, tables)? == Bool(true) {
                             matched[i] = true;
                             found = true;
                             out.push(row);
@@ -751,21 +793,30 @@ impl Scan {
                 rows
             }
             Op::Group(input, keys, aggregates) => {
-                let mut groups: BTreeMap<Row, Vec<Row>> = BTreeMap::new();
+                let initial = || {
+                    aggregates
+                        .iter()
+                        .map(|_| Accumulator::new())
+                        .collect::<Vec<_>>()
+                };
+                let mut groups = BTreeMap::new();
                 if keys.is_empty() {
-                    groups.insert(outer.clone(), vec![]);
+                    groups.insert(outer.clone(), initial());
                 }
                 for row in input.rows(tables, outer)? {
                     let mut key = outer.clone();
                     for (id, expr) in keys {
                         key.insert(*id, expr.eval(&row, tables)?);
                     }
-                    groups.entry(key).or_default().push(row);
+                    let states = groups.entry(key).or_insert_with(initial);
+                    for ((_, agg), state) in aggregates.iter().zip(states) {
+                        state.push(agg, &row, tables)?;
+                    }
                 }
                 let mut out = vec![];
-                for (mut key, rows) in groups {
-                    for (id, agg) in aggregates {
-                        key.insert(*id, agg.eval(&rows, tables)?);
+                for (mut key, states) in groups {
+                    for ((id, agg), state) in aggregates.iter().zip(states) {
+                        key.insert(*id, state.finish(agg)?);
                     }
                     out.push(key);
                 }
@@ -1224,5 +1275,71 @@ fn parameterized_ctes_aliases_and_scalar_expressions() -> ResultOf<()> {
             .columns,
         ["n", "n"]
     );
+    Ok(())
+}
+
+#[test]
+fn indexed_join_preserves_duplicate_keys_and_outer_nulls() -> ResultOf<()> {
+    let table = Table {
+        name: "items".into(),
+        columns: vec![("k".into(), Type::Int64)],
+        rows: vec![vec![Null], vec![Int(7)], vec![Int(7)], vec![Int(8)]],
+    };
+    let mut db = Database::new(vec![table])?;
+    // Four matches on 7, one on 8, two unmatched NULL rows.
+    let result =
+        db.query("SELECT l.k, r.k FROM items l FULL JOIN items r ON r.k=l.k ORDER BY 1,2")?;
+    assert_eq!(
+        result.rows,
+        [
+            vec![Null, Null],
+            vec![Null, Null],
+            vec![Int(7), Int(7)],
+            vec![Int(7), Int(7)],
+            vec![Int(7), Int(7)],
+            vec![Int(7), Int(7)],
+            vec![Int(8), Int(8)]
+        ]
+    );
+    assert_eq!(
+        db.query(
+            "SELECT k, SUM(k) OVER (ORDER BY k), COUNT(k) OVER (ORDER BY k) FROM items ORDER BY 1"
+        )?
+        .rows,
+        [
+            vec![Null, Null, Int(0)],
+            vec![Int(7), Int(14), Int(2)],
+            vec![Int(7), Int(14), Int(2)],
+            vec![Int(8), Int(22), Int(3)]
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "reports native execution times only, excluding analysis"]
+fn time_prepared_plans() -> ResultOf<()> {
+    let t = Table {
+        name: "items".into(),
+        columns: vec![("k".into(), Type::Int64)],
+        rows: (0..800).map(|i| vec![Int(i)]).collect(),
+    };
+    let mut db = Database::new(vec![t.clone()])?;
+    for (sql, last) in [
+        ("SELECT l.k FROM items l LEFT JOIN items r ON r.k=l.k", 799),
+        (
+            "SELECT SUM(k) OVER (ORDER BY k ROWS UNBOUNDED PRECEDING) FROM items ORDER BY k",
+            319600,
+        ),
+    ] {
+        let q = db.prepare(sql)?;
+        let start = std::time::Instant::now();
+        for _ in 0..3 {
+            let result = q.execute(std::slice::from_ref(&t))?;
+            assert_eq!(result.rows.len(), 800);
+            assert_eq!(result.rows[799], vec![Int(last)]);
+        }
+        println!("{} us {}", start.elapsed().as_micros(), sql);
+    }
     Ok(())
 }

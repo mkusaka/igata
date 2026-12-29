@@ -196,11 +196,40 @@ precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
 and 127 columns per table. Recursive CTEs, arbitrary window frame bounds,
-DML, DDL and general GoogleSQL library coverage are outside this executor. String operations use Rust's Unicode behavior. Joins use nested
-loops, and intermediate results can be large. Native row processing runs
+DML, DDL and general GoogleSQL library coverage are outside this executor.
+String operations use Rust's Unicode behavior. Intermediate rows are
+materialized and can be large. Native row processing runs
 outside guest fuel accounting. Use trusted queries and bounded inputs.
 Wasmtime with the same Rust host verified the expanded SQL tests. The CLI and library use the generated Rust guest
 and do not require Wasmtime.
+
+### Prepared query measurements
+
+For an equality between two resolved column references on opposite sides
+of a join, an ordered index stores matching right-hand row positions. It
+skips NULL keys and preserves duplicate matches. Other predicates still
+use nested loops. Groups accumulate as rows arrive. Prefix windows update
+one accumulator per expression and partition, sharing a result across
+peers for RANGE frames.
+
+A local Ohm experiment used optimization level 2 on the Rust executor.
+Wasmtime supplied the guest analysis before timing started. Each sample
+executed an already prepared plan three times against 800 integer rows.
+The table shows medians of seven samples per implementation, alternating
+the order of the two builds. These small cases isolate native row processing.
+They exclude SQL preparation, compilation and CLI startup.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| LEFT JOIN on unique keys | 407.560 ms | 1.584 ms |
+| SUM from the start through each row | 21.561 ms | 0.664 ms |
+
+The generated library includes the same workloads as an opt-in test.
+Run it under the desired build profile. Timing is informational.
+
+```sh
+cargo +ohm test --manifest-path target/sql/Cargo.toml --offline --lib time_prepared_plans -- --ignored --nocapture
+```
 
 ## Graphviz layout and rendering
 

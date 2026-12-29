@@ -17,6 +17,9 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
     .unwrap();
     let source = fs::read_to_string(out.join("src/part0.rs")).unwrap();
     assert!(!source.contains("Step::Tail(0,"));
+    if name == "pretest" {
+        assert_eq!(source.matches("for _ in 0..=extra").count(), 4);
+    }
     fs::write(out.join("src/main.rs"), driver).unwrap();
     assert!(
         Command::new(env!("CARGO"))
@@ -389,20 +392,25 @@ fn skewed_worker_batches_are_deterministic() {
 #[test]
 fn zero_tested_batches_preserve_partial_charges_and_profile_counts() {
     let mut module = String::from("(module");
-    for (suffix, step) in [("", "i32.const 1"), ("_ref", "local.get 0")] {
+    for (suffix, ty, step, op) in [
+        ("", "i32", "i32.const 1", "sub"),
+        ("_ref", "i32", "local.get 0", "sub"),
+        ("64", "i64", "i64.const -1", "add"),
+        ("64_ref", "i64", "local.get 0", "add"),
+    ] {
         module.push_str(&format!(
             r#"
-        (func $tail{suffix} (export "tail{suffix}") (param i32 i32 i32) (result i32) (local i32)
-            local.get 2 i32.eqz if local.get 1 return end
+        (func $tail{suffix} (export "tail{suffix}") (param {ty} {ty} {ty}) (result {ty}) (local i32)
+            local.get 2 {ty}.eqz if local.get 1 return end
             local.get 3 if unreachable end
             i32.const 1 local.set 3
-            local.get 0 local.get 1 local.get 2 i32.mul
-            local.get 2 {step} i32.sub return_call $tail{suffix})
-        (func (export "scan{suffix}") (param i32 i32 i32) (result i32)
+            local.get 0 local.get 1 local.get 2 {ty}.mul
+            local.get 2 {step} {ty}.{op} return_call $tail{suffix})
+        (func (export "scan{suffix}") (param {ty} {ty} {ty}) (result {ty})
             block loop
-              local.get 2 i32.eqz br_if 1
-              local.get 1 local.get 2 i32.mul local.set 1
-              local.get 2 {step} i32.sub local.set 2 br 0
+              local.get 2 {ty}.eqz br_if 1
+              local.get 1 local.get 2 {ty}.mul local.set 1
+              local.get 2 {step} {ty}.{op} local.set 2 br 0
             end end local.get 1)"#
         ));
     }
@@ -428,14 +436,15 @@ fn zero_tested_batches_preserve_partial_charges_and_profile_counts() {
         use igata_guest::{Instance, Limits, Trap};
         fn main(){
             let mut vm=Instance::new((),Limits::default()).unwrap();
-            for (i,name) in ["tail","scan"].iter().enumerate() {
+            for (i,name) in [(0,"tail"),(1,"scan"),(4,"tail64"),(5,"scan64")] {
+                let step=if i<4{1}else{u64::MAX};
                 let reference=format!("{name}_ref");
-                for n in [0,1,2,63,64,65,127,128,129,257,0x8000_0000,u32::MAX] {
+                for n in [0,1,2,63,64,65,127,128,129,257,0x8000_0000,u32::MAX as u64,1<<32,(1<<32)+1,1<<63,u64::MAX] {
                     for fuel in (0..=1300).chain([4096,8192]) {
                         let mut check=|func:&str,index:usize| {
                             vm.rt.limits.fuel=fuel;
                             vm.rt.function_counts.fill(0);
-                            let value=vm.invoke(func,&[1,7,n as u64]);
+                            let value=vm.invoke(func,&[step,7,n]);
                             (value,vm.rt.limits.fuel,vm.rt.function_counts[index])
                         };
                         assert_eq!(check(name,i),check(&reference,i+2),"{name} {n} {fuel}");
