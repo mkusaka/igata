@@ -22,6 +22,20 @@ fn run() -> Result<(), String> {
                         o.split_crates = value()?.parse().map_err(|_| "invalid crate count")?
                     }
                     "--profile-funcs" => o.profile_funcs = true,
+                    "--type-provider" => {
+                        let (key, path) = value()?
+                            .split_once('=')
+                            .ok_or("expected NAME=PROVIDER.wat")?;
+                        if o.type_providers
+                            .insert(
+                                key.to_owned(),
+                                std::fs::read_to_string(path).map_err(|e| e.to_string())?,
+                            )
+                            .is_some()
+                        {
+                            return Err("duplicate provider".into());
+                        }
+                    }
                     "--wasm-profile" => o.wasm_profile = value()?.clone(),
                     "--relaxed-dead-code" => o.relaxed_dead_code = true,
                     "--debug-map" => o.debug_map = true,
@@ -84,7 +98,7 @@ fn run() -> Result<(), String> {
         Some("component") => runner::run(&args),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
+            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--type-provider NAME=PROVIDER.wat] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
 igata wit INPUT (requires wit)
 igata component INPUT [EXPORT [VALUES...]] [--arg TEXT] [--env KEY=VALUE] [--stdin TEXT] (requires components)

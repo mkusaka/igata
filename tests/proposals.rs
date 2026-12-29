@@ -139,3 +139,39 @@ fn language_profiles() {
 fn frozen_cycles() {
     check("freeze", include_str!("fixtures/freeze.in"));
 }
+
+#[test]
+fn named_type_linkage() {
+    let tmp = Temp::new("linktypes");
+    let path = tmp.0.join("client.wat");
+    let output = tmp.0.join("out");
+    let mut opts = igata::Options::default();
+    fs::write(
+        &path,
+        r#"(module (import "records" "Record" (type $R (sub struct)))
+      (func (export "accept") (param (ref null $R)) (result i32) local.get 0 ref.is_null))"#,
+    )
+    .unwrap();
+    assert!(igata::generate(&path, &output, &opts).is_err());
+    for (layout, success) in [
+        ("array i8", false),
+        ("func", false),
+        ("struct (field i32)", true),
+    ] {
+        opts.type_providers.insert(
+            "records".into(),
+            format!(r#"(module (type $X ({layout})) (export "Record" (type $X)))"#),
+        );
+        assert_eq!(igata::generate(&path, &output, &opts).is_ok(), success);
+    }
+    fs::write(output.join("src/main.rs"),r#"use igata_guest::{Instance,Limits};
+    fn main(){let mut m=Instance::new((),Limits::default()).unwrap();assert_eq!(m.invoke("accept",&[u64::MAX]).unwrap(),vec![1]);}"#).unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet"])
+            .current_dir(output)
+            .status()
+            .unwrap()
+            .success()
+    );
+}

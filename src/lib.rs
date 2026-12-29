@@ -21,6 +21,7 @@ pub mod simd;
 mod string_text;
 pub mod stringref;
 pub mod strings;
+mod type_link;
 const STRING_ARRAYS: &[(&str, &str, u32, u8)] = &[];
 pub use runtime::*;
 pub mod wasi;
@@ -447,6 +448,8 @@ pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
 }
 #[derive(Default)]
 pub struct Options {
+    /// Static type provider modules, indexed by import module. Values are WAT source.
+    pub type_providers: std::collections::BTreeMap<String, String>,
     /// Input language subset, independent of the Cargo build profile.
     pub wasm_profile: String,
     /// Permit the experimental stack-polymorphic dead code rules.
@@ -468,7 +471,12 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
 }
 mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
-    let (bytes, constructors) = half_text::read(input)?;
+    let (bytes, constructors) = if o.type_providers.is_empty() {
+        half_text::read(input)?
+    } else {
+        let linked = type_link::link(&std::fs::read_to_string(input)?, &o.type_providers)?;
+        (wat::parse_str(linked)?, constructors::Map::new())
+    };
     #[cfg(feature = "components")]
     let mut bytes = bytes;
     #[cfg(feature = "components")]
