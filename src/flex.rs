@@ -17,7 +17,32 @@ fn lower(name: &str, op: &str, helpers: &mut Vec<(Site, String)>, prefix: &str) 
     let n = 128 / w;
     let simd = format!("{name}x{n}");
     let scalar = if w < 32 { "i32" } else { name };
-    let op = op.strip_prefix('.').unwrap_or(op);
+    let integer = name.starts_with('i');
+    // Limit this fallback to the draft matrix. Converting every unknown
+    // spelling to a SIMD instruction would also admit operations like
+    // vec.f32.narrow_s or vec.i8.popcnt with unrelated signatures.
+    let valid = match op {
+        "" | "length" | "splat" | "extract_lane_imm_s" | "extract_lane_imm_u"
+        | "replace_lane_imm" | "extract_lane_s" | "extract_lane_u" | "replace_lane"
+        | "extract_lane_mod_s" | "extract_lane_mod_u" | "replace_lane_mod" | "lshl" | "lshr"
+        | "concat_lower_lower" | "concat_lower_upper" | "concat_upper_lower"
+        | "concat_upper_upper" | "concat_even" | "concat_odd" | "oddeven" | "load" | "store"
+        | "neg" | "abs" | "add" | "sub" | "mul" | "eq" | "ne" => true,
+        "reverse" => w > 8,
+        "dup_odd" | "extract_lane_imm" | "extract_lane" | "extract_lane_mod" => w >= 32,
+        "and" | "or" | "xor" | "not" | "andnot" | "bitselect" => w == 8,
+        "widen_high_s" | "widen_high_u" | "widen_low_s" | "widen_low_u" | "any_true"
+        | "all_true" => integer && w < 64,
+        "narrow_s" | "narrow_u" => integer && w > 8,
+        "lt_u" | "le_u" | "gt_u" | "ge_u" | "lt_s" | "le_s" | "gt_s" | "ge_s" | "min_u"
+        | "max_u" | "min_s" | "max_s" | "avgr_u" | "add_sat_s" | "add_sat_u" | "sub_sat_s"
+        | "sub_sat_u" | "shl" | "shr_s" | "shr_u" => integer,
+        "lt" | "le" | "gt" | "ge" | "convert_s" | "div" | "sqrt" | "pmin" | "pmax" => !integer,
+        _ => false,
+    };
+    if !valid {
+        return Err(format!("unknown flexible vector operation vec.{name}.{op}").into());
+    }
     let ordinary = match op {
         "" => "v128".into(),
         "length" => format!("i32.const {n}"),
@@ -145,10 +170,32 @@ impl Site {
         let n = 128 / w;
         let op = self.op.as_str();
         let mask = (1u128 << w) - 1;
-        write!(out, "{{let a=combine(x[{i}],hi[{i}]);")?;
-        if self.params >= 2 {
-            write!(out, "let b=combine(x[{j}],hi[{j}]);")?;
+        // Splitting a 128-bit vector in half selects the two existing
+        // register banks directly, without any intermediate lane loop.
+        if op.starts_with("concat_lower_") || op.starts_with("concat_upper_") {
+            if op.starts_with("concat_upper_") {
+                write!(out, "x[{i}]=hi[{i}];")?;
+            }
+            let bank = if op.ends_with("_upper") { "hi" } else { "x" };
+            write!(out, "hi[{i}]={bank}[{j}];")?;
+            return Ok(());
         }
+        if op == "oddeven" {
+            let odd = (1..n).step_by(2).fold(0u128, |m, l| m | (mask << (l * w)));
+            for (bank, select) in [("x", odd as u64), ("hi", (odd >> 64) as u64)] {
+                if select == 0 {
+                    write!(out, "{bank}[{i}]={bank}[{j}];")?;
+                } else if select != u64::MAX {
+                    write!(
+                        out,
+                        "{bank}[{i}]=({bank}[{i}]&{select})|({bank}[{j}]&{});",
+                        !select
+                    )?;
+                }
+            }
+            return Ok(());
+        }
+        write!(out, "{{let a=combine(x[{i}],hi[{i}]);")?;
         if op.starts_with("extract") || op.starts_with("replace") {
             write!(out, "let k=x[{j}] as u32;")?;
             if op.contains("_mod") {
@@ -178,6 +225,9 @@ impl Site {
                 &op[1..]
             )?;
         } else {
+            if self.params >= 2 {
+                write!(out, "let b=combine(x[{j}],hi[{j}]);")?;
+            }
             let narrow = op.starts_with("narrow");
             let width = if narrow { 32 } else { w };
             write!(out, "let mut v=0u128;for l in 0..{}usize{{", 128 / width)?;
@@ -190,7 +240,6 @@ impl Site {
                 "convert_s" => format!("({x} as i64 as f64).to_bits()"),
                 "reverse" => lane("a", &format!("{}-l", n - 1)),
                 "dup_odd" => lane("a", "l|1"),
-                "oddeven" => format!("if l&1==1{{{x}}}else{{{y}}}"),
                 "concat_even" | "concat_odd" => lane(
                     &format!("(if l<{}{{a}}else{{b}})", n / 2),
                     &format!("l%{}*2+{}", n / 2, usize::from(op == "concat_odd")),
@@ -202,16 +251,6 @@ impl Site {
                     } else {
                         format!("({t} as i64).clamp(0,u32::MAX as i64)")
                     }
-                }
-                _ if op.starts_with("concat") => {
-                    let lo = usize::from(op.starts_with("concat_upper")) * n / 2;
-                    let hi = usize::from(op.ends_with("upper")) * n / 2;
-                    format!(
-                        "if l<{}{{{}}}else{{{}}}",
-                        n / 2,
-                        lane("a", &format!("l+{lo}")),
-                        lane("b", &format!("l-{}+{hi}", n / 2))
-                    )
                 }
                 _ => {
                     let f = match op.split('_').next().unwrap() {

@@ -1,0 +1,291 @@
+// Independent scalar model. Use widened arithmetic to avoid wrapping in
+// intermediates, then truncate each result to its destination lane width.
+use igata_guest::{Instance, Limits, Trap};
+
+fn signed(x: u128, w: usize) -> i128 {
+    ((x << (128 - w)) as i128) >> (128 - w)
+}
+fn clipped(x: i128, w: usize) -> i128 {
+    let sign = 1i128 << (w - 1);
+    x.clamp(-sign, sign - 1)
+}
+
+fn model(op: &str, w: usize, fp: bool, a: u128, b: u128, c: u128, k: usize) -> u128 {
+    let lanes = 128 / w;
+    let mask = (1u128 << w) - 1;
+    let read = |v: u128, i: usize| (v >> (i * w)) & mask;
+    let index = if op.contains("imm") {
+        lanes - 1
+    } else {
+        k % lanes
+    };
+    match op {
+        "length" => return lanes as u128,
+        "any_true" => return (a != 0) as u128,
+        "all_true" => return (0..lanes).all(|i| read(a, i) != 0) as u128,
+        "load" | "store" => return a,
+        _ if op.starts_with("extract") => {
+            let elem = read(a, index);
+            return if w < 32 && op.ends_with("_s") {
+                signed(elem, w) as u32 as u128
+            } else {
+                elem
+            };
+        }
+        _ => {}
+    }
+    let out_width = if op.starts_with("narrow") {
+        w / 2
+    } else if op.starts_with("widen") {
+        w * 2
+    } else {
+        w
+    };
+    let mut result = 0;
+    for i in 0..128 / out_width {
+        let x = read(a, i % lanes);
+        let y = read(b, i % lanes);
+        let sx = signed(x, w);
+        let sy = signed(y, w);
+        let bool_lane = |p| if p { mask } else { 0 };
+        macro_rules! float {
+            ($f:ty, $s:ty) => {{
+                let left = <$f>::from_bits(x as _);
+                let right = <$f>::from_bits(y as _);
+                match op {
+                    "neg" => (-left).to_bits() as u128,
+                    "abs" => left.abs().to_bits() as u128,
+                    "add" => (left + right).to_bits() as u128,
+                    "sub" => (left - right).to_bits() as u128,
+                    "mul" => (left * right).to_bits() as u128,
+                    "div" => (left / right).to_bits() as u128,
+                    "sqrt" => left.sqrt().to_bits() as u128,
+                    "pmin" => {
+                        if right < left {
+                            y
+                        } else {
+                            x
+                        }
+                    }
+                    "pmax" => {
+                        if left < right {
+                            y
+                        } else {
+                            x
+                        }
+                    }
+                    "lt" => bool_lane(left < right),
+                    "le" => bool_lane(left <= right),
+                    "gt" => bool_lane(left > right),
+                    "ge" => bool_lane(left >= right),
+                    "eq" => bool_lane(left == right),
+                    "ne" => bool_lane(left != right),
+                    "convert_s" => (x as $s as $f).to_bits() as u128,
+                    _ => panic!("{op}"),
+                }
+            }};
+        }
+        let actual = match op {
+            "splat" => a & mask,
+            "replace_lane" | "replace_lane_mod" | "replace_lane_imm" => {
+                if i == index {
+                    b & mask
+                } else {
+                    x
+                }
+            }
+            "lshl" => {
+                if i >= k {
+                    read(a, i - k)
+                } else {
+                    0
+                }
+            }
+            "lshr" => {
+                if k < lanes - i {
+                    read(a, i + k)
+                } else {
+                    0
+                }
+            }
+            "reverse" => read(a, lanes - 1 - i),
+            "dup_odd" => read(a, 2 * (i / 2) + 1),
+            "oddeven" => {
+                if i % 2 == 0 {
+                    y
+                } else {
+                    x
+                }
+            }
+            "concat_even" | "concat_odd" => read(
+                if i < lanes / 2 { a } else { b },
+                (i * 2) % lanes + usize::from(op == "concat_odd"),
+            ),
+            _ if op.starts_with("concat") => {
+                let (v, which) = if i < lanes / 2 {
+                    (a, &op[7..12])
+                } else {
+                    (b, &op[13..])
+                };
+                read(
+                    v,
+                    i % (lanes / 2) + if which == "upper" { lanes / 2 } else { 0 },
+                )
+            }
+            _ if fp && w == 32 => float!(f32, i32),
+            _ if fp => float!(f64, i64),
+            "neg" => (-sx) as u128,
+            "abs" => sx.unsigned_abs(),
+            "add" => x + y,
+            "sub" => x.wrapping_sub(y),
+            "mul" => x * y,
+            "min_s" => sx.min(sy) as u128,
+            "max_s" => sx.max(sy) as u128,
+            "min_u" => x.min(y),
+            "max_u" => x.max(y),
+            "avgr_u" => (x + y).div_ceil(2),
+            "add_sat_s" => clipped(sx + sy, w) as u128,
+            "sub_sat_s" => clipped(sx - sy, w) as u128,
+            "add_sat_u" => (x + y).min(mask),
+            "sub_sat_u" => x.saturating_sub(y),
+            "shl" => x << (k % w),
+            "shr_u" => x >> (k % w),
+            "shr_s" => (sx >> (k % w)) as u128,
+            "and" => x & y,
+            "or" => x | y,
+            "xor" => x ^ y,
+            "not" => !x,
+            "andnot" => x & !y,
+            "bitselect" => (x & read(c, i)) | (y & !read(c, i)),
+            "eq" => bool_lane(x == y),
+            "ne" => bool_lane(x != y),
+            "lt_s" => bool_lane(sx < sy),
+            "le_s" => bool_lane(sx <= sy),
+            "gt_s" => bool_lane(sx > sy),
+            "ge_s" => bool_lane(sx >= sy),
+            "lt_u" => bool_lane(x < y),
+            "le_u" => bool_lane(x <= y),
+            "gt_u" => bool_lane(x > y),
+            "ge_u" => bool_lane(x >= y),
+            "narrow_s" | "narrow_u" => {
+                let z = if i < lanes { sx } else { sy };
+                if op.ends_with("_s") {
+                    clipped(z, out_width) as u128
+                } else {
+                    z.clamp(0, (1 << out_width) - 1) as u128
+                }
+            }
+            _ if op.starts_with("widen") => {
+                let z = read(
+                    a,
+                    if op.contains("high") {
+                        lanes / 2 + i
+                    } else {
+                        i
+                    },
+                );
+                if op.ends_with("_s") {
+                    signed(z, w) as u128
+                } else {
+                    z
+                }
+            }
+            _ => panic!("{op}"),
+        };
+        result |= (actual & ((1 << out_width) - 1)) << (out_width * i);
+    }
+    result
+}
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let mut state = 0x79cf_8bc1_ee41_4bde_abe1_af32_4ad8_9e11u128;
+    let mut next = || {
+        state = state
+            .wrapping_mul(0x2360ed051fc65da44385df649fccf645)
+            .wrapping_add(0x12345);
+        state
+    };
+    let mut checked = 0;
+    for name in include_str!("names").lines() {
+        let (ty, op) = name.split_once('.').unwrap();
+        let fp = ty.starts_with('f');
+        let w = ty[1..].parse::<usize>().unwrap();
+        let lanes = 128 / w;
+        for trial in 0..64 {
+            let (mut a, mut b, c) = match trial {
+                0 => (0, 0, u128::MAX),
+                1 => (u128::MAX, 1, 0),
+                2 => (
+                    0x807f_fe01_aa55_ff00_0000_0000_8000_0000,
+                    0x7fff_ffff_ffff_ffff_8000_0000_0000_0000,
+                    1,
+                ),
+                _ => (next(), next(), next()),
+            };
+            // Arithmetic here compares exact bits. Exclude NaN results with
+            // multiple valid representations from the arithmetic inputs.
+            if fp && matches!(op, "sqrt" | "add" | "sub" | "div" | "mul") {
+                let exp = if w == 32 {
+                    0x3f80_0000u128
+                } else {
+                    0x3ff0_0000_0000_0000
+                };
+                let unit = u128::MAX / ((1 << w) - 1);
+                let fraction = if w == 32 {
+                    (1u128 << 23) - 1
+                } else {
+                    (1u128 << 52) - 1
+                };
+                a = (a & (fraction * unit)) | (exp * unit);
+                b = (b & (fraction * unit)) | (exp * unit);
+            }
+            let k = match trial {
+                0 => 0,
+                1 => lanes - 1,
+                2 => lanes,
+                3 => w,
+                4 => u32::MAX as usize,
+                _ => trial % (lanes * 2),
+            };
+            let addr = if trial == 0 { 65520 } else { 3 };
+            let args = match op {
+                "length" => vec![],
+                "splat" => vec![a],
+                "load" => {
+                    vm.rt.memory[addr..addr + 16].copy_from_slice(&a.to_le_bytes());
+                    vec![addr as u128]
+                }
+                "store" => vec![addr as u128, a],
+                "extract_lane_imm_s" | "extract_lane_imm_u" | "neg" | "abs" | "sqrt" | "not"
+                | "reverse" | "dup_odd" | "convert_s" | "any_true" | "all_true" => vec![a],
+                "replace_lane_imm" => vec![a, b],
+                "replace_lane" | "replace_lane_mod" => vec![a, k as u128, b],
+                "bitselect" => vec![a, b, c],
+                "lshl" | "lshr" | "shl" | "shr_u" | "shr_s" => vec![a, k as u128],
+                _ if op.starts_with("extract") => vec![a, k as u128],
+                _ if op.starts_with("widen") => vec![a],
+                _ => vec![a, b],
+            };
+            let got = vm.invoke128(name, &args);
+            if k >= lanes && matches!(op, "replace_lane" | "extract_lane_s" | "extract_lane_u") {
+                assert_eq!(got, Err(Trap::Unreachable), "{name} {k}");
+            } else {
+                let expected = model(op, w, fp, a, b, c, k);
+                assert_eq!(got, Ok(vec![expected]), "{name} {trial} {a:032x} {b:032x}");
+            }
+            checked += 1;
+        }
+        if matches!(op, "load" | "store") {
+            let before = vm.rt.memory.clone();
+            let args = if op == "store" {
+                vec![65521, 1]
+            } else {
+                vec![65521]
+            };
+            assert_eq!(vm.invoke128(name, &args), Err(Trap::MemoryOutOfBounds));
+            assert!(vm.rt.memory == before);
+        }
+    }
+    assert_eq!(checked, 311 * 64);
+}
