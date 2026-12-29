@@ -1,0 +1,116 @@
+/// Execution on a dedicated worker keeps guest stacks and host polling off
+/// the executor. The instance is returned even when guest execution traps.
+pub mod execution {
+    use super::{Host, Instance, Trap, V};
+    use std::{
+        future::Future,
+        pin::Pin,
+        sync::{
+            Arc, Condvar, Mutex,
+            atomic::{AtomicBool, Ordering},
+        },
+        task::{Context, Poll, Waker},
+        thread,
+    };
+    pub type Completion<H> = thread::Result<(Instance<H>, Result<Option<V>, Trap>)>;
+    struct State<H: Host> {
+        result: Option<Completion<H>>,
+        waker: Option<Waker>,
+    }
+    struct Shared<H: Host> {
+        state: Mutex<State<H>>,
+        ready: Condvar,
+        cancel: Arc<AtomicBool>,
+    }
+
+    #[must_use = "dropping the future requests cancellation"]
+    pub struct ComponentFuture<H: Host>(Arc<Shared<H>>);
+    impl<H: Host> ComponentFuture<H> {
+        /// Interrupt at the next runtime checkpoint without cancelling snapshots.
+        pub fn cancel(&self) {
+            self.0.cancel.store(true, Ordering::Relaxed);
+        }
+        pub fn wait(self) -> Completion<H> {
+            let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if let Some(result) = state.result.take() {
+                    return result;
+                }
+                state = self.0.ready.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+    }
+    impl<H: Host> Future for ComponentFuture<H> {
+        type Output = Completion<H>;
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+            let waker = cx.waker().clone();
+            let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(result) = state.result.take() {
+                return Poll::Ready(result);
+            }
+            let old = state.waker.replace(waker);
+            drop(state);
+            drop(old);
+            Poll::Pending
+        }
+    }
+    impl<H: Host> Drop for ComponentFuture<H> {
+        fn drop(&mut self) {
+            self.cancel();
+            let waker = self
+                .0
+                .state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .waker
+                .take();
+            drop(waker);
+        }
+    }
+
+    impl<H: Host + Send + 'static> Instance<H> {
+        /// Launch one typed component export. Use .await or .wait() to
+        /// recover the instance and the guest result.
+        pub fn invoke_component_async(
+            mut self,
+            name: &str,
+            args: Vec<V>,
+        ) -> Result<ComponentFuture<H>, Trap> {
+            let name = name.to_owned();
+            let data = Arc::new(Shared {
+                state: Mutex::new(State {
+                    result: None,
+                    waker: None,
+                }),
+                ready: Condvar::new(),
+                cancel: Default::default(),
+            });
+            let sender = data.clone();
+            thread::Builder::new()
+                .name("igata-component".into())
+                .spawn(move || {
+                    let completed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        self.rt.set_request_cancel(Some(sender.cancel.clone()));
+                        let result = self
+                            .rt
+                            .tick(0)
+                            .and_then(|_| self.invoke_component(&name, &args))
+                            .and_then(|v| self.rt.tick(0).map(|()| v));
+                        self.rt.set_request_cancel(None);
+                        (self, result)
+                    }));
+                    let wake = {
+                        let mut state = sender.state.lock().unwrap_or_else(|e| e.into_inner());
+                        state.result = Some(completed);
+                        state.waker.take()
+                    };
+                    sender.ready.notify_one();
+                    if let Some(waker) = wake {
+                        waker.wake();
+                    }
+                })
+                .map_err(|_| Trap::ResourceLimitExceeded)?;
+            Ok(ComponentFuture(data))
+        }
+    }
+}

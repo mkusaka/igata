@@ -1,0 +1,447 @@
+fn channel_type(end: Endpoint) -> R<T> {
+    match LOWER.get(end.binding) {
+        Some(Lower::Async(Async::Pair(t))) => Ok(*t),
+        Some(Lower::Async(Async::Copy(sig, _))) => Ok(sig.result),
+        _ => Err(BAD),
+    }
+}
+fn element(ty: T) -> R<T> {
+    match ty {
+        T::Future(t) | T::Stream(t) => Ok(*t),
+        _ => Err(BAD),
+    }
+}
+fn copy_sig(b: Buffer) -> R<Sig> {
+    let Some(Lower::Async(Async::Copy(sig, _))) = LOWER.get(b.binding) else {
+        return Err(BAD);
+    };
+    Ok(*sig)
+}
+fn copy_result(t: T, n: usize) -> u32 {
+    if matches!(t, T::Future(_)) {
+        0
+    } else {
+        (n as u32) << 4
+    }
+}
+
+impl<H: Host> Instance<H> {
+    fn new_pair(&mut self, binding: usize) -> R<u64> {
+        let id = self.reserve_handles(2)?;
+        let ends = &mut self.scheduler().ends;
+        ends.insert(
+            id,
+            Endpoint {
+                binding,
+                peer: id + 1,
+                ..Default::default()
+            },
+        );
+        ends.insert(
+            id + 1,
+            Endpoint {
+                binding,
+                peer: id,
+                write: true,
+                ..Default::default()
+            },
+        );
+        Ok(u64::from(id) | (u64::from(id + 1) << 32))
+    }
+    fn endpoint(&mut self, id: u32) -> R<Endpoint> {
+        self.scheduler().ends.get(&id).copied().ok_or(INVALID)
+    }
+    fn end_mut(&mut self, id: u32) -> R<&mut Endpoint> {
+        self.scheduler().ends.get_mut(&id).ok_or(INVALID)
+    }
+    fn guest_end(&mut self, id: u32, ty: T, write: bool) -> R<Endpoint> {
+        let e = self.endpoint(id)?;
+        if e.host || e.write != write || channel_type(e)? != ty {
+            return Err(INVALID);
+        }
+        Ok(e)
+    }
+    fn reclaim_end(&mut self, t: T, id: u32) -> R<u32> {
+        let mut e = self.endpoint(id)?;
+        if !e.host || e.write || e.done || channel_type(e)? != t {
+            return Err(INVALID);
+        }
+        let new_id = self.reserve_handles(1)?;
+        e.host = false;
+        if e.peer != 0 {
+            self.end_mut(e.peer)?.peer = new_id;
+        }
+        let s = self.scheduler();
+        s.ends.remove(&id);
+        if let Some(input) = s.inputs.remove(&id) {
+            s.inputs.insert(new_id, input);
+        }
+        s.ends.insert(new_id, e);
+        Ok(new_id)
+    }
+    // A finite host input supports compound values, including strings and lists.
+    fn feed_end(&mut self, t: T, values: &[V]) -> R<u32> {
+        if values.len() > MAX_BYTES / std::mem::size_of::<V>() {
+            return Err(LIMIT);
+        }
+        let binding = LOWER
+            .iter()
+            .position(|op| {
+                matches!(op,Lower::Async(Async::Pair(x)) if *x==t)
+                    || matches!(op,Lower::Async(Async::Copy(sig,_)) if sig.result==t)
+            })
+            .ok_or(BAD)?;
+        let id = self.reserve_handles(1)?;
+        let s = self.scheduler();
+        s.ends.insert(
+            id,
+            Endpoint {
+                binding,
+                ..Default::default()
+            },
+        );
+        s.inputs.insert(id, values.iter().cloned().collect());
+        Ok(id)
+    }
+
+    fn read_input(&mut self, id: u32, sig: Sig, ptr: usize, count: usize) -> R<u32> {
+        let ty = element(sig.result)?;
+        let layout = ty.layout();
+        let values = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?;
+        if values.is_empty() {
+            self.end_mut(id)?.done = true;
+            return Ok(1);
+        }
+        let n = values.len().min(count);
+        let values: Vec<_> = values.drain(..n).collect();
+        self.rt.tick(n as u64)?;
+        self.lower_checked(|vm| {
+            let mut flat = vec![];
+            for (i, v) in values.iter().enumerate() {
+                if ty == T::Unit {
+                    continue;
+                }
+                flat.clear();
+                vm.lower_value(ty, v, sig, &mut flat)?;
+                let p = ptr + i * layout.size;
+                store(
+                    ty,
+                    &flat,
+                    vm.mem_mut(sig)?.get_mut(p..p + layout.size).ok_or(OOB)?,
+                )?;
+            }
+            Ok(())
+        })?;
+        if matches!(sig.result, T::Future(_)) {
+            self.end_mut(id)?.done = true;
+        }
+        Ok(copy_result(sig.result, n))
+    }
+
+    fn take_event(&mut self, id: u32) -> R<Option<Event>> {
+        let e = self.end_mut(id)?;
+        let Some(mut payload) = e.event.take() else {
+            return Ok(None);
+        };
+        let future = matches!(channel_type(*e)?, T::Future(_));
+        if e.peer == 0 && (!future || payload != 0) {
+            payload = (payload & !15) | 1;
+        }
+        e.buffer = None;
+        e.done = payload & 15 == 1 || (future && payload == 0);
+        Ok(Some([
+            2 + 2 * u32::from(future) + u32::from(e.write),
+            id,
+            payload,
+        ]))
+    }
+
+    fn copy_end(
+        &mut self,
+        binding: usize,
+        sig: Sig,
+        id: u32,
+        write: bool,
+        ptr: usize,
+        len: usize,
+    ) -> R<u32> {
+        let ty = sig.result;
+        let e = self.guest_end(id, ty, write)?;
+        if e.done
+            || e.buffer.is_some()
+            || (!sig.async_ && self.scheduler().membership.contains_key(&id))
+        {
+            return Err(INVALID);
+        }
+        if len > 0x0fff_ffff {
+            return Err(LIMIT);
+        }
+        let t = element(ty)?;
+        if t != T::Unit {
+            let l = t.layout();
+            span(
+                self.mem(sig)?.len(),
+                ptr,
+                len.checked_mul(l.size).ok_or(OOB)?,
+                l.align,
+            )?;
+        }
+        if self.scheduler().inputs.contains_key(&id) {
+            return self.read_input(id, sig, ptr, len);
+        }
+        if e.peer == 0 {
+            self.end_mut(id)?.done = true;
+            return Ok(1);
+        }
+        self.end_mut(id)?.buffer = Some(Buffer {
+            binding,
+            ptr,
+            len,
+            progress: 0,
+        });
+        if let Err(err) = self.rendezvous(id, e.peer, ty) {
+            self.end_mut(id)?.buffer = None;
+            return Err(err);
+        }
+        if let Some(event) = self.take_event(id)? {
+            return Ok(event[2]);
+        }
+        if sig.async_ {
+            Ok(BLOCKED)
+        } else {
+            self.end_mut(id)?.buffer = None;
+            Err(Trap::Unreachable)
+        }
+    }
+    // Both peers belong to this component. The ABI restricts such transfers
+    // to number or unit payloads. Compound payloads go through host adapters.
+    fn rendezvous(&mut self, id: u32, peer: u32, ty: T) -> R<()> {
+        let e = self.endpoint(id)?;
+        let Some(mut a) = e.buffer else { return Ok(()) };
+        let Some(mut b) = self.endpoint(peer)?.buffer else {
+            return Ok(());
+        };
+        let t = element(ty)?;
+        if !matches!(
+            t,
+            T::Unit
+                | T::U8
+                | T::S8
+                | T::U16
+                | T::S16
+                | T::U32
+                | T::S32
+                | T::U64
+                | T::S64
+                | T::F32
+                | T::F64
+        ) {
+            return Err(BAD);
+        }
+        let n = a.len.min(b.len);
+        if n == 0 {
+            let ready = if a.len > 0 || (!e.write && b.len == 0) {
+                peer
+            } else {
+                id
+            };
+            let end = self.end_mut(ready)?;
+            end.event = Some(0);
+            end.buffer = None;
+            return Ok(());
+        }
+        let (src, dst) = if e.write { (a, b) } else { (b, a) };
+        let size = n.checked_mul(t.layout().size).ok_or(OOB)?;
+        self.rt.tick(1 + (size as u64 / 64))?;
+        if size > 0 {
+            let src_sig = copy_sig(src)?;
+            let dst_sig = copy_sig(dst)?;
+            if src_sig.memory == dst_sig.memory {
+                self.mem_mut(src_sig)?
+                    .copy_within(src.ptr..src.ptr + size, dst.ptr);
+            } else {
+                if size > MAX_BYTES {
+                    return Err(LIMIT);
+                }
+                let tmp = self.mem(src_sig)?[src.ptr..src.ptr + size].to_vec();
+                self.mem_mut(dst_sig)?[dst.ptr..dst.ptr + size].copy_from_slice(&tmp);
+            }
+        }
+        for (index, buffer) in [(id, &mut a), (peer, &mut b)] {
+            buffer.len -= n;
+            buffer.progress += n;
+            if size != 0 {
+                buffer.ptr += size;
+            }
+            let end = self.end_mut(index)?;
+            end.event = Some(copy_result(ty, buffer.progress));
+            end.buffer = (index == peer && buffer.len > 0).then_some(*buffer);
+        }
+        Ok(())
+    }
+    fn cancel_copy(&mut self, id: u32, ty: T, write: bool, async_: bool) -> R<u32> {
+        let e = self.guest_end(id, ty, write)?;
+        if (!async_ && self.scheduler().membership.contains_key(&id))
+            || (e.buffer.is_none() && e.event.is_none())
+        {
+            return Err(INVALID);
+        }
+        let status = e.event.unwrap_or(0);
+        if !matches!(ty, T::Future(_)) || e.event.is_none() {
+            self.end_mut(id)?.event = Some((status & !15) | 2);
+        }
+        Ok(self.take_event(id)?.ok_or(BAD)?[2])
+    }
+    fn detach_end(&mut self, id: u32) -> R<()> {
+        let s = self.scheduler();
+        let e = s.ends.remove(&id).ok_or(INVALID)?;
+        s.membership.remove(&id);
+        s.inputs.remove(&id);
+        if e.peer != 0 {
+            let peer = self.end_mut(e.peer)?;
+            peer.peer = 0;
+            if !peer.done && peer.event.is_none() {
+                peer.event = Some(1);
+            }
+        }
+        Ok(())
+    }
+    fn drop_end(&mut self, id: u32, ty: T, write: bool) -> R<()> {
+        let e = self.guest_end(id, ty, write)?;
+        if e.buffer.is_some()
+            || (e.event.is_some() && e.peer != 0)
+            || (matches!(ty, T::Future(_)) && write && !e.done)
+        {
+            return Err(INVALID);
+        }
+        self.detach_end(id)
+    }
+    fn forward_ends(&mut self, ty: T, reader: u32, writer: u32) -> R<()> {
+        let r = self.guest_end(reader, ty, false)?;
+        let w = self.guest_end(writer, ty, true)?;
+        for (id, e) in [(reader, r), (writer, w)] {
+            if e.done
+                || e.buffer.is_some()
+                || e.event.is_some()
+                || self.scheduler().membership.contains_key(&id)
+            {
+                return Err(INVALID);
+            }
+        }
+        if r.peer == writer || r.peer == 0 || w.peer == 0 {
+            if w.peer != 0 && r.peer == 0 {
+                if let Some(values) = self.scheduler().inputs.remove(&reader) {
+                    self.scheduler().inputs.insert(w.peer, values);
+                    self.end_mut(w.peer)?.peer = 0;
+                    self.end_mut(writer)?.peer = 0;
+                }
+            }
+            self.detach_end(reader)?;
+            return self.detach_end(writer);
+        }
+        self.scheduler().ends.remove(&reader);
+        self.scheduler().ends.remove(&writer);
+        self.end_mut(r.peer)?.peer = w.peer;
+        self.end_mut(w.peer)?.peer = r.peer;
+        let a = self.endpoint(r.peer)?.buffer;
+        let b = self.endpoint(w.peer)?.buffer;
+        if let (Some(a), Some(b)) = (a, b) {
+            if a.len <= b.len {
+                self.rendezvous(r.peer, w.peer, ty)?
+            } else {
+                self.rendezvous(w.peer, r.peer, ty)?
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<H: Host> Instance<H> {
+    /// Read at most `limit` items from a transferred stream or future.
+    /// Pending means that the guest has not issued a write. Ready(None)
+    /// signals closure. Unit elements use empty products.
+    pub fn component_read(&mut self, id: u32, limit: usize) -> R<std::task::Poll<Option<Vec<V>>>> {
+        use std::task::Poll::{Pending, Ready};
+        let end = self.endpoint(id)?;
+        if !end.host || end.write {
+            return Err(INVALID);
+        }
+        if limit == 0 {
+            return Err(BAD);
+        }
+        if end.done {
+            return Ok(Ready(None));
+        }
+        let ty = channel_type(end)?;
+        let future = matches!(ty, T::Future(_));
+        if let Some(input) = self.scheduler().inputs.get_mut(&id) {
+            if input.is_empty() {
+                return Ok(Ready(None));
+            }
+            let n = input.len().min(limit);
+            let values = input.drain(..n).collect();
+            if future {
+                self.end_mut(id)?.done = true;
+            }
+            return Ok(Ready(Some(values)));
+        }
+        if end.peer == 0 {
+            return Ok(Ready(None));
+        }
+        let Some(mut buffer) = self.endpoint(end.peer)?.buffer else {
+            return Ok(Pending);
+        };
+        let sig = copy_sig(buffer)?;
+        let elem = element(ty)?;
+        let layout = elem.layout();
+        let count = buffer.len.min(limit);
+        if count > MAX_BYTES / std::mem::size_of::<V>() {
+            return Err(LIMIT);
+        }
+        self.rt.tick(count as u64)?;
+        let mut budget = MAX_BYTES;
+        let mut out = Vec::with_capacity(count);
+        let mut tmp = Vec::new();
+        let mem = self.mem(sig)?;
+        for i in 0..count {
+            if elem == T::Unit {
+                out.push(V::Product(vec![]));
+                continue;
+            }
+            tmp.clear();
+            let p = buffer.ptr + i * layout.size;
+            load(
+                elem,
+                &mem[span(mem.len(), p, layout.size, layout.align)?],
+                &mut tmp,
+            )?;
+            out.push(lift(elem, &tmp, mem, sig.encoding, &mut budget)?);
+        }
+        let mut values = V::List(out);
+        let (T::Stream(element) | T::Future(element)) = ty else {
+            return Err(BAD);
+        };
+        self.transfer_handles(T::List(element), &mut values)?;
+        buffer.len -= count;
+        buffer.progress += count;
+        buffer.ptr += count * layout.size;
+        let writer = self.end_mut(end.peer)?;
+        writer.buffer = (buffer.len > 0).then_some(buffer);
+        writer.event = Some(copy_result(ty, buffer.progress));
+        if future {
+            self.end_mut(id)?.done = true;
+        }
+        let V::List(values) = values else {
+            return Err(BAD);
+        };
+        Ok(Ready(Some(values)))
+    }
+
+    /// Relinquish a host-owned readable endpoint. Pending writes are notified.
+    pub fn component_close(&mut self, id: u32) -> R<()> {
+        if !self.endpoint(id)?.host {
+            return Err(INVALID);
+        }
+        self.detach_end(id)
+    }
+}

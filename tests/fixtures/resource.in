@@ -1,0 +1,108 @@
+use igata_guest::{ComponentCall, ComponentValue, Host};
+use igata_guest::{
+    ComponentValue::{Handle, Unsigned},
+    Instance, Limits, Trap,
+};
+struct Loans(bool);
+impl Host for Loans {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(
+        &mut self,
+        _: &str,
+        name: &str,
+        v: &[ComponentValue],
+    ) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "hold");
+        assert_eq!(v, &[Handle(101)]);
+        Ok(ComponentCall::Pending(5))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert_eq!((token, cancel), (5, true));
+        Ok(ComponentCall::Cancelled)
+    }
+    fn canonical(
+        &mut self,
+        interface: &str,
+        _: &str,
+        v: &[ComponentValue],
+    ) -> Result<Option<ComponentValue>, Trap> {
+        assert_eq!(interface, "resource-drop");
+        assert_eq!(v, &[Handle(101)]);
+        self.0 = true;
+        Ok(None)
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Loans(false), Limits::default()).unwrap();
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(0))));
+    let widget = vm
+        .invoke_component("construct", &[Unsigned(601)])
+        .unwrap()
+        .unwrap();
+    assert_eq!(widget, Handle(601));
+    assert_eq!(
+        vm.invoke_component("borrow", std::slice::from_ref(&widget)),
+        Ok(Some(Unsigned(601)))
+    );
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(0))));
+    assert_eq!(vm.invoke_component("consume", &[widget]), Ok(None));
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(601))));
+    for value in [0, 1, 40, u32::MAX as u64] {
+        assert_eq!(
+            vm.invoke_component("roundtrip", &[Unsigned(value)]),
+            Ok(Some(Unsigned(value)))
+        );
+        assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(value))));
+    }
+    assert_eq!(
+        vm.invoke_component("stale", &[]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(9))));
+    assert_eq!(
+        vm.invoke_component("wrong", &[]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(9))));
+    assert_eq!(vm.invoke_component("cleanup", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(11))));
+    assert_eq!(
+        vm.invoke_component("roundtrip", &[Unsigned(77)]),
+        Err(Trap::Unreachable)
+    );
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(77))));
+    assert_eq!(
+        vm.invoke_component("mix", &[Handle(31), Handle(0)]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component("forged", &[Unsigned(0)]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(
+        vm.invoke_component("twice", &[]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.invoke_component("cleanup", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(29))));
+    assert_eq!(
+        vm.invoke_component("leak", &[Handle(42)]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(
+        vm.invoke_component("trap", &[Handle(42)]),
+        Err(Trap::Unreachable)
+    );
+    assert_eq!(vm.invoke_component("release", &[Handle(42)]), Ok(None));
+    assert_eq!(
+        vm.invoke_component("premature", &[Handle(101)]),
+        Err(Trap::InvalidReference)
+    );
+    assert!(!vm.host.0);
+    assert_eq!(vm.invoke_component("revoke", &[]), Ok(None));
+    assert!(vm.host.0);
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.outstanding, 0);
+    assert!(vm.rt.resources.unwrap().entries.is_empty());
+}

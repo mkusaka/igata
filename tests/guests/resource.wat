@@ -1,5 +1,9 @@
 (component
  (import "external" (type $external (sub resource)))
+ (import "hold" (func $hold async (param "handle" (borrow $external))))
+ (core func $hold (canon lower (func $hold) async))
+ (core func $stop (canon subtask.cancel))
+ (core func $finish (canon subtask.drop))
  (core func $release (canon resource.drop $external))
  (core module $destructor
    (global $v (mut i32) (i32.const 0))
@@ -16,15 +20,28 @@
  (core func $make (canon resource.new $resource))
  (core func $get (canon resource.rep $resource))
  (core func $drop (canon resource.drop $resource))
- (core instance $ops (export "release" (func $release))(export "wrong" (func $wrong))(export "make" (func $make))(export "get" (func $get))(export "drop" (func $drop)))
+ (core instance $ops
+  (export "hold" (func $hold)) (export "stop" (func $stop)) (export "finish" (func $finish))
+  (export "release" (func $release))(export "wrong" (func $wrong))(export "make" (func $make))(export "get" (func $get))(export "drop" (func $drop)))
  (core module $guest
    (import "ops" "make" (func $make (param i32)(result i32)))
    (import "ops" "get" (func $get (param i32)(result i32)))
    (import "ops" "drop" (func $drop (param i32)))
    (import "ops" "wrong" (func $wrong (param i32)))
    (import "ops" "release" (func $release (param i32)))
+   (import "ops" "hold" (func $hold (param i32) (result i32)))
+   (import "ops" "stop" (func $stop (param i32) (result i32)))
+   (import "ops" "finish" (func $finish (param i32)))
    (memory (export "mem") 1)
+   (global $pending (mut i32) (i32.const 0))
    (global $saved (mut i32) (i32.const 0))
+   (func (export "premature") (param i32)
+     local.get 0 global.set $saved
+     local.get 0 call $hold i32.const 4 i32.shr_u global.set $pending
+     local.get 0 call $release)
+   (func (export "revoke")
+     global.get $pending call $stop drop global.get $pending call $finish
+     global.get $saved call $release)
    (func (export "leak") (param i32))
    (func (export "trap") (param i32) unreachable)
    (func (export "release") (param i32) local.get 0 call $release)
@@ -46,6 +63,10 @@
    (func (export "stale") (result i32) (local $x i32)
     i32.const 9 call $make local.tee $x call $drop local.get $x call $get))
  (core instance $app (instantiate $guest (with "ops" (instance $ops))))
+ (alias core export $app "premature" (core func $premature))
+ (alias core export $app "revoke" (core func $revoke))
+ (func (export "premature") (param "handle" (own $external)) (canon lift (core func $premature)))
+ (func (export "revoke") (canon lift (core func $revoke)))
  (alias core export $app "mem" (core memory $mem))
  (alias core export $app "mix" (core func $mix))
  (alias core export $app "twice" (core func $twice))

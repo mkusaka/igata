@@ -12,6 +12,7 @@ From the repository root with Ohm, mold and a warmed dependency cache:
 cargo +ohm build --locked --features wit
 target/debug/igata wit tests/guests/component.wat
 target/debug/igata component tests/guests/component.wat utf16 'λ and 🐈'
+target/debug/igata component tests/guests/async.wat pause 37
 target/debug/igata compile tests/guests/component.wat -o target/example-component
 cargo +ohm build --offline --manifest-path target/example-component/Cargo.toml
 ```
@@ -57,7 +58,11 @@ shows both a custom import and a WASI host.
 | Signed or unsigned integers | Signed or Unsigned, range checked on lowering |
 | Float, bool, character, text | F32, F64, Bool, Char, String |
 | list of u8, other list | Bytes, List |
-| Record or tuple | Product in declaration order |
+| Record, tuple or fixed-length list | Product in declaration order |
+| Map | List of key-value Products in iteration order |
+| Stream | A readable Handle or a finite input List |
+| Future | A readable Handle or a ready input Case(0, Some(value)) |
+| Error context | String containing the diagnostic message |
 | Variant, option, result, enum | Case with zero-based discriminator and optional payload |
 | Flags | Unsigned bitmap, up to 32 flags |
 | Resource | Handle scoped to the host instance |
@@ -72,7 +77,7 @@ shows both a custom import and a WASI host.
    lowering shims and table fixups run alongside the application.
 3. Revalidate the fused core through the ordinary Igata pipeline. Keep the
    guest implementations of allocation and post-return cleanup reachable.
-4. Emit synchronous canonical adapters. They handle direct parameters, an
+4. Emit canonical adapters. They handle direct parameters, an
    indirect argument record above 16 flat values, indirect multi-slot results,
    nested memory layouts and UTF-8, UTF-16 and compact Latin-1/UTF-16 strings.
    Nested allocation saves caller state, shares the fuel budget, protects
@@ -83,9 +88,8 @@ instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
 Adapters require private 32-bit memories. Executable nested components,
-non-i32 resource representations, re-lowering guest lifts,
-asynchronous canonical functions and component start sections remain
-unsupported. Forwarding components that simply export imported functions
+non-i32 resource representations, re-lowering guest lifts, component-level
+threads, GC ABI options and component start sections remain unsupported. Forwarding components that simply export imported functions
 are supported. A core start function must belong to the final core instance.
 
 ## Resource lifetime
@@ -107,6 +111,86 @@ calls to eight levels. For an imported type the host receives a
 `resource-drop` callback with the type ordinal as the function name and
 the representation as its argument. Embedders are trusted to provide
 valid representations and respect the lifetime of transferred owners.
+
+## Async component calls
+
+The compiler validates the async encodings understood by wasmparser 0.264.
+The generated runtime implements the synchronous, stackful async and callback
+calling conventions in the [Canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md).
+It runs one top-level invocation at a time on each instance. Use
+`invoke_component` to drive the invocation on the current thread, or move
+the instance to a worker with `invoke_component_async`. For example, with
+the [async guest](../tests/guests/async.wat):
+
+```rust
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+
+async fn example() -> Result<(), Trap> {
+    let vm = Instance::new((), Limits::default())?;
+    let pending = vm.invoke_component_async("pause", vec![V::Unsigned(37)])?;
+    let (vm, answer) = pending.await.expect("component worker panicked");
+    assert_eq!(answer?, Some(V::Unsigned(37)));
+    let (_, second) = vm.invoke_component_async("pause", vec![V::Unsigned(4)])?
+        .await.expect("component worker panicked");
+    assert_eq!(second?, Some(V::Unsigned(4)));
+    Ok(())
+}
+```
+
+A worker requires a `Send + 'static` host. Its future supports `.wait()` for
+callers without a Rust executor. Cancelling or dropping it requests a runtime
+interrupt at a budget check. An explicit cancellation still lets the caller
+recover the instance by awaiting the result. Each outstanding invocation
+uses a worker thread. The embedder must bound concurrency and handle host
+panics. Guest traps do not undo guest writes or host effects.
+
+### Imports and scheduling
+
+An async lower passes up to four flat arguments directly. Additional slots
+require an argument record. A non-void result always uses a guest return
+pointer. `Host::canonical_start` defaults to an immediate result from
+`canonical`. A backend can return `ComponentCall::Pending(token)` and
+implement `canonical_poll(token, cancel)` to make progress without blocking.
+A poll may replace the token, resolve with `Ready`, or acknowledge a
+cancellation with `Cancelled`. The [host fixture](../tests/fixtures/async.in)
+shows deferred numeric and string results. A pending subtask keeps its
+resource loans until completion or cancellation is delivered.
+
+Callback exports can yield, wait on a set, and resume with a three-word
+event. Stackful exports can call wait or poll directly. Context slots
+survive callback reentry and start at zero on each invocation. A cooperative
+`canonical_cancel_requested` notification lets the guest call `task.cancel`.
+A successful async guest must call `task.return` exactly once. The runtime
+copies its result there and finishes running the guest before exposing that
+result to the embedder. It checks types and memory options at return.
+
+Waitable sets use deterministic round-robin delivery. Polling consumes fuel.
+A wait with no possible producer traps. A synchronous channel operation
+needs an immediately available peer. Blocking host I/O, concurrent entry
+into a component and guest green-thread scheduling are outside this model.
+Backpressure counters reject new async entry until released. Runtime
+cancellation and deadlines remain independent of protocol cancellation.
+The host owns external work and any cleanup of outstanding tokens after
+a hard interrupt. Snapshots cannot rewind an external service.
+
+### Streams, futures and errors
+
+A guest may create, read, write, cancel, forward and drop stream and future
+ends. Guest-to-guest transfers support numeric and unit payloads. The
+runtime checks buffer alignment, length, bounds, direction, type, ownership
+and one-shot future completion. Partial stream copies report element
+progress. A waiting writer or reader receives an event when its peer makes
+progress or closes. Readable handles can cross an export boundary and
+return as a later argument to the same instance. The receiving side obtains
+a new guest handle. A stale guest index cannot access a host-owned end.
+
+For a returned `V::Handle(id)`, call `vm.component_read(id, limit)` with a
+positive limit. `Poll::Ready(Some(items))` supplies values,
+`Poll::Ready(None)` signals closure and `Poll::Pending` means no write has
+been issued. Drive the producing guest before polling again. Finish with
+`vm.component_close(id)`. The host may also supply finite inputs as in the
+table above. Error contexts use a bounded diagnostic store and the selected
+string encoding. Handles share the per-instance count limit.
 
 ## Preview 2 capabilities
 
@@ -143,7 +227,10 @@ Unicode encodings, lists, options, results, a 17-field indirect tuple,
 post-return behavior, malformed UTF-8, invalid discriminators, bounds traps,
 resource creation, type mismatch, stale handles, guest destructors, duplicate
 ownership transfers, failed argument lowering, borrowed handle cleanup,
-immutable mounts and quota enforcement.
+immutable mounts and quota enforcement. The async fixture covers immediate
+and pending imports, callback and stackful exports, nested allocation,
+cancellation, fuel exhaustion, stream and future transfers, forwarding,
+error contexts and 1,024 seeded invalid-handle trials with recovery.
 
 The second uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's

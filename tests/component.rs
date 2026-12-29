@@ -87,6 +87,18 @@ fn decode_wit_signatures() {
         "{world}"
     );
     assert!(world.contains("list<u8>"));
+    let async_world =
+        igata::component::wit(std::path::Path::new("tests/guests/async.wat")).unwrap();
+    for text in [
+        "import compute: async func",
+        "export fetch-text: async func",
+        "list<u32, 5>",
+        "stream<u32>",
+        "future<u32>",
+        "map<u32, u32>",
+    ] {
+        assert!(async_world.contains(text), "{async_world}");
+    }
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
         .arg("wit")
         .arg(file)
@@ -103,39 +115,37 @@ fn guest_resources_and_reentrant_destructor() {
     let dir = std::env::temp_dir().join(format!("igata-resources-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     igata::compile(Path::new("tests/guests/resource.wat"), &dir).unwrap();
-    fs::write(dir.join("src/main.rs"),r#"
-        use igata_guest::{ComponentValue::{Handle,Unsigned}, Instance, Limits, Trap};
-        fn main(){
-            let mut vm=Instance::new((),Limits::default()).unwrap();
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(0))));
-            let widget = vm.invoke_component("construct",&[Unsigned(601)]).unwrap().unwrap();
-            assert_eq!(widget,Handle(601));
-            assert_eq!(vm.invoke_component("borrow",std::slice::from_ref(&widget)),Ok(Some(Unsigned(601))));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(0))));
-            assert_eq!(vm.invoke_component("consume",&[widget]),Ok(None));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(601))));
-            for value in [0,1,40,u32::MAX as u64] {
-                assert_eq!(vm.invoke_component("roundtrip",&[Unsigned(value)]),Ok(Some(Unsigned(value))));
-                assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(value))));
-            }
-            assert_eq!(vm.invoke_component("stale",&[]),Err(Trap::InvalidReference));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(9))));
-            assert_eq!(vm.invoke_component("wrong",&[]),Err(Trap::InvalidReference));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(9))));
-            assert_eq!(vm.invoke_component("cleanup",&[]),Ok(None));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(11))));
-            assert_eq!(vm.invoke_component("roundtrip",&[Unsigned(77)]),Err(Trap::Unreachable));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(77))));
-            assert_eq!(vm.invoke_component("mix",&[Handle(31),Handle(0)]),Err(Trap::InvalidArguments));
-            assert_eq!(vm.invoke_component("forged",&[Unsigned(0)]),Err(Trap::InvalidReference));
-            assert_eq!(vm.invoke_component("twice",&[]),Err(Trap::InvalidReference));
-            assert_eq!(vm.invoke_component("cleanup",&[]),Ok(None));
-            assert_eq!(vm.invoke_component("seen",&[]),Ok(Some(Unsigned(29))));
-            assert_eq!(vm.invoke_component("leak",&[Handle(42)]),Err(Trap::InvalidReference));
-            assert_eq!(vm.invoke_component("trap",&[Handle(42)]),Err(Trap::Unreachable));
-            assert_eq!(vm.invoke_component("release",&[Handle(42)]),Ok(None));
-            assert!(vm.rt.resources.unwrap().entries.is_empty());
-        }"#).unwrap();
+    fs::write(
+        dir.join("src/main.rs"),
+        include_str!("fixtures/resource.in"),
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
+            .arg(dir.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn async_component_tasks_and_channels() {
+    use std::{fs, path::Path, process::Command};
+    let dir = std::env::temp_dir().join(format!("igata-async-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    igata::generate(
+        Path::new("tests/guests/async.wat"),
+        &dir,
+        &igata::Options {
+            split_crates: 3,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    fs::write(dir.join("src/main.rs"), include_str!("fixtures/async.in")).unwrap();
     assert!(
         Command::new(env!("CARGO"))
             .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])

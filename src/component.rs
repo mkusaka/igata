@@ -5,8 +5,7 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
     if !Parser::is_component(bytes) {
         return Err("expected a WebAssembly component".into());
     }
-    Validator::new_with_features(WasmFeatures::default() | WasmFeatures::COMPONENT_MODEL)
-        .validate_all(bytes)?;
+    Validator::new_with_features(features()).validate_all(bytes)?;
     let mut result = Vec::new();
     for payload in Parser::new(0).parse_all(bytes) {
         if let Payload::ModuleSection {
@@ -25,8 +24,25 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
     Ok(result)
 }
 
+mod asynchronous;
 mod linker;
+fn features() -> WasmFeatures {
+    WasmFeatures::default()
+        | WasmFeatures::COMPONENT_MODEL
+        | WasmFeatures::CM_ASYNC
+        | WasmFeatures::CM_ASYNC_STACKFUL
+        | WasmFeatures::CM_FORWARD
+        | WasmFeatures::CM_MAP
+        | WasmFeatures::CM_FIXED_LENGTH_LISTS
+        | WasmFeatures::CM_CANON_NAMES
+        | WasmFeatures::CM_ACCESSORS
+        | WasmFeatures::CM64
+        | WasmFeatures::CM_MORE_ASYNC_BUILTINS
+        | WasmFeatures::CM_ERROR_CONTEXT
+        | WasmFeatures::CM_NESTED_NAMES
+}
 use linker::{Exports, Linker, Symbol};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use wasmparser::component_types as ct;
 use wasmparser::types::Types;
@@ -46,19 +62,19 @@ pub(super) struct Linked {
 
 #[derive(Clone)]
 enum Func<'a> {
-    Imported(&'a str, &'a str),
+    Imported(Cow<'a, str>, Cow<'a, str>),
     Lifted(String),
 }
 
 #[derive(Clone)]
 enum Interface<'a> {
-    Imported(&'a str),
-    Local(BTreeMap<&'a str, Func<'a>>),
+    Imported(Cow<'a, str>),
+    Local(BTreeMap<Cow<'a, str>, Func<'a>>),
 }
 impl<'a> Interface<'a> {
     fn get(&self, name: &'a str) -> Res<Func<'a>> {
         Ok(match self {
-            Self::Imported(iface) => Func::Imported(iface, name),
+            Self::Imported(iface) => Func::Imported(iface.clone(), name.into()),
             Self::Local(fields) => fields
                 .get(name)
                 .ok_or("missing component function")?
@@ -101,11 +117,28 @@ impl Schema<'_> {
         let depth = depth + 1;
         let mut sub = |x| self.ty(x, depth);
         Ok(match def {
-            D::Primitive(PrimitiveValType::ErrorContext) => {
-                return Err("async error-context is unsupported".into());
-            }
+            D::Future { ty, .. } => format!("T::Future(&{})", self.optional(ty, depth)?),
+            D::Stream { ty, .. } => format!("T::Stream(&{})", self.optional(ty, depth)?),
             D::Primitive(p) => format!("T::{p:?}"),
             D::List { element: elem, .. } => format!("T::List(&{})", sub(elem)?),
+            D::Map { key, value, .. } => {
+                format!("T::List(&T::Product(&[{},{}]))", sub(key)?, sub(value)?)
+            }
+            D::FixedLengthList {
+                element, length, ..
+            } => {
+                // Fixed lists flatten just like tuples. Charge the full expanded
+                // shape even when Rust's repeat syntax makes the output small.
+                let before = self.remaining;
+                let elem = self.ty(element, depth)?;
+                let expanded = (before - self.remaining)
+                    .checked_mul(length as usize)
+                    .ok_or("fixed list schema overflow")?;
+                self.remaining = before
+                    .checked_sub(expanded)
+                    .ok_or("fixed list schema exceeds limits")?;
+                format!("T::Product(&[{elem};{length}])")
+            }
             D::Record(r) => format!(
                 "T::Product(&[{}])",
                 r.fields
@@ -165,7 +198,19 @@ impl Schema<'_> {
             .collect::<Res<Vec<_>>>()?
             .join(",");
         let result = self.optional(sig.result, 0)?;
+        Self::descriptor(params, result, options, core, linker)
+    }
+    fn descriptor(
+        params: String,
+        result: String,
+        options: &[CanonicalOption],
+        core: &[Vec<Symbol>; 5],
+        linker: &mut Linker,
+    ) -> Res<String> {
+        let mut async_ = false;
+        let mut callback = None;
         let mut memory = 0;
+        let mut has_memory = false;
         let mut realloc = None;
         let mut post = None;
         let mut encoding = 0;
@@ -175,7 +220,20 @@ impl Schema<'_> {
                 UTF8 => encoding = 0,
                 UTF16 => encoding = 1,
                 CompactUTF16 => encoding = 2,
-                Memory(i) => memory = core[ExternalKind::Memory as usize][i as usize].defined()?,
+                Memory(i) => {
+                    has_memory = true;
+                    memory = core[ExternalKind::Memory as usize][i as usize].defined()?;
+                }
+                // The validator has already checked exact parameter and result types.
+                CoreType(_) => {}
+                Async => async_ = true,
+                Callback(i) => {
+                    let name = format!("callback-{}", linker.exports.len());
+                    linker
+                        .exports
+                        .insert(name.clone(), core[ExternalKind::Func as usize][i as usize]);
+                    callback = Some(name)
+                }
                 Realloc(i) | PostReturn(i) => {
                     let name = format!("cabi-{}", linker.exports.len());
                     linker
@@ -191,7 +249,7 @@ impl Schema<'_> {
             }
         }
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},realloc:{realloc:?},post:{post:?},encoding:{encoding}}}"
+            "Sig{{params:&[{params}],result:{result},memory:{memory},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},async_:{async_},callback:{callback:?}}}"
         ))
     }
 }
@@ -231,7 +289,7 @@ fn forwarded<'a>(
                             .get(exp.index as usize)
                             .ok_or("unknown forwarded function")?
                             .clone();
-                        exports.insert(exp.name.name, f.clone());
+                        exports.insert(exp.name.full_name(), f.clone());
                         imports.push(f);
                     }
                 }
@@ -259,9 +317,7 @@ fn forwarded<'a>(
 }
 
 pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
-    let types =
-        Validator::new_with_features(WasmFeatures::default() | WasmFeatures::COMPONENT_MODEL)
-            .validate_all(bytes)?;
+    let types = Validator::new_with_features(features()).validate_all(bytes)?;
     let mut schema = Schema {
         types: &types,
         remaining: 65536,
@@ -332,9 +388,11 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                 for imp in s {
                     let imp = imp?;
                     match imp.ty {
-                        ComponentTypeRef::Func(_) => funcs.push(Func::Imported("", imp.name.name)),
+                        ComponentTypeRef::Func(_) => {
+                            funcs.push(Func::Imported("".into(), imp.name.full_name()))
+                        }
                         ComponentTypeRef::Instance(_) => {
-                            instances.push(Interface::Imported(imp.name.name))
+                            instances.push(Interface::Imported(imp.name.full_name()))
                         }
                         ComponentTypeRef::Type(_) => type_count += 1,
                         _ => return Err("unsupported component import".into()),
@@ -362,7 +420,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             items
                                 .iter()
                                 .filter(|e| e.kind == K::Func)
-                                .map(|e| (e.name.name, funcs[e.index as usize].clone()))
+                                .map(|e| (e.name.full_name(), funcs[e.index as usize].clone()))
                                 .collect(),
                         ),
                         ComponentInstance::Instantiate {
@@ -419,7 +477,8 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             func_index,
                             options,
                         } => {
-                            let Func::Imported(interface, name) = funcs[func_index as usize] else {
+                            let Func::Imported(interface, name) = &funcs[func_index as usize]
+                            else {
                                 return Err("re-lowering guest functions is unsupported".into());
                             };
                             let sig = schema.signature(func_index, &options, &core, &mut linker)?;
@@ -438,7 +497,10 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             core[f].push(Symbol::Import(lowers.len()));
                             lowers.push(format!("Lower::{kind}({ty})"));
                         }
-                        _ => return Err("unsupported canonical instruction".into()),
+                        builtin => {
+                            core[f].push(Symbol::Import(lowers.len()));
+                            lowers.push(schema.intrinsic(builtin, &core, &mut linker)?);
+                        }
                     }
                 }
             }
@@ -448,7 +510,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                     match exp.kind {
                         K::Func => {
                             let func = funcs[exp.index as usize].clone();
-                            exports.insert(exp.name.name.to_string(), func.clone());
+                            exports.insert(exp.name.full_name().into_owned(), func.clone());
                             funcs.push(func);
                         }
                         K::Instance => {
@@ -457,7 +519,10 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                                 return Err("re-exported imports are unsupported".into());
                             };
                             for (name, func) in members {
-                                exports.insert(format!("{}#{name}", exp.name.name), func.clone());
+                                exports.insert(
+                                    format!("{}#{name}", exp.name.full_name()),
+                                    func.clone(),
+                                );
                             }
                             instances.push(group);
                         }
@@ -474,6 +539,9 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     }
     let mut bindings = String::from("pub mod component {use super::*;\n");
     bindings.push_str(include_str!("component/runtime.in"));
+    bindings.push_str(include_str!("component/async.in"));
+    bindings.push_str(include_str!("component/future.in"));
+    bindings.push_str(include_str!("component/channels.in"));
     bindings.push_str(include_str!("component/preview.in"));
     bindings.push_str(include_str!("component/resources.in"));
     writeln!(

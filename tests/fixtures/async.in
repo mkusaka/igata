@@ -1,0 +1,190 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+#[derive(Default)]
+struct Backend {
+    polls: usize,
+    cancel: bool,
+}
+impl Host for Backend {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(
+        &mut self,
+        interface: &str,
+        func: &str,
+        args: &[V],
+    ) -> Result<ComponentCall, Trap> {
+        if func == "total" {
+            let [V::Product(items)] = args else { panic!() };
+            let total = items
+                .iter()
+                .map(|v| if let N(n) = v { *n } else { panic!() })
+                .sum::<u64>();
+            return Ok(ComponentCall::Ready(Some(N(total))));
+        }
+        if func == "fetch" {
+            self.polls = 0;
+            return Ok(ComponentCall::Pending(u64::MAX));
+        }
+        assert_eq!((interface, func), ("", "compute"));
+        let [N(n)] = args else { panic!() };
+        self.polls = 0;
+        Ok(if *n == 0 {
+            ComponentCall::Ready(Some(N(47)))
+        } else {
+            ComponentCall::Pending(*n)
+        })
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        self.polls += 1;
+        Ok(if cancel {
+            ComponentCall::Cancelled
+        } else if self.polls < 3 || token == 9000 {
+            ComponentCall::Pending(token)
+        } else {
+            if token == u64::MAX {
+                ComponentCall::Ready(Some(V::String("async λ".into())))
+            } else {
+                ComponentCall::Ready(Some(N(token * 2)))
+            }
+        })
+    }
+    fn canonical_cancel_requested(&mut self) -> bool {
+        self.cancel
+    }
+}
+fn await_result<F: std::future::Future>(future: F) -> F::Output {
+    use std::{
+        sync::Arc,
+        task::{Context, Poll, Wake, Waker},
+        thread,
+    };
+    struct Signal(thread::Thread);
+    impl Wake for Signal {
+        fn wake(self: Arc<Self>) {
+            self.0.unpark()
+        }
+    }
+    let waker = Waker::from(Arc::new(Signal(thread::current())));
+    let mut ctx = Context::from_waker(&waker);
+    let mut f = std::pin::pin!(future);
+    loop {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut ctx) {
+            return v;
+        }
+        thread::park()
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
+    let result = |x| Ok(Some(N(x)));
+    assert_eq!(
+        vm.invoke_component("total", &[V::Product((1..=5).map(N).collect())]),
+        result(15)
+    );
+    assert_eq!(
+        vm.invoke_component("total", &[V::Product(vec![])]),
+        Err(Trap::InvalidArguments)
+    );
+    let map = V::List(vec![
+        V::Product(vec![N(9), N(91)]),
+        V::Product(vec![N(5), N(55)]),
+    ]);
+    assert_eq!(
+        vm.invoke_component("echo-map", std::slice::from_ref(&map)),
+        Ok(Some(map))
+    );
+    assert_eq!(vm.invoke_component("start", &[N(0)]), result(47));
+    assert_eq!(vm.host.polls, 0);
+    assert_eq!(vm.invoke_component("start", &[N(6)]), result(18));
+    assert_eq!(vm.host.polls, 3);
+    assert_eq!(vm.invoke_component("direct", &[N(9)]), result(18));
+    assert_eq!(vm.host.polls, 3);
+    assert_eq!(vm.invoke_component("pause", &[N(21)]), result(21));
+    vm.host.cancel = true;
+    assert_eq!(vm.invoke_component("pause", &[N(20)]), Err(Trap::Cancelled));
+    vm.host.cancel = false;
+    assert_eq!(vm.invoke_component("cancel", &[N(11)]), result(4));
+    assert_eq!(
+        vm.invoke_component("bad", &[N(1)]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component("missing", &[N(1)]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(vm.invoke_component("debug", &[]), result(97));
+    for i in 0..100 {
+        assert_eq!(vm.invoke_component("stream", &[N(i)]), result(i));
+        assert_eq!(vm.invoke_component("future", &[N(i)]), result(i));
+    }
+    assert_eq!(
+        vm.invoke_component("sum", &[V::List(vec![N(2), N(7)])]),
+        result(9)
+    );
+    assert_eq!(
+        vm.invoke_component("await", &[V::Case(0, Some(Box::new(N(89))))]),
+        result(89)
+    );
+    use std::task::Poll::Ready;
+    let Some(V::Handle(id)) = vm.invoke_component("provide", &[N(42)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        vm.invoke_component("bad-read", &[N(id.into())]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.component_read(id, 1), Ok(Ready(Some(vec![N(42)]))));
+    assert_eq!(vm.component_read(id, 10), Ok(Ready(Some(vec![N(13)]))));
+    assert_eq!(vm.invoke_component("collect", &[]), result(32));
+    assert_eq!(vm.component_read(id, 1), Ok(Ready(None)));
+    vm.component_close(id).unwrap();
+    assert_eq!(vm.component_read(id, 1), Err(Trap::InvalidReference));
+    let Some(V::Handle(id)) = vm.invoke_component("provide", &[N(4)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(vm.invoke_component("sum", &[V::Handle(id)]), result(17));
+    assert_eq!(vm.invoke_component("collect", &[]), result(33));
+    assert_eq!(vm.component_close(id), Err(Trap::InvalidReference));
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    assert_eq!(
+        vm.invoke_component("bad-set", &[]),
+        Err(Trap::MemoryOutOfBounds)
+    );
+    let mut seed = 72839u32;
+    for _ in 0..1024 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        assert_eq!(
+            vm.invoke_component("bad-read", &[N(seed as u64)]),
+            Err(Trap::InvalidReference)
+        );
+        assert_eq!(
+            vm.invoke_component("stream", &[N(seed as u64)]),
+            result(seed as u64)
+        );
+    }
+    assert_eq!(vm.invoke_component("pressure", &[]), Ok(None));
+    assert_eq!(
+        vm.invoke_component("start", &[N(0)]),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    assert_eq!(vm.invoke_component("relax", &[]), Ok(None));
+    assert_eq!(
+        vm.invoke_component("relax", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    let (vm, answer) =
+        await_result(vm.invoke_component_async("fetch-text", vec![]).unwrap()).unwrap();
+    assert_eq!(answer, Ok(Some(V::String("async λ".into()))));
+    let pending = vm.invoke_component_async("start", vec![N(9000)]).unwrap();
+    pending.cancel();
+    let (mut vm, answer) = pending.wait().unwrap();
+    assert_eq!(answer, Err(Trap::Cancelled));
+    assert_eq!(vm.invoke_component("start", &[N(3)]), result(9));
+    vm.rt.limits.fuel = 250;
+    assert_eq!(
+        vm.invoke_component("start", &[N(9000)]),
+        Err(Trap::FuelExhausted)
+    );
+}

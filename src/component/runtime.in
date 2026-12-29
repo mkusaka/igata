@@ -5,7 +5,7 @@ const OOB: Trap = Trap::MemoryOutOfBounds;
 const LIMIT: Trap = Trap::ResourceLimitExceeded;
 const MAX_BYTES: usize = 16 << 20;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum T {
     Unit,
     Bool,
@@ -21,6 +21,9 @@ enum T {
     F64,
     Char,
     String,
+    Future(&'static T),
+    Stream(&'static T),
+    ErrorContext,
     Own(u32),
     Borrow(u32),
     Flags(usize),
@@ -36,6 +39,9 @@ struct Sig {
     realloc: Option<&'static str>,
     post: Option<&'static str>,
     encoding: u8,
+    has_memory: bool,
+    async_: bool,
+    callback: Option<&'static str>,
 }
 #[derive(Clone, Copy)]
 struct Layout {
@@ -212,7 +218,7 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
         T::F32 => V::F32(f32::from_bits(y)),
         T::F64 => V::F64(f64::from_bits(x)),
         T::Char => V::Char(char::from_u32(y).ok_or(BAD)?),
-        T::Own(_) | T::Borrow(_) => V::Handle(y),
+        T::Own(_) | T::Borrow(_) | T::ErrorContext | T::Future(_) | T::Stream(_) => V::Handle(y),
         T::Flags(n) => V::Unsigned((y as u64) & ((1u64 << n) - 1)),
         T::String => {
             let n = flat[1] as u32 as usize;
@@ -391,6 +397,12 @@ impl<H: Host> Instance<H> {
             (T::Char, V::Char(x)) => *x as u64,
             (T::F32, V::F32(x)) => x.to_bits() as u64,
             (T::F64, V::F64(x)) => x.to_bits(),
+            (T::Stream(_), V::List(values)) => self.feed_end(t, values)? as u64,
+            (T::Future(_), V::Case(0, Some(v))) => {
+                self.feed_end(t, std::slice::from_ref(v.as_ref()))? as u64
+            }
+            (T::Future(_) | T::Stream(_), V::Handle(id)) => self.reclaim_end(t, *id)? as u64,
+            (T::ErrorContext, V::String(msg)) => self.new_error(msg.clone())? as u64,
             (T::Own(ty), V::Handle(x)) => self.insert_handle(ty, *x, true)? as u64,
             (T::Borrow(ty), V::Handle(x)) => {
                 if local(ty).is_some() {
@@ -495,9 +507,12 @@ impl<H: Host> Instance<H> {
         if self.rt.canonical_lock {
             return Err(BAD);
         }
-        let &binding = LOWER
-            .get(name.parse::<usize>().map_err(|_| BAD)?)
-            .ok_or(BAD)?;
+        let index = name.parse::<usize>().map_err(|_| BAD)?;
+        let &binding = LOWER.get(index).ok_or(BAD)?;
+        if let Lower::Async(op) = binding {
+            let args = self.values[base..base + count].to_vec();
+            return self.async_call(index, op, &args);
+        }
         let Lower::Host(interface, function, sig) = binding else {
             if count != 1 {
                 return Err(BAD);
@@ -509,7 +524,7 @@ impl<H: Host> Instance<H> {
         let layout = params.layout();
         let args = &self.values[base..base + count];
         let mem = self.mem(sig)?;
-        let (args, dst) = if result.flat > 1 {
+        let (args, dst) = if result.flat > 1 || (sig.async_ && sig.result != T::Unit) {
             let (&ptr, args) = args.split_last().ok_or(BAD)?;
             (
                 args,
@@ -524,7 +539,7 @@ impl<H: Host> Instance<H> {
             (args, None)
         };
         let mut flat = Vec::new();
-        let args = if layout.flat > 16 {
+        let args = if layout.flat > if sig.async_ { 4 } else { 16 } {
             if args.len() != 1 {
                 return Err(BAD);
             }
@@ -547,11 +562,24 @@ impl<H: Host> Instance<H> {
         }
         let mut budget = MAX_BYTES;
         let mut lifted = lift(params, args, mem, sig.encoding, &mut budget)?;
-        self.transfer_handles(params, &mut lifted)?;
+        let loans = self.take_handles(params, &mut lifted)?;
         let V::Product(values) = lifted else {
             return Err(BAD);
         };
+        if sig.async_ {
+            let call = self.host.canonical_start(interface, function, &values)?;
+            return self.start_subtask(index, sig, dst.map_or(0, |r| r.start), call, loans);
+        }
         let value = self.host.canonical(interface, function, &values)?;
+        self.lower_result(sig, value, dst)
+    }
+
+    fn lower_result(
+        &mut self,
+        sig: Sig,
+        value: Option<V>,
+        dst: Option<std::ops::Range<usize>>,
+    ) -> R<Vec<u64>> {
         let mut out = vec![];
         match (sig.result, value) {
             (T::Unit, None) => {}
@@ -573,13 +601,16 @@ impl<H: Host> Instance<H> {
 
     /// Call a root function or a function named "interface#function".
     pub fn invoke_component(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
-        let (_, (core, sig)) = LIFT
+        let ordinal = LIFT
             .iter()
-            .copied()
-            .find(|(n, _)| *n == name)
+            .position(|(n, _)| *n == name)
             .ok_or(Trap::UnknownExport)?;
+        let (_, (core, sig)) = LIFT[ordinal];
         if args.len() != sig.params.len() {
             return Err(BAD);
+        }
+        if sig.async_ && self.scheduler().pressure != 0 {
+            return Err(LIMIT);
         }
         self.values.clear();
         self.high.clear();
@@ -598,7 +629,12 @@ impl<H: Host> Instance<H> {
             }
             Ok(flat)
         })?;
-        let raw = self.invoke(core, &flat);
+        self.scheduler().task = Some(Task {
+            lift: ordinal,
+            ..Task::default()
+        });
+        let raw = self.call_task(core, sig, &flat);
+        let task = self.scheduler().task.take().ok_or(BAD)?;
         // A borrow is scoped to this call, even if guest code trapped or
         // neglected to drop the borrowed handle. Keep the original trap.
         if let Some(table) = self.rt.resources.as_mut() {
@@ -610,6 +646,12 @@ impl<H: Host> Instance<H> {
             }
         }
         let raw = raw?;
+        if sig.async_ {
+            if task.cancelled {
+                return Err(Trap::Cancelled);
+            }
+            return task.result.ok_or(BAD);
+        }
         let ty = sig.result;
         let l = ty.layout();
         let memory = self.mem(sig)?;
@@ -636,7 +678,10 @@ impl<H: Host> Instance<H> {
             Some(v)
         };
         if let Some(post) = sig.post {
-            self.invoke(post, &raw)?;
+            self.rt.canonical_lock = true;
+            let returned = self.invoke(post, &raw);
+            self.rt.canonical_lock = false;
+            returned?;
         }
         Ok(value)
     }

@@ -1,5 +1,6 @@
 #[derive(Clone, Copy)]
 enum Lower {
+    Async(Async),
     Host(&'static str, &'static str, Sig),
     New(u32),
     Rep(u32),
@@ -24,6 +25,25 @@ impl<H: Host> Instance<H> {
                 if table.next > before {
                     let removed = table.entries.split_off(&(before + 1));
                     table.borrow_count -= removed.values().filter(|entry| !entry.2).count();
+                    let sched = &mut table.scheduler;
+                    for (_, msg) in sched.errors.split_off(&(before + 1)) {
+                        sched.error_bytes -= msg.len();
+                    }
+                    for (id, mut end) in sched.ends.split_off(&(before + 1)) {
+                        let old = end.host_id;
+                        if old == 0 {
+                            sched.inputs.remove(&id);
+                            continue;
+                        }
+                        if let Some(input) = sched.inputs.remove(&id) {
+                            sched.inputs.insert(old, input);
+                        }
+                        end.host = true;
+                        if let Some(peer) = sched.ends.get_mut(&end.peer) {
+                            peer.peer = old;
+                        }
+                        sched.ends.insert(old, end);
+                    }
                 }
             }
         }
@@ -32,7 +52,7 @@ impl<H: Host> Instance<H> {
 
     fn insert_handle(&mut self, ty: u32, rep: u32, owned: bool) -> R<u32> {
         let table = self.rt.resources.get_or_insert_with(Default::default);
-        if table.entries.len() >= 65536 {
+        if table.entries.len() + table.scheduler.count() >= 65536 || table.next >= 0x0fff_ffff {
             return Err(LIMIT);
         }
         let id = table.next.checked_add(1).ok_or(LIMIT)?;
@@ -54,7 +74,7 @@ impl<H: Host> Instance<H> {
         let &(ty, rep, owned) = table.entries.get(&id).ok_or(Trap::InvalidReference)?;
         match op {
             Lower::Rep(expected) if expected == ty && local(ty).is_some() => Ok(vec![rep as u64]),
-            Lower::Drop(expected) if expected == ty => {
+            Lower::Drop(expected) if expected == ty && !table.scheduler.lent.contains_key(&id) => {
                 // Remove before calling untrusted code. Even a trapping destructor
                 // may have performed effects, so the handle must stay consumed.
                 table.entries.remove(&id);
@@ -81,6 +101,9 @@ impl<H: Host> Instance<H> {
     // Repeated borrows are legal. Moving a borrowed resource or moving a
     // single owner twice is not.
     fn transfer_handles(&mut self, ty: T, v: &mut V) -> R<()> {
+        self.take_handles(ty, v).map(drop)
+    }
+    fn take_handles(&mut self, ty: T, v: &mut V) -> R<Vec<u32>> {
         use std::collections::BTreeMap;
         fn walk(
             table: Option<&ComponentResources>,
@@ -88,7 +111,7 @@ impl<H: Host> Instance<H> {
             v: &mut V,
             seen: &mut BTreeMap<u32, bool>,
         ) -> R<()> {
-            match (ty, v) {
+            match (ty, &mut *v) {
                 (T::Own(kind) | T::Borrow(kind), V::Handle(handle)) => {
                     let id = *handle;
                     let &(actual, rep, owned) = table
@@ -96,12 +119,36 @@ impl<H: Host> Instance<H> {
                         .ok_or(Trap::InvalidReference)?;
                     let moving = matches!(ty, T::Own(_));
                     if kind != actual
-                        || moving && !owned
+                        || moving
+                            && (!owned || table.is_some_and(|t| t.scheduler.lent.contains_key(&id)))
                         || seen.insert(id, moving).is_some_and(|prev| prev || moving)
                     {
                         return Err(Trap::InvalidReference);
                     }
                     *handle = rep;
+                }
+                (T::Future(_) | T::Stream(_), V::Handle(id)) => {
+                    let sched = &table.ok_or(Trap::InvalidReference)?.scheduler;
+                    let end = *sched.ends.get(id).ok_or(Trap::InvalidReference)?;
+                    if end.host
+                        || end.write
+                        || end.done
+                        || end.buffer.is_some()
+                        || end.event.is_some()
+                        || channel_type(end)? != ty
+                        || seen.insert(*id, true).is_some()
+                    {
+                        return Err(Trap::InvalidReference);
+                    }
+                }
+                (T::ErrorContext, V::Handle(id)) => {
+                    let msg = table
+                        .and_then(|t| t.scheduler.errors.get(id))
+                        .ok_or(Trap::InvalidReference)?;
+                    if seen.insert(*id, true).is_some() {
+                        return Err(Trap::InvalidReference);
+                    }
+                    *v = V::String(msg.clone());
                 }
                 (T::Product(types), V::Product(values)) => {
                     for (&t, value) in types.iter().zip(values) {
@@ -122,13 +169,25 @@ impl<H: Host> Instance<H> {
         }
         let mut seen = BTreeMap::new();
         walk(self.rt.resources.as_deref(), ty, v, &mut seen)?;
+        let mut loans = Vec::new();
         if let Some(table) = self.rt.resources.as_mut() {
             for (id, moving) in seen {
+                if !moving {
+                    loans.push(id);
+                }
                 if moving {
                     table.entries.remove(&id);
+                    if let Some(end) = table.scheduler.ends.get_mut(&id) {
+                        table.scheduler.membership.remove(&id);
+                        end.host = true;
+                        end.host_id = id;
+                    }
+                    if let Some(msg) = table.scheduler.errors.remove(&id) {
+                        table.scheduler.error_bytes -= msg.len();
+                    }
                 }
             }
         }
-        Ok(())
+        Ok(loans)
     }
 }

@@ -1,0 +1,414 @@
+use component_state::{Buffer, Endpoint, Scheduler, Subtask, Task};
+
+#[derive(Clone, Copy)]
+enum Async {
+    Return(Sig),
+    CancelTask,
+    Get,
+    Set,
+    Yield,
+    Pressure(bool),
+    SetNew,
+    SetDrop,
+    Join,
+    Wait(usize, bool),
+    DropTask,
+    CancelSubtask(bool),
+    Pair(T),
+    Copy(Sig, bool),
+    CancelCopy(T, bool, bool),
+    DropEnd(T, bool),
+    Forward(T),
+    ErrorNew(Sig),
+    ErrorMessage(Sig),
+    ErrorDrop,
+}
+const INVALID: Trap = Trap::InvalidReference;
+const BLOCKED: u32 = u32::MAX;
+const SUBTASK_RETURNED: u32 = 2;
+const CANCELLED_BEFORE_RETURN: u32 = 4;
+type Event = [u32; 3];
+
+impl<H: Host> Instance<H> {
+    fn scheduler(&mut self) -> &mut Scheduler {
+        &mut self
+            .rt
+            .resources
+            .get_or_insert_with(Default::default)
+            .scheduler
+    }
+    fn reserve_handles(&mut self, count: u32) -> R<u32> {
+        let table = self.rt.resources.get_or_insert_with(Default::default);
+        let last = table.next.checked_add(count).ok_or(LIMIT)?;
+        if last > 0x0fff_ffff
+            || table.entries.len() + table.scheduler.count() + count as usize > 65536
+        {
+            return Err(LIMIT);
+        }
+        let first = table.next + 1;
+        table.next = last;
+        Ok(first)
+    }
+    fn task(&mut self) -> R<&mut Task> {
+        self.scheduler().task.as_mut().ok_or(BAD)
+    }
+    fn task_sig(&mut self) -> R<Sig> {
+        let (_, (_, sig)) = LIFT.get(self.task()?.lift).ok_or(BAD)?;
+        Ok(*sig)
+    }
+    fn cancel_event(&mut self) -> R<bool> {
+        if !self.task_sig()?.async_ {
+            return Ok(false);
+        }
+        let task = self.task()?;
+        if task.result.is_none() && !task.cancellation && self.host.canonical_cancel_requested() {
+            self.task()?.cancellation = true;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+    fn call_task(&mut self, core: &str, sig: Sig, args: &[u64]) -> R<Vec<u64>> {
+        let mut raw = self.invoke(core, args)?;
+        if let Some(callback) = sig.callback {
+            loop {
+                let [packed] = raw.as_slice() else {
+                    return Err(BAD);
+                };
+                let packed = *packed as u32;
+                let event = match packed & 15 {
+                    0 => break,
+                    1 if self.cancel_event()? => [6, 0, 0],
+                    1 => {
+                        std::thread::yield_now();
+                        [0; 3]
+                    }
+                    2 => self.wait_event(packed >> 4, true)?,
+                    _ => return Err(BAD),
+                };
+                self.rt.tick(1)?;
+                raw = self.invoke(callback, &event.map(u64::from))?;
+            }
+        }
+        Ok(raw)
+    }
+
+    fn return_task(&mut self, sig: Sig, args: &[u64]) -> R<()> {
+        if self.rt.resources.as_ref().is_some_and(|r| r.nesting != 0) {
+            return Err(BAD);
+        }
+        let lift_sig = self.task_sig()?;
+        let task = self.task()?;
+        if !lift_sig.async_
+            || task.result.is_some()
+            || task.cancelled
+            || (sig.result, sig.memory, sig.has_memory, sig.encoding)
+                != (
+                    lift_sig.result,
+                    lift_sig.memory,
+                    lift_sig.has_memory,
+                    lift_sig.encoding,
+                )
+        {
+            return Err(BAD);
+        }
+        let ty = sig.result;
+        let l = ty.layout();
+        let mem = self.mem(sig)?;
+        let mut tmp = Vec::new();
+        let flat = if l.flat > 16 {
+            let [ptr] = args else { return Err(BAD) };
+            load(
+                ty,
+                &mem[span(mem.len(), *ptr as u32 as usize, l.size, l.align)?],
+                &mut tmp,
+            )?;
+            tmp.as_slice()
+        } else {
+            args
+        };
+        if flat.len() != l.flat {
+            return Err(BAD);
+        }
+        let value = if ty == T::Unit {
+            None
+        } else {
+            let mut budget = MAX_BYTES;
+            let mut v = lift(ty, flat, mem, sig.encoding, &mut budget)?;
+            self.transfer_handles(ty, &mut v)?;
+            Some(v)
+        };
+        self.task()?.result = Some(value);
+        Ok(())
+    }
+
+    fn store_async(&mut self, sig: Sig, p: usize, value: Option<V>) -> R<()> {
+        let l = sig.result.layout();
+        let dst = if l.flat == 0 {
+            None
+        } else {
+            Some(span(self.mem(sig)?.len(), p, l.size, l.align)?)
+        };
+        self.lower_result(sig, value, dst)?;
+        Ok(())
+    }
+    fn start_subtask(
+        &mut self,
+        binding: usize,
+        sig: Sig,
+        destination: usize,
+        call: ComponentCall,
+        loans: Vec<u32>,
+    ) -> R<Vec<u64>> {
+        let code = match call {
+            ComponentCall::Ready(value) => {
+                self.store_async(sig, destination, value)?;
+                SUBTASK_RETURNED
+            }
+            ComponentCall::Pending(token) => {
+                let id = self.reserve_handles(1)?;
+                if !loans.is_empty() {
+                    let s = self.scheduler();
+                    if s.outstanding + loans.len() > 65536 {
+                        return Err(LIMIT);
+                    }
+                    s.outstanding += loans.len();
+                    for &loan in &loans {
+                        *s.lent.entry(loan).or_default() += 1;
+                    }
+                    s.loans.insert(id, loans);
+                }
+                self.scheduler().tasks.insert(
+                    id,
+                    Subtask {
+                        binding,
+                        token,
+                        destination,
+                        cancelling: false,
+                        delivered: false,
+                    },
+                );
+                (id << 4) | 1
+            }
+            ComponentCall::Cancelled => return Err(BAD),
+        };
+        Ok(vec![code as u64])
+    }
+    fn poll_subtask(&mut self, id: u32) -> R<Option<u32>> {
+        let task = *self.scheduler().tasks.get(&id).ok_or(INVALID)?;
+        if task.delivered {
+            return Ok(None);
+        }
+        self.rt.tick(1)?;
+        let status = match self.host.canonical_poll(task.token, task.cancelling)? {
+            ComponentCall::Ready(value) => {
+                let Lower::Host(_, _, sig) = *LOWER.get(task.binding).ok_or(BAD)? else {
+                    return Err(BAD);
+                };
+                self.store_async(sig, task.destination, value)?;
+                SUBTASK_RETURNED
+            }
+            ComponentCall::Cancelled if task.cancelling => CANCELLED_BEFORE_RETURN,
+            ComponentCall::Cancelled => return Err(BAD),
+            ComponentCall::Pending(token) => {
+                self.scheduler().tasks.get_mut(&id).ok_or(INVALID)?.token = token;
+                return Ok(None);
+            }
+        };
+        self.scheduler()
+            .tasks
+            .get_mut(&id)
+            .ok_or(INVALID)?
+            .delivered = true;
+        let s = self.scheduler();
+        if let Some(loans) = s.loans.remove(&id) {
+            s.outstanding -= loans.len();
+            for loan in loans {
+                let n = s.lent.get_mut(&loan).ok_or(BAD)?;
+                *n -= 1;
+                if *n == 0 {
+                    s.lent.remove(&loan);
+                }
+            }
+        }
+        Ok(Some(status))
+    }
+    // A stable round-robin order prevents a busy endpoint from starving peers.
+    fn wait_event(&mut self, set: u32, wait: bool) -> R<Event> {
+        if !self.scheduler().sets.contains(&set) {
+            return Err(INVALID);
+        }
+        loop {
+            self.rt.tick(1)?;
+            if self.cancel_event()? {
+                return Ok([6, 0, 0]);
+            }
+            let sched = self.scheduler();
+            let mut ids: Vec<_> = sched
+                .membership
+                .iter()
+                .filter_map(|(&id, &s)| (s == set).then_some(id))
+                .collect();
+            let offset = ids.partition_point(|&i| i <= sched.cursor);
+            ids.rotate_left(offset);
+            let mut pending = false;
+            for id in ids {
+                if let Some(t) = self.scheduler().tasks.get(&id) {
+                    pending |= !t.delivered;
+                    if let Some(status) = self.poll_subtask(id)? {
+                        self.scheduler().cursor = id;
+                        return Ok([1, id, status]);
+                    }
+                } else if let Some(event) = self.take_event(id)? {
+                    self.scheduler().cursor = id;
+                    return Ok(event);
+                }
+            }
+            if !wait {
+                return Ok([0; 3]);
+            }
+            if !pending {
+                return Err(Trap::Unreachable);
+            }
+            std::thread::yield_now();
+        }
+    }
+    fn new_error(&mut self, msg: String) -> R<u32> {
+        let total = self
+            .scheduler()
+            .error_bytes
+            .checked_add(msg.len())
+            .ok_or(LIMIT)?;
+        if total > MAX_BYTES {
+            return Err(LIMIT);
+        }
+        let id = self.reserve_handles(1)?;
+        self.scheduler().error_bytes = total;
+        self.scheduler().errors.insert(id, msg);
+        Ok(id)
+    }
+    fn async_call(&mut self, index: usize, op: Async, args: &[u64]) -> R<Vec<u64>> {
+        use Async::*;
+        let id = args.first().copied().unwrap_or_default() as u32;
+        let arg = |n: usize| args.get(n).copied().map(|v| v as u32).ok_or(BAD);
+        let one = |v: u32| Ok(vec![v as u64]);
+        match op {
+            Get => return Ok(vec![self.task()?.context]),
+            Set => self.task()?.context = *args.first().ok_or(BAD)?,
+            Pressure(inc) => {
+                let p = &mut self.scheduler().pressure;
+                *p = if inc {
+                    p.checked_add(1)
+                } else {
+                    p.checked_sub(1)
+                }
+                .ok_or(BAD)?;
+            }
+            Yield => {
+                std::thread::yield_now();
+                return one(0);
+            }
+            Return(sig) => self.return_task(sig, args)?,
+            CancelTask => {
+                let t = self.task()?;
+                if !t.cancellation || t.cancelled || t.result.is_some() {
+                    return Err(BAD);
+                }
+                t.cancelled = true;
+            }
+            SetNew => {
+                let set = self.reserve_handles(1)?;
+                self.scheduler().sets.insert(set);
+                return one(set);
+            }
+            SetDrop => {
+                let s = self.scheduler();
+                if s.membership.values().any(|&set| set == id) || !s.sets.remove(&id) {
+                    return Err(INVALID);
+                }
+            }
+            Join => {
+                let set = arg(1)?;
+                let s = self.scheduler();
+                if !s.tasks.contains_key(&id) && !s.ends.get(&id).is_some_and(|e| !e.host) {
+                    return Err(INVALID);
+                }
+                if set == 0 {
+                    s.membership.remove(&id);
+                } else if s.sets.contains(&set) {
+                    s.membership.insert(id, set);
+                } else {
+                    return Err(INVALID);
+                }
+            }
+            Wait(memory, wait) => {
+                let p = arg(1)? as usize;
+                span(self.rt.memory_at(memory).ok_or(OOB)?.len(), p, 8, 4)?;
+                let [code, handle, status] = self.wait_event(id, wait)?;
+                let mem = if memory == 0 {
+                    &mut self.rt.memory
+                } else {
+                    &mut self.rt.extra.get_mut(memory - 1).ok_or(OOB)?.memory
+                };
+                mem[p..p + 4].copy_from_slice(&handle.to_le_bytes());
+                mem[p + 4..p + 8].copy_from_slice(&status.to_le_bytes());
+                return one(code);
+            }
+            DropTask => {
+                let s = self.scheduler();
+                if !s.tasks.get(&id).is_some_and(|t| t.delivered) {
+                    return Err(INVALID);
+                }
+                s.tasks.remove(&id);
+                s.membership.remove(&id);
+            }
+            CancelSubtask(asynchronous) => {
+                let s = self.scheduler();
+                let task = s.tasks.get_mut(&id).ok_or(INVALID)?;
+                if task.delivered || task.cancelling || s.membership.contains_key(&id) {
+                    return Err(INVALID);
+                }
+                task.cancelling = true;
+                loop {
+                    if let Some(status) = self.poll_subtask(id)? {
+                        return one(status);
+                    }
+                    if asynchronous {
+                        return one(BLOCKED);
+                    }
+                    std::thread::yield_now();
+                }
+            }
+            ErrorNew(sig) => {
+                let mut budget = MAX_BYTES;
+                let V::String(msg) =
+                    lift(T::String, args, self.mem(sig)?, sig.encoding, &mut budget)?
+                else {
+                    return Err(BAD);
+                };
+                return one(self.new_error(msg)?);
+            }
+            ErrorMessage(sig) => {
+                let msg = self.scheduler().errors.get(&id).ok_or(INVALID)?.clone();
+                self.store_async(sig, arg(1)? as usize, Some(V::String(msg)))?;
+            }
+            ErrorDrop => {
+                let s = self.scheduler();
+                let msg = s.errors.remove(&id).ok_or(INVALID)?;
+                s.error_bytes -= msg.len();
+            }
+            Pair(_) => return Ok(vec![self.new_pair(index)?]),
+            Copy(sig, write) => {
+                let count = if matches!(sig.result, T::Future(_)) {
+                    1
+                } else {
+                    arg(2)? as usize
+                };
+                return one(self.copy_end(index, sig, id, write, arg(1)? as usize, count)?);
+            }
+            CancelCopy(ty, write, a) => return one(self.cancel_copy(id, ty, write, a)?),
+            DropEnd(ty, write) => self.drop_end(id, ty, write)?,
+            Forward(ty) => self.forward_ends(ty, id, arg(1)?)?,
+        }
+        Ok(vec![])
+    }
+}
