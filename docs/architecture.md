@@ -36,8 +36,8 @@ change. Large basic-block groups can also be split inside one Wasm function.
 
 GC object operations have an explicit collection API and a bounded heap.
 See [runtime](runtime.md) for roots, supported casts and caveats. Legacy
-exception instructions can be validated in pruned functions. A reachable
-legacy try or rethrow rejects translation. Modern try_table uses the guest
+exception handling supports try, catch, catch_all, rethrow and delegate. A
+saved exception handle survives nested calls. Modern try_table uses the guest
 exception unwinder.
 
 Build with `cargo build --locked --features components` to inspect a component.

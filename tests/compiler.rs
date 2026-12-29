@@ -268,7 +268,7 @@ fn packed_segments_preserve_indices_order_and_empty_ranges() {
 }
 
 #[test]
-fn legacy_exceptions_must_be_pruned() {
+fn legacy_exceptions_can_be_selected_or_pruned() {
     let tmp = Temp::new("legacy");
     let input = tmp.0.join("module.wat");
     fs::write(
@@ -289,6 +289,6 @@ fn legacy_exceptions_must_be_pruned() {
             },
         )
     };
-    assert!(select("live").unwrap_err().contains("legacy exception"));
+    select("live").unwrap();
     select("independent").unwrap();
 }

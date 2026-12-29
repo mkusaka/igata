@@ -518,11 +518,21 @@ impl Wasi {
             self.require(parent, 1 << 19)?;
         }
         let directory = name.is_empty() || self.dirs.contains(&name);
+        // wasi-libc requests inherited file and directory rights together
+        // before it knows the descriptor type. The parent check above must
+        // still reject requests outside the capability. Narrow the descriptor
+        // to this object's operations, leaving inheritance to directories.
+        let rights = rights
+            & if directory {
+                DIR_READ | DIR_WRITE
+            } else {
+                FILE_RIGHTS
+            };
         if directory {
             if of & 5 == 5 {
                 return Err(EXIST);
             }
-            if of & 8 != 0 || rights & !(DIR_READ | DIR_WRITE) != 0 {
+            if of & 8 != 0 {
                 return Err(31);
             }
         } else {
@@ -532,9 +542,6 @@ impl Wasi {
                 } else {
                     NOENT
                 });
-            }
-            if rights & !FILE_RIGHTS != 0 {
-                return Err(NOTCAPABLE);
             }
             if let Some(f) = self.files.get(&name) {
                 if of & 5 == 5 {

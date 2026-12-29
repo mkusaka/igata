@@ -313,7 +313,8 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
         }
         let data = body.as_bytes();
         if (m.wide || !data.contains(&0xfd))
-            && (m.exceptions || (!data.contains(&0x1f) && !data.contains(&0x0a)))
+            && (m.exceptions
+                || (!data.contains(&0x1f) && !data.contains(&0x0a) && !data.contains(&6)))
         {
             continue;
         }
@@ -321,7 +322,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
         while !ops.eof() {
             match bytes[ops.original_position()] {
                 0xfd => m.wide = true,
-                0x1f | 0x0a => m.exceptions = true,
+                0x1f | 0x0a | 6 => m.exceptions = true,
                 _ => {}
             }
             ops.read()?;

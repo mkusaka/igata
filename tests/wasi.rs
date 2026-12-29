@@ -459,3 +459,62 @@ fn checkpoints_share_buffers_and_isolate_mutations_and_cursors() {
     assert_eq!(grown.file("x").unwrap(), b"abc\0\0\0\0");
     assert_eq!(w.file("x").unwrap(), b"abc");
 }
+
+#[test]
+fn wasi_libc_open_narrows_inherited_rights_to_the_descriptor_kind() {
+    let mut w = Wasi::default()
+        .mount_readonly("lib/m.py", b"pass".to_vec())
+        .unwrap();
+    let mut m = [0u8; 96];
+    m[..8].copy_from_slice(b"lib/m.py");
+    assert_eq!(call(&mut w, "fd_fdstat_get", &[3, 16], &mut m), 0);
+    let inherit = u64::from_le_bytes(m[32..40].try_into().unwrap());
+    let base = inherit & !1; // wasi-libc removes fd_datasync for a read-only descriptor.
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[3, 1, 0, 3, 2, base, inherit, 4, 12],
+            &mut m
+        ),
+        0
+    );
+    let dir = u64::from(u32_at(&m, 12));
+    assert_eq!(call(&mut w, "fd_fdstat_get", &[dir, 16], &mut m), 0);
+    assert_eq!(m[16], 3);
+    assert_eq!(u32_at(&m, 24) & 2, 0); // no fd_read on directories
+    assert_eq!(u64::from_le_bytes(m[32..40].try_into().unwrap()), inherit);
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[dir, 1, 4, 4, 0, base, inherit, 0, 12],
+            &mut m
+        ),
+        0
+    );
+    let file = u64::from(u32_at(&m, 12));
+    assert_eq!(call(&mut w, "fd_fdstat_get", &[file, 16], &mut m), 0);
+    assert_eq!(m[16], 4);
+    assert_eq!(u32_at(&m, 24) & (1 << 13), 0); // no path_open on files
+    assert_eq!(u32_at(&m, 24) & 2, 2);
+    assert_eq!(u64::from_le_bytes(m[32..40].try_into().unwrap()), 0);
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[dir, 1, 4, 4, 0, base | 64, inherit, 0, 12],
+            &mut m
+        ),
+        76
+    );
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[3, 1, 0, 3, 2, base, inherit | 64, 0, 12],
+            &mut m
+        ),
+        76
+    );
+}

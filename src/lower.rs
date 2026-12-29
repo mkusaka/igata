@@ -49,7 +49,25 @@ pub(super) fn lower(
     let mut v = f.into_validator(Default::default());
     let mut r = body.get_binary_reader();
     v.read_locals(&mut r)?;
-    let locals = v.len_locals() as usize;
+    let declared = v.len_locals() as usize;
+    // A catch can rethrow after another guest call. Store the exception
+    // handle below the operand stack so the callee cannot clobber it.
+    let mut legacy = std::collections::BTreeMap::<usize, Legacy>::new();
+    if m.exceptions && body.as_bytes().contains(&6) {
+        for (i, op) in body.get_operators_reader()?.into_iter().enumerate() {
+            if matches!(op?, Operator::Try { .. }) {
+                let handle = declared + legacy.len();
+                legacy.insert(
+                    i + 1,
+                    Legacy {
+                        handle,
+                        ..Legacy::default()
+                    },
+                );
+            }
+        }
+    }
+    let locals = declared + legacy.len();
     let mut slots = locals;
     let mut ops = vec![];
     let mut labels = vec![Label {
@@ -62,12 +80,6 @@ pub(super) fn lower(
     let mut reader = body.get_operators_reader()?;
     while !reader.eof() {
         let (op, pos) = reader.read_with_offset()?;
-        if matches!(op, Operator::Try { .. } | Operator::Rethrow { .. }) {
-            return Err(format!(
-                "legacy exception handling at byte {pos} is unsupported in reachable functions"
-            )
-            .into());
-        }
         let top = locals + v.operand_stack_height() as usize;
         slots = slots.max(top);
         let dead = v.get_control_frame(0).is_some_and(|x| x.unreachable);
@@ -77,6 +89,7 @@ pub(super) fn lower(
             Operator::TryTable {
                 try_table: wasmparser::TryTable { ty: blockty, .. },
             }
+            | Try { blockty }
             | If { blockty }
             | Block { blockty }
             | Loop { blockty } => {
@@ -99,7 +112,28 @@ pub(super) fn lower(
                 labels[*stack.last().unwrap()].otherwise = i + 1;
                 starts.insert(i + 1);
             }
-            End => {
+            Operator::Catch { .. } | CatchAll => {
+                let owner = *stack.last().ok_or("missing catch owner")?;
+                let tag = if let Operator::Catch { tag_index } = op {
+                    Some(tag_index)
+                } else {
+                    None
+                };
+                legacy
+                    .get_mut(&owner)
+                    .ok_or("missing legacy try")?
+                    .catches
+                    .push((i, tag));
+                starts.insert(i + 1);
+            }
+            End | Delegate { .. } => {
+                if let Delegate { relative_depth } = op {
+                    let owner = *stack.last().ok_or("missing delegate owner")?;
+                    if relative_depth > 0 {
+                        let skip = stack[stack.len() - 1 - relative_depth as usize];
+                        legacy.get_mut(&owner).ok_or("missing legacy try")?.skip = Some((i, skip));
+                    }
+                }
                 let l = &mut labels[stack.pop().unwrap()];
                 if l.target == 0 {
                     l.target = if stack.is_empty() { i } else { i + 1 };
@@ -209,8 +243,13 @@ pub(super) fn lower(
                 }
                 stack.push(i + 1);
             }
+            Try { .. } => {
+                let region = legacy.get(&(i + 1)).ok_or("missing try metadata")?;
+                handlers.push(region.handler(m, i + 1, labels[i + 1].base)?);
+                stack.push(i + 1);
+            }
             Block { .. } | If { .. } | Loop { .. } => stack.push(i + 1),
-            End => {
+            End | Delegate { .. } => {
                 stack.pop();
             }
             _ => {}
@@ -220,7 +259,7 @@ pub(super) fn lower(
         }
         cost += 1;
         if i == 0 {
-            for j in m.sig(id).params().len()..locals {
+            for j in m.sig(id).params().len()..declared {
                 if v.get_local_type(j as u32).unwrap().is_reference_type() {
                     writeln!(block, "x[{j}]=u64::MAX;")?
                 }
@@ -233,7 +272,19 @@ pub(super) fn lower(
         let label = |depth: u32| labels[stack[stack.len() - 1 - depth as usize]];
         let out = &mut block;
         match op {
-            Nop | Block { .. } | Loop { .. } | Drop | Operator::TryTable { .. } => {}
+            Nop
+            | Block { .. }
+            | Loop { .. }
+            | Drop
+            | Operator::TryTable { .. }
+            | Try { .. }
+            | Delegate { .. } => {}
+            Rethrow { relative_depth } => {
+                let owner = stack[stack.len() - 1 - relative_depth as usize];
+                let handle = legacy.get(&owner).ok_or("missing rethrow target")?.handle;
+                write!(out, "return {finish}(Step::Throw(x[{handle}],{}));", i + 1)?;
+                terminated = true;
+            }
             Throw { tag_index } => {
                 let count = m.types[m.tags[tag_index as usize] as usize].params().len();
                 let tag_index = m.tag_ids[tag_index as usize];
@@ -268,7 +319,7 @@ pub(super) fn lower(
                 "if x[{a}] as u32==0{{pc={};continue;}}",
                 labels[i + 1].otherwise
             )?,
-            Else => {
+            Else | Operator::Catch { .. } | CatchAll => {
                 write!(out, "pc={};continue;", labels[cur].target)?;
                 terminated = true
             }
@@ -681,4 +732,47 @@ fn atomic(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
         )?,
     }
     Ok(())
+}
+
+#[derive(Default)]
+struct Legacy {
+    handle: usize,
+    catches: Vec<(usize, Option<u32>)>,
+    skip: Option<(usize, usize)>,
+}
+impl Legacy {
+    fn handler(&self, m: &Module, start: usize, base: usize) -> Res<String> {
+        let mut text = String::new();
+        // pc points just beyond the throwing instruction. Catch bodies are
+        // outside the protected interval, including the other arms.
+        if let Some((end, skip)) = self.skip {
+            write!(text, "if pc>{start} && pc<={end}{{pc={skip};}}")?;
+        }
+        if let Some(&(end, _)) = self.catches.first() {
+            write!(text, "if pc>{start} && pc<={end}{{")?;
+            for &(at, tag) in &self.catches {
+                if let Some(t) = tag {
+                    let count = m.types[m.tags[t as usize] as usize].params().len();
+                    write!(text, "if ex.tag=={}{{", m.tag_ids[t as usize])?;
+                    if count != 0 {
+                        let to = base + count;
+                        write!(
+                            text,
+                            "if ex.low.len()!={count}{{return Err(Trap::InvalidException)}}x[{base}..{to}].copy_from_slice(&ex.low);if WIDE{{hi[{base}..{to}].copy_from_slice(&ex.high);}}"
+                        )?;
+                    }
+                } else {
+                    text.push('{');
+                }
+                write!(
+                    text,
+                    "x[{}]=handle;pc={};break 'caught;}}",
+                    self.handle,
+                    at + 1
+                )?;
+            }
+            text.push('}');
+        }
+        Ok(text)
+    }
 }

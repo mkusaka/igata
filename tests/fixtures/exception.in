@@ -1,8 +1,15 @@
 use igata_guest::*;
-fn main(){
- let mut g=Instance::new((),Limits::default()).unwrap();
- assert_eq!(g.export_raise(8),Err(Trap::UncaughtException(0)));
- assert_eq!(g.export_catch(73),Ok(73));
- assert_eq!(g.export_nested(),Ok(71));
- assert_eq!(g.export_ref(),Ok(72));
+fn main() {
+    let mut g = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(g.export_raise(8), Err(Trap::UncaughtException(0)));
+    assert_eq!(g.export_catch(73), Ok(73));
+    assert_eq!(g.export_nested(), Ok(71));
+    assert_eq!(g.export_ref(), Ok(72));
+
+    assert_eq!(g.export_legacy(0), Ok(33));
+    assert_eq!(g.export_legacy(1), Ok(92));
+    assert_eq!(g.export_rethrow(), Ok(44));
+    assert_eq!(g.export_delegate(), Ok(98));
+    assert_eq!(g.export_trapped(), Err(Trap::Unreachable));
+    assert_eq!(g.export_catchbody(), Err(Trap::UncaughtException(0)));
 }
