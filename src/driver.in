@@ -63,6 +63,7 @@ impl<H: Host> Instance<H> {
         self.values.clear();
         self.values.extend_from_slice(args);
         let result = self.dispatch(id);
+        if HAS_HEAP { self.rt.heap.suspend(&[])?; }
         self.rt.pending = None;
         for _ in self.frames.drain(..) {
             self.rt.leave();
@@ -100,10 +101,11 @@ impl<H: Host> Instance<H> {
                     self.high.resize(end, 0);
                 }
             }
+            if HAS_HEAP { self.rt.heap.suspend(&self.values[..base])?; }
             let regs = &mut self.values[base..base + f.slots];
             let action = if let Some((m, n)) = f.import {
                 self.rt.tick(1)?;
-                match self.host.call(m, n, &regs[..f.params], &mut self.rt.memory) {
+                match self.rt.with_memory_mut(|bytes|self.host.call(m, n, &regs[..f.params], bytes)) {
                     Ok(values) => {
                         if values.len() != f.results {
                             return Err(Trap::InvalidArguments);

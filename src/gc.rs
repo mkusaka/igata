@@ -76,6 +76,10 @@ pub struct Heap {
     free: Option<usize>,
     used: usize,
     limit: usize,
+    auto: bool,
+    callers: Vec<u64>,
+    pins: std::collections::BTreeMap<u64, usize>,
+    collections: u64,
 }
 
 impl Default for Heap {
@@ -91,7 +95,60 @@ impl Heap {
             free: None,
             used: 0,
             limit: max_values,
+            auto: false,
+            callers: Vec::new(),
+            pins: Default::default(),
+            collections: 0,
         }
+    }
+
+    /// The embedding must pin references retained outside active guest frames.
+    pub fn set_automatic(&mut self, enabled: bool) {
+        self.auto = enabled;
+        if !enabled {
+            self.callers.clear();
+        }
+    }
+
+    pub fn collections(&self) -> u64 {
+        self.collections
+    }
+
+    /// Retain a live handle across allocating calls. Pins are reference-counted.
+    pub fn pin(&mut self, r: u64) -> Result<(), Trap> {
+        self.index(r)?;
+        let n = self.pins.entry(r).or_default();
+        *n = n.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
+        Ok(())
+    }
+    pub fn unpin(&mut self, r: u64) -> Result<(), Trap> {
+        let count = self.pins.get_mut(&r).ok_or(Trap::InvalidReference)?;
+        *count -= 1;
+        if *count == 0 {
+            self.pins.remove(&r);
+        }
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    pub fn pressure(&self, fields: u64) -> bool {
+        self.auto && self.used != 0 && fields >= (self.limit - self.used) as u64
+    }
+
+    // The prefix below the current frame is immutable until the caller
+    // resumes. Copy only newly suspended slots, never the full call stack.
+    #[doc(hidden)]
+    pub fn suspend(&mut self, stack: &[u64]) -> Result<(), Trap> {
+        if self.auto {
+            self.callers.truncate(stack.len());
+            let suffix = &stack[self.callers.len()..];
+            self.callers
+                .try_reserve(suffix.len())
+                .map_err(|_| Trap::ResourceLimitExceeded)?;
+            self.callers.extend_from_slice(suffix);
+        }
+        Ok(())
     }
 
     pub fn used_values(&self) -> usize {
@@ -293,7 +350,7 @@ impl Heap {
                 work.push(i);
             }
         };
-        for &r in roots {
+        for &r in roots.iter().chain(&self.callers).chain(self.pins.keys()) {
             mark(r, &mut work)
         }
         while let Some(i) = work.pop() {
@@ -319,6 +376,7 @@ impl Heap {
                 }
             }
         }
+        self.collections = self.collections.saturating_add(1);
         Ok(reclaimed)
     }
 }

@@ -26,4 +26,21 @@ fn main() {
         g.invoke("limit", &[0xffff_ffff]),
         Err(Trap::ResourceLimitExceeded)
     );
+
+    assert_eq!(g.invoke("subcall", &[]), Ok(vec![62, 62, 1]));
+    let held = g.invoke("handle", &[]).unwrap()[0];
+    g.rt.heap.pin(held).unwrap();
+    g.rt.heap.pin(held).unwrap();
+    g.rt.heap.unpin(held).unwrap();
+    g.rt.heap.set_limit(40).unwrap();
+    g.rt.heap.set_automatic(true);
+    assert_eq!(g.invoke("churn", &[10000]), Ok(vec![73]));
+    assert!(g.rt.heap.collections() > 1000);
+    assert_eq!(g.rt.heap.array_get(held, 0), Ok(42));
+    assert_eq!(g.invoke("initialized", &[]), Ok(vec![91, 52]));
+    g.rt.heap.unpin(held).unwrap();
+    g.rt.collect(&[]).unwrap();
+    assert_eq!(g.rt.heap.array_len(held), Err(Trap::InvalidReference));
+    assert_eq!(g.rt.heap.pin(held), Err(Trap::InvalidReference));
+    assert_eq!(g.rt.heap.unpin(held), Err(Trap::InvalidReference));
 }

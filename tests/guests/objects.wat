@@ -47,4 +47,27 @@
     local.get $a local.get $i array.get_s $words)
   (func (export "null") (result i32) ref.null $words array.len)
   (func (export "limit") (param i32) (result i32)
-    local.get 0 array.new_default $words array.len))
+    local.get 0 array.new_default $words array.len)
+  (type $basefunc (sub (func (result i32))))
+  (type $subfunc (sub $basefunc (func (result i32))))
+  (func $sub (type $subfunc) i32.const 62)
+  (table 1 funcref)
+  (elem (i32.const 0) $sub)
+  (func (export "subcall") (result i32 i32 i32)
+    i32.const 0 call_indirect (type $basefunc)
+    ref.func $sub call_ref $basefunc
+    ref.func $sub ref.test (ref $basefunc))
+  (func (export "handle") (result (ref $words))
+    i32.const 42 i32.const 1 array.new $words)
+  (func $churn (param $n i32) (local $live (ref $words))
+    i32.const 87 i32.const 1 array.new $words local.set $live
+    loop $again
+      struct.new_default $box drop
+      i32.const 6 array.new_default $words drop
+      local.get $n i32.const 1 i32.sub local.tee $n br_if $again
+    end
+    local.get $live i32.const 0 array.get_u $words i32.const 87 i32.ne if unreachable end)
+  (func (export "churn") (param i32) (result i32)
+    i32.const 73 i32.const 2 array.new $words
+    local.get 0 call $churn
+    i32.const 1 array.get_u $words))

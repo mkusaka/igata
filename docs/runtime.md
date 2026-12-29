@@ -54,4 +54,24 @@ The heap quota counts one header per object and one value per field or array ele
 
 Call `instance.rt.collect(&host_roots)` at an export boundary. Include every guest reference retained by the embedding application, including values held by the host implementation. Collection scans globals, all tables, passive element segments and stored exception payloads. A nonrecursive mark pass follows heap references, then frees unmarked objects, including cycles. A scalar whose bits match a live handle may conservatively retain an object. The host must not reuse raw references across independent instances or snapshot branches. These handles are instance-local values, not unforgeable capabilities.
 
-`cargo test --test gc` exercises nested constant expressions, packed fields, arrays, i31 operations, quota failures, stale references, cycles and a 50,000-object chain. The selected upstream scripts also cover reference equality, i31 arithmetic, casts, type tests, array copies, fills and construction from data and element segments. Collection is explicit. This is partial Wasm GC support. No claim is made for the entire proposal, general cross-module linking or a precise moving collector.
+`cargo test --test gc` exercises nested constant expressions, packed fields, arrays, i31 operations, quota failures, stale references, cycles and a 50,000-object chain. The selected upstream scripts also cover reference equality, i31 arithmetic, casts, type tests, array copies, fills and construction from data and element segments. Explicit collection is the default. This is partial Wasm GC support. No claim is made for the entire proposal, general cross-module linking or a precise moving collector.
+
+## Collection during execution
+
+Call `vm.rt.heap.set_automatic(true)` to collect when an aggregate allocation
+would exceed the object quota. The driver preserves suspended frames and
+the current allocation site scans its operands and locals. The collector
+also sees globals, tables, elements, exceptions and object edges. Numeric
+values that look like object references can conservatively retain objects.
+
+Use `vm.rt.heap.pin(handle)?` before retaining a guest object in the host
+across allocating invocations and `vm.rt.heap.unpin(handle)?` when done.
+Pins are counted. An unbalanced unpin or a stale handle returns a trap.
+Hosts which retain references inside imports must keep automatic collection
+disabled unless they arrange to root these references. Explicit collection
+at export boundaries is still available. Snapshots copy pin state.
+
+The generated GC regression runs 10,000 iterations on a 40-slot heap with
+live objects in two activations and pinned host storage. It checks that
+releasing the last pin makes the handle collectible. Function subtyping is
+also included in reachability analysis, runtime indirect calls and casts.

@@ -79,6 +79,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             | WasmFeatures::RELAXED_SIMD
             | WasmFeatures::TAIL_CALL
             | WasmFeatures::MULTI_MEMORY
+            | WasmFeatures::THREADS
             | WasmFeatures::MEMORY64,
     );
     let mut m = Module::default();
@@ -109,12 +110,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                             .push(ty.supertype_idx.and_then(|i| i.as_module_index()));
                         let mut fields = Vec::new();
                         let f = match ty.composite_type.inner {
-                            CompositeInnerType::Func(f) => {
-                                if !ty.is_final || ty.supertype_idx.is_some() {
-                                    return Err("function subtyping unsupported".into());
-                                }
-                                Some(f)
-                            }
+                            CompositeInnerType::Func(f) => Some(f),
                             CompositeInnerType::Struct(s) => {
                                 fields.extend(s.fields.iter().copied().map(objects::Field::new));
                                 None
@@ -411,6 +407,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     );
     let support_header = if m.wide { simd_header.as_str() } else { header };
     let mut root = String::from(if shards > 1 { header } else { support_header });
+    writeln!(root, "const HAS_HEAP:bool={};", m.object.iter().any(|&b| b))?;
     writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
     let mut support = String::from("pub mod gc;mod runtime;pub use runtime::*;\n");
     writeln!(support, "pub const WIDE:bool={};", m.wide)?;
@@ -461,6 +458,9 @@ native-simd=[]
     root.push_str(include_str!("driver.in"));
     root.push_str(include_str!("snapshot.in"));
     root.push_str(include_str!("worker.in"));
+    if m.memories.iter().any(|mem| mem.shared) {
+        root.push_str(include_str!("threads.in"));
+    }
     root.push_str("fn export(name:&str)->Option<usize>{match name{\n");
     for (name, id) in &m.exports {
         writeln!(root, "{name:?}=>Some({id}),")?
@@ -511,6 +511,16 @@ native-simd=[]
         writeln!(root, "let init_types: &[u32]=&{:?};", m.signatures)?;
     }
     root.push_str(&m.init);
+    let shared = m
+        .memories
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| m.shared.then_some(i))
+        .collect::<Vec<_>>();
+    if !shared.is_empty() {
+        writeln!(root, "rt.share_memories(&{shared:?})?;")?;
+    }
+
     root.push_str(
         "let mut instance=Self{rt,host,values:Vec::new(),high:Vec::new(),frames:Vec::new()};\n",
     );
@@ -689,6 +699,7 @@ native-simd=[]
         output.put(&dir.join("simd.rs"), include_str!("simd.rs"))?;
     }
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
+    output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
     output.put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
     output.put(&dir.join("wasi.rs"), include_str!("wasi.rs"))?;
     if shards > 1 {
@@ -833,7 +844,11 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
     let mut live = vec![false; m.funcs.len()];
     let mut by_type = vec![vec![]; m.types.len()];
     for (id, &t) in m.funcs.iter().enumerate() {
-        by_type[m.canonical(t)].push(id as u32)
+        let mut at = Some(t);
+        while let Some(ty) = at {
+            by_type[m.canonical(ty)].push(id as u32);
+            at = m.parents[ty as usize];
+        }
     }
     while let Some(id) = pending.pop() {
         let i = id as usize;

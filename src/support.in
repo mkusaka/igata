@@ -12,7 +12,7 @@ pub fn indirect(id: u64, sig: usize) -> Result<usize, Trap> {
     let f = SIGNATURES
         .get(id as usize)
         .ok_or(Trap::IndirectCallTypeMismatch)?;
-    if *f != sig {
+    if *f != sig && !gc_subtype(*f as u32, sig as u32) {
         return Err(Trap::IndirectCallTypeMismatch);
     }
     Ok(id as usize)

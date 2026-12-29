@@ -59,6 +59,27 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
         )
     };
     let fields = |ty: u32| &m.fields[ty as usize];
+    // Collect only at an allocation site, before its operands are consumed.
+    // Locals and the operand stack are live in the prefix ending at top.
+    let allocation = match op {
+        StructNew {
+            struct_type_index: t,
+        }
+        | StructNewDefault {
+            struct_type_index: t,
+        } => Some(fields(*t).len().to_string()),
+        ArrayNewFixed { array_size, .. } => Some(array_size.to_string()),
+        ArrayNew { .. } | ArrayNewDefault { .. } | ArrayNewData { .. } | ArrayNewElem { .. } => {
+            Some(format!("x[{a}]"))
+        }
+        _ => None,
+    };
+    if let Some(fields) = allocation {
+        writeln!(
+            out,
+            "if rt.heap.pressure({fields}){{rt.collect(&x[..{top}])?;}}"
+        )?;
+    }
     match op {
         // Host extern identifiers use the low 32 bits. A guest reference
         // round-tripped through externref retains its tagged representation.
