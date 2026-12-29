@@ -6,6 +6,7 @@ license = "MIT"
 description = "Compile WebAssembly to standalone sandboxed Rust crates"
 
 [dependencies]
+wasm-encoder = { version = "0.240", default-features = false, features = ["wasmparser"], optional = true }
 wasmparser = { version = "0.240", default-features = false, features = ["std", "validate", "features", "prefer-btree-collections", "simd"] }
 wat = "1.240"
 serde = { version = "1", features = ["derive"] }
@@ -21,4 +22,4 @@ wast = "264"
 
 [features]
 native-simd = []
-components = ["wasmparser/component-model"]
+components = ["wasmparser/component-model", "dep:wasm-encoder"]

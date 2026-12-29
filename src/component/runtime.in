@@ -1,0 +1,613 @@
+use ComponentValue as V;
+type R<T> = Result<T, Trap>;
+const BAD: Trap = Trap::InvalidArguments;
+const OOB: Trap = Trap::MemoryOutOfBounds;
+const LIMIT: Trap = Trap::ResourceLimitExceeded;
+const MAX_BYTES: usize = 16 << 20;
+
+#[derive(Clone, Copy)]
+enum T {
+    Unit,
+    Bool,
+    U8,
+    S8,
+    U16,
+    S16,
+    U32,
+    S32,
+    U64,
+    S64,
+    F32,
+    F64,
+    Char,
+    String,
+    Handle,
+    Flags(usize),
+    List(&'static T),
+    Sum(&'static [T]),
+    Product(&'static [T]),
+}
+#[derive(Clone, Copy)]
+struct Sig {
+    params: &'static [T],
+    result: T,
+    memory: usize,
+    realloc: Option<&'static str>,
+    post: Option<&'static str>,
+    encoding: u8,
+}
+#[derive(Clone, Copy)]
+struct Layout {
+    size: usize,
+    align: usize,
+    flat: usize,
+}
+
+fn align(n: usize, a: usize) -> usize {
+    n.next_multiple_of(a)
+}
+fn discriminant(n: usize) -> usize {
+    if n <= 256 {
+        1
+    } else if n <= 65536 {
+        2
+    } else {
+        4
+    }
+}
+fn fields(types: &[T]) -> Layout {
+    let mut l = Layout {
+        size: 0,
+        align: 1,
+        flat: 0,
+    };
+    for t in types {
+        let x = t.layout();
+        l.align = l.align.max(x.align);
+        l.size = align(l.size, x.align) + x.size;
+        l.flat += x.flat;
+    }
+    l.size = align(l.size, l.align);
+    l
+}
+impl T {
+    fn layout(self) -> Layout {
+        let size = match self {
+            T::Unit => return fields(&[]),
+            T::Bool | T::U8 | T::S8 | T::Flags(0..=8) => 1,
+            T::U16 | T::S16 | T::Flags(9..=16) => 2,
+            T::U64 | T::S64 | T::F64 => 8,
+            T::String | T::List(_) => {
+                return Layout {
+                    size: 8,
+                    align: 4,
+                    flat: 2,
+                };
+            }
+            T::Product(ts) => return fields(ts),
+            T::Sum(ts) => {
+                let tag = discriminant(ts.len());
+                let mut l = Layout {
+                    size: 0,
+                    align: tag,
+                    flat: 0,
+                };
+                for t in ts {
+                    let x = t.layout();
+                    l.size = l.size.max(x.size);
+                    l.align = l.align.max(x.align);
+                    l.flat = l.flat.max(x.flat);
+                }
+                l.size = l.align + align(l.size, l.align);
+                l.flat += 1;
+                return l;
+            }
+            _ => 4,
+        };
+        Layout {
+            size,
+            align: size,
+            flat: 1,
+        }
+    }
+}
+
+fn span(memory: usize, p: usize, n: usize, a: usize) -> R<std::ops::Range<usize>> {
+    let end = p.checked_add(n).ok_or(OOB)?;
+    if !p.is_multiple_of(a) || end > memory {
+        return Err(OOB);
+    }
+    Ok(p..end)
+}
+
+fn load(t: T, bytes: &[u8], out: &mut Vec<u64>) -> R<()> {
+    fn number(bytes: &[u8]) -> u64 {
+        let mut x = [0; 8];
+        x[..bytes.len()].copy_from_slice(bytes);
+        u64::from_le_bytes(x)
+    }
+    let layout = t.layout();
+    let end = out.len() + layout.flat;
+    match t {
+        T::Unit => {}
+        T::Product(ts) => {
+            let mut p = 0;
+            for t in ts {
+                let l = t.layout();
+                p = align(p, l.align);
+                load(*t, &bytes[p..p + l.size], out)?;
+                p += l.size;
+            }
+        }
+        T::Sum(ts) => {
+            let tag = number(&bytes[..discriminant(ts.len())]);
+            let ty = *ts.get(tag as usize).ok_or(BAD)?;
+            out.push(tag);
+            let off = layout.align;
+            load(ty, &bytes[off..off + ty.layout().size], out)?;
+            out.resize(end, 0);
+        }
+        T::String | T::List(_) => {
+            out.push(number(&bytes[..4]));
+            out.push(number(&bytes[4..]));
+        }
+        _ => out.push(number(bytes)),
+    }
+    Ok(())
+}
+
+fn store(t: T, flat: &[u64], bytes: &mut [u8]) -> R<()> {
+    match t {
+        T::Unit => {}
+        T::Product(ts) => {
+            let (mut p, mut n) = (0, 0);
+            for t in ts {
+                let l = t.layout();
+                p = align(p, l.align);
+                store(*t, &flat[n..n + l.flat], &mut bytes[p..p + l.size])?;
+                p += l.size;
+                n += l.flat;
+            }
+        }
+        T::Sum(ts) => {
+            let ty = *ts.get(flat[0] as usize).ok_or(BAD)?;
+            let tag = discriminant(ts.len());
+            bytes[..tag].copy_from_slice(&flat[0].to_le_bytes()[..tag]);
+            let off = t.layout().align;
+            store(ty, &flat[1..], &mut bytes[off..off + ty.layout().size])?;
+        }
+        T::String | T::List(_) => {
+            bytes[..4].copy_from_slice(&(flat[0] as u32).to_le_bytes());
+            bytes[4..8].copy_from_slice(&(flat[1] as u32).to_le_bytes());
+        }
+        _ => bytes.copy_from_slice(&flat[0].to_le_bytes()[..bytes.len()]),
+    }
+    Ok(())
+}
+
+fn debit(budget: &mut usize, cost: usize) -> R<()> {
+    *budget = budget.checked_sub(cost).ok_or(LIMIT)?;
+    Ok(())
+}
+fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> R<V> {
+    debit(budget, std::mem::size_of::<V>())?;
+    let x = flat.first().copied().unwrap_or(0);
+    let y = x as u32;
+    Ok(match t {
+        T::Unit => return Err(BAD),
+        T::Bool => V::Bool(match y {
+            0 => false,
+            1 => true,
+            _ => return Err(BAD),
+        }),
+        T::U8 => V::Unsigned(x as u8 as u64),
+        T::S8 => V::Signed(x as i8 as i64),
+        T::U16 => V::Unsigned(x as u16 as u64),
+        T::S16 => V::Signed(x as i16 as i64),
+        T::U32 => V::Unsigned(y as u64),
+        T::S32 => V::Signed(y as i32 as i64),
+        T::U64 => V::Unsigned(x),
+        T::S64 => V::Signed(x as i64),
+        T::F32 => V::F32(f32::from_bits(y)),
+        T::F64 => V::F64(f64::from_bits(x)),
+        T::Char => V::Char(char::from_u32(y).ok_or(BAD)?),
+        T::Handle => V::Handle(y),
+        T::Flags(n) => V::Unsigned((y as u64) & ((1u64 << n) - 1)),
+        T::String => {
+            let n = flat[1] as u32 as usize;
+            let wide = encoding == 1 || (encoding == 2 && n >= 1 << 31);
+            let size = if wide {
+                let len = if encoding == 2 { n & 0x7fffffff } else { n };
+                len.checked_mul(2).ok_or(OOB)?
+            } else {
+                n
+            };
+            debit(budget, size.checked_mul(2).ok_or(LIMIT)?)?;
+            let bytes = &memory[span(
+                memory.len(),
+                y as usize,
+                size,
+                if encoding == 0 { 1 } else { 2 },
+            )?];
+            V::String(if wide {
+                char::decode_utf16(
+                    bytes
+                        .chunks_exact(2)
+                        .map(|b| u16::from_le_bytes([b[0], b[1]])),
+                )
+                .collect::<Result<String, _>>()
+                .map_err(|_| BAD)?
+            } else if encoding == 2 {
+                bytes.iter().map(|&b| b as char).collect()
+            } else {
+                std::str::from_utf8(bytes).map_err(|_| BAD)?.to_string()
+            })
+        }
+        T::List(elem) => {
+            let l = elem.layout();
+            let n = flat[1] as u32 as usize;
+            let bytes = &memory[span(
+                memory.len(),
+                y as usize,
+                n.checked_mul(l.size).ok_or(OOB)?,
+                l.align,
+            )?];
+            if matches!(elem, T::U8) {
+                debit(budget, n)?;
+                V::Bytes(bytes.to_vec())
+            } else {
+                if n > *budget / std::mem::size_of::<V>() {
+                    return Err(LIMIT);
+                }
+                let mut values = Vec::with_capacity(n);
+                let mut buf = Vec::new();
+                for i in 0..n {
+                    buf.clear();
+                    load(*elem, &bytes[i * l.size..(i + 1) * l.size], &mut buf)?;
+                    values.push(lift(*elem, &buf, memory, encoding, budget)?);
+                }
+                V::List(values)
+            }
+        }
+        T::Product(ts) => {
+            let mut i = 0;
+            let mut values = vec![];
+            for ty in ts {
+                let n = ty.layout().flat;
+                values.push(lift(*ty, &flat[i..i + n], memory, encoding, budget)?);
+                i += n;
+            }
+            V::Product(values)
+        }
+        T::Sum(ts) => {
+            let ty = ts.get(y as usize).ok_or(BAD)?;
+            V::Case(
+                y,
+                if matches!(ty, T::Unit) {
+                    None
+                } else {
+                    Some(Box::new(lift(*ty, &flat[1..], memory, encoding, budget)?))
+                },
+            )
+        }
+    })
+}
+
+impl<H: Host> Instance<H> {
+    // Do not borrow guest memory across a possible realloc. A lowered import
+    // can allocate its return buffer while its Wasm caller is suspended.
+    fn realloc_canonical(&mut self, sig: Sig, n: usize, a: usize) -> R<usize> {
+        if n == 0 {
+            return Ok(a);
+        }
+        if n > MAX_BYTES {
+            return Err(LIMIT);
+        }
+        let name = sig.realloc.ok_or(BAD)?;
+        let mut pinned = Vec::new();
+        if HAS_HEAP {
+            for &r in &self.values {
+                if self.rt.heap.type_id(r).is_ok() {
+                    self.rt.heap.pin(r)?;
+                    pinned.push(r);
+                }
+            }
+        }
+        self.rt.enter()?;
+        let saved = (
+            std::mem::take(&mut self.values),
+            std::mem::take(&mut self.high),
+            std::mem::take(&mut self.frames),
+            self.rt.pending.take(),
+        );
+        self.rt.canonical_lock = true;
+        let result = self.invoke(name, &[0, 0, a as u64, n as u64]);
+        self.rt.canonical_lock = false;
+        (self.values, self.high, self.frames, self.rt.pending) = saved;
+        self.rt.leave();
+        for r in pinned {
+            self.rt.heap.unpin(r)?;
+        }
+        let p = *result?.first().ok_or(BAD)? as u32 as usize;
+        span(self.mem(sig)?.len(), p, n, a)?;
+        Ok(p)
+    }
+
+    fn mem(&self, s: Sig) -> R<&[u8]> {
+        self.rt.memory_at(s.memory).ok_or(OOB)
+    }
+    fn mem_mut(&mut self, s: Sig) -> R<&mut [u8]> {
+        if s.memory == 0 {
+            Ok(&mut self.rt.memory)
+        } else {
+            Ok(&mut self.rt.extra.get_mut(s.memory - 1).ok_or(OOB)?.memory)
+        }
+    }
+
+    fn lower_value(&mut self, t: T, value: &V, sig: Sig, out: &mut Vec<u64>) -> R<()> {
+        let end = out.len() + t.layout().flat;
+        let raw = match (t, value) {
+            (T::Bool, V::Bool(x)) => u64::from(*x),
+            (T::U8, V::Unsigned(x)) if *x <= u8::MAX as u64 => *x,
+            (T::U16, V::Unsigned(x)) if *x <= u16::MAX as u64 => *x,
+            (T::U32, V::Unsigned(x)) if *x <= u32::MAX as u64 => *x,
+            (T::U64, V::Unsigned(x)) => *x,
+            (T::Flags(n), V::Unsigned(x)) if *x < 1 << n => *x,
+            (T::S8, V::Signed(x)) if i8::try_from(*x).is_ok() => *x as u32 as u64,
+            (T::S16, V::Signed(x)) if i16::try_from(*x).is_ok() => *x as u32 as u64,
+            (T::S32, V::Signed(x)) if i32::try_from(*x).is_ok() => *x as u32 as u64,
+            (T::S64, V::Signed(x)) => *x as u64,
+            (T::Char, V::Char(x)) => *x as u64,
+            (T::F32, V::F32(x)) => x.to_bits() as u64,
+            (T::F64, V::F64(x)) => x.to_bits(),
+            (T::Handle, V::Handle(x)) => *x as u64,
+            (T::Product(types), V::Product(values)) if types.len() == values.len() => {
+                for (&ty, x) in types.iter().zip(values) {
+                    self.lower_value(ty, x, sig, out)?;
+                }
+                return Ok(());
+            }
+            (T::Sum(types), V::Case(index, v)) => {
+                let ty = types.get(*index as usize).ok_or(BAD)?;
+                out.push(*index as u64);
+                match (ty, v) {
+                    (T::Unit, None) => {}
+                    (T::Unit, _) | (_, None) => return Err(BAD),
+                    (_, Some(x)) => self.lower_value(*ty, x, sig, out)?,
+                }
+                out.resize(end, 0);
+                return Ok(());
+            }
+            (T::String, V::String(text)) => {
+                if text.len() > MAX_BYTES {
+                    return Err(LIMIT);
+                }
+                let (bytes, len) = match sig.encoding {
+                    0 => (text.as_bytes().to_vec(), text.len()),
+                    2 if text.chars().all(|c| c as u32 <= 255) => {
+                        let bytes = text.chars().map(|c| c as u8).collect::<Vec<_>>();
+                        let len = bytes.len();
+                        (bytes, len)
+                    }
+                    _ => {
+                        let bytes = text
+                            .encode_utf16()
+                            .flat_map(u16::to_le_bytes)
+                            .collect::<Vec<_>>();
+                        let len = bytes.len() / 2 | if sig.encoding == 2 { 1 << 31 } else { 0 };
+                        (bytes, len)
+                    }
+                };
+                let p = self.realloc_canonical(
+                    sig,
+                    bytes.len(),
+                    if sig.encoding == 0 { 1 } else { 2 },
+                )?;
+                if !bytes.is_empty() {
+                    self.mem_mut(sig)?[p..p + bytes.len()].copy_from_slice(&bytes);
+                }
+                out.extend([p as u64, len as u64]);
+                return Ok(());
+            }
+            (T::List(T::U8), V::Bytes(bytes)) => {
+                let p = self.realloc_canonical(sig, bytes.len(), 1)?;
+                if !bytes.is_empty() {
+                    self.mem_mut(sig)?[p..p + bytes.len()].copy_from_slice(bytes);
+                }
+                out.extend([p as u64, bytes.len() as u64]);
+                return Ok(());
+            }
+            (T::List(elem), V::List(values)) => {
+                let l = elem.layout();
+                if values.len() > MAX_BYTES / std::mem::size_of::<V>() {
+                    return Err(LIMIT);
+                }
+                let p = self.realloc_canonical(
+                    sig,
+                    values.len().checked_mul(l.size).ok_or(OOB)?,
+                    l.align,
+                )?;
+                let mut tmp = Vec::new();
+                for (i, x) in values.iter().enumerate() {
+                    tmp.clear();
+                    self.lower_value(*elem, x, sig, &mut tmp)?;
+                    let off = p + i * l.size;
+                    store(
+                        *elem,
+                        &tmp,
+                        self.mem_mut(sig)?.get_mut(off..off + l.size).ok_or(OOB)?,
+                    )?;
+                }
+                out.extend([p as u64, values.len() as u64]);
+                return Ok(());
+            }
+            _ => return Err(BAD),
+        };
+        out.push(raw);
+        Ok(())
+    }
+
+    pub(super) fn call_import(
+        &mut self,
+        _module: &str,
+        name: &str,
+        base: usize,
+        count: usize,
+    ) -> R<Vec<u64>> {
+        if self.rt.canonical_lock {
+            return Err(BAD);
+        }
+        let &(interface, function, sig) = LOWER
+            .get(name.parse::<usize>().map_err(|_| BAD)?)
+            .ok_or(BAD)?;
+        let result = sig.result.layout();
+        let params = T::Product(sig.params);
+        let layout = params.layout();
+        let args = &self.values[base..base + count];
+        let mem = self.mem(sig)?;
+        let (args, dst) = if result.flat > 1 {
+            let (&ptr, args) = args.split_last().ok_or(BAD)?;
+            (
+                args,
+                Some(span(
+                    mem.len(),
+                    ptr as u32 as usize,
+                    result.size,
+                    result.align,
+                )?),
+            )
+        } else {
+            (args, None)
+        };
+        let mut flat = Vec::new();
+        let args = if layout.flat > 16 {
+            if args.len() != 1 {
+                return Err(BAD);
+            }
+            load(
+                params,
+                &mem[span(
+                    mem.len(),
+                    args[0] as u32 as usize,
+                    layout.size,
+                    layout.align,
+                )?],
+                &mut flat,
+            )?;
+            &flat[..]
+        } else {
+            args
+        };
+        if args.len() != layout.flat {
+            return Err(BAD);
+        }
+        let mut budget = MAX_BYTES;
+        let V::Product(values) = lift(params, args, mem, sig.encoding, &mut budget)? else {
+            return Err(BAD);
+        };
+        let value = self.host.canonical(interface, function, &values)?;
+        let mut out = vec![];
+        match (sig.result, value) {
+            (T::Unit, None) => {}
+            (_, Some(x)) => self.lower_value(sig.result, &x, sig, &mut out)?,
+            _ => return Err(BAD),
+        }
+        if let Some(dst) = dst {
+            store(
+                sig.result,
+                &out,
+                self.mem_mut(sig)?.get_mut(dst).ok_or(OOB)?,
+            )?;
+            out.clear();
+        }
+        Ok(out)
+    }
+
+    /// Call a root function or a function named "interface#function".
+    pub fn invoke_component(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        let (_, (core, sig)) = LIFT
+            .iter()
+            .copied()
+            .find(|(n, _)| *n == name)
+            .ok_or(Trap::UnknownExport)?;
+        if args.len() != sig.params.len() {
+            return Err(BAD);
+        }
+        let mut flat = Vec::new();
+        for (&ty, value) in sig.params.iter().zip(args) {
+            self.lower_value(ty, value, sig, &mut flat)?;
+        }
+        if flat.len() > 16 {
+            let t = T::Product(sig.params);
+            let layout = t.layout();
+            let p = self.realloc_canonical(sig, layout.size, layout.align)?;
+            store(t, &flat, &mut self.mem_mut(sig)?[p..p + layout.size])?;
+            flat.clear();
+            flat.push(p as u64);
+        }
+        let raw = self.invoke(core, &flat)?;
+        let ty = sig.result;
+        let l = ty.layout();
+        let memory = self.mem(sig)?;
+        let mut result = Vec::new();
+        if l.flat > 1 {
+            let ptr = *raw.first().ok_or(BAD)? as u32 as usize;
+            load(
+                ty,
+                &memory[span(memory.len(), ptr, l.size, l.align)?],
+                &mut result,
+            )?;
+        } else {
+            result.extend_from_slice(&raw)
+        }
+        if result.len() != l.flat {
+            return Err(BAD);
+        }
+        let mut budget = MAX_BYTES;
+        let value = if matches!(ty, T::Unit) {
+            None
+        } else {
+            Some(lift(ty, &result, memory, sig.encoding, &mut budget)?)
+        };
+        if let Some(post) = sig.post {
+            self.invoke(post, &raw)?;
+        }
+        Ok(value)
+    }
+}
+
+pub fn exports() -> impl Iterator<Item = &'static str> {
+    LIFT.iter().map(|(n, _)| *n)
+}
+
+impl<H: Host> Instance<H> {
+    /// Parse flat CLI arguments using the validated component signature.
+    pub fn invoke_component_text(&mut self, name: &str, values: &[String]) -> R<Option<V>> {
+        let (_, (_, sig)) = LIFT
+            .iter()
+            .find(|(n, _)| *n == name)
+            .ok_or(Trap::UnknownExport)?;
+        if values.len() != sig.params.len() {
+            return Err(BAD);
+        }
+        let args = sig
+            .params
+            .iter()
+            .zip(values)
+            .map(|(ty, arg)| {
+                Ok(match ty {
+                    T::String => V::String(arg.clone()),
+                    T::Bool => V::Bool(arg.parse().map_err(|_| BAD)?),
+                    T::Char => V::Char(arg.parse().map_err(|_| BAD)?),
+                    T::F32 => V::F32(arg.parse().map_err(|_| BAD)?),
+                    T::F64 => V::F64(arg.parse().map_err(|_| BAD)?),
+                    T::U8 | T::U16 | T::U32 | T::U64 => V::Unsigned(arg.parse().map_err(|_| BAD)?),
+                    T::S8 | T::S16 | T::S32 | T::S64 => V::Signed(arg.parse().map_err(|_| BAD)?),
+                    T::List(T::U8) => V::Bytes(arg.as_bytes().to_vec()),
+                    _ => return Err(BAD),
+                })
+            })
+            .collect::<R<Vec<_>>>()?;
+        self.invoke_component(name, &args)
+    }
+}

@@ -1,0 +1,63 @@
+#![forbid(unsafe_code)]
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap, component::Preview2};
+use std::io::{Read, Write};
+use std::time::{Duration, Instant};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(3);
+    let name = args.next().ok_or("expected component export")?;
+    let mut host = Preview2::default();
+    let mut limits = Limits::default();
+    let mut values = vec![];
+    while let Some(key) = args.next() {
+        let val = args.next().ok_or("missing value")?;
+        match key.as_str() {
+            "value" => values.push(val),
+            "arg" => host.args.push(val),
+            "env" => host
+                .env
+                .push((val, args.next().ok_or("missing environment value")?)),
+            "stdin" => host.stdin = val.into_bytes(),
+            "stdin-file" => {
+                let file = std::fs::File::open(val)?;
+                if !file.metadata()?.is_file() {
+                    return Err("expected a regular input file".into());
+                }
+                file.take((16 << 20) + 1).read_to_end(&mut host.stdin)?;
+                if host.stdin.len() > 16 << 20 {
+                    return Err("input larger than 16 MiB".into());
+                }
+            }
+            "fuel" => limits.fuel = val.parse()?,
+            "pages" => limits.max_pages = val.parse()?,
+            "depth" => limits.max_call_depth = val.parse()?,
+            "timeout" => {
+                limits.deadline = Some(
+                    Instant::now()
+                        .checked_add(Duration::from_millis(val.parse()?))
+                        .ok_or("timeout overflow")?,
+                )
+            }
+            "output" => host.output_limit = val.parse()?,
+            _ => return Err("unsupported component option".into()),
+        }
+    }
+    let mut vm = Instance::new(host, limits)?;
+    let result = if name == "_start" && values.is_empty() {
+        vm.run_command().map(|()| None)
+    } else {
+        vm.invoke_component_text(&name, &values)
+    };
+    std::io::stdout().write_all(&vm.host.stdout)?;
+    std::io::stderr().write_all(&vm.host.stderr)?;
+    match result {
+        Ok(Some(V::String(s))) => println!("{s}"),
+        Ok(Some(V::Signed(n))) => println!("{n}"),
+        Ok(Some(V::Unsigned(n))) => println!("{n}"),
+        Ok(Some(V::Bool(b))) => println!("{b}"),
+        Ok(Some(v)) => println!("{v:?}"),
+        Ok(None) | Err(Trap::Exit(0)) => {}
+        Err(t) => return Err(t.into()),
+    }
+    Ok(())
+}

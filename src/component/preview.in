@@ -1,0 +1,257 @@
+/// WASI 0.2 CLI capabilities. Inputs, environment, clocks, random bytes and
+/// output budgets are all explicit. No process environment is inherited.
+#[derive(Clone)]
+pub struct Preview2 {
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub stdin: Vec<u8>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub output_limit: usize,
+    pub clock: Option<fn(bool) -> u64>,
+    pub random: Option<fn(&mut [u8]) -> bool>,
+    position: usize,
+    next: u32,
+    resources: std::collections::BTreeMap<u32, Resource>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Resource {
+    In,
+    Out,
+    Err,
+    Poll(Option<u64>),
+}
+
+impl Default for Preview2 {
+    fn default() -> Self {
+        Self {
+            args: vec![],
+            env: vec![],
+            stdin: vec![],
+            stdout: vec![],
+            stderr: vec![],
+            output_limit: 1 << 20,
+            clock: None,
+            random: None,
+            position: 0,
+            next: 1,
+            resources: Default::default(),
+        }
+    }
+}
+
+impl Preview2 {
+    fn own(&mut self, r: Resource) -> R<V> {
+        if self.resources.len() >= 65536 {
+            return Err(LIMIT);
+        }
+        let id = self.next;
+        self.next = self.next.checked_add(1).ok_or(LIMIT)?;
+        self.resources.insert(id, r);
+        Ok(V::Handle(id))
+    }
+    fn handle(&self, id: u32) -> R<Resource> {
+        self.resources
+            .get(&id)
+            .copied()
+            .ok_or(Trap::InvalidReference)
+    }
+    fn remaining(&self) -> usize {
+        self.output_limit
+            .saturating_sub(self.stdout.len())
+            .saturating_sub(self.stderr.len())
+    }
+    fn now(&self, wall: bool) -> R<u64> {
+        Ok(self.clock.ok_or(Trap::UnknownImport)?(wall))
+    }
+    fn ready(&self, id: u32) -> R<bool> {
+        match self.handle(id)? {
+            Resource::Poll(Some(time)) => Ok(self.now(false)? >= time),
+            Resource::Poll(None) => Ok(true),
+            _ => Err(BAD),
+        }
+    }
+}
+
+impl Host for Preview2 {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> R<Vec<u64>> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, iface: &str, name: &str, args: &[V]) -> R<Option<V>> {
+        use V::*;
+        let interface = match iface.split_once('@') {
+            Some((id, v)) if v.starts_with("0.2.") => id,
+            Some(_) => return Err(Trap::UnknownImport),
+            None => iface,
+        };
+        let ok = |v: V| Case(0, Some(Box::new(v)));
+        let closed = || Case(1, Some(Box::new(Case(1, None))));
+        let output = |s: Resource| matches!(s, Resource::Out | Resource::Err);
+        let v = match (interface, name, args) {
+            ("resource-drop", _, [Handle(id)]) => {
+                self.resources.remove(id).ok_or(Trap::InvalidReference)?;
+                return Ok(None);
+            }
+            ("wasi:cli/environment", "get-arguments", []) => {
+                List(self.args.iter().cloned().map(String).collect())
+            }
+            ("wasi:cli/environment", "get-environment", []) => List(
+                self.env
+                    .iter()
+                    .map(|(k, v)| Product(vec![String(k.clone()), String(v.clone())]))
+                    .collect(),
+            ),
+            ("wasi:cli/environment", "initial-cwd", []) => Case(0, None),
+            ("wasi:cli/exit", "exit", [Case(status, None)]) => {
+                return Err(Trap::Exit(u32::from(*status != 0)));
+            }
+            ("wasi:cli/exit", "exit-with-code", [Unsigned(n)]) => {
+                return Err(Trap::Exit(*n as u32));
+            }
+            ("wasi:cli/stdout", "get-stdout", []) => self.own(Resource::Out)?,
+            ("wasi:cli/stderr", "get-stderr", []) => self.own(Resource::Err)?,
+            ("wasi:cli/stdin", "get-stdin", []) => self.own(Resource::In)?,
+            ("wasi:cli/terminal-stdin", "get-terminal-stdin", [])
+            | ("wasi:cli/terminal-stdout", "get-terminal-stdout", [])
+            | ("wasi:cli/terminal-stderr", "get-terminal-stderr", []) => Case(0, None),
+            ("wasi:io/streams", "[method]output-stream.check-write", [Handle(id)])
+                if output(self.handle(*id)?) =>
+            {
+                if self.remaining() == 0 {
+                    closed()
+                } else {
+                    ok(Unsigned(self.remaining().min(65536) as u64))
+                }
+            }
+            (
+                "wasi:io/streams",
+                "[method]output-stream.write" | "[method]output-stream.blocking-write-and-flush",
+                [Handle(id), Bytes(bytes)],
+            ) => {
+                let target = self.handle(*id)?;
+                if !output(target) {
+                    return Err(BAD);
+                }
+                if bytes.len() > self.remaining() {
+                    closed()
+                } else {
+                    if target == Resource::Out {
+                        self.stdout.extend_from_slice(bytes)
+                    } else {
+                        self.stderr.extend_from_slice(bytes)
+                    }
+                    Case(0, None)
+                }
+            }
+            (
+                "wasi:io/streams",
+                "[method]output-stream.flush" | "[method]output-stream.blocking-flush",
+                [Handle(id)],
+            ) if output(self.handle(*id)?) => Case(0, None),
+            (
+                "wasi:io/streams",
+                "[method]input-stream.read"
+                | "[method]input-stream.blocking-read"
+                | "[method]input-stream.skip"
+                | "[method]input-stream.blocking-skip",
+                [Handle(id), Unsigned(n)],
+            ) if self.handle(*id)? == Resource::In => {
+                let len = usize::try_from(*n)
+                    .unwrap_or(usize::MAX)
+                    .min(65536)
+                    .min(self.stdin.len().saturating_sub(self.position));
+                let start = self.position;
+                self.position += len;
+                if len == 0 && *n != 0 {
+                    closed()
+                } else if name.ends_with("skip") {
+                    ok(Unsigned(len as u64))
+                } else {
+                    ok(Bytes(self.stdin[start..start + len].to_vec()))
+                }
+            }
+            ("wasi:io/streams", "[method]output-stream.subscribe", [Handle(id)])
+                if output(self.handle(*id)?) =>
+            {
+                self.own(Resource::Poll(None))?
+            }
+            ("wasi:io/streams", "[method]input-stream.subscribe", [Handle(id)])
+                if self.handle(*id)? == Resource::In =>
+            {
+                self.own(Resource::Poll(None))?
+            }
+            ("wasi:io/poll", "[method]pollable.ready", [Handle(id)]) => Bool(self.ready(*id)?),
+            ("wasi:io/poll", "[method]pollable.block", [Handle(id)]) => {
+                if !self.ready(*id)? {
+                    return Err(Trap::UnknownImport);
+                }
+                return Ok(None);
+            }
+            ("wasi:io/poll", "poll", [List(items)]) => {
+                let mut ids = vec![];
+                for (i, item) in items.iter().enumerate() {
+                    let Handle(id) = item else { return Err(BAD) };
+                    if self.ready(*id)? {
+                        ids.push(Unsigned(i as u64))
+                    }
+                }
+                if ids.is_empty() {
+                    return Err(Trap::UnknownImport);
+                }
+                List(ids)
+            }
+            ("wasi:clocks/monotonic-clock", "now", []) => Unsigned(self.now(false)?),
+            ("wasi:clocks/monotonic-clock", "resolution", []) if self.clock.is_some() => {
+                Unsigned(1)
+            }
+            ("wasi:clocks/monotonic-clock", "subscribe-duration", [Unsigned(n)]) => {
+                self.own(Resource::Poll(Some(self.now(false)?.saturating_add(*n))))?
+            }
+            ("wasi:clocks/monotonic-clock", "subscribe-instant", [Unsigned(n)]) => {
+                self.own(Resource::Poll(Some(*n)))?
+            }
+            ("wasi:clocks/wall-clock", "now" | "resolution", []) if self.clock.is_some() => {
+                let n = if name == "now" { self.now(true)? } else { 1 };
+                Product(vec![
+                    Unsigned(n / 1_000_000_000),
+                    Unsigned(n % 1_000_000_000),
+                ])
+            }
+            ("wasi:random/random", "get-random-bytes", [Unsigned(n)]) => {
+                if *n > MAX_BYTES as u64 {
+                    return Err(LIMIT);
+                }
+                let mut bytes = vec![0; *n as usize];
+                if !self.random.ok_or(Trap::UnknownImport)?(&mut bytes) {
+                    return Err(Trap::UnknownImport);
+                }
+                Bytes(bytes)
+            }
+            ("wasi:random/random", "get-random-u64", []) => {
+                let mut bytes = [0; 8];
+                if !self.random.ok_or(Trap::UnknownImport)?(&mut bytes) {
+                    return Err(Trap::UnknownImport);
+                }
+                Unsigned(u64::from_le_bytes(bytes))
+            }
+            ("wasi:filesystem/preopens", "get-directories", []) => List(vec![]),
+            _ => return Err(Trap::UnknownImport),
+        };
+        Ok(Some(v))
+    }
+}
+
+impl Instance<Preview2> {
+    pub fn run_command(&mut self) -> R<()> {
+        let run = exports()
+            .find(|name| name.starts_with("wasi:cli/run@0.2.") && name.ends_with("#run"))
+            .ok_or(Trap::UnknownExport)?;
+        match self.invoke_component(run, &[]) {
+            Ok(Some(V::Case(0, None))) | Err(Trap::Exit(0)) => Ok(()),
+            Ok(Some(V::Case(1, None))) => Err(Trap::Exit(1)),
+            Err(trap) => Err(trap),
+            _ => Err(BAD),
+        }
+    }
+}

@@ -37,8 +37,35 @@ impl std::fmt::Display for Trap {
 
 impl std::error::Error for Trap {}
 
+/// Owned canonical ABI values used by generated component bindings.
+/// Products use declaration order. A variant carries its case index.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ComponentValue {
+    Bool(bool),
+    Signed(i64),
+    Unsigned(u64),
+    F32(f32),
+    F64(f64),
+    Char(char),
+    String(String),
+    Bytes(Vec<u8>),
+    List(Vec<ComponentValue>),
+    Product(Vec<ComponentValue>),
+    Case(u32, Option<Box<ComponentValue>>),
+    Handle(u32),
+}
+
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
+    /// Called after validating and copying the arguments of a canonical import.
+    fn canonical(
+        &mut self,
+        _interface: &str,
+        _function: &str,
+        _args: &[ComponentValue],
+    ) -> Result<Option<ComponentValue>, Trap> {
+        Err(Trap::UnknownImport)
+    }
     /// Check an imported Wasm signature before guest initialization. Hosts
     /// that forward a capability should also forward this validation hook.
     fn validate_import(
@@ -114,6 +141,8 @@ pub struct Runtime {
     pub function_counts: Vec<u64>,
     #[doc(hidden)]
     pub pending: Option<u64>,
+    #[doc(hidden)]
+    pub canonical_lock: bool,
     exceptions: Vec<GuestException>,
     exception_slots: usize,
     pub limits: Limits,
@@ -238,6 +267,7 @@ impl Runtime {
             high_globals: Vec::new(),
             function_counts: Vec::new(),
             pending: None,
+            canonical_lock: false,
             exceptions: Vec::new(),
             exception_slots: 0,
             limits,

@@ -76,6 +76,7 @@ jobs:
           tar -xzf sdk.tar.gz --strip-components=1 -C sdk
       - name: Test pinned zlib, Lua and SQLite C recipes
         run: WASI_SDK_PATH="$PWD/sdk" bash scripts/workloads.sh sdk
+      - run: WASI_SDK_PATH="$PWD/sdk" bash scripts/linux-boot.sh
       - name: Exercise the memory-only SQLite API
         run: WASI_SDK_PATH="$PWD/sdk" CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 target/debug/igata test recipes/sqlite-memory/igata.toml
   portability:
@@ -100,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        guest: [cpython, googlesql, inference]
+        guest: [cpython, googlesql, inference, engine]
     runs-on: instabox-medium
     timeout-minutes: 150
     steps:

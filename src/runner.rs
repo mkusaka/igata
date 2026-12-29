@@ -42,6 +42,7 @@ impl Drop for Scratch {
 struct Config {
     export: Option<String>,
     raw: Vec<u64>,
+    values: Vec<String>,
     iterations: Option<u64>,
     pages: Option<u32>,
     fuel: Option<u64>,
@@ -61,13 +62,15 @@ fn number<T: std::str::FromStr>(key: &str, s: &str) -> Result<T, String> {
     s.parse().map_err(|_| format!("invalid number for {key}"))
 }
 
-fn parse(args: &[String], bench: bool) -> Result<Config, String> {
+fn parse(args: &[String], bench: bool, component: bool) -> Result<Config, String> {
     let mut c = Config::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         if !arg.starts_with("--") {
             if c.export.is_none() {
                 c.export = Some(arg.clone());
+            } else if component {
+                c.values.push(arg.clone());
             } else if let Some(hex) = arg.strip_prefix("0x") {
                 c.raw.push(
                     u64::from_str_radix(hex, 16).map_err(|_| "invalid hexadecimal argument")?,
@@ -166,17 +169,33 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .get(1)
         .ok_or("expected run|bench INPUT [EXPORT [RAW_U64...]] [options]")?;
     let bench = args[0] == "bench";
-    let c = parse(&args[2..], bench)?;
+    let component = args[0] == "component";
+    let c = parse(&args[2..], bench, component)?;
+    if component && (c.profile_funcs.is_some() || c.scratch.is_some() || !c.mounts.is_empty()) {
+        return Err("unsupported component host option".into());
+    }
     let scratch = Scratch::new()?;
     let dir = &scratch.0;
     let start = Instant::now();
     let options = igata::Options {
         profile_funcs: c.profile_funcs.is_some(),
+        split_crates: if component { 16 } else { 0 },
         ..Default::default()
     };
     igata::generate(Path::new(input), dir, &options)?;
     let generation = start.elapsed();
-    fs::write(dir.join("src/main.rs"), include_str!("runner.in")).map_err(|e| e.to_string())?;
+    let driver = if component {
+        if !fs::read_to_string(dir.join("src/lib.rs"))
+            .map_err(|e| e.to_string())?
+            .contains("pub mod component {use super::*;")
+        {
+            return Err("expected a WebAssembly component".into());
+        }
+        include_str!("component/runner.in")
+    } else {
+        include_str!("runner.in")
+    };
+    fs::write(dir.join("src/main.rs"), driver).map_err(|e| e.to_string())?;
     let target = dir.join("target");
     let start = Instant::now();
     let mut cargo = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
@@ -185,6 +204,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .arg(dir.join("Cargo.toml"))
         .arg("--target-dir")
         .arg(&target);
+    if component {
+        cargo
+            .args(["-j1"])
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
+            .env("CARGO_INCREMENTAL", "0");
+    }
     if bench {
         cargo.arg("--release");
     }
@@ -231,6 +256,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     if let Some((kind, input)) = c.stdin {
         child.arg(kind).arg(input);
+    }
+    for value in c.values {
+        child.arg("value").arg(value);
     }
     for a in c.raw {
         child.arg("raw").arg(a.to_string());

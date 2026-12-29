@@ -63,7 +63,9 @@ impl<H: Host> Instance<H> {
         self.values.clear();
         self.values.extend_from_slice(args);
         let result = self.dispatch(id);
-        if HAS_HEAP { self.rt.heap.suspend(&[])?; }
+        if HAS_HEAP {
+            self.rt.heap.suspend(&[])?;
+        }
         self.rt.pending = None;
         for _ in self.frames.drain(..) {
             self.rt.leave();
@@ -101,16 +103,17 @@ impl<H: Host> Instance<H> {
                     self.high.resize(end, 0);
                 }
             }
-            if HAS_HEAP { self.rt.heap.suspend(&self.values[..base])?; }
-            let regs = &mut self.values[base..base + f.slots];
+            if HAS_HEAP {
+                self.rt.heap.suspend(&self.values[..base])?;
+            }
             let action = if let Some((m, n)) = f.import {
                 self.rt.tick(1)?;
-                match self.rt.with_memory_mut(|bytes|self.host.call(m, n, &regs[..f.params], bytes)) {
+                match self.call_import(m, n, base, f.params) {
                     Ok(values) => {
                         if values.len() != f.results {
                             return Err(Trap::InvalidArguments);
                         }
-                        regs[..f.results].copy_from_slice(&values);
+                        self.values[base..base + f.results].copy_from_slice(&values);
                         Step::Return
                     }
                     Err(Trap::HostException(tag)) => {
@@ -128,6 +131,7 @@ impl<H: Host> Instance<H> {
                     Err(e) => return Err(e),
                 }
             } else {
+                let regs = &mut self.values[base..base + f.slots];
                 let hi = if WIDE {
                     &mut self.high[base..base + f.slots]
                 } else {
@@ -135,6 +139,7 @@ impl<H: Host> Instance<H> {
                 };
                 f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, hi, pc, base)?
             };
+            let regs = &mut self.values[base..base + f.slots];
             match action {
                 Step::Throw(ex, resume) => {
                     self.rt.pending = Some(ex);

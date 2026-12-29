@@ -70,10 +70,13 @@ fn run() -> Result<(), String> {
             igata::generate(input, &dir, &o)
         }
         Some("inspect") => igata::inspect(Path::new(args.get(1).ok_or("expected module")?)),
+        #[cfg(feature = "components")]
+        Some("component") => runner::run(&args),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
             println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
+igata component INPUT [EXPORT [VALUES...]] [--arg TEXT] [--env KEY=VALUE] [--stdin TEXT] (requires components)
 igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE]
 igata init|fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");
             Ok(())

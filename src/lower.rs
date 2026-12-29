@@ -39,12 +39,22 @@ fn bounds(m: &Module, b: BlockType) -> (usize, usize) {
         }
     }
 }
+#[derive(Default)]
+pub(super) struct Lowered {
+    pub slots: usize,
+    pub function: String,
+    // Empty for functions emitted in a single code group. Otherwise the
+    // function is a root dispatcher calling these independent modules.
+    pub groups: Vec<String>,
+}
+
 pub(super) fn lower(
     m: &Module,
     f: FuncToValidate<ValidatorResources>,
     body: FunctionBody,
     raw: &[u8],
-) -> Res<(usize, String)> {
+    sharded: bool,
+) -> Res<Lowered> {
     let id = f.index;
     let mut v = f.into_validator(Default::default());
     let mut r = body.get_binary_reader();
@@ -580,16 +590,47 @@ pub(super) fn lower(
         s.push_str("return Ok(Step::Unwind(handle));}}");
     }
     writeln!(code, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+    let mut groups = Vec::new();
     if split {
         fragments.push((first, start, code));
-        s.push_str("type Flow=core::ops::ControlFlow<Step,usize>;fn done(step:Step)->Result<Flow,Trap>{Ok(Flow::Break(step))}");
+        // Group the fragments of unusually large functions across code
+        // crates. Only the dispatcher in the root depends on the groups.
+        // Inline leaf substitution is disabled for sharded builds.
+        const GROUP_BYTES: usize = 180_000;
+        const FLOW: &str = "type Flow=core::ops::ControlFlow<Step,usize>;fn done(step:Step)->Result<Flow,Trap>{Ok(Flow::Break(step))}";
+        let distribute =
+            sharded && fragments.iter().map(|f| f.2.len()).sum::<usize>() > GROUP_BYTES * 2;
+        s.push_str(FLOW);
         let mut dispatch = String::new();
+        let mut chunk = String::new();
         for (a, b, arms) in fragments {
+            let (out, visibility) = if distribute {
+                if chunk.len() >= GROUP_BYTES {
+                    chunk.push('}');
+                    groups.push(std::mem::take(&mut chunk));
+                }
+                if chunk.is_empty() {
+                    writeln!(
+                        chunk,
+                        "pub mod blocks_{id}_{} {{use igata_support::*;{FLOW}",
+                        groups.len()
+                    )?;
+                }
+                write!(dispatch, "{a}..={b}=>blocks_{id}_{}::", groups.len())?;
+                (&mut chunk, "pub ")
+            } else {
+                write!(dispatch, "{a}..={b}=>")?;
+                (&mut s, "")
+            };
             writeln!(
-                s,
-                "#[inline(never)]fn fragment_{a}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Flow,Trap>{{loop{{match pc{{{arms} _ if ({a}..={b}).contains(&pc)=>return Err(Trap::Unreachable),_=>return Ok(Flow::Continue(pc))}}}}}}"
+                out,
+                "#[inline(never)]{visibility}fn fragment_{a}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Flow,Trap>{{loop{{match pc{{{arms} _ if ({a}..={b}).contains(&pc)=>return Err(Trap::Unreachable),_=>return Ok(Flow::Continue(pc))}}}}}}"
             )?;
-            writeln!(dispatch, "{a}..={b}=>fragment_{a}(rt,x,hi,pc,base)?,")?;
+            writeln!(dispatch, "fragment_{a}(rt,x,hi,pc,base)?,")?;
+        }
+        if !chunk.is_empty() {
+            chunk.push('}');
+            groups.push(chunk);
         }
         writeln!(
             s,
@@ -601,7 +642,11 @@ pub(super) fn lower(
             "loop{{match pc{{{code}_=>return Err(Trap::Unreachable)}}}}}}"
         )?;
     }
-    Ok((slots, s))
+    Ok(Lowered {
+        slots,
+        function: s,
+        groups,
+    })
 }
 
 fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {

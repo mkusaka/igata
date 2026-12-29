@@ -1,0 +1,14 @@
+impl<H: Host> Instance<H> {
+    #[inline(always)]
+    fn call_import(
+        &mut self,
+        module: &str,
+        name: &str,
+        base: usize,
+        count: usize,
+    ) -> Result<Vec<u64>, Trap> {
+        let args = &self.values[base..base + count];
+        self.rt
+            .with_memory_mut(|memory| self.host.call(module, name, args, memory))
+    }
+}

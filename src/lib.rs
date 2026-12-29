@@ -2,7 +2,7 @@
 #![deny(unsafe_code)]
 pub mod build;
 #[cfg(feature = "components")]
-mod component;
+pub mod component;
 mod fold;
 pub mod gc;
 mod initializers;
@@ -355,6 +355,8 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     let bytes = wat::parse_file(input)?;
     #[cfg(feature = "components")]
     let mut bytes = bytes;
+    #[cfg(feature = "components")]
+    let mut component_plan = None;
     if let Some(index) = o.extract_core {
         #[cfg(feature = "components")]
         {
@@ -369,7 +371,17 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
             return Err("rebuild Igata with --features components".into());
         }
     } else if Parser::is_component(&bytes) {
-        return Err("select a core module with --extract-core INDEX".into());
+        #[cfg(feature = "components")]
+        {
+            if !o.entries.is_empty() {
+                return Err("component bindings require all canonical entry points".into());
+            }
+            let linked = component::link(&bytes)?;
+            bytes = linked.wasm;
+            component_plan = Some(linked.bindings);
+        }
+        #[cfg(not(feature = "components"))]
+        return Err("rebuild Igata with --features components".into());
     }
 
     let (mut m, bodies) = parse(&bytes)?;
@@ -534,7 +546,8 @@ native-simd=[]
     }
     root.push_str("}\nstatic FUNCS:&[Func]=&[\n");
     let mut code = String::new();
-    let mut files = 0;
+    let mut file_sizes = Vec::new();
+    let mut dispatchers = String::new();
     let plan = plan_functions(&m, &bodies)?;
     if o.debug_map {
         let map=bodies.iter().map(|(f,b)|serde_json::json!({"index":f.index,"source_start":b.range().start,"source_end":b.range().end,"emitted":plan[f.index as usize]})).collect::<Vec<_>>();
@@ -627,9 +640,9 @@ native-simd=[]
                         .map(|(f, b)| {
                             if plan[f.index as usize] != Some(f.index as usize) {
                                 f.into_validator(Default::default()).validate(&b)?;
-                                return Ok((0, String::new()));
+                                return Ok(lower::Lowered::default());
                             }
-                            lower::lower(module, f, b, raw)
+                            lower::lower(module, f, b, raw, shards > 1)
                         })
                         .collect::<Res<Vec<_>>>()
                 }));
@@ -639,8 +652,8 @@ native-simd=[]
                 .map(|w| w.join().unwrap())
                 .collect::<Res<Vec<_>>>()
         })?;
-        for (slots, src) in outputs.into_iter().flatten() {
-            sizes[id] = slots;
+        for lowered in outputs.into_iter().flatten() {
+            sizes[id] = lowered.slots;
             if let Some(original) = plan[id] {
                 metadata(
                     &mut root,
@@ -656,15 +669,23 @@ native-simd=[]
                 unused.entry(ty).or_insert(id);
                 writeln!(root, "UNUSED{ty},")?;
             }
-            code.push_str(&src);
+            if lowered.groups.is_empty() {
+                code.push_str(&lowered.function);
+            } else {
+                dispatchers.push_str(&lowered.function);
+                for group in lowered.groups {
+                    output.put(&dir.join(format!("part{}.rs", file_sizes.len())), &group)?;
+                    file_sizes.push(group.len());
+                }
+            }
             id += 1;
             if !code.is_empty()
                 && ((id - m.imports.len()).is_multiple_of(split)
-                    || code.len() > 2_000_000
+                    || code.len() > if shards > 1 { 300_000 } else { 2_000_000 }
                     || id == m.funcs.len())
             {
-                output.put(&dir.join(format!("part{files}.rs")), &code)?;
-                files += 1;
+                output.put(&dir.join(format!("part{}.rs", file_sizes.len())), &code)?;
+                file_sizes.push(code.len());
                 code.clear();
             }
         }
@@ -676,10 +697,11 @@ native-simd=[]
 
         root.push_str(";\n");
     }
+    root.push_str(&dispatchers);
     if shards > 1 {
-        for shard in 0..shards.min(files) {
+        for (shard, files) in balance_groups(&file_sizes, shards).into_iter().enumerate() {
             let mut part = format!("{header}use igata_support::*;\n");
-            for i in (shard..files).step_by(shards) {
+            for i in files {
                 writeln!(part, "include!(\"part{i}.rs\");")?;
             }
             output.put(&dir.join(format!("group{shard}.rs")), part)?;
@@ -688,12 +710,21 @@ native-simd=[]
             writeln!(deps, "igata-group{shard}={{path=\"src/group{shard}\"}}")?;
         }
     } else {
-        for i in 0..files {
+        for i in 0..file_sizes.len() {
             writeln!(root, "include!(\"part{i}.rs\");")?
         }
     }
     if m.has_data {
         output.put(&dir.join("data.bin"), &m.data)?
+    }
+    #[cfg(feature = "components")]
+    let bindings = component_plan;
+    #[cfg(not(feature = "components"))]
+    let bindings: Option<String> = None;
+    if let Some(source) = bindings {
+        root.push_str(&source);
+    } else {
+        root.push_str(include_str!("core_import.in"));
     }
     output.put(&dir.join("lib.rs"), root)?;
     if m.wide {
@@ -725,6 +756,24 @@ native-simd=[]
     output.commit()?;
     Ok(files)
 }
+// Longest processing time first, using source length as a cost estimate.
+// Stable input indices break ties so worker completion order never matters.
+fn balance_groups(sizes: &[usize], limit: usize) -> Vec<Vec<usize>> {
+    use std::cmp::Reverse;
+    let mut groups = vec![Vec::new(); limit.min(sizes.len())];
+    let mut loads = (0..groups.len())
+        .map(|i| Reverse((0usize, i)))
+        .collect::<std::collections::BinaryHeap<_>>();
+    let mut files = (0..sizes.len()).collect::<Vec<_>>();
+    files.sort_unstable_by_key(|&i| (Reverse(sizes[i]), i));
+    for i in files {
+        let Reverse((load, group)) = loads.pop().unwrap();
+        groups[group].push(i);
+        loads.push(Reverse((load + sizes[i], group)));
+    }
+    groups
+}
+
 fn flush_data(init: &mut String, run: &mut String) -> Res<()> {
     if !run.is_empty() {
         writeln!(
