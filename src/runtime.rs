@@ -481,6 +481,43 @@ impl Runtime {
     pub fn total_pages(&self) -> u64 {
         self.size() + self.extra.iter().map(Self::size).sum::<u64>()
     }
+    /// The start is a byte address. The length counts array elements.
+    pub fn array_new_memory(
+        &mut self,
+        ty: u32,
+        memory: usize,
+        src: u64,
+        len: u64,
+        width: usize,
+    ) -> Result<u64, Trap> {
+        if memory == 0 {
+            if let Some(shared) = &self.shared {
+                return self
+                    .heap
+                    .array_new_data(ty, &shared.lock().bytes, src, len, width);
+            }
+            return self.heap.array_new_data(ty, &self.memory, src, len, width);
+        }
+        let other = self.extra.get(memory - 1).ok_or(Trap::MemoryOutOfBounds)?;
+        other.with_memory(|bytes| self.heap.array_new_data(ty, bytes, src, len, width))
+    }
+    /// Snapshot references from the selected live table into a fresh array.
+    pub fn array_new_table(
+        &mut self,
+        ty: u32,
+        table: usize,
+        src: u64,
+        len: u64,
+    ) -> Result<u64, Trap> {
+        let entries = if table == 0 {
+            &self.table
+        } else {
+            self.extra_tables
+                .get(table - 1)
+                .ok_or(Trap::TableOutOfBounds)?
+        };
+        self.heap.array_new_elem(ty, entries, src, len)
+    }
     pub fn memory_at(&self, index: usize) -> Option<&[u8]> {
         let memory = if index == 0 {
             self

@@ -135,3 +135,111 @@ fn generated_guest_preserves_packed_fields_arrays_and_i31() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn array_subslice_preserves_bits_and_identity_without_aliasing() {
+    let mut h = Heap::new(8);
+    let a = h.array_fixed(3, &[42, u128::MAX, 17]).unwrap();
+    let b = h.array_new_array(4, a, 1, 2).unwrap();
+    assert_ne!(a, b);
+    assert_eq!(h.type_id(b), Ok(4));
+    h.array_set(a, 1, 0).unwrap();
+    assert_eq!(h.array_get(b, 0), Ok(u128::MAX));
+    assert_eq!(h.array_get(b, 1), Ok(17));
+    let empty = h.array_new_array(4, a, 3, 0).unwrap();
+    assert_eq!(h.array_len(empty), Ok(0));
+    assert_eq!(
+        h.array_new_array(4, a, 3, 0),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    for (start, len) in [(4, 0), (3, 1), (2, u64::MAX), (u64::MAX, 2)] {
+        assert_eq!(
+            h.array_new_array(4, a, start, len),
+            Err(Trap::ArrayOutOfBounds)
+        );
+    }
+    assert_eq!(
+        h.array_new_array(4, u64::MAX, 0, 0),
+        Err(Trap::NullReference)
+    );
+    assert_eq!(h.used_values(), 8);
+}
+
+#[test]
+fn memory_array_snapshots_across_widths_and_shared_memories() {
+    use igata::{Limits, Runtime};
+    for shared in [false, true] {
+        let mut rt = Runtime::new(Limits::default(), 1, 2, 0, 0).unwrap();
+        rt.extra
+            .push(Runtime::new64(Limits::default(), 1, 2, 0, 0).unwrap());
+        if shared {
+            rt.share_memories(&[0, 1]).unwrap();
+        }
+        for idx in 0..=1 {
+            let mut writer = rt.clone();
+            let target = if shared { &mut writer } else { &mut rt };
+            let mem = if idx == 0 {
+                target
+            } else {
+                &mut target.extra[0]
+            };
+            let bytes: [u8; 32] = std::array::from_fn(|i| (i + 1 + idx * 64) as u8);
+            mem.with_memory_mut(|buf| buf[1..33].copy_from_slice(&bytes));
+            for width in [1, 2, 4, 8, 16] {
+                let r = rt.array_new_memory(7, idx, 1, 2, width).unwrap();
+                for j in 0..2 {
+                    let mut elem = [0; 16];
+                    elem[..width].copy_from_slice(&bytes[j * width..(j + 1) * width]);
+                    assert_eq!(
+                        rt.heap.array_get(r, j as u64),
+                        Ok(u128::from_le_bytes(elem))
+                    );
+                }
+                let end = 65536 - width as u64;
+                rt.array_new_memory(7, idx, end, 1, width).unwrap();
+                rt.array_new_memory(7, idx, 65536, 0, width).unwrap();
+                for (start, len) in [(end + 1, 1), (65537, 0), (1, u64::MAX), (u64::MAX, 1)] {
+                    let before = rt.heap.used_values();
+                    assert_eq!(
+                        rt.array_new_memory(7, idx, start, len, width),
+                        Err(Trap::MemoryOutOfBounds)
+                    );
+                    assert_eq!(rt.heap.used_values(), before);
+                }
+            }
+        }
+        assert_eq!(
+            rt.array_new_memory(7, 2, 0, 0, 1),
+            Err(Trap::MemoryOutOfBounds)
+        );
+        assert_eq!(
+            rt.array_new_memory(7, 0, 0, 1, 3),
+            Err(Trap::InvalidReference)
+        );
+    }
+}
+
+#[test]
+fn table_arrays_retain_references_after_table_mutation() {
+    use igata::{Limits, Runtime};
+    let mut rt = Runtime::new(Limits::default(), 0, 0, 3, 3).unwrap();
+    rt.add_table(3, 3).unwrap();
+    for table in 0..=1 {
+        let obj = rt.heap.struct_new(3, &[table as u128]).unwrap();
+        rt.table_set_at(table, 1, obj).unwrap();
+        let r = rt.array_new_table(5, table, 1, 2).unwrap();
+        rt.table_set_at(table, 1, u64::MAX).unwrap();
+        rt.heap.collect(&[r]).unwrap();
+        assert_eq!(rt.heap.array_get(r, 0), Ok(obj as u128));
+        assert_eq!(rt.heap.array_get(r, 1), Ok(u64::MAX as u128));
+        assert_eq!(rt.heap.struct_get(obj, 0), Ok(table as u128));
+        rt.array_new_table(5, table, 3, 0).unwrap();
+        for (start, len) in [(4, 0), (3, 1), (2, u64::MAX), (u64::MAX, 2)] {
+            assert_eq!(
+                rt.array_new_table(5, table, start, len),
+                Err(Trap::TableOutOfBounds)
+            );
+        }
+    }
+    assert_eq!(rt.array_new_table(5, 2, 0, 0), Err(Trap::TableOutOfBounds));
+}

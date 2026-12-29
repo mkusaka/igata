@@ -7,10 +7,12 @@ mod fold;
 pub mod gc;
 pub mod half;
 mod half_lower;
+mod half_text;
 mod initializers;
 mod lower;
 mod metadata;
 mod objects;
+pub mod rounding;
 pub mod runtime;
 pub mod simd;
 pub mod strings;
@@ -438,7 +440,7 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
 }
 mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
-    let bytes = wat::parse_file(input)?;
+    let bytes = half_text::read(input)?;
     #[cfg(feature = "components")]
     let mut bytes = bytes;
     #[cfg(feature = "components")]
@@ -520,7 +522,14 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     writeln!(root, "const HAS_HEAP:bool={};", m.object.iter().any(|&b| b))?;
     writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
     let mut support = String::from("pub mod gc;mod runtime;pub use runtime::*;\n");
-    if !m.half.is_empty() {
+    if m.half.values().any(|&(op, _)| (128..188).contains(&op)) {
+        output.put(&dir.join("rounding.rs"), include_str!("rounding.rs"))?;
+        support.push_str("pub mod rounding;\n");
+    }
+    if m.half
+        .values()
+        .any(|&(op, _)| matches!(op, 48 | 49 | 288..))
+    {
         output.put(&dir.join("half.rs"), include_str!("half.rs"))?;
         support.push_str("pub mod half;\n");
     }
@@ -1031,7 +1040,7 @@ fn typed(s: &mut String, name: &str, sig: &FuncType, id: u32) -> Res<()> {
     Ok(())
 }
 pub fn inspect(path: &Path) -> Result<(), String> {
-    let bytes = wat::parse_file(path).map_err(|e| e.to_string())?;
+    let bytes = half_text::read(path).map_err(|e| e.to_string())?;
     #[cfg(feature = "components")]
     if Parser::is_component(&bytes) {
         for (i, module) in component::modules(&bytes)

@@ -228,7 +228,7 @@ impl Heap {
         ty: u32,
         array: bool,
         n: usize,
-        fill: impl FnOnce(&mut Vec<u128>),
+        fill: impl FnOnce(&Self, &mut Vec<u128>),
     ) -> Result<u64, Trap> {
         if n >= self.limit - self.used || n > u32::MAX as usize {
             return Err(Trap::ResourceLimitExceeded);
@@ -237,7 +237,7 @@ impl Heap {
         fields
             .try_reserve_exact(n)
             .map_err(|_| Trap::ResourceLimitExceeded)?;
-        fill(&mut fields);
+        fill(self, &mut fields);
         let i = if let Some(i) = self.free {
             self.free = self.slots[i].next_free.take();
             i
@@ -294,7 +294,7 @@ impl Heap {
         })
     }
     pub fn struct_new(&mut self, ty: u32, values: &[u128]) -> Result<u64, Trap> {
-        self.allocate(ty, false, values.len(), |v| v.extend_from_slice(values))
+        self.allocate(ty, false, values.len(), |_, v| v.extend_from_slice(values))
     }
     pub fn struct_get(&self, r: u64, field: u32) -> Result<u128, Trap> {
         self.fields(r, false)?
@@ -311,10 +311,27 @@ impl Heap {
     }
     pub fn array_new(&mut self, ty: u32, init: u128, len: u64) -> Result<u64, Trap> {
         let n = usize::try_from(len).map_err(|_| Trap::ResourceLimitExceeded)?;
-        self.allocate(ty, true, n, |v| v.resize(n, init))
+        self.allocate(ty, true, n, |_, v| v.resize(n, init))
     }
     pub fn array_fixed(&mut self, ty: u32, values: &[u128]) -> Result<u64, Trap> {
-        self.allocate(ty, true, values.len(), |v| v.extend_from_slice(values))
+        self.allocate(ty, true, values.len(), |_, v| v.extend_from_slice(values))
+    }
+    /// Snapshot a validated source range directly into the new field buffer.
+    /// No intermediate vector or allocation proportional to an invalid length.
+    pub fn array_new_array(
+        &mut self,
+        ty: u32,
+        source: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<u64, Trap> {
+        let range = self.span(source, src, len)?;
+        let index = self.index(source)?;
+        self.allocate(ty, true, range.len(), |heap, fields| {
+            // allocate fills before changing any slots. span checked the object.
+            let object = heap.slots[index].object.as_ref().unwrap();
+            fields.extend_from_slice(&object.fields[range]);
+        })
     }
     pub fn array_len(&self, r: u64) -> Result<u64, Trap> {
         Ok(self.fields(r, true)?.len() as u64)
@@ -464,7 +481,7 @@ impl Heap {
         width: usize,
     ) -> Result<u64, Trap> {
         let values = data_values(data, src, len, width)?;
-        self.allocate(ty, true, len as usize, |v| v.extend(values))
+        self.allocate(ty, true, len as usize, |_, v| v.extend(values))
     }
     pub fn array_init_data(
         &mut self,
@@ -490,7 +507,7 @@ impl Heap {
         len: u64,
     ) -> Result<u64, Trap> {
         let values = segment(elem, src, len, Trap::TableOutOfBounds)?;
-        self.allocate(ty, true, values.len(), |v| {
+        self.allocate(ty, true, values.len(), |_, v| {
             v.extend(values.iter().copied().map(u128::from))
         })
     }

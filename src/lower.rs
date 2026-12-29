@@ -296,7 +296,13 @@ pub(super) fn lower(
     }
     reader.finish()?;
     let batches = countdowns(m, &ops, &starts, raw)?;
-    crate::fold::simplify(&mut ops, &starts, raw);
+    if m.half
+        .range(body.range().start as usize..body.range().end as usize)
+        .next()
+        .is_none()
+    {
+        crate::fold::simplify(&mut ops, &starts, raw);
+    }
     if !stack.is_empty() {
         return Err("missing function end".into());
     }
@@ -431,6 +437,18 @@ pub(super) fn lower(
         let tag = raw[pos];
         let label = |depth: u32| labels[stack[stack.len() - 1 - depth as usize]];
         let out = &mut block;
+        if matches!(tag,0x91..=0x95|0x9f..=0xa3|0xb2..=0xbb)
+            && let Some(&(code, _)) = m.half.get(&pos)
+        {
+            expressions.flush(out)?;
+            let dst = if matches!((code-128)%20,1..=4|6..=9) {
+                b
+            } else {
+                a
+            };
+            writeln!(out, "x[{dst}]=rounding::eval({code},x[{dst}],x[{a}]);")?;
+            continue;
+        }
         if tag == 1 && m.half.contains_key(&pos) {
             block.push_str("std::hint::spin_loop();");
             continue;

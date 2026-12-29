@@ -319,3 +319,69 @@ fn binary16_placeholders_are_neither_fused_nor_aliased_with_f32() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn skewed_worker_batches_are_deterministic() {
+    use std::{
+        collections::BTreeMap,
+        path::{Path, PathBuf},
+    };
+    fn tree(root: &Path, sub: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        for entry in fs::read_dir(root.join(sub)).unwrap() {
+            let entry = entry.unwrap();
+            let path = sub.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                tree(root, &path, files);
+            } else {
+                files.insert(path, fs::read(entry.path()).unwrap());
+            }
+        }
+    }
+    let dir = std::env::temp_dir().join(format!("igata-opt-workers-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let input = dir.join("worker.wat");
+    let mut module = String::from("(module");
+    for i in 0..18 {
+        let steps = " i32.const 1 i32.add".repeat(550 - i * 10);
+        module.push_str(&format!(
+            r#"(func (export "f{i}") (param i32) (result i32) local.get 0{steps})"#
+        ));
+    }
+    let generate = |jobs, bad| {
+        let dest = dir.join(format!("{jobs}-{bad}"));
+        igata::generate(
+            &input,
+            &dest,
+            &igata::Options {
+                jobs,
+                split_crates: 3,
+                split: 2,
+                ..Default::default()
+            },
+        )
+        .map(|_| {
+            let mut files = BTreeMap::new();
+            tree(&dest, Path::new(""), &mut files);
+            files
+        })
+        .map_err(|err| err.to_string())
+    };
+    fs::write(&input, format!("{module})")).unwrap();
+    let single = generate(1, false).unwrap();
+    assert!(!single.is_empty());
+    assert_eq!(single, generate(4, false).unwrap());
+    // Place a short invalid body before a larger one likely to be scheduled first.
+    fs::write(
+        &input,
+        format!(
+            "{module}(func (result i32) f32.const 0)(func {} i32.add))",
+            " nop".repeat(4096)
+        ),
+    )
+    .unwrap();
+    assert_eq!(
+        generate(1, true).unwrap_err(),
+        generate(4, true).unwrap_err()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

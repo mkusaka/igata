@@ -43,7 +43,7 @@ pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
             continue;
         };
         if !body.as_bytes().windows(2).any(
-            |v| matches!(v,[0xfe,4|0x84]|[0xfd,0xa0..=0xa2|0xb0..=0xcf]|[0xfc,0x30|0x31|0xb0|0xb1]),
+            |v| matches!(v,[0xfe,4|0x84]|[0xfd,0xa0..=0xa2|0xb0..=0xcf]|[0xfc,0x30|0x31|0x80..=0xbb]),
         ) {
             continue;
         }
@@ -55,6 +55,19 @@ pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
                 let mut p = r.clone();
                 p.read_u8()?;
                 let op = p.read_var_u32()?;
+                if tag == 0xfc && (128..188).contains(&op) {
+                    let k = ((op - 128) % 20) as u8;
+                    let mut patch = vec![1; p.original_position() as usize - pos];
+                    patch[0] = match k {
+                        0..=4 => 0x91 + k,
+                        5..=9 => 0x9f + k - 5,
+                        _ => 0xb2 + k - 10,
+                    };
+                    sites.insert(pos, (op, 0));
+                    patches.push((pos, patch));
+                    r = p;
+                    continue;
+                }
                 if tag == 0xfe && op == 4 {
                     // Preserve byte offsets for the spin hint, including padded LEBs.
                     sites.insert(pos, (op, 0));

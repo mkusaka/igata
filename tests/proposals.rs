@@ -85,3 +85,8 @@ fn relaxed_validation_is_explicit_and_checks_dead_immediates() {
         assert!(igata::generate(&p, &out, &options).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn directed_rounding() {
+    check("rounding", include_str!("fixtures/rounding.in"));
+}

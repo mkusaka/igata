@@ -1,0 +1,232 @@
+use igata_guest::{Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(
+        vm.export_r0().unwrap(),
+        ((std::f64::consts::SQRT_2) as f32).next_up(),
+        "f32.sqrt_ceil"
+    );
+    assert_eq!(
+        vm.export_r1().unwrap(),
+        ((2.) as f32).next_up(),
+        "f32.add_ceil"
+    );
+    assert_eq!(vm.export_r2().unwrap(), (2.) as f32, "f32.sub_ceil");
+    assert_eq!(
+        vm.export_r3().unwrap(),
+        ((0.) as f32).next_up(),
+        "f32.mul_ceil"
+    );
+    assert_eq!(vm.export_r4().unwrap(), (2. / 3.) as f32, "f32.div_ceil");
+    assert_eq!(
+        vm.export_r5().unwrap(),
+        (std::f64::consts::SQRT_2) as f64,
+        "f64.sqrt_ceil"
+    );
+    assert_eq!(
+        vm.export_r6().unwrap(),
+        ((2.) as f64).next_up(),
+        "f64.add_ceil"
+    );
+    assert_eq!(vm.export_r7().unwrap(), (2.) as f64, "f64.sub_ceil");
+    assert_eq!(
+        vm.export_r8().unwrap(),
+        ((0.) as f64).next_up(),
+        "f64.mul_ceil"
+    );
+    assert_eq!(
+        vm.export_r9().unwrap(),
+        ((2. / 3.) as f64).next_up(),
+        "f64.div_ceil"
+    );
+    assert_eq!(
+        vm.export_r10().unwrap(),
+        16777216f32.next_up(),
+        "f32.convert_ceil_i32_s"
+    );
+    assert_eq!(
+        vm.export_r11().unwrap(),
+        4294967296f32,
+        "f32.convert_ceil_i32_u"
+    );
+    assert_eq!(
+        vm.export_r12().unwrap(),
+        9007199254740992f32.next_up(),
+        "f32.convert_ceil_i64_s"
+    );
+    assert_eq!(
+        vm.export_r13().unwrap(),
+        18446744073709551616f32,
+        "f32.convert_ceil_i64_u"
+    );
+    assert_eq!(
+        vm.export_r14().unwrap(),
+        1f32.next_up(),
+        "f32.demote_ceil_f64"
+    );
+    assert_eq!(
+        vm.export_r15().unwrap(),
+        16777217f64,
+        "f64.convert_ceil_i32_s"
+    );
+    assert_eq!(
+        vm.export_r16().unwrap(),
+        4294967295f64,
+        "f64.convert_ceil_i32_u"
+    );
+    assert_eq!(
+        vm.export_r17().unwrap(),
+        9007199254740992f64.next_up(),
+        "f64.convert_ceil_i64_s"
+    );
+    assert_eq!(
+        vm.export_r18().unwrap(),
+        18446744073709551616f64,
+        "f64.convert_ceil_i64_u"
+    );
+    assert_eq!(vm.export_r19().unwrap(), 1f64, "f64.promote_ceil_f32");
+    assert_eq!(
+        vm.export_r20().unwrap(),
+        (std::f64::consts::SQRT_2) as f32,
+        "f32.sqrt_floor"
+    );
+    assert_eq!(vm.export_r21().unwrap(), (2.) as f32, "f32.add_floor");
+    assert_eq!(
+        vm.export_r22().unwrap(),
+        ((2.) as f32).next_down(),
+        "f32.sub_floor"
+    );
+    assert_eq!(vm.export_r23().unwrap(), (0.) as f32, "f32.mul_floor");
+    assert_eq!(
+        vm.export_r24().unwrap(),
+        ((2. / 3.) as f32).next_down(),
+        "f32.div_floor"
+    );
+    assert_eq!(
+        vm.export_r25().unwrap(),
+        ((std::f64::consts::SQRT_2) as f64).next_down(),
+        "f64.sqrt_floor"
+    );
+    assert_eq!(vm.export_r26().unwrap(), (2.) as f64, "f64.add_floor");
+    assert_eq!(
+        vm.export_r27().unwrap(),
+        ((2.) as f64).next_down(),
+        "f64.sub_floor"
+    );
+    assert_eq!(vm.export_r28().unwrap(), (0.) as f64, "f64.mul_floor");
+    assert_eq!(vm.export_r29().unwrap(), (2. / 3.) as f64, "f64.div_floor");
+    assert_eq!(
+        vm.export_r30().unwrap(),
+        16777216f32,
+        "f32.convert_floor_i32_s"
+    );
+    assert_eq!(
+        vm.export_r31().unwrap(),
+        4294967296f32.next_down(),
+        "f32.convert_floor_i32_u"
+    );
+    assert_eq!(
+        vm.export_r32().unwrap(),
+        9007199254740992f32,
+        "f32.convert_floor_i64_s"
+    );
+    assert_eq!(
+        vm.export_r33().unwrap(),
+        18446744073709551616f32.next_down(),
+        "f32.convert_floor_i64_u"
+    );
+    assert_eq!(vm.export_r34().unwrap(), 1f32, "f32.demote_floor_f64");
+    assert_eq!(
+        vm.export_r35().unwrap(),
+        16777217f64,
+        "f64.convert_floor_i32_s"
+    );
+    assert_eq!(
+        vm.export_r36().unwrap(),
+        4294967295f64,
+        "f64.convert_floor_i32_u"
+    );
+    assert_eq!(
+        vm.export_r37().unwrap(),
+        9007199254740992f64,
+        "f64.convert_floor_i64_s"
+    );
+    assert_eq!(
+        vm.export_r38().unwrap(),
+        18446744073709551616f64.next_down(),
+        "f64.convert_floor_i64_u"
+    );
+    assert_eq!(vm.export_r39().unwrap(), 1f64, "f64.promote_floor_f32");
+    assert_eq!(
+        vm.export_r40().unwrap(),
+        (std::f64::consts::SQRT_2) as f32,
+        "f32.sqrt_trunc"
+    );
+    assert_eq!(vm.export_r41().unwrap(), (2.) as f32, "f32.add_trunc");
+    assert_eq!(
+        vm.export_r42().unwrap(),
+        ((2.) as f32).next_down(),
+        "f32.sub_trunc"
+    );
+    assert_eq!(vm.export_r43().unwrap(), (0.) as f32, "f32.mul_trunc");
+    assert_eq!(
+        vm.export_r44().unwrap(),
+        ((2. / 3.) as f32).next_down(),
+        "f32.div_trunc"
+    );
+    assert_eq!(
+        vm.export_r45().unwrap(),
+        ((std::f64::consts::SQRT_2) as f64).next_down(),
+        "f64.sqrt_trunc"
+    );
+    assert_eq!(vm.export_r46().unwrap(), (2.) as f64, "f64.add_trunc");
+    assert_eq!(
+        vm.export_r47().unwrap(),
+        ((2.) as f64).next_down(),
+        "f64.sub_trunc"
+    );
+    assert_eq!(vm.export_r48().unwrap(), (0.) as f64, "f64.mul_trunc");
+    assert_eq!(vm.export_r49().unwrap(), (2. / 3.) as f64, "f64.div_trunc");
+    assert_eq!(
+        vm.export_r50().unwrap(),
+        16777216f32,
+        "f32.convert_trunc_i32_s"
+    );
+    assert_eq!(
+        vm.export_r51().unwrap(),
+        4294967296f32.next_down(),
+        "f32.convert_trunc_i32_u"
+    );
+    assert_eq!(
+        vm.export_r52().unwrap(),
+        9007199254740992f32,
+        "f32.convert_trunc_i64_s"
+    );
+    assert_eq!(
+        vm.export_r53().unwrap(),
+        18446744073709551616f32.next_down(),
+        "f32.convert_trunc_i64_u"
+    );
+    assert_eq!(vm.export_r54().unwrap(), 1f32, "f32.demote_trunc_f64");
+    assert_eq!(
+        vm.export_r55().unwrap(),
+        16777217f64,
+        "f64.convert_trunc_i32_s"
+    );
+    assert_eq!(
+        vm.export_r56().unwrap(),
+        4294967295f64,
+        "f64.convert_trunc_i32_u"
+    );
+    assert_eq!(
+        vm.export_r57().unwrap(),
+        9007199254740992f64,
+        "f64.convert_trunc_i64_s"
+    );
+    assert_eq!(
+        vm.export_r58().unwrap(),
+        18446744073709551616f64.next_down(),
+        "f64.convert_trunc_i64_u"
+    );
+    assert_eq!(vm.export_r59().unwrap(), 1f64, "f64.promote_trunc_f32");
+}
