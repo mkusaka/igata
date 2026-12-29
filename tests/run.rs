@@ -306,3 +306,52 @@ fn malformed_wasi_import_is_rejected_before_start_side_effects() {
     assert!(!stderr.contains("Exit(7)"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+#[ignore = "requires wasm32-unknown-unknown and Node"]
+fn generated_tables_reject_wide_handles_on_32_bit_targets() {
+    use std::{fs, path::Path};
+    let dir = std::env::temp_dir().join(format!("igata-tables32-{}", std::process::id()));
+    igata::compile(Path::new("tests/guests/tables.wat"), &dir).unwrap();
+    let manifest = dir.join("Cargo.toml");
+    let mut cargo = fs::read_to_string(&manifest).unwrap();
+    cargo.push_str("\n[[example]]\nname = \"check32\"\ncrate-type = [\"cdylib\"]\n");
+    fs::write(&manifest, cargo).unwrap();
+    fs::create_dir(dir.join("examples")).unwrap();
+    fs::write(
+        dir.join("examples/check32.rs"),
+        concat!(
+            include_str!("fixtures/tables.in"),
+            "\n#[unsafe(no_mangle)] pub extern \"C\" fn check32() { main() }\n"
+        ),
+    )
+    .unwrap();
+    let status = Command::new(env!("CARGO"))
+        .args([
+            "build",
+            "--offline",
+            "--quiet",
+            "-j1",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--example",
+            "check32",
+            "--manifest-path",
+        ])
+        .arg(&manifest)
+        .env_remove("CARGO_TARGET_DIR")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let script = r#"
+        const m = new WebAssembly.Module(require('fs').readFileSync(process.argv[1]));
+        new WebAssembly.Instance(m).exports.check32();
+    "#;
+    let status = Command::new("node")
+        .args(["-e", script])
+        .arg(dir.join("target/wasm32-unknown-unknown/debug/examples/check32.wasm"))
+        .status()
+        .unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(status.success());
+}

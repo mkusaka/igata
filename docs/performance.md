@@ -234,8 +234,8 @@ The original pass recognized contiguous patterns in private memory32 for slice
 operations. The guard checks the span, remaining fuel and harmful forward
 overlap. A batch covers at most 64 trips or 1,024 instructions, whichever
 is smaller. Falling back to scalar execution preserves the first trap
-and all earlier writes. [Regression tests](../tests/optimizer.rs) compare
-5,700 paired executions over different offsets, lengths and fuel budgets.
+and all earlier writes. The original [regression tests](../tests/optimizer.rs)
+compared 5,700 paired executions over different offsets, lengths and fuel budgets.
 They also cover host-truncated memory and binary16 operations that look
 like f32 accesses during validation but touch only two bytes.
 
@@ -261,7 +261,7 @@ kernel. Results are medians in nanoseconds per iteration.
 
 Generated body source grew from 2,038 to 3,988 bytes. Another 7,980
 paired executions in [the optimizer suite](../tests/optimizer.rs)
-compare results, traps, fuel and page contents, including addresses
+compared results, traps, fuel and page contents, including addresses
 above 4 GiB and overflowing effective addresses. The allocated page
 is 64 KiB. These tests exercise rejection of large invalid pointers
 and do not measure throughput on multi-gigabyte allocations.
@@ -420,6 +420,43 @@ and measured 0.1151 ns versus 0.0362 ns externally. This did not improve
 the relative gap and the branch was discarded. Increasing the batch size
 would delay cancellation checks, so the 64-trip cap remains in effect.
 
+
+### Fill loop follow-up
+
+A later assembly check on x86-64 found real stores in the external
+translator's optimized fill function. LLVM emitted two unaligned
+16-byte stores per vector iteration and a scalar tail. The Igata
+baseline called `memset` for a dynamic length and repeated the range
+check and block dispatch for each group of at most 64 elements. Both
+drivers read back the entire page outside the timer.
+
+Igata now computes the writable prefix that fits the remaining fuel.
+It fills complete 64-element slices in a tight loop with a budget and
+cancellation check before each slice. Any short tail returns to the
+ordinary checkpoint. Repeated bytes are valid for one-, two-, four-
+and eight-byte stores. A single call to fill the entire range would
+defer cancellation until the end of a potentially large write.
+
+The contiguous fixtures ran in the order baseline, revised, revised,
+baseline with Ohm and mold. Each run used 101 measured invocations
+of 8,000 byte stores after three warmups. All page checks passed and
+every fill checksum was `bdef86d4`.
+
+| Address type | Earlier ns/byte | Revised ns/byte | Generated fixture bytes |
+|---|---:|---:|---:|
+| memory32 | 0.1426 / 0.1328 | 0.0537 / 0.0426 | 4,027 → 4,714 |
+| memory64 | 0.1490 / 0.1403 | 0.0726 / 0.0714 | 3,988 → 4,675 |
+
+A separate rerun of `scripts/perf-translators.sh` measured 0.0714 ns/byte
+for Igata and 0.0275 for wasm2rs (median of three medians). The external
+fill remained faster on this host. Its default settings omit metering
+and cooperative interruption polls.
+
+The expanded [tests](../tests/optimizer.rs) compare 17,820 memory32
+and 23,490 memory64 executions against scalar loops. These include
+unaligned repeated-byte stores with displacements, buffers that end
+between complete chunks, and fuel immediately below and above the
+64- and 128-iteration boundaries.
 
 ### 64-bit counters
 

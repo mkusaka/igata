@@ -29,4 +29,12 @@ fn main() {
     g.export_init().unwrap();
     g.export_copy(0, 1, 1).unwrap();
     assert_eq!(g.export_tail(0), Ok(22));
+    assert_eq!(g.export_exact(0), Ok(1));
+    // On a 32-bit target the low words of these invalid handles would
+    // otherwise select valid guest functions 0 and 1.
+    for handle in [1u64 << 32, (1u64 << 32) + 1, 1u64 << 63] {
+        g.rt.table[0] = handle;
+        assert_eq!(g.export_exact(0), Ok(0));
+        assert_eq!(g.export_indirect(0), Err(Trap::IndirectCallTypeMismatch));
+    }
 }

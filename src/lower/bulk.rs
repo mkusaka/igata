@@ -92,6 +92,7 @@ pub(super) fn header(
     let bump =
         |index| format!("x[{index}]=(x[{index}] as {kind}).wrapping_add(bytes as {kind}) as u64;");
     let advance_dst = bump(dst);
+    let cost = body.len() + 5;
     let (width, setup, guard, action) = match body.len() {
         7 => {
             let (width, offset) = store(&body[2].0)?;
@@ -106,12 +107,41 @@ pub(super) fn header(
                 I64Const { value } => repeated(value as u64, width)?,
                 _ => return None,
             };
-            (
-                width,
-                format!("let d=x[{dst}].saturating_add({offset});"),
-                "d<=last",
-                format!("rt.memory[d as usize..(d+bytes) as usize].fill({byte});{advance_dst}"),
-            )
+            // Bound the full writable prefix once, then poll and charge
+            // every 64 elements. A fixed-size fill avoids a dynamic memset
+            // call for each chunk. Leave any tail for the next checkpoint.
+            // The block entry already consumed the first iteration's fuel.
+            let chunk = 64 * width;
+            debug_assert!(cost * 64 <= 1024);
+            return Some(format!(
+                "let d=x[{dst}].saturating_add({offset});
+                let len={length};
+                let funded=((x[{counter}] as u32).wrapping_sub(1) as u64).min(rt.limits.fuel/{cost})+1;
+                let writable=len.saturating_sub(d)/{width};
+                let ready=funded.min(writable);
+                if ready>1 {{
+                    let trips=if ready<64{{ready}}else{{ready&!63}};
+                    let bytes=trips*{width};
+                    let byte={byte};
+                    let end=(d+bytes) as usize;
+                    if trips<64 {{
+                        rt.limits.fuel-=(trips-1)*{cost};
+                        rt.memory[d as usize..end].fill(byte);
+                    }} else {{
+                        rt.limits.fuel-=63*{cost};
+                        let mut at=d as usize;
+                        loop {{
+                            rt.memory[at..at+{chunk}].fill(byte);
+                            at+={chunk};
+                            if at==end {{break}}
+                            rt.tick(64*{cost})?;
+                        }}
+                    }}
+                    {advance_dst}
+                    x[{counter}]=(x[{counter}] as u32).wrapping_sub(trips as u32) as u64;
+                    x[{condition}]=x[{counter}];
+                }} else {{"
+            ));
         }
         9 => {
             let LocalGet { local_index: src } = body[1].0 else {
@@ -172,7 +202,6 @@ pub(super) fn header(
             )
         }
     };
-    let cost = body.len() + 5;
     Some(format!("let extra=((x[{counter}] as u32).wrapping_sub(1) as u64).min({}).min(rt.limits.fuel/{cost});
         let bytes=(extra+1)*{width};
         let len={length};

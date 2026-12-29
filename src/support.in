@@ -10,11 +10,13 @@ pub fn indirect(id: u64, sig: usize) -> Result<usize, Trap> {
     if id == u64::MAX {
         return Err(Trap::UninitializedElement);
     }
+    // A host-provided reference may exceed the target pointer width.
+    let id = usize::try_from(id).map_err(|_| Trap::IndirectCallTypeMismatch)?;
     let f = SIGNATURES
-        .get(id as usize)
+        .get(id)
         .ok_or(Trap::IndirectCallTypeMismatch)?;
     if *f != sig && !gc_subtype(*f as u32, sig as u32) {
         return Err(Trap::IndirectCallTypeMismatch);
     }
-    Ok(id as usize)
+    Ok(id)
 }

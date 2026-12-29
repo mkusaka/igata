@@ -23,8 +23,13 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
     if matches!(name, "bulk" | "bulk64") {
         assert_eq!(
             source.matches("let last=len.saturating_sub(bytes)").count(),
-            3
+            2
         );
+        assert_eq!(
+            source.matches("let writable=len.saturating_sub(d)").count(),
+            4
+        );
+        assert_eq!(source.matches("rt.tick(64*12)").count(), 4);
         if name == "bulk64" {
             assert!(!source.contains("min(1<<32)"));
         }
@@ -224,6 +229,16 @@ fn memory64_batches_preserve_full_addresses_and_first_trap() {
 
 fn check_contiguous(name: &str, fixture: &str) {
     let mut wat = fixture.trim_end().strip_suffix(')').unwrap().to_owned();
+    let ptr = if name == "bulk64" { "i64" } else { "i32" };
+    for (width, store) in [(2, "i64.store16"), (4, "i64.store32"), (8, "i64.store")] {
+        wat.push_str(&format!(r#"
+        (func (export "fill{width}") (param $d {ptr}) (param i32) (param $n i32) (param $unit i32) (result {ptr})
+            loop
+                local.get $d i64.const 0xabababababababab {store} offset=3
+                local.get $d {ptr}.const {width} {ptr}.add local.set $d
+                local.get $n i32.const 1 i32.sub local.tee $n br_if 0
+            end local.get $d)"#));
+    }
     let body = wat.split_once(')').unwrap().1;
     let mut scalar = body
         .replace("(export \"", "(export \"scalar_")
@@ -239,9 +254,9 @@ fn check_contiguous(name: &str, fixture: &str) {
             let mut fast=Instance::new((),Limits::default()).unwrap();
             let mut slow=Instance::new((),Limits::default()).unwrap();
             let original=(0..65536).map(|i|(i*37) as u8).collect::<Vec<_>>();
-            for name in ["copy","fill","sum"] {
+            for name in ["copy","fill","sum","fill2","fill4","fill8"] {
                 let reference=format!("scalar_{name}");
-                let mut addresses=vec![(0,500),(1,0),(0,1),(0,2),(2000,0),(65510,10),
+                let mut addresses=vec![(0,500),(1,0),(0,1),(0,2),(2000,0),(64800,1),(65510,10),
                               (3,65512),(65535,65535),(u32::MAX as u64,0),(2,u32::MAX as u64)];
                 if MEMORY64 {
                     // Include pointers whose lower half alone would be valid,
@@ -249,14 +264,14 @@ fn check_contiguous(name: &str, fixture: &str) {
                     if name!="sum" {
                         addresses.extend([(1<<32,0),(u64::MAX-1,7),(u64::MAX,3)]);
                     }
-                    if name!="fill" {
+                    if !name.starts_with("fill") {
                         addresses.extend([(0,(1<<32)+1),(10,1<<63),(20,u64::MAX)]);
                     }
                 }
                 for (d,s) in addresses {
                     for n in [0,1,2,4,63,64,65,128,129,u32::MAX] {
                         let args=[d,s,n as u64,1];
-                        for fuel in [0,1,13,14,15,18,32,33,34,35,47,63,64,100,250,511,1024,2048,4096] {
+                        for fuel in [0,1,13,14,15,18,32,33,34,35,47,63,64,100,250,511,768,769,780,781,1024,1536,1537,1548,1549,2048,4096] {
                             fast.rt.memory.copy_from_slice(&original);
                             slow.rt.memory.copy_from_slice(&original);
                             fast.rt.limits.fuel=fuel;

@@ -17,4 +17,6 @@
   (func (export "tail") (param i32) (result i32)
     local.get 0 return_call_indirect $out (type $fn))
   (func (export "grow") (param i32) (result i32)
-    ref.null func local.get 0 table.grow $right))
+    ref.null func local.get 0 table.grow $right)
+  (func (export "exact") (param i32) (result i32)
+    local.get 0 table.get $left ref.test (ref (exact $fn))))

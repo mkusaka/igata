@@ -315,7 +315,8 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
             if m.object[i as usize] {
                 format!("rt.heap.type_id({r})==Ok({id})")
             } else {
-                format!("SIGNATURES.get({r} as usize)==Some(&{id})")
+                let slot = format!("usize::try_from({r}).ok()");
+                format!("{slot}.and_then(|i|SIGNATURES.get(i))==Some(&{id})")
             }
         }
         HeapType::Concrete(index) => {
