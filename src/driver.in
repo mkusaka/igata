@@ -2,35 +2,20 @@ pub struct Instance<H: Host = ()> {
     pub rt: Runtime,
     pub host: H,
     values: Vec<u64>,
+    high: Vec<u64>,
     frames: Vec<(usize, usize, usize)>,
 }
 
-enum Step {
-    Return,
-    Call(usize, usize, usize),
-    Tail(usize, usize),
-}
-type Code = fn(&mut Runtime, &mut [u64], usize, usize) -> Result<Step, Trap>;
+type Code = fn(&mut Runtime, &mut [u64], &mut [u64], usize, usize) -> Result<Step, Trap>;
 struct Func {
+    vector_abi: bool,
+    vectors: &'static [usize],
     params: usize,
     results: usize,
-    sig: usize,
+
     slots: usize,
     code: Option<Code>,
     import: Option<(&'static str, &'static str)>,
-}
-fn indirect(rt: &Runtime, i: u64, sig: usize) -> Result<usize, Trap> {
-    let id = rt.table_get(i)?;
-    if id == u64::MAX {
-        return Err(Trap::UninitializedElement);
-    }
-    let f = FUNCS
-        .get(id as usize)
-        .ok_or(Trap::IndirectCallTypeMismatch)?;
-    if f.sig != sig {
-        return Err(Trap::IndirectCallTypeMismatch);
-    }
-    Ok(id as usize)
 }
 impl<H: Host> Instance<H> {
     pub fn invoke(&mut self, name: &str, args: &[u64]) -> Result<Vec<u64>, Trap> {
@@ -39,11 +24,42 @@ impl<H: Host> Instance<H> {
     }
 
     fn execute(&mut self, id: usize, args: &[u64]) -> Result<Vec<u64>, Trap> {
+        if FUNCS[id].vector_abi {
+            return Err(Trap::InvalidArguments);
+        }
+        self.execute_parts(id, args, &[])
+    }
+    pub fn invoke128(&mut self, name: &str, args: &[u128]) -> Result<Vec<u128>, Trap> {
+        let id = export(name).ok_or(Trap::UnknownExport)?;
+        if args.len() != FUNCS[id].params {
+            return Err(Trap::InvalidArguments);
+        }
+        let low = args.iter().map(|&x| x as u64).collect::<Vec<_>>();
+        let result = self.execute_parts(id, &low, args)?;
+        Ok(result
+            .into_iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let upper = if FUNCS[id].vectors.contains(&i) {
+                    self.high[i]
+                } else {
+                    0
+                };
+                (x as u128) | ((upper as u128) << 64)
+            })
+            .collect())
+    }
+    fn execute_parts(&mut self, id: usize, args: &[u64], wide: &[u128]) -> Result<Vec<u64>, Trap> {
         let f = &FUNCS[id];
         if args.len() != f.params {
             return Err(Trap::InvalidArguments);
         }
         self.frames.clear();
+        self.high.clear();
+        if WIDE {
+            self.high.extend(wide.iter().map(|x| (x >> 64) as u64));
+            self.high.resize(args.len(), 0);
+        }
         self.values.clear();
         self.values.extend_from_slice(args);
         let result = self.dispatch(id);
@@ -70,6 +86,15 @@ impl<H: Host> Instance<H> {
                     .try_reserve(end - self.values.len())
                     .map_err(|_| Trap::ResourceLimitExceeded)?;
                 self.values.resize(end, 0);
+                if WIDE {
+                    if pc == 0 {
+                        self.high.truncate(base + f.params)
+                    }
+                    self.high
+                        .try_reserve(end - self.high.len())
+                        .map_err(|_| Trap::ResourceLimitExceeded)?;
+                    self.high.resize(end, 0);
+                }
             }
             let regs = &mut self.values[base..base + f.slots];
             let action = if let Some((m, n)) = f.import {
@@ -83,7 +108,12 @@ impl<H: Host> Instance<H> {
                 regs[..f.results].copy_from_slice(&values);
                 Step::Return
             } else {
-                f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, pc, base)?
+                let hi = if WIDE {
+                    &mut self.high[base..base + f.slots]
+                } else {
+                    &mut [][..]
+                };
+                f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, hi, pc, base)?
             };
             match action {
                 Step::Return => {
@@ -105,6 +135,10 @@ impl<H: Host> Instance<H> {
                     pc = 0;
                 }
                 Step::Tail(next, offset) => {
+                    if WIDE {
+                        self.high
+                            .copy_within(base + offset..base + offset + FUNCS[next].params, base);
+                    }
                     regs.copy_within(offset..offset + FUNCS[next].params, 0);
                     id = next;
                     pc = 0;

@@ -20,7 +20,10 @@ fn memory(i: u32) -> String {
 fn jump(l: Label, top: usize) -> String {
     let from = top - l.count;
     let copy = if l.count > 0 && from != l.base {
-        format!("x.copy_within({from}..{top},{});", l.base)
+        format!(
+            "x.copy_within({from}..{top},{0});if WIDE{{hi.copy_within({from}..{top},{0});}}",
+            l.base
+        )
     } else {
         String::new()
     };
@@ -114,7 +117,7 @@ pub(super) fn lower(
         ""
     };
     let mut s = format!(
-        "const N{id}:usize={slots};{attr}fn f{id}(rt:&mut Runtime,x:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}loop{{match pc{{\n"
+        "const N{id}:usize={slots};{attr}pub fn f{id}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}loop{{match pc{{\n"
     );
     let mut block = String::new();
     let mut start = 0;
@@ -163,7 +166,11 @@ pub(super) fn lower(
             End if outer => {
                 let n = m.sig(id).results().len();
                 if n > 0 {
-                    writeln!(out, "x.copy_within({locals}..{},0);", locals + n)?
+                    writeln!(
+                        out,
+                        "x.copy_within({locals}..{0},0);if WIDE{{hi.copy_within({locals}..{0},0);}}",
+                        locals + n
+                    )?
                 }
                 out.push_str("return Ok(Step::Return);");
                 terminated = true;
@@ -214,7 +221,7 @@ pub(super) fn lower(
                 if (base+{off}).saturating_add(N{callee})>rt.limits.max_stack_values{{rt.leave();return Err(Trap::StackOverflow)}}
                 let mut tmp=[0u64;N{callee}];
                 tmp[..{p}].copy_from_slice(&x[{off}..{h}]);
-                let result=f{callee}(rt,&mut tmp,0,base+{off});
+                let result=f{callee}(rt,&mut tmp,&mut [],0,base+{off});
                 rt.leave();
                 result?;
                 x[{off}..{}].copy_from_slice(&tmp[..{n}]);
@@ -247,13 +254,26 @@ pub(super) fn lower(
                 }
                 terminated = true
             }
-            Select | TypedSelect { .. } => writeln!(out, "if x[{a}] as u32==0{{x[{c}]=x[{b}];}}")?,
-            LocalGet { local_index } => writeln!(out, "x[{h}]=x[{local_index}];")?,
-            LocalSet { local_index } | LocalTee { local_index } => {
-                writeln!(out, "x[{local_index}]=x[{a}];")?
-            }
-            GlobalGet { global_index } => writeln!(out, "x[{h}]=rt.globals[{global_index}];")?,
-            GlobalSet { global_index } => writeln!(out, "rt.globals[{global_index}]=x[{a}];")?,
+            Select | TypedSelect { .. } => writeln!(
+                out,
+                "if x[{a}] as u32==0{{x[{c}]=x[{b}];if WIDE{{hi[{c}]=hi[{b}];}}}}"
+            )?,
+            LocalGet { local_index } => writeln!(
+                out,
+                "x[{h}]=x[{local_index}];if WIDE{{hi[{h}]=hi[{local_index}];}}"
+            )?,
+            LocalSet { local_index } | LocalTee { local_index } => writeln!(
+                out,
+                "x[{local_index}]=x[{a}];if WIDE{{hi[{local_index}]=hi[{a}];}}"
+            )?,
+            GlobalGet { global_index } => writeln!(
+                out,
+                "x[{h}]=rt.globals[{global_index}];if WIDE{{hi[{h}]=rt.high_globals[{global_index}];}}"
+            )?,
+            GlobalSet { global_index } => writeln!(
+                out,
+                "rt.globals[{global_index}]=x[{a}];if WIDE{{rt.high_globals[{global_index}]=hi[{a}];}}"
+            )?,
             I32Const { value } => writeln!(out, "x[{h}]={};", value as u32)?,
             I64Const { value } => writeln!(out, "x[{h}]={};", value as u64)?,
             F32Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
@@ -331,6 +351,7 @@ pub(super) fn lower(
                     writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
                 }
             }
+            _ if tag == 0xfd => vector(out, &raw[pos + 1..], h)?,
             _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
                 writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
             }
@@ -342,4 +363,65 @@ pub(super) fn lower(
         "{start}=>{{rt.tick({cost})?;{block}}},_=>return Err(Trap::Unreachable)}}}}}}"
     )?;
     Ok((slots, s))
+}
+
+fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
+    let mut r = BinaryReader::new(raw, 0);
+    let op = r.read_var_u32()?;
+    let value = |i: usize| format!("combine(x[{i}],hi[{i}])");
+    let (dst, expr) = match op {
+        0..=11 | 84..=93 => {
+            let flags = r.read_var_u32()?;
+            let mem = memory(if flags & 64 != 0 {
+                r.read_var_u32()?
+            } else {
+                0
+            });
+            let offset = r.read_var_u64()?;
+            let pair = op == 11 || (84..=91).contains(&op);
+            let lane = if (84..=91).contains(&op) {
+                r.read_u8()?
+            } else {
+                0
+            };
+            let addr = if pair { h - 2 } else { h - 1 };
+            let input = if pair { value(h - 1) } else { "0".into() };
+            let expr =
+                format!("vector_memory(&mut {mem}.memory,{op},x[{addr}],{offset},{lane},{input})?");
+            if op == 11 || (88..=91).contains(&op) {
+                writeln!(out, "{expr};")?;
+                return Ok(());
+            }
+            (addr, expr)
+        }
+        12 => (
+            h,
+            format!("{}u128", u128::from_le_bytes(r.read_bytes(16)?.try_into()?)),
+        ),
+        _ => {
+            let imm = match op {
+                13 => u128::from_le_bytes(r.read_bytes(16)?.try_into()?),
+                21..=34 => r.read_u8()? as u128,
+                _ => 0,
+            };
+            let arity = simd::arity(op).ok_or_else(|| format!("unsupported SIMD opcode {op}"))?;
+            let dst = h.checked_sub(arity).ok_or("invalid vector operand count")?;
+            let arg = |n| {
+                if n < arity {
+                    value(dst + n)
+                } else {
+                    "0".into()
+                }
+            };
+            (
+                dst,
+                format!("simd::eval({op},{},{},{},{imm})?", arg(0), arg(1), arg(2)),
+            )
+        }
+    };
+    writeln!(
+        out,
+        "{{let v={expr};x[{dst}]=v as u64;hi[{dst}]=(v>>64) as u64;}}"
+    )?;
+    Ok(())
 }

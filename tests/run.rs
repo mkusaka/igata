@@ -21,7 +21,16 @@ fn igata(args: &[&str], success: bool) -> Output {
 fn wasi_echo_receives_only_explicit_input_and_environment() {
     let out = igata(
         &[
-            "run", IO, "--arg", "echo", "--env", "X=1", "--stdin", "it works",
+            "run",
+            IO,
+            "--arg",
+            "echo",
+            "--env",
+            "X=1",
+            "--stdin",
+            "it works",
+            "--hard-timeout-ms",
+            "5000",
         ],
         true,
     );
@@ -151,5 +160,37 @@ fn compiled_rust_guest_transforms_multiple_stdin_buffers() {
     let input = "Hello, WASI! ".repeat(70);
     let result = igata(&["run", wasm.to_str().unwrap(), "--stdin", &input], true);
     assert_eq!(result.stdout, input.to_ascii_uppercase().as_bytes());
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn watchdog_reaps_spinning_guest_and_cleans_build_directory() {
+    let dir = std::env::temp_dir().join(format!("igata-watchdog-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_igata"))
+        .env("TMPDIR", &dir)
+        .env("TEMP", &dir)
+        .args([
+            "run",
+            COUNTER,
+            "spin",
+            "--fuel",
+            "18446744073709551615",
+            "--hard-timeout-ms",
+            "25",
+            "--timeout-ms",
+            "3000",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("guest hard timeout expired"), "{stderr}");
+    assert!(!std::fs::read_dir(&dir).unwrap().any(|f| {
+        f.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("igata-run-")
+    }));
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -23,9 +23,14 @@ The default export is `_start`. Positional arguments after the export are unsign
 | `--depth N` | Bound nested calls. |
 | `--fuel N` | Set the guest execution budget. |
 | `--timeout-ms N` | Set a cooperative deadline starting at instantiation. |
+| `--hard-timeout-ms N` | Parent-process watchdog covering guest startup, host imports, output and execution. |
 | `--iterations N` | Benchmark only. Defaults to 1000 invocations. |
 
 Use synthetic values for CLI tests. Command-line arguments can be visible to other processes. The trusted runner reads mount sources before instantiation. The guest cannot reopen those host paths.
+
+### Choosing a deadline
+
+`--timeout-ms` sets a cooperative deadline within the guest runtime. It returns a typed trap at a budget checkpoint. Use `--hard-timeout-ms` as a second line of defense against blocking guest I/O or missing checkpoints. The parent checks the native child about every two milliseconds and kills and reaps it on expiration. Scheduling delays can defer enforcement. Both limits exclude code generation and the offline Cargo build. A killed guest may lose buffered output. The watchdog supervises the direct guest process. The built-in WASI host has no process-spawning capability. The watchdog is specific to the CLI, so applications embedding a generated crate must provide their own outer process limit if needed.
 
 ## Benchmark interpretation
 
@@ -78,3 +83,8 @@ cargo test --test run -- --ignored
 ```
 
 The uppercase fixture compiles a standalone Rust command, imports Preview 1 directly, reads multiple 256-byte buffers and checks the generated executable’s stdout byte for byte. The fixture’s guest-side foreign declarations require unsafe calls. The generated host still forbids unsafe code. The local Ohm run checked 910 bytes of mixed-case ASCII input, including a short final read and EOF.
+
+
+## Robustness checks
+
+`cargo test --test robustness` uses a fixed seed to vary arguments, descriptor numbers, guest memory lengths, memory contents and argument counts across the supported Preview 1 imports. Assertions cover immutable snapshots and output and storage quotas. The same target checks invalid section lengths, malformed code, truncated modules and incompatible versions against a pre-existing generated output. The watchdog integration test uses a spinning guest, a generous fuel budget and an independent longer cooperative deadline to distinguish parent termination from a guest trap.

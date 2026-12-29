@@ -2,14 +2,16 @@
 pub mod build;
 mod lower;
 pub mod runtime;
+pub mod simd;
 pub use runtime::*;
 pub mod wasi;
 
-use std::{fmt::Write, fs, path::Path};
+use std::{fmt::Write, path::Path};
 use wasmparser::*;
 type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
+    wide: bool,
     inline: Vec<Option<usize>>,
     types: Vec<FuncType>,
     signatures: Vec<usize>,
@@ -60,7 +62,8 @@ fn constant(e: ConstExpr) -> Res<u64> {
 type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
-        (WasmFeatures::WASM2 - WasmFeatures::SIMD)
+        WasmFeatures::WASM2
+            | WasmFeatures::RELAXED_SIMD
             | WasmFeatures::TAIL_CALL
             | WasmFeatures::MULTI_MEMORY
             | WasmFeatures::MEMORY64,
@@ -90,9 +93,9 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                         }
                         TypeRef::Memory(a) => m.memories.push(a),
                         TypeRef::Table(a) => m.table(a)?,
-                        TypeRef::Global(_) => writeln!(
+                        TypeRef::Global(g) if g.content_type != ValType::V128 => writeln!(
                             m.init,
-                            "rt.globals.push(host.global({:?},{:?})?);",
+                            "rt.high_globals.push(0);rt.globals.push(host.global({:?},{:?})?);",
                             i.module, i.name
                         )?,
                         _ => return Err("unsupported import".into()),
@@ -121,7 +124,25 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             }
             GlobalSection(s) => {
                 for g in s {
-                    writeln!(m.init, "rt.globals.push({});", init_value(g?.init_expr)?)?
+                    let g = g?;
+                    if let Operator::V128Const { value } =
+                        g.init_expr.get_operators_reader().read()?
+                    {
+                        let bits = u128::from_le_bytes(*value.bytes());
+                        m.wide = true;
+                        writeln!(
+                            m.init,
+                            "rt.high_globals.push({});rt.globals.push({});",
+                            bits >> 64,
+                            bits as u64
+                        )?
+                    } else {
+                        writeln!(
+                            m.init,
+                            "rt.high_globals.push(0);rt.globals.push({});",
+                            init_value(g.init_expr)?
+                        )?
+                    }
                 }
             }
             ExportSection(s) => {
@@ -185,6 +206,30 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     for (i, ty) in m.types.iter().enumerate() {
         m.signatures.push(*seen.entry(ty).or_insert(i));
     }
+    for (i, t) in m.funcs.iter().enumerate() {
+        let sig = &m.types[*t as usize];
+        if sig.params().contains(&ValType::V128) || sig.results().contains(&ValType::V128) {
+            if i < m.imports.len() {
+                return Err("vector import ABI unsupported".into());
+            }
+            m.wide = true;
+        }
+    }
+    if !m.wide {
+        'detect: for (_, body) in &bodies {
+            if !body.as_bytes().contains(&0xfd) {
+                continue;
+            }
+            let mut ops = body.get_operators_reader()?;
+            while !ops.eof() {
+                if bytes[ops.original_position()] == 0xfd {
+                    m.wide = true;
+                    break 'detect;
+                }
+                ops.read()?;
+            }
+        }
+    }
     Ok((m, bodies))
 }
 pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
@@ -194,18 +239,14 @@ pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
 pub struct Options {
     pub jobs: usize,
     pub split: usize,
+    pub split_crates: usize,
     pub profile: String,
     pub entries: Vec<String>,
 }
 pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), String> {
     emit(input, output, opts).map_err(|e| e.to_string())
 }
-fn put(path: &Path, data: impl AsRef<[u8]>) -> std::io::Result<()> {
-    if fs::read(path).ok().as_deref() != Some(data.as_ref()) {
-        fs::write(path, data)?
-    }
-    Ok(())
-}
+mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     let bytes = wat::parse_file(input)?;
     let (mut m, bodies) = parse(&bytes)?;
@@ -218,22 +259,50 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
         m.exports.retain(|e| o.entries.contains(&e.0));
     }
     let dir = out.join("src");
-    if out.exists()
-        && fs::read_dir(out)?.next().is_some()
-        && !out.join(".igata-generated").is_file()
-    {
-        return Err("refusing to overwrite an unrelated directory".into());
-    }
+    let mut output = output::Output::new(out)?;
     let jobs = if o.jobs == 0 {
         std::thread::available_parallelism().map_or(1, usize::from)
     } else {
         o.jobs
     }
     .clamp(1, 64);
+    let shards = o.split_crates.min(256).min(bodies.len());
     let split = if o.split == 0 { 128 } else { o.split };
-    let mut root = String::from(
-        "#![forbid(unsafe_code)]\n#![allow(dead_code,unused_variables,unused_mut,unused_assignments,unreachable_code)]\nmod runtime; pub use runtime::*; pub mod wasi;\n",
-    );
+    let split = if shards > 1 {
+        split.min(bodies.len().div_ceil(shards))
+    } else {
+        split
+    };
+    let header = "#![forbid(unsafe_code)]\n#![allow(dead_code,unused_variables,unused_mut,unused_assignments,unreachable_code,unused_imports)]\n";
+    let mut root = String::from(header);
+    let mut support = String::from("mod runtime;pub use runtime::*;\n");
+    writeln!(support, "pub const WIDE:bool={};", m.wide)?;
+    if m.wide {
+        support.push_str("pub mod simd;\n");
+        support.push_str(include_str!("vector.in"));
+    }
+    let signatures = m.funcs.iter().map(|&t| m.canonical(t)).collect::<Vec<_>>();
+    writeln!(support, "static SIGNATURES:&[usize]=&{signatures:?};")?;
+    support.push_str(include_str!("support.in"));
+    let mut deps = String::new();
+    if shards > 1 {
+        output.put(&dir.join("support.rs"), format!("{header}{support}"))?;
+        output.put(
+            &dir.join("support/Cargo.toml"),
+            r#"[package]
+name="igata-support"
+version="0.1.0"
+edition="2024"
+[lib]
+path="../support.rs"
+"#,
+        )?;
+        root.push_str("pub use igata_support::*;\n");
+        deps.push_str("[dependencies]\nigata-support={path='src/support'}\n");
+    } else {
+        root.push_str(&support)
+    }
+    root.push_str("pub mod wasi;\n");
     root.push_str(include_str!("driver.in"));
     root.push_str(include_str!("snapshot.in"));
     root.push_str("fn export(name:&str)->Option<usize>{match name{\n");
@@ -267,7 +336,9 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
         writeln!(root, "rt.extra.push({}0,0)?);", init(a))?
     }
     root.push_str(&m.init);
-    root.push_str("let mut instance=Self{rt,host,values:Vec::new(),frames:Vec::new()};\n");
+    root.push_str(
+        "let mut instance=Self{rt,host,values:Vec::new(),high:Vec::new(),frames:Vec::new()};\n",
+    );
     if let Some(id) = m.start {
         writeln!(root, "instance.execute({id},&[])?;")?
     }
@@ -280,7 +351,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     let mut files = 0;
     let plan = plan_functions(&m, &bodies)?;
     m.inline = vec![None; m.funcs.len()];
-    if !matches!(o.profile.as_str(), "fast-build" | "size") {
+    if shards <= 1 && !m.wide && !matches!(o.profile.as_str(), "fast-build" | "size") {
         for (f, b) in &bodies {
             let i = f.index as usize;
             if b.as_bytes().len() > 32
@@ -384,26 +455,38 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
                 || code.len() > 2_000_000
                 || id == m.funcs.len()
             {
-                fs::create_dir_all(&dir)?;
-                put(&out.join(".igata-generated"), "1\n")?;
-                put(&dir.join(format!("part{files}.rs")), &code)?;
+                output.put(&dir.join(format!("part{files}.rs")), &code)?;
                 files += 1;
                 code.clear();
             }
         }
     }
     root.push_str("];\n");
-    for i in 0..files {
-        writeln!(root, "include!(\"part{i}.rs\");")?
+    if shards > 1 {
+        for shard in 0..shards.min(files) {
+            let mut part = format!("{header}use igata_support::*;\n");
+            for i in (shard..files).step_by(shards) {
+                writeln!(part, "include!(\"part{i}.rs\");")?;
+            }
+            output.put(&dir.join(format!("group{shard}.rs")), part)?;
+            output.put(&dir.join(format!("group{shard}/Cargo.toml")),format!("[package]\nname=\"igata-group{shard}\"\nversion=\"0.1.0\"\nedition=\"2024\"\n[lib]\npath=\"../group{shard}.rs\"\n[dependencies]\nigata-support={{path=\"../support\"}}\n"))?;
+            writeln!(root, "use igata_group{shard}::*;")?;
+            writeln!(deps, "igata-group{shard}={{path=\"src/group{shard}\"}}")?;
+        }
+    } else {
+        for i in 0..files {
+            writeln!(root, "include!(\"part{i}.rs\");")?
+        }
     }
-    fs::create_dir_all(&dir)?;
-    put(&out.join(".igata-generated"), "1\n")?;
     for (i, d) in m.data.iter().enumerate() {
-        put(&dir.join(format!("data{i}.bin")), d)?
+        output.put(&dir.join(format!("data{i}.bin")), d)?
     }
-    put(&dir.join("lib.rs"), root)?;
-    put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
-    put(&dir.join("wasi.rs"), include_str!("wasi.rs"))?;
+    output.put(&dir.join("lib.rs"), root)?;
+    if m.wide {
+        output.put(&dir.join("simd.rs"), include_str!("simd.rs"))?;
+    }
+    output.put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
+    output.put(&dir.join("wasi.rs"), include_str!("wasi.rs"))?;
     let profile = match o.profile.as_str() {
         "fast-build" => "opt-level = 1\ncodegen-units = 64",
         "size" => "opt-level = \"z\"\nlto = true\nstrip = true",
@@ -411,22 +494,28 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
         "" | "balanced" => "opt-level = 3",
         _ => return Err("unknown profile".into()),
     };
-    put(
+    output.put(
         &out.join("Cargo.toml"),
         format!(
-            "[package]\nname = \"igata-guest\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n\n[profile.release]\n{profile}\n"
+            "[package]\nname = \"igata-guest\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n{deps}\n[profile.release]\n{profile}\n"
         ),
     )?;
-    Ok(())
+    output.commit()
 }
 fn metadata(s: &mut String, m: &Module, id: usize, n: usize, code: &str, imp: &str) -> Res<()> {
     let sig = m.sig(id as u32);
     let p = sig.params().len();
     let r = sig.results().len();
+    let vectors = sig
+        .results()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| (*t == ValType::V128).then_some(i))
+        .collect::<Vec<_>>();
+    let vector_abi = !vectors.is_empty() || sig.params().contains(&ValType::V128);
     writeln!(
         s,
-        "Func{{params:{p},results:{r},sig:{},slots:{},code:{code},import:{imp}}},",
-        m.canonical(m.funcs[id]),
+        "Func{{vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{},code:{code},import:{imp}}},",
         n.max(p).max(r)
     )?;
     Ok(())
@@ -437,7 +526,7 @@ fn typed(s: &mut String, name: &str, sig: &FuncType, id: u32) -> Res<()> {
             .params()
             .iter()
             .chain(sig.results())
-            .any(|x| x.is_reference_type())
+            .any(|x| x.is_reference_type() || *x == ValType::V128)
     {
         return Ok(());
     }

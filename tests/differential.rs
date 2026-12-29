@@ -5,7 +5,9 @@ use std::{fmt::Write, fs, process::Command};
 fn generated_crate_matches_v8() {
     let mut module = String::from(
         r#"(module
-      (memory 1)
+      (import "env" "observe" (func $observe (param i32 i32) (result i32)))
+      (memory (export "bytes") 1)
+      (global $state (export "state") (mut i32) (i32.const 0))
       (func (export "memory") (param i32 i32) (result i32)
         local.get 0 local.get 1 i32.store align=1
         local.get 0 i32.load16_s offset=1 align=1)
@@ -17,7 +19,10 @@ fn generated_crate_matches_v8() {
           local.get 1 i32.eqz br_if 1
           local.get 0 local.get 1 call $mix local.set 0
           local.get 1 i32.const 1 i32.sub local.set 1 br 0
-        end end local.get 0)
+        end end
+        local.get 0 global.get $state call $observe global.set $state
+        local.get 0 i32.const 65532 i32.and global.get $state i32.store
+        local.get 0)
     "#,
     );
     let mut specs = vec![("memory".to_string(), 32, 32), ("loop".to_string(), 32, 32)];

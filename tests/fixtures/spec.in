@@ -1,12 +1,19 @@
 use igata_guest::{Instance, Limits, Trap};
 
-fn matches_value(expected: &str, actual: u64) -> bool {
+fn matches_value(expected: &str, actual: u128) -> bool {
+    if let Some((kind, lanes)) = expected.split_once(':') {
+        let width = if kind == "f32" { 32 } else { 64 };
+        return lanes
+            .split(',')
+            .enumerate()
+            .all(|(i, exp)| matches_value(exp, (actual >> (width * i)) & ((1u128 << width) - 1)));
+    }
     match expected {
         "canonical32" => actual & 0x7fff_ffff == 0x7fc0_0000,
         "canonical64" => actual & 0x7fff_ffff_ffff_ffff == 0x7ff8_0000_0000_0000,
         "arithmetic32" => actual & 0x7fc0_0000 == 0x7fc0_0000,
         "arithmetic64" => actual & 0x7ff8_0000_0000_0000 == 0x7ff8_0000_0000_0000,
-        _ => expected.parse::<u64>().unwrap() == actual,
+        _ => expected.parse::<u128>().unwrap() == actual,
     }
 }
 fn main() {
@@ -18,10 +25,10 @@ fn main() {
             .next()
             .unwrap()
             .split_ascii_whitespace()
-            .map(|x| x.parse::<u64>().unwrap())
+            .map(|x| x.parse::<u128>().unwrap())
             .collect::<Vec<_>>();
         let expected = fields.next().unwrap();
-        let actual = guest.invoke(name, &args);
+        let actual = guest.invoke128(name, &args);
         let ok = match expected {
             "integer divide by zero" => actual == Err(Trap::IntegerDivisionByZero),
             "integer overflow" => actual == Err(Trap::IntegerOverflow),

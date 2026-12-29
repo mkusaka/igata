@@ -1,0 +1,52 @@
+pub fn combine(lo: u64, hi: u64) -> u128 {
+    (lo as u128) | ((hi as u128) << 64)
+}
+pub fn vector_memory(
+    mem: &mut [u8],
+    op: u32,
+    addr: u64,
+    offset: u64,
+    lane: usize,
+    val: u128,
+) -> Result<u128, Trap> {
+    let err = Trap::MemoryOutOfBounds;
+    let addr = usize::try_from(addr.checked_add(offset).ok_or(err)?).map_err(|_| err)?;
+    let width = match op {
+        0 | 11 => 16,
+        1..=6 | 93 => 8,
+        7..=10 => 1 << (op - 7),
+        84..=91 => 1 << ((op - 84) % 4),
+        92 => 4,
+        _ => return Err(Trap::Unreachable),
+    };
+    let bytes = mem
+        .get_mut(addr..)
+        .and_then(|m| m.get_mut(..width))
+        .ok_or(err)?;
+    let mut v = val.to_le_bytes();
+    match op {
+        11 | 88..=91 => bytes.copy_from_slice(&v[lane * width..][..width]),
+        84..=87 => v[lane * width..][..width].copy_from_slice(bytes),
+        7..=10 => {
+            for chunk in v.chunks_exact_mut(width) {
+                chunk.copy_from_slice(bytes)
+            }
+        }
+        1..=6 => {
+            let size = 1 << ((op - 1) / 2);
+            for (dest, src) in v.chunks_exact_mut(2 * size).zip(bytes.chunks_exact(size)) {
+                dest[..size].copy_from_slice(src);
+                dest[size..].fill(if op % 2 == 1 && src[size - 1] & 128 != 0 {
+                    255
+                } else {
+                    0
+                });
+            }
+        }
+        _ => {
+            v.fill(0);
+            v[..width].copy_from_slice(bytes)
+        }
+    }
+    Ok(u128::from_le_bytes(v))
+}

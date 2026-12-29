@@ -18,6 +18,9 @@ fn run() -> Result<(), String> {
             while let Some(key) = it.next() {
                 let mut value = || it.next().ok_or_else(|| format!("missing value for {key}"));
                 match key.as_str() {
+                    "--split-crates" => {
+                        o.split_crates = value()?.parse().map_err(|_| "invalid crate count")?
+                    }
                     "--entry" => o.entries.push(value()?.clone()),
                     "--profile" => o.profile = value()?.clone(),
                     "--jobs" => o.jobs = value()?.parse().map_err(|_| "invalid worker count")?,
@@ -36,7 +39,7 @@ fn run() -> Result<(), String> {
         Some("inspect") => igata::inspect(Path::new(args.get(1).ok_or("expected module")?)),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--entry EXPORT] [--jobs N] [--split N] [--profile balanced|speed|size|fast-build]
+            println!("igata compile INPUT [-o DIR] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build]
 igata inspect INPUT
 igata run|bench INPUT [EXPORT [ARGS...]]
 igata init|fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");

@@ -3,8 +3,8 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
-    process::Command,
-    time::Instant,
+    process::{Command, ExitStatus},
+    time::{Duration, Instant},
 };
 
 struct Scratch(PathBuf);
@@ -43,6 +43,7 @@ struct Config {
     pages: Option<u32>,
     fuel: Option<u64>,
     timeout: Option<u64>,
+    hard_timeout: Option<Duration>,
     depth: Option<u32>,
     output: Option<usize>,
     scratch: Option<usize>,
@@ -79,6 +80,7 @@ fn parse(args: &[String], bench: bool) -> Result<Config, String> {
             "--pages" => c.pages = Some(number(arg, val)?),
             "--fuel" => c.fuel = Some(number(arg, val)?),
             "--timeout-ms" => c.timeout = Some(number(arg, val)?),
+            "--hard-timeout-ms" => c.hard_timeout = Some(Duration::from_millis(number(arg, val)?)),
             "--depth" => c.depth = Some(number(arg, val)?),
             "--output-limit" => c.output = Some(number(arg, val)?),
             "--scratch" => c.scratch = Some(number(arg, val)?),
@@ -109,6 +111,35 @@ fn parse(args: &[String], bench: bool) -> Result<Config, String> {
         }
     }
     Ok(c)
+}
+
+fn supervise(command: &mut Command, timeout: Option<Duration>) -> Result<ExitStatus, String> {
+    let Some(timeout) = timeout else {
+        return command.status().map_err(|e| format!("start guest: {e}"));
+    };
+    let deadline = Instant::now()
+        .checked_add(timeout)
+        .ok_or("hard timeout too large")?;
+    let mut process = command.spawn().map_err(|e| format!("start guest: {e}"))?;
+    let error = loop {
+        match process.try_wait() {
+            Ok(Some(status)) => return Ok(status),
+            Ok(None) => {}
+            Err(err) => break format!("monitor guest: {err}"),
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break "guest hard timeout expired".to_string();
+        }
+        std::thread::sleep(left.min(Duration::from_millis(2)));
+    };
+    // A normal exit can race with kill. Reap the child in either case before
+    // removing the scratch directory that holds the executable.
+    let _ = process.kill();
+    process
+        .wait()
+        .map_err(|e| format!("{error}, reaping failed: {e}"))?;
+    Err(error)
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
@@ -187,7 +218,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for (name, file) in c.mounts {
         child.arg("mount").arg(name).arg(file);
     }
-    let status = child.status().map_err(|e| format!("start guest: {e}"))?;
+    let status = supervise(&mut child, c.hard_timeout)?;
     if !status.success() {
         return Err(format!("guest failed ({status})"));
     }

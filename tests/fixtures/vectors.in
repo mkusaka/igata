@@ -1,0 +1,40 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut g = Instance::new((), Limits::default()).unwrap();
+    let a = 0xfedcba9876543210_0123456789abcdef_u128;
+    let b = 0x0011223344556677_8899aabbccddeeff_u128;
+    assert_eq!(g.invoke("tail", &[0]), Err(Trap::InvalidArguments));
+    for name in ["tail", "branch"] {
+        assert_eq!(g.invoke128(name, &[a]), Ok(vec![a]));
+    }
+    assert_eq!(g.invoke128("pair", &[a, 17]), Ok(vec![17, a]));
+    assert_eq!(g.invoke128("swap", &[a]), Ok(vec![1 << 64]));
+    assert_eq!(g.invoke128("swap", &[b]), Ok(vec![a]));
+    assert_eq!(g.invoke128("store", &[0, a]), Ok(vec![]));
+    assert_eq!(g.invoke128("load", &[0]), Ok(vec![a]));
+    assert_eq!(
+        g.invoke128("store", &[65520, a]),
+        Err(Trap::MemoryOutOfBounds)
+    );
+    assert_eq!(g.invoke128("load", &[65520]), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(g.invoke128("store", &[65519, b]), Ok(vec![]));
+    assert_eq!(g.invoke128("load", &[65519]), Ok(vec![b]));
+    assert_eq!(
+        g.invoke128("splat", &[]),
+        Ok(vec![u128::from_le_bytes([0xef; 16])])
+    );
+    assert_eq!(g.invoke128("zero", &[]), Ok(vec![0x89abcdef]));
+    assert_eq!(
+        g.invoke128("extend", &[]),
+        Ok(vec![0x0001_0023_0045_0067_ff89_ffab_ffcd_ffef])
+    );
+    assert_eq!(g.invoke128("lane", &[a]), Ok(vec![(a & !0xffff) | 0xfedc]));
+    assert_eq!(
+        g.invoke128("shuffle", &[a, b]),
+        Ok(vec![0xefcdab8967452301_7766554433221100])
+    );
+    assert_eq!(
+        g.invoke128("relaxed", &[a, b, u64::MAX as u128]),
+        Ok(vec![0x0011223344556677_0123456789abcdef])
+    );
+}

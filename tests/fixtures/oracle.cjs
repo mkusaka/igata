@@ -2,7 +2,15 @@
 // wrappers avoid loss of NaN payloads and JS Number precision at the ABI.
 const fs = require("node:fs");
 const wasm = new WebAssembly.Module(fs.readFileSync("input.wasm"));
-const { exports: guest } = new WebAssembly.Instance(wasm);
+const trace = [];
+const { exports: guest } = new WebAssembly.Instance(wasm, {
+  env: {
+    observe: (a, b) => {
+      trace.push([a >>> 0, b >>> 0].join(" "));
+      return (a + b) | 0;
+    }
+  }
+});
 let state = 0x783ef41dc01d29aan;
 function random() {
   state ^= state >> 12n;
@@ -34,3 +42,5 @@ for (const [name, input, output] of JSON.parse(fs.readFileSync("spec.json"))) {
   }
 }
 fs.writeFileSync("cases.txt", cases.join("\n"));
+fs.writeFileSync("trace.txt", trace.join("\n") + "\n" + (guest.state.value >>> 0));
+fs.writeFileSync("bytes.bin", new Uint8Array(guest.bytes.buffer));

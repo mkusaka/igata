@@ -51,3 +51,13 @@ The function-call loop exposed the largest remaining gap. Native Rust can inline
 ## Leaf substitution
 
 A second pass replaces direct calls to short integer-only leaves with bounded inline frames in balanced and speed builds. Recursion stays on the explicit guest stack. The caller checks the same stack quota and call depth and propagates traps through the same typed results. A balanced run of 21 samples of 50,000 iterations measured 4.597 ns per call-loop iteration against 0.584 ns native. Mix measured 1.741 vs 1.482 and ring 3.542 vs 2.851. Samples and host contention differed from the earlier run, so these are observations, not a controlled speedup claim.
+
+An independent balanced run used 101 samples of 50,000 iterations following leaf substitution. The generated Rust totaled 63,828 bytes. Process contention affected both implementations, especially the high percentiles.
+
+| Kernel | Native p50 / p95 / p99 (ns) | Generated p50 / p95 / p99 (ns) | Median ratio |
+|---|---:|---:|---:|
+| Mix | 1.445 / 5.926 / 10.926 | 1.669 / 3.093 / 5.302 | 1.16 |
+| Ring | 2.533 / 19.065 / 45.971 | 3.223 / 15.651 / 50.879 | 1.27 |
+| Calls | 0.587 / 5.430 / 35.656 | 4.225 / 17.072 / 41.111 | 7.19 |
+
+The remaining call-loop cost warrants separate profiling of quota checks, fuel charges and register copies before further changes.

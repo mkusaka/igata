@@ -6,7 +6,7 @@ license = "MIT"
 description = "Compile WebAssembly to standalone sandboxed Rust crates"
 
 [dependencies]
-wasmparser = { version = "0.240", default-features = false, features = ["std", "validate", "features", "prefer-btree-collections"] }
+wasmparser = { version = "0.240", default-features = false, features = ["std", "validate", "features", "prefer-btree-collections", "simd"] }
 wat = "1.240"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

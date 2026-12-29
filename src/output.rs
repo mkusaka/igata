@@ -1,0 +1,210 @@
+//! Publish generated files only after every function has been validated.
+//! Staging occurs on the destination filesystem so renames can replace files
+//! without truncating them or writing through hard links.
+use crate::Res;
+use std::{
+    fs::{self, File},
+    io::{ErrorKind, Read},
+    path::{Component, Path, PathBuf},
+};
+
+fn exists(path: &Path, directory: bool) -> Res<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(m) if m.is_symlink() => Err("refusing a symlink in generated output".into()),
+        Ok(m) if (directory && m.is_dir()) || (!directory && m.is_file()) => Ok(true),
+        Ok(_) => Err("unexpected file type in generated output".into()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn matches(path: &Path, bytes: &[u8]) -> Res<bool> {
+    let mut file = File::open(path)?;
+    if file.metadata()?.len() != bytes.len() as u64 {
+        return Ok(false);
+    }
+    let mut buf = [0u8; 16384];
+    for block in bytes.chunks(buf.len()) {
+        file.read_exact(&mut buf[..block.len()])?;
+        if &buf[..block.len()] != block {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+struct Change {
+    destination: PathBuf,
+    staged: PathBuf,
+    backup: Option<PathBuf>,
+}
+
+pub(super) struct Output {
+    root: PathBuf,
+    stage: PathBuf,
+    pending: Vec<Change>,
+    keep_stage: bool,
+}
+
+impl Output {
+    pub(super) fn new(root: &Path) -> Res<Self> {
+        // Never follow an output path component through a symbolic link.
+        let mut parent = PathBuf::new();
+        for component in root.components() {
+            parent.push(component);
+            exists(&parent, true)?;
+        }
+        fs::create_dir_all(root)?;
+        let marker = root.join(".igata-generated");
+        if fs::read_dir(root)?.next().is_some()
+            && !(exists(&marker, false)? && matches(&marker, b"1\n")?)
+        {
+            return Err("refusing to overwrite an unrelated directory".into());
+        }
+        exists(&root.join("src"), true)?;
+        let stage = root.join(".igata-writing");
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        // Exclusive creation also prevents two Igata writers from interleaving.
+        builder.create(&stage)?;
+        let mut result = Self {
+            root: root.into(),
+            stage,
+            pending: vec![],
+            keep_stage: false,
+        };
+        result.put(&marker, b"1\n")?;
+        Ok(result)
+    }
+
+    fn preflight(&self, path: &Path, create: bool) -> Res<bool> {
+        let relative = path.strip_prefix(&self.root)?;
+        if relative.as_os_str().is_empty()
+            || path.starts_with(&self.stage)
+            || relative
+                .components()
+                .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            return Err("invalid generated file path".into());
+        }
+        let mut parent = self.root.clone();
+        for c in relative
+            .parent()
+            .ok_or("missing generated file parent")?
+            .components()
+        {
+            parent.push(c);
+            if !exists(&parent, true)? && create {
+                fs::create_dir(&parent)?;
+            }
+        }
+        exists(path, false)
+    }
+
+    pub(super) fn put(&mut self, path: &Path, bytes: impl AsRef<[u8]>) -> Res<()> {
+        let bytes = bytes.as_ref();
+        let old = self.preflight(path, false)?;
+        if old && matches(path, bytes)? {
+            return Ok(());
+        }
+        let i = self.pending.len();
+        let staged = self.stage.join(format!("new-{i}"));
+        fs::write(&staged, bytes)?;
+        let backup = if old {
+            let backup = self.stage.join(format!("previous-{i}"));
+            if fs::hard_link(path, &backup).is_err() {
+                fs::copy(path, &backup)?;
+            }
+            Some(backup)
+        } else {
+            None
+        };
+        self.pending.push(Change {
+            destination: path.into(),
+            staged,
+            backup,
+        });
+        Ok(())
+    }
+
+    pub(super) fn commit(mut self) -> Res<()> {
+        // Resolve and create every parent before publishing even the first file.
+        for change in &self.pending {
+            if self.preflight(&change.destination, true)? != change.backup.is_some() {
+                return Err("destination changed during generation".into());
+            }
+        }
+        for (index, c) in self.pending.iter().enumerate() {
+            if let Err(err) = fs::rename(&c.staged, &c.destination) {
+                for old in self.pending[..index].iter().rev() {
+                    let result = match &old.backup {
+                        Some(backup) => fs::rename(backup, &old.destination),
+                        None => fs::remove_file(&old.destination),
+                    };
+                    if result.is_err() {
+                        self.keep_stage = true;
+                    }
+                }
+                if self.keep_stage {
+                    return Err(
+                        "publish failed and rollback was incomplete, inspect .igata-writing".into(),
+                    );
+                }
+                return Err(err.into());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        if !self.keep_stage {
+            let _ = fs::remove_dir_all(&self.stage);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_crates_and_publish_rollback() {
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("igata-stage-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let support = root.join("src/support/Cargo.toml");
+        let part = root.join("src/part1/src/lib.rs");
+        let mut stage = Output::new(&root).unwrap();
+        stage.put(&support, b"original").unwrap();
+        stage.put(&part, b"code").unwrap();
+        assert!(stage.put(&root.join("src/../unrelated"), b"no").is_err());
+        stage.commit().unwrap();
+        assert_eq!(fs::read(&part).unwrap(), b"code");
+        let mut stage = Output::new(&root).unwrap();
+        stage.put(&support, b"edited").unwrap();
+        stage.put(&part, b"changed").unwrap();
+        fs::remove_file(&stage.pending[1].staged).unwrap();
+        assert!(stage.commit().is_err());
+        assert_eq!(fs::read(&support).unwrap(), b"original");
+        assert_eq!(fs::read(&part).unwrap(), b"code");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("src/support"), root.join("src/part2")).unwrap();
+            let mut stage = Output::new(&root).unwrap();
+            assert!(
+                stage
+                    .put(&root.join("src/part2/Cargo.toml"), b"invalid")
+                    .is_err()
+            );
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}

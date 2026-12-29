@@ -131,3 +131,27 @@ fn memory64_and_multiple_memories_share_one_quota() {
             .success()
     );
 }
+
+#[test]
+fn split_guest_preserves_indirect_calls_and_traps() {
+    let t = Temp::new("shards");
+    igata::generate(
+        Path::new("tests/guests/control.wat"),
+        &t.0,
+        &igata::Options {
+            split_crates: 4,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(t.0.join("src/group3/Cargo.toml").is_file());
+    fs::write(t.0.join("src/main.rs"), include_str!("fixtures/control.in")).unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "--manifest-path"])
+            .arg(t.0.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}

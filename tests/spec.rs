@@ -2,22 +2,49 @@
 use std::{fmt::Write, fs, path::Path, process::Command};
 use wast::{
     Wast, WastArg, WastDirective, WastExecute, WastRet,
-    core::{NanPattern as Nan, WastArgCore as Arg, WastRetCore as Ret},
+    core::{
+        NanPattern as Nan, V128Const as V, V128Pattern as Pattern, WastArgCore as Arg,
+        WastRetCore as Ret,
+    },
     parser,
 };
 
-fn argument(value: WastArg<'_>) -> Option<u64> {
+fn argument(value: WastArg<'_>) -> Option<u128> {
     Some(match value {
-        WastArg::Core(Arg::I32(n)) => n as u32 as u64,
-        WastArg::Core(Arg::I64(n)) => n as u64,
-        WastArg::Core(Arg::F32(n)) => n.bits as u64,
-        WastArg::Core(Arg::F64(n)) => n.bits,
+        WastArg::Core(Arg::I32(n)) => n as u32 as u128,
+        WastArg::Core(Arg::I64(n)) => n as u64 as u128,
+        WastArg::Core(Arg::F32(n)) => n.bits as u128,
+        WastArg::Core(Arg::F64(n)) => n.bits as u128,
+        WastArg::Core(Arg::V128(n)) => u128::from_le_bytes(n.to_le_bytes()),
         _ => return None,
     })
 }
 
 fn expected(value: WastRet<'_>) -> Option<String> {
     Some(match value {
+        WastRet::Core(Ret::V128(pattern)) => {
+            let v = match pattern {
+                Pattern::I8x16(x) => V::I8x16(x),
+                Pattern::I16x8(x) => V::I16x8(x),
+                Pattern::I32x4(x) => V::I32x4(x),
+                Pattern::I64x2(x) => V::I64x2(x),
+                Pattern::F32x4(x) => {
+                    return Some(format!(
+                        "f32:{}",
+                        x.map(|n| expected(WastRet::Core(Ret::F32(n))).unwrap())
+                            .join(",")
+                    ));
+                }
+                Pattern::F64x2(x) => {
+                    return Some(format!(
+                        "f64:{}",
+                        x.map(|n| expected(WastRet::Core(Ret::F64(n))).unwrap())
+                            .join(",")
+                    ));
+                }
+            };
+            u128::from_le_bytes(v.to_le_bytes()).to_string()
+        }
         WastRet::Core(Ret::I32(n)) => (n as u32).to_string(),
         WastRet::Core(Ret::I64(n)) => (n as u64).to_string(),
         WastRet::Core(Ret::F32(Nan::Value(n))) => n.bits.to_string(),
@@ -94,7 +121,7 @@ fn script(dir: &Path, name: &str, source: &str) {
         };
         let args = args
             .iter()
-            .map(u64::to_string)
+            .map(u128::to_string)
             .collect::<Vec<_>>()
             .join(" ");
         writeln!(lines, "{}\t{args}\t{result}\t{name}:{line}", call.name).unwrap();
@@ -129,9 +156,16 @@ fn upstream_spec() {
     let dir = std::env::temp_dir().join(format!("igata-spec-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
-    for name in include_str!("fixtures/spec-files.txt").lines() {
+    let prefix = std::env::var("IGATA_SPEC_PREFIX").unwrap_or_default();
+    let mut count = 0;
+    for name in include_str!("fixtures/spec-files.txt")
+        .lines()
+        .filter(|s| s.starts_with(&prefix))
+    {
+        count += 1;
         let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
         script(&dir, name, &source);
     }
+    assert!(count > 0, "no matching spec scripts");
     fs::remove_dir_all(dir).unwrap();
 }

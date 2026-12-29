@@ -1,0 +1,18 @@
+pub enum Step {
+    Return,
+    Call(usize, usize, usize),
+    Tail(usize, usize),
+}
+pub fn indirect(rt: &Runtime, i: u64, sig: usize) -> Result<usize, Trap> {
+    let id = rt.table_get(i)?;
+    if id == u64::MAX {
+        return Err(Trap::UninitializedElement);
+    }
+    let f = SIGNATURES
+        .get(id as usize)
+        .ok_or(Trap::IndirectCallTypeMismatch)?;
+    if *f != sig {
+        return Err(Trap::IndirectCallTypeMismatch);
+    }
+    Ok(id as usize)
+}

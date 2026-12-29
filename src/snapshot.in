@@ -30,6 +30,7 @@ impl<H: Host + Clone> Instance<H> {
             rt,
             host,
             values: Vec::new(),
+            high: Vec::new(),
             frames: Vec::new(),
         }
     }
@@ -48,6 +49,7 @@ impl<H: Host + Clone> Instance<H> {
         self.rt = restored;
         self.host = host;
         self.values.clear();
+        self.high.clear();
         self.frames.clear();
         Ok(())
     }

@@ -19,3 +19,9 @@ f32
 f64
 conversions
 br_if
+simd_f32x4_rounding
+simd_f64x2_rounding
+simd_i16x8_q15mulr_sat_s
+simd_i32x4_dot_i16x8
+simd_i32x4_extmul_i16x8
+simd_select

@@ -55,6 +55,14 @@ case ${1:-smoke} in
         test_guest test-opt wasi
         ;;
     large)
+        fixture 'fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm' qjs \
+            49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2
+        test_guest qjs qjs --entry JS_NewNull --entry JS_NewUndefined --entry QJS_IsUndefined \
+            --entry QJS_IsNull --entry QJS_IsNumber --entry QJS_IsBool --entry QJS_NewInt32 \
+            --entry QJS_NewFloat64 --entry QJS_NewBool
+        fixture 'goccy/go-graphviz/76e04975df88d41930377420c9a3170ef0031379/internal/wasm/graphviz.wasm' graphviz \
+            7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e
+        test_guest graphviz graphviz --entry line_intersect --entry color_rgb_init --entry RGB2XYZ
         fixture 'sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm' sqlite3 \
             179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5
         test_guest sqlite3 sqlite --entry sqlite3_libversion_number --entry sqlite3_stricmp \

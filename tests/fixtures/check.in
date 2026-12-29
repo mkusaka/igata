@@ -1,6 +1,24 @@
-use igata_guest::{Instance, Limits, Trap};
+use igata_guest::{Host, Instance, Limits, Trap};
+use std::fmt::Write;
+
+#[derive(Default)]
+struct Trace(String);
+
+impl Host for Trace {
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u64],
+        _: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        assert_eq!((module, name, args.len()), ("env", "observe", 2));
+        writeln!(self.0, "{} {}", args[0], args[1]).unwrap();
+        Ok(vec![args[0].wrapping_add(args[1]) as u32 as u64])
+    }
+}
 fn main() {
-    let mut guest = Instance::new((), Limits::default()).unwrap();
+    let mut guest = Instance::new(Trace::default(), Limits::default()).unwrap();
     for line in include_str!("../cases.txt").lines() {
         let mut fields = line.split_ascii_whitespace();
         let name = fields.next().unwrap();
@@ -36,5 +54,12 @@ fn main() {
             "{line}: got {}",
             result[0]
         );
+    }
+    write!(guest.host.0, "{}", guest.rt.globals[0]).unwrap();
+    assert_eq!(guest.host.0, include_str!("../../trace.txt"));
+    let expected = include_bytes!("../../bytes.bin");
+    assert_eq!(guest.rt.memory.len(), expected.len());
+    for (i, (actual, reference)) in guest.rt.memory.iter().zip(expected).enumerate() {
+        assert_eq!(actual, reference, "memory differs at byte {i}");
     }
 }

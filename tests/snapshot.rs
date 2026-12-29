@@ -8,6 +8,7 @@ pub struct Instance<H: Host> {
     rt: Runtime,
     frames: Vec<(usize, usize, usize)>,
     values: Vec<u64>,
+    high: Vec<u64>,
 }
 
 include!("../src/snapshot.in");

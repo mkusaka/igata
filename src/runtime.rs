@@ -79,9 +79,11 @@ impl Default for Limits {
 #[derive(Clone, Debug)]
 pub struct Runtime {
     pub memory: Vec<u8>,
-    pub(crate) extra: Vec<Runtime>,
+    #[doc(hidden)]
+    pub extra: Vec<Runtime>,
     pub table: Vec<u64>,
     pub globals: Vec<u64>,
+    pub high_globals: Vec<u64>,
     pub limits: Limits,
     pub data: Vec<&'static [u8]>,
     pub elements: Vec<&'static [u64]>,
@@ -166,6 +168,7 @@ impl Runtime {
             extra: Vec::new(),
             table: Vec::new(),
             globals: Vec::new(),
+            high_globals: Vec::new(),
             limits,
             data: Vec::new(),
             elements: Vec::new(),
