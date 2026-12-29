@@ -63,7 +63,7 @@ pub(super) struct Linked {
 #[derive(Clone)]
 enum Func<'a> {
     Imported(Cow<'a, str>, Cow<'a, str>),
-    Lifted(String),
+    Lifted(usize),
 }
 
 #[derive(Clone)]
@@ -89,10 +89,11 @@ struct Schema<'a> {
     types: &'a Types,
     remaining: usize,
     resources: BTreeMap<ct::ResourceId, u32>,
+    owner: u32,
 }
 impl Schema<'_> {
     fn resource(&mut self, ty: ct::AliasableResourceId) -> u32 {
-        let n = self.resources.len() as u32;
+        let n = (self.owner << 20) | self.resources.len() as u32;
         *self.resources.entry(ty.resource()).or_insert(n)
     }
     fn resource_at(&mut self, index: u32) -> Res<u32> {
@@ -254,291 +255,20 @@ impl Schema<'_> {
     }
 }
 
-// wit-component produces small nested components to re-export a typed
-// interface from imported functions. These are structural, with no code.
-fn forwarded<'a>(
-    bytes: &'a [u8],
-    args: &[ComponentInstantiationArg<'a>],
-    funcs: &[Func<'a>],
-) -> Res<Interface<'a>> {
-    use ComponentExternalKind as K;
-    let mut imports = Vec::new();
-    let mut exports = BTreeMap::new();
-    for p in Parser::new(0).parse_all(bytes) {
-        use Payload::*;
-        match p? {
-            ComponentImportSection(s) => {
-                for imp in s {
-                    let imp = imp?;
-                    if matches!(imp.ty, ComponentTypeRef::Func(_)) {
-                        let a = args
-                            .iter()
-                            .find(|a| a.name == imp.name.name && a.kind == K::Func)
-                            .ok_or("missing interface binding")?;
-                        imports.push(funcs[a.index as usize].clone());
-                    } else if !matches!(imp.ty, ComponentTypeRef::Type(_)) {
-                        return Err("nested interface accepts non-function import".into());
-                    }
-                }
-            }
-            ComponentExportSection(s) => {
-                for exp in s {
-                    let exp = exp?;
-                    if exp.kind == K::Func {
-                        let f = imports
-                            .get(exp.index as usize)
-                            .ok_or("unknown forwarded function")?
-                            .clone();
-                        exports.insert(exp.name.full_name(), f.clone());
-                        imports.push(f);
-                    }
-                }
-            }
-            ComponentAliasSection(s) => {
-                for a in s {
-                    if !matches!(
-                        a?,
-                        ComponentAlias::Outer {
-                            kind: ComponentOuterAliasKind::Type,
-                            ..
-                        }
-                    ) {
-                        return Err("unsupported nested interface alias".into());
-                    }
-                }
-            }
-            Version { .. } | End(_) | CustomSection(_) | ComponentTypeSection(_) => {}
-            _ => {
-                return Err("nested components with executable definitions are unsupported".into());
-            }
-        }
-    }
-    Ok(Interface::Local(exports))
-}
-
+mod graph;
 pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
-    let types = Validator::new_with_features(features()).validate_all(bytes)?;
-    let mut schema = Schema {
-        types: &types,
-        remaining: 65536,
-        resources: Default::default(),
-    };
-    let mut linker = Linker::default();
-    let mut core: [Vec<Symbol>; 5] = Default::default();
-    let mut cores: Vec<Exports<'_>> = vec![];
-    let mut modules = vec![];
-    let mut nested = vec![];
-    let mut instances = vec![];
-    let mut funcs = vec![];
-    let mut lowers = vec![];
-    let mut resource_types = vec![];
-    let mut type_count = 0;
-    let mut exports = BTreeMap::new();
-    let mut depth = 0;
-    use ComponentExternalKind as K;
-    let f = ExternalKind::Func as usize;
-    for p in Parser::new(0).parse_all(bytes) {
-        use Payload::*;
-        let p = p?;
-        if depth != 0 {
-            match p {
-                ModuleSection { .. } | ComponentSection { .. } => depth += 1,
-                End(_) => depth -= 1,
-                _ => {}
-            }
-            continue;
-        }
-        match p {
-            ComponentTypeSection(s) => {
-                for ty in s {
-                    if let ComponentType::Resource { rep, dtor } = ty? {
-                        if rep != ValType::I32 {
-                            return Err("only i32 resource representations are supported".into());
-                        }
-                        let id = schema.resource_at(type_count)?;
-                        let dtor = dtor.map(|i| {
-                            let name = format!("resource-destructor-{id}");
-                            linker.exports.insert(name.clone(), core[f][i as usize]);
-                            name
-                        });
-                        resource_types.push((id, dtor));
-                    }
-                    type_count += 1;
-                }
-            }
-            ModuleSection {
-                unchecked_range, ..
-            } => {
-                modules.push(
-                    &bytes[usize::try_from(unchecked_range.start)?
-                        ..usize::try_from(unchecked_range.end)?],
-                );
-                depth = 1;
-            }
-            ComponentSection {
-                unchecked_range, ..
-            } => {
-                nested.push(
-                    &bytes[usize::try_from(unchecked_range.start)?
-                        ..usize::try_from(unchecked_range.end)?],
-                );
-                depth = 1;
-            }
-            ComponentImportSection(s) => {
-                for imp in s {
-                    let imp = imp?;
-                    match imp.ty {
-                        ComponentTypeRef::Func(_) => {
-                            funcs.push(Func::Imported("".into(), imp.name.full_name()))
-                        }
-                        ComponentTypeRef::Instance(_) => {
-                            instances.push(Interface::Imported(imp.name.full_name()))
-                        }
-                        ComponentTypeRef::Type(_) => type_count += 1,
-                        _ => return Err("unsupported component import".into()),
-                    }
-                }
-            }
-            InstanceSection(s) => {
-                for inst in s {
-                    let group = match inst? {
-                        wasmparser::Instance::FromExports(items) => items
-                            .iter()
-                            .map(|e| (e.name, core[core_space(e.kind)][e.index as usize]))
-                            .collect(),
-                        wasmparser::Instance::Instantiate { module_index, args } => {
-                            linker.instantiate(modules[module_index as usize], &args, &cores)?
-                        }
-                    };
-                    cores.push(group);
-                }
-            }
-            ComponentInstanceSection(s) => {
-                for inst in s {
-                    let group = match inst? {
-                        ComponentInstance::FromExports(items) => Interface::Local(
-                            items
-                                .iter()
-                                .filter(|e| e.kind == K::Func)
-                                .map(|e| (e.name.full_name(), funcs[e.index as usize].clone()))
-                                .collect(),
-                        ),
-                        ComponentInstance::Instantiate {
-                            component_index,
-                            args,
-                        } => forwarded(nested[component_index as usize], &args, &funcs)?,
-                    };
-                    instances.push(group);
-                }
-            }
-            ComponentAliasSection(s) => {
-                for alias in s {
-                    match alias? {
-                        ComponentAlias::CoreInstanceExport {
-                            kind,
-                            instance_index,
-                            name,
-                        } => core[core_space(kind)].push(
-                            *cores[instance_index as usize]
-                                .get(name)
-                                .ok_or("missing linked export")?,
-                        ),
-                        ComponentAlias::InstanceExport {
-                            kind: K::Func,
-                            instance_index,
-                            name,
-                        } => funcs.push(instances[instance_index as usize].get(name)?),
-                        ComponentAlias::InstanceExport { kind: K::Type, .. } => type_count += 1,
-                        _ => return Err("unsupported component alias".into()),
-                    }
-                }
-            }
-            ComponentCanonicalSection(s) => {
-                for item in s {
-                    match item? {
-                        CanonicalFunction::Lift {
-                            core_func_index,
-                            options,
-                            ..
-                        } => {
-                            let sig = schema.signature(
-                                funcs.len() as u32,
-                                &options,
-                                &core,
-                                &mut linker,
-                            )?;
-                            let name = format!("lift-{}", funcs.len());
-                            linker
-                                .exports
-                                .insert(name.clone(), core[f][core_func_index as usize]);
-                            funcs.push(Func::Lifted(format!("({name:?},{sig})")));
-                        }
-                        CanonicalFunction::Lower {
-                            func_index,
-                            options,
-                        } => {
-                            let Func::Imported(interface, name) = &funcs[func_index as usize]
-                            else {
-                                return Err("re-lowering guest functions is unsupported".into());
-                            };
-                            let sig = schema.signature(func_index, &options, &core, &mut linker)?;
-                            core[f].push(Symbol::Import(lowers.len()));
-                            lowers.push(format!("Lower::Host({interface:?},{name:?},{sig})"));
-                        }
-                        intrinsic @ (CanonicalFunction::ResourceDrop { resource }
-                        | CanonicalFunction::ResourceNew { resource }
-                        | CanonicalFunction::ResourceRep { resource }) => {
-                            let kind = match intrinsic {
-                                CanonicalFunction::ResourceNew { .. } => "New",
-                                CanonicalFunction::ResourceRep { .. } => "Rep",
-                                _ => "Drop",
-                            };
-                            let ty = schema.resource_at(resource)?;
-                            core[f].push(Symbol::Import(lowers.len()));
-                            lowers.push(format!("Lower::{kind}({ty})"));
-                        }
-                        builtin => {
-                            core[f].push(Symbol::Import(lowers.len()));
-                            lowers.push(schema.intrinsic(builtin, &core, &mut linker)?);
-                        }
-                    }
-                }
-            }
-            ComponentExportSection(s) => {
-                for exp in s {
-                    let exp = exp?;
-                    match exp.kind {
-                        K::Func => {
-                            let func = funcs[exp.index as usize].clone();
-                            exports.insert(exp.name.full_name().into_owned(), func.clone());
-                            funcs.push(func);
-                        }
-                        K::Instance => {
-                            let group = instances[exp.index as usize].clone();
-                            let Interface::Local(members) = &group else {
-                                return Err("re-exported imports are unsupported".into());
-                            };
-                            for (name, func) in members {
-                                exports.insert(
-                                    format!("{}#{name}", exp.name.full_name()),
-                                    func.clone(),
-                                );
-                            }
-                            instances.push(group);
-                        }
-                        K::Type => type_count += 1,
-                        _ => return Err("unsupported component export".into()),
-                    }
-                }
-            }
-            ComponentStartSection { .. } => {
-                return Err("component start functions are unsupported".into());
-            }
-            _ => {}
-        }
-    }
+    let mut graph = graph::Graph::default();
+    let exports = graph.build(bytes)?;
+    let graph::Graph {
+        linker,
+        resource_types,
+        lowers,
+        lifts,
+        ..
+    } = graph;
     let mut bindings = String::from("pub mod component {use super::*;\n");
     bindings.push_str(include_str!("component/runtime.in"));
+    bindings.push_str(include_str!("component/bridge.in"));
     bindings.push_str(include_str!("component/async.in"));
     bindings.push_str(include_str!("component/future.in"));
     bindings.push_str(include_str!("component/channels.in"));
@@ -550,7 +280,12 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     )?;
     bindings.push_str(include_str!("component/files.in"));
     writeln!(bindings, "static LOWER:&[Lower]=&[{}];", lowers.join(","))?;
-    bindings.push_str("static LIFT:&[(&str,(&str,Sig))]=&[");
+    writeln!(
+        bindings,
+        "static LIFT:&[(u32,&str,Sig)]=&[{}];",
+        lifts.join(",")
+    )?;
+    bindings.push_str("static EXPORTED:&[(&str,usize)]=&[");
     for (name, func) in exports {
         let Func::Lifted(binding) = func else {
             return Err("cannot directly export a host function".into());

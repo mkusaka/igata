@@ -1,0 +1,82 @@
+// Every component instantiation has a distinct handle namespace. The active
+// table carries a flat map of parked siblings. Swapping it does not clone
+// guest buffers, host objects or the suspended caller's continuation.
+impl<H: Host> Instance<H> {
+    fn select_component(&mut self, target: u32, entering: bool) -> R<u32> {
+        let current = self.rt.resources.get_or_insert_with(Default::default);
+        let owner = current.scheduler.owner;
+        if target == owner {
+            if entering && current.scheduler.task.is_some() {
+                return Err(BAD);
+            }
+            return Ok(owner);
+        }
+        if entering
+            && current
+                .scheduler
+                .parked
+                .get(&target)
+                .is_some_and(|t| t.scheduler.task.is_some())
+        {
+            return Err(BAD);
+        }
+        let handles = current.entries.len() + current.scheduler.count();
+        let errors = current.scheduler.parked_errors + current.scheduler.error_bytes;
+        current.scheduler.parked_handles = 0;
+        current.scheduler.parked_errors = 0;
+        let mut parked = std::mem::take(&mut current.scheduler.parked);
+        let mut next = parked.remove(&target).unwrap_or_default();
+        next.scheduler.owner = target;
+        next.scheduler.parked_handles = handles - (next.entries.len() + next.scheduler.count());
+        next.scheduler.parked_errors = errors - next.scheduler.error_bytes;
+        // Preserve monotonic host token identity and aggregate reentry depth.
+        next.next = current.next;
+        next.nesting = current.nesting;
+        std::mem::swap(current, &mut next);
+        parked.insert(owner, next);
+        current.scheduler.parked = parked;
+        Ok(owner)
+    }
+
+    fn select_host_end(&mut self, id: u32) -> R<()> {
+        let s = self.scheduler();
+        if s.ends.contains_key(&id) {
+            return Ok(());
+        }
+        let (&owner, _) = s
+            .parked
+            .iter()
+            .find(|(_, t)| t.scheduler.ends.get(&id).is_some_and(|e| e.host))
+            .ok_or(INVALID)?;
+        self.select_component(owner, true)?;
+        Ok(())
+    }
+
+    fn bridge(&mut self, ordinal: usize, args: &[V]) -> R<Option<V>> {
+        let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
+        self.with_suspended(false, |vm| {
+            let caller = vm.select_component(owner, true)?;
+            let result = vm.invoke_lift(ordinal, args);
+            vm.select_component(caller, false)?;
+            result
+        })
+    }
+}
+
+impl T {
+    fn portable(self) -> bool {
+        match self {
+            T::Own(_) | T::Borrow(_) | T::Future(_) | T::Stream(_) => false,
+            T::Product(ts) | T::Sum(ts) => ts.iter().all(|t| t.portable()),
+            T::List(ty) => ty.portable(),
+            _ => true,
+        }
+    }
+}
+
+fn exported(name: &str) -> R<usize> {
+    EXPORTED
+        .binary_search_by_key(&name, |(n, _)| *n)
+        .map(|i| EXPORTED[i].1)
+        .map_err(|_| Trap::UnknownExport)
+}

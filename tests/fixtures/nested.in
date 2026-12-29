@@ -1,0 +1,43 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap, component};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let value = |x| Ok(Some(N(x)));
+    assert_eq!(component::exports().count(), 17);
+    assert_eq!(
+        vm.invoke_component("trigger", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    let id = vm.invoke_component("left#open", &[]).unwrap().unwrap();
+    assert_eq!(
+        vm.invoke_component("right#close", std::slice::from_ref(&id)),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.invoke_component("left#close", &[id]), Ok(None));
+    assert_eq!(vm.invoke_component("left#step", &[N(1)]), value(1));
+    assert_eq!(vm.invoke_component("right#step", &[N(41)]), value(41));
+    assert_eq!(vm.invoke_component("app#count", &[N(9)]), value(1050));
+    let checkpoint = vm.snapshot();
+    for s in ["", "abc", "λ🍉", "a\0b"] {
+        let v = V::String(s.into());
+        assert_eq!(
+            vm.invoke_component("app#text", std::slice::from_ref(&v)),
+            Ok(Some(v))
+        );
+    }
+    assert_eq!(vm.invoke_component("left#step", &[N(0)]), value(5));
+    assert_eq!(vm.invoke_component("right#step", &[N(0)]), value(50));
+    assert_eq!(vm.invoke_component("app#run", &[N(9)]), value(23));
+    assert_eq!(vm.invoke_component("app#trap", &[]), Err(Trap::Unreachable));
+    assert_eq!(vm.invoke_component("app#count", &[N(2)]), value(1052));
+    vm.restore(&checkpoint).unwrap();
+    assert_eq!(vm.invoke_component("left#step", &[N(0)]), value(1));
+    assert_eq!(vm.invoke_component("right#step", &[N(0)]), value(50));
+    vm.rt.limits.max_call_depth = 1;
+    assert_eq!(
+        vm.invoke_component("app#count", &[N(7)]),
+        Err(Trap::StackOverflow)
+    );
+    vm.rt.limits.max_call_depth = 512;
+    assert_eq!(vm.invoke_component("app#count", &[N(1)]), value(1051));
+}

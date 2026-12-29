@@ -362,6 +362,7 @@ impl<H: Host> Instance<H> {
     /// signals closure. Unit elements use empty products.
     pub fn component_read(&mut self, id: u32, limit: usize) -> R<std::task::Poll<Option<Vec<V>>>> {
         use std::task::Poll::{Pending, Ready};
+        self.select_host_end(id)?;
         let end = self.endpoint(id)?;
         if !end.host || end.write {
             return Err(INVALID);
@@ -439,6 +440,7 @@ impl<H: Host> Instance<H> {
 
     /// Relinquish a host-owned readable endpoint. Pending writes are notified.
     pub fn component_close(&mut self, id: u32) -> R<()> {
+        self.select_host_end(id)?;
         if !self.endpoint(id)?.host {
             return Err(INVALID);
         }

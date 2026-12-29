@@ -87,10 +87,36 @@ The compiler bounds expanded type descriptions and rejects unsupported
 instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
-Adapters require private 32-bit memories. Executable nested components,
-non-i32 resource representations, re-lowering guest lifts, component-level
-threads, GC ABI options and component start sections remain unsupported. Forwarding components that simply export imported functions
-are supported. A core start function must belong to the final core instance.
+Adapters require private 32-bit memories. Non-i32 resource representations,
+component-level threads, GC ABI options and component start sections remain
+unsupported. A core start function must belong to the final core instance.
+
+## Nested components
+
+Each component definition retains its lexical module and type environment.
+Import bindings are resolved when the definition is instantiated. Repeated
+instantiations create independent core memories, globals, resource tables,
+task contexts, streams and waitable sets. Core modules and components can
+also be supplied by another component as explicit instantiation arguments.
+All function bodies are validated, including those in unused definitions.
+
+The [nested guest](../tests/guests/nested.wat) instantiates one worker twice.
+A client imports an interface and two functions from these workers. It
+re-lowers their exports to core imports. Adapters copy typed argument and
+result values across the memory boundary. A UTF-8 caller can use a UTF-16
+callee with its own allocation and post-return hooks. A cross-component
+async lower drives the child to completion and returns the ready status.
+The caller stays suspended during the child call. Reentry into an active
+component traps. The current bridge accepts scalar values, strings, error
+contexts and aggregates without resources, streams or futures. These
+handles remain scoped to the defining component and its host.
+
+The compiler caps expansion at 4,096 component instances, 24 levels and
+512 MiB of cumulative input and lexical environment charges. An instance
+graph also has an aggregate type description budget. Runtime adapters
+share the stack, fuel, handle and diagnostic limits across the graph.
+The depth limit of eight nested calls includes guest-to-guest calls,
+allocators and destructors.
 
 ## Resource lifetime
 

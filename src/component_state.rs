@@ -13,6 +13,10 @@ pub enum ComponentCall {
 
 #[derive(Clone, Debug, Default)]
 pub struct Scheduler {
+    pub owner: u32,
+    pub parked_handles: usize,
+    pub parked_errors: usize,
+    pub parked: BTreeMap<u32, Box<super::ComponentResources>>,
     pub task: Option<Task>,
     pub pressure: u16,
     pub sets: BTreeSet<u32>,
@@ -30,13 +34,18 @@ pub struct Scheduler {
 
 impl Scheduler {
     pub fn count(&self) -> usize {
-        self.sets.len() + self.tasks.len() + self.ends.len() + self.errors.len()
+        self.parked_handles
+            + self.sets.len()
+            + self.tasks.len()
+            + self.ends.len()
+            + self.errors.len()
     }
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Task {
     pub lift: usize,
+    pub nesting: usize,
     pub context: u64,
     pub cancellation: bool,
     pub cancelled: bool,

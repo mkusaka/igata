@@ -1,6 +1,7 @@
 #[derive(Clone, Copy)]
 enum Lower {
     Async(Async),
+    Guest(usize, Sig),
     Host(&'static str, &'static str, Sig),
     New(u32),
     Rep(u32),

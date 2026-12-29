@@ -132,12 +132,21 @@ fn guest_resources_and_reentrant_destructor() {
 }
 
 #[test]
+fn nested_components_share_bindings_and_isolate_state() {
+    run_fixture("nested", include_str!("fixtures/nested.in"));
+}
+
+#[test]
 fn async_component_tasks_and_channels() {
+    run_fixture("async", include_str!("fixtures/async.in"));
+}
+
+fn run_fixture(name: &str, driver: &str) {
     use std::{fs, path::Path, process::Command};
-    let dir = std::env::temp_dir().join(format!("igata-async-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("igata-{name}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     igata::generate(
-        Path::new("tests/guests/async.wat"),
+        Path::new(&format!("tests/guests/{name}.wat")),
         &dir,
         &igata::Options {
             split_crates: 3,
@@ -145,7 +154,7 @@ fn async_component_tasks_and_channels() {
         },
     )
     .unwrap();
-    fs::write(dir.join("src/main.rs"), include_str!("fixtures/async.in")).unwrap();
+    fs::write(dir.join("src/main.rs"), driver).unwrap();
     assert!(
         Command::new(env!("CARGO"))
             .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
@@ -154,5 +163,38 @@ fn async_component_tasks_and_channels() {
             .unwrap()
             .success()
     );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reject_component_expansion_before_emitting_rust() {
+    use std::{fs, process::Command};
+    let dir = std::env::temp_dir().join(format!("igata-graph-limit-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let input = dir.join("graph.wat");
+    let output = dir.join("guest");
+    for (depth, copies) in [(26, 1), (12, 2)] {
+        let mut body = String::new();
+        for _ in 0..depth {
+            body = format!(
+                "(component {body}){}",
+                "(instance (instantiate 0))".repeat(copies)
+            );
+        }
+        fs::write(&input, format!("(component {body})")).unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_igata"))
+            .arg("compile")
+            .arg(&input)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && stderr.contains("component graph exceeds limits"),
+            "{stderr}"
+        );
+        assert!(!output.join("src/lib.rs").exists());
+    }
     fs::remove_dir_all(dir).unwrap();
 }

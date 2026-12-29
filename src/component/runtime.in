@@ -318,6 +318,13 @@ impl<H: Host> Instance<H> {
     }
 
     fn nested_canonical(&mut self, name: &str, args: &[u64], allocating: bool) -> R<Vec<u64>> {
+        self.with_suspended(allocating, |vm| vm.invoke(name, args))
+    }
+    fn with_suspended<U>(
+        &mut self,
+        allocating: bool,
+        call: impl FnOnce(&mut Self) -> R<U>,
+    ) -> R<U> {
         if self.rt.resources.as_ref().is_some_and(|r| r.nesting >= 8) {
             return Err(Trap::StackOverflow);
         }
@@ -358,7 +365,7 @@ impl<H: Host> Instance<H> {
             .get_or_insert_with(Default::default)
             .nesting += 1;
         self.rt.canonical_lock = allocating;
-        let result = self.invoke(name, args);
+        let result = call(self);
         self.rt.resources.as_mut().ok_or(BAD)?.nesting -= 1;
         self.rt.canonical_lock = false;
         self.rt.limits.max_stack_values = stack_limit;
@@ -513,11 +520,20 @@ impl<H: Host> Instance<H> {
             let args = self.values[base..base + count].to_vec();
             return self.async_call(index, op, &args);
         }
-        let Lower::Host(interface, function, sig) = binding else {
-            if count != 1 {
-                return Err(BAD);
+        let (interface, function, sig, guest) = match binding {
+            Lower::Host(interface, function, sig) => (interface, function, sig, None),
+            Lower::Guest(ordinal, sig) => {
+                if !sig.result.portable() || !T::Product(sig.params).portable() {
+                    return Err(BAD);
+                }
+                ("", "", sig, Some(ordinal))
             }
-            return self.resource_call(binding, self.values[base] as u32);
+            _ => {
+                if count != 1 {
+                    return Err(BAD);
+                }
+                return self.resource_call(binding, self.values[base] as u32);
+            }
         };
         let result = sig.result.layout();
         let params = T::Product(sig.params);
@@ -566,6 +582,14 @@ impl<H: Host> Instance<H> {
         let V::Product(values) = lifted else {
             return Err(BAD);
         };
+        if let Some(ordinal) = guest {
+            let value = self.bridge(ordinal, &values)?;
+            if sig.async_ {
+                self.store_async(sig, dst.map_or(0, |r| r.start), value)?;
+                return Ok(vec![SUBTASK_RETURNED as u64]);
+            }
+            return self.lower_result(sig, value, dst);
+        }
         if sig.async_ {
             let call = self.host.canonical_start(interface, function, &values)?;
             return self.start_subtask(index, sig, dst.map_or(0, |r| r.start), call, loans);
@@ -601,11 +625,13 @@ impl<H: Host> Instance<H> {
 
     /// Call a root function or a function named "interface#function".
     pub fn invoke_component(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
-        let ordinal = LIFT
-            .iter()
-            .position(|(n, _)| *n == name)
-            .ok_or(Trap::UnknownExport)?;
-        let (_, (core, sig)) = LIFT[ordinal];
+        let ordinal = exported(name)?;
+        self.select_component(LIFT[ordinal].0, true)?;
+        self.invoke_lift(ordinal, args)
+    }
+
+    fn invoke_lift(&mut self, ordinal: usize, args: &[V]) -> R<Option<V>> {
+        let (_, core, sig) = LIFT[ordinal];
         if args.len() != sig.params.len() {
             return Err(BAD);
         }
@@ -629,8 +655,10 @@ impl<H: Host> Instance<H> {
             }
             Ok(flat)
         })?;
+        let nesting = self.rt.resources.as_ref().map_or(0, |t| t.nesting);
         self.scheduler().task = Some(Task {
             lift: ordinal,
+            nesting,
             ..Task::default()
         });
         let raw = self.call_task(core, sig, &flat);
@@ -688,16 +716,13 @@ impl<H: Host> Instance<H> {
 }
 
 pub fn exports() -> impl Iterator<Item = &'static str> {
-    LIFT.iter().map(|(n, _)| *n)
+    EXPORTED.iter().map(|(n, _)| *n)
 }
 
 impl<H: Host> Instance<H> {
     /// Parse flat CLI arguments using the validated component signature.
     pub fn invoke_component_text(&mut self, name: &str, values: &[String]) -> R<Option<V>> {
-        let (_, (_, sig)) = LIFT
-            .iter()
-            .find(|(n, _)| *n == name)
-            .ok_or(Trap::UnknownExport)?;
+        let (_, _, sig) = LIFT[exported(name)?];
         if values.len() != sig.params.len() {
             return Err(BAD);
         }

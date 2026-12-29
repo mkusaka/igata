@@ -1,0 +1,442 @@
+//! Lexical component definitions are immutable. Each instantiation gets fresh
+//! core index spaces, resources, adapters and module initializers.
+use super::*;
+use std::rc::Rc;
+use wasmparser::{Encoding, FuncValidatorAllocations, ValidPayload};
+
+type Fields<'a> = BTreeMap<Cow<'a, str>, Func<'a>>;
+
+#[derive(Default)]
+pub(super) struct Graph<'a> {
+    pub linker: Linker<'a>,
+    pub lowers: Vec<String>,
+    pub lifts: Vec<String>,
+    pub resource_types: Vec<(u32, Option<String>)>,
+    next_instance: u32,
+    expanded: usize,
+    schema_cost: usize,
+}
+
+#[derive(Clone)]
+struct Definition<'a> {
+    bytes: &'a [u8],
+    start: u64,
+    parent: Option<Rc<Scope<'a>>>,
+}
+
+#[derive(Clone, Default)]
+struct Scope<'a> {
+    parent: Option<Rc<Self>>,
+    modules: Vec<&'a [u8]>,
+    components: Vec<Definition<'a>>,
+}
+impl Scope<'_> {
+    fn outer(&self, count: u32) -> Res<&Self> {
+        let mut scope = self;
+        for _ in 0..count {
+            scope = scope
+                .parent
+                .as_deref()
+                .ok_or("outer component not in scope")?;
+        }
+        Ok(scope)
+    }
+}
+
+#[derive(Clone)]
+enum Argument<'a> {
+    Func(Func<'a>),
+    Instance(Interface<'a>),
+    Module(&'a [u8]),
+    Component(Definition<'a>),
+    Type,
+}
+
+// Capture the validator's exact environment at each component end. In
+// particular, validating a sliced nested component separately loses aliases
+// to enclosing types and modules.
+fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
+    let mut validator = Validator::new_with_features(features());
+    let mut parser = Parser::new(0);
+    parser.set_features(features());
+    let mut scopes = Vec::new();
+    let mut types = BTreeMap::new();
+    let mut allocs = FuncValidatorAllocations::default();
+    for item in parser.parse_all(bytes) {
+        let item = item?;
+        if let Payload::Version {
+            encoding, range, ..
+        } = &item
+        {
+            scopes.push((*encoding == Encoding::Component).then_some(range.start));
+        }
+        match validator.payload(&item)? {
+            ValidPayload::Func(func, body) => {
+                let mut f = func.into_validator(allocs);
+                f.validate(&body)?;
+                allocs = f.into_allocations();
+            }
+            ValidPayload::End(t) => {
+                if let Some(start) = scopes.pop().ok_or("unexpected component end")? {
+                    types.insert(start, t);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(types)
+}
+
+impl<'a> Graph<'a> {
+    pub fn build(&mut self, bytes: &'a [u8]) -> Res<Fields<'a>> {
+        let types = validate(bytes)?;
+        self.instantiate(
+            &types,
+            Definition {
+                bytes,
+                start: 0,
+                parent: None,
+            },
+            BTreeMap::new(),
+            0,
+        )
+    }
+    fn charge(&mut self, n: usize) -> Res<()> {
+        self.expanded = self
+            .expanded
+            .checked_add(n)
+            .ok_or("component graph overflow")?;
+        if self.expanded > 512 << 20 {
+            return Err("component graph expansion exceeds limits".into());
+        }
+        Ok(())
+    }
+
+    fn instantiate(
+        &mut self,
+        types: &BTreeMap<u64, Types>,
+        def: Definition<'a>,
+        args: BTreeMap<&'a str, Argument<'a>>,
+        level: usize,
+    ) -> Res<Fields<'a>> {
+        if self.next_instance >= 4096 || level >= 24 {
+            return Err("nested component graph exceeds limits".into());
+        }
+        let owner = self.next_instance;
+        self.next_instance += 1;
+        let bytes = def.bytes;
+        self.charge(bytes.len())?;
+        let mut scope = Scope {
+            parent: def.parent,
+            ..Default::default()
+        };
+        let mut schema = Schema {
+            types: types.get(&def.start).ok_or("missing validated component")?,
+            remaining: 65536,
+            resources: Default::default(),
+            owner,
+        };
+        let mut core: [Vec<Symbol>; 5] = Default::default();
+        let mut cores: Vec<Exports<'_>> = vec![];
+
+        let mut instances: Vec<Interface> = vec![];
+        let mut funcs: Vec<Func> = vec![];
+
+        let mut type_count = 0;
+        let mut exports = BTreeMap::new();
+        let mut depth = 0;
+        use ComponentExternalKind as K;
+        let f = ExternalKind::Func as usize;
+        for p in Parser::new(0).parse_all(bytes) {
+            use Payload::*;
+            let p = p?;
+            if depth != 0 {
+                match p {
+                    ModuleSection { .. } | ComponentSection { .. } => depth += 1,
+                    End(_) => depth -= 1,
+                    _ => {}
+                }
+                continue;
+            }
+            match p {
+                ComponentTypeSection(s) => {
+                    for ty in s {
+                        if let ComponentType::Resource { rep, dtor } = ty? {
+                            if rep != ValType::I32 {
+                                return Err(
+                                    "only i32 resource representations are supported".into()
+                                );
+                            }
+                            let id = schema.resource_at(type_count)?;
+                            let dtor = dtor.map(|i| {
+                                let name = format!("resource-destructor-{id}");
+                                self.linker
+                                    .exports
+                                    .insert(name.clone(), core[f][i as usize]);
+                                name
+                            });
+                            self.resource_types.push((id, dtor));
+                        }
+                        type_count += 1;
+                    }
+                }
+                ModuleSection {
+                    unchecked_range, ..
+                } => {
+                    scope.modules.push(
+                        &bytes[usize::try_from(unchecked_range.start)?
+                            ..usize::try_from(unchecked_range.end)?],
+                    );
+                    depth = 1;
+                }
+                ComponentSection {
+                    unchecked_range, ..
+                } => {
+                    self.charge(scope.modules.len() * 16 + scope.components.len() * 48)?;
+                    let start = def
+                        .start
+                        .checked_add(unchecked_range.start)
+                        .ok_or("component offset overflow")?;
+                    let bytes = &bytes[usize::try_from(unchecked_range.start)?
+                        ..usize::try_from(unchecked_range.end)?];
+                    let child = Definition {
+                        bytes,
+                        start,
+                        parent: Some(Rc::new(scope.clone())),
+                    };
+                    scope.components.push(child);
+                    depth = 1;
+                }
+                ComponentImportSection(s) => {
+                    for imp in s {
+                        let imp = imp?;
+                        if level != 0 {
+                            match args
+                                .get(imp.name.name)
+                                .ok_or("missing component instantiation argument")?
+                            {
+                                Argument::Func(f) => funcs.push(f.clone()),
+                                Argument::Instance(i) => instances.push(i.clone()),
+                                Argument::Module(m) => scope.modules.push(m),
+                                Argument::Component(c) => scope.components.push(c.clone()),
+                                Argument::Type => type_count += 1,
+                            }
+                            continue;
+                        }
+                        match imp.ty {
+                            ComponentTypeRef::Func(_) => {
+                                funcs.push(Func::Imported("".into(), imp.name.full_name()))
+                            }
+                            ComponentTypeRef::Instance(_) => {
+                                instances.push(Interface::Imported(imp.name.full_name()))
+                            }
+                            ComponentTypeRef::Type(_) => type_count += 1,
+                            _ => return Err("unsupported component import".into()),
+                        }
+                    }
+                }
+                InstanceSection(s) => {
+                    for inst in s {
+                        let group = match inst? {
+                            wasmparser::Instance::FromExports(items) => items
+                                .iter()
+                                .map(|e| (e.name, core[core_space(e.kind)][e.index as usize]))
+                                .collect(),
+                            wasmparser::Instance::Instantiate { module_index, args } => {
+                                let module = scope.modules[module_index as usize];
+                                self.charge(module.len())?;
+                                self.linker.instantiate(module, &args, &cores)?
+                            }
+                        };
+                        cores.push(group);
+                    }
+                }
+                ComponentInstanceSection(s) => {
+                    for inst in s {
+                        let group = match inst? {
+                            ComponentInstance::FromExports(items) => Interface::Local(
+                                items
+                                    .iter()
+                                    .filter(|e| e.kind == K::Func)
+                                    .map(|e| (e.name.full_name(), funcs[e.index as usize].clone()))
+                                    .collect(),
+                            ),
+                            ComponentInstance::Instantiate {
+                                component_index,
+                                args,
+                            } => {
+                                let mut bindings = BTreeMap::new();
+                                for arg in args.iter() {
+                                    let i = arg.index as usize;
+                                    let value = match arg.kind {
+                                        K::Func => Argument::Func(funcs[i].clone()),
+                                        K::Instance => Argument::Instance(instances[i].clone()),
+                                        K::Module => Argument::Module(scope.modules[i]),
+                                        K::Component => {
+                                            Argument::Component(scope.components[i].clone())
+                                        }
+                                        K::Type => Argument::Type,
+                                        _ => return Err("unsupported component argument".into()),
+                                    };
+                                    bindings.insert(arg.name, value);
+                                }
+                                let def = scope.components[component_index as usize].clone();
+                                Interface::Local(self.instantiate(
+                                    types,
+                                    def,
+                                    bindings,
+                                    level + 1,
+                                )?)
+                            }
+                        };
+                        instances.push(group);
+                    }
+                }
+                ComponentAliasSection(s) => {
+                    for alias in s {
+                        match alias? {
+                            ComponentAlias::CoreInstanceExport {
+                                kind,
+                                instance_index,
+                                name,
+                            } => core[core_space(kind)].push(
+                                *cores[instance_index as usize]
+                                    .get(name)
+                                    .ok_or("missing linked export")?,
+                            ),
+                            ComponentAlias::InstanceExport {
+                                kind: K::Func,
+                                instance_index,
+                                name,
+                            } => funcs.push(instances[instance_index as usize].get(name)?),
+                            ComponentAlias::InstanceExport { kind: K::Type, .. } => type_count += 1,
+                            ComponentAlias::Outer { kind, count, index } => {
+                                let i = index as usize;
+                                match kind {
+                                    ComponentOuterAliasKind::Type => type_count += 1,
+                                    ComponentOuterAliasKind::CoreType => {}
+                                    ComponentOuterAliasKind::CoreModule => {
+                                        let module = *scope
+                                            .outer(count)?
+                                            .modules
+                                            .get(i)
+                                            .ok_or("unknown outer module")?;
+                                        scope.modules.push(module);
+                                    }
+                                    ComponentOuterAliasKind::Component => {
+                                        let child = scope
+                                            .outer(count)?
+                                            .components
+                                            .get(i)
+                                            .ok_or("unknown outer component")?
+                                            .clone();
+                                        scope.components.push(child);
+                                    }
+                                }
+                            }
+                            _ => return Err("unsupported component alias".into()),
+                        }
+                    }
+                }
+                ComponentCanonicalSection(s) => {
+                    for item in s {
+                        match item? {
+                            CanonicalFunction::Lift {
+                                core_func_index,
+                                options,
+                                ..
+                            } => {
+                                let sig = schema.signature(
+                                    funcs.len() as u32,
+                                    &options,
+                                    &core,
+                                    &mut self.linker,
+                                )?;
+                                let name = format!("lift-{}", self.lifts.len());
+                                self.linker
+                                    .exports
+                                    .insert(name.clone(), core[f][core_func_index as usize]);
+                                funcs.push(Func::Lifted(self.lifts.len()));
+                                self.lifts.push(format!("({owner},{name:?},{sig})"));
+                            }
+                            CanonicalFunction::Lower {
+                                func_index,
+                                options,
+                            } => {
+                                let sig = schema.signature(
+                                    func_index,
+                                    &options,
+                                    &core,
+                                    &mut self.linker,
+                                )?;
+                                core[f].push(Symbol::Import(self.lowers.len()));
+                                self.lowers.push(match &funcs[func_index as usize] {
+                                    Func::Imported(interface, name) => {
+                                        format!("Lower::Host({interface:?},{name:?},{sig})")
+                                    }
+                                    Func::Lifted(index) => format!("Lower::Guest({index},{sig})"),
+                                });
+                            }
+                            intrinsic @ (CanonicalFunction::ResourceDrop { resource }
+                            | CanonicalFunction::ResourceNew { resource }
+                            | CanonicalFunction::ResourceRep { resource }) => {
+                                let kind = match intrinsic {
+                                    CanonicalFunction::ResourceNew { .. } => "New",
+                                    CanonicalFunction::ResourceRep { .. } => "Rep",
+                                    _ => "Drop",
+                                };
+                                let ty = schema.resource_at(resource)?;
+                                core[f].push(Symbol::Import(self.lowers.len()));
+                                self.lowers.push(format!("Lower::{kind}({ty})"));
+                            }
+                            builtin => {
+                                core[f].push(Symbol::Import(self.lowers.len()));
+                                self.lowers.push(schema.intrinsic(
+                                    builtin,
+                                    &core,
+                                    &mut self.linker,
+                                )?);
+                            }
+                        }
+                    }
+                }
+                ComponentExportSection(s) => {
+                    for exp in s {
+                        let exp = exp?;
+                        match exp.kind {
+                            K::Func => {
+                                let func = funcs[exp.index as usize].clone();
+                                exports.insert(exp.name.full_name(), func.clone());
+                                funcs.push(func);
+                            }
+                            K::Instance => {
+                                let group = instances[exp.index as usize].clone();
+                                let Interface::Local(members) = &group else {
+                                    return Err("re-exported imports are unsupported".into());
+                                };
+                                for (name, func) in members {
+                                    exports.insert(
+                                        format!("{}#{name}", exp.name.full_name()).into(),
+                                        func.clone(),
+                                    );
+                                }
+                                instances.push(group);
+                            }
+                            K::Type => type_count += 1,
+                            _ => return Err("unsupported component export".into()),
+                        }
+                    }
+                }
+                ComponentStartSection { .. } => {
+                    return Err("component start functions are unsupported".into());
+                }
+                _ => {}
+            }
+        }
+        self.schema_cost += 65536 - schema.remaining;
+        if self.schema_cost > 1 << 20 {
+            return Err("combined component schema exceeds limits".into());
+        }
+        Ok(exports)
+    }
+}

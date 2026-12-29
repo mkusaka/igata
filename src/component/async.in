@@ -53,7 +53,7 @@ impl<H: Host> Instance<H> {
         self.scheduler().task.as_mut().ok_or(BAD)
     }
     fn task_sig(&mut self) -> R<Sig> {
-        let (_, (_, sig)) = LIFT.get(self.task()?.lift).ok_or(BAD)?;
+        let (_, _, sig) = LIFT.get(self.task()?.lift).ok_or(BAD)?;
         Ok(*sig)
     }
     fn cancel_event(&mut self) -> R<bool> {
@@ -93,7 +93,13 @@ impl<H: Host> Instance<H> {
     }
 
     fn return_task(&mut self, sig: Sig, args: &[u64]) -> R<()> {
-        if self.rt.resources.as_ref().is_some_and(|r| r.nesting != 0) {
+        let nesting = self.task()?.nesting;
+        if self
+            .rt
+            .resources
+            .as_ref()
+            .is_some_and(|r| r.nesting != nesting)
+        {
             return Err(BAD);
         }
         let lift_sig = self.task_sig()?;
@@ -278,7 +284,7 @@ impl<H: Host> Instance<H> {
             .error_bytes
             .checked_add(msg.len())
             .ok_or(LIMIT)?;
-        if total > MAX_BYTES {
+        if total > MAX_BYTES.saturating_sub(self.scheduler().parked_errors) {
             return Err(LIMIT);
         }
         let id = self.reserve_handles(1)?;
