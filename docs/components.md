@@ -88,8 +88,21 @@ instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
 Adapters require private memory. Core code can also use separate shared
-memories. Non-i32 resource representations and GC ABI options remain
-unsupported.
+memories. Non-i32 resource representations remain unsupported.
+
+### GC canonical ABI
+
+Synchronous `gc` lifts and lowers support scalar integers, floats,
+booleans, characters, enums and flags. The validator infers the core
+signature for a lift. A lower requires an explicit `core-type`. Every
+argument uses a direct core parameter, including arguments beyond the
+usual 16-slot limit. The [scalar guest](../tests/guests/canonical-gc.wat)
+calls a host function with 17 arguments and no linear memory.
+
+The compiler rejects async GC adapters and signatures requiring GC or
+external references. These include strings, lists, records, tuples,
+variants, options, results, resources, streams, futures and error contexts.
+The pinned validator also rejects GC maps.
 
 ### Canonical memory32 and memory64
 
@@ -389,13 +402,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 16
+With `wit` enabled, [the component suite](../tests/component.rs) runs 18
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 5 input and adapter tests | Nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 7 input and adapter tests | Scalar GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

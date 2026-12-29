@@ -215,3 +215,45 @@ fn nested_async_calls_resume_across_invocations() {
 fn canonical_memory64_and_mixed_channel_widths() {
     run_fixture("canonical64", include_str!("fixtures/canonical64.in"));
 }
+
+#[test]
+fn gc_canonical_scalars_use_direct_core_signatures() {
+    run_fixture("canonical-gc", include_str!("fixtures/canonical-gc.in"));
+}
+
+#[test]
+fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
+    let tmp = Scratch::new("gc-bindings");
+    let input = tmp.0.join("component.wat");
+    let output = tmp.0.join("guest");
+    for (source, message) in [
+        (
+            r#"(component
+                (import "f" (func $f (param "n" u32)))
+                (core func (canon lower (func $f) gc)))"#,
+            "without also specifying a `core-type`",
+        ),
+        (
+            r#"(component
+                (core module $m
+                  (type $bytes (array i8))
+                  (func (export "s") (param (ref null $bytes)) local.get 0 drop))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" string) (canon lift (core func $i "s") gc)))"#,
+            "GC canonical ABI requires synchronous scalar values",
+        ),
+    ] {
+        std::fs::write(&input, source).unwrap();
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
+            .arg("compile")
+            .arg(&input)
+            .arg("-o")
+            .arg(&output)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success(), "{stderr}");
+        assert!(stderr.contains(message), "{stderr}");
+        assert!(!output.join("src/lib.rs").exists());
+    }
+}

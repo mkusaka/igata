@@ -38,6 +38,7 @@ fn features() -> WasmFeatures {
         | WasmFeatures::CM_ASYNC_STACKFUL
         | WasmFeatures::CM_FORWARD
         | WasmFeatures::CM_MAP
+        | WasmFeatures::CM_GC
         | WasmFeatures::CM_FIXED_LENGTH_LISTS
         | WasmFeatures::CM_CANON_NAMES
         | WasmFeatures::CM_ACCESSORS
@@ -219,6 +220,19 @@ impl Schema<'_> {
             None => Ok("T::Unit".into()),
         }
     }
+    fn gc_scalar(&self, ty: ct::ComponentValType) -> bool {
+        use ct::ComponentDefinedType as D;
+        use wasmparser::PrimitiveValType as P;
+        let primitive = match ty {
+            ct::ComponentValType::Primitive(p) => p,
+            ct::ComponentValType::Type(id) => match &self.types[id] {
+                D::Primitive(p) => *p,
+                D::Flags(_) | D::Enum(_) => return true,
+                _ => return false,
+            },
+        };
+        !matches!(primitive, P::String | P::ErrorContext)
+    }
     fn signature(
         &mut self,
         func: u32,
@@ -228,6 +242,15 @@ impl Schema<'_> {
     ) -> Res<String> {
         let id = self.types.component_function_at(func);
         let sig = &self.types[id];
+        let gc = options.contains(&CanonicalOption::Gc);
+        if gc
+            && (sig.async_
+                || options.contains(&CanonicalOption::Async)
+                || !sig.params.iter().all(|(_, ty)| self.gc_scalar(*ty))
+                || !sig.result.is_none_or(|ty| self.gc_scalar(ty)))
+        {
+            return Err("GC canonical ABI requires synchronous scalar values".into());
+        }
         let params = sig
             .params
             .iter()
@@ -235,7 +258,7 @@ impl Schema<'_> {
             .collect::<Res<Vec<_>>>()?
             .join(",");
         let result = self.optional(sig.result, 0)?;
-        Self::descriptor(params, result, options, core, linker)
+        Self::descriptor(params, result, options, core, linker, gc)
     }
     fn descriptor(
         params: String,
@@ -243,6 +266,7 @@ impl Schema<'_> {
         options: &[CanonicalOption],
         core: &[Vec<Symbol>; 5],
         linker: &mut Linker,
+        gc: bool,
     ) -> Res<String> {
         let mut async_ = false;
         let mut callback = None;
@@ -263,6 +287,7 @@ impl Schema<'_> {
                 }
                 // The validator has already checked exact parameter and result types.
                 CoreType(_) => {}
+                Gc if gc => {}
                 Async => async_ = true,
                 Callback(i) => {
                     let name = format!("callback-{}", linker.exports.len());
@@ -291,7 +316,7 @@ impl Schema<'_> {
             4
         };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

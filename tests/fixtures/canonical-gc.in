@@ -1,0 +1,41 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Combine;
+impl Host for Combine {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(name, "combine");
+        assert_eq!(args, (0..17).map(V::Unsigned).collect::<Vec<_>>());
+        Ok(Some(V::Unsigned((1 << 45) + 136)))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Combine, Limits::default()).unwrap();
+    let args = (0..17).map(V::Unsigned).collect::<Vec<_>>();
+    assert_eq!(
+        vm.invoke_component("call", &args),
+        Ok(Some(V::Unsigned((1 << 45) + 136)))
+    );
+    for (export, value) in [
+        ("character", V::Char('🌲')),
+        ("boolean", V::Bool(true)),
+        ("signed", V::Signed(-113)),
+        ("enum-value", V::Case(1, None)),
+        ("flag-value", V::Unsigned(3)),
+        ("narrow", V::F32(1.25)),
+    ] {
+        assert_eq!(
+            vm.invoke_component(export, std::slice::from_ref(&value)),
+            Ok(Some(value))
+        );
+    }
+    assert_eq!(
+        vm.invoke_component("negate", &[V::F64(-3.0)]),
+        Ok(Some(V::F64(3.0)))
+    );
+    assert_eq!(
+        vm.invoke_component("invalid", &[]),
+        Err(Trap::InvalidArguments)
+    );
+}

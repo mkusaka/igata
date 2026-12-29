@@ -28,7 +28,7 @@ impl Schema<'_> {
         use CanonicalFunction::*;
         let memory = |i: u32| core[ExternalKind::Memory as usize][i as usize].defined();
         let mut sig = |result: String, opts: &[CanonicalOption]| {
-            Self::descriptor(String::new(), result, opts, core, linker)
+            Self::descriptor(String::new(), result, opts, core, linker, false)
         };
         let code = match op {
             BackpressureInc => "Pressure(true)".into(),

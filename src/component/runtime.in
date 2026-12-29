@@ -41,6 +41,7 @@ struct Sig {
     post: Option<&'static str>,
     encoding: u8,
     has_memory: bool,
+    gc: bool,
     async_: bool,
     callback: Option<&'static str>,
 }
@@ -591,7 +592,7 @@ impl<H: Host> Instance<H> {
             (args, None)
         };
         let mut flat = Vec::new();
-        let args = if layout.flat > if sig.async_ { 4 } else { 16 } {
+        let args = if !sig.gc && layout.flat > if sig.async_ { 4 } else { 16 } {
             if args.len() != 1 {
                 return Err(BAD);
             }
@@ -686,7 +687,7 @@ impl<H: Host> Instance<H> {
             for (&ty, value) in sig.params.iter().zip(args) {
                 vm.lower_value(ty, value, sig, &mut flat)?;
             }
-            if flat.len() > 16 {
+            if !sig.gc && flat.len() > 16 {
                 let t = T::Product(sig.params);
                 let layout = t.layout(sig.word);
                 let p = vm.realloc_canonical(sig, layout.size, layout.align)?;
