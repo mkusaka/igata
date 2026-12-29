@@ -39,27 +39,26 @@ struct Module {
     has_table: bool,
     table_init: String,
     table_count: usize,
+    table64: Vec<bool>,
     table: (u64, u64),
     data: Vec<u8>,
     has_data: bool,
 }
 impl Module {
     fn table(&mut self, a: TableType) -> Res<()> {
-        if a.table64 {
-            return Err("Table64 unsupported".into());
-        }
+        self.table64.push(a.table64);
+        let max = a
+            .maximum
+            .unwrap_or(u64::from(u32::MAX))
+            .min(u64::from(u32::MAX));
+        let min = a.initial.min(u64::from(u32::MAX));
         self.table_count += 1;
         if self.has_table {
-            writeln!(
-                self.table_init,
-                "rt.add_table({},{})?;",
-                a.initial,
-                a.maximum.unwrap_or(u32::MAX.into())
-            )?;
+            writeln!(self.table_init, "rt.add_table({},{})?;", min, max)?;
             return Ok(());
         }
         self.has_table = true;
-        self.table = (a.initial, a.maximum.unwrap_or(u32::MAX.into()));
+        self.table = (min, max);
         Ok(())
     }
     fn sig(&self, i: u32) -> &FuncType {
@@ -82,12 +81,22 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             | WasmFeatures::MULTI_MEMORY
             | WasmFeatures::STACK_SWITCHING
             | WasmFeatures::THREADS
-            | WasmFeatures::MEMORY64,
+            | WasmFeatures::MEMORY64
+            | WasmFeatures::EXTENDED_CONST
+            | WasmFeatures::WIDE_ARITHMETIC
+            | WasmFeatures::CUSTOM_PAGE_SIZES
+            | WasmFeatures::MEMORY_CONTROL
+            | WasmFeatures::CUSTOM_DESCRIPTORS
+            | WasmFeatures::COMPACT_IMPORTS
+            | WasmFeatures::ACQUIRE_RELEASE_ATOMICS
+            | WasmFeatures::MULTIBYTE_ARRAY_ACCESS,
     );
     let mut m = Module::default();
     let mut tag_names = std::collections::HashMap::new();
     let mut bodies = Vec::new();
-    for p in Parser::new(0).parse_all(bytes) {
+    let mut parser = Parser::new(0);
+    parser.set_features(*v.features());
+    for p in parser.parse_all(bytes) {
         let p = p?;
         match v.payload(&p)? {
             ValidPayload::Func(f, b) => {
@@ -141,13 +150,21 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                 for imp in s.into_imports() {
                     let i = imp?;
                     match i.ty {
-                        TypeRef::Func(t) => {
+                        TypeRef::Func(t) | TypeRef::FuncExact(t) => {
                             m.imports.push((i.module.into(), i.name.into()));
                             m.funcs.push(t);
                         }
                         TypeRef::Memory(a) => m.memories.push(a),
                         TypeRef::Table(a) => m.table(a)?,
-                        TypeRef::Global(g) if g.content_type != ValType::V128 => writeln!(
+                        TypeRef::Global(g) if g.content_type == ValType::V128 => {
+                            m.wide = true;
+                            writeln!(
+                                m.init,
+                                "let v=host.global128({:?},{:?})?;rt.high_globals.push((v>>64) as u64);rt.globals.push(v as u64);",
+                                i.module, i.name
+                            )?;
+                        }
+                        TypeRef::Global(_) => writeln!(
                             m.init,
                             "rt.high_globals.push(0);rt.globals.push(host.global({:?},{:?})?);",
                             i.module, i.name
@@ -165,7 +182,6 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                             m.tag_ids.push(id);
                             m.tags.push(t.func_type_idx)
                         }
-                        _ => return Err("unsupported import".into()),
                     }
                 }
             }
@@ -308,12 +324,9 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             _ => {}
         }
     }
-    for (i, t) in m.funcs.iter().enumerate() {
+    for t in &m.funcs {
         let sig = &m.types[*t as usize];
         if sig.params().contains(&ValType::V128) || sig.results().contains(&ValType::V128) {
-            if i < m.imports.len() {
-                return Err("vector import ABI unsupported".into());
-            }
             m.wide = true;
         }
     }
@@ -439,7 +452,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
         support.push_str(include_str!("vector.in"));
     }
     let signatures = m.funcs.iter().map(|&t| m.canonical(t)).collect::<Vec<_>>();
-    writeln!(support, "static SIGNATURES:&[usize]=&{signatures:?};")?;
+    writeln!(support, "pub static SIGNATURES:&[usize]=&{signatures:?};")?;
     objects::emit_subtyping(&m, &mut support)?;
     support.push_str(include_str!("support.in"));
     let mut deps = String::new();
@@ -527,30 +540,44 @@ native-simd=[]
             types(sig.results())
         )?;
     }
-    let pages = m.memories.iter().map(|a| a.initial).sum::<u64>();
+    let pages = m
+        .memories
+        .iter()
+        .fold(0u64, |n, a| n.saturating_add(a.initial));
     if pages != 0 {
         writeln!(
             root,
             "if {pages}u64 > u64::from(limits.max_pages){{return Err(Trap::ResourceLimitExceeded)}}"
         )?;
     }
-    let init = |a: &MemoryType| {
+    let init = |a: &MemoryType, table: (u64, u64)| {
+        let max = a.maximum.unwrap_or_else(|| {
+            (if a.memory64 { 1u128 << 64 } else { 1u128 << 32 })
+                .checked_shr(a.page_size_log2())
+                .unwrap_or(0)
+                .min(u64::MAX as u128) as u64
+        });
         format!(
-            "Runtime::{}(limits.clone(),{},{},",
-            if a.memory64 { "new64" } else { "new" },
+            "Runtime::with_layout(limits.clone(),({},{}),{table:?},{},{})?",
             a.initial,
-            a.maximum
-                .unwrap_or(if a.memory64 { 1 << 48 } else { 65536 })
+            max,
+            a.memory64,
+            a.page_size_log2()
         )
     };
     let primary = m
         .memories
         .first()
-        .map(init)
-        .unwrap_or_else(|| "Runtime::new(limits.clone(),0,0,".into());
-    writeln!(root, "let mut rt={primary}{},{})?;", m.table.0, m.table.1)?;
+        .map(|a| init(a, m.table))
+        .unwrap_or_else(|| {
+            format!(
+                "Runtime::new(limits.clone(),0,0,{},{})?",
+                m.table.0, m.table.1
+            )
+        });
+    writeln!(root, "let mut rt={primary};")?;
     for a in m.memories.iter().skip(1) {
-        writeln!(root, "rt.extra.push({}0,0)?);", init(a))?
+        writeln!(root, "rt.extra.push({});", init(a, (0, 0)))?
     }
     if o.profile_funcs {
         writeln!(root, "rt.function_counts.resize({},0);", m.funcs.len())?;
@@ -767,6 +794,10 @@ native-simd=[]
     if m.wide {
         output.put(&dir.join("simd.rs"), include_str!("simd.rs"))?;
     }
+    output.put(
+        &dir.join("component_state.rs"),
+        include_str!("component_state.rs"),
+    )?;
     output.put(&dir.join("fibers.rs"), include_str!("fibers.rs"))?;
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
@@ -840,10 +871,16 @@ fn metadata(s: &mut String, m: &Module, id: usize, n: usize, code: &str, imp: &s
         .enumerate()
         .filter_map(|(i, t)| (*t == ValType::V128).then_some(i))
         .collect::<Vec<_>>();
+    let vector_params = sig
+        .params()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| (*t == ValType::V128).then_some(i))
+        .collect::<Vec<_>>();
     let vector_abi = !vectors.is_empty() || sig.params().contains(&ValType::V128);
     write!(
         s,
-        "Func{{vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{},code:{code},import:{imp}}}",
+        "Func{{vector_params:&{vector_params:?},vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{},code:{code},import:{imp}}}",
         n.max(p).max(r)
     )?;
     Ok(())

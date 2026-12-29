@@ -2,6 +2,7 @@
 //! to basic blocks. Guest calls trampoline through the explicit frame stack.
 use super::*;
 use Operator::*;
+mod expressions;
 
 #[derive(Clone, Copy, Default)]
 struct Label {
@@ -254,6 +255,8 @@ pub(super) fn lower(
             | CallRef { .. }
             | BrOnNull { .. }
             | BrOnNonNull { .. }
+            | BrOnCastDescEq { .. }
+            | BrOnCastDescEqFail { .. }
             | BrOnCast { .. }
             | BrOnCastFail { .. }
             | BrIf { .. } => {
@@ -300,14 +303,30 @@ pub(super) fn lower(
     let mut start = 0;
     let mut terminated = false;
     let mut cost = 0;
+    // After br_if or if, the next instruction has only its fallthrough predecessor,
+    // except for the final End shared by all function returns. Preserve
+    // the original tick at each join without re-entering the dispatcher.
+    let final_end = ops.len() - 1;
+    let mut expressions = expressions::Expressions::default();
+    let mut fallthrough = false;
+    let mut in_chain = false;
     stack.push(0);
     for (i, (op, pos, h, dead)) in ops.into_iter().enumerate() {
         if i != 0 && (starts.contains(&i) || (split && i - start >= FRAGMENT && !terminated)) {
-            if !terminated {
+            expressions.flush(&mut block)?;
+            if !terminated && !fallthrough {
                 writeln!(block, "pc={i};")?
             }
             let batch = batches.get(&start).map_or("", String::as_str);
-            writeln!(code, "{start}=>{{rt.tick({cost})?;{batch}{block}}},")?;
+            if !in_chain {
+                write!(code, "{start}=>{{")?;
+            }
+            writeln!(code, "rt.tick({cost})?;{batch}{block}")?;
+            if !fallthrough {
+                code.push_str("},");
+            }
+            in_chain = fallthrough;
+            fallthrough = false;
             if split && i - first >= FRAGMENT {
                 fragments.push((first, start, std::mem::take(&mut code)));
                 first = i;
@@ -384,6 +403,9 @@ pub(super) fn lower(
         let tag = raw[pos];
         let label = |depth: u32| labels[stack[stack.len() - 1 - depth as usize]];
         let out = &mut block;
+        if expressions.emit(out, &op, tag, h, m.wide)? {
+            continue;
+        }
         match op {
             Nop
             | Block { .. }
@@ -547,11 +569,14 @@ pub(super) fn lower(
                 terminated = true;
             }
             End => {}
-            If { .. } => write!(
-                out,
-                "if x[{a}] as u32==0{{pc={};continue;}}",
-                labels[i + 1].otherwise
-            )?,
+            If { .. } => {
+                fallthrough = !split && i + 1 < final_end;
+                write!(
+                    out,
+                    "if x[{a}] as u32==0{{pc={};continue;}}",
+                    labels[i + 1].otherwise
+                )?
+            }
             Else | Operator::Catch { .. } | CatchAll => {
                 write!(out, "pc={};continue;", labels[cur].target)?;
                 terminated = true
@@ -565,6 +590,7 @@ pub(super) fn lower(
                 terminated = true
             }
             BrIf { relative_depth } => {
+                fallthrough = !split && i + 1 < final_end;
                 if batches.contains_key(&start) {
                     out.push('}');
                 }
@@ -605,6 +631,27 @@ pub(super) fn lower(
                 }}",
                     off + n
                 )?;
+            }
+            ReturnCall { function_index } if function_index == id && m.continuations.is_empty() => {
+                // An explicit self-tail call reuses exactly this frame. Reset
+                // its locals and scratch registers just like a fresh entry.
+                let p = m.sig(id).params().len();
+                let off = h - p;
+                if p != 0 {
+                    writeln!(out, "x.copy_within({off}..{h},0);")?;
+                    if m.wide {
+                        writeln!(out, "hi.copy_within({off}..{h},0);")?;
+                    }
+                }
+                writeln!(out, "x[{p}..].fill(0);")?;
+                if m.wide {
+                    writeln!(out, "hi[{p}..].fill(0);")?;
+                }
+                writeln!(
+                    out,
+                    "if let Some(n)=rt.function_counts.get_mut({id}){{*n=n.saturating_add(1);}}pc=0;continue;"
+                )?;
+                terminated = true;
             }
             Call { function_index } | ReturnCall { function_index } => {
                 let off = h - m.sig(function_index).params().len();
@@ -688,13 +735,35 @@ pub(super) fn lower(
                 out,
                 "rt.globals[{global_index}]=x[{a}];if WIDE{{rt.high_globals[{global_index}]=hi[{a}];}}"
             )?,
-            I32Const { value } => writeln!(out, "x[{h}]={};", value as u32)?,
-            I64Const { value } => writeln!(out, "x[{h}]={};", value as u64)?,
             F32Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
             F64Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
             RefNull { .. } => writeln!(out, "x[{h}]=u64::MAX;")?,
             RefIsNull => writeln!(out, "x[{a}]=(x[{a}]==u64::MAX) as u64;")?,
             RefFunc { function_index } => writeln!(out, "x[{h}]={function_index};")?,
+            I64Add128 | I64Sub128 => {
+                let lo = h - 4;
+                let meth = if matches!(op, I64Add128) {
+                    "wrapping_add"
+                } else {
+                    "wrapping_sub"
+                };
+                writeln!(
+                    out,
+                    "{{let z=(x[{lo}] as u128 | ((x[{c}] as u128)<<64)).{meth}(x[{b}] as u128 | ((x[{a}] as u128)<<64));x[{lo}]=z as u64;x[{c}]=(z>>64) as u64;}}"
+                )?;
+            }
+            I64MulWideS | I64MulWideU => {
+                let cast = if matches!(op, I64MulWideS) {
+                    "as i64 as i128"
+                } else {
+                    "as u128"
+                };
+                writeln!(
+                    out,
+                    "{{let z=(x[{b}] {cast})*(x[{a}] {cast});x[{b}]=z as u64;x[{a}]=(z>>64) as u64;}}"
+                )?;
+            }
+            MemoryDiscard { mem } => writeln!(out, "{}.discard(x[{b}],x[{a}])?;", memory(mem))?,
             MemorySize { mem } => writeln!(out, "x[{h}]={}.size();", memory(mem))?,
             MemoryGrow { mem } => writeln!(out, "x[{a}]=rt.grow_at({mem},x[{a}]);")?,
             MemoryFill { mem } => {
@@ -710,7 +779,10 @@ pub(super) fn lower(
             DataDrop { data_index } => writeln!(out, "rt.data[{data_index}]=&[];")?,
             TableSize { table } => writeln!(out, "x[{h}]=rt.table_size_at({table});")?,
             TableGrow { table } => {
-                writeln!(out, "x[{b}]=rt.table_grow_at({table},x[{b}],x[{a}]);")?
+                writeln!(out, "x[{b}]=rt.table_grow_at({table},x[{b}],x[{a}]);")?;
+                if m.table64[table as usize] {
+                    writeln!(out, "if x[{b}]==u32::MAX as u64{{x[{b}]=u64::MAX}}")?;
+                }
             }
             TableGet { table } => writeln!(out, "x[{a}]=rt.table_get_at({table},x[{a}])?;")?,
             TableSet { table } => writeln!(out, "rt.table_set_at({table},x[{b}],x[{a}])?;")?,
@@ -734,52 +806,62 @@ pub(super) fn lower(
             )?,
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos as u64 + 1);
-                let (mem, shared, offset) = memory_operand(m, &mut r)?;
-                // The memory's sharing mode is fixed by the module. Keep
-                // synchronization out of private scalar loads and stores.
-                let operation = match (tag < 0x36, shared) {
-                    (true, true) => format!("{mem}.load("),
-                    (true, false) => format!("Runtime::load_from(&{mem}.memory,"),
-                    (false, true) => format!("{mem}.store("),
-                    (false, false) => format!("Runtime::store_to(&mut {mem}.memory,"),
-                };
-                if tag < 0x36 {
-                    writeln!(out, "x[{a}]={operation}{tag},x[{a}],{offset})?;")?
+                let (mem, shared, offset, array) = memory_operand(m, &mut r)?;
+                if let Some(width) = array {
+                    if tag < 0x36 {
+                        writeln!(
+                            out,
+                            "x[{b}]=rt.heap.array_bytes(x[{b}],{width},x[{a}],{offset},false,|bytes|Runtime::load_from(bytes,{tag},0,0))?;"
+                        )?;
+                    } else {
+                        writeln!(
+                            out,
+                            "rt.heap.array_bytes(x[{c}],{width},x[{b}],{offset},true,|bytes|Runtime::store_to(bytes,{tag},0,0,x[{a}]))?;"
+                        )?;
+                    }
                 } else {
-                    writeln!(out, "{operation}{tag},x[{b}],{offset},x[{a}])?;")?
+                    // The memory's sharing mode is fixed by the module. Keep
+                    // synchronization out of private scalar loads and stores.
+                    let operation = match (tag < 0x36, shared) {
+                        (true, true) => format!("{mem}.load("),
+                        (true, false) => format!("Runtime::load_from(&{mem}.memory,"),
+                        (false, true) => format!("{mem}.store("),
+                        (false, false) => format!("Runtime::store_to(&mut {mem}.memory,"),
+                    };
+                    if tag < 0x36 {
+                        writeln!(out, "x[{a}]={operation}{tag},x[{a}],{offset})?;")?
+                    } else {
+                        writeln!(out, "{operation}{tag},x[{b}],{offset},x[{a}])?;")?
+                    }
                 }
             }
             _ if matches!(tag,0x45|0x50|0x67..=0x69|0x79..=0x7b|0x8b..=0x91|0x99..=0x9f|0xa7..=0xc4) => {
                 writeln!(out, "x[{a}]=unary({tag},x[{a}])?;")?
             }
             _ if (0x45..=0xa6).contains(&tag) => {
-                let (kind, op) = if tag >= 0x7c {
-                    ("u64", tag - 0x7c)
+                writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
+            }
+            BrOnCastDescEq {
+                relative_depth,
+                to_ref_type,
+                ..
+            }
+            | BrOnCastDescEqFail {
+                relative_depth,
+                to_ref_type,
+                ..
+            } => {
+                let invert = if matches!(op, BrOnCastDescEqFail { .. }) {
+                    "!"
                 } else {
-                    ("u32", tag.wrapping_sub(0x6a))
+                    ""
                 };
-                let method = match op {
-                    0 => "wrapping_add",
-                    1 => "wrapping_sub",
-                    2 => "wrapping_mul",
-                    10 => "wrapping_shl",
-                    12 => "wrapping_shr",
-                    13 => "rotate_left",
-                    14 => "rotate_right",
-                    _ => "",
-                };
-                if !method.is_empty() {
-                    let rhs = if op >= 10 { "u32" } else { kind };
-                    writeln!(
-                        out,
-                        "x[{b}]=(x[{b}] as {kind}).{method}(x[{a}] as {rhs}) as u64;"
-                    )?
-                } else if (7..=9).contains(&op) {
-                    let operator = ["&", "|", "^"][(op - 7) as usize];
-                    writeln!(out, "x[{b}]=((x[{b}]{operator}x[{a}]) as {kind}) as u64;")?
-                } else {
-                    writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
-                }
+                writeln!(
+                    out,
+                    "if {invert}rt.heap.matches_descriptor(x[{b}],x[{a}],{})?{{{}}}",
+                    to_ref_type.is_nullable(),
+                    jump(label(relative_depth), h - 1)
+                )?;
             }
             BrOnCast {
                 relative_depth,
@@ -882,8 +964,17 @@ pub(super) fn lower(
     })
 }
 
-fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<(String, bool, u64)> {
+fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<(String, bool, u64, Option<usize>)> {
     let flags = r.read_var_u32()?;
+    if flags & 32 != 0 {
+        let t = r.read_var_u32()? as usize;
+        return Ok((
+            String::new(),
+            false,
+            r.read_var_u64()?,
+            Some(m.fields[t][0].bytes),
+        ));
+    }
     let index = if flags & 64 != 0 {
         r.read_var_u32()?
     } else {
@@ -893,6 +984,7 @@ fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<(String, bool, u6
         memory(index),
         m.memories[index as usize].shared,
         r.read_var_u64()?,
+        None,
     ))
 }
 
@@ -902,7 +994,7 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
     let value = |i: usize| format!("combine(x[{i}],hi[{i}])");
     let (dst, expr) = match op {
         0..=11 | 84..=93 => {
-            let (mem, shared, offset) = memory_operand(m, &mut r)?;
+            let (mem, shared, offset, array) = memory_operand(m, &mut r)?;
             let pair = op == 11 || (84..=91).contains(&op);
             let lane = if (84..=91).contains(&op) {
                 r.read_u8()?
@@ -912,7 +1004,13 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
             let addr = if pair { h - 2 } else { h - 1 };
             let input = if pair { value(h - 1) } else { "0".into() };
             let args = format!("{op},x[{addr}],{offset},{lane},{input}");
-            let expr = if shared {
+            let expr = if let Some(width) = array {
+                let write = op == 11 || (88..=91).contains(&op);
+                format!(
+                    "rt.heap.array_bytes(x[{}],{width},x[{addr}],{offset},{write},|bytes|vector_memory(bytes,{op},0,0,{lane},{input}))?",
+                    addr - 1
+                )
+            } else if shared {
                 format!("{mem}.with_memory_mut(|bytes|vector_memory(bytes,{args}))?")
             } else {
                 format!("vector_memory(&mut {mem}.memory,{args})?")
@@ -921,7 +1019,7 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
                 writeln!(out, "{expr};")?;
                 return Ok(());
             }
-            (addr, expr)
+            (addr - usize::from(array.is_some()), expr)
         }
         12 => (
             h,
@@ -992,6 +1090,9 @@ fn atomic(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
         0
     };
     let mem = memory(index);
+    if flags & 16 != 0 {
+        r.read_u8()?;
+    }
     let offset = r.read_var_u64()?;
     let addr = h.checked_sub(arity).ok_or("invalid atomic operands")?;
     let x = if arity >= 2 {

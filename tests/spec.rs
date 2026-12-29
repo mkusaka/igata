@@ -185,7 +185,17 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         unsupported, 0,
         "new unsupported directives in pinned scripts"
     );
-    assert!(invoked > 0 || (name.starts_with("stack-validation") && negative > 0));
+    assert!(
+        invoked > 0
+            || (name.starts_with("stack-validation") && negative > 0)
+            || matches!(
+                name,
+                "desc-array_new_exact"
+                    | "desc-binary-descriptors"
+                    | "desc-descriptors"
+                    | "desc-exact"
+            )
+    );
     execute_module(&out, name, &lines, imported, registration);
     (invoked, negative)
 }

@@ -6,7 +6,7 @@ use Operator::*;
 #[derive(Clone, Copy)]
 pub(super) struct Field {
     bits: u8,
-    bytes: usize,
+    pub(super) bytes: usize,
     pub(super) default: u64,
 }
 impl Field {
@@ -62,7 +62,13 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
     // Collect only at an allocation site, before its operands are consumed.
     // Locals and the operand stack are live in the prefix ending at top.
     let allocation = match op {
-        StructNew {
+        StructNewDesc {
+            struct_type_index: t,
+        }
+        | StructNewDefaultDesc {
+            struct_type_index: t,
+        }
+        | StructNew {
             struct_type_index: t,
         }
         | StructNewDefault {
@@ -91,25 +97,50 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
             "x[{a}]=gc::i31_get(x[{a}],{})?;",
             matches!(op, I31GetS)
         )?,
-        StructNew {
+        StructNewDesc {
+            struct_type_index: t,
+        }
+        | StructNewDefaultDesc {
+            struct_type_index: t,
+        }
+        | StructNew {
             struct_type_index: t,
         }
         | StructNewDefault {
             struct_type_index: t,
         } => {
+            let desc = matches!(op, StructNewDesc { .. } | StructNewDefaultDesc { .. });
+            let top = top - usize::from(desc);
             let layout = fields(*t);
-            let (dst, values) = if matches!(op, StructNew { .. }) {
+            let (dst, values) = if matches!(op, StructNew { .. } | StructNewDesc { .. }) {
                 let lo = top - layout.len();
-                (lo, list(lo))
+                (
+                    lo,
+                    if desc && m.wide {
+                        format!("&({lo}..{top}).map(|j|combine(x[j],hi[j])).collect::<Vec<u128>>()")
+                    } else if desc {
+                        format!("&x[{lo}..{top}].iter().map(|&v|u128::from(v)).collect::<Vec<_>>()")
+                    } else {
+                        list(lo)
+                    },
+                )
             } else {
                 let vals = layout.iter().map(|f| f.default).collect::<Vec<_>>();
                 (top, format!("&{vals:?}"))
             };
-            writeln!(
-                out,
-                "x[{dst}]=rt.heap.struct_new({},{values})?;",
-                m.canonical(*t)
-            )?
+            if desc {
+                writeln!(
+                    out,
+                    "x[{dst}]=rt.heap.described({},{values},x[{top}])?;",
+                    m.canonical(*t)
+                )?
+            } else {
+                writeln!(
+                    out,
+                    "x[{dst}]=rt.heap.struct_new({},{values})?;",
+                    m.canonical(*t)
+                )?
+            }
         }
         StructGet {
             struct_type_index: t,
@@ -221,6 +252,12 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
             top - 5,
             top - 4
         )?,
+        RefGetDesc { .. } => writeln!(out, "x[{a}]=rt.heap.descriptor(x[{a}])?;")?,
+        RefCastDescEqNonNull { .. } | RefCastDescEqNullable { .. } => writeln!(
+            out,
+            "if !rt.heap.matches_descriptor(x[{b}],x[{a}],{})?{{return Err(Trap::InvalidReference)}}",
+            matches!(op, RefCastDescEqNullable { .. })
+        )?,
         RefCastNullable { hty }
         | RefCastNonNull { hty }
         | RefTestNullable { hty }
@@ -270,7 +307,15 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
     use AbstractHeapType::*;
     let r = format!("x[{slot}]");
     let check = match ty {
-        HeapType::Exact(_) => return Err("unsupported exact heap type".into()),
+        HeapType::Exact(idx) => {
+            let i = idx.as_module_index().ok_or("non-module exact type")?;
+            let id = m.canonical(i);
+            if m.object[i as usize] {
+                format!("rt.heap.type_id({r})==Ok({id})")
+            } else {
+                format!("SIGNATURES.get({r} as usize)==Some(&{id})")
+            }
+        }
         HeapType::Concrete(index) => {
             let i = index.as_module_index().ok_or("non-module heap type")?;
             if m.object[i as usize] {

@@ -1,22 +1,50 @@
 //! Local constant evaluation on validated slot IR. Removed operations become
 //! no-ops so branch indices, debug offsets and original block fuel stay stable.
 use crate::{binary, unary};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use wasmparser::Operator::{self, *};
 
 pub(crate) type Instruction<'a> = (Operator<'a>, usize, usize, bool);
 
 pub(crate) fn simplify(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>, raw: &[u8]) {
     let mut known = Vec::<(usize, u64)>::new();
+    // Track local definitions only within straight-line numeric code.
+    // A read that cannot be replaced makes its defining write live.
+    let mut writes = BTreeMap::<u32, (usize, Option<u64>)>::new();
     for i in 0..ops.len() {
         let (_, pos, top, dead) = ops[i];
         if starts.contains(&i) || dead {
-            known.clear()
+            known.clear();
+            writes.clear();
         }
         if dead {
             continue;
         }
         let tag = raw[pos];
+        match ops[i].0 {
+            LocalSet { local_index } | LocalTee { local_index } => {
+                let value = known.last().map(|&(_, value)| value);
+                if let Some((old, _)) = writes.insert(local_index, (i, value)) {
+                    // Preserve the value producer and any traps. An old tee
+                    // also leaves its argument available to the operand stack.
+                    ops[old].0 = match ops[old].0 {
+                        LocalSet { .. } => Drop,
+                        _ => Nop,
+                    };
+                }
+            }
+            LocalGet { local_index } => {
+                if let Some(&(_, Some(value))) = writes.get(&local_index) {
+                    ops[i].0 = I64Const {
+                        value: value as i64,
+                    };
+                } else {
+                    writes.remove(&local_index);
+                }
+            }
+            _ if matches!(tag, 0x01|0x1a..=0x1c|0x41..=0xc4) => {}
+            _ => writes.clear(),
+        }
         match ops[i].0 {
             I32Const { value } => known.push((i, value as u32 as u64)),
             I64Const { value } => known.push((i, value as u64)),
@@ -72,6 +100,37 @@ pub(crate) fn simplify(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>, ra
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_constants_fold_but_overwritten_traps_still_execute() {
+        let mut ops = [
+            (I32Const { value: 5 }, 0, 2, false),
+            (LocalSet { local_index: 0 }, 1, 3, false),
+            (LocalGet { local_index: 0 }, 2, 2, false),
+            (I32Const { value: 37 }, 3, 3, false),
+            (I32Add, 4, 4, false),
+            (LocalSet { local_index: 0 }, 5, 3, false),
+            (LocalGet { local_index: 0 }, 6, 2, false),
+            (I32Const { value: 0 }, 7, 3, false),
+            (I32DivU, 8, 4, false),
+            (LocalSet { local_index: 1 }, 9, 3, false),
+            (I32Const { value: 1 }, 10, 2, false),
+            (LocalSet { local_index: 1 }, 11, 3, false),
+            (LocalGet { local_index: 1 }, 12, 2, false),
+        ];
+        simplify(
+            &mut ops,
+            &BTreeSet::from([0, 12]),
+            &[
+                0x41, 0x21, 0x20, 0x41, 0x6a, 0x21, 0x20, 0x41, 0x6e, 0x21, 0x41, 0x21, 0x20,
+            ],
+        );
+        assert!(matches!(ops[1].0, Drop));
+        assert!(matches!(ops[6].0, I64Const { value: 42 }));
+        assert!(matches!(ops[8].0, I32DivU));
+        assert!(matches!(ops[9].0, Drop));
+        assert!(matches!(ops[12].0, LocalGet { .. }));
+    }
 
     #[test]
     fn integer_chain_keeps_fuel_positions_and_surrounding_slots() {

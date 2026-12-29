@@ -1,0 +1,49 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+struct Vectors;
+const V: u128 = 0xff000000000000000000000000001234;
+impl Host for Vectors {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn global128(&mut self, _: &str, _: &str) -> Result<u128, Trap> {
+        Ok(V)
+    }
+    fn call128(&mut self, _: &str, _: &str, a: &[u128], _: &mut [u8]) -> Result<Vec<u128>, Trap> {
+        assert_eq!(a, &[V, 2]);
+        Ok(vec![V + 2])
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Vectors, Limits::default()).unwrap();
+    for a in [0u64, 1, 21, 1 << 63, u64::MAX, u64::MAX - 1] {
+        for b in [0u64, 1, 2, 7, 1 << 63, u64::MAX] {
+            let pair = |v: u128| (v as i64, (v >> 64) as i64);
+            let x = (a as u128) << 64 | b as u128;
+            let y = (b as u128) << 64 | a as u128;
+            let (l, h) = pair(x);
+            let (m, n) = pair(y);
+            assert_eq!(vm.export_add(l, h, m, n), Ok(pair(x.wrapping_add(y))));
+            assert_eq!(vm.export_sub(l, h, m, n), Ok(pair(x.wrapping_sub(y))));
+            assert_eq!(vm.export_umul(h, l), Ok(pair(a as u128 * b as u128)));
+            assert_eq!(
+                vm.export_smul(h, l),
+                Ok(pair((h as i128 * l as i128) as u128))
+            );
+        }
+    }
+    assert_eq!(vm.invoke128("vector", &[]), Ok(vec![V + 2]));
+    assert_eq!(vm.invoke128("lanes", &[]), Ok(vec![V]));
+    assert_eq!(vm.export_bytes(1), Ok(0x1122334455667788));
+    assert_eq!(vm.export_bytes(13), Err(Trap::ArrayOutOfBounds));
+    assert_eq!(vm.export_tables(), Ok((1, -1, 2)));
+    assert_eq!(vm.export_bad_index(), Err(Trap::TableOutOfBounds));
+    assert_eq!(vm.export_ordered(), Ok(9));
+    assert_eq!(vm.export_pages(), Ok((9, 2)));
+    assert_eq!(vm.rt.memory.len(), 10);
+    assert_eq!(vm.rt.extra[0].memory.len(), 6);
+    vm.rt.memory.fill(5);
+    vm.export_erase(3, 5).unwrap();
+    assert_eq!(vm.rt.memory, [5, 5, 5, 0, 0, 0, 0, 0, 5, 5]);
+    assert_eq!(vm.export_erase(9, 2), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(vm.rt.memory[9], 5);
+}

@@ -8,6 +8,7 @@ pub struct Instance<H: Host = ()> {
 
 type Code = fn(&mut Runtime, &mut [u64], &mut [u64], usize, usize) -> Result<Step, Trap>;
 struct Func {
+    vector_params: &'static [usize],
     vector_abi: bool,
     vectors: &'static [usize],
     params: usize,
@@ -118,7 +119,29 @@ impl<H: Host> Instance<H> {
             }
             let action = if let Some((m, n)) = f.import {
                 self.rt.tick(1)?;
-                match self.call_import(m, n, base, f.params) {
+                let result = if f.vector_abi {
+                    let mut args = self.values[base..base + f.params]
+                        .iter()
+                        .map(|v| *v as u128)
+                        .collect::<Vec<_>>();
+                    for &i in f.vector_params {
+                        args[i] |= (self.high[base + i] as u128) << 64;
+                    }
+                    self.rt
+                        .with_memory_mut(|mem| self.host.call128(m, n, &args, mem))
+                        .and_then(|v| {
+                            if v.len() != f.results {
+                                return Err(Trap::InvalidArguments);
+                            }
+                            for &i in f.vectors {
+                                self.high[base + i] = (v[i] >> 64) as u64;
+                            }
+                            Ok(v.into_iter().map(|x| x as u64).collect())
+                        })
+                } else {
+                    self.call_import(m, n, base, f.params)
+                };
+                match result {
                     Ok(values) => {
                         if values.len() != f.results {
                             return Err(Trap::InvalidArguments);

@@ -56,6 +56,7 @@ fn invalid(r: u64) -> Trap {
 
 #[derive(Clone, Debug)]
 struct Object {
+    descriptor: u64,
     ty: u32,
     array: bool,
     fields: Vec<u128>,
@@ -244,11 +245,42 @@ impl Heap {
             i
         };
         let slot = &mut self.slots[i];
-        slot.object = Some(Object { ty, array, fields });
+        slot.object = Some(Object {
+            ty,
+            array,
+            fields,
+            descriptor: u64::MAX,
+        });
         self.used += n + 1;
         Ok(OBJECT_TAG | ((slot.generation as u64) << 32) | i as u64)
     }
 
+    pub fn described(&mut self, ty: u32, values: &[u128], descriptor: u64) -> Result<u64, Trap> {
+        self.object(descriptor)?;
+        let r = self.struct_new(ty, values)?;
+        let i = self.index(r)?;
+        self.slots[i]
+            .object
+            .as_mut()
+            .ok_or(Trap::InvalidReference)?
+            .descriptor = descriptor;
+        Ok(r)
+    }
+    pub fn descriptor(&self, r: u64) -> Result<u64, Trap> {
+        let d = self.object(r)?.descriptor;
+        if d == u64::MAX {
+            return Err(Trap::InvalidReference);
+        }
+        Ok(d)
+    }
+    pub fn matches_descriptor(&self, r: u64, d: u64, nullable: bool) -> Result<bool, Trap> {
+        self.object(d)?;
+        Ok(if r == u64::MAX {
+            nullable
+        } else {
+            self.descriptor(r) == Ok(d)
+        })
+    }
     pub fn struct_new(&mut self, ty: u32, values: &[u128]) -> Result<u64, Trap> {
         self.allocate(ty, false, values.len(), |v| v.extend_from_slice(values))
     }
@@ -355,6 +387,7 @@ impl Heap {
         }
         while let Some(i) = work.pop() {
             if let Some(obj) = &self.slots[i].object {
+                mark(obj.descriptor, &mut work);
                 for &field in &obj.fields {
                     mark(field as u64, &mut work)
                 }
@@ -463,5 +496,50 @@ impl Heap {
             *slot = value.into();
         }
         Ok(())
+    }
+}
+
+impl Heap {
+    /// Stage only the touched bytes. An out-of-range store cannot modify a prefix.
+    pub fn array_bytes<T>(
+        &mut self,
+        handle: u64,
+        element: usize,
+        address: u64,
+        offset: u64,
+        write: bool,
+        access: impl FnOnce(&mut [u8]) -> Result<T, Trap>,
+    ) -> Result<T, Trap> {
+        let fields = self.fields_mut(handle, true)?;
+        let bad = Trap::ArrayOutOfBounds;
+        if !matches!(element, 1 | 2 | 4 | 8 | 16) {
+            return Err(Trap::InvalidReference);
+        }
+        let start = address
+            .checked_add(offset)
+            .and_then(|v| usize::try_from(v).ok())
+            .ok_or(bad)?;
+        let remaining = fields
+            .len()
+            .checked_mul(element)
+            .and_then(|n| n.checked_sub(start))
+            .ok_or(bad)?;
+        let mut buf = [0u8; 16];
+        let bytes = &mut buf[..remaining.min(16)];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            let p = start + i;
+            *b = (fields[p / element] >> ((p % element) * 8)) as u8;
+        }
+        let result =
+            access(bytes).map_err(|e| if e == Trap::MemoryOutOfBounds { bad } else { e })?;
+        if write {
+            for (i, b) in bytes.iter().enumerate() {
+                let p = start + i;
+                let shift = (p % element) * 8;
+                let f = &mut fields[p / element];
+                *f = (*f & !(255u128 << shift)) | ((*b as u128) << shift);
+            }
+        }
+        Ok(result)
     }
 }

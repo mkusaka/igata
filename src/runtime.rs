@@ -55,6 +55,12 @@ pub enum ComponentValue {
     Handle(u32),
 }
 
+#[doc(hidden)]
+pub mod component_state {
+    include!("component_state.rs");
+}
+pub use component_state::ComponentCall;
+
 /// Lazily allocated canonical resource table. Keys are never reused.
 /// Each entry holds the resource identity, representation and ownership.
 #[derive(Clone, Debug, Default)]
@@ -63,6 +69,7 @@ pub struct ComponentResources {
     pub next: u32,
     pub entries: std::collections::BTreeMap<u32, (u32, u32, bool)>,
     pub borrow_count: usize,
+    pub scheduler: component_state::Scheduler,
     pub nesting: usize,
 }
 
@@ -77,6 +84,24 @@ pub trait Host {
     ) -> Result<Option<ComponentValue>, Trap> {
         Err(Trap::UnknownImport)
     }
+    /// Start an async-lowered component import. Ready-only hosts may use the default.
+    fn canonical_start(
+        &mut self,
+        interface: &str,
+        function: &str,
+        args: &[ComponentValue],
+    ) -> Result<ComponentCall, Trap> {
+        self.canonical(interface, function, args)
+            .map(ComponentCall::Ready)
+    }
+    /// Advance a pending operation without blocking. Cancel stays set until resolved.
+    fn canonical_poll(&mut self, _token: u64, _cancel: bool) -> Result<ComponentCall, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    /// Cooperative task cancellation, separate from hard runtime limits.
+    fn canonical_cancel_requested(&mut self) -> bool {
+        false
+    }
     /// Check an imported Wasm signature before guest initialization. Hosts
     /// that forward a capability should also forward this validation hook.
     fn validate_import(
@@ -87,6 +112,18 @@ pub trait Host {
         _results: &[&str],
     ) -> Result<(), Trap> {
         Ok(())
+    }
+    fn call128(
+        &mut self,
+        _module: &str,
+        _name: &str,
+        _args: &[u128],
+        _memory: &mut [u8],
+    ) -> Result<Vec<u128>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn global128(&mut self, _module: &str, _name: &str) -> Result<u128, Trap> {
+        Err(Trap::UnknownImport)
     }
     fn global(&mut self, _module: &str, _name: &str) -> Result<u64, Trap> {
         Err(Trap::UnknownImport)
@@ -166,11 +203,11 @@ pub struct Runtime {
     request_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     depth: u32,
     page_cap: u32,
+    page_size: usize,
     grow_failed: u64,
     table_cap: u32,
 }
 
-const PAGE_SIZE: usize = 65536;
 const GROW_FAILED: u64 = u32::MAX as u64;
 
 fn extend_to<T: Clone>(values: &mut Vec<T>, len: usize, init: T) -> Result<(), Trap> {
@@ -241,6 +278,7 @@ impl Runtime {
             min_table,
             max_table,
             GROW_FAILED,
+            65536,
         )
     }
 
@@ -253,9 +291,37 @@ impl Runtime {
         min_table: u32,
         max_table: u32,
     ) -> Result<Self, Trap> {
-        Self::initialize(limits, min_pages, max_pages, min_table, max_table, u64::MAX)
+        Self::initialize(
+            limits,
+            min_pages,
+            max_pages,
+            min_table,
+            max_table,
+            u64::MAX,
+            65536,
+        )
     }
 
+    pub fn with_layout(
+        limits: Limits,
+        pages: (u64, u64),
+        table: (u32, u32),
+        wide: bool,
+        shift: u32,
+    ) -> Result<Self, Trap> {
+        if !matches!(shift, 0 | 16) {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        Self::initialize(
+            limits,
+            pages.0,
+            pages.1,
+            table.0,
+            table.1,
+            if wide { u64::MAX } else { GROW_FAILED },
+            1usize << shift,
+        )
+    }
     fn initialize(
         limits: Limits,
         min_pages: u64,
@@ -263,6 +329,7 @@ impl Runtime {
         min_table: u32,
         max_table: u32,
         grow_failed: u64,
+        page_size: usize,
     ) -> Result<Self, Trap> {
         let page_cap = max_pages.min(u64::from(limits.max_pages)) as u32;
         let table_cap = max_table.min(limits.max_table);
@@ -293,6 +360,7 @@ impl Runtime {
             depth: 0,
             fibers: Default::default(),
             page_cap,
+            page_size,
             grow_failed,
             table_cap,
         };
@@ -509,7 +577,7 @@ impl Runtime {
             })
     }
     pub fn size(&self) -> u64 {
-        self.with_memory(|m| (m.len() / PAGE_SIZE) as u64)
+        self.with_memory(|m| (m.len() / self.page_size) as u64)
     }
 
     pub fn grow(&mut self, delta: u64) -> u64 {
@@ -524,6 +592,7 @@ impl Runtime {
             self.page_cap.min(self.limits.max_pages),
             delta,
             self.grow_failed,
+            self.page_size,
         )
     }
 
@@ -767,6 +836,16 @@ impl Runtime {
         self.with_memory_mut(|memory| copy_within(memory, dst, src, len))
     }
 
+    pub fn discard(&mut self, dst: u64, len: u64) -> Result<(), Trap> {
+        let page = self.page_size;
+        self.with_memory_mut(|mem| {
+            let range = checked_span(dst, len, mem.len(), Trap::MemoryOutOfBounds)?;
+            if !range.is_empty() {
+                mem[range.start / page * page..range.end.div_ceil(page) * page].fill(0);
+            }
+            Ok(())
+        })
+    }
     pub fn memory_fill(&mut self, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
         self.with_memory_mut(|memory| {
             let to = checked_span(dst, len, memory.len(), Trap::MemoryOutOfBounds)?;

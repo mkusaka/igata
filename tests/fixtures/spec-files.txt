@@ -58,3 +58,11 @@ unreachable
 stack-resume_throw
 stack-validation
 stack-validation_gc
+desc-ref_cast_desc_eq
+desc-br_on_cast_desc_eq
+desc-br_on_cast_desc_eq_fail
+desc-exact-casts
+desc-array_new_exact
+desc-binary-descriptors
+desc-descriptors
+desc-exact

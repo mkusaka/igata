@@ -8,6 +8,9 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
     while IFS= read -r name; do
         [[ "$name" == "${IGATA_SPEC_PREFIX:-}"* ]] || continue
         src="testsuite/$rev/$name.wast"
+        if [[ $name == desc-* ]]; then
+            src="custom-descriptors/99291ab1628bac3eace36e086744b5ec0c9ebedf/test/core/custom-descriptors/${name#desc-}.wast"
+        fi
         if [[ $name == stack-* ]]; then
             src="stack-switching/f0b43efd4952e6520592e4d601f2c271ea6cd659/test/core/stack-switching/${name#stack-}.wast"
         fi

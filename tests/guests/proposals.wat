@@ -1,0 +1,37 @@
+(module
+  (type $buf (array (mut i16)))
+  (import "h" "vec" (func $vec (param v128 i64) (result v128)))
+  (import "h" "mask" (global $mask v128))
+  (memory $bytes 9 16 (pagesize 1))
+  (memory $wide i64 2 8 (pagesize 1))
+  (memory $shared 1 2 shared)
+  (table $t i64 1 2 funcref)
+  (global $sum i32 (i32.add (i32.const 2) (i32.const 7)))
+  (func (export "vector") (result v128) global.get $mask i64.const 2 call $vec)
+  (func (export "add") (param i64 i64 i64 i64) (result i64 i64)
+    local.get 0 local.get 1 local.get 2 local.get 3 i64.add128)
+  (func (export "sub") (param i64 i64 i64 i64) (result i64 i64)
+    local.get 0 local.get 1 local.get 2 local.get 3 i64.sub128)
+  (func (export "smul") (param i64 i64) (result i64 i64)
+    local.get 0 local.get 1 i64.mul_wide_s)
+  (func (export "umul") (param i64 i64) (result i64 i64)
+    local.get 0 local.get 1 i64.mul_wide_u)
+  (func (export "pages") (result i32 i64)
+    i32.const 1 memory.grow $bytes i64.const 4 memory.grow $wide)
+  (func (export "erase") (param i32 i32)
+    local.get 0 local.get 1 memory.discard $bytes)
+  (func (export "tables") (result i64 i64 i64)
+    ref.null func i64.const 1 table.grow $t
+    ref.null func i64.const 1 table.grow $t table.size $t)
+  (func (export "bad_index") i64.const 4294967296 table.get $t drop)
+  (func (export "bytes") (param i32) (result i64) (local $r (ref $buf))
+    i32.const 10 array.new_default $buf local.set $r
+    local.get $r i32.const 0 i64.const 0x1122334455667788 i64.store (type $buf) offset=1
+    local.get $r local.get 0 i64.load (type $buf))
+  (func (export "lanes") (result v128) (local $r (ref $buf))
+    i32.const 10 array.new_default $buf local.set $r
+    local.get $r i32.const 3 global.get $mask v128.store (type $buf)
+    local.get $r i32.const 3 v128.load (type $buf))
+  (func (export "ordered") (result i32)
+    i32.const 0 global.get $sum i32.atomic.store $shared offset=4 acqrel
+    i32.const 0 i32.atomic.load $shared offset=4 acqrel))

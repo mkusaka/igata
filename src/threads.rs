@@ -129,9 +129,15 @@ impl Runtime {
         }
         let cap = mem.page_cap.min(mem.limits.max_pages);
         let old = if let Some(shared) = &mem.shared {
-            grow_buffer(&mut shared.lock().bytes, cap, delta, mem.grow_failed)
+            grow_buffer(
+                &mut shared.lock().bytes,
+                cap,
+                delta,
+                mem.grow_failed,
+                mem.page_size,
+            )
         } else {
-            grow_buffer(&mut mem.memory, cap, delta, mem.grow_failed)
+            grow_buffer(&mut mem.memory, cap, delta, mem.grow_failed, mem.page_size)
         };
         if old != mem.grow_failed {
             peaks[index] = peak.max(pages)
@@ -279,12 +285,12 @@ impl Runtime {
     }
 }
 
-fn grow_buffer(memory: &mut Vec<u8>, cap: u32, delta: u64, failed: u64) -> u64 {
-    let old = (memory.len() / PAGE_SIZE) as u64;
+fn grow_buffer(memory: &mut Vec<u8>, cap: u32, delta: u64, failed: u64, page_size: usize) -> u64 {
+    let old = (memory.len() / page_size) as u64;
     let Some(pages) = old.checked_add(delta).filter(|&p| p <= u64::from(cap)) else {
         return failed;
     };
-    let Some(bytes) = (pages as usize).checked_mul(PAGE_SIZE) else {
+    let Some(bytes) = (pages as usize).checked_mul(page_size) else {
         return failed;
     };
     if extend_to(memory, bytes, 0).is_err() {

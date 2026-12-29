@@ -42,14 +42,25 @@ pub(super) fn value(m: &Module, e: ConstExpr) -> Res<String> {
             }
             AnyConvertExtern | ExternConvertAny => continue,
             RefI31 => format!("u128::from(gc::i31(v{} as u64))", pop(&mut stack)?),
-            StructNew {
+            StructNewDesc {
+                struct_type_index: t,
+            }
+            | StructNewDefaultDesc {
+                struct_type_index: t,
+            }
+            | StructNew {
                 struct_type_index: t,
             }
             | StructNewDefault {
                 struct_type_index: t,
             } => {
+                let desc = if matches!(op, StructNewDesc { .. } | StructNewDefaultDesc { .. }) {
+                    Some(pop(&mut stack)?)
+                } else {
+                    None
+                };
                 let layout = &m.fields[t as usize];
-                let args = if matches!(op, StructNew { .. }) {
+                let args = if matches!(op, StructNew { .. } | StructNewDesc { .. }) {
                     fields(&mut stack, layout.len())?
                 } else {
                     layout
@@ -58,7 +69,11 @@ pub(super) fn value(m: &Module, e: ConstExpr) -> Res<String> {
                         .collect::<Vec<_>>()
                         .join(",")
                 };
-                format!("u128::from(rt.heap.struct_new(init_types[{t}],&[{args}])?)")
+                if let Some(d) = desc {
+                    format!("u128::from(rt.heap.described(init_types[{t}],&[{args}],v{d} as u64)?)")
+                } else {
+                    format!("u128::from(rt.heap.struct_new(init_types[{t}],&[{args}])?)")
+                }
             }
             ArrayNew {
                 array_type_index: t,
