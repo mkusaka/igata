@@ -102,3 +102,44 @@ One Linux x86-64 run with 101 measured samples of 50,000 iterations each produce
 | Calls | 4.040 | 0.594 | 0.577 | 0.589 | 3.015 |
 
 These are end-to-end loop timings with one host-to-guest call per sample. The Wasmtime column includes Python binding overhead, amortized over the loop. Guest instantiation and engine compilation are excluded. Engine defaults differ from Igata's budget checks. Native and JIT compilers may inline or simplify the calls loop. All measurements came from the same shared host in successive runs. Differences in scheduler load, runtime overhead and optimization policy prevent drawing universal engine rankings from this sample.
+
+## LLVM profile-guided optimization
+
+LLVM PGO instruments native control flow. It can be combined with Igata's Wasm function counts, which guide source generation earlier. No additional runtime dependencies are required.
+
+```sh
+# With an upstream Rust toolchain
+rustup component add llvm-tools-preview
+IGATA_PGO=1 bash scripts/perf.sh balanced
+
+# With a preinstalled Ohm toolchain and a matching llvm-profdata on PATH
+RUSTUP_TOOLCHAIN=ohm IGATA_PGO=1 bash scripts/perf.sh balanced
+```
+
+The script looks for `llvm-profdata` in the active compiler's target tools directory, then on PATH. Override discovery with `LLVM_PROFDATA` when the matching binary is installed separately. Check the LLVM version reported by `rustc -vV` and `llvm-profdata --version`. A mismatched tool can reject the raw data.
+
+For a generated crate with a representative executable, use the standalone helper from the repository root. The output directory must be new. Replace the arguments following the output directory with your workload's training arguments.
+
+```sh
+python3 scripts/pgo.py guest/Cargo.toml target/guided --train training-input
+```
+
+The helper builds the single executable with instrumentation, runs it once with the supplied arguments, merges its profiles, then rebuilds with profile use. It reports timing, merged profile size and the optimized executable's path relative to the output directory. Both builds use offline Cargo, the same explicit host target, release profile, and Linux GNU mold linker flags. The training run executes trusted native code and inherits the current environment. Use synthetic data and keep raw profiles and build products private. The [rustc PGO guide](https://doc.rust-lang.org/rustc/profile-guided-optimization.html) explains the compiler flags.
+
+The matrix uses different seeds for training and measurement. It verifies each result against the native Rust reference and compares the optimized series with the baseline. Training and measurement share the same kernels, so this tests generalization to new values within those workloads only. PGO is opt-in. Inspect build cost and regressions on other workloads before adopting it.
+
+A combined `IGATA_COMPARE=1 IGATA_PGO=1` balanced run with Ohm and LLVM 23.1.5 used 101 samples of 50,000 iterations. The 80,848-byte merged profile produced a 364,848-byte executable, compared with 365,680 bytes for the plain release build.
+
+| Kernel | Plain median ns | PGO median ns |
+|---|---:|---:|
+| Mix | 1.640 | 1.636 |
+| Ring | 3.384 | 2.640 |
+| Calls | 3.549 | 2.878 |
+
+The instrumented build took 5.27 seconds, training 0.33 seconds, merging 0.12 seconds and rebuilding 5.33 seconds. The plain build took 8.64 seconds. The p95 values varied substantially under concurrent load, so treat these numbers as one observation. In particular, the mix medians are effectively indistinguishable at this precision.
+
+## Worker cancellation checks
+
+The standard runtime checks the owner cancellation token at budget checkpoints. When a worker is active, a second optional token can cancel the current request without signalling unrelated snapshots. The ordinary synchronous execution path pays an option check and performs no additional atomic load when no worker token is installed.
+
+A 101-sample balanced run of direct calls after adding worker support measured 1.434 ns per mix iteration, 2.532 ns per ring iteration and 5.597 ns per calls iteration. This run includes concurrent development changes and does not isolate the cost of cancellation. It excludes thread startup, queueing and waking an executor.

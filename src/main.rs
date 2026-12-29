@@ -51,6 +51,9 @@ fn run() -> Result<(), String> {
                         o.hot_funcs
                             .extend(counts.into_iter().filter(|x| x.0 >= threshold).map(|x| x.1));
                     }
+                    "--extract-core" => {
+                        o.extract_core = Some(value()?.parse().map_err(|_| "invalid core index")?)
+                    }
                     "--entry" => o.entries.push(value()?.clone()),
                     "--profile" => o.profile = value()?.clone(),
                     "--jobs" => o.jobs = value()?.parse().map_err(|_| "invalid worker count")?,
@@ -69,7 +72,7 @@ fn run() -> Result<(), String> {
         Some("inspect") => igata::inspect(Path::new(args.get(1).ok_or("expected module")?)),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--profile-funcs] [--hot-funcs FILE]
+            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
 igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE]
 igata init|fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");

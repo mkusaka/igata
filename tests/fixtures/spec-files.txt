@@ -42,3 +42,12 @@ ref_is_null
 throw
 throw_ref
 try_table
+array_copy
+array_fill
+ref_eq
+ref_null
+struct
+array_init_data
+array_init_elem
+array_new_data
+array_new_elem

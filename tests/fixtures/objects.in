@@ -1,6 +1,8 @@
 use igata_guest::{Instance, Limits, Trap};
 fn main() {
     let mut g = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(g.invoke("initialized", &[]), Ok(vec![91, 52]));
+    assert_eq!(g.rt.collect(&[]), Ok(0));
     assert_eq!(
         g.invoke("packed", &[0x1ff, 0x10002]),
         Ok(vec![0xffff_ffff, 2, 1])
@@ -12,6 +14,8 @@ fn main() {
     }
     assert_eq!(g.invoke("array", &[4]), Err(Trap::ArrayOutOfBounds));
     assert_eq!(g.invoke("null", &[]), Err(Trap::NullReference));
+    assert!(g.rt.collect(&[]).unwrap() > 0);
+    assert_eq!(g.invoke("initialized", &[]), Ok(vec![91, 52]));
     assert_eq!(
         g.invoke("limit", &[0xffff_ffff]),
         Err(Trap::ResourceLimitExceeded)

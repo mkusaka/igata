@@ -16,7 +16,7 @@ include!("../src/snapshot.in");
 fn instance() -> Instance<Wasi> {
     let mut rt = Runtime::new(Limits::default(), 1, 4, 1, 8).unwrap();
     rt.globals.push(10);
-    rt.elements.push(&[11, 12]);
+    rt.elements.push(std::borrow::Cow::Borrowed(&[11, 12]));
     rt.data.push(b"saved");
     rt.memory[0] = 64;
     rt.memory[4] = 1;
@@ -54,7 +54,7 @@ fn checkpoint_covers_memory_globals_tables_segments_and_streams() {
     assert_eq!(i.host.stdout(), b"XY");
     i.rt.globals[0] = 42;
     i.rt.table[0] = 0;
-    i.rt.elements[0] = &[];
+    i.rt.elements[0] = std::borrow::Cow::Borrowed(&[]);
     i.rt.data[0] = &[];
     i.rt.grow(1);
     i.frames.push((1, 2, 3));
@@ -68,7 +68,7 @@ fn checkpoint_covers_memory_globals_tables_segments_and_streams() {
     assert_eq!(i.rt.size(), 1);
     assert_eq!(i.rt.globals[0], 10);
     assert_eq!(i.rt.table[0], u64::MAX);
-    assert_eq!(i.rt.elements[0], &[11, 12]);
+    assert_eq!(i.rt.elements[0].as_ref(), &[11, 12]);
     assert_eq!(i.rt.data[0], b"saved");
     assert!(i.frames.is_empty() && i.values.is_empty());
     io(&mut i, false);

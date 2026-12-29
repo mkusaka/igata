@@ -100,7 +100,8 @@ pub struct Runtime {
     exception_slots: usize,
     pub limits: Limits,
     pub data: Vec<&'static [u8]>,
-    pub elements: Vec<&'static [u64]>,
+    pub elements: Vec<std::borrow::Cow<'static, [u64]>>,
+    request_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     depth: u32,
     page_cap: u32,
     grow_failed: u64,
@@ -222,6 +223,7 @@ impl Runtime {
             limits,
             data: Vec::new(),
             elements: Vec::new(),
+            request_cancel: None,
             depth: 0,
             page_cap,
             grow_failed,
@@ -236,12 +238,25 @@ impl Runtime {
         Ok(rt)
     }
 
+    /// Optional worker-local token. Keep the owner's cancellation token independent.
+    #[doc(hidden)]
+    pub fn set_request_cancel(
+        &mut self,
+        token: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    ) {
+        self.request_cancel = token;
+    }
+
     #[inline]
     pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
         if self
             .limits
             .cancel
             .load(std::sync::atomic::Ordering::Relaxed)
+            || self
+                .request_cancel
+                .as_ref()
+                .is_some_and(|token| token.load(std::sync::atomic::Ordering::Relaxed))
         {
             return Err(Trap::Cancelled);
         }
@@ -281,6 +296,9 @@ impl Runtime {
         roots.extend_from_slice(&self.table);
         for t in &self.extra_tables {
             roots.extend_from_slice(t)
+        }
+        for segment in &self.elements {
+            roots.extend_from_slice(segment);
         }
         for e in &self.exceptions {
             roots.extend_from_slice(&e.low)
@@ -537,9 +555,13 @@ impl Runtime {
         len: u64,
     ) -> Result<(), Trap> {
         let err = Trap::TableOutOfBounds;
-        let data = *self.elements.get(elem).ok_or(err)?;
+        let data = self.elements.get(elem).ok_or(err)?;
         let from = checked_span(src, len, data.len(), err)?;
-        let table = self.table_mut(t)?;
+        let table = if t == 0 {
+            &mut self.table
+        } else {
+            self.extra_tables.get_mut(t - 1).ok_or(err)?
+        };
         let to = checked_span(dst, len, table.len(), err)?;
         table[to].copy_from_slice(&data[from]);
         Ok(())

@@ -37,3 +37,13 @@ The pinned selection covers scalar math, comparisons, conversions, branches, loo
 
 
 The exception fixtures cover `throw`, `throw_ref` and `try_table`, including nested catches, rethrows, tag aliases, imported exceptions and ordinary traps that bypass catch handlers. A fixture host models the stateless `test.throw` function. The harness verifies that its source guest throws the exported `e0` tag, then resolves the receiving module's imported tag index. Without an import of that tag, the callback uses the foreign tag sentinel. The host interface supports payload-free exceptions in this direction. This does not implement general-purpose module registration, payload transfer across instances or `assert_unlinkable` from `tag.wast`.
+
+## Aggregate values and collection
+
+The object heap stores arrays and structs in nonmoving slots. Handles include a generation and a slot index. Null, stale, out-of-bounds and wrong-kind accesses return typed traps. An i31 reference is an immediate value and does not allocate. Packed field reads truncate to 8 or 16 bits before signed or unsigned extension. Dynamic element segments run their initializers once per instance. Plain function-index segments borrow static data.
+
+The heap quota counts one header per object and one value per field or array element, including packed fields. It starts at the configured stack-value limit. A zero-length object still costs one slot. Allocation over quota returns `ResourceLimitExceeded`. The quota is a logical count. Metadata, backing capacity, mark worklists and snapshots use additional memory.
+
+Call `instance.rt.collect(&host_roots)` at an export boundary. Include every guest reference retained by the embedding application, including values held by the host implementation. Collection scans globals, all tables, passive element segments and stored exception payloads. A nonrecursive mark pass follows heap references, then frees unmarked objects, including cycles. A scalar whose bits match a live handle may conservatively retain an object. The host must not reuse raw references across independent instances or snapshot branches. These handles are instance-local values, not unforgeable capabilities.
+
+`cargo test --test gc` exercises nested constant expressions, packed fields, arrays, i31 operations, quota failures, stale references, cycles and a 50,000-object chain. The selected upstream scripts also cover reference equality, array copies, fills and construction from data and element segments. Collection is explicit. This is partial Wasm GC support. No claim is made for the entire proposal, general cross-module linking or a precise moving collector.

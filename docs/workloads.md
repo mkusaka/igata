@@ -9,6 +9,7 @@ export RUSTUP_TOOLCHAIN=ohm
 bash scripts/workloads.sh
 bash scripts/workloads.sh large
 bash scripts/workloads.sh inflate
+bash scripts/workloads.sh micropython
 ```
 
 The script downloads each Wasm fixture to a temporary directory and verifies
@@ -27,6 +28,7 @@ Bash, curl, sha256sum and Node.
 | smoke | `coremark.wasm` | WASI command completed and printed successful validation with list, matrix, state and final CRCs |
 | smoke | `mal.wasm` | Ran three real Lisp REPL programs using standard input, including lexical scope and higher-order functions |
 | smoke | `test-opt.wasm` | WASI command consumed arguments and input, ran constructors and printed Fibonacci output |
+| micropython | `micropython.wasm` | Ran Python from a WASI command, raised and caught a ValueError, evaluated a generator and printed `14 3` |
 | inflate | `zlib.wasm` | Pinned zlib-streams decompression of a 24-byte Python zlib stream to 352 bytes, checking consumption, status and content |
 | large | `mpy.wasm` | MicroPython scheduler interrupt state and Emscripten stack allocation and restoration |
 | large | `qjs.wasm` | QuickJS null, undefined, integer, float and boolean tags and predicates, compared with Node |
@@ -65,8 +67,39 @@ The smaller FastSchema export set above runs without compiling the JavaScript
 interpreter. An additional `micropython` lane translates the
 [MicroPython WASI module](https://github.com/simonw/micropython-wasm)
 with exception handling. Its test passes a small Python program through
-the guest command line. MicroPython and CPython are separate implementations.
+the guest command line. The module has 1,512 functions including imports.
+MicroPython and CPython are separate implementations.
 These checks leave CPython compatibility open.
+
+### Large function compilation
+
+Splitting the MicroPython crate by function count alone left a large
+interpreter loop in one Rust function. The local compiler was killed twice
+while building the shard containing function 1010. Igata now partitions
+functions larger than 768 operators into groups of basic blocks, aiming for
+384 operators per group. Jumps within a group stay in the local loop.
+A jump into another group returns the next program counter to a dispatcher
+inside the same guest activation. The problematic shard then compiled in
+about 11 seconds on the development host, and the full Python test passed.
+This is a single build observation, with no speed guarantee across machines.
+
+### Full QuickJS workload
+
+`bash scripts/workloads.sh javascript` translates the same FastSchema module
+as the value-tag check without filtering entry points. This builds all
+reachable functions into Rust and initializes the runtime through its
+exported C ABI. The test allocates NUL-terminated source buffers in the
+guest, passes lengths separately, evaluates four expressions, checks for
+JavaScript exceptions and releases the values and runtime. A reference
+run using Node's WebAssembly implementation returned 42 for arithmetic,
+10 for array reduction, 1 for a caught exception's message length and
+123 for JSON field access.
+
+The original module is 1,151,919 bytes and contains 1,315 functions,
+including imports. An initial full translation generated 16,453,006 bytes
+of Rust sources using `--split-crates 192`. The script uses a single Cargo
+worker because compiling two of the largest groups concurrently exhausted
+memory on the development host.
 
 ## Building from upstream C sources
 

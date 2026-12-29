@@ -142,11 +142,11 @@ fn copy_overlaps_and_dropped_segments() {
 #[test]
 fn table_bulk_ops_are_atomic_on_error() {
     let mut rt = instance();
-    rt.elements.push(&[1, 2, 3]);
+    rt.elements.push(std::borrow::Cow::Borrowed(&[1, 2, 3]));
     rt.table_init(0, 1, 0, 3).unwrap();
     rt.table_copy(0, 1, 3).unwrap();
     rt.table_fill(0, 6, 2).unwrap();
-    rt.elements[0] = &[];
+    rt.elements[0] = std::borrow::Cow::Borrowed(&[]);
     assert_eq!(rt.table_init(0, 4, 0, 0), Ok(()));
     assert_eq!(rt.table_init(0, 0, 1, 0), Err(Trap::TableOutOfBounds));
     assert_eq!(rt.table_copy(2, 0, 3), Err(Trap::TableOutOfBounds));
@@ -335,7 +335,7 @@ fn cross_table_copy_is_checked_and_overlapping_copy_is_stable() {
     let mut rt = instance();
     rt.add_table(4, 4).unwrap();
     rt.add_table(4, 4).unwrap();
-    rt.elements.push(&[1, 2, 3, 4]);
+    rt.elements.push(std::borrow::Cow::Borrowed(&[1, 2, 3, 4]));
     rt.table_init_at(1, 0, 0, 0, 4).unwrap();
     rt.table_copy_between(2, 1, 0, 0, 4).unwrap();
     rt.table_copy_between(2, 2, 1, 0, 3).unwrap();
@@ -352,4 +352,18 @@ fn cross_table_copy_is_checked_and_overlapping_copy_is_stable() {
     }
     assert_eq!(rt.table_at(0), Ok(&[1, 9, 9, 3][..]));
     assert_eq!(rt.table_at(1), Ok(&[1, 9, 9, 3][..]));
+}
+
+#[test]
+fn passive_elements_keep_heap_references_alive_until_drop() {
+    let mut rt = instance();
+    let object = rt.heap.array_fixed(9, &[42]).unwrap();
+    rt.elements.push(std::borrow::Cow::Owned(vec![object]));
+    assert_eq!(rt.collect(&[]), Ok(0));
+    rt.table_init_at(0, 0, 1, 0, 1).unwrap();
+    rt.elements[0] = std::borrow::Cow::Borrowed(&[]);
+    assert_eq!(rt.collect(&[]), Ok(0));
+    assert_eq!(rt.heap.array_get(rt.table_get(1).unwrap(), 0), Ok(42));
+    rt.table_set(1, u64::MAX).unwrap();
+    assert_eq!(rt.collect(&[]), Ok(1));
 }

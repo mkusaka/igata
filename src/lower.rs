@@ -430,7 +430,10 @@ pub(super) fn lower(
                 out,
                 "rt.table_init_at({table},{elem_index},x[{c}],x[{b}],x[{a}])?;"
             )?,
-            ElemDrop { elem_index } => writeln!(out, "rt.elements[{elem_index}]=&[];")?,
+            ElemDrop { elem_index } => writeln!(
+                out,
+                "rt.elements[{elem_index}]=std::borrow::Cow::Borrowed(&[]);"
+            )?,
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos + 1);
                 let flags = r.read_var_u32()?;

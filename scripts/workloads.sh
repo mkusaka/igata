@@ -82,10 +82,23 @@ case ${1:-smoke} in
         test_guest zlib zlib --split-crates 12 --entry _initialize --entry malloc --entry inflate_new \
             --entry inflate_init --entry inflate_process --entry inflate_end --entry inflate_last_consumed
         ;;
+    javascript)
+        fixture 'fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm' qjs \
+            49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2
+        test_guest qjs javascript --split-crates 192
+        ;;
     micropython)
         fixture 'simonw/micropython-wasm/5e79a4f2443a257d2ae38da957d1f99f54650efd/micropython_wasm/artifacts/micropython-wasi.wasm' micropython \
             1c054a4d21d4a6589bc568821ebf562889988ddaaf8a17a2e2985a56cf228051
         test_guest micropython micropython --entry _start --split-crates 128
+        ;;
+    database)
+        fixture 'sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm' sqlite3 \
+            179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5
+        test_guest sqlite3 database --split-crates 140 --split 14 --entry __wasm_call_ctors \
+            --entry sqlite3_initialize --entry sqlite3_malloc --entry sqlite3_free --entry sqlite3_open \
+            --entry sqlite3_close_v2 --entry sqlite3_exec --entry sqlite3_prepare_v2 --entry sqlite3_step \
+            --entry sqlite3_finalize --entry sqlite3_column_int64 --entry sqlite3_errmsg
         ;;
     sdk)
         : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
@@ -93,5 +106,5 @@ case ${1:-smoke} in
             "$bin" test "recipes/$recipe/igata.toml"
         done
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|micropython|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|sdk]' >&2; exit 2 ;;
 esac

@@ -21,9 +21,13 @@ import tempfile
 import time
 
 compare = os.environ.get("IGATA_COMPARE") == "1"
-if compare:
+guided = os.environ.get("IGATA_PGO") == "1"
+if compare or guided:
     sys.path.insert(0, str(Path("scripts").resolve()))
+if compare:
     import compare as external
+if guided:
+    import pgo
 
 profiles = sys.argv[1:] or ["balanced", "speed", "size", "fast-build"]
 if not set(profiles) <= {"balanced", "speed", "size", "fast-build"}:
@@ -82,13 +86,14 @@ fn timed(f: impl FnOnce()->u32) -> (u32, u128) {
     (result, start.elapsed().as_nanos())
 }
 fn main() {
+    let seed_offset = if std::env::args().nth(1).as_deref() == Some("train") {0x80000000} else {0};
     let start = Instant::now();
     let mut guest = Instance::new((), Limits {fuel:u64::MAX,..Limits::default()}).unwrap();
     println!("init {}",start.elapsed().as_nanos());
     let mut ring = vec![0u32;4096];
     for name in ["mix", "ring", "calls"] {
         for sample in 0..SAMPLES+3 {
-            let seed = black_box((sample as u32).wrapping_mul(2654435761));
+            let seed = black_box((sample as u32).wrapping_mul(2654435761) ^ seed_offset);
             let n = black_box(N);
             let mut reference = || {
                 let mut s = seed;
@@ -175,6 +180,17 @@ for profile in profiles:
             stats["ns_per_iteration"][case] = dict(
                 native=reference, generated=generated,
                 median_ratio=round(generated["p50"]/reference["p50"], 3) if reference["p50"] else None)
+        if guided:
+            optimized, report = pgo.train(out / "Cargo.toml", root / "pgo", ["train"])
+            lines = subprocess.check_output([optimized], text=True).splitlines()
+            report["init_ns"] = int(lines[0].split()[1])
+            report["ns_per_iteration"] = {}
+            for case, values in expected.items():
+                rows = [line.split() for line in lines[1:] if line.startswith(case+" ")]
+                if [int(r[3]) for r in rows] != values:
+                    raise ValueError(f"PGO output disagrees on {case}")
+                report["ns_per_iteration"][case] = distribution([int(r[2]) for r in rows[3:]])
+            stats["pgo"] = report
         if compare:
             stats["external_ns_per_iteration"] = external.compare(
                 source, n, samples, expected, distribution)

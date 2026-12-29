@@ -6,7 +6,8 @@ use Operator::*;
 #[derive(Clone, Copy)]
 pub(super) struct Field {
     bits: u8,
-    default: u64,
+    bytes: usize,
+    pub(super) default: u64,
 }
 impl Field {
     pub fn new(ty: FieldType) -> Self {
@@ -17,6 +18,14 @@ impl Field {
         };
         Self {
             bits,
+            bytes: match ty.element_type {
+                StorageType::I8 => 1,
+                StorageType::I16 => 2,
+                StorageType::Val(ValType::I32 | ValType::F32) => 4,
+                StorageType::Val(ValType::I64 | ValType::F64) => 8,
+                StorageType::Val(ValType::V128) => 16,
+                StorageType::Val(ValType::Ref(_)) => 0,
+            },
             default: if matches!(ty.element_type, StorageType::Val(ValType::Ref(_))) {
                 u64::MAX
             } else {
@@ -33,7 +42,7 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
         if m.wide {
             format!("combine(x[{i}],hi[{i}])")
         } else {
-            format!("(x[{i}] as u128)")
+            format!("x[{i}] as u128")
         }
     };
     let list = |lo: usize| {
@@ -98,6 +107,40 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
         StructSet { field_index: i, .. } => {
             writeln!(out, "rt.heap.struct_set(x[{b}],{i},{})?;", word(a))?
         }
+        ArrayNewData {
+            array_type_index: t,
+            array_data_index: d,
+        } => writeln!(
+            out,
+            "x[{b}]=rt.heap.array_new_data({},rt.data[{d}],x[{b}],x[{a}],{})?;",
+            m.canonical(*t),
+            fields(*t)[0].bytes
+        )?,
+        ArrayInitData {
+            array_type_index: t,
+            array_data_index: d,
+        } => writeln!(
+            out,
+            "rt.heap.array_init_data(x[{}],x[{c}],rt.data[{d}],x[{b}],x[{a}],{})?;",
+            top - 4,
+            fields(*t)[0].bytes
+        )?,
+        ArrayNewElem {
+            array_type_index: t,
+            array_elem_index: e,
+        } => writeln!(
+            out,
+            "x[{b}]=rt.heap.array_new_elem({},&rt.elements[{e}],x[{b}],x[{a}])?;",
+            m.canonical(*t)
+        )?,
+        ArrayInitElem {
+            array_elem_index: e,
+            ..
+        } => writeln!(
+            out,
+            "rt.heap.array_init_elem(x[{}],x[{c}],&rt.elements[{e}],x[{b}],x[{a}])?;",
+            top - 4
+        )?,
         ArrayNew {
             array_type_index: t,
         } => writeln!(

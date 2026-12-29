@@ -1,0 +1,115 @@
+#![forbid(unsafe_code)]
+use igata_guest::{Host, Instance, Limits, Trap, Worker};
+use std::{
+    future::Future,
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::Ordering,
+        mpsc::{self, Receiver, Sender},
+    },
+    task::{Context, Poll, Wake, Waker},
+    time::{Duration, Instant},
+};
+
+const MAX: Duration = Duration::from_secs(10);
+
+struct Gate(Sender<()>, Receiver<()>);
+impl Host for Gate {
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        _: &[u64],
+        _: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        assert_eq!((module, name), ("env", "gate"));
+        self.0.send(()).unwrap();
+        self.1.recv_timeout(MAX).unwrap();
+        Ok(vec![])
+    }
+}
+
+struct Signal(Sender<()>);
+impl Wake for Signal {
+    fn wake(self: Arc<Self>) {
+        self.0.send(()).unwrap();
+    }
+}
+
+fn worker(limits: Limits) -> (Worker<Gate>, Receiver<()>, Sender<()>) {
+    let (start, entered) = mpsc::channel();
+    let (release, finish) = mpsc::channel();
+    let instance = Instance::new(Gate(start, finish), limits).unwrap();
+    (instance.into_worker(1).unwrap(), entered, release)
+}
+
+fn main() {
+    let limits = Limits {
+        fuel: u64::MAX,
+        deadline: Some(Instant::now() + MAX),
+        ..Limits::default()
+    };
+    let (w, entered, release) = worker(limits.clone());
+    assert!(matches!(w.submit("missing", &[]), Err(Trap::UnknownExport)));
+    assert!(matches!(w.submit("add", &[]), Err(Trap::InvalidArguments)));
+    let mut first = w.submit("wait", &[]).unwrap();
+    entered.recv_timeout(MAX).unwrap();
+    let (send, receive) = mpsc::channel();
+    let waker = Waker::from(Arc::new(Signal(send)));
+    let mut cx = Context::from_waker(&waker);
+    assert!(Pin::new(&mut first).poll(&mut cx).is_pending());
+    let queued = w.submit("add", &[99]).unwrap();
+    queued.cancel();
+    assert!(matches!(
+        w.submit("add", &[9]),
+        Err(Trap::ResourceLimitExceeded)
+    ));
+    release.send(()).unwrap();
+    receive.recv_timeout(MAX).unwrap();
+    assert_eq!(Pin::new(&mut first).poll(&mut cx), Poll::Ready(Ok(vec![])));
+    assert_eq!(queued.wait(), Err(Trap::Cancelled));
+
+    let blocked = w.submit("wait", &[]).unwrap();
+    entered.recv_timeout(MAX).unwrap();
+    let stale = w.submit_until("add", &[1], Instant::now()).unwrap();
+    release.send(()).unwrap();
+    assert_eq!(blocked.wait(), Ok(vec![]));
+    assert_eq!(stale.wait(), Err(Trap::DeadlineExceeded));
+
+    let spin = w.submit("spin", &[]).unwrap();
+    entered.recv_timeout(MAX).unwrap();
+    release.send(()).unwrap();
+    spin.cancel();
+    assert_eq!(spin.wait(), Err(Trap::Cancelled));
+    let dropped = w.submit("spin", &[]).unwrap();
+    entered.recv_timeout(MAX).unwrap();
+    drop(dropped);
+    release.send(()).unwrap();
+    assert_eq!(w.submit("add", &[5]).unwrap().wait(), Ok(vec![5]));
+    assert!(!limits.cancel.load(Ordering::Relaxed));
+    let draining = w.submit("add", &[7]).unwrap();
+    let instance = w.join().unwrap();
+    assert_eq!(draining.wait(), Ok(vec![12]));
+    assert_eq!(instance.rt.limits.deadline, limits.deadline);
+    assert!(instance.rt.limits.fuel < limits.fuel);
+    assert!(matches!(
+        instance.into_worker(0),
+        Err(Trap::ResourceLimitExceeded)
+    ));
+
+    let (w, entered, release) = worker(limits.clone());
+    let active = w.submit("spin", &[]).unwrap();
+    entered.recv_timeout(MAX).unwrap();
+    let pending = w.submit("add", &[1]).unwrap();
+    drop(w);
+    release.send(()).unwrap();
+    assert_eq!(active.wait(), Err(Trap::Cancelled));
+    assert_eq!(pending.wait(), Err(Trap::Cancelled));
+    assert!(!limits.cancel.load(Ordering::Relaxed));
+
+    let (w, _, _) = worker(limits.clone());
+    limits.cancel.store(true, Ordering::Relaxed);
+    assert_eq!(w.submit("add", &[1]).unwrap().wait(), Err(Trap::Cancelled));
+    let _ = w.join().unwrap();
+}

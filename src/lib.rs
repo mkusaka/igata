@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 pub mod build;
+#[cfg(feature = "components")]
+mod component;
 mod fold;
 pub mod gc;
+mod initializers;
 mod lower;
 mod objects;
 pub mod runtime;
@@ -62,24 +65,6 @@ impl Module {
     fn canonical(&self, t: u32) -> usize {
         self.signatures[t as usize]
     }
-}
-fn init_value(e: ConstExpr) -> Res<String> {
-    if let Operator::GlobalGet { global_index } = e.get_operators_reader().read()? {
-        return Ok(format!("rt.globals[{global_index}]"));
-    }
-    Ok(constant(e)?.to_string())
-}
-fn constant(e: ConstExpr) -> Res<u64> {
-    use Operator::*;
-    Ok(match e.get_operators_reader().read()? {
-        I32Const { value } => value as u32 as u64,
-        I64Const { value } => value as u64,
-        F32Const { value } => value.bits() as u64,
-        F64Const { value } => value.bits(),
-        RefNull { .. } => u64::MAX,
-        RefFunc { function_index } => function_index as u64,
-        _ => return Err("unsupported initializer".into()),
-    })
 }
 type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
@@ -199,10 +184,10 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                     let index = m.table_count;
                     m.table(a.ty)?;
                     if let TableInit::Expr(e) = a.init {
+                        let val = initializers::value(&m, e)?;
                         writeln!(
                             m.init,
-                            "rt.table_fill_at({index},0,{},{})?;",
-                            init_value(e)?,
+                            "let value={val};rt.table_fill_at({index},0,value as u64,{})?;",
                             a.ty.initial
                         )?;
                     }
@@ -211,24 +196,12 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             GlobalSection(s) => {
                 for g in s {
                     let g = g?;
-                    if let Operator::V128Const { value } =
-                        g.init_expr.get_operators_reader().read()?
-                    {
-                        let bits = u128::from_le_bytes(*value.bytes());
-                        m.wide = true;
-                        writeln!(
-                            m.init,
-                            "rt.high_globals.push({});rt.globals.push({});",
-                            bits >> 64,
-                            bits as u64
-                        )?
-                    } else {
-                        writeln!(
-                            m.init,
-                            "rt.high_globals.push(0);rt.globals.push({});",
-                            init_value(g.init_expr)?
-                        )?
-                    }
+                    m.wide |= g.ty.content_type == ValType::V128;
+                    let val = initializers::value(&m, g.init_expr)?;
+                    writeln!(
+                        m.init,
+                        "let value={val};rt.high_globals.push((value>>64) as u64);rt.globals.push(value as u64);"
+                    )?;
                 }
             }
             ExportSection(s) => {
@@ -243,29 +216,46 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             ElementSection(s) => {
                 for (i, e) in s.into_iter().enumerate() {
                     let e = e?;
-                    let items = match e.items {
-                        ElementItems::Functions(f) => f
-                            .into_iter()
-                            .map(|x| Ok(x? as u64))
-                            .collect::<Res<Vec<_>>>()?,
-                        ElementItems::Expressions(_, f) => f
-                            .into_iter()
-                            .map(|x| constant(x?))
-                            .collect::<Res<Vec<_>>>()?,
+                    let count = match e.items {
+                        ElementItems::Functions(f) => {
+                            let items = f.into_iter().collect::<Result<Vec<_>, _>>()?;
+                            writeln!(
+                                m.init,
+                                "rt.elements.push(std::borrow::Cow::Borrowed(&{items:?}));"
+                            )?;
+                            items.len()
+                        }
+                        ElementItems::Expressions(_, f) => {
+                            let count = f.count() as usize;
+                            writeln!(
+                                m.init,
+                                "let mut segment=Vec::<u64>::new();segment.try_reserve_exact({count}).map_err(|_|Trap::ResourceLimitExceeded)?;"
+                            )?;
+                            for expr in f {
+                                let value = initializers::value(&m, expr?)?;
+                                writeln!(m.init, "segment.push({value} as u64);")?;
+                            }
+                            writeln!(
+                                m.init,
+                                "rt.elements.push(std::borrow::Cow::Owned(segment));"
+                            )?;
+                            count
+                        }
                     };
-                    writeln!(m.init, "rt.elements.push(&{items:?});")?;
                     match e.kind {
                         ElementKind::Active {
                             offset_expr,
                             table_index,
                         } => writeln!(
                             m.init,
-                            "rt.table_init_at({},{i},{},0,{})?;rt.elements[{i}]=&[];",
+                            "rt.table_init_at({},{i},{} as u64,0,{})?;rt.elements[{i}]=std::borrow::Cow::Borrowed(&[]);",
                             table_index.unwrap_or(0),
-                            init_value(offset_expr)?,
-                            items.len()
+                            initializers::value(&m, offset_expr)?,
+                            count
                         )?,
-                        ElementKind::Declared => writeln!(m.init, "rt.elements[{i}]=&[];")?,
+                        ElementKind::Declared => {
+                            writeln!(m.init, "rt.elements[{i}]=std::borrow::Cow::Borrowed(&[]);")?
+                        }
                         _ => {}
                     }
                 }
@@ -282,8 +272,8 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                     {
                         writeln!(
                             m.init,
-                            "rt.init_at({memory_index},{i},{},0,{})?;rt.data[{i}]=&[];",
-                            init_value(offset_expr)?,
+                            "rt.init_at({memory_index},{i},{} as u64,0,{})?;rt.data[{i}]=&[];",
+                            initializers::value(&m, offset_expr)?,
                             d.data.len()
                         )?;
                     }
@@ -336,6 +326,7 @@ pub struct Options {
     pub profile_funcs: bool,
     pub hot_funcs: Vec<usize>,
     pub debug_map: bool,
+    pub extract_core: Option<usize>,
 }
 pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), String> {
     emit(input, output, opts).map_err(|e| e.to_string())
@@ -343,6 +334,25 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
 mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     let bytes = wat::parse_file(input)?;
+    #[cfg(feature = "components")]
+    let mut bytes = bytes;
+    if let Some(index) = o.extract_core {
+        #[cfg(feature = "components")]
+        {
+            bytes = component::modules(&bytes)?
+                .get(index)
+                .ok_or("unknown nested module index")?
+                .to_vec();
+        }
+        #[cfg(not(feature = "components"))]
+        {
+            let _ = index;
+            return Err("rebuild Igata with --features components".into());
+        }
+    } else if Parser::is_component(&bytes) {
+        return Err("select a core module with --extract-core INDEX".into());
+    }
+
     let (mut m, bodies) = parse(&bytes)?;
     if !o.entries.is_empty() {
         for name in &o.entries {
@@ -416,6 +426,7 @@ path="../support.rs"
     writeln!(root, "static EMPTY_TAGS:&[Option<u32>]=&{host_tags:?};")?;
     root.push_str(include_str!("driver.in"));
     root.push_str(include_str!("snapshot.in"));
+    root.push_str(include_str!("worker.in"));
     root.push_str("fn export(name:&str)->Option<usize>{match name{\n");
     for (name, id) in &m.exports {
         writeln!(root, "{name:?}=>Some({id}),")?
@@ -450,6 +461,9 @@ path="../support.rs"
         writeln!(root, "rt.function_counts.resize({},0);", m.funcs.len())?;
     }
     root.push_str(&m.table_init);
+    if m.init.contains("init_types[") {
+        writeln!(root, "let init_types: &[u32]=&{:?};", m.signatures)?;
+    }
     root.push_str(&m.init);
     root.push_str(
         "let mut instance=Self{rt,host,values:Vec::new(),high:Vec::new(),frames:Vec::new()};\n",
@@ -699,6 +713,17 @@ fn typed(s: &mut String, name: &str, sig: &FuncType, id: u32) -> Res<()> {
 }
 pub fn inspect(path: &Path) -> Result<(), String> {
     let bytes = wat::parse_file(path).map_err(|e| e.to_string())?;
+    #[cfg(feature = "components")]
+    if Parser::is_component(&bytes) {
+        for (i, module) in component::modules(&bytes)
+            .map_err(|e| e.to_string())?
+            .iter()
+            .enumerate()
+        {
+            println!("core {i} {} bytes", module.len());
+        }
+        return Ok(());
+    }
     let (m, bodies) = parse(&bytes).map_err(|e| e.to_string())?;
     for (f, b) in bodies {
         f.into_validator(Default::default())

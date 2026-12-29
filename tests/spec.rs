@@ -47,6 +47,9 @@ fn expected(value: WastRet<'_>) -> Option<String> {
             };
             u128::from_le_bytes(v.to_le_bytes()).to_string()
         }
+        WastRet::Core(Ret::RefStruct) => "struct".into(),
+        WastRet::Core(Ret::RefArray) => "array".into(),
+        WastRet::Core(Ret::RefI31) => "i31".into(),
         WastRet::Core(Ret::RefNull(_)) => u64::MAX.to_string(),
         WastRet::Core(Ret::RefExtern(Some(n))) => n.to_string(),
         WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None)) => "nonnull".into(),
@@ -237,7 +240,11 @@ fn execute_module(
 #[test]
 #[ignore = "requires pinned upstream fixtures via scripts/spec.sh"]
 fn upstream_spec() {
-    let dir = std::env::temp_dir().join(format!("igata-spec-{}", std::process::id()));
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("igata-spec-{}-{nonce}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
     let prefix = std::env::var("IGATA_SPEC_PREFIX").unwrap_or_default();

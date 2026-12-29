@@ -322,3 +322,88 @@ impl Heap {
         Ok(reclaimed)
     }
 }
+
+fn segment<T>(data: &[T], src: u64, len: u64, trap: Trap) -> Result<&[T], Trap> {
+    let end = src
+        .checked_add(len)
+        .filter(|n| *n <= data.len() as u64)
+        .ok_or(trap)?;
+    Ok(&data[src as usize..end as usize])
+}
+
+fn data_values(
+    data: &[u8],
+    src: u64,
+    len: u64,
+    width: usize,
+) -> Result<impl Iterator<Item = u128> + '_, Trap> {
+    if !matches!(width, 1 | 2 | 4 | 8 | 16) {
+        return Err(Trap::InvalidReference);
+    }
+    let count = len
+        .checked_mul(width as u64)
+        .ok_or(Trap::MemoryOutOfBounds)?;
+    let bytes = segment(data, src, count, Trap::MemoryOutOfBounds)?;
+    Ok(bytes.chunks_exact(width).map(|b| {
+        let mut value = [0; 16];
+        value[..b.len()].copy_from_slice(b);
+        u128::from_le_bytes(value)
+    }))
+}
+
+impl Heap {
+    pub fn array_new_data(
+        &mut self,
+        ty: u32,
+        data: &[u8],
+        src: u64,
+        len: u64,
+        width: usize,
+    ) -> Result<u64, Trap> {
+        let values = data_values(data, src, len, width)?;
+        self.allocate(ty, true, len as usize, |v| v.extend(values))
+    }
+    pub fn array_init_data(
+        &mut self,
+        r: u64,
+        dst: u64,
+        data: &[u8],
+        src: u64,
+        len: u64,
+        width: usize,
+    ) -> Result<(), Trap> {
+        let to = self.span(r, dst, len)?;
+        let values = data_values(data, src, len, width)?;
+        for (slot, value) in self.fields_mut(r, true)?[to].iter_mut().zip(values) {
+            *slot = value;
+        }
+        Ok(())
+    }
+    pub fn array_new_elem(
+        &mut self,
+        ty: u32,
+        elem: &[u64],
+        src: u64,
+        len: u64,
+    ) -> Result<u64, Trap> {
+        let values = segment(elem, src, len, Trap::TableOutOfBounds)?;
+        self.allocate(ty, true, values.len(), |v| {
+            v.extend(values.iter().copied().map(u128::from))
+        })
+    }
+    pub fn array_init_elem(
+        &mut self,
+        r: u64,
+        dst: u64,
+        elem: &[u64],
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let to = self.span(r, dst, len)?;
+        let values = segment(elem, src, len, Trap::TableOutOfBounds)?;
+        for (slot, &value) in self.fields_mut(r, true)?[to].iter_mut().zip(values) {
+            *slot = value.into();
+        }
+        Ok(())
+    }
+}

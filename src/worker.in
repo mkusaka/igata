@@ -1,0 +1,241 @@
+/// Single-owner asynchronous execution of a generated guest.
+pub mod worker {
+    use super::{FUNCS, Host, Instance, Trap, export};
+    use std::{
+        future::Future,
+        pin::Pin,
+        sync::{
+            Arc, Condvar, Mutex, MutexGuard,
+            atomic::{AtomicBool, Ordering},
+            mpsc::{SyncSender, TrySendError, sync_channel},
+        },
+        task::{Context, Poll, Waker},
+        thread::{self, JoinHandle},
+        time::Instant,
+    };
+
+    type Response = Result<Vec<u64>, Trap>;
+
+    fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    #[derive(Default)]
+    struct State {
+        result: Option<Response>,
+        waker: Option<Waker>,
+    }
+
+    #[derive(Default)]
+    struct Reply {
+        state: Mutex<State>,
+        ready: Condvar,
+        cancel: Arc<AtomicBool>,
+    }
+
+    impl Reply {
+        fn complete(&self, value: Response) {
+            let wake = {
+                let mut state = lock(&self.state);
+                state.result = Some(value);
+                state.waker.take()
+            };
+            self.ready.notify_one();
+            if let Some(waker) = wake {
+                waker.wake();
+            }
+        }
+    }
+
+    /// Dropping a pending reply requests cancellation at a guest budget checkpoint.
+    #[must_use = "dropping this reply requests cancellation"]
+    pub struct CallFuture(Arc<Reply>);
+
+    impl CallFuture {
+        pub fn cancel(&self) {
+            self.0.cancel.store(true, Ordering::Relaxed);
+        }
+
+        /// Wait without an async executor. Avoid blocking an executor thread.
+        pub fn wait(self) -> Response {
+            let mut state = lock(&self.0.state);
+            loop {
+                if let Some(result) = state.result.take() {
+                    return result;
+                }
+                state = self.0.ready.wait(state).unwrap_or_else(|p| p.into_inner());
+            }
+        }
+    }
+
+    impl Future for CallFuture {
+        type Output = Response;
+
+        fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Response> {
+            // Clone and drop external wakers outside the critical section.
+            let waker = cx.waker().clone();
+            let mut state = lock(&self.0.state);
+            if let Some(result) = state.result.take() {
+                return Poll::Ready(result);
+            }
+            let previous = state.waker.replace(waker);
+            drop(state);
+            drop(previous);
+            Poll::Pending
+        }
+    }
+
+    impl Drop for CallFuture {
+        fn drop(&mut self) {
+            self.cancel();
+            let waker = lock(&self.0.state).waker.take();
+            drop(waker);
+        }
+    }
+
+    struct Request {
+        id: usize,
+        args: Vec<u64>,
+        deadline: Option<Instant>,
+        reply: Arc<Reply>,
+        answered: bool,
+    }
+
+    impl Drop for Request {
+        fn drop(&mut self) {
+            // Also release waiters if an unwinding host drops the receiver.
+            if !self.answered {
+                self.reply.complete(Err(Trap::Cancelled));
+            }
+        }
+    }
+
+    #[derive(Default)]
+    struct Shutdown {
+        closed: bool,
+        active: Option<Arc<AtomicBool>>,
+    }
+
+    /// FIFO worker. Queued and executing calls share one mutable instance.
+    pub struct Worker<H: Host + Send + 'static> {
+        input: Option<SyncSender<Request>>,
+        thread: Option<JoinHandle<Instance<H>>>,
+        shutdown: Arc<Mutex<Shutdown>>,
+    }
+
+    impl<H: Host + Send + 'static> Instance<H> {
+        /// Spawn a worker with space for 1 to 65,536 pending calls plus one active call.
+        pub fn into_worker(mut self, capacity: usize) -> Result<Worker<H>, Trap> {
+            if !(1..=65536).contains(&capacity) {
+                return Err(Trap::ResourceLimitExceeded);
+            }
+            let (input, queue) = sync_channel::<Request>(capacity);
+            let shutdown = Arc::new(Mutex::new(Shutdown::default()));
+            let control = shutdown.clone();
+            let thread = thread::Builder::new()
+                .name("igata-worker".into())
+                .spawn(move || {
+                    while let Ok(mut request) = queue.recv() {
+                        {
+                            let mut stop = lock(&control);
+                            if stop.closed {
+                                break;
+                            }
+                            stop.active = Some(request.reply.cancel.clone());
+                        }
+                        let saved = self.rt.limits.deadline;
+                        if let Some(end) = request.deadline {
+                            self.rt.limits.deadline = Some(saved.map_or(end, |old| old.min(end)));
+                        }
+                        self.rt
+                            .set_request_cancel(Some(request.reply.cancel.clone()));
+                        let result = self
+                            .rt
+                            .tick(0)
+                            .and_then(|()| self.execute(request.id, &request.args))
+                            .and_then(|value| self.rt.tick(0).map(|()| value));
+                        self.rt.set_request_cancel(None);
+                        self.rt.limits.deadline = saved;
+                        lock(&control).active = None;
+                        request.answered = true;
+                        request.reply.complete(result);
+                    }
+                    self
+                })
+                .map_err(|_| Trap::ResourceLimitExceeded)?;
+            Ok(Worker {
+                input: Some(input),
+                thread: Some(thread),
+                shutdown,
+            })
+        }
+    }
+
+    impl<H: Host + Send + 'static> Worker<H> {
+        pub fn submit(&self, name: &str, args: &[u64]) -> Result<CallFuture, Trap> {
+            self.enqueue(name, args, None)
+        }
+
+        /// Absolute deadline measured from the caller, including time spent queued.
+        pub fn submit_until(
+            &self,
+            name: &str,
+            args: &[u64],
+            end: Instant,
+        ) -> Result<CallFuture, Trap> {
+            self.enqueue(name, args, Some(end))
+        }
+
+        fn enqueue(
+            &self,
+            name: &str,
+            args: &[u64],
+            deadline: Option<Instant>,
+        ) -> Result<CallFuture, Trap> {
+            let id = export(name).ok_or(Trap::UnknownExport)?;
+            if FUNCS[id].params != args.len() || FUNCS[id].vector_abi {
+                return Err(Trap::InvalidArguments);
+            }
+            let reply = Arc::new(Reply::default());
+            let request = Request {
+                id,
+                args: args.to_vec(),
+                deadline,
+                reply: reply.clone(),
+                answered: false,
+            };
+            self.input
+                .as_ref()
+                .ok_or(Trap::Cancelled)?
+                .try_send(request)
+                .map_err(|error| match error {
+                    TrySendError::Full(_) => Trap::ResourceLimitExceeded,
+                    TrySendError::Disconnected(_) => Trap::Cancelled,
+                })?;
+            Ok(CallFuture(reply))
+        }
+
+        /// Close admission, drain existing requests, and recover ownership of the guest.
+        pub fn join(mut self) -> Result<Instance<H>, Trap> {
+            drop(self.input.take());
+            let handle = self.thread.take().ok_or(Trap::Cancelled)?;
+            if handle.thread().id() == thread::current().id() {
+                return Err(Trap::Cancelled);
+            }
+            handle.join().map_err(|_| Trap::Cancelled)
+        }
+    }
+
+    impl<H: Host + Send + 'static> Drop for Worker<H> {
+        fn drop(&mut self) {
+            let mut stop = lock(&self.shutdown);
+            stop.closed = true;
+            if let Some(active) = stop.active.as_ref() {
+                active.store(true, Ordering::Relaxed);
+            }
+            // Deliberately detach. A host callback may block in external code.
+        }
+    }
+}
+
+pub use worker::{CallFuture, Worker};

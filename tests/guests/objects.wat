@@ -1,6 +1,13 @@
 (module
   (type $box (struct (field (mut i8)) (field (mut i16)) (field (mut anyref))))
   (type $words (array (mut i16)))
+  (global $nested (ref $box)
+    (struct.new $box (i32.const 0xff) (i32.const 0x8000) (ref.i31 (i32.const 91))))
+  (global $fixed (ref $words)
+    (array.new_fixed $words 3 (i32.const 0) (i32.const 23) (i32.const 52)))
+  (func (export "initialized") (result i32 i32)
+    global.get $nested struct.get $box 2 ref.cast (ref i31) i31.get_u
+    global.get $fixed i32.const 2 array.get_s $words)
   (func (export "packed") (param i32 i32) (result i32 i32 i32)
     (local $value (ref $box))
     local.get 0 local.get 1 ref.null any struct.new $box local.set $value
