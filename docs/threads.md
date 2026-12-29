@@ -10,7 +10,7 @@ a.join().expect("first agent panicked")?;
 b.join().expect("second agent panicked")?;
 ```
 
-The host must implement `Clone + Send + 'static`. Each agent receives its own registers, guest stack, private tables, heap, private globals, private memories and cloned host. Host-defined clone semantics still apply to external resources. Shared memories retain identity across forks and snapshots. Restoring a checkpoint cannot undo shared writes. A fresh `Instance::new` creates a new group, even for imported memories. Inter-module imported-memory linking is not implemented.
+The host must implement `Clone + Send + 'static`. Each agent receives its own registers, guest stack, private tables, heap, private globals, private memories and cloned host. Host-defined clone semantics still apply to external resources. Shared memories retain identity across forks and snapshots. Restoring a checkpoint cannot undo shared writes. A fresh `Instance::new` creates a new group, even for imported memories. With the components feature, `igata::component::link_core` resolves memory imports across a closed, ordered set of modules before generation. The resulting instance owns the linked memory. Independent instances do not share it.
 
 ```rust
 let mut vm = Instance::new(host, limits)?.into_threaded(8)?;

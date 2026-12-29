@@ -43,6 +43,18 @@ ordinary bodies or optimized into a different memory access. See the
 instruction indices and fuel charges. Bodies without experimental operations
 remain eligible for deduplication and ordinary constant folding.
 
+## Core module linking
+
+Enable `components` and call `igata::component::link_core(&[("source", &bytes)], &consumer)`.
+Providers can import earlier providers. The result exposes the final
+module's exports and retains the identity of re-exported memories, tables,
+globals and functions. The [generated example](../tests/core_link.rs)
+mutates memory through a relay and observes the write through an indirect
+call. Static linking rejects starts because moving them past later data
+segments can change observable state. Exact dynamic function re-exports
+that lose static precision are recovered for function-only imports.
+This API does not join already running instances.
+
 ## Text experiments
 
 The following draft extensions use WAT. Keep experimental syntax separate
@@ -68,8 +80,9 @@ encodings are outside these tests.
   and lossy UTF-8, codepoint iteration and packed array access. Handles
   use externref transport. The core validator cannot distinguish the view
   types from each other. The arena charges UTF-16 units and iterator
-  records against a per-instance budget. Global literal initializers and
-  the old overlapping binary type codes are unsupported.
+  records against a per-instance budget. Global `string.const` initializers run in declaration
+  order and use the same arena budget as body literals. Old overlapping
+  binary type codes are unsupported.
 - [Frozen values](../tests/guests/freeze.wat) accepts named freezable and
   frozen types and `ref.freeze`. The runtime validates a graph before
   updating generations, preserving cycles and rejecting stale aliases.
