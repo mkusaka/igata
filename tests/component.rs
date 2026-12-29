@@ -1,8 +1,30 @@
 #![cfg(feature = "components")]
+
+struct Scratch(std::path::PathBuf);
+impl Scratch {
+    fn new(label: &str) -> Self {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "igata-component-{label}-{}-{stamp}",
+            std::process::id()
+        ));
+        std::fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 #[test]
 fn validate_and_select_nested_core() {
-    let dir = std::env::temp_dir().join(format!("igata-component-{}", std::process::id()));
-    std::fs::create_dir(&dir).unwrap();
+    let tmp = Scratch::new("extract");
+    let dir = &tmp.0;
     let src = dir.join("component.wat");
     std::fs::write(
         &src,
@@ -26,37 +48,11 @@ fn validate_and_select_nested_core() {
     select(1).unwrap();
     let code = std::fs::read_to_string(output.join("src/lib.rs")).unwrap();
     assert!(code.contains("export_second") && !code.contains("export_first"));
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn linked_instances_and_canonical_values() {
-    use std::{fs, path::Path, process::Command};
-    let dir = std::env::temp_dir().join(format!("igata-lifts-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    igata::generate(
-        Path::new("tests/guests/component.wat"),
-        &dir,
-        &igata::Options {
-            split_crates: 3,
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    fs::write(
-        dir.join("src/main.rs"),
-        include_str!("fixtures/component.in"),
-    )
-    .unwrap();
-    assert!(
-        Command::new(env!("CARGO"))
-            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
-            .arg(dir.join("Cargo.toml"))
-            .status()
-            .unwrap()
-            .success()
-    );
-    fs::remove_dir_all(dir).unwrap();
+    run_fixture("component", include_str!("fixtures/component.in"));
 }
 
 #[test]
@@ -111,29 +107,17 @@ fn decode_wit_signatures() {
 
 #[test]
 fn guest_resources_and_reentrant_destructor() {
-    use std::{fs, path::Path, process::Command};
-    let dir = std::env::temp_dir().join(format!("igata-resources-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    igata::compile(Path::new("tests/guests/resource.wat"), &dir).unwrap();
-    fs::write(
-        dir.join("src/main.rs"),
-        include_str!("fixtures/resource.in"),
-    )
-    .unwrap();
-    assert!(
-        Command::new(env!("CARGO"))
-            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
-            .arg(dir.join("Cargo.toml"))
-            .status()
-            .unwrap()
-            .success()
-    );
-    fs::remove_dir_all(dir).unwrap();
+    run_fixture("resource", include_str!("fixtures/resource.in"));
 }
 
 #[test]
 fn nested_components_share_bindings_and_isolate_state() {
     run_fixture("nested", include_str!("fixtures/nested.in"));
+}
+
+#[test]
+fn channels_between_components() {
+    run_fixture("pipeline", include_str!("fixtures/pipeline.in"));
 }
 
 #[test]
@@ -143,13 +127,13 @@ fn async_component_tasks_and_channels() {
 
 fn run_fixture(name: &str, driver: &str) {
     use std::{fs, path::Path, process::Command};
-    let dir = std::env::temp_dir().join(format!("igata-{name}-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
+    let tmp = Scratch::new(name);
+    let dir = &tmp.0;
     igata::generate(
         Path::new(&format!("tests/guests/{name}.wat")),
-        &dir,
+        dir,
         &igata::Options {
-            split_crates: 3,
+            split_crates: if name == "resource" { 1 } else { 3 },
             ..Default::default()
         },
     )
@@ -163,14 +147,13 @@ fn run_fixture(name: &str, driver: &str) {
             .unwrap()
             .success()
     );
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
 fn reject_component_expansion_before_emitting_rust() {
     use std::{fs, process::Command};
-    let dir = std::env::temp_dir().join(format!("igata-graph-limit-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
+    let tmp = Scratch::new("graph-limit");
+    let dir = &tmp.0;
     let input = dir.join("graph.wat");
     let output = dir.join("guest");
     for (depth, copies) in [(26, 1), (12, 2)] {
@@ -196,5 +179,4 @@ fn reject_component_expansion_before_emitting_rust() {
         );
         assert!(!output.join("src/lib.rs").exists());
     }
-    fs::remove_dir_all(dir).unwrap();
 }

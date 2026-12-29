@@ -1,0 +1,43 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+use std::task::Poll::Ready;
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let text = V::String("β🌲".into());
+    let value = |n| Ok(Some(V::Unsigned(n)));
+    for _ in 0..32 {
+        assert_eq!(
+            vm.invoke_component("sink#text", &[]),
+            Ok(Some(text.clone()))
+        );
+        assert_eq!(vm.invoke_component("source#finish", &[]), value(17));
+        assert_eq!(vm.invoke_component("sink#value", &[]), value(2026));
+        assert_eq!(vm.invoke_component("source#finish", &[]), value(0));
+    }
+    let Some(V::Handle(old)) = vm.invoke_component("source#messages", &[]).unwrap() else {
+        panic!()
+    };
+    let Some(V::Handle(renewed)) = vm
+        .invoke_component("sink#identity", &[V::Handle(old)])
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_ne!(old, renewed);
+    assert_eq!(vm.component_read(old, 1), Err(Trap::InvalidReference));
+    assert_eq!(
+        vm.component_read(renewed, 1),
+        Ok(Ready(Some(vec![text.clone()])))
+    );
+    assert_eq!(vm.invoke_component("source#finish", &[]), value(16));
+    assert_eq!(vm.component_read(renewed, 1), Ok(Ready(None)));
+    vm.component_close(renewed).unwrap();
+    let Some(V::Handle(finite)) = vm
+        .invoke_component("sink#identity", &[V::List(vec![text.clone()])])
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(vm.component_read(finite, 1), Ok(Ready(Some(vec![text]))));
+    vm.component_close(finite).unwrap();
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+}

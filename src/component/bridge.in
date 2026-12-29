@@ -64,9 +64,18 @@ impl<H: Host> Instance<H> {
 }
 
 impl T {
+    fn channel_payload(self) -> bool {
+        match self {
+            T::Own(_) | T::Borrow(_) | T::Stream(_) | T::Future(_) | T::ErrorContext => false,
+            T::Product(ts) | T::Sum(ts) => ts.iter().all(|ty| ty.channel_payload()),
+            T::List(ty) => ty.channel_payload(),
+            _ => true,
+        }
+    }
     fn portable(self) -> bool {
         match self {
-            T::Own(_) | T::Borrow(_) | T::Future(_) | T::Stream(_) => false,
+            T::Own(_) | T::Borrow(_) => false,
+            T::Future(payload) | T::Stream(payload) => payload.channel_payload(),
             T::Product(ts) | T::Sum(ts) => ts.iter().all(|t| t.portable()),
             T::List(ty) => ty.portable(),
             _ => true,

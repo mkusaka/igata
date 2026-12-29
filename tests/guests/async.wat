@@ -181,6 +181,19 @@
       i32.const 20 i32.load i32.const 2 call $check
       local.get $id call $finish global.get $w call $drop
       call $yield drop i32.const 8 i32.load call $resolve)
+    (global $pending (mut i32) (i32.const 0))
+    (func (export "unfinished")
+      i32.const 33 i32.const 8 call $compute i32.const 4 i32.shr_u global.set $pending
+      global.get $pending call $finish)
+    (func (export "cancel-later") (result i32)
+      global.get $pending call $stop i32.const -1 call $check
+      call $new global.set $w
+      global.get $pending global.get $w call $join
+      global.get $w i32.const 16 call $poll i32.const 1 call $check
+      i32.const 16 i32.load global.get $pending call $check
+      global.get $pending call $finish
+      global.get $w call $drop
+      i32.const 20 i32.load)
     (func (export "cancel") (param i32) (local $id i32)
       local.get 0 i32.const 8 call $compute i32.const 4 i32.shr_u local.tee $id
       call $stop call $resolve local.get $id call $finish)
@@ -280,6 +293,10 @@
   (alias core export $a "direct" (core func $app-direct))
   (func (export "direct") async (param "n" u32) (result u32)
     (canon lift (core func $app-direct) async))
+  (alias core export $a "unfinished" (core func $unfinished))
+  (alias core export $a "cancel-later" (core func $cancel-later))
+  (func (export "unfinished") (canon lift (core func $unfinished)))
+  (func (export "cancel-later") (result u32) (canon lift (core func $cancel-later)))
   (alias core export $a "cancel" (core func $app-cancel))
   (func (export "cancel") async (param "n" u32) (result u32)
     (canon lift (core func $app-cancel) async))

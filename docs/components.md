@@ -107,9 +107,10 @@ result values across the memory boundary. A UTF-8 caller can use a UTF-16
 callee with its own allocation and post-return hooks. A cross-component
 async lower drives the child to completion and returns the ready status.
 The caller stays suspended during the child call. Reentry into an active
-component traps. The current bridge accepts scalar values, strings, error
-contexts and aggregates without resources, streams or futures. These
-handles remain scoped to the defining component and its host.
+component traps. The bridge accepts scalar values, strings, error contexts,
+readable streams and futures, and aggregates of these types. Resource
+handles stay scoped to the defining component and its host. A channel
+payload cannot itself contain a channel, resource or error context.
 
 The compiler caps expansion at 4,096 component instances, 24 levels and
 512 MiB of cumulative input and lexical environment charges. An instance
@@ -202,8 +203,13 @@ a hard interrupt. Snapshots cannot rewind an external service.
 ### Streams, futures and errors
 
 A guest may create, read, write, cancel, forward and drop stream and future
-ends. Guest-to-guest transfers support numeric and unit payloads. The
-runtime checks buffer alignment, length, bounds, direction, type, ownership
+ends. Ends that belong to one component can exchange numeric and unit
+payloads. Ends in different components also support compound values such
+as strings and records. The [pipeline](../tests/guests/pipeline.wat) moves
+a pending UTF-8 stream to a UTF-16 consumer, uses the consuming component's
+allocator, and delivers completion to the original writer. It also checks
+a one-shot future and a readable end passed through both host and guest.
+The runtime checks buffer alignment, length, bounds, direction, type, ownership
 and one-shot future completion. Partial stream copies report element
 progress. A waiting writer or reader receives an event when its peer makes
 progress or closes. Readable handles can cross an export boundary and
@@ -255,7 +261,7 @@ resource creation, type mismatch, stale handles, guest destructors, duplicate
 ownership transfers, failed argument lowering, borrowed handle cleanup,
 immutable mounts and quota enforcement. The async fixture covers immediate
 and pending imports, callback and stackful exports, nested allocation,
-cancellation, fuel exhaustion, stream and future transfers, forwarding,
+immediate and deferred cancellation, premature subtask drop, fuel exhaustion, stream and future transfers, forwarding,
 error contexts and 1,024 seeded invalid-handle trials with recovery.
 
 The second uses a Rust compiler with the `wasm32-wasip2` target installed.

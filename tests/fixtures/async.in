@@ -38,7 +38,9 @@ impl Host for Backend {
     }
     fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
         self.polls += 1;
-        Ok(if cancel {
+        Ok(if cancel && token == 33 && self.polls == 1 {
+            ComponentCall::Pending(token)
+        } else if cancel {
             ComponentCall::Cancelled
         } else if self.polls < 3 || token == 9000 {
             ComponentCall::Pending(token)
@@ -106,6 +108,16 @@ fn main() {
     assert_eq!(vm.invoke_component("pause", &[N(20)]), Err(Trap::Cancelled));
     vm.host.cancel = false;
     assert_eq!(vm.invoke_component("cancel", &[N(11)]), result(4));
+    assert_eq!(
+        vm.invoke_component("unfinished", &[]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.invoke_component("cancel-later", &[]), result(4));
+    assert_eq!(vm.host.polls, 2);
+    assert_eq!(
+        vm.invoke_component("cancel-later", &[]),
+        Err(Trap::InvalidReference)
+    );
     assert_eq!(
         vm.invoke_component("bad", &[N(1)]),
         Err(Trap::InvalidArguments)

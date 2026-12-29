@@ -43,7 +43,7 @@ fn features() -> WasmFeatures {
 }
 use linker::{Exports, Linker, Symbol};
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use wasmparser::component_types as ct;
 use wasmparser::types::Types;
 
@@ -89,6 +89,7 @@ struct Schema<'a> {
     types: &'a Types,
     remaining: usize,
     resources: BTreeMap<ct::ResourceId, u32>,
+    channels: BTreeSet<String>,
     owner: u32,
 }
 impl Schema<'_> {
@@ -118,8 +119,16 @@ impl Schema<'_> {
         let depth = depth + 1;
         let mut sub = |x| self.ty(x, depth);
         Ok(match def {
-            D::Future { ty, .. } => format!("T::Future(&{})", self.optional(ty, depth)?),
-            D::Stream { ty, .. } => format!("T::Stream(&{})", self.optional(ty, depth)?),
+            D::Future { ty, .. } | D::Stream { ty, .. } => {
+                let kind = if matches!(def, D::Future { .. }) {
+                    "Future"
+                } else {
+                    "Stream"
+                };
+                let descriptor = format!("T::{kind}(&{})", self.optional(ty, depth)?);
+                self.channels.insert(descriptor.clone());
+                descriptor
+            }
             D::Primitive(p) => format!("T::{p:?}"),
             D::List { element: elem, .. } => format!("T::List(&{})", sub(elem)?),
             D::Map { key, value, .. } => {
@@ -264,6 +273,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
         resource_types,
         lowers,
         lifts,
+        channels,
         ..
     } = graph;
     let mut bindings = String::from("pub mod component {use super::*;\n");
@@ -279,6 +289,11 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
         "static LOCAL_RESOURCES:&[(u32,Option<&str>)]=&{resource_types:?};"
     )?;
     bindings.push_str(include_str!("component/files.in"));
+    writeln!(
+        bindings,
+        "static CHANNELS:&[T]=&[{}];",
+        channels.into_iter().collect::<Vec<_>>().join(",")
+    )?;
     writeln!(bindings, "static LOWER:&[Lower]=&[{}];", lowers.join(","))?;
     writeln!(
         bindings,

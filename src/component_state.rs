@@ -33,6 +33,24 @@ pub struct Scheduler {
 }
 
 impl Scheduler {
+    // Only follow a peer identifier obtained from a checked local endpoint.
+    // Guest-supplied identifiers must always be looked up in the active table.
+    pub fn peer_mut(&mut self, id: u32) -> Option<&mut Endpoint> {
+        if let Some(endpoint) = self.ends.get_mut(&id) {
+            return Some(endpoint);
+        }
+        self.parked
+            .values_mut()
+            .find_map(|table| table.scheduler.ends.get_mut(&id))
+    }
+    pub fn endpoint_owner(&self, id: u32) -> Option<u32> {
+        if self.ends.contains_key(&id) {
+            return Some(self.owner);
+        }
+        self.parked
+            .iter()
+            .find_map(|(&owner, t)| t.scheduler.ends.contains_key(&id).then_some(owner))
+    }
     pub fn count(&self) -> usize {
         self.parked_handles
             + self.sets.len()

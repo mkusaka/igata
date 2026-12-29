@@ -1,4 +1,7 @@
 fn channel_type(end: Endpoint) -> R<T> {
+    if end.binding >= LOWER.len() {
+        return CHANNELS.get(end.binding - LOWER.len()).copied().ok_or(BAD);
+    }
     match LOWER.get(end.binding) {
         Some(Lower::Async(Async::Pair(t))) => Ok(*t),
         Some(Lower::Async(Async::Copy(sig, _))) => Ok(sig.result),
@@ -49,13 +52,13 @@ impl<H: Host> Instance<H> {
         Ok(u64::from(id) | (u64::from(id + 1) << 32))
     }
     fn endpoint(&mut self, id: u32) -> R<Endpoint> {
-        self.scheduler().ends.get(&id).copied().ok_or(INVALID)
+        self.scheduler().peer_mut(id).copied().ok_or(INVALID)
     }
     fn end_mut(&mut self, id: u32) -> R<&mut Endpoint> {
-        self.scheduler().ends.get_mut(&id).ok_or(INVALID)
+        self.scheduler().peer_mut(id).ok_or(INVALID)
     }
     fn guest_end(&mut self, id: u32, ty: T, write: bool) -> R<Endpoint> {
-        let e = self.endpoint(id)?;
+        let e = self.scheduler().ends.get(&id).copied().ok_or(INVALID)?;
         if e.host || e.write != write || channel_type(e)? != ty {
             return Err(INVALID);
         }
@@ -66,7 +69,27 @@ impl<H: Host> Instance<H> {
         if !e.host || e.write || e.done || channel_type(e)? != t {
             return Err(INVALID);
         }
-        let new_id = self.reserve_handles(1)?;
+        // Only values already lifted to the host can move between components.
+        // Re-key the readable end, leaving the original writer in its scope.
+        let table = self.rt.resources.as_mut().ok_or(INVALID)?;
+        if table.next >= 0x0fff_ffff {
+            return Err(LIMIT);
+        }
+        table.next += 1;
+        let new_id = table.next;
+        let s = &mut table.scheduler;
+        if !s.ends.contains_key(&id) {
+            let source = s
+                .parked
+                .values_mut()
+                .find(|t| t.scheduler.ends.contains_key(&id))
+                .ok_or(INVALID)?;
+            source.scheduler.ends.remove(&id);
+            if let Some(input) = source.scheduler.inputs.remove(&id) {
+                s.inputs.insert(id, input);
+            }
+            s.parked_handles -= 1;
+        }
         e.host = false;
         if e.peer != 0 {
             self.end_mut(e.peer)?.peer = new_id;
@@ -84,13 +107,7 @@ impl<H: Host> Instance<H> {
         if values.len() > MAX_BYTES / std::mem::size_of::<V>() {
             return Err(LIMIT);
         }
-        let binding = LOWER
-            .iter()
-            .position(|op| {
-                matches!(op,Lower::Async(Async::Pair(x)) if *x==t)
-                    || matches!(op,Lower::Async(Async::Copy(sig,_)) if sig.result==t)
-            })
-            .ok_or(BAD)?;
+        let binding = LOWER.len() + CHANNELS.iter().position(|&ty| ty == t).ok_or(BAD)?;
         let id = self.reserve_handles(1)?;
         let s = self.scheduler();
         s.ends.insert(
@@ -213,8 +230,39 @@ impl<H: Host> Instance<H> {
             Err(Trap::Unreachable)
         }
     }
-    // Both peers belong to this component. The ABI restricts such transfers
-    // to number or unit payloads. Compound payloads go through host adapters.
+    // Numeric values may use a direct byte copy. Compound values need
+    // distinct components and must be lifted and lowered with each side's
+    // memory, string encoding and allocator.
+    fn copy_values(&mut self, t: T, src: Buffer, dst: Buffer, n: usize) -> R<()> {
+        if n > MAX_BYTES / std::mem::size_of::<V>() {
+            return Err(LIMIT);
+        }
+        let from = copy_sig(src)?;
+        let to = copy_sig(dst)?;
+        let l = t.layout();
+        let mut budget = MAX_BYTES;
+        let mut tmp = Vec::new();
+        let mut values = Vec::with_capacity(n);
+        let mem = self.mem(from)?;
+        for i in 0..n {
+            let p = src.ptr + i * l.size;
+            tmp.clear();
+            load(t, &mem[span(mem.len(), p, l.size, l.align)?], &mut tmp)?;
+            values.push(lift(t, &tmp, mem, from.encoding, &mut budget)?);
+        }
+        for (i, v) in values.iter().enumerate() {
+            self.rt.tick(1)?;
+            let p = dst.ptr + i * l.size;
+            tmp.clear();
+            self.lower_value(t, v, to, &mut tmp)?;
+            store(
+                t,
+                &tmp,
+                self.mem_mut(to)?.get_mut(p..p + l.size).ok_or(OOB)?,
+            )?;
+        }
+        Ok(())
+    }
     fn rendezvous(&mut self, id: u32, peer: u32, ty: T) -> R<()> {
         let e = self.endpoint(id)?;
         let Some(mut a) = e.buffer else { return Ok(()) };
@@ -222,7 +270,7 @@ impl<H: Host> Instance<H> {
             return Ok(());
         };
         let t = element(ty)?;
-        if !matches!(
+        let numeric = matches!(
             t,
             T::Unit
                 | T::U8
@@ -235,8 +283,12 @@ impl<H: Host> Instance<H> {
                 | T::S64
                 | T::F32
                 | T::F64
-        ) {
-            return Err(BAD);
+        );
+        if !numeric {
+            let s = self.scheduler();
+            if !t.channel_payload() || s.endpoint_owner(id) == s.endpoint_owner(peer) {
+                return Err(BAD);
+            }
         }
         let n = a.len.min(b.len);
         if n == 0 {
@@ -253,7 +305,9 @@ impl<H: Host> Instance<H> {
         let (src, dst) = if e.write { (a, b) } else { (b, a) };
         let size = n.checked_mul(t.layout().size).ok_or(OOB)?;
         self.rt.tick(1 + (size as u64 / 64))?;
-        if size > 0 {
+        if !numeric {
+            self.copy_values(t, src, dst, n)?;
+        } else if size > 0 {
             let src_sig = copy_sig(src)?;
             let dst_sig = copy_sig(dst)?;
             if src_sig.memory == dst_sig.memory {

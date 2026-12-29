@@ -40,7 +40,7 @@ impl<H: Host> Instance<H> {
                             sched.inputs.insert(old, input);
                         }
                         end.host = true;
-                        if let Some(peer) = sched.ends.get_mut(&end.peer) {
+                        if let Some(peer) = sched.peer_mut(end.peer) {
                             peer.peer = old;
                         }
                         sched.ends.insert(old, end);
@@ -135,7 +135,7 @@ impl<H: Host> Instance<H> {
                         || end.write
                         || end.done
                         || end.buffer.is_some()
-                        || end.event.is_some()
+                        || end.event.is_some() && end.peer != 0
                         || channel_type(end)? != ty
                         || seen.insert(*id, true).is_some()
                     {

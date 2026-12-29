@@ -11,6 +11,7 @@ pub(super) struct Graph<'a> {
     pub linker: Linker<'a>,
     pub lowers: Vec<String>,
     pub lifts: Vec<String>,
+    pub channels: BTreeSet<String>,
     pub resource_types: Vec<(u32, Option<String>)>,
     next_instance: u32,
     expanded: usize,
@@ -134,6 +135,7 @@ impl<'a> Graph<'a> {
             types: types.get(&def.start).ok_or("missing validated component")?,
             remaining: 65536,
             resources: Default::default(),
+            channels: Default::default(),
             owner,
         };
         let mut core: [Vec<Symbol>; 5] = Default::default();
@@ -433,6 +435,7 @@ impl<'a> Graph<'a> {
                 _ => {}
             }
         }
+        self.channels.extend(schema.channels);
         self.schema_cost += 65536 - schema.remaining;
         if self.schema_cost > 1 << 20 {
             return Err("combined component schema exceeds limits".into());
