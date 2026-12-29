@@ -230,10 +230,20 @@ impl<H: Host> Instance<H> {
             Err(Trap::Unreachable)
         }
     }
-    // Numeric values may use a direct byte copy. Compound values need
-    // distinct components and must be lifted and lowered with each side's
-    // memory, string encoding and allocator.
-    fn copy_values(&mut self, t: T, src: Buffer, dst: Buffer, n: usize) -> R<()> {
+    // Lift the complete batch before mutating either table. A repeated
+    // ownership transfer must fail even if it spans two stream elements.
+    fn copy_values(
+        &mut self,
+        ty: T,
+        src: Buffer,
+        dst: Buffer,
+        n: usize,
+        owners: (u32, u32),
+    ) -> R<()> {
+        let (T::Stream(item) | T::Future(item)) = ty else {
+            return Err(BAD);
+        };
+        let t = *item;
         if n > MAX_BYTES / std::mem::size_of::<V>() {
             return Err(LIMIT);
         }
@@ -250,18 +260,27 @@ impl<H: Host> Instance<H> {
             load(t, &mem[span(mem.len(), p, l.size, l.align)?], &mut tmp)?;
             values.push(lift(t, &tmp, mem, from.encoding, &mut budget)?);
         }
-        for (i, v) in values.iter().enumerate() {
-            self.rt.tick(1)?;
-            let p = dst.ptr + i * l.size;
-            tmp.clear();
-            self.lower_value(t, v, to, &mut tmp)?;
-            store(
-                t,
-                &tmp,
-                self.mem_mut(to)?.get_mut(p..p + l.size).ok_or(OOB)?,
-            )?;
-        }
-        Ok(())
+        let mut batch = V::List(values);
+        let caller = self.select_component(owners.0, false)?;
+        let result = (|| {
+            self.transfer_handles(T::List(item), &mut batch)?;
+            self.select_component(owners.1, false)?;
+            let V::List(values) = batch else {
+                return Err(BAD);
+            };
+            self.lower_checked(|vm| {
+                for (i, v) in values.iter().enumerate() {
+                    vm.rt.tick(1)?;
+                    let p = dst.ptr + i * l.size;
+                    tmp.clear();
+                    vm.lower_value(t, v, to, &mut tmp)?;
+                    store(t, &tmp, vm.mem_mut(to)?.get_mut(p..p + l.size).ok_or(OOB)?)?;
+                }
+                Ok(())
+            })
+        })();
+        self.select_component(caller, false)?;
+        result
     }
     fn rendezvous(&mut self, id: u32, peer: u32, ty: T) -> R<()> {
         let e = self.endpoint(id)?;
@@ -284,11 +303,8 @@ impl<H: Host> Instance<H> {
                 | T::F32
                 | T::F64
         );
-        if !numeric {
-            let s = self.scheduler();
-            if !t.channel_payload() || s.endpoint_owner(id) == s.endpoint_owner(peer) {
-                return Err(BAD);
-            }
+        if !numeric && !t.channel_payload() {
+            return Err(BAD);
         }
         let n = a.len.min(b.len);
         if n == 0 {
@@ -306,7 +322,13 @@ impl<H: Host> Instance<H> {
         let size = n.checked_mul(t.layout().size).ok_or(OOB)?;
         self.rt.tick(1 + (size as u64 / 64))?;
         if !numeric {
-            self.copy_values(t, src, dst, n)?;
+            let (src_id, dst_id) = if e.write { (id, peer) } else { (peer, id) };
+            let scheduler = self.scheduler();
+            let owners = (
+                scheduler.endpoint_owner(src_id).ok_or(INVALID)?,
+                scheduler.endpoint_owner(dst_id).ok_or(INVALID)?,
+            );
+            self.copy_values(ty, src, dst, n, owners)?;
         } else if size > 0 {
             let src_sig = copy_sig(src)?;
             let dst_sig = copy_sig(dst)?;
@@ -477,7 +499,11 @@ impl<H: Host> Instance<H> {
         let (T::Stream(element) | T::Future(element)) = ty else {
             return Err(BAD);
         };
-        self.transfer_handles(T::List(element), &mut values)?;
+        let source = self.scheduler().endpoint_owner(end.peer).ok_or(INVALID)?;
+        let caller = self.select_component(source, false)?;
+        let moved = self.transfer_handles(T::List(element), &mut values);
+        self.select_component(caller, false)?;
+        moved?;
         buffer.len -= count;
         buffer.progress += count;
         buffer.ptr += count * layout.size;

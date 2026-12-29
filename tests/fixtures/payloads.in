@@ -1,0 +1,45 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for n in [0, 1, 77, u32::MAX as u64] {
+        assert_eq!(vm.invoke_component("a#resource", &[N(n)]), Ok(Some(N(n))));
+        let packet = vm.invoke_component("a#open", &[N(n)]).unwrap().unwrap();
+        assert_eq!(
+            vm.invoke_component("b#read", std::slice::from_ref(&packet)),
+            Ok(Some(N(n)))
+        );
+        assert_eq!(
+            vm.invoke_component("b#read", &[packet]),
+            Err(Trap::InvalidReference)
+        );
+        assert_eq!(vm.invoke_component("a#close", &[]), Ok(None));
+        let table = vm.rt.resources.as_ref().unwrap();
+        assert!(table.entries.is_empty());
+        assert_eq!(table.scheduler.count(), 0);
+        assert_eq!(
+            table.scheduler.error_bytes + table.scheduler.parked_errors,
+            0
+        );
+    }
+    let Some(V::Handle(id)) = vm.invoke_component("b#open", &[N(987)]).unwrap() else {
+        panic!()
+    };
+    let std::task::Poll::Ready(Some(messages)) = vm.component_read(id, 1).unwrap() else {
+        panic!()
+    };
+    let V::Product(fields) = &messages[0] else {
+        panic!()
+    };
+    let V::Handle(child) = fields[0] else {
+        panic!()
+    };
+    assert_eq!(fields[1], V::String("payload".into()));
+    assert_eq!(
+        vm.component_read(child, 1),
+        Ok(std::task::Poll::Ready(Some(vec![N(987)])))
+    );
+    vm.component_close(id).unwrap();
+    vm.component_close(child).unwrap();
+    vm.invoke_component("b#close", &[]).unwrap();
+}

@@ -125,8 +125,8 @@ async lower drives the child to completion and returns the ready status.
 The caller stays suspended during the child call. Reentry into an active
 component traps. The bridge accepts scalar values, strings, error contexts,
 owned and borrowed resources, readable streams and futures, and aggregates
-of these types. A channel payload cannot itself contain a channel, resource
-or error context.
+of these types. Borrowed resources cannot outlive their call and are
+excluded from channel payloads.
 
 The compiler caps expansion at 4,096 component instances, 24 levels and
 512 MiB of cumulative input and lexical environment charges. An instance
@@ -243,7 +243,7 @@ table errors and recovery after a worker traps.
 At most 4,096 threads can belong to a single group. Guest threads run
 cooperatively within one invocation on the same native thread. A task must
 drain its group before returning control to its caller or a callback.
-Both context slots accept i32 and i64 values. Resuming a thread owned by
+Both context slots use the same integer width, i32 or i64. Resuming a thread owned by
 another task and mixing cooperative threads with core continuation
 instructions are unsupported.
 
@@ -271,9 +271,11 @@ uses the ordinary single-agent policy.
 ### Streams, futures and errors
 
 A guest may create, read, write, cancel, forward and drop stream and future
-ends. Ends that belong to one component can exchange numeric and unit
-payloads. Ends in different components also support compound values such
-as strings and records. The [pipeline](../tests/guests/pipeline.wat) moves
+ends. Numeric transfers copy bytes directly. Compound transfers lift a
+batch in the writer's scope and lower it in the reader's scope. The
+[payload fixture](../tests/guests/payloads.wat) moves a tuple containing
+a future and an error context between components and out to a host.
+It also checks that a transferred resource gets a new handle. The [pipeline](../tests/guests/pipeline.wat) moves
 a pending UTF-8 stream to a UTF-16 consumer, uses the consuming component's
 allocator, and delivers completion to the original writer. It also checks
 a one-shot future and a readable end passed through both host and guest.

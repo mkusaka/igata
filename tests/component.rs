@@ -200,3 +200,8 @@ fn cooperative_component_threads() {
 fn bounded_parallel_component_agents() {
     run_fixture("agents", include_str!("fixtures/agents.in"));
 }
+
+#[test]
+fn channel_payloads_move_nested_handles() {
+    run_fixture("payloads", include_str!("fixtures/payloads.in"));
+}
