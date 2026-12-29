@@ -39,9 +39,9 @@ operators at decoded instruction boundaries. It preserves offsets while
 validating equivalent stack signatures. The emitter uses the recorded
 operations. Synthetic instruction bytes must never be folded, merged with
 ordinary bodies or optimized into a different memory access. See the
-[collision test](../tests/optimizer.rs). Extremely padded FP16 memory
-immediates can exceed the space available for a same-length encoding.
-Fuel accounts for validation padding as well as the original operation.
+[collision test](../tests/optimizer.rs). Synthetic padding is excluded from
+instruction indices and fuel charges. Bodies without experimental operations
+remain eligible for deduplication and ordinary constant folding.
 
 ## Text experiments
 

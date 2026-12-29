@@ -5,6 +5,12 @@ fn main() {
     let one = lanes(0x3c00);
     let two = lanes(0x4000);
     assert_eq!(vm.export_memory(0, 1.5), Ok(1.5));
+    let before = vm.rt.limits.fuel;
+    assert_eq!(vm.export_plain(0), Ok(1.5));
+    let cost = before - vm.rt.limits.fuel;
+    let before = vm.rt.limits.fuel;
+    assert_eq!(vm.export_padded(0), Ok(1.5));
+    assert_eq!(cost, before - vm.rt.limits.fuel);
     assert_eq!(&vm.rt.memory[1..3], &[0, 62]);
     assert_eq!(vm.export_memory(65534, 0.0), Err(Trap::MemoryOutOfBounds));
     assert_eq!(

@@ -29,6 +29,10 @@ fn half_guest() {
         (func (export "memory") (param i32 f32) (result f32)
             local.get 0 local.get 1 f32.store offset=128
             local.get 0 f32.load offset=128)
+        (func (export "padded") (param i32) (result f32)
+            local.get 0 f32.load offset=129 nop nop nop nop nop nop nop nop)
+        (func (export "plain") (param i32) (result f32)
+            local.get 0 f32.load offset=128)
         (func (export "splat") (param f32) (result v128) local.get 0 f32x4.abs)
         (func (export "extract") (param v128) (result f32) local.get 0 f32x4.abs nop)
         (func (export "replace") (param v128 f32) (result v128) local.get 0 local.get 1 f32x4.abs nop)"#,
@@ -60,6 +64,10 @@ fn half_guest() {
             }
         } else if wasm[i..].starts_with(&[0x38, 2, 128, 1]) {
             wasm[i..i + 4].copy_from_slice(&[0xfc, 0x31, 1, 1]);
+        } else if wasm[i..].starts_with(&[0x2a, 2, 129, 1]) {
+            wasm[i..i + 12].copy_from_slice(&[
+                0xfc, 0xb0, 0x80, 0x80, 0x80, 0, 0x81, 0x80, 0x80, 0x80, 0, 1,
+            ]);
         } else if wasm[i..].starts_with(&[0x2a, 2, 128, 1]) {
             wasm[i..i + 4].copy_from_slice(&[0xfc, 0x30, 1, 1]);
         }

@@ -168,8 +168,13 @@ pub(super) fn lower(
     // handle below the operand stack so the callee cannot clobber it.
     let mut legacy = std::collections::BTreeMap::<usize, Legacy>::new();
     if m.exceptions && body.as_bytes().contains(&6) {
-        for (i, op) in body.get_operators_reader()?.into_iter().enumerate() {
-            if matches!(op?, Operator::Try { .. }) {
+        for (i, op) in body
+            .get_operators_reader()?
+            .into_iter_with_offsets()
+            .filter(|entry| !matches!(entry,Ok((_,pos)) if half_lower::padding(&m.half,*pos)))
+            .enumerate()
+        {
+            if matches!(op?.0, Operator::Try { .. }) {
                 let handle = declared + legacy.len();
                 legacy.insert(
                     i + 1,
@@ -219,6 +224,9 @@ pub(super) fn lower(
         slots = slots.max(top);
         let dead = v.get_control_frame(0).is_some_and(|x| x.unreachable);
         v.op(pos, &op)?;
+        if matches!(op, Nop) && half_lower::padding(&m.half, pos) {
+            continue;
+        }
         let i = ops.len();
         match &op {
             Operator::TryTable {
@@ -308,11 +316,7 @@ pub(super) fn lower(
     {
         batches.insert(entry, header);
     }
-    if m.half
-        .range(body.range().start as usize..body.range().end as usize)
-        .next()
-        .is_none()
-    {
+    if !half_lower::affected(&m.half, &body) {
         crate::fold::simplify(&mut ops, &starts, raw);
     }
     if !stack.is_empty() {

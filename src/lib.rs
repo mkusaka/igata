@@ -1229,7 +1229,7 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
                     .entry((
                         m.canonical(m.funcs[i]),
                         b.as_bytes(),
-                        if m.half.is_empty() {
+                        if !half_lower::affected(&m.half, b) {
                             0
                         } else {
                             b.range().start

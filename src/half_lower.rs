@@ -1,10 +1,26 @@
-//! The upstream decoder has no binary16 or pause operators. Decode at instruction
+//! The upstream decoder lacks half precision, directed rounding and pause. Decode at instruction
 //! boundaries and validate with equivalent stack signatures, keeping all
 //! offsets (including those of user metadata) intact. Only the original
 //! operations reach the Rust emitter.
 use super::*;
 use std::collections::BTreeMap;
 pub type Sites = BTreeMap<usize, (u32, u8)>;
+/// Only compiler-introduced padding is excluded from fuel and instruction indices.
+pub fn padding(sites: &Sites, offset: u64) -> bool {
+    !sites.is_empty() && sites.get(&(offset as usize)) == Some(&(0, 0))
+}
+pub fn affected(sites: &Sites, body: &FunctionBody) -> bool {
+    !sites.is_empty()
+        && sites
+            .range(body.range().start as usize..body.range().end as usize)
+            .next()
+            .is_some()
+}
+fn pad(sites: &mut Sites, range: std::ops::Range<usize>) {
+    for i in range {
+        sites.insert(i, (0, 0));
+    }
+}
 
 // Only skip immediates here. The validating pass checks the real frame stack.
 struct Skip(u8);
@@ -63,6 +79,7 @@ pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
                         5..=9 => 0x9f + k - 5,
                         _ => 0xb2 + k - 10,
                     };
+                    pad(&mut sites, pos + 1..p.original_position() as usize);
                     sites.insert(pos, (op, 0));
                     patches.push((pos, patch));
                     r = p;
@@ -71,6 +88,7 @@ pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
                 if tag == 0xfe && op == 4 {
                     // Preserve byte offsets for the spin hint, including padded LEBs.
                     sites.insert(pos, (op, 0));
+                    pad(&mut sites, pos + 1..p.original_position() as usize);
                     patches.push((pos, vec![1; p.original_position() as usize - pos]));
                     r = p;
                     continue;
@@ -108,18 +126,16 @@ pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
                     if flags & 15 > 1 || flags & !0x6f != 0 {
                         return Err("invalid binary16 memory alignment".into());
                     }
-                    let n = p.original_position() as usize - pos;
-                    if n > 6 {
-                        return Err("oversized binary16 memory immediate".into());
-                    }
-                    let mut patch = vec![0x80; n];
-                    patch[0] = if op == 0x30 { 0x2a } else { 0x38 };
-                    patch[1] |= flags as u8;
-                    patch[n - 1] = 0;
+                    let rest = p.original_position() as usize;
+                    let mut patch = vec![if op == 0x30 { 0x2a } else { 0x38 }, flags as u8];
                     if flags & 96 != 0 {
                         p.read_var_u32()?;
                     }
                     p.read_var_u64()?;
+                    let end = p.original_position() as usize;
+                    patch.extend(&bytes[rest..end]);
+                    pad(&mut sites, pos + patch.len()..end);
+                    patch.resize(end - pos, 1);
                     sites.insert(pos, (op, 0));
                     patches.push((pos, patch));
                     r = p;
