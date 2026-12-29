@@ -109,8 +109,11 @@ impl Analyzer {
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
         // Pinned wasmify enum values for analytics, recursive WITH,
         // multiway UNNEST, ROLLUP, GROUPING, GROUPING SETS, GROUP BY ALL
-        // and combined grouping sets. The guest expands ROLLUP and CUBE.
-        for feature in [2, 13012, 14034, 13, 14021, 14022, 14040, 14102] {
+        // and combined grouping sets. The final three features enable
+        // in-aggregate ORDER BY, LIMIT and NULL handling.
+        for feature in [
+            2, 13012, 14034, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11011,
+        ] {
             register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
         }
         // Keep resolved array scans intact for native zip execution.
@@ -236,7 +239,10 @@ impl Analyzer {
                 11 => Date(CivilDate::from_days(
                     self.num("w_1570_121", &v)? as i32 as i64
                 )?),
-                16 => Int(self.num("w_1570_128", &v)? as i64),
+                16 => Enum {
+                    number: self.num("w_1570_128", &v)? as i64,
+                    name: string(&self.read("w_1570_67", &v)?)?,
+                },
                 17 => {
                     let n = self.num("w_1570_147", &v)?;
                     let mut items = vec![];
@@ -531,6 +537,9 @@ impl Analyzer {
                     name,
                     args,
                     distinct,
+                    order: vec![],
+                    limit: None,
+                    ignore_nulls: false,
                 },
                 frame,
             ));
@@ -687,19 +696,40 @@ impl Analyzer {
                         if self.num("w_1293_23", &agg)? != 10 {
                             return Err("expected aggregate".into());
                         }
-                        for op in ["w_797_28", "w_797_30", "w_797_34", "w_1295_16", "w_797_22"] {
+                        for op in ["w_797_28", "w_1295_16", "w_797_22"] {
                             if !self.read(op, &agg)?.is_empty() {
                                 return Err("unsupported aggregate modifier".into());
                             }
                         }
                         let distinct = self.num("w_1295_8", &agg)? != 0;
                         let (name, args) = self.function(&agg)?;
+                        let order = self.order("w_797_34", &agg)?;
+                        let limit = self.read("w_797_30", &agg)?;
+                        let limit = if limit.is_empty() {
+                            None
+                        } else {
+                            Some(self.expr(&limit)?)
+                        };
+                        if (!order.is_empty() || limit.is_some())
+                            && !matches!(name.as_str(), "array_agg" | "string_agg")
+                        {
+                            return Err(format!("unsupported aggregate modifiers on {name}"));
+                        }
+                        let ignore_nulls = match self.num("w_1295_10", &agg)? {
+                            1 => false,
+                            2 => true,
+                            3 if name == "array_agg" => false,
+                            _ => return Err(format!("unsupported NULL handling on {name}")),
+                        };
                         Ok((
                             id,
                             Aggregate {
                                 name,
                                 args,
                                 distinct,
+                                order,
+                                limit,
+                                ignore_nulls,
                             },
                         ))
                     })

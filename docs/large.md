@@ -217,7 +217,23 @@ respectively. The analyzer keeps these array scans intact by disabling
 the multiway UNNEST rewrite. A STRING parameter or input column can
 choose the mode dynamically. Use `mode => CAST(@zip AS ARRAY_ZIP_MODE)`
 with an uppercase mode name. The expression runs once per input row.
-NULL and invalid modes produce errors.
+NULL and invalid modes produce errors. Resolved enum values preserve
+both the ordinal and display name in `Value::Enum`. For example, casting
+the PAD mode to STRING returns `PAD`, while INT64 returns `1`. The CLI
+uses names for enum output, including elements inside JSON arrays.
+
+ARRAY_AGG and STRING_AGG accept an internal ORDER BY and a nonnegative
+LIMIT, including parameterized limits. Ordered aggregates buffer shared
+rows per group and sort by their own keys. Unordered aggregates retain
+the streaming path. ARRAY_AGG supports both IGNORE NULLS and RESPECT
+NULLS. Its limit applies to accepted values after duplicate and NULL
+handling. An empty aggregate returns NULL.
+
+```sh
+target/sql/target/debug/igata-googlesql --param n:INT64=2 \
+  'SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x DESC LIMIT @n)
+   FROM UNNEST([2,1,3,3,NULL]) x'
+```
 
 Struct tests cover SELECT AS STRUCT, nested field access, arrays of
 structs and positional comparisons with NULL fields. Recursive CTEs
@@ -228,12 +244,13 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 24 invalid inputs. These include
+status, empty stdout and a diagnostic for 25 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Four
+invalid parameter declarations, malformed arrays and malformed SQL. Five
 cases also require specific diagnostics for invalid mode names, negative
-window offsets, unknown columns and excessive cross joins. Eleven valid calls
-compare exact TSV, including the signed hexadecimal INT64 minimum.
+window offsets, unknown columns, excessive cross joins and negative
+aggregate limits. Thirteen valid calls compare exact TSV, including the
+signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,

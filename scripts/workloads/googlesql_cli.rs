@@ -171,6 +171,7 @@ fn json(v: &Value) -> String {
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
         Value::Int(i) => i.to_string(),
+        Value::Enum { name, .. } => json(&Value::Text(name.clone())),
         Value::Double(n) => n.to_string(),
         Value::Date(d) => format!("\"{d}\""),
         Value::Struct(fields) => format!(
@@ -311,6 +312,7 @@ fn run() -> Result<(), String> {
                     Value::Null => r"\N".into(),
                     Value::Bool(b) => b.to_string(),
                     Value::Int(i) => i.to_string(),
+                    Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),

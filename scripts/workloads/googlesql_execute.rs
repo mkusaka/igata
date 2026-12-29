@@ -74,7 +74,7 @@ impl<'a> Execution<'a> {
     }
     fn payload(&self, v: &Value) -> ResultOf<()> {
         match v {
-            Text(s) => self.bytes(s.len()),
+            Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
                 self.bytes(std::mem::size_of_val(a.as_slice()))?;
                 a.iter().try_for_each(|v| self.payload(v))
@@ -110,6 +110,7 @@ pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    Enum { number: i64, name: String },
     Array(Vec<Value>),
     Struct(Vec<(String, Value)>),
     Double(Float64),
@@ -362,6 +363,8 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Enum { name, .. }, Type::String) => Ok(Text(name)),
+        (Enum { number, .. }, Type::Int64) => Ok(Int(number)),
         (Double(n), Type::String) => Ok(Text(n.to_string())),
         (Date(d), Type::String) => Ok(Text(d.to_string())),
         (Text(s), Type::Date) => s.parse().map(Date),
@@ -471,15 +474,23 @@ impl Expr {
             Self::Literal(v) => return Ok(v.clone()),
             Self::Ref(id) => return lookup(row, *id),
             Self::ZipCast(expr, safe) => {
-                return match expr.eval(row, tables)? {
-                    Null => Ok(Null),
-                    Int(n @ 1..=3) => Ok(Int(n)),
-                    Text(s) if s == "PAD" => Ok(Int(1)),
-                    Text(s) if s == "TRUNCATE" => Ok(Int(2)),
-                    Text(s) if s == "STRICT" => Ok(Int(3)),
-                    _ if *safe => Ok(Null),
-                    _ => Err("invalid ARRAY_ZIP_MODE".into()),
+                let value = expr.eval(row, tables)?;
+                let (number, name) = match &value {
+                    Null => return Ok(Null),
+                    Enum { .. } => return Ok(value),
+                    Int(1) => (1, "PAD"),
+                    Int(2) => (2, "TRUNCATE"),
+                    Int(3) => (3, "STRICT"),
+                    Text(s) if s == "PAD" => (1, "PAD"),
+                    Text(s) if s == "TRUNCATE" => (2, "TRUNCATE"),
+                    Text(s) if s == "STRICT" => (3, "STRICT"),
+                    _ if *safe => return Ok(Null),
+                    _ => return Err("invalid ARRAY_ZIP_MODE".into()),
                 };
+                return Ok(Enum {
+                    number,
+                    name: name.into(),
+                });
             }
             Self::Cast(expr, ty, safe) => {
                 let result = cast(expr.eval(row, tables)?, *ty);
@@ -686,7 +697,7 @@ impl Expr {
             ("floor", [Double(a)]) => number(a.get().floor())?,
             ("ceil", [Double(a)]) => number(a.get().ceil())?,
             ("abs", [Double(a)]) => number(a.get().abs())?,
-            ("$extract", [Date(d), Int(part)]) => d.extract(*part)?,
+            ("$extract", [Date(d), Enum { number: part, .. }]) => d.extract(*part)?,
             ("date_from_unix_date", [Int(n)]) => Date(CivilDate::from_days(*n)?),
             ("unix_date", [Date(d)]) => Int(d.days().into()),
             ("$add", [Int(a), Int(b)]) => checked(a.checked_add(*b))?,
@@ -752,11 +763,15 @@ struct Aggregate {
     name: String,
     args: Vec<Expr>,
     distinct: bool,
+    order: Vec<Order>,
+    limit: Option<Expr>,
+    ignore_nulls: bool,
 }
 
 // One accumulator per aggregate and partition. Prefix windows consume
 // each row once, including peers sharing the same RANGE result.
 struct Accumulator {
+    pending: Vec<Row>,
     seen: BTreeSet<Value>,
     count: i64,
     integer: i128,
@@ -766,12 +781,52 @@ struct Accumulator {
 impl Accumulator {
     fn new() -> Self {
         Self {
+            pending: vec![],
             seen: BTreeSet::new(),
             count: 0,
             integer: 0,
             floating: None,
             value: Null,
         }
+    }
+    // Only ordered aggregates buffer input. Unordered aggregates keep
+    // the streaming path, counting rows after DISTINCT and NULL handling.
+    fn push_group(
+        &mut self,
+        func: &Aggregate,
+        row: &Row,
+        tables: &Execution<'_>,
+        limit: usize,
+    ) -> ResultOf<()> {
+        if self.count as usize >= limit {
+            return Ok(());
+        }
+        if func.order.is_empty() {
+            return self.push(func, row, tables);
+        }
+        tables.bytes(
+            std::mem::size_of::<Row>() + row.0.len() * std::mem::size_of::<(Column, Rc<Value>)>(),
+        )?;
+        self.pending.push(row.clone());
+        Ok(())
+    }
+    fn finish_group(
+        mut self,
+        func: &Aggregate,
+        tables: &Execution<'_>,
+        limit: usize,
+    ) -> ResultOf<Value> {
+        if !self.pending.is_empty() {
+            let mut rows = std::mem::take(&mut self.pending);
+            rows.sort_by(|a, b| compare(&func.order, a, b));
+            for row in rows {
+                if self.count as usize >= limit {
+                    break;
+                }
+                self.push(func, &row, tables)?;
+            }
+        }
+        self.finish(func)
     }
     fn push(&mut self, func: &Aggregate, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
         if func.name == "$count_star" {
@@ -782,7 +837,7 @@ impl Accumulator {
             return Err(format!("missing argument for {}", func.name));
         };
         let v = expr.eval(row, tables)?;
-        if (v == Null && func.name != "array_agg")
+        if (v == Null && (func.name != "array_agg" || func.ignore_nulls))
             || (func.distinct && !self.seen.insert(v.clone()))
         {
             return Ok(());
@@ -1394,9 +1449,9 @@ impl Scan {
                     }
                     let lengths = lists.iter().map(|(_, list)| list.len());
                     let count = match mode.eval(&row, tables)? {
-                        Int(1) => lengths.max().unwrap_or(0),
-                        Int(2) => lengths.min().unwrap_or(0),
-                        Int(3) => {
+                        Int(1) | Enum { number: 1, .. } => lengths.max().unwrap_or(0),
+                        Enum { number: 2, .. } => lengths.min().unwrap_or(0),
+                        Enum { number: 3, .. } => {
                             let n = lists[0].1.len();
                             if !lengths.into_iter().all(|m| m == n) {
                                 return Err("STRICT requires equal array lengths".into());
@@ -1525,6 +1580,14 @@ impl Scan {
                 aggregates,
                 sets,
             } => {
+                let limits = aggregates
+                    .iter()
+                    .map(|(_, agg)| match &agg.limit {
+                        None => Ok(usize::MAX),
+                        Some(expr) => nonnegative(expr.eval(outer, tables)?)
+                            .map_err(|_| "expected nonnegative aggregate LIMIT".to_string()),
+                    })
+                    .collect::<ResultOf<Vec<_>>>()?;
                 let initial = || {
                     aggregates
                         .iter()
@@ -1562,8 +1625,10 @@ impl Scan {
                             key.0.remove(id);
                         }
                         let states = groups[0].entry(key).or_insert_with(initial);
-                        for ((_, agg), state) in aggregates.iter().zip(states) {
-                            state.push(agg, &row, tables)?;
+                        for (((_, agg), state), &limit) in
+                            aggregates.iter().zip(states).zip(&limits)
+                        {
+                            state.push_group(agg, &row, tables, limit)?;
                         }
                         continue;
                     }
@@ -1580,8 +1645,10 @@ impl Scan {
                             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
                             std::collections::btree_map::Entry::Vacant(e) => e.insert(allocate()?),
                         };
-                        for ((_, agg), state) in aggregates.iter().zip(states) {
-                            state.push(agg, &row, tables)?;
+                        for (((_, agg), state), &limit) in
+                            aggregates.iter().zip(states).zip(&limits)
+                        {
+                            state.push_group(agg, &row, tables, limit)?;
                         }
                     }
                 }
@@ -1592,8 +1659,10 @@ impl Scan {
                         for (id, value) in &set.indicators {
                             key.insert(*id, Int(*value));
                         }
-                        for ((id, agg), state) in aggregates.iter().zip(states) {
-                            key.insert(*id, state.finish(agg)?);
+                        for (((id, agg), state), &limit) in
+                            aggregates.iter().zip(states).zip(&limits)
+                        {
+                            key.insert(*id, state.finish_group(agg, tables, limit)?);
                         }
                         out.push(key);
                     }
@@ -2487,5 +2556,30 @@ fn grouping_sets_subtotals_and_nulls() -> ResultOf<()> {
         db.query("SELECT GROUPING(v) FROM metrics GROUP BY ROLLUP(a)")
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn ordered_aggregates_and_enum_conversion() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    assert_eq!(db.query("SELECT CAST('PAD' AS ARRAY_ZIP_MODE), CAST(CAST('TRUNCATE' AS ARRAY_ZIP_MODE) AS STRING), CAST(CAST('STRICT' AS ARRAY_ZIP_MODE) AS INT64)")?.rows,
+        [vec![Enum{number:1,name:"PAD".into()},Text("TRUNCATE".into()),Int(3)]]);
+    assert_eq!(db.query("SELECT ARRAY_AGG(DISTINCT n IGNORE NULLS ORDER BY n DESC LIMIT 2), ARRAY_AGG(n RESPECT NULLS ORDER BY n LIMIT 3) FROM UNNEST([1,NULL,3,3,2]) n")?.rows,
+        [vec![Array(vec![Int(3),Int(2)]),Array(vec![Null,Int(1),Int(2)])]]);
+    let sql = "SELECT ARRAY_AGG(n ORDER BY k DESC LIMIT @n), STRING_AGG(CAST(n AS STRING),':' ORDER BY k DESC LIMIT @n) FROM UNNEST([2,3,1]) n WITH OFFSET k";
+    let p = |n| Parameter::named("n", Type::Int64, Int(n));
+    assert_eq!(
+        db.query_with(sql, &[p(2)])?.rows,
+        [vec![Array(vec![Int(1), Int(3)]), Text("1:3".into())]]
+    );
+    assert!(db.query_with(sql, &[p(-1)]).is_err());
+    assert_eq!(db.query("SELECT ARRAY_AGG(n IGNORE NULLS), ARRAY_AGG(n RESPECT NULLS) FROM UNNEST([CAST(NULL AS INT64),NULL]) n")?.rows,[vec![Null,Array(vec![Null,Null])]]);
+    assert_eq!(
+        db.query("SELECT ARRAY_AGG(n ORDER BY n) FROM UNNEST([1,2]) n WHERE FALSE")?
+            .rows,
+        [vec![Null]]
+    );
+    assert_eq!(db.query("SELECT MOD(n,2) AS bucket, ARRAY_AGG(n ORDER BY n DESC LIMIT 1) FROM UNNEST([1,2,3,4]) n GROUP BY ROLLUP(bucket) ORDER BY bucket")?.rows,
+       [vec![Null,Array(vec![Int(4)])],vec![Int(0),Array(vec![Int(4)])],vec![Int(1),Array(vec![Int(3)])]]);
     Ok(())
 }
