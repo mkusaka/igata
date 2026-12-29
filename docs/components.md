@@ -109,29 +109,65 @@ value movement and failure during startup.
 
 ## Nested components
 
-Each component definition retains its lexical module and type environment.
-Import bindings are resolved when the definition is instantiated. Repeated
-instantiations create independent core memories, globals, resource tables,
-task contexts, streams and waitable sets. Core modules and components can
-also be supplied by another component as explicit instantiation arguments.
-All function bodies are validated, including those in unused definitions.
+### Static linking and isolation
+
+The compiler validates the entire graph, including unused definitions. It
+resolves lexical aliases and instantiation arguments before emitting Rust.
+Instantiating a definition twice creates two sets of local memories,
+globals, handles, tasks and waitable sets. An explicitly imported core
+object keeps the identity of the original object.
+
+| Boundary | Supported bindings |
+|---|---|
+| Root imports | Functions, interface instances and types |
+| Nested instantiation arguments | Functions, instances, types, core modules, component definitions and values produced by earlier starts |
+| Outer aliases | Core modules, component definitions and types |
+| Instance members | Functions, types and values |
+| Public invocation | Lifted functions by name or `interface#function`, exported values via `take_component_value` |
+
+A core module or component definition can be passed to a nested
+instantiation. It cannot be exported as a runtime object. Direct re-export
+of an imported host function or host interface is unsupported. A guest can
+wrap an imported function using canonical lowering and lifting.
 
 The [nested guest](../tests/guests/nested.wat) instantiates one worker twice.
-A client imports an interface and two functions from these workers. It
-re-lowers their exports to core imports. Adapters copy typed argument and
-result values across the memory boundary. A UTF-8 caller can use a UTF-16
-callee with its own allocation and post-return hooks. A cross-component async lower can complete immediately or return a
-pending subtask. The [deferred guest](../tests/guests/deferred.wat) parks
-stackful calls at yields, wait sets and synchronous future reads, then
-resumes them from a separate caller export. Callback calls can also yield, wait or acknowledge cancellation.
-A poll advances a suspended child. Blocking waits drive it to completion.
-Register stacks remain charged against the caller's stack limit, and GC
-roots stay pinned until resume. Reentry into the same active component
-traps. Child tasks that use explicit cooperative threads or core stack
-switching run their own scheduler to completion before returning. The bridge accepts scalar values, strings, error contexts,
-owned and borrowed resources, readable streams and futures, and aggregates
-of these types. Borrowed resources cannot outlive their call and are
-excluded from channel payloads.
+Its client imports an interface and two functions, then lowers those functions
+to core imports. The bridge copies values across the memory boundary. A
+UTF-8 caller can use a UTF-16 callee with a separate allocator and
+post-return hook. Supported arguments and results include scalars, strings,
+error contexts, owned resources, readable streams and futures, and aggregates
+of these types. Borrowed arguments are scoped to their call. A channel
+payload cannot contain a borrow.
+
+### Dispatch and suspension
+
+A synchronous lower runs the child to completion. An async lower can return
+a completed result immediately or a pending subtask. The following cases
+are exercised by the [deferred guest](../tests/guests/deferred.wat) and
+its [host driver](../tests/fixtures/deferred.in).
+
+| Child behavior | Caller behavior |
+|---|---|
+| Stackful yield | Resume the saved instruction and register stack on a later poll. The implicit thread keeps its index across both yields. |
+| Wait for a pending host import | Poll the host token until an event is available, then deliver the event into child memory. |
+| Synchronous future read | Return control to the parent so it can write the value and resume the reader. |
+| Callback yield | Invoke the callback on a later poll, including delivery of a requested cancellation. |
+| Trap after suspension | Propagate the trap, release stack reservations and allow a subsequent call. |
+
+A caller can start a child in one export and poll or wait in another.
+A poll advances the child. A blocking wait drives pending work until it
+observes an event or a trap. The caller must keep its result buffer valid
+through delivery. Parked registers count against the stack budget and
+suspended GC references remain pinned. The runtime keeps the origin of a
+subtask so a stale token cannot resume a different child.
+
+Each component instance admits one active task, including a suspended task.
+A second entry into that instance traps. Other instances in the same graph
+can run. A stackful child with additional live cooperative threads drives
+its local scheduler before it can suspend back to the parent. The stackful
+bridge cannot park a core continuation. Callback waits are handled at the
+callback boundary. Backpressure rejects new async entries without queuing
+them. There is no background executor advancing nested tasks between polls.
 
 The compiler caps expansion at 4,096 component instances, 24 levels and
 512 MiB of cumulative input and lexical environment charges. An instance
@@ -160,8 +196,8 @@ handle. A borrow passed to the defining component supplies its underlying
 representation. Dropping a transferred owner invokes the destructor on the
 original instance. The [ownership test](../tests/guests/ownership.wat)
 binds two instances of one factory through direct and interface imports,
-then checks cleanup, stale handles and destructor traps. The adapter limits nested allocator and destructor
-calls to eight levels. For an imported type the host receives a
+then checks cleanup, stale handles and destructor traps. For an imported
+type the host receives a
 `resource-drop` callback with the type ordinal as the function name and
 the representation as its argument. Embedders are trusted to provide
 valid representations and respect the lifetime of transferred owners.
@@ -243,14 +279,18 @@ They share the invocation's stack, call-depth and fuel limits. A trap
 discards the parked stacks and releases the roots and stack reservations.
 The [cooperative fixture](../tests/guests/cooperative.wat) covers 8,192
 yields, context switches, wait-set delivery and synchronous future transfers,
-table errors and recovery after a worker traps.
+table errors and recovery after a worker traps. It also exercises the
+case where the implicit thread returns a callback action while an explicit
+worker is still ready. After draining that worker, the scheduler restores
+the implicit thread's context with its result. The callback sees its own
+slot value even if the worker wrote a different value to the same slot.
 
 At most 4,096 threads can belong to a single group. Guest threads run
 cooperatively within one invocation on the same native thread. A task must
 drain its group before returning control to its caller or a callback.
-Both context slots use the same integer width, i32 or i64. Resuming a thread owned by
-another task and mixing cooperative threads with core continuation
-instructions are unsupported.
+Both context slots use the same integer width, i32 or i64. Resuming a
+thread owned by another task and mixing cooperative threads with core
+continuation instructions are unsupported.
 
 ### Shared component threads
 
@@ -328,18 +368,19 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-The first suite tests extraction, WIT signatures, a CLI call and a generated
-project with three Cargo code shards. It checks host calls and memory sharing,
-Unicode encodings, lists, options, results, a 17-field indirect tuple,
-post-return behavior, malformed UTF-8, invalid discriminators, bounds traps,
-resource creation, type mismatch, stale handles, guest destructors, duplicate
-ownership transfers, failed argument lowering, borrowed handle cleanup,
-immutable mounts and quota enforcement. The async fixture covers immediate
-and pending imports, callback and stackful exports, nested allocation,
-immediate and deferred cancellation, premature subtask drop, fuel exhaustion, stream and future transfers, forwarding,
-error contexts and 1,024 seeded invalid-handle trials with recovery.
+With `wit` enabled, [the component suite](../tests/component.rs) runs 15
+integration tests. It compiles the generated guests offline, including
+projects split across three Cargo code shards.
 
-The second uses a Rust compiler with the `wasm32-wasip2` target installed.
+| Tests | Coverage |
+|---|---|
+| 4 input and adapter tests | Nested core extraction, WIT signatures, CLI invocation, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
+| 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
+| 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
+| 4 async and threading tests | Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
+
+The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's
 normal component linker. The test checks arguments, environment isolation,
 standard streams, immutable mounts and private file creation, readback and
