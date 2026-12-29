@@ -148,3 +148,12 @@ expect_error --param width:INT64=-1 'SELECT SUM(x) OVER(ORDER BY x ROWS @width P
 grep -Fq 'offset' "$work/err"
 expect_error 'SELECT no_such_column'
 grep -Fq 'no_such_column' "$work/err"
+"$cli" --param x:STRING=-0X8000000000000000 --expr 'CAST(@x AS INT64)' > "$work/out.tsv"
+printf 'value\n-9223372036854775808\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param 'ARRAY<DOUBLE>=[1e400]' --expr '?'
+expect_error --param 'ARRAY<INT64>=[01]' --expr '?'
+expect_error --param 'ARRAY<STRING>=["a" "b"]' --expr '?'
+expect_error --param 'STRING=0x8000000000000000' --expr 'CAST(? AS INT64)'
+expect_error 'WITH t AS (SELECT i FROM UNNEST(GENERATE_ARRAY(1,1001)) i) SELECT COUNT(*) FROM t a CROSS JOIN t b'
+grep -Fq 'native query limit' "$work/err"

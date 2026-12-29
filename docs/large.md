@@ -213,11 +213,12 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for eighteen invalid inputs. These include
+status, empty stdout and a diagnostic for 23 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Three
+invalid parameter declarations, malformed arrays and malformed SQL. Four
 cases also require specific diagnostics for invalid mode names, negative
-window offsets and unknown columns. Nine valid calls compare exact TSV.
+window offsets, unknown columns and excessive cross joins. Ten valid calls
+compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -254,10 +255,34 @@ String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI uses only the standard
 library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
-Native row processing runs
-outside guest fuel accounting. Use trusted queries and bounded inputs.
-Wasmtime with the same Rust host verified the expanded SQL tests. The CLI and library use the generated Rust guest
-and do not require Wasmtime.
+Wasmtime with the same Rust host verified the expanded SQL tests. The
+CLI and library use the generated Rust guest and do not require Wasmtime.
+
+### Query resource limits
+
+Native row processing runs outside guest fuel accounting. Use trusted
+queries and bounded inputs. The following limits reduce accidental
+expansion. They do not bound total resident memory or elapsed time.
+
+- The CLI reads up to 32 MiB of TSV across files, one million fields per
+  table and one million elements per array input.
+- SQL text is limited to 1 MiB. Decoding a resolved plan and following
+  scan references each have a nesting limit of 32.
+- Per execution, table scans, UNNEST, joins and set operation inputs
+  share a budget of one million rows. A cross join checks its product
+  before building the result. A separate 20 million unit work budget
+  covers candidate pairs, array expansion, aggregate rescans and LIKE
+  matching. A wildcard pattern uses the product of the input byte lengths
+  as a conservative estimate.
+- A 256 MiB logical budget charges copied text and nested values, output
+  cells and selected intermediate payloads. Repeated expressions can charge
+  the same value several times. Immutable cells are shared across copied
+  rows so UNNEST over a parameter avoids cloning its entire array per row.
+  REPLACE and ARRAY_TO_STRING check growth before allocating large output.
+
+Tests reject a cross product of two 1,001-row inputs, a 400 MB replacement
+result, oversized SQL and excessive nesting. They also unnest 10,000 bound
+integers and reuse the analyzer after failures.
 
 ### Prepared query measurements
 

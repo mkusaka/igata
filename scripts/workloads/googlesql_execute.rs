@@ -1,6 +1,7 @@
 //! Execute resolved plans without retaining guest memory or parsing SQL here.
 use super::{ResultOf, Vm, encode, instance, invoke, take_field};
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
@@ -13,7 +14,83 @@ pub use values::{CivilDate, Float64};
 use values::{like, number, substring};
 
 type Column = u64;
-type Row = BTreeMap<Column, Value>;
+// An outer binding can hold the same large array for every UNNEST row.
+// Share immutable cells across row copies, including join candidates.
+#[derive(Clone, Default, Eq, PartialEq, Ord, PartialOrd)]
+struct Row(BTreeMap<Column, Rc<Value>>);
+impl Row {
+    fn insert(&mut self, id: Column, v: Value) {
+        self.0.insert(id, Rc::new(v));
+    }
+    fn null_extend(&mut self, ids: &[Column]) {
+        for &id in ids {
+            self.insert(id, Null)
+        }
+    }
+}
+impl std::ops::Index<&Column> for Row {
+    type Output = Value;
+    fn index(&self, key: &Column) -> &Value {
+        &self.0[key]
+    }
+}
+
+// Per-execution accounting is shared by subqueries and recursive steps.
+// These logical limits guard expansion and do not measure allocator use.
+struct Execution<'a> {
+    tables: &'a [Table],
+    rows: Cell<usize>,
+    depth: Cell<usize>,
+    work: Cell<usize>,
+    bytes: Cell<usize>,
+}
+impl<'a> Execution<'a> {
+    fn new(tables: &'a [Table]) -> Self {
+        Self {
+            tables,
+            rows: Cell::new(1_000_000),
+            depth: Cell::new(0),
+            work: Cell::new(20_000_000),
+            bytes: Cell::new(256 << 20),
+        }
+    }
+    fn charge(counter: &Cell<usize>, n: usize) -> ResultOf<()> {
+        counter.set(
+            counter
+                .get()
+                .checked_sub(n)
+                .ok_or("native query limit exceeded")?,
+        );
+        Ok(())
+    }
+    fn rows(&self, n: usize) -> ResultOf<()> {
+        Self::charge(&self.rows, n)
+    }
+    fn work(&self, n: usize) -> ResultOf<()> {
+        Self::charge(&self.work, n)
+    }
+    fn bytes(&self, n: usize) -> ResultOf<()> {
+        Self::charge(&self.bytes, n)
+    }
+    fn payload(&self, v: &Value) -> ResultOf<()> {
+        match v {
+            Text(s) => self.bytes(s.len()),
+            Array(a) => {
+                self.bytes(std::mem::size_of_val(a.as_slice()))?;
+                a.iter().try_for_each(|v| self.payload(v))
+            }
+            Struct(fields) => {
+                self.bytes(std::mem::size_of_val(fields.as_slice()))?;
+                for (name, v) in fields {
+                    self.bytes(name.len())?;
+                    self.payload(v)?
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
 type Handle = Vec<u8>;
 
 /// Supported catalog column types. Every column accepts NULL.
@@ -186,12 +263,11 @@ impl Database {
     /// Analyze a standalone scalar expression using AnalyzeExpression.
     pub fn evaluate(&mut self, expr: &str, parameters: &[Parameter]) -> ResultOf<Value> {
         let tree = self.analyzer.expression(expr, parameters)?;
-        let bindings = parameters
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (slot(i), p.value.clone()))
-            .collect();
-        tree.eval(&bindings, &self.tables)
+        let mut bindings = Row::default();
+        for (i, p) in parameters.iter().enumerate() {
+            bindings.insert(slot(i), p.value.clone());
+        }
+        tree.eval(&bindings, &Execution::new(&self.tables))
     }
     /// Analyze and execute against the tables supplied to new.
     pub fn query(&mut self, sql: &str) -> ResultOf<ResultSet> {
@@ -233,7 +309,8 @@ impl Query {
         if values.is_some_and(|v| v.len() != self.parameters.len()) {
             return Err("parameter count mismatch".into());
         }
-        let mut bindings = Row::new();
+        let mut bindings = Row::default();
+        let execution = Execution::new(tables);
         for (i, p) in self.parameters.iter().enumerate() {
             let v = values.map_or(&p.value, |v| &v[i]);
             if !p.ty.accepts(v) {
@@ -243,9 +320,19 @@ impl Query {
         }
         let rows = self
             .input
-            .rows(tables, &bindings)?
+            .rows(&execution, &bindings)?
             .iter()
-            .map(|row| self.output.iter().map(|(_, id)| lookup(row, *id)).collect())
+            .map(|row| {
+                self.output
+                    .iter()
+                    .map(|(_, id)| {
+                        let value = lookup(row, *id)?;
+                        execution.bytes(std::mem::size_of::<Value>())?;
+                        execution.payload(&value)?;
+                        Ok(value)
+                    })
+                    .collect()
+            })
             .collect::<ResultOf<_>>()?;
         Ok(ResultSet {
             columns: self.output.iter().map(|(s, _)| s.clone()).collect(),
@@ -255,8 +342,9 @@ impl Query {
 }
 
 fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
-    row.get(&id)
-        .cloned()
+    row.0
+        .get(&id)
+        .map(|v| (**v).clone())
         .ok_or_else(|| format!("unbound resolved column {id}"))
 }
 
@@ -290,7 +378,23 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         (Bool(b), Type::String) => Ok(Text(b.to_string())),
         (Int(n), Type::Bool) => Ok(Bool(n != 0)),
         (Bool(b), Type::Int64) => Ok(Int(i64::from(b))),
-        (Text(s), Type::Int64) => s.parse().map(Int).map_err(|_| "invalid INT64".into()),
+        (Text(s), Type::Int64) => {
+            let digits = s.strip_prefix(['-', '+']).unwrap_or(&s);
+            if let Some(hex) = digits
+                .strip_prefix("0x")
+                .or_else(|| digits.strip_prefix("0X"))
+            {
+                if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err("invalid INT64".into());
+                }
+                let n = i128::from_str_radix(hex, 16).map_err(|_| "invalid INT64")?;
+                i64::try_from(if s.starts_with('-') { -n } else { n })
+                    .map(Int)
+                    .map_err(|_| "INT64 overflow".into())
+            } else {
+                s.parse().map(Int).map_err(|_| "invalid INT64".into())
+            }
+        }
         (Text(s), Type::Bool) => s
             .to_ascii_lowercase()
             .parse()
@@ -338,7 +442,12 @@ fn contains(value: &Value, mut list: impl Iterator<Item = Value>) -> Value {
 }
 
 impl Expr {
-    fn eval(&self, row: &Row, tables: &[Table]) -> ResultOf<Value> {
+    fn eval(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
+        let value = self.eval_inner(row, tables)?;
+        tables.payload(&value)?;
+        Ok(value)
+    }
+    fn eval_inner(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
         let (name, children) = match self {
             Self::Struct(fields) => {
                 return Ok(Struct(
@@ -396,7 +505,11 @@ impl Expr {
                     },
                     (2, None) => Ok(Array(
                         rows.iter()
-                            .map(|r| lookup(r, *col))
+                            .map(|r| {
+                                let v = lookup(r, *col)?;
+                                tables.payload(&v)?;
+                                Ok(v)
+                            })
                             .collect::<ResultOf<_>>()?,
                     )),
                     (4, Some(expr)) => Ok(contains(
@@ -494,6 +607,14 @@ impl Expr {
                         _ => return Err("expected ARRAY<STRING>".into()),
                     }
                 }
+                tables.bytes(
+                    delimiter
+                        .len()
+                        .saturating_mul(pieces.len().saturating_sub(1)),
+                )?;
+                for piece in &pieces {
+                    tables.bytes(piece.len())?;
+                }
                 Text(pieces.join(delimiter))
             }
             (
@@ -518,6 +639,14 @@ impl Expr {
                     [Text(sep)] => sep,
                     _ => return Err("expected string delimiter".into()),
                 };
+                let count = if delimiter.is_empty() {
+                    s.chars().count()
+                } else {
+                    s.split(delimiter).count()
+                };
+                if count > 1_000_000 {
+                    return Err("SPLIT exceeds the element limit".into());
+                }
                 Array(if delimiter.is_empty() {
                     s.chars().map(|c| Text(c.to_string())).collect()
                 } else {
@@ -569,7 +698,16 @@ impl Expr {
             ("mod", [Int(a), Int(b)]) => checked(a.checked_rem(*b))?,
             ("abs", [Int(a)]) => checked(a.checked_abs())?,
             ("length" | "char_length", [Text(s)]) => Int(s.chars().count() as i64),
-            ("$like", [Text(s), Text(pattern)]) => Bool(like(s, pattern)?),
+            ("$like", [Text(s), Text(pattern)]) => {
+                // The wildcard matcher can retry the same suffix at every input position.
+                let retries = if pattern.contains('%') {
+                    pattern.len().max(1)
+                } else {
+                    1
+                };
+                tables.work(s.len().saturating_mul(retries))?;
+                Bool(like(s, pattern)?)
+            }
             ("starts_with", [Text(s), Text(p)]) => Bool(s.starts_with(p)),
             ("ends_with", [Text(s), Text(p)]) => Bool(s.ends_with(p)),
             ("trim", [Text(s)]) => Text(s.trim().into()),
@@ -579,6 +717,7 @@ impl Expr {
             ("replace", [Text(s), Text(from), Text(to)]) => Text(if from.is_empty() {
                 s.clone()
             } else {
+                tables.bytes(s.matches(from).count().saturating_mul(to.len()))?;
                 s.replace(from, to)
             }),
             ("substr", [Text(s), Int(start)]) => substring(s, *start, None)?,
@@ -634,7 +773,7 @@ impl Accumulator {
             value: Null,
         }
     }
-    fn push(&mut self, func: &Aggregate, row: &Row, tables: &[Table]) -> ResultOf<()> {
+    fn push(&mut self, func: &Aggregate, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
         if func.name == "$count_star" {
             self.count += 1;
             return Ok(());
@@ -722,7 +861,8 @@ impl Accumulator {
 }
 
 impl Aggregate {
-    fn eval(&self, rows: &[Row], tables: &[Table]) -> ResultOf<Value> {
+    fn eval(&self, rows: &[Row], tables: &Execution<'_>) -> ResultOf<Value> {
+        tables.work(rows.len())?;
         let mut state = Accumulator::new();
         for r in rows {
             state.push(self, r, tables)?;
@@ -762,7 +902,7 @@ enum Boundary {
 struct Position<'a> {
     rows: &'a [Row],
     order: &'a [Order],
-    tables: &'a [Table],
+    tables: &'a Execution<'a>,
     i: usize,
     first: usize,
     limit: usize,
@@ -945,7 +1085,7 @@ fn prefix_totals(
     func: &Aggregate,
     frame: &Frame,
     rows: &[Row],
-    tables: &[Table],
+    tables: &Execution<'_>,
 ) -> ResultOf<Vec<Totals>> {
     if func.distinct
         || !matches!(frame, Frame::Bounded { .. })
@@ -991,7 +1131,7 @@ struct Window {
 }
 
 impl Window {
-    fn evaluate(&self, input: Vec<Row>, tables: &[Table]) -> ResultOf<Vec<Row>> {
+    fn evaluate(&self, input: Vec<Row>, tables: &Execution<'_>) -> ResultOf<Vec<Row>> {
         let mut partitions = BTreeMap::<Vec<Value>, Vec<Row>>::new();
         for row in input {
             let key = self
@@ -1029,6 +1169,7 @@ impl Window {
                             if start == 0 {
                                 let v = func.eval(&rows, tables)?;
                                 for row in &mut rows {
+                                    tables.payload(&v)?;
                                     row.insert(*col, v.clone());
                                 }
                             }
@@ -1039,13 +1180,16 @@ impl Window {
                             }
                             let v = state.finish(func)?;
                             for row in &mut rows[start..end] {
+                                tables.payload(&v)?;
                                 row.insert(*col, v.clone());
                             }
                         }
                         Frame::Rows => {
                             for row in &mut rows[start..end] {
                                 state.push(func, row, tables)?;
-                                row.insert(*col, state.finish(func)?);
+                                let value = state.finish(func)?;
+                                tables.payload(&value)?;
+                                row.insert(*col, value);
                             }
                         }
                         Frame::Ranking | Frame::Bounded { .. } => {
@@ -1063,6 +1207,7 @@ impl Window {
                                 } else {
                                     pos.ranked(func, dense)?
                                 };
+                                tables.payload(&value)?;
                                 rows[i].insert(*col, value);
                             }
                         }
@@ -1125,13 +1270,28 @@ fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column
 }
 
 impl Scan {
-    fn rows(&self, tables: &[Table], outer: &Row) -> ResultOf<Vec<Row>> {
+    fn rows(&self, tables: &Execution<'_>, outer: &Row) -> ResultOf<Vec<Row>> {
         self.rows_with(tables, outer, None)
     }
 
     fn rows_with(
         &self,
-        tables: &[Table],
+        tables: &Execution<'_>,
+        outer: &Row,
+        recursive: Option<(&[Column], &[Row])>,
+    ) -> ResultOf<Vec<Row>> {
+        let depth = tables.depth.get();
+        if depth >= 32 {
+            return Err("scan nesting limit exceeded".into());
+        }
+        tables.depth.set(depth + 1);
+        let result = self.rows_inner(tables, outer, recursive);
+        tables.depth.set(depth);
+        result
+    }
+    fn rows_inner(
+        &self,
+        tables: &Execution<'_>,
         outer: &Row,
         recursive: Option<(&[Column], &[Row])>,
     ) -> ResultOf<Vec<Row>> {
@@ -1141,23 +1301,30 @@ impl Scan {
             }
             let mut out = outer.clone();
             for (&src, &dest) in ids.iter().zip(&self.ids) {
-                out.insert(dest, lookup(row, src)?);
+                out.0.insert(
+                    dest,
+                    row.0.get(&src).ok_or("missing source column")?.clone(),
+                );
             }
             Ok(out)
         };
         Ok(match &self.op {
             Op::Single => vec![outer.clone()],
-            Op::Table(i, cols) => tables[*i]
-                .rows
-                .iter()
-                .map(|source| {
-                    let mut row = outer.clone();
-                    for (&id, &index) in self.ids.iter().zip(cols) {
-                        row.insert(id, source[index].clone());
-                    }
-                    row
-                })
-                .collect(),
+            Op::Table(i, cols) => {
+                tables.rows(tables.tables[*i].rows.len())?;
+                tables.tables[*i]
+                    .rows
+                    .iter()
+                    .map(|source| {
+                        let mut row = outer.clone();
+                        for (&id, &index) in self.ids.iter().zip(cols) {
+                            tables.payload(&source[index])?;
+                            row.insert(id, source[index].clone());
+                        }
+                        Ok(row)
+                    })
+                    .collect::<ResultOf<_>>()?
+            }
             Op::RecursiveRef => {
                 let (ids, rows) = recursive.ok_or("missing recursive input")?;
                 rows.iter()
@@ -1229,6 +1396,10 @@ impl Scan {
                         Null => return Err("UNNEST mode cannot be NULL".into()),
                         _ => return Err("invalid ARRAY_ZIP_MODE".into()),
                     };
+                    tables.work(count)?;
+                    if predicate.is_none() && count > tables.rows.get() {
+                        return Err("native query limit exceeded".into());
+                    }
                     let mut matched = false;
                     for i in 0..count {
                         for (column, list) in &mut lists {
@@ -1243,6 +1414,7 @@ impl Scan {
                             continue;
                         }
                         matched = true;
+                        tables.rows(1)?;
                         result.push(row.clone());
                     }
                     if *left && !matched {
@@ -1252,6 +1424,7 @@ impl Scan {
                         if let Some(col) = offset {
                             row.insert(*col, Null);
                         }
+                        tables.rows(1)?;
                         result.push(row);
                     }
                 }
@@ -1276,32 +1449,42 @@ impl Scan {
                 }
                 let mut matched = vec![false; rhs.len()];
                 let mut out = vec![];
-                for l in left.rows_with(tables, outer, recursive)? {
+                let lhs = left.rows_with(tables, outer, recursive)?;
+                if matches!(on, Expr::Literal(Bool(true)))
+                    && lhs.len().saturating_mul(rhs.len()) > tables.rows.get()
+                {
+                    return Err("native query limit exceeded".into());
+                }
+                for l in lhs {
                     let mut found = false;
                     let candidates = if let Some((key, _)) = keys {
                         index.get(&l[&key]).map_or(&[][..], Vec::as_slice)
                     } else {
                         &all
                     };
+                    tables.work(candidates.len())?;
                     for &i in candidates {
                         let mut row = l.clone();
-                        row.extend(rhs[i].clone());
+                        row.0.extend(rhs[i].0.clone());
                         if keys.is_some() || on.eval(&row, tables)? == Bool(true) {
                             matched[i] = true;
                             found = true;
+                            tables.rows(1)?;
                             out.push(row);
                         }
                     }
                     if !found && matches!(kind, 2 | 4) {
                         let mut row = l;
-                        row.extend(right.ids.iter().map(|&c| (c, Null)));
+                        tables.rows(1)?;
+                        row.null_extend(&right.ids);
                         out.push(row);
                     }
                 }
                 if matches!(kind, 3 | 4) {
                     for (mut r, hit) in rhs.into_iter().zip(matched) {
                         if !hit {
-                            r.extend(left.ids.iter().map(|&c| (c, Null)));
+                            tables.rows(1)?;
+                            r.null_extend(&left.ids);
                             out.push(r)
                         }
                     }
@@ -1394,6 +1577,7 @@ impl Scan {
                 for (i, (src, cols)) in inputs.iter().enumerate() {
                     let mut next = BTreeMap::<Row, usize>::new();
                     for r in src.rows_with(tables, outer, recursive)? {
+                        tables.rows(1)?;
                         let row = remap(&r, cols)?;
                         if *kind == 1 {
                             out.push(row)
@@ -2071,5 +2255,90 @@ fn window_boundaries_and_dynamic_zip_per_row() -> ResultOf<()> {
     assert_eq!(db.query("SELECT COUNT(*) OVER(ORDER BY n RANGE BETWEEN 0.5 PRECEDING AND 0.5 FOLLOWING) FROM UNNEST([1.0,1.5,5.0]) n ORDER BY n")?.rows,[vec![Int(2)],vec![Int(2)],vec![Int(1)]]);
     assert_eq!(db.query("SELECT AVG(n) OVER(ORDER BY n ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING), SUM(n) OVER(ORDER BY n ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING) FROM UNNEST([1,2,3]) n ORDER BY n")?.rows,[vec![number(1.5)?,Int(5)],vec![number(2.5)?,Int(3)],vec![number(3.0)?,Null]]);
     assert_eq!(db.query("SELECT COUNT(n) OVER(ORDER BY n RANGE BETWEEN 2 PRECEDING AND 2 FOLLOWING) FROM UNNEST([9223372036854775806,9223372036854775807]) n ORDER BY n")?.rows,[vec![Int(2)],vec![Int(2)]]);
+    Ok(())
+}
+
+#[test]
+fn bounded_execution_and_join_edges() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let ids = Parameter::named(
+        "ids",
+        Type::Array(&Type::Int64),
+        Array((1..=10_000).map(Int).collect()),
+    );
+    assert_eq!(
+        db.query_with("SELECT SUM(i) FROM UNNEST(@ids) i", &[ids])?
+            .rows,
+        [vec![Int(50_005_000)]]
+    );
+    let error=db.query("WITH t AS (SELECT i FROM UNNEST(GENERATE_ARRAY(1,1001)) i) SELECT COUNT(*) FROM t a CROSS JOIN t b").unwrap_err();
+    assert!(error.contains("native query limit"), "{error}");
+    let error = db
+        .evaluate(
+            "REPLACE(@x,'x',@x)",
+            &[Parameter::named(
+                "x",
+                Type::String,
+                Text("x".repeat(20_000)),
+            )],
+        )
+        .unwrap_err();
+    assert!(error.contains("native query limit"), "{error}");
+    assert!(db.query(&" ".repeat((1 << 20) + 1)).is_err());
+    let nested = format!(
+        "SELECT {}i{} FROM UNNEST([1]) i",
+        "ABS(".repeat(40),
+        ")".repeat(40)
+    );
+    assert!(db.query(&nested).unwrap_err().contains("nesting limit"));
+    // NULL keys on either side remain separate under USING.
+    let sql = "WITH a AS (SELECT k FROM UNNEST([NULL,1,1,2]) k), b AS (SELECT k FROM UNNEST([NULL,1,3]) k) SELECT k,a.k,b.k FROM a FULL JOIN b USING(k) ORDER BY 1";
+    assert_eq!(
+        db.query(sql)?.rows,
+        [
+            vec![Null, Null, Null],
+            vec![Null, Null, Null],
+            vec![Int(1), Int(1), Int(1)],
+            vec![Int(1), Int(1), Int(1)],
+            vec![Int(2), Int(2), Null],
+            vec![Int(3), Null, Int(3)]
+        ]
+    );
+    assert_eq!(db.query("WITH a AS (SELECT k FROM UNNEST([1,2]) k) SELECT a.k,b.k FROM a RIGHT JOIN a b ON a.k<b.k ORDER BY 2")?.rows,[vec![Null,Int(1)],vec![Int(1),Int(2)]]);
+    assert_eq!(db.query("SELECT x,y,i FROM UNNEST([1,2]) x LEFT JOIN UNNEST([1,NULL]) y WITH OFFSET i ON x=y ORDER BY x")?.rows,[vec![Int(1),Int(1),Int(0)],vec![Int(2),Null,Null]]);
+    Ok(())
+}
+
+#[test]
+fn cast_boundaries_and_invalid_input() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    for (input, expected) in [
+        ("0x2a", Int(42)),
+        ("-0X8000000000000000", Int(i64::MIN)),
+        ("0x8000000000000000", Null),
+        ("0x-2", Null),
+        ("9223372036854775808", Null),
+        ("", Null),
+    ] {
+        assert_eq!(
+            db.evaluate(
+                "SAFE_CAST(@s AS INT64)",
+                &[Parameter::named("s", Type::String, Text(input.to_owned()))]
+            )?,
+            expected
+        );
+    }
+    assert_eq!(db.query("SELECT CAST(2.5 AS INT64),CAST(-2.5 AS INT64),SAFE_CAST('2025-02-29' AS DATE),SAFE_CAST('abc' AS BOOL)")?.rows,[vec![Int(3),Int(-3),Null,Null]]);
+    assert_eq!(
+        db.evaluate(
+            "[5][SAFE_ORDINAL(@n)]",
+            &[Parameter::named("n", Type::Int64, Int(i64::MIN))]
+        )?,
+        Null
+    );
+    assert!(
+        db.evaluate("GENERATE_ARRAY(-1,9223372036854775807)", &[])
+            .is_err()
+    );
     Ok(())
 }

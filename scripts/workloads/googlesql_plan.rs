@@ -87,6 +87,7 @@ pub(super) struct Analyzer {
     catalog: Handle,
     tables: Vec<Handle>,
     ctes: BTreeMap<String, Rc<Scan>>,
+    depth: usize,
     named: BTreeMap<String, usize>,
 }
 
@@ -147,6 +148,7 @@ impl Analyzer {
             catalog,
             tables: handles,
             ctes: BTreeMap::new(),
+            depth: 0,
             named: BTreeMap::new(),
         })
     }
@@ -202,6 +204,15 @@ impl Analyzer {
             .collect()
     }
     fn literal(&mut self, v: Handle) -> ResultOf<Value> {
+        if self.depth >= 32 {
+            return Err("resolved plan exceeds nesting limit".into());
+        }
+        self.depth += 1;
+        let result = self.literal_inner(v);
+        self.depth -= 1;
+        result
+    }
+    fn literal_inner(&mut self, v: Handle) -> ResultOf<Value> {
         Ok(if self.num("w_1570_140", &v)? != 0 {
             Null
         } else {
@@ -249,6 +260,15 @@ impl Analyzer {
         })
     }
     fn expr(&mut self, node: &[u8]) -> ResultOf<Expr> {
+        if self.depth >= 32 {
+            return Err("resolved plan exceeds nesting limit".into());
+        }
+        self.depth += 1;
+        let result = self.expr_inner(node);
+        self.depth -= 1;
+        result
+    }
+    fn expr_inner(&mut self, node: &[u8]) -> ResultOf<Expr> {
         Ok(match self.num("w_1293_23", node)? {
             4 => {
                 let v = self.read("w_1247_17", node)?;
@@ -521,6 +541,15 @@ impl Analyzer {
     }
 
     fn scan(&mut self, node: &[u8]) -> ResultOf<Scan> {
+        if self.depth >= 32 {
+            return Err("resolved plan exceeds nesting limit".into());
+        }
+        self.depth += 1;
+        let result = self.scan_inner(node);
+        self.depth -= 1;
+        result
+    }
+    fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
             20 => Op::Single,
@@ -724,6 +753,9 @@ impl Analyzer {
     }
 
     fn analyze(&mut self, method: &str, sql: &str, parameters: &[Parameter]) -> ResultOf<Handle> {
+        if sql.len() > 1 << 20 {
+            return Err("SQL text exceeds 1 MiB".into());
+        }
         let mut options = encode(10, &self.options);
         // The guest stores positional and named declarations separately.
         for op in ["w_611_21", "w_611_22"] {

@@ -2,7 +2,7 @@
 use igata_googlesql::{Database, Parameter, ResultSet, Table, Type, Value};
 use std::{
     env, fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     process::ExitCode,
 };
 const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--expr] SQL\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
@@ -150,6 +150,9 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
                 _ => return Err("invalid JSON element".into()),
             }
         };
+        if items.len() >= 1_000_000 {
+            return Err("array input exceeds the element limit".into());
+        }
         items.push(item);
         rest = rest.trim_start();
         if rest.is_empty() {
@@ -224,6 +227,9 @@ fn table(name: &str, tsv: &str) -> Result<Table, String> {
     }
     let mut rows = vec![];
     for (i, line) in lines.enumerate() {
+        if (i + 1).saturating_mul(columns.len()) > 1_000_000 {
+            return Err("TSV table exceeds the field limit".into());
+        }
         let mut row = vec![];
         for (j, s) in line.split('\t').enumerate() {
             let (col, ty) = columns.get(j).ok_or("too many TSV fields")?;
@@ -253,6 +259,7 @@ fn run() -> Result<(), String> {
     let mut params = vec![];
     let mut expression = false;
     let mut tables = vec![];
+    let mut remaining = 32 << 20;
     let sql = loop {
         let arg = args.next().ok_or(USAGE)?;
         match arg.as_str() {
@@ -269,11 +276,13 @@ fn run() -> Result<(), String> {
             "--table" => {
                 let spec = args.next().ok_or(USAGE)?;
                 let (name, path) = spec.split_once('=').ok_or(USAGE)?;
-                tables.push(table(
-                    name,
-                    &fs::read_to_string(path)
-                        .map_err(|e| format!("cannot read table {name}: {e}"))?,
-                )?);
+                let mut contents = String::new();
+                let n = fs::File::open(path)
+                    .and_then(|file| file.take(remaining + 1).read_to_string(&mut contents))
+                    .map_err(|e| format!("cannot read table {name}: {e}"))?
+                    as u64;
+                remaining = remaining.checked_sub(n).ok_or("TSV input exceeds 32 MiB")?;
+                tables.push(table(name, &contents)?);
             }
             s if s.starts_with("--") => return Err(USAGE.into()),
             _ => break arg,
