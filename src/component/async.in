@@ -4,10 +4,11 @@ use component_state::{Buffer, Endpoint, Scheduler, Subtask, Task};
 enum Async {
     Return(Sig),
     CancelTask,
-    Get,
-    Set,
+    Get(usize, bool),
+    Set(usize, bool),
     ThreadIndex,
     Parallelism,
+    Spawn(Option<usize>),
     ThreadNew(usize, u8),
     ResumeLater,
     Switch(bool, bool, bool),
@@ -303,8 +304,18 @@ impl<H: Host> Instance<H> {
         let arg = |n: usize| args.get(n).copied().map(|v| v as u32).ok_or(BAD);
         let one = |v: u32| Ok(vec![v as u64]);
         match op {
-            Get => return Ok(vec![self.task()?.context]),
-            Set => self.task()?.context = *args.first().ok_or(BAD)?,
+            Get(slot, narrow) => {
+                let value = *self.task()?.context.get(slot).ok_or(BAD)?;
+                if narrow && value > u32::MAX as u64 {
+                    return Err(BAD);
+                }
+                return Ok(vec![value]);
+            }
+            Set(slot, narrow) => {
+                let raw = *args.first().ok_or(BAD)?;
+                *self.task()?.context.get_mut(slot).ok_or(BAD)? =
+                    if narrow { raw as u32 as u64 } else { raw };
+            }
             Pressure(inc) => {
                 let p = &mut self.scheduler().pressure;
                 *p = if inc {
@@ -315,7 +326,10 @@ impl<H: Host> Instance<H> {
                 .ok_or(BAD)?;
             }
             ThreadIndex => return one(self.thread_group()?.active),
-            Parallelism => return one(1),
+            Parallelism => return one(self.scheduler().agents.as_ref().map_or(1, |g| g.limit)),
+            Spawn(table) => {
+                return one(self.spawn_agent(table, *args.first().ok_or(BAD)?, arg(1)?)?);
+            }
             ThreadNew(table, bits) => {
                 let index = *args.first().ok_or(BAD)?;
                 let arg = *args.get(1).ok_or(BAD)?;

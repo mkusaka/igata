@@ -378,6 +378,9 @@ impl<H: Host> Instance<H> {
     }
 
     fn mem(&self, s: Sig) -> R<&[u8]> {
+        if !s.has_memory {
+            return Ok(&[]);
+        }
         self.rt.memory_at(s.memory).ok_or(OOB)
     }
     fn mem_mut(&mut self, s: Sig) -> R<&mut [u8]> {

@@ -195,3 +195,8 @@ fn component_start_order_and_traps() {
 fn cooperative_component_threads() {
     run_fixture("cooperative", include_str!("fixtures/cooperative.in"));
 }
+
+#[test]
+fn bounded_parallel_component_agents() {
+    run_fixture("agents", include_str!("fixtures/agents.in"));
+}

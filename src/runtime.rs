@@ -406,6 +406,19 @@ impl Runtime {
         self.request_cancel = token;
     }
 
+    /// Install a temporary worker-group interrupt without replacing an existing one.
+    #[doc(hidden)]
+    pub fn begin_agent_group(
+        &mut self,
+        token: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<(), Trap> {
+        if self.request_cancel.is_some() {
+            return Err(Trap::InvalidArguments);
+        }
+        self.request_cancel = Some(token);
+        Ok(())
+    }
+
     #[inline]
     pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
         if self

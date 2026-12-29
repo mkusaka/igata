@@ -33,12 +33,17 @@ impl Schema<'_> {
         let code = match op {
             BackpressureInc => "Pressure(true)".into(),
             BackpressureDec => "Pressure(false)".into(),
-            ContextGet { slot: 0, .. } => "Get".into(),
-            ContextSet { slot: 0, .. } => "Set".into(),
+            ContextGet { slot, ty } => format!("Get({slot},{})", ty == ValType::I32),
+            ContextSet { slot, ty } => format!("Set({slot},{})", ty == ValType::I32),
             TaskReturn { result, options } => {
                 format!("Return({})", sig(self.value(result)?, &options)?)
             }
             TaskCancel => "CancelTask".into(),
+            ThreadSpawnRef { .. } => "Spawn(None)".into(),
+            ThreadSpawnIndirect { table_index, .. } => {
+                let table = core[ExternalKind::Table as usize][table_index as usize].defined()?;
+                format!("Spawn(Some({table}))")
+            }
             ThreadIndex => "ThreadIndex".into(),
             ThreadAvailableParallelism => "Parallelism".into(),
             ThreadNewIndirect {
@@ -102,7 +107,11 @@ impl Schema<'_> {
                 format!("ErrorMessage({})", sig("T::String".into(), &options)?)
             }
             ErrorContextDrop => "ErrorDrop".into(),
-            _ => return Err("unsupported canonical instruction".into()),
+            Lift { .. }
+            | Lower { .. }
+            | ResourceNew { .. }
+            | ResourceDrop { .. }
+            | ResourceRep { .. } => return Err("expected an async canonical instruction".into()),
         };
         Ok(format!("Lower::Async(Async::{code})"))
     }

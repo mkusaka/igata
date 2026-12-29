@@ -33,9 +33,12 @@
   (core func $yr (canon thread.yield-then-resume))
   (core func $sp (canon thread.suspend-then-promote))
   (core func $yp (canon thread.yield-then-promote))
-  (core func $get (canon context.get i32 0))
-  (core func $set (canon context.set i32 0))
+  (core func $get64 (canon context.get i64 1))
+  (core func $set64 (canon context.set i64 1))
+  (core func $get (canon context.get i64 0))
+  (core func $set (canon context.set i64 0))
   (core instance $api
+    (export "get64" (func $get64)) (export "set64" (func $set64))
     (export "start" (func $start))
     (export "signal" (func $signal))
     (export "stop" (func $stop))
@@ -85,18 +88,23 @@
     (import "a" "yr" (func $yr (param i32) (result i32)))
     (import "a" "sp" (func $sp (param i32) (result i32)))
     (import "a" "yp" (func $yp (param i32) (result i32)))
-    (import "a" "get" (func $get (result i32)))
-    (import "a" "set" (func $set (param i32)))
+    (import "a" "get64" (func $get64 (result i64)))
+    (import "a" "set64" (func $set64 (param i64)))
+    (import "a" "get" (func $get (result i64)))
+    (import "a" "set" (func $set (param i64)))
     (global $main (mut i32) (i32.const 0))
     (global $child (mut i32) (i32.const 0))
     (global $sum (mut i32) (i32.const 0))
     (func $worker (param i32)
       call $index global.get $child i32.ne if unreachable end
-      call $get if unreachable end
-      i32.const 55 call $set
+      call $get i64.eqz i32.eqz if unreachable end
+      call $get64 i64.eqz i32.eqz if unreachable end
+      i64.const 0x123456789 call $set64
+      i64.const 55 call $set
       local.get 0 global.set $sum
       global.get $main call $yr drop
-      call $get i32.const 55 i32.ne if unreachable end
+      call $get64 i64.const 0x123456789 i64.ne if unreachable end
+      call $get i64.const 55 i64.ne if unreachable end
       global.get $sum i32.const 1 i32.add global.set $sum)
     (func $wide (param i64) local.get 0 i64.const 32 i64.shr_u i32.wrap_i64 global.set $sum)
     (func $bad)
@@ -155,11 +163,13 @@
       local.get $w call $drop-w
       i32.const 44 i32.load)
     (func (export "run") (param i32) (result i32)
-      i32.const 93 call $set
+      i64.const -3456712376912 call $set64
+      i64.const 93 call $set
       call $index global.set $main
       i32.const 0 local.get 0 call $new global.set $child
       global.get $child call $sr drop
-      call $get i32.const 93 i32.ne if unreachable end
+      call $get64 i64.const -3456712376912 i64.ne if unreachable end
+      call $get i64.const 93 i64.ne if unreachable end
       global.get $sum local.get 0 i32.ne if unreachable end
       global.get $child call $yp drop
       global.get $sum)

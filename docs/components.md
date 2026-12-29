@@ -87,8 +87,9 @@ The compiler bounds expanded type descriptions and rejects unsupported
 instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
-Adapters require private 32-bit memories. Non-i32 resource representations,
-shared component threads and GC ABI options remain unsupported.
+Adapters require private 32-bit memories. Core code can also use separate
+shared 32-bit memories. Non-i32 resource representations and GC ABI options
+remain unsupported.
 
 ## Initialization
 
@@ -242,9 +243,30 @@ table errors and recovery after a worker traps.
 At most 4,096 threads can belong to a single group. Guest threads run
 cooperatively within one invocation on the same native thread. A task must
 drain its group before returning control to its caller or a callback.
-Resuming a thread owned by another task, mixing cooperative threads with
-core continuation instructions, and parallel shared-memory component
-`thread.spawn-ref` and `thread.spawn-indirect` are unsupported.
+Both context slots accept i32 and i64 values. Resuming a thread owned by
+another task and mixing cooperative threads with core continuation
+instructions are unsupported.
+
+### Shared component threads
+
+Ordinary component calls report one available agent and decline parallel
+spawns with a zero return value. To opt in, use
+`vm.invoke_component_parallel(name, args, parallelism)`. The bound includes
+the caller and limits all spawned descendants over this invocation to at
+most 63 additional agents. Each receives a fraction of the remaining fuel.
+Unused fuel is returned at join. The caller drains all descendants before
+returning. The first worker trap interrupts the rest of the group,
+including a parent blocked in an atomic wait.
+
+An agent runs a shared i32 closure resolved by `thread.spawn-ref` or
+`thread.spawn-indirect`. The host remains on the caller thread. Agents
+share declared shared memories, tables, globals and heap entities. Private
+runtime state is cloned, so provision memory for each permitted agent.
+Use a deadline for guests whose synchronization can deadlock. The
+[agent fixture](../tests/guests/agents.wat) checks shared atomic additions,
+nested spawn limits, table errors, and interruption in either direction.
+The opt-in applies to the selected component. A nested component still
+uses the ordinary single-agent policy.
 
 ### Streams, futures and errors
 

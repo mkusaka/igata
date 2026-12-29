@@ -120,8 +120,8 @@ impl<'a> Linker<'a> {
                     let count = s.count();
                     for mem in s {
                         let m = mem?;
-                        if m.memory64 || m.shared {
-                            return Err("canonical ABI requires private 32-bit memory".into());
+                        if m.memory64 {
+                            return Err("canonical ABI requires 32-bit memory".into());
                         }
                     }
                     (K::Memory, count)

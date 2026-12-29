@@ -29,6 +29,7 @@ mod linker;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
         | WasmFeatures::COMPONENT_MODEL
+        | WasmFeatures::SHARED_EVERYTHING_THREADS
         | WasmFeatures::CM_THREADING
         | WasmFeatures::CM_VALUES
         | WasmFeatures::CM_ASYNC
@@ -307,6 +308,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     bindings.push_str(include_str!("component/bridge.in"));
     bindings.push_str(include_str!("component/start.in"));
     bindings.push_str(include_str!("component/thread.in"));
+    bindings.push_str(include_str!("component/agents.in"));
     writeln!(bindings, "static STARTS:&[Init]=&[{}];", starts.join(","))?;
     bindings.push_str(include_str!("component/async.in"));
     bindings.push_str(include_str!("component/future.in"));

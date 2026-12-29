@@ -1,0 +1,39 @@
+use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let ok = |n| Ok(Some(N(n)));
+    assert_eq!(vm.invoke_component("count", &[]), ok(1));
+    assert_eq!(vm.invoke_component("direct", &[N(21)]), ok(0));
+    assert_eq!(vm.invoke_component_parallel("count", &[], 4), ok(4));
+    assert_eq!(vm.invoke_component_parallel("direct", &[N(21)], 2), ok(1));
+    assert_eq!(vm.invoke_component("sum", &[]), ok(21));
+    assert_eq!(vm.invoke_component_parallel("indirect", &[N(0)], 2), ok(1));
+    assert_eq!(vm.invoke_component("sum", &[]), ok(58));
+    assert_eq!(vm.invoke_component_parallel("nested", &[N(19)], 3), ok(1));
+    assert_eq!(vm.invoke_component("sum", &[]), ok(77));
+    assert_eq!(vm.invoke_component_parallel("nested", &[N(19)], 2), ok(1));
+    assert_eq!(vm.invoke_component("sum", &[]), ok(77));
+    for (index, trap) in [
+        (1, Trap::Unreachable),
+        (2, Trap::UninitializedElement),
+        (4, Trap::TableOutOfBounds),
+    ] {
+        assert_eq!(
+            vm.invoke_component_parallel("indirect", &[N(index)], 2),
+            Err(trap)
+        );
+    }
+    assert_eq!(
+        vm.invoke_component_parallel("direct", &[N(1)], 65),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    vm.rt.limits.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs(5));
+    for direction in [0, 1] {
+        assert_eq!(
+            vm.invoke_component_parallel("blocked", &[N(direction)], 2),
+            Err(Trap::Unreachable)
+        );
+        assert_eq!(vm.invoke_component("sum", &[]), ok(77));
+    }
+    assert!(vm.rt.limits.fuel < Limits::default().fuel);
+}

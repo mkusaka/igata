@@ -528,6 +528,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
             .map(|&ty| {
                 let sig = &m.types[ty as usize];
                 match (sig.params(), sig.results()) {
+                    ([ValType::I32], []) if m.shared_types[ty as usize] => 128 | 32,
                     ([ValType::I32], []) => 32,
                     ([ValType::I64], []) => 64,
                     _ => 0,

@@ -14,6 +14,7 @@ pub enum ComponentCall {
 #[derive(Clone, Debug, Default)]
 pub struct Scheduler {
     pub owner: u32,
+    pub agents: Option<std::sync::Arc<AgentGroup>>,
     pub values: BTreeMap<&'static str, ComponentValue>,
     pub parked_handles: usize,
     pub parked_errors: usize,
@@ -70,7 +71,7 @@ impl Scheduler {
 pub struct Task {
     pub lift: usize,
     pub nesting: usize,
-    pub context: u64,
+    pub context: [u64; 2],
     pub threads: Option<Box<ThreadGroup>>,
     pub cancellation: bool,
     pub cancelled: bool,
@@ -125,7 +126,7 @@ pub struct GuestThread {
     pub frames: Vec<(usize, usize, usize)>,
     pub resume: Option<(usize, usize, usize)>,
     pub pins: Vec<u64>,
-    pub context: u64,
+    pub context: [u64; 2],
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -133,4 +134,17 @@ pub enum ThreadWait {
     Set(u32, usize, usize),
     Copy(u32),
     Cancel(u32),
+}
+
+#[derive(Debug, Default)]
+pub struct AgentGroup {
+    pub limit: u32,
+    pub stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub state: std::sync::Mutex<AgentState>,
+}
+#[derive(Debug, Default)]
+pub struct AgentState {
+    pub spawned: u32,
+    pub first_error: Option<super::Trap>,
+    pub children: Vec<std::thread::JoinHandle<u64>>,
 }
