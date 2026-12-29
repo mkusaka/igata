@@ -174,3 +174,40 @@ fn exception_handlers_unwind_nested_frames() {
             .success()
     );
 }
+
+#[test]
+fn folding_preserves_fuel_and_runtime_traps() {
+    let t = Temp::new("fold");
+    let input = t.0.join("input.wat");
+    let dir = t.0.join("built");
+    fs::write(
+        &input,
+        r#"(module
+   (func (export "fold") (result i32) i32.const -1 i32.const 2 i32.add i32.const 3 i32.mul)
+   (func (export "fail") (result i32) i32.const 1 i32.const 0 i32.div_s))"#,
+    )
+    .unwrap();
+    igata::compile(&input, &dir).unwrap();
+    let source = fs::read_to_string(dir.join("src/part0.rs")).unwrap();
+    assert!(!source.contains("wrapping_add"));
+    assert!(source.contains("rt.tick(5)"));
+    fs::write(
+        dir.join("src/main.rs"),
+        r#"use igata_guest::*;
+ fn main(){
+ let mut g=Instance::new((),Limits::default()).unwrap();
+ assert_eq!(g.export_fold(),Ok(3));
+ assert_eq!(g.export_fail(),Err(Trap::IntegerDivisionByZero));
+ g.rt.limits.fuel=4; assert_eq!(g.export_fold(),Err(Trap::FuelExhausted));
+ }"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "--manifest-path"])
+            .arg(dir.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}

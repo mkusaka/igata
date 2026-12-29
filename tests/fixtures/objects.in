@@ -1,0 +1,19 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut g = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(
+        g.invoke("packed", &[0x1ff, 0x10002]),
+        Ok(vec![0xffff_ffff, 2, 1])
+    );
+    assert_eq!(g.invoke("roundtrip", &[0x4000_0000]), Ok(vec![0xc000_0000]));
+    assert_eq!(g.invoke("typed", &[]), Ok(vec![1, 0]));
+    for (i, val) in [1, 1, 0xffff_ffff, 3].into_iter().enumerate() {
+        assert_eq!(g.invoke("array", &[i as u64]), Ok(vec![val]));
+    }
+    assert_eq!(g.invoke("array", &[4]), Err(Trap::ArrayOutOfBounds));
+    assert_eq!(g.invoke("null", &[]), Err(Trap::NullReference));
+    assert_eq!(
+        g.invoke("limit", &[0xffff_ffff]),
+        Err(Trap::ResourceLimitExceeded)
+    );
+}

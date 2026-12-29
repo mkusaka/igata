@@ -41,8 +41,8 @@ directory or name. Use fresh build directories in CI to avoid stale products.
 | `bindings` | `headers`, allowlist `include` (exact name or trailing star), `flags`, `nullable`, `errors`, `resources`, and `methods` |
 | `codegen` | Optional `entry` export names, `jobs`, `split`, `split_crates`, `profile`. Packaging requires single-crate output |
 
-The `clang` and `clang++` backends compile for wasm32-wasi with optimization
-and stripped symbols. Use `-nostdlib` for freestanding code or
+The `clang` and `clang++` backends select wasm32-wasip1 with `WASI_SDK_PATH`
+and use the legacy wasm32-wasi spelling for older system Clang installations. Use `-nostdlib` for freestanding code or
 `-mexec-model=reactor` with a suitable SDK. Include the necessary preprocessor
 options in both build and binding flags. The `wat` and `wasm` backends read
 `artifact` directly.

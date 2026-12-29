@@ -109,6 +109,8 @@ pub(super) fn lower(
             | CallRef { .. }
             | BrOnNull { .. }
             | BrOnNonNull { .. }
+            | BrOnCast { .. }
+            | BrOnCastFail { .. }
             | BrIf { .. } => {
                 starts.insert(i + 1);
             }
@@ -117,6 +119,7 @@ pub(super) fn lower(
         ops.push((op, pos, top, dead));
     }
     reader.finish()?;
+    crate::fold::simplify(&mut ops, &starts, raw);
     if !stack.is_empty() {
         return Err("missing function end".into());
     }
@@ -132,6 +135,14 @@ pub(super) fn lower(
     let mut s = format!(
         "const N{id}:usize={slots};{attr}pub fn f{id}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}"
     );
+    // Large interpreter loops otherwise become one giant Rust MIR body.
+    // Keep inter-block jumps local when possible, and return a continuation
+    // only when crossing between fragments of the same guest activation.
+    const FRAGMENT: usize = 384;
+    let split = ops.len() > FRAGMENT * 2;
+    let finish = if split { "done" } else { "Ok" };
+    let mut fragments = Vec::new();
+    let mut first = 0;
     let mut code = String::new();
     let mut block = String::new();
     let mut start = 0;
@@ -139,11 +150,15 @@ pub(super) fn lower(
     let mut cost = 0;
     stack.push(0);
     for (i, (op, pos, h, dead)) in ops.into_iter().enumerate() {
-        if i != 0 && starts.contains(&i) {
+        if i != 0 && (starts.contains(&i) || (split && i - start >= FRAGMENT && !terminated)) {
             if !terminated {
                 writeln!(block, "pc={i};")?
             }
             writeln!(code, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+            if split && i - first >= FRAGMENT {
+                fragments.push((first, start, std::mem::take(&mut code)));
+                first = i;
+            }
             block.clear();
             terminated = false;
             start = i;
@@ -219,13 +234,13 @@ pub(super) fn lower(
                 let from = h - count;
                 write!(
                     out,
-                    "let ex=rt.throw({tag_index},&x[{from}..{h}],if WIDE{{&hi[{from}..{h}]}}else{{&[]}})?;return Ok(Step::Throw(ex,{}));",
+                    "let ex=rt.throw({tag_index},&x[{from}..{h}],if WIDE{{&hi[{from}..{h}]}}else{{&[]}})?;return {finish}(Step::Throw(ex,{}));",
                     i + 1
                 )?;
                 terminated = true;
             }
             ThrowRef => {
-                write!(out, "return Ok(Step::Throw(x[{a}],{}));", i + 1)?;
+                write!(out, "return {finish}(Step::Throw(x[{a}],{}));", i + 1)?;
                 terminated = true
             }
 
@@ -238,7 +253,7 @@ pub(super) fn lower(
                         locals + n
                     )?
                 }
-                out.push_str("return Ok(Step::Return);");
+                write!(out, "return {finish}(Step::Return);")?;
                 terminated = true;
             }
             End => {}
@@ -296,11 +311,11 @@ pub(super) fn lower(
             Call { function_index } | ReturnCall { function_index } => {
                 let off = h - m.sig(function_index).params().len();
                 if tag == 0x12 {
-                    write!(out, "return Ok(Step::Tail({function_index},{off}));")?
+                    write!(out, "return {finish}(Step::Tail({function_index},{off}));")?
                 } else {
                     write!(
                         out,
-                        "return Ok(Step::Call({function_index},{off},{}));",
+                        "return {finish}(Step::Call({function_index},{off},{}));",
                         i + 1
                     )?
                 }
@@ -321,9 +336,9 @@ pub(super) fn lower(
                     m.canonical(type_index)
                 )?;
                 if tag == 0x13 {
-                    write!(out, "return Ok(Step::Tail(dest,{off}));")?
+                    write!(out, "return {finish}(Step::Tail(dest,{off}));")?
                 } else {
-                    write!(out, "return Ok(Step::Call(dest,{off},{}));", i + 1)?
+                    write!(out, "return {finish}(Step::Call(dest,{off},{}));", i + 1)?
                 }
                 terminated = true
             }
@@ -335,9 +350,9 @@ pub(super) fn lower(
                     m.canonical(type_index)
                 )?;
                 if tag == 0x15 {
-                    write!(out, "return Ok(Step::Tail(dest,{off}));")?
+                    write!(out, "return {finish}(Step::Tail(dest,{off}));")?
                 } else {
-                    write!(out, "return Ok(Step::Call(dest,{off},{}));", i + 1)?
+                    write!(out, "return {finish}(Step::Call(dest,{off},{}));", i + 1)?
                 }
                 terminated = true
             }
@@ -463,6 +478,30 @@ pub(super) fn lower(
                     writeln!(out, "x[{b}]=binary({tag},x[{b}],x[{a}])?;")?
                 }
             }
+            BrOnCast {
+                relative_depth,
+                to_ref_type,
+                ..
+            }
+            | BrOnCastFail {
+                relative_depth,
+                to_ref_type,
+                ..
+            } => {
+                let check =
+                    crate::objects::test(m, to_ref_type.heap_type(), a, to_ref_type.is_nullable())?;
+                let invert = if matches!(op, BrOnCastFail { .. }) {
+                    "!"
+                } else {
+                    ""
+                };
+                writeln!(
+                    out,
+                    "if {invert}({check}){{{}}}",
+                    jump(label(relative_depth), h)
+                )?;
+            }
+            _ if tag == 0xfb || tag == 0xd3 => crate::objects::lower(m, &op, h, out)?,
             _ if tag == 0xfd => vector(out, &raw[pos + 1..], h)?,
             _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
                 writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
@@ -479,12 +518,28 @@ pub(super) fn lower(
         }
         s.push_str("return Ok(Step::Unwind(handle));}}");
     }
-    s.push_str("loop{match pc{");
-    s.push_str(&code);
-    writeln!(
-        s,
-        "{start}=>{{rt.tick({cost})?;{block}}},_=>return Err(Trap::Unreachable)}}}}}}"
-    )?;
+    writeln!(code, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+    if split {
+        fragments.push((first, start, code));
+        s.push_str("type Flow=core::ops::ControlFlow<Step,usize>;fn done(step:Step)->Result<Flow,Trap>{Ok(Flow::Break(step))}");
+        let mut dispatch = String::new();
+        for (a, b, arms) in fragments {
+            writeln!(
+                s,
+                "#[inline(never)]fn fragment_{a}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Flow,Trap>{{loop{{match pc{{{arms} _ if ({a}..={b}).contains(&pc)=>return Err(Trap::Unreachable),_=>return Ok(Flow::Continue(pc))}}}}}}"
+            )?;
+            writeln!(dispatch, "{a}..={b}=>fragment_{a}(rt,x,hi,pc,base)?,")?;
+        }
+        writeln!(
+            s,
+            "loop{{let flow=match pc{{{dispatch}_=>return Err(Trap::Unreachable)}};match flow{{Flow::Break(step)=>return Ok(step),Flow::Continue(next)=>pc=next}}}}}}"
+        )?;
+    } else {
+        writeln!(
+            s,
+            "loop{{match pc{{{code}_=>return Err(Trap::Unreachable)}}}}}}"
+        )?;
+    }
     Ok((slots, s))
 }
 

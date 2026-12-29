@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+#[path = "../src/gc.rs"]
+pub mod gc;
 #[path = "../src/runtime.rs"]
 #[allow(dead_code)]
 mod runtime;

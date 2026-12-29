@@ -3,6 +3,9 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trap {
     Unreachable,
+    NullReference,
+    ArrayOutOfBounds,
+    InvalidReference,
     MemoryOutOfBounds,
     TableOutOfBounds,
     IntegerDivisionByZero,
@@ -88,6 +91,7 @@ pub struct Runtime {
     extra_tables: Vec<Vec<u64>>,
     table_caps: Vec<u32>,
     pub globals: Vec<u64>,
+    pub heap: crate::gc::Heap,
     pub high_globals: Vec<u64>,
     pub function_counts: Vec<u64>,
     #[doc(hidden)]
@@ -209,6 +213,7 @@ impl Runtime {
             extra_tables: Vec::new(),
             table_caps: Vec::new(),
             globals: Vec::new(),
+            heap: crate::gc::Heap::new(limits.max_stack_values),
             high_globals: Vec::new(),
             function_counts: Vec::new(),
             pending: None,
@@ -269,6 +274,19 @@ impl Runtime {
         self.depth = self.depth.saturating_sub(1);
     }
 
+    /// Call only at an export boundary. Include all references retained by the host.
+    pub fn collect(&mut self, host_roots: &[u64]) -> Result<usize, Trap> {
+        let mut roots = host_roots.to_vec();
+        roots.extend_from_slice(&self.globals);
+        roots.extend_from_slice(&self.table);
+        for t in &self.extra_tables {
+            roots.extend_from_slice(t)
+        }
+        for e in &self.exceptions {
+            roots.extend_from_slice(&e.low)
+        }
+        self.heap.collect(&roots)
+    }
     pub fn total_pages(&self) -> u64 {
         self.size() + self.extra.iter().map(Self::size).sum::<u64>()
     }

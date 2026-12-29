@@ -45,6 +45,7 @@ impl<H: Host + Clone> Instance<H> {
         }
         let mut restored = snapshot.rt.clone();
         restored.limits = self.rt.limits.clone();
+        restored.heap.set_limit(self.rt.limits.max_stack_values)?;
         let host = snapshot.host.clone();
         self.rt = restored;
         self.host = host;

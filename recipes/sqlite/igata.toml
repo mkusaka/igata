@@ -17,7 +17,7 @@ steps = [
     cd "$IGATA_WORK/amalgamation"
     CC=cc CXX=c++ "$src/configure" --disable-shared
     CC=cc CXX=c++ make sqlite3.c
-    "$CC" --target=wasm32-wasi -mexec-model=reactor -O2 -DSQLITE_OS_OTHER=1 \
+    "$CC" --target=wasm32-wasip1 -mexec-model=reactor -O2 -DSQLITE_OS_OTHER=1 \
       -DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_AUTOINIT \
       -Wl,--export=sqlite3_libversion_number -Wl,--export=sqlite3_stricmp \
       -Wl,--export=sqlite3_complete -Wl,--strip-all sqlite3.c -o "$IGATA_WASM"

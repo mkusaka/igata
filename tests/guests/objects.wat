@@ -1,0 +1,26 @@
+(module
+  (type $box (struct (field (mut i8)) (field (mut i16)) (field (mut anyref))))
+  (type $words (array (mut i16)))
+  (func (export "packed") (param i32 i32) (result i32 i32 i32)
+    (local $value (ref $box))
+    local.get 0 local.get 1 ref.null any struct.new $box local.set $value
+    local.get $value struct.get_s $box 0
+    local.get $value struct.get_u $box 1
+    local.get $value struct.get $box 2 ref.is_null)
+  (func (export "roundtrip") (param i32) (result i32)
+    (local $value (ref $box))
+    struct.new_default $box local.set $value
+    local.get $value local.get 0 ref.i31 struct.set $box 2
+    local.get $value struct.get $box 2 ref.cast (ref i31) i31.get_s)
+  (func (export "typed") (result i32 i32)
+    struct.new_default $box ref.test (ref $box)
+    struct.new_default $box ref.test (ref array))
+  (func (export "array") (param $i i32) (result i32)
+    (local $a (ref $words))
+    i32.const 1 i32.const 2 i32.const 3 i32.const 4 array.new_fixed $words 4 local.set $a
+    local.get $a i32.const 1 local.get $a i32.const 0 i32.const 3 array.copy $words $words
+    local.get $a i32.const 2 i32.const 65535 i32.const 1 array.fill $words
+    local.get $a local.get $i array.get_s $words)
+  (func (export "null") (result i32) ref.null $words array.len)
+  (func (export "limit") (param i32) (result i32)
+    local.get 0 array.new_default $words array.len))

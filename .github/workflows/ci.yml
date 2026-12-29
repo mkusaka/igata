@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
       - run: rustup default stable
-      - run: rustup component add rustfmt clippy
+      - run: rustup component add rustfmt clippy llvm-tools-preview
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
@@ -34,6 +34,7 @@ jobs:
       - run: bash scripts/workloads.sh
       - run: bash scripts/workloads.sh large
       - run: bash scripts/workloads.sh inflate
+      - run: bash scripts/workloads.sh micropython
   upstream:
     runs-on: instabox-medium
     timeout-minutes: 45

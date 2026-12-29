@@ -1,0 +1,211 @@
+//! Object layouts are derived from validated module types. All object storage
+//! uses generation-checked handles. A null reference is represented by all ones.
+use super::*;
+use Operator::*;
+
+#[derive(Clone, Copy)]
+pub(super) struct Field {
+    bits: u8,
+    default: u64,
+}
+impl Field {
+    pub fn new(ty: FieldType) -> Self {
+        let bits = match ty.element_type {
+            StorageType::I8 => 8,
+            StorageType::I16 => 16,
+            _ => 0,
+        };
+        Self {
+            bits,
+            default: if matches!(ty.element_type, StorageType::Val(ValType::Ref(_))) {
+                u64::MAX
+            } else {
+                0
+            },
+        }
+    }
+}
+pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> Res<()> {
+    let a = top.saturating_sub(1);
+    let b = top.saturating_sub(2);
+    let c = top.saturating_sub(3);
+    let word = |i: usize| {
+        if m.wide {
+            format!("combine(x[{i}],hi[{i}])")
+        } else {
+            format!("(x[{i}] as u128)")
+        }
+    };
+    let list = |lo: usize| {
+        if m.wide {
+            format!("&({lo}..{top}).map(|j|combine(x[j],hi[j])).collect::<Vec<u128>>()")
+        } else {
+            format!("&x[{lo}..{top}].iter().map(|&v|u128::from(v)).collect::<Vec<_>>()")
+        }
+    };
+    let get = |i: usize, expr: String, field: Field, signed: bool| {
+        format!(
+            "{{let v=gc::unpack({expr},{},{signed}); x[{i}]=v as u64;if WIDE{{hi[{i}]=(v>>64) as u64;}}}}",
+            field.bits
+        )
+    };
+    let fields = |ty: u32| &m.fields[ty as usize];
+    match op {
+        RefEq => writeln!(out, "x[{b}]=(x[{b}]==x[{a}]) as u64;")?,
+        RefI31 => writeln!(out, "x[{a}]=gc::i31(x[{a}]);")?,
+        I31GetS | I31GetU => writeln!(
+            out,
+            "x[{a}]=gc::i31_get(x[{a}],{})?;",
+            matches!(op, I31GetS)
+        )?,
+        StructNew {
+            struct_type_index: t,
+        }
+        | StructNewDefault {
+            struct_type_index: t,
+        } => {
+            let layout = fields(*t);
+            let (dst, values) = if matches!(op, StructNew { .. }) {
+                let lo = top - layout.len();
+                (lo, list(lo))
+            } else {
+                let vals = layout.iter().map(|f| f.default).collect::<Vec<_>>();
+                (top, format!("&{vals:?}"))
+            };
+            writeln!(
+                out,
+                "x[{dst}]=rt.heap.struct_new({},{values})?;",
+                m.canonical(*t)
+            )?
+        }
+        StructGet {
+            struct_type_index: t,
+            field_index: i,
+        }
+        | StructGetS {
+            struct_type_index: t,
+            field_index: i,
+        }
+        | StructGetU {
+            struct_type_index: t,
+            field_index: i,
+        } => out.push_str(&get(
+            a,
+            format!("rt.heap.struct_get(x[{a}],{i})?"),
+            fields(*t)[*i as usize],
+            matches!(op, StructGetS { .. }),
+        )),
+        StructSet { field_index: i, .. } => {
+            writeln!(out, "rt.heap.struct_set(x[{b}],{i},{})?;", word(a))?
+        }
+        ArrayNew {
+            array_type_index: t,
+        } => writeln!(
+            out,
+            "x[{b}]=rt.heap.array_new({},{},x[{a}])?;",
+            m.canonical(*t),
+            word(b)
+        )?,
+        ArrayNewDefault {
+            array_type_index: t,
+        } => writeln!(
+            out,
+            "x[{a}]=rt.heap.array_new({},{},x[{a}])?;",
+            m.canonical(*t),
+            fields(*t)[0].default
+        )?,
+        ArrayNewFixed {
+            array_type_index: t,
+            array_size: n,
+        } => {
+            let lo = top - *n as usize;
+            writeln!(
+                out,
+                "x[{lo}]=rt.heap.array_fixed({},{})?;",
+                m.canonical(*t),
+                list(lo)
+            )?
+        }
+        ArrayLen => writeln!(out, "x[{a}]=rt.heap.array_len(x[{a}])?;")?,
+        ArrayGet {
+            array_type_index: t,
+        }
+        | ArrayGetS {
+            array_type_index: t,
+        }
+        | ArrayGetU {
+            array_type_index: t,
+        } => out.push_str(&get(
+            b,
+            format!("rt.heap.array_get(x[{b}],x[{a}])?"),
+            fields(*t)[0],
+            matches!(op, ArrayGetS { .. }),
+        )),
+        ArraySet { .. } => writeln!(out, "rt.heap.array_set(x[{c}],x[{b}],{})?;", word(a))?,
+        ArrayFill { .. } => writeln!(
+            out,
+            "rt.heap.array_fill(x[{}],x[{c}],{},x[{a}])?;",
+            top - 4,
+            word(b)
+        )?,
+        ArrayCopy { .. } => writeln!(
+            out,
+            "rt.heap.array_copy(x[{}],x[{}],x[{c}],x[{b}],x[{a}])?;",
+            top - 5,
+            top - 4
+        )?,
+        RefCastNullable { hty }
+        | RefCastNonNull { hty }
+        | RefTestNullable { hty }
+        | RefTestNonNull { hty } => {
+            let nullable = matches!(op, RefCastNullable { .. } | RefTestNullable { .. });
+            let check = test(m, *hty, a, nullable)?;
+            if matches!(op, RefCastNullable { .. } | RefCastNonNull { .. }) {
+                writeln!(out, "if !({check}){{return Err(Trap::InvalidReference)}}")?
+            } else {
+                writeln!(out, "x[{a}]=({check}) as u64;")?
+            }
+        }
+        _ => return Err(format!("unsupported GC operator {op:?}").into()),
+    }
+    Ok(())
+}
+pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res<String> {
+    use AbstractHeapType::*;
+    let r = format!("x[{slot}]");
+    let check = match ty {
+        HeapType::Concrete(index) => {
+            let i = index.as_module_index().ok_or("non-module heap type")?;
+            if m.object[i as usize] {
+                let mut ids = vec![];
+                for mut j in 0..m.types.len() {
+                    let id = m.canonical(j as u32);
+                    loop {
+                        if m.canonical(j as u32) == m.canonical(i) {
+                            ids.push(id);
+                            break;
+                        }
+                        if let Some(parent) = m.parents[j] {
+                            j = parent as usize
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                format!("rt.heap.type_id({r}).is_ok_and(|id|{ids:?}.contains(&id))")
+            } else {
+                format!("indirect({r},{}).is_ok()", m.canonical(i))
+            }
+        }
+        HeapType::Abstract { ty, .. } => match ty {
+            Any | Func | Extern | Exn => "true".into(),
+            Eq => format!("gc::is_i31({r})||rt.heap.type_id({r}).is_ok()"),
+            Struct => format!("rt.heap.type_id({r}).is_ok()&&!rt.heap.is_array({r})"),
+            Array => format!("rt.heap.is_array({r})"),
+            I31 => format!("gc::is_i31({r})"),
+            None | NoFunc | NoExtern | NoExn => "false".into(),
+            _ => return Err("unsupported abstract heap type".into()),
+        },
+    };
+    Ok(format!("if {r}==u64::MAX{{{nullable}}}else{{{check}}}"))
+}

@@ -1,0 +1,324 @@
+//! Bounded, nonmoving storage for Wasm aggregate values.
+//! Handles carry an index and generation. Collection never reuses a live ID.
+use super::Trap;
+
+const I31_TAG: u64 = 1 << 62;
+const OBJECT_TAG: u64 = 1 << 63;
+const TAG_MASK: u64 = 3 << 62;
+const GENERATION_MAX: u32 = (1 << 30) - 1;
+const NULL: u64 = u64::MAX;
+
+#[inline]
+pub fn i31(value: u64) -> u64 {
+    I31_TAG | (value & 0x7fff_ffff)
+}
+#[inline]
+pub fn is_i31(r: u64) -> bool {
+    r & !0x7fff_ffff == I31_TAG
+}
+#[inline]
+pub fn i31_get(r: u64, signed: bool) -> Result<u64, Trap> {
+    if !is_i31(r) {
+        return Err(invalid(r));
+    }
+    let bits = r as u32;
+    Ok(if signed {
+        (((bits << 1) as i32) >> 1) as u32 as u64
+    } else {
+        bits as u64
+    })
+}
+
+#[inline]
+pub fn pack(value: u128, width: u8) -> u128 {
+    match width {
+        8 => value & 255,
+        16 => value & 65535,
+        _ => value,
+    }
+}
+#[inline]
+pub fn unpack(value: u128, width: u8, signed: bool) -> u128 {
+    match (width, signed) {
+        (8, true) => value as i8 as u32 as u128,
+        (16, true) => value as i16 as u32 as u128,
+        _ => pack(value, width),
+    }
+}
+
+fn invalid(r: u64) -> Trap {
+    if r == NULL {
+        Trap::NullReference
+    } else {
+        Trap::InvalidReference
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Object {
+    ty: u32,
+    array: bool,
+    fields: Vec<u128>,
+}
+
+#[derive(Clone, Debug)]
+struct Slot {
+    generation: u32,
+    object: Option<Object>,
+    next_free: Option<usize>,
+}
+
+/// The quota counts one header and one slot per stored field or element.
+/// Even zero-length arrays consume one slot.
+#[derive(Clone, Debug)]
+pub struct Heap {
+    slots: Vec<Slot>,
+    free: Option<usize>,
+    used: usize,
+    limit: usize,
+}
+
+impl Default for Heap {
+    fn default() -> Self {
+        Self::new(1 << 20)
+    }
+}
+
+impl Heap {
+    pub fn new(max_values: usize) -> Self {
+        Self {
+            slots: Vec::new(),
+            free: None,
+            used: 0,
+            limit: max_values,
+        }
+    }
+
+    pub fn used_values(&self) -> usize {
+        self.used
+    }
+
+    pub fn set_limit(&mut self, max_values: usize) -> Result<(), Trap> {
+        if max_values < self.used {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        self.limit = max_values;
+        Ok(())
+    }
+
+    fn index(&self, r: u64) -> Result<usize, Trap> {
+        if r & TAG_MASK != OBJECT_TAG {
+            return Err(invalid(r));
+        }
+        let i = r as u32 as usize;
+        let slot = self.slots.get(i).ok_or(Trap::InvalidReference)?;
+        if slot.generation != ((r & !TAG_MASK) >> 32) as u32 || slot.object.is_none() {
+            return Err(Trap::InvalidReference);
+        }
+        Ok(i)
+    }
+
+    fn object(&self, r: u64) -> Result<&Object, Trap> {
+        self.slots[self.index(r)?]
+            .object
+            .as_ref()
+            .ok_or(Trap::InvalidReference)
+    }
+
+    fn fields(&self, r: u64, array: bool) -> Result<&[u128], Trap> {
+        let o = self.object(r)?;
+        if o.array != array {
+            return Err(Trap::InvalidReference);
+        }
+        Ok(&o.fields)
+    }
+    fn fields_mut(&mut self, r: u64, array: bool) -> Result<&mut [u128], Trap> {
+        let i = self.index(r)?;
+        let o = self.slots[i]
+            .object
+            .as_mut()
+            .ok_or(Trap::InvalidReference)?;
+        if o.array != array {
+            return Err(Trap::InvalidReference);
+        }
+        Ok(&mut o.fields)
+    }
+    pub fn is_array(&self, r: u64) -> bool {
+        self.object(r).is_ok_and(|o| o.array)
+    }
+    pub fn is_struct(&self, r: u64) -> bool {
+        self.object(r).is_ok_and(|o| !o.array)
+    }
+    pub fn type_id(&self, r: u64) -> Result<u32, Trap> {
+        Ok(self.object(r)?.ty)
+    }
+
+    fn allocate(
+        &mut self,
+        ty: u32,
+        array: bool,
+        n: usize,
+        fill: impl FnOnce(&mut Vec<u128>),
+    ) -> Result<u64, Trap> {
+        if n >= self.limit - self.used || n > u32::MAX as usize {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        let mut fields = Vec::new();
+        fields
+            .try_reserve_exact(n)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        fill(&mut fields);
+        let i = if let Some(i) = self.free {
+            self.free = self.slots[i].next_free.take();
+            i
+        } else {
+            let i = self.slots.len();
+            if i > u32::MAX as usize {
+                return Err(Trap::ResourceLimitExceeded);
+            }
+            self.slots
+                .try_reserve(1)
+                .map_err(|_| Trap::ResourceLimitExceeded)?;
+            self.slots.push(Slot {
+                generation: 0,
+                object: None,
+                next_free: None,
+            });
+            i
+        };
+        let slot = &mut self.slots[i];
+        slot.object = Some(Object { ty, array, fields });
+        self.used += n + 1;
+        Ok(OBJECT_TAG | ((slot.generation as u64) << 32) | i as u64)
+    }
+
+    pub fn struct_new(&mut self, ty: u32, values: &[u128]) -> Result<u64, Trap> {
+        self.allocate(ty, false, values.len(), |v| v.extend_from_slice(values))
+    }
+    pub fn struct_get(&self, r: u64, field: u32) -> Result<u128, Trap> {
+        self.fields(r, false)?
+            .get(field as usize)
+            .copied()
+            .ok_or(Trap::InvalidReference)
+    }
+    pub fn struct_set(&mut self, r: u64, field: u32, value: u128) -> Result<(), Trap> {
+        *self
+            .fields_mut(r, false)?
+            .get_mut(field as usize)
+            .ok_or(Trap::InvalidReference)? = value;
+        Ok(())
+    }
+    pub fn array_new(&mut self, ty: u32, init: u128, len: u64) -> Result<u64, Trap> {
+        let n = usize::try_from(len).map_err(|_| Trap::ResourceLimitExceeded)?;
+        self.allocate(ty, true, n, |v| v.resize(n, init))
+    }
+    pub fn array_fixed(&mut self, ty: u32, values: &[u128]) -> Result<u64, Trap> {
+        self.allocate(ty, true, values.len(), |v| v.extend_from_slice(values))
+    }
+    pub fn array_len(&self, r: u64) -> Result<u64, Trap> {
+        Ok(self.fields(r, true)?.len() as u64)
+    }
+    pub fn array_get(&self, r: u64, i: u64) -> Result<u128, Trap> {
+        let idx = usize::try_from(i).map_err(|_| Trap::ArrayOutOfBounds)?;
+        self.fields(r, true)?
+            .get(idx)
+            .copied()
+            .ok_or(Trap::ArrayOutOfBounds)
+    }
+    pub fn array_set(&mut self, r: u64, i: u64, value: u128) -> Result<(), Trap> {
+        let idx = usize::try_from(i).map_err(|_| Trap::ArrayOutOfBounds)?;
+        *self
+            .fields_mut(r, true)?
+            .get_mut(idx)
+            .ok_or(Trap::ArrayOutOfBounds)? = value;
+        Ok(())
+    }
+    fn span(&self, r: u64, start: u64, len: u64) -> Result<std::ops::Range<usize>, Trap> {
+        let size = self.array_len(r)?;
+        let end = start
+            .checked_add(len)
+            .filter(|n| *n <= size)
+            .ok_or(Trap::ArrayOutOfBounds)?;
+        Ok(start as usize..end as usize)
+    }
+    pub fn array_fill(&mut self, r: u64, dst: u64, value: u128, len: u64) -> Result<(), Trap> {
+        let span = self.span(r, dst, len)?;
+        self.fields_mut(r, true)?[span].fill(value);
+        Ok(())
+    }
+    pub fn array_copy(
+        &mut self,
+        dst_ref: u64,
+        dst: u64,
+        src_ref: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let to = self.span(dst_ref, dst, len)?;
+        let from = self.span(src_ref, src, len)?;
+        if dst_ref == src_ref {
+            self.fields_mut(dst_ref, true)?.copy_within(from, to.start);
+        } else {
+            let indices = [self.index(dst_ref)?, self.index(src_ref)?];
+            let [left, right] = self
+                .slots
+                .get_disjoint_mut(indices)
+                .map_err(|_| Trap::InvalidReference)?;
+            let d = left.object.as_mut().ok_or(Trap::InvalidReference)?;
+            let s = right.object.as_ref().ok_or(Trap::InvalidReference)?;
+            d.fields[to].copy_from_slice(&s.fields[from]);
+        }
+        Ok(())
+    }
+
+    /// Collect unreachable objects at a stop-the-world boundary. The caller
+    /// supplies all live references held outside the heap. Conservatively scan
+    /// field bits to avoid losing an edge when no precise type map is available.
+    /// Returns the number of reclaimed objects, including unreachable cycles.
+    pub fn collect(&mut self, roots: &[u64]) -> Result<usize, Trap> {
+        let mut visited = Vec::new();
+        let mut work = Vec::new();
+        let n = self.slots.len();
+        visited
+            .try_reserve_exact(n)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        work.try_reserve_exact(n)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        visited.resize(n, false);
+        let mut mark = |r, work: &mut Vec<usize>| {
+            if let Ok(i) = self.index(r)
+                && !visited[i]
+            {
+                visited[i] = true;
+                work.push(i);
+            }
+        };
+        for &r in roots {
+            mark(r, &mut work)
+        }
+        while let Some(i) = work.pop() {
+            if let Some(obj) = &self.slots[i].object {
+                for &field in &obj.fields {
+                    mark(field as u64, &mut work)
+                }
+            }
+        }
+        let mut reclaimed = 0;
+        for (i, slot) in self.slots.iter_mut().enumerate() {
+            if visited[i] {
+                continue;
+            }
+            if let Some(obj) = slot.object.take() {
+                self.used -= obj.fields.len() + 1;
+                reclaimed += 1;
+                // Retire an exhausted slot instead of wrapping its generation.
+                if slot.generation < GENERATION_MAX {
+                    slot.generation += 1;
+                    slot.next_free = self.free;
+                    self.free = Some(i);
+                }
+            }
+        }
+        Ok(reclaimed)
+    }
+}

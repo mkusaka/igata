@@ -1,4 +1,6 @@
 #![forbid(unsafe_code)]
+#[path = "../src/gc.rs"]
+pub mod gc;
 include!("../src/runtime.rs");
 
 fn instance() -> Runtime {

@@ -223,6 +223,16 @@ impl Source {
     }
 }
 
+// SDK 35 indexes libc headers under wasm32-wasip1. Older distro
+// Clang releases still use the original triple for freestanding modules.
+fn clang_target() -> &'static str {
+    if env::var_os("WASI_SDK_PATH").is_some() {
+        "--target=wasm32-wasip1"
+    } else {
+        "--target=wasm32-wasi"
+    }
+}
+
 fn compiler(cxx: bool) -> OsString {
     let name = if cxx { "clang++" } else { "clang" };
     env::var_os(if cxx { "IGATA_CXX" } else { "IGATA_CC" })
@@ -286,12 +296,7 @@ impl Build {
                 let mut cmd = Command::new(compiler(cxx));
                 cmd.current_dir(src)
                     .env("SOURCE_DATE_EPOCH", "0")
-                    .args([
-                        "--target=wasm32-wasi",
-                        "-O3",
-                        "-Wl,--no-entry",
-                        "-Wl,--strip-all",
-                    ])
+                    .args([clang_target(), "-O3", "-Wl,--no-entry", "-Wl,--strip-all"])
                     .arg(format!("-ffile-prefix-map={}=.", src.display()))
                     .args(&self.flags);
                 for export in &self.exports {

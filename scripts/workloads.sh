@@ -82,11 +82,16 @@ case ${1:-smoke} in
         test_guest zlib zlib --split-crates 12 --entry _initialize --entry malloc --entry inflate_new \
             --entry inflate_init --entry inflate_process --entry inflate_end --entry inflate_last_consumed
         ;;
+    micropython)
+        fixture 'simonw/micropython-wasm/5e79a4f2443a257d2ae38da957d1f99f54650efd/micropython_wasm/artifacts/micropython-wasi.wasm' micropython \
+            1c054a4d21d4a6589bc568821ebf562889988ddaaf8a17a2e2985a56cf228051
+        test_guest micropython micropython --entry _start --split-crates 128
+        ;;
     sdk)
         : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
         for recipe in zlib lua sqlite; do
             "$bin" test "recipes/$recipe/igata.toml"
         done
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|micropython|sdk]' >&2; exit 2 ;;
 esac

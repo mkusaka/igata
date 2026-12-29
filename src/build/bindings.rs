@@ -353,7 +353,7 @@ pub(super) fn generate(cfg: &Config, src: &Path, work: &Path, cxx: bool) -> Res<
         let result = Command::new(compiler(cxx))
             .current_dir(src)
             .args([
-                "--target=wasm32-wasi",
+                super::clang_target(),
                 "-x",
                 if cxx { "c++" } else { "c" },
                 "-Xclang",

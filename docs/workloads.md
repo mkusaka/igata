@@ -27,6 +27,7 @@ Bash, curl, sha256sum and Node.
 | smoke | `coremark.wasm` | WASI command completed and printed successful validation with list, matrix, state and final CRCs |
 | smoke | `mal.wasm` | Ran three real Lisp REPL programs using standard input, including lexical scope and higher-order functions |
 | smoke | `test-opt.wasm` | WASI command consumed arguments and input, ran constructors and printed Fibonacci output |
+| inflate | `zlib.wasm` | Pinned zlib-streams decompression of a 24-byte Python zlib stream to 352 bytes, checking consumption, status and content |
 | large | `mpy.wasm` | MicroPython scheduler interrupt state and Emscripten stack allocation and restoration |
 | large | `qjs.wasm` | QuickJS null, undefined, integer, float and boolean tags and predicates, compared with Node |
 | large | `graphviz.wasm` | Line intersections and red RGB to XYZ conversion on a module with 3,411 functions |
@@ -36,6 +37,8 @@ Bash, curl, sha256sum and Node.
 The smoke fixtures come from [wasm3](https://github.com/wasm3/wasm3).
 CoreMark uses a deterministic clock to keep validation repeatable. Its
 synthetic execution rate is unsuitable for reporting benchmark performance.
+
+The [zlib-streams](https://github.com/gildas-lormeau/zlib-streams) fixture passed with twelve generated crates. Both full WASI commands also passed after sharding.
 
 The large fixtures come from [MicroPython](https://github.com/hd3a/micropython-wasm),
 [QuickJS](https://github.com/fastschema/qjs),
@@ -59,9 +62,11 @@ with `-Zohm-defaults=no` to reduce parallel compiler work.
 The Hugo QuickJS module translated with SIMD enabled, but reaching an
 indirect call from its schema export retained roughly 36 MiB of Rust source.
 The smaller FastSchema export set above runs without compiling the JavaScript
-interpreter. A separate MicroPython WASI binary uses exception handling and
-was rejected during validation. These checks leave CPython and broader
-language compatibility open.
+interpreter. An additional `micropython` lane translates the
+[MicroPython WASI module](https://github.com/simonw/micropython-wasm)
+with exception handling. Its test passes a small Python program through
+the guest command line. MicroPython and CPython are separate implementations.
+These checks leave CPython compatibility open.
 
 ## Building from upstream C sources
 

@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 pub mod build;
+mod fold;
+pub mod gc;
 mod lower;
+mod objects;
 pub mod runtime;
 pub mod simd;
 pub use runtime::*;
@@ -18,6 +21,9 @@ struct Module {
     tags: Vec<u32>,
     tag_ids: Vec<u32>,
     exceptions: bool,
+    fields: Vec<Vec<objects::Field>>,
+    object: Vec<bool>,
+    parents: Vec<Option<u32>>,
     signatures: Vec<usize>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
@@ -80,6 +86,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
         WasmFeatures::WASM2
             | WasmFeatures::EXCEPTIONS
+            | WasmFeatures::GC
             | WasmFeatures::FUNCTION_REFERENCES
             | WasmFeatures::RELAXED_SIMD
             | WasmFeatures::TAIL_CALL
@@ -91,15 +98,49 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut bodies = Vec::new();
     for p in Parser::new(0).parse_all(bytes) {
         let p = p?;
-        if let ValidPayload::Func(f, b) = v.payload(&p)? {
-            bodies.push((f, b));
-            continue;
+        match v.payload(&p)? {
+            ValidPayload::Func(f, b) => {
+                bodies.push((f, b));
+                continue;
+            }
+            ValidPayload::End(types) => {
+                let mut seen = std::collections::HashMap::new();
+                for i in 0..m.types.len() {
+                    let key = types.as_ref().core_type_at_in_module(i as u32);
+                    m.signatures.push(*seen.entry(key).or_insert(i));
+                }
+            }
+            _ => {}
         }
         use Payload::*;
         match p {
             TypeSection(s) => {
-                for ty in s.into_iter_err_on_gc_types() {
-                    m.types.push(ty?)
+                for group in s {
+                    for ty in group?.into_types() {
+                        m.parents
+                            .push(ty.supertype_idx.and_then(|i| i.as_module_index()));
+                        let mut fields = Vec::new();
+                        let f = match ty.composite_type.inner {
+                            CompositeInnerType::Func(f) => {
+                                if !ty.is_final || ty.supertype_idx.is_some() {
+                                    return Err("function subtyping unsupported".into());
+                                }
+                                Some(f)
+                            }
+                            CompositeInnerType::Struct(s) => {
+                                fields.extend(s.fields.iter().copied().map(objects::Field::new));
+                                None
+                            }
+                            CompositeInnerType::Array(a) => {
+                                fields.push(objects::Field::new(a.0));
+                                None
+                            }
+                            _ => return Err("continuation types unsupported".into()),
+                        };
+                        m.fields.push(fields);
+                        m.object.push(f.is_none());
+                        m.types.push(f.unwrap_or_else(|| FuncType::new([], [])));
+                    }
                 }
             }
             ImportSection(s) => {
@@ -251,10 +292,6 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             _ => {}
         }
     }
-    let mut seen = std::collections::HashMap::new();
-    for (i, ty) in m.types.iter().enumerate() {
-        m.signatures.push(*seen.entry(ty).or_insert(i));
-    }
     for (i, t) in m.funcs.iter().enumerate() {
         let sig = &m.types[*t as usize];
         if sig.params().contains(&ValType::V128) || sig.results().contains(&ValType::V128) {
@@ -337,7 +374,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     let header = "#![forbid(unsafe_code)]\n#![allow(dead_code,unused_variables,unused_mut,unused_assignments,unreachable_code,unused_imports)]\n";
     let mut root = String::from(header);
     writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
-    let mut support = String::from("mod runtime;pub use runtime::*;\n");
+    let mut support = String::from("pub mod gc;mod runtime;pub use runtime::*;\n");
     writeln!(support, "pub const WIDE:bool={};", m.wide)?;
     if m.wide {
         support.push_str("pub mod simd;\n");
@@ -579,6 +616,7 @@ path="../support.rs"
     if m.wide {
         output.put(&dir.join("simd.rs"), include_str!("simd.rs"))?;
     }
+    output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
     output.put(&dir.join("wasi.rs"), include_str!("wasi.rs"))?;
     let profile = match o.profile.as_str() {

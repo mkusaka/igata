@@ -24,6 +24,7 @@ Budgets are cooperative. A memory copy, a host call or an allocation can outlast
 
 ## Verification
 
+- `cargo test --test tables` runs a generated three-table crate with abort-on-panic, split code generation, overlapping lifetimes of snapshots and tables, indirect calls, growth limits and dropped element segments.
 - `cargo test --test runtime` covers resource caps, address overflow, sign extension, unaligned access, overlap, dropped segments, division, NaNs, signed zero and conversions.
 - `cargo test --test differential` uses Node.js to run a reproducible V8 oracle over 96 exports and 96 inputs per export. Integer wrappers pass float bits across the ABI. Comparisons include final memory bytes, global state and an ordered import trace. Floating-point results accept NaN payload differences. Arithmetic and memory traps are compared as trap outcomes.
 - `cargo test --test simd` compares two input sets on each of 213 standard non-memory SIMD numeric instructions against independently constructed V8 modules. Relaxed instructions have separate smoke tests.
@@ -32,4 +33,7 @@ Budgets are cooperative. A memory copy, a host call or an allocation can outlast
 
 ## Upstream coverage boundary
 
-The pinned selection covers scalar math, comparisons, conversions, branches, loops, locals, calls, stack exhaustion memory redundancy and selected SIMD operations. The br_table script initially failed because it requires multiple tables and indexed function references. Both are now covered, including tests for table growth, null values and element bounds. The f32 script exposed platform-dependent rounding of signaling NaNs. The runtime now sets the quiet bit for such arithmetic inputs and preserves the payload for bitwise operators.
+The pinned selection covers scalar math, comparisons, conversions, branches, loops, locals, calls, stack exhaustion, memory redundancy, modern exception handling and selected SIMD operations. The br_table script initially failed because it requires multiple tables and indexed function references. Both are now covered, including tests for table growth, null values and element bounds. The f32 script exposed platform-dependent rounding of signaling NaNs. The runtime now sets the quiet bit for such arithmetic inputs and preserves the payload for bitwise operators.
+
+
+The exception fixtures cover `throw`, `throw_ref` and `try_table`, including nested catches, rethrows, tag aliases, imported exceptions and ordinary traps that bypass catch handlers. A fixture host models the stateless `test.throw` function. The harness verifies that its source guest throws the exported `e0` tag, then resolves the receiving module's imported tag index. Without an import of that tag, the callback uses the foreign tag sentinel. The host interface supports payload-free exceptions in this direction. This does not implement general-purpose module registration, payload transfer across instances or `assert_unlinkable` from `tag.wast`.
