@@ -186,7 +186,9 @@ the portable path independent of the generic per-lane loop for add and
 subtract. This test exercises only 32-bit lanes and a register-heavy loop.
 Results depend on compiler optimizations, host features and machine load.
 Two repeats of the middle stage measured 126.870 and 123.300 ns for
-portable code and 11.223 and 6.628 ns with the feature enabled. These
-measurements describe this kernel on a shared host. There is no timing
-pass threshold. On unsupported targets the feature uses the portable
-implementation.
+portable code and 11.223 and 6.628 ns with the feature enabled. The final
+stage repeated at 5.987 and 7.127 ns for portable code and 8.692 and
+5.725 ns with the feature enabled. Both paths improved over the general
+evaluator. The faster of the two final paths varied between runs on this
+shared host. The test has no timing pass threshold. On unsupported targets
+the feature uses the portable implementation.
