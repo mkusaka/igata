@@ -92,6 +92,10 @@ fn main() {
             &[id.clone(), V::Bytes(vec![65, 66])],
         )
     };
+    assert_eq!(
+        wasi.canonical("resource-drop", "fake", std::slice::from_ref(&id)),
+        Err(Trap::UnknownImport)
+    );
     wasi.output_limit = 2;
     assert_eq!(write(&mut wasi), Ok(Some(V::Case(0, None))));
     assert_eq!(wasi.stdout, b"AB");
@@ -101,6 +105,29 @@ fn main() {
         .unwrap();
     assert_eq!(write(&mut wasi), Err(Trap::InvalidReference));
 
+    // An embedder may shorten a buffer between reads.
+    wasi.stdin.push(42);
+    let input = wasi
+        .canonical("wasi:cli/stdin@0.2.1", "get-stdin", &[])
+        .unwrap()
+        .unwrap();
+    let read = |host: &mut Preview2, n| {
+        host.canonical(
+            "wasi:io/streams@0.2.1",
+            "[method]input-stream.read",
+            &[input.clone(), V::Unsigned(n)],
+        )
+    };
+    assert_eq!(
+        read(&mut wasi, 1),
+        Ok(Some(V::Case(0, Some(Box::new(V::Bytes(vec![42]))))))
+    );
+    wasi.stdin.clear();
+    assert_eq!(
+        read(&mut wasi, 0),
+        Ok(Some(V::Case(0, Some(Box::new(V::Bytes(vec![]))))))
+    );
+    assert!(matches!(read(&mut wasi, 1), Ok(Some(V::Case(1, _)))));
     assert!(wasi.mount("../escape", vec![]).is_err());
     wasi.mount("read", vec![42]).unwrap();
     assert!(wasi.mount("read", vec![]).is_err());

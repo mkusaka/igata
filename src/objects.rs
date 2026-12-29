@@ -270,6 +270,7 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
     use AbstractHeapType::*;
     let r = format!("x[{slot}]");
     let check = match ty {
+        HeapType::Exact(_) => return Err("unsupported exact heap type".into()),
         HeapType::Concrete(index) => {
             let i = index.as_module_index().ok_or("non-module heap type")?;
             if m.object[i as usize] {

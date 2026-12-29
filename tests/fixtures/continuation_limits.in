@@ -1,0 +1,56 @@
+use igata_guest::{Instance, Limits, Trap::*};
+fn guest(max_stack_values: usize) -> Instance {
+    Instance::new(
+        (),
+        Limits {
+            max_stack_values,
+            ..Limits::default()
+        },
+    )
+    .unwrap()
+}
+fn main() {
+    // A suspended producer uses eight slots. Its new parent costs five
+    // slots plus one activation header, even though only one argument is sent.
+    for cap in [12, 13, 14] {
+        let mut vm = guest(cap);
+        let handle = vm.invoke("park", &[]).unwrap();
+        let result = vm.invoke("resume", &handle);
+        if cap < 14 {
+            assert_eq!(result, Err(StackOverflow), "limit {cap}");
+        } else {
+            assert_eq!(result, Ok(vec![42]));
+        }
+        assert_eq!(vm.export_ok(), Ok(42));
+    }
+    // One extra caller consumes a header when nested changes from a
+    // running to a suspended context. The formerly saved producer's
+    // leading argument fits either way, but its full eight slots do not.
+    for cap in [15, 16] {
+        let mut vm = guest(cap);
+        let handle = vm.invoke("park", &[]).unwrap();
+        let result = vm.invoke("nested", &handle);
+        assert_eq!(
+            result,
+            if cap == 15 {
+                Err(StackOverflow)
+            } else {
+                Ok(vec![42])
+            }
+        );
+        assert_eq!(vm.export_ok(), Ok(42));
+    }
+    assert_eq!(guest(4).export_create(), Err(ResourceLimitExceeded));
+    assert_eq!(guest(5).export_create(), Ok(()));
+    assert_eq!(guest(3).export_bind(), Err(ResourceLimitExceeded));
+    assert_eq!(guest(4).export_bind(), Ok(19));
+    assert_eq!(guest(16).export_small(), Ok(11));
+    assert_eq!(guest(16).export_regrow(), Err(StackOverflow));
+    assert_eq!(guest(17).export_regrow(), Ok(()));
+    let mut vm = guest(32);
+    vm.rt.limits.max_call_depth = 0;
+    assert_eq!(vm.invoke("park", &[]), Err(StackOverflow));
+    vm.rt.limits.max_call_depth = 1;
+    let handle = vm.invoke("park", &[]).unwrap();
+    assert_eq!(vm.invoke("resume", &handle), Ok(vec![42]));
+}

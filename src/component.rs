@@ -14,7 +14,7 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
         } = payload?
         {
             let module = bytes
-                .get(unchecked_range)
+                .get(unchecked_range.start.try_into()?..unchecked_range.end.try_into()?)
                 .ok_or("invalid component module range")?;
             if !Parser::is_core_wasm(module) {
                 return Err("invalid nested module".into());
@@ -30,6 +30,14 @@ use linker::{Exports, Linker, Symbol};
 use std::collections::BTreeMap;
 use wasmparser::component_types as ct;
 use wasmparser::types::Types;
+
+// Exact function references share the function index space.
+fn core_space(kind: ExternalKind) -> usize {
+    match kind {
+        ExternalKind::FuncExact => ExternalKind::Func as usize,
+        _ => kind as usize,
+    }
+}
 
 pub(super) struct Linked {
     pub wasm: Vec<u8>,
@@ -64,8 +72,22 @@ impl<'a> Interface<'a> {
 struct Schema<'a> {
     types: &'a Types,
     remaining: usize,
+    resources: BTreeMap<ct::ResourceId, u32>,
 }
 impl Schema<'_> {
+    fn resource(&mut self, ty: ct::AliasableResourceId) -> u32 {
+        let n = self.resources.len() as u32;
+        *self.resources.entry(ty.resource()).or_insert(n)
+    }
+    fn resource_at(&mut self, index: u32) -> Res<u32> {
+        if index >= self.types.as_ref().component_type_count() {
+            return Err("unknown resource type".into());
+        }
+        let ct::ComponentAnyTypeId::Resource(id) = self.types.component_any_type_at(index) else {
+            return Err("expected a resource type".into());
+        };
+        Ok(self.resource(id))
+    }
     fn ty(&mut self, t: ct::ComponentValType, depth: usize) -> Res<String> {
         if depth > 48 || self.remaining == 0 {
             return Err("component value schema exceeds limits".into());
@@ -83,7 +105,7 @@ impl Schema<'_> {
                 return Err("async error-context is unsupported".into());
             }
             D::Primitive(p) => format!("T::{p:?}"),
-            D::List(elem) => format!("T::List(&{})", sub(elem)?),
+            D::List { element: elem, .. } => format!("T::List(&{})", sub(elem)?),
             D::Record(r) => format!(
                 "T::Product(&[{}])",
                 r.fields
@@ -100,11 +122,12 @@ impl Schema<'_> {
                     .collect::<Res<Vec<_>>>()?
                     .join(",")
             ),
-            D::Own(_) | D::Borrow(_) => "T::Handle".into(),
+            D::Own(id) => format!("T::Own({})", self.resource(id)),
+            D::Borrow(id) => format!("T::Borrow({})", self.resource(id)),
             D::Flags(names) if names.len() <= 32 => format!("T::Flags({})", names.len()),
             D::Enum(names) => format!("T::Sum(&[T::Unit;{}])", names.len()),
-            D::Option(t) => format!("T::Sum(&[T::Unit,{}])", sub(t)?),
-            D::Result { ok, err } => format!(
+            D::Option { ty: t, .. } => format!("T::Sum(&[T::Unit,{}])", sub(t)?),
+            D::Result { ok, err, .. } => format!(
                 "T::Sum(&[{},{}])",
                 self.optional(ok, depth)?,
                 self.optional(err, depth)?
@@ -192,7 +215,7 @@ fn forwarded<'a>(
                     if matches!(imp.ty, ComponentTypeRef::Func(_)) {
                         let a = args
                             .iter()
-                            .find(|a| a.name == imp.name.0 && a.kind == K::Func)
+                            .find(|a| a.name == imp.name.name && a.kind == K::Func)
                             .ok_or("missing interface binding")?;
                         imports.push(funcs[a.index as usize].clone());
                     } else if !matches!(imp.ty, ComponentTypeRef::Type(_)) {
@@ -208,7 +231,7 @@ fn forwarded<'a>(
                             .get(exp.index as usize)
                             .ok_or("unknown forwarded function")?
                             .clone();
-                        exports.insert(exp.name.0, f.clone());
+                        exports.insert(exp.name.name, f.clone());
                         imports.push(f);
                     }
                 }
@@ -242,6 +265,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let mut schema = Schema {
         types: &types,
         remaining: 65536,
+        resources: Default::default(),
     };
     let mut linker = Linker::default();
     let mut core: [Vec<Symbol>; 5] = Default::default();
@@ -251,6 +275,8 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let mut instances = vec![];
     let mut funcs = vec![];
     let mut lowers = vec![];
+    let mut resource_types = vec![];
+    let mut type_count = 0;
     let mut exports = BTreeMap::new();
     let mut depth = 0;
     use ComponentExternalKind as K;
@@ -267,27 +293,50 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
             continue;
         }
         match p {
+            ComponentTypeSection(s) => {
+                for ty in s {
+                    if let ComponentType::Resource { rep, dtor } = ty? {
+                        if rep != ValType::I32 {
+                            return Err("only i32 resource representations are supported".into());
+                        }
+                        let id = schema.resource_at(type_count)?;
+                        let dtor = dtor.map(|i| {
+                            let name = format!("resource-destructor-{id}");
+                            linker.exports.insert(name.clone(), core[f][i as usize]);
+                            name
+                        });
+                        resource_types.push((id, dtor));
+                    }
+                    type_count += 1;
+                }
+            }
             ModuleSection {
                 unchecked_range, ..
             } => {
-                modules.push(&bytes[unchecked_range]);
+                modules.push(
+                    &bytes[usize::try_from(unchecked_range.start)?
+                        ..usize::try_from(unchecked_range.end)?],
+                );
                 depth = 1;
             }
             ComponentSection {
                 unchecked_range, ..
             } => {
-                nested.push(&bytes[unchecked_range]);
+                nested.push(
+                    &bytes[usize::try_from(unchecked_range.start)?
+                        ..usize::try_from(unchecked_range.end)?],
+                );
                 depth = 1;
             }
             ComponentImportSection(s) => {
                 for imp in s {
                     let imp = imp?;
                     match imp.ty {
-                        ComponentTypeRef::Func(_) => funcs.push(Func::Imported("", imp.name.0)),
+                        ComponentTypeRef::Func(_) => funcs.push(Func::Imported("", imp.name.name)),
                         ComponentTypeRef::Instance(_) => {
-                            instances.push(Interface::Imported(imp.name.0))
+                            instances.push(Interface::Imported(imp.name.name))
                         }
-                        ComponentTypeRef::Type(_) => {}
+                        ComponentTypeRef::Type(_) => type_count += 1,
                         _ => return Err("unsupported component import".into()),
                     }
                 }
@@ -297,7 +346,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                     let group = match inst? {
                         wasmparser::Instance::FromExports(items) => items
                             .iter()
-                            .map(|e| (e.name, core[e.kind as usize][e.index as usize]))
+                            .map(|e| (e.name, core[core_space(e.kind)][e.index as usize]))
                             .collect(),
                         wasmparser::Instance::Instantiate { module_index, args } => {
                             linker.instantiate(modules[module_index as usize], &args, &cores)?
@@ -313,7 +362,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             items
                                 .iter()
                                 .filter(|e| e.kind == K::Func)
-                                .map(|e| (e.name.0, funcs[e.index as usize].clone()))
+                                .map(|e| (e.name.name, funcs[e.index as usize].clone()))
                                 .collect(),
                         ),
                         ComponentInstance::Instantiate {
@@ -331,7 +380,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             kind,
                             instance_index,
                             name,
-                        } => core[kind as usize].push(
+                        } => core[core_space(kind)].push(
                             *cores[instance_index as usize]
                                 .get(name)
                                 .ok_or("missing linked export")?,
@@ -341,7 +390,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             instance_index,
                             name,
                         } => funcs.push(instances[instance_index as usize].get(name)?),
-                        ComponentAlias::InstanceExport { kind: K::Type, .. } => {}
+                        ComponentAlias::InstanceExport { kind: K::Type, .. } => type_count += 1,
                         _ => return Err("unsupported component alias".into()),
                     }
                 }
@@ -375,11 +424,19 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                             };
                             let sig = schema.signature(func_index, &options, &core, &mut linker)?;
                             core[f].push(Symbol::Import(lowers.len()));
-                            lowers.push(format!("({interface:?},{name:?},{sig})"));
+                            lowers.push(format!("Lower::Host({interface:?},{name:?},{sig})"));
                         }
-                        CanonicalFunction::ResourceDrop { resource } => {
+                        intrinsic @ (CanonicalFunction::ResourceDrop { resource }
+                        | CanonicalFunction::ResourceNew { resource }
+                        | CanonicalFunction::ResourceRep { resource }) => {
+                            let kind = match intrinsic {
+                                CanonicalFunction::ResourceNew { .. } => "New",
+                                CanonicalFunction::ResourceRep { .. } => "Rep",
+                                _ => "Drop",
+                            };
+                            let ty = schema.resource_at(resource)?;
                             core[f].push(Symbol::Import(lowers.len()));
-                            lowers.push(format!(r#"("resource-drop","{resource}",Sig{{params:&[T::Handle],result:T::Unit,memory:0,realloc:None,post:None,encoding:0}})"#));
+                            lowers.push(format!("Lower::{kind}({ty})"));
                         }
                         _ => return Err("unsupported canonical instruction".into()),
                     }
@@ -391,7 +448,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                     match exp.kind {
                         K::Func => {
                             let func = funcs[exp.index as usize].clone();
-                            exports.insert(exp.name.0.to_string(), func.clone());
+                            exports.insert(exp.name.name.to_string(), func.clone());
                             funcs.push(func);
                         }
                         K::Instance => {
@@ -400,11 +457,11 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
                                 return Err("re-exported imports are unsupported".into());
                             };
                             for (name, func) in members {
-                                exports.insert(format!("{}#{name}", exp.name.0), func.clone());
+                                exports.insert(format!("{}#{name}", exp.name.name), func.clone());
                             }
                             instances.push(group);
                         }
-                        K::Type => {}
+                        K::Type => type_count += 1,
                         _ => return Err("unsupported component export".into()),
                     }
                 }
@@ -418,12 +475,13 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let mut bindings = String::from("pub mod component {use super::*;\n");
     bindings.push_str(include_str!("component/runtime.in"));
     bindings.push_str(include_str!("component/preview.in"));
-    bindings.push_str(include_str!("component/files.in"));
+    bindings.push_str(include_str!("component/resources.in"));
     writeln!(
         bindings,
-        "static LOWER:&[(&str,&str,Sig)]=&[{}];",
-        lowers.join(",")
+        "static LOCAL_RESOURCES:&[(u32,Option<&str>)]=&{resource_types:?};"
     )?;
+    bindings.push_str(include_str!("component/files.in"));
+    writeln!(bindings, "static LOWER:&[Lower]=&[{}];", lowers.join(","))?;
     bindings.push_str("static LIFT:&[(&str,(&str,Sig))]=&[");
     for (name, func) in exports {
         let Func::Lifted(binding) = func else {

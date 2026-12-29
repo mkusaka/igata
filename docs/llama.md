@@ -31,3 +31,6 @@ loads the 512-token vocabulary, decodes from token 1 and feeds back the
 highest-ranked token four times. It checks the context position, ordered
 probabilities and V8 reference IDs 403, 407, 261 and 378. This covers
 one small model and single-threaded greedy decoding.
+
+The [generated Rust run](https://github.com/mkusaka/igata/actions/runs/52593709853/job/162741509067)
+passed on InstaBox with upstream Cargo, including the four feedback steps.

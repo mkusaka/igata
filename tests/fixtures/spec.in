@@ -89,6 +89,8 @@ fn main() {
             "null array reference" | "null structure reference" | "null i31 reference" => {
                 actual == Err(Trap::NullReference)
             }
+            "continuation already consumed" => actual == Err(Trap::InvalidReference),
+            "null continuation reference" => actual == Err(Trap::NullReference),
             "cast failure" => actual == Err(Trap::InvalidReference),
             "eqref" => actual.as_ref().is_ok_and(|v| {
                 v.len() == 1

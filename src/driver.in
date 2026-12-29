@@ -66,6 +66,11 @@ impl<H: Host> Instance<H> {
         if HAS_HEAP {
             self.rt.heap.suspend(&[])?;
         }
+        if CAN_SWITCH {
+            self.rt.fibers.clear_active();
+            self.rt.fiber_depth(0)?;
+            self.frames.clear();
+        }
         self.rt.pending = None;
         for _ in self.frames.drain(..) {
             self.rt.leave();
@@ -81,22 +86,27 @@ impl<H: Host> Instance<H> {
             if PROFILE_FUNCS && pc == 0 {
                 self.rt.function_counts[id] = self.rt.function_counts[id].saturating_add(1);
             }
-            if pc == 0 || self.values.len() < base + f.slots {
+            // A callee can park continuations before it returns. In a
+            // switching module, even a caller with reusable scratch space
+            // must recheck its frame against the new remaining quota.
+            if CAN_SWITCH || pc == 0 || self.values.len() < base + f.slots {
+                let limit = if CAN_SWITCH {
+                    self.rt.fibers.remaining(self.rt.limits.max_stack_values)?
+                } else {
+                    self.rt.limits.max_stack_values
+                };
                 let end = base
                     .checked_add(f.slots)
-                    .filter(|&n| n <= self.rt.limits.max_stack_values)
+                    .filter(|&n| n <= limit)
                     .ok_or(Trap::StackOverflow)?;
-                if pc == 0 {
-                    self.values.truncate(base + f.params);
-                }
+                let retained = if pc == 0 { base + f.params } else { end };
+                self.values.truncate(retained);
                 self.values
                     .try_reserve(end - self.values.len())
                     .map_err(|_| Trap::ResourceLimitExceeded)?;
                 self.values.resize(end, 0);
                 if WIDE {
-                    if pc == 0 {
-                        self.high.truncate(base + f.params)
-                    }
+                    self.high.truncate(retained);
                     self.high
                         .try_reserve(end - self.high.len())
                         .map_err(|_| Trap::ResourceLimitExceeded)?;
@@ -141,6 +151,9 @@ impl<H: Host> Instance<H> {
             };
             let regs = &mut self.values[base..base + f.slots];
             match action {
+                Step::Transfer(event) => {
+                    (id, base, pc) = self.transfer(id, base, event)?;
+                }
                 Step::Throw(ex, resume) => {
                     self.rt.pending = Some(ex);
                     pc = resume;
@@ -151,7 +164,12 @@ impl<H: Host> Instance<H> {
                         (id, base, pc) = frame;
                         self.rt.pending = Some(ex);
                     } else {
-                        return Err(Trap::UncaughtException(self.rt.exception(ex)?.tag));
+                        if CAN_SWITCH && self.rt.fibers.depth() != 0 {
+                            (id, base, pc) = self.return_fiber(0)?;
+                            self.rt.pending = Some(ex);
+                        } else {
+                            return Err(Trap::UncaughtException(self.rt.exception(ex)?.tag));
+                        }
                     }
                 }
                 Step::Return => {
@@ -159,7 +177,11 @@ impl<H: Host> Instance<H> {
                         self.rt.leave();
                         (id, base, pc) = frame;
                     } else {
-                        return Ok(regs[..f.results].to_vec());
+                        if CAN_SWITCH && self.rt.fibers.depth() != 0 {
+                            (id, base, pc) = self.return_fiber(f.results)?;
+                        } else {
+                            return Ok(regs[..f.results].to_vec());
+                        }
                     }
                 }
                 Step::Call(next, offset, resume) => {

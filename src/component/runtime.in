@@ -21,7 +21,8 @@ enum T {
     F64,
     Char,
     String,
-    Handle,
+    Own(u32),
+    Borrow(u32),
     Flags(usize),
     List(&'static T),
     Sum(&'static [T]),
@@ -211,7 +212,7 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
         T::F32 => V::F32(f32::from_bits(y)),
         T::F64 => V::F64(f64::from_bits(x)),
         T::Char => V::Char(char::from_u32(y).ok_or(BAD)?),
-        T::Handle => V::Handle(y),
+        T::Own(_) | T::Borrow(_) => V::Handle(y),
         T::Flags(n) => V::Unsigned((y as u64) & ((1u64 << n) - 1)),
         T::String => {
             let n = flat[1] as u32 as usize;
@@ -304,6 +305,16 @@ impl<H: Host> Instance<H> {
             return Err(LIMIT);
         }
         let name = sig.realloc.ok_or(BAD)?;
+        let result = self.nested_canonical(name, &[0, 0, a as u64, n as u64], true)?;
+        let p = *result.first().ok_or(BAD)? as u32 as usize;
+        span(self.mem(sig)?.len(), p, n, a)?;
+        Ok(p)
+    }
+
+    fn nested_canonical(&mut self, name: &str, args: &[u64], allocating: bool) -> R<Vec<u64>> {
+        if self.rt.resources.as_ref().is_some_and(|r| r.nesting >= 8) {
+            return Err(Trap::StackOverflow);
+        }
         let stack_limit = self.rt.limits.max_stack_values;
         let suspended = if self.rt.canonical_lock {
             return Err(BAD);
@@ -336,8 +347,13 @@ impl<H: Host> Instance<H> {
             std::mem::take(&mut self.frames),
             self.rt.pending.take(),
         );
-        self.rt.canonical_lock = true;
-        let result = self.invoke(name, &[0, 0, a as u64, n as u64]);
+        self.rt
+            .resources
+            .get_or_insert_with(Default::default)
+            .nesting += 1;
+        self.rt.canonical_lock = allocating;
+        let result = self.invoke(name, args);
+        self.rt.resources.as_mut().ok_or(BAD)?.nesting -= 1;
         self.rt.canonical_lock = false;
         self.rt.limits.max_stack_values = stack_limit;
         (self.values, self.high, self.frames, self.rt.pending) = saved;
@@ -345,9 +361,7 @@ impl<H: Host> Instance<H> {
         for r in pinned {
             self.rt.heap.unpin(r)?;
         }
-        let p = *result?.first().ok_or(BAD)? as u32 as usize;
-        span(self.mem(sig)?.len(), p, n, a)?;
-        Ok(p)
+        result
     }
 
     fn mem(&self, s: Sig) -> R<&[u8]> {
@@ -377,7 +391,14 @@ impl<H: Host> Instance<H> {
             (T::Char, V::Char(x)) => *x as u64,
             (T::F32, V::F32(x)) => x.to_bits() as u64,
             (T::F64, V::F64(x)) => x.to_bits(),
-            (T::Handle, V::Handle(x)) => *x as u64,
+            (T::Own(ty), V::Handle(x)) => self.insert_handle(ty, *x, true)? as u64,
+            (T::Borrow(ty), V::Handle(x)) => {
+                if local(ty).is_some() {
+                    *x as u64
+                } else {
+                    self.insert_handle(ty, *x, false)? as u64
+                }
+            }
             (T::Product(types), V::Product(values)) if types.len() == values.len() => {
                 for (&ty, x) in types.iter().zip(values) {
                     self.lower_value(ty, x, sig, out)?;
@@ -474,9 +495,15 @@ impl<H: Host> Instance<H> {
         if self.rt.canonical_lock {
             return Err(BAD);
         }
-        let &(interface, function, sig) = LOWER
+        let &binding = LOWER
             .get(name.parse::<usize>().map_err(|_| BAD)?)
             .ok_or(BAD)?;
+        let Lower::Host(interface, function, sig) = binding else {
+            if count != 1 {
+                return Err(BAD);
+            }
+            return self.resource_call(binding, self.values[base] as u32);
+        };
         let result = sig.result.layout();
         let params = T::Product(sig.params);
         let layout = params.layout();
@@ -519,14 +546,18 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         }
         let mut budget = MAX_BYTES;
-        let V::Product(values) = lift(params, args, mem, sig.encoding, &mut budget)? else {
+        let mut lifted = lift(params, args, mem, sig.encoding, &mut budget)?;
+        self.transfer_handles(params, &mut lifted)?;
+        let V::Product(values) = lifted else {
             return Err(BAD);
         };
         let value = self.host.canonical(interface, function, &values)?;
         let mut out = vec![];
         match (sig.result, value) {
             (T::Unit, None) => {}
-            (_, Some(x)) => self.lower_value(sig.result, &x, sig, &mut out)?,
+            (_, Some(x)) => {
+                self.lower_checked(|vm| vm.lower_value(sig.result, &x, sig, &mut out))?
+            }
             _ => return Err(BAD),
         }
         if let Some(dst) = dst {
@@ -552,19 +583,33 @@ impl<H: Host> Instance<H> {
         }
         self.values.clear();
         self.high.clear();
-        let mut flat = Vec::new();
-        for (&ty, value) in sig.params.iter().zip(args) {
-            self.lower_value(ty, value, sig, &mut flat)?;
+        let flat = self.lower_checked(|vm| {
+            let mut flat = Vec::new();
+            for (&ty, value) in sig.params.iter().zip(args) {
+                vm.lower_value(ty, value, sig, &mut flat)?;
+            }
+            if flat.len() > 16 {
+                let t = T::Product(sig.params);
+                let layout = t.layout();
+                let p = vm.realloc_canonical(sig, layout.size, layout.align)?;
+                store(t, &flat, &mut vm.mem_mut(sig)?[p..p + layout.size])?;
+                flat.clear();
+                flat.push(p as u64);
+            }
+            Ok(flat)
+        })?;
+        let raw = self.invoke(core, &flat);
+        // A borrow is scoped to this call, even if guest code trapped or
+        // neglected to drop the borrowed handle. Keep the original trap.
+        if let Some(table) = self.rt.resources.as_mut() {
+            if table.borrow_count != 0 {
+                table.entries.retain(|_, entry| entry.2);
+                table.borrow_count = 0;
+                raw?;
+                return Err(Trap::InvalidReference);
+            }
         }
-        if flat.len() > 16 {
-            let t = T::Product(sig.params);
-            let layout = t.layout();
-            let p = self.realloc_canonical(sig, layout.size, layout.align)?;
-            store(t, &flat, &mut self.mem_mut(sig)?[p..p + layout.size])?;
-            flat.clear();
-            flat.push(p as u64);
-        }
-        let raw = self.invoke(core, &flat)?;
+        let raw = raw?;
         let ty = sig.result;
         let l = ty.layout();
         let memory = self.mem(sig)?;
@@ -586,7 +631,9 @@ impl<H: Host> Instance<H> {
         let value = if matches!(ty, T::Unit) {
             None
         } else {
-            Some(lift(ty, &result, memory, sig.encoding, &mut budget)?)
+            let mut v = lift(ty, &result, memory, sig.encoding, &mut budget)?;
+            self.transfer_handles(ty, &mut v)?;
+            Some(v)
         };
         if let Some(post) = sig.post {
             self.invoke(post, &raw)?;

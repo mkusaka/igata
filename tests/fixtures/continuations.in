@@ -1,0 +1,15 @@
+use igata_guest::{Instance, Limits, Trap::*};
+fn main() {
+    let mut g = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(g.export_run(), Ok(20));
+    assert_eq!(g.export_bound(), Ok(-12));
+    assert_eq!(g.export_raise(), Ok(3));
+    assert_eq!(g.export_exchange(), Ok(17));
+    assert_eq!(g.export_byref(), Ok(41));
+    assert_eq!(g.export_wide(), Ok(42));
+    assert_eq!(g.export_fresh(), Ok(37));
+    assert_eq!(g.export_reuse(), Err(InvalidReference));
+    assert_eq!(g.export_empty(), Err(NullReference));
+    assert_eq!(g.export_unhandled(), Err(UncaughtException(0)));
+    assert_eq!(g.export_run(), Ok(20));
+}

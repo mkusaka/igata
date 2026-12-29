@@ -1,0 +1,132 @@
+impl<H: Host> Instance<H> {
+    fn save_fiber(
+        &mut self,
+        at: fibers::Location,
+        dst: usize,
+        handlers: &'static [fibers::Handler],
+    ) -> fibers::Context {
+        // A completed call can leave a larger scratch buffer behind. Park
+        // only live registers, and avoid retaining a large allocation for
+        // each of many small continuations.
+        fn park<T>(buffer: &mut Vec<T>) -> Vec<T> {
+            let mut parked = std::mem::take(buffer);
+            if parked.capacity() > parked.len().saturating_mul(2) {
+                parked.shrink_to_fit();
+            }
+            parked
+        }
+        fibers::Context {
+            at,
+            dst,
+            handlers,
+            low: park(&mut self.values),
+            high: park(&mut self.high),
+            frames: park(&mut self.frames),
+        }
+    }
+
+    fn load_fiber(&mut self, ctx: fibers::Context) -> Result<fibers::Location, Trap> {
+        self.values = ctx.low;
+        self.high = ctx.high;
+        self.frames = ctx.frames;
+        self.rt.heap.suspend(&[])?;
+        let depth = self.frames.len() + self.rt.fibers.depth();
+        self.rt.fiber_depth(depth)?;
+        Ok(ctx.at)
+    }
+
+    fn return_fiber(&mut self, results: usize) -> Result<fibers::Location, Trap> {
+        let mut parent = self.rt.fibers.pop().ok_or(Trap::InvalidReference)?;
+        parent.supply(
+            &self.values[..results],
+            if WIDE { &self.high[..results] } else { &[] },
+            WIDE,
+            self.rt.fibers.remaining(self.rt.limits.max_stack_values)?,
+        )?;
+        self.load_fiber(parent)
+    }
+
+    fn transfer(
+        &mut self,
+        id: usize,
+        base: usize,
+        event: &fibers::Transfer,
+    ) -> Result<fibers::Location, Trap> {
+        use fibers::{Handler, Transfer::*};
+        let limit = self.rt.limits.max_stack_values;
+        let (offset, n, pc) = match *event {
+            Resume { lo, count, pc, .. }
+            | Suspend { lo, count, pc, .. }
+            | Switch { lo, count, pc, .. } => (lo, count, pc),
+        };
+        let dst = base + offset;
+        let mut low = self.values[dst..dst + n].to_vec();
+        let mut high = if WIDE {
+            self.high[dst..dst + n].to_vec()
+        } else {
+            Vec::new()
+        };
+        let at = (id, base, pc);
+        let mut target = match *event {
+            Resume {
+                handlers,
+                throw,
+                reference,
+                ..
+            } => {
+                let mut stack = self.rt.fibers.take(self.values[dst + n])?;
+                let parent = self.save_fiber(at, dst, handlers);
+                self.rt.fibers.push(parent);
+                if reference || throw.is_some() {
+                    self.rt.pending = Some(match throw {
+                        Some(tag) => self.rt.throw(tag, &low, &high)?,
+                        None => low[0],
+                    });
+                    low.clear();
+                    high.clear();
+                    // A fresh continuation has not entered a handler yet.
+                    if stack.last().is_some_and(|ctx| ctx.at.2 == 0) {
+                        return self.return_fiber(0);
+                    }
+                }
+                stack
+                    .pop()
+                    .map(|next| {
+                        self.rt.fibers.extend(stack);
+                        next
+                    })
+                    .ok_or(Trap::InvalidReference)?
+            }
+            Suspend { tag, .. } | Switch { tag, .. } => {
+                let switching = matches!(event, Switch { .. });
+                let (index, handler) = self.rt.fibers.find(tag, switching)?;
+                let next = if switching {
+                    Some(self.rt.fibers.take(self.values[dst + n])?)
+                } else {
+                    None
+                };
+                let mut chain = self.rt.fibers.split_off(index + 1);
+                chain.push(self.save_fiber(at, dst, &[]));
+                low.push(self.rt.fibers.store(chain, limit)?);
+                if WIDE {
+                    high.push(0);
+                }
+                if let Some(mut stack) = next {
+                    let next = stack.pop().ok_or(Trap::InvalidReference)?;
+                    self.rt.fibers.extend(stack);
+                    next
+                } else {
+                    let Handler::Label(_, slot, jump) = handler else {
+                        return Err(Trap::InvalidReference);
+                    };
+                    let mut parent = self.rt.fibers.pop().ok_or(Trap::InvalidReference)?;
+                    parent.dst = parent.at.1 + slot;
+                    parent.at.2 = jump;
+                    parent
+                }
+            }
+        };
+        target.supply(&low, &high, WIDE, self.rt.fibers.remaining(limit)?)?;
+        self.load_fiber(target)
+    }
+}

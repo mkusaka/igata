@@ -79,7 +79,7 @@ impl<'a> Linker<'a> {
                     continue;
                 }
                 ImportSection(s) => {
-                    for item in s {
+                    for item in s.into_imports() {
                         let Import { module, name, ty } = item?;
                         let inst = args
                             .iter()
@@ -89,7 +89,7 @@ impl<'a> Linker<'a> {
                             .get(name)
                             .ok_or("missing core instance export")?;
                         let kind = match ty {
-                            TypeRef::Func(t) => {
+                            TypeRef::Func(t) | TypeRef::FuncExact(t) => {
                                 if let Symbol::Import(i) = sym {
                                     let n = self.imports.len() as u32;
                                     self.imports.entry(i).or_insert((n, part.types + t));
@@ -132,7 +132,7 @@ impl<'a> Linker<'a> {
                         let export = export?;
                         result.insert(
                             export.name,
-                            part.items[export.kind as usize][export.index as usize],
+                            part.items[super::core_space(export.kind)][export.index as usize],
                         );
                     }
                     continue;

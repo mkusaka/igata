@@ -59,6 +59,10 @@ The default host rejects function calls. The WASI host exposes a capability-base
 ## Development and status
 
 - [Implementation status and evidence](docs/progress.md)
+- [Full guest execution](docs/large.md)
+- [Threads and atomics](docs/threads.md)
+- [Components, WIT and WASI Preview 2](docs/components.md)
+- [AOT performance comparison](docs/aot.md)
 - [Recipe source drift](docs/build-monitor.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Roadmap and acceptance criteria](docs/roadmap.md)

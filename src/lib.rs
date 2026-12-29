@@ -19,6 +19,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
     wide: bool,
+    continuations: std::collections::BTreeMap<u32, u32>,
     hot: std::collections::BTreeSet<usize>,
     inline: Vec<Option<usize>>,
     types: Vec<FuncType>,
@@ -79,6 +80,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             | WasmFeatures::RELAXED_SIMD
             | WasmFeatures::TAIL_CALL
             | WasmFeatures::MULTI_MEMORY
+            | WasmFeatures::STACK_SWITCHING
             | WasmFeatures::THREADS
             | WasmFeatures::MEMORY64,
     );
@@ -107,7 +109,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                 for group in s {
                     for ty in group?.into_types() {
                         m.parents
-                            .push(ty.supertype_idx.and_then(|i| i.as_module_index()));
+                            .push(ty.supertype_idxs.first().and_then(|i| i.as_module_index()));
                         let mut fields = Vec::new();
                         let f = match ty.composite_type.inner {
                             CompositeInnerType::Func(f) => Some(f),
@@ -119,16 +121,24 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                                 fields.push(objects::Field::new(a.0));
                                 None
                             }
-                            _ => return Err("continuation types unsupported".into()),
+                            CompositeInnerType::Cont(ct) => {
+                                let ty =
+                                    ct.0.as_module_index()
+                                        .ok_or("expected a continuation signature")?;
+                                m.continuations.insert(m.types.len() as u32, ty);
+                                None
+                            }
                         };
                         m.fields.push(fields);
-                        m.object.push(f.is_none());
+                        m.object.push(
+                            f.is_none() && !m.continuations.contains_key(&(m.types.len() as u32)),
+                        );
                         m.types.push(f.unwrap_or_else(|| FuncType::new([], [])));
                     }
                 }
             }
             ImportSection(s) => {
-                for imp in s {
+                for imp in s.into_imports() {
                     let i = imp?;
                     match i.ty {
                         TypeRef::Func(t) => {
@@ -320,7 +330,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
         }
         let mut ops = body.get_operators_reader()?;
         while !ops.eof() {
-            match bytes[ops.original_position()] {
+            match bytes[ops.original_position() as usize] {
                 0xfd => m.wide = true,
                 0x1f | 0x0a | 6 => m.exceptions = true,
                 _ => {}
@@ -468,7 +478,13 @@ native-simd=[]
         })
         .collect::<Vec<_>>();
     writeln!(root, "static EMPTY_TAGS:&[Option<u32>]=&{host_tags:?};")?;
+    writeln!(
+        root,
+        "const CAN_SWITCH:bool={};",
+        !m.continuations.is_empty()
+    )?;
     root.push_str(include_str!("driver.in"));
+    root.push_str(include_str!("switch.in"));
     root.push_str(include_str!("snapshot.in"));
     root.push_str(include_str!("worker.in"));
     if m.memories.iter().any(|mem| mem.shared) {
@@ -583,6 +599,7 @@ native-simd=[]
     }
     m.inline = vec![None; m.funcs.len()];
     if !o.profile_funcs
+        && m.continuations.is_empty()
         && shards <= 1
         && !m.wide
         && !matches!(o.profile.as_str(), "fast-build" | "size")
@@ -750,6 +767,7 @@ native-simd=[]
     if m.wide {
         output.put(&dir.join("simd.rs"), include_str!("simd.rs"))?;
     }
+    output.put(&dir.join("fibers.rs"), include_str!("fibers.rs"))?;
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
     output.put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
@@ -934,11 +952,25 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
                 Operator::Call { function_index } | Operator::ReturnCall { function_index } => {
                     pending.push(function_index)
                 }
+                Operator::ContNew { cont_type_index } => {
+                    pending.append(
+                        &mut by_type[m.canonical(
+                            *m.continuations
+                                .get(&cont_type_index)
+                                .ok_or("invalid continuation type")?,
+                        )],
+                    );
+                }
                 Operator::CallIndirect { type_index, .. }
                 | Operator::ReturnCallIndirect { type_index, .. }
                 | Operator::CallRef { type_index }
                 | Operator::ReturnCallRef { type_index } => {
-                    pending.append(&mut by_type[m.canonical(type_index)]);
+                    // Discovery runs before per-function validation.
+                    let signature = *m
+                        .signatures
+                        .get(type_index as usize)
+                        .ok_or("invalid call signature")?;
+                    pending.append(&mut by_type[signature]);
                 }
                 _ => {}
             }

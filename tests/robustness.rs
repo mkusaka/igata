@@ -157,6 +157,9 @@ fn malformed_inputs_fail_without_overwriting_previous_output() {
         "(module (func i32.add))",
         "(module (memory 2 1))",
         "(module (start 123))",
+        r#"(module (func (export "bad") unreachable call_ref 999))"#,
+        r#"(module (func (export "bad") unreachable cont.new 999))"#,
+        r#"(module (table 1 funcref) (func (export "bad") unreachable call_indirect (type 999)))"#,
     ] {
         fs::write(&input, bad).unwrap();
         assert!(igata::compile(&input, &out).is_err(), "{bad}");

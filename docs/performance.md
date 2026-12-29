@@ -60,7 +60,7 @@ An independent balanced run used 101 samples of 50,000 iterations following leaf
 | Ring | 2.533 / 19.065 / 45.971 | 3.223 / 15.651 / 50.879 | 1.27 |
 | Calls | 0.587 / 5.430 / 35.656 | 4.225 / 17.072 / 41.111 | 7.19 |
 
-The remaining call-loop cost warrants separate profiling of quota checks, fuel charges and register copies before further changes.
+Later [AOT experiments](aot.md) measure separate changes to leaf frame checks, fuel accounting, and counted loops against wasm2c.
 
 ## Function profiles
 

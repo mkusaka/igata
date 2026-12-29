@@ -1,0 +1,134 @@
+#[derive(Clone, Copy)]
+enum Lower {
+    Host(&'static str, &'static str, Sig),
+    New(u32),
+    Rep(u32),
+    Drop(u32),
+}
+
+fn local(ty: u32) -> Option<Option<&'static str>> {
+    LOCAL_RESOURCES
+        .iter()
+        .find(|(id, _)| *id == ty)
+        .map(|(_, dtor)| *dtor)
+}
+
+impl<H: Host> Instance<H> {
+    // A later field in an aggregate may fail to lower. The allocator cannot
+    // call imports, so handles created since this checkpoint have not escaped.
+    fn lower_checked<U>(&mut self, op: impl FnOnce(&mut Self) -> R<U>) -> R<U> {
+        let before = self.rt.resources.as_ref().map_or(0, |r| r.next);
+        let result = op(self);
+        if result.is_err() {
+            if let Some(table) = self.rt.resources.as_mut() {
+                if table.next > before {
+                    let removed = table.entries.split_off(&(before + 1));
+                    table.borrow_count -= removed.values().filter(|entry| !entry.2).count();
+                }
+            }
+        }
+        result
+    }
+
+    fn insert_handle(&mut self, ty: u32, rep: u32, owned: bool) -> R<u32> {
+        let table = self.rt.resources.get_or_insert_with(Default::default);
+        if table.entries.len() >= 65536 {
+            return Err(LIMIT);
+        }
+        let id = table.next.checked_add(1).ok_or(LIMIT)?;
+        table.next = id;
+        table.entries.insert(id, (ty, rep, owned));
+        if !owned {
+            table.borrow_count += 1;
+        }
+        Ok(id)
+    }
+    fn resource_call(&mut self, op: Lower, id: u32) -> R<Vec<u64>> {
+        if let Lower::New(ty) = op {
+            if local(ty).is_none() {
+                return Err(Trap::InvalidReference);
+            }
+            return Ok(vec![self.insert_handle(ty, id, true)? as u64]);
+        }
+        let table = self.rt.resources.as_mut().ok_or(Trap::InvalidReference)?;
+        let &(ty, rep, owned) = table.entries.get(&id).ok_or(Trap::InvalidReference)?;
+        match op {
+            Lower::Rep(expected) if expected == ty && local(ty).is_some() => Ok(vec![rep as u64]),
+            Lower::Drop(expected) if expected == ty => {
+                // Remove before calling untrusted code. Even a trapping destructor
+                // may have performed effects, so the handle must stay consumed.
+                table.entries.remove(&id);
+                if !owned {
+                    table.borrow_count = table.borrow_count.checked_sub(1).ok_or(BAD)?;
+                } else if let Some(dtor) = local(ty) {
+                    if let Some(name) = dtor {
+                        self.nested_canonical(name, &[rep as u64], false)?;
+                    }
+                } else if self
+                    .host
+                    .canonical("resource-drop", &ty.to_string(), &[V::Handle(rep)])?
+                    .is_some()
+                {
+                    return Err(BAD);
+                }
+                Ok(vec![])
+            }
+            _ => Err(Trap::InvalidReference),
+        }
+    }
+
+    // Validate a whole aggregate before moving any entry out of the table.
+    // Repeated borrows are legal. Moving a borrowed resource or moving a
+    // single owner twice is not.
+    fn transfer_handles(&mut self, ty: T, v: &mut V) -> R<()> {
+        use std::collections::BTreeMap;
+        fn walk(
+            table: Option<&ComponentResources>,
+            ty: T,
+            v: &mut V,
+            seen: &mut BTreeMap<u32, bool>,
+        ) -> R<()> {
+            match (ty, v) {
+                (T::Own(kind) | T::Borrow(kind), V::Handle(handle)) => {
+                    let id = *handle;
+                    let &(actual, rep, owned) = table
+                        .and_then(|t| t.entries.get(&id))
+                        .ok_or(Trap::InvalidReference)?;
+                    let moving = matches!(ty, T::Own(_));
+                    if kind != actual
+                        || moving && !owned
+                        || seen.insert(id, moving).is_some_and(|prev| prev || moving)
+                    {
+                        return Err(Trap::InvalidReference);
+                    }
+                    *handle = rep;
+                }
+                (T::Product(types), V::Product(values)) => {
+                    for (&t, value) in types.iter().zip(values) {
+                        walk(table, t, value, seen)?
+                    }
+                }
+                (T::List(item), V::List(values)) => {
+                    for value in values {
+                        walk(table, *item, value, seen)?
+                    }
+                }
+                (T::Sum(cases), V::Case(id, Some(payload))) => {
+                    walk(table, *cases.get(*id as usize).ok_or(BAD)?, payload, seen)?
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        let mut seen = BTreeMap::new();
+        walk(self.rt.resources.as_deref(), ty, v, &mut seen)?;
+        if let Some(table) = self.rt.resources.as_mut() {
+            for (id, moving) in seen {
+                if moving {
+                    table.entries.remove(&id);
+                }
+            }
+        }
+        Ok(())
+    }
+}

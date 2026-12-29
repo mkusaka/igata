@@ -1,4 +1,5 @@
 pub enum Step {
+    Transfer(&'static fibers::Transfer),
     Return,
     Throw(u64, usize),
     Unwind(u64),

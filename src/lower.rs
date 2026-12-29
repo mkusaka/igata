@@ -48,6 +48,96 @@ pub(super) struct Lowered {
     pub groups: Vec<String>,
 }
 
+fn check_leaf(out: &mut String, off: usize, callee: usize) -> std::fmt::Result {
+    write!(
+        out,
+        "rt.check_leaf((base+{off}).saturating_add(N{callee}),C{callee})?;"
+    )
+}
+
+// Recognize single-block loops with a final i32 countdown. The body may
+// affect only locals and must neither trap nor change the counter. Thus
+// every leaf frame check is invariant and can run once per batch. Charge
+// the first iteration in ordinary order, then prepay up to 63 more, never
+// crossing the last fully funded iteration or the final backedge.
+fn countdowns(
+    m: &Module,
+    ops: &[crate::fold::Instruction<'_>],
+    starts: &std::collections::BTreeSet<usize>,
+    raw: &[u8],
+) -> Res<std::collections::BTreeMap<usize, String>> {
+    let mut headers = std::collections::BTreeMap::new();
+    if m.wide || !m.continuations.is_empty() {
+        return Ok(headers);
+    }
+    'candidate: for (&start, &end) in starts.iter().zip(starts.iter().skip(1)) {
+        if start == 0
+            || end - start > 64
+            || !matches!(
+                ops[start - 1].0,
+                Loop {
+                    blockty: BlockType::Empty
+                }
+            )
+        {
+            continue;
+        }
+        let [
+            body @ ..,
+            (
+                LocalGet {
+                    local_index: counter,
+                },
+                ..,
+            ),
+            (I32Const { value }, ..),
+            (step, ..),
+            (LocalTee { local_index }, ..),
+            (BrIf { relative_depth: 0 }, ..),
+        ] = &ops[start..end]
+        else {
+            continue;
+        };
+        if counter != local_index
+            || !matches!((step, *value), (I32Sub, 1) | (I32Add, -1))
+            || ops[start..end].iter().any(|it| it.3)
+        {
+            continue;
+        }
+        let mut cost = (end - start).to_string();
+        let mut checks = String::new();
+        for (op, pos, h, _) in body {
+            match *op {
+                LocalSet { local_index } | LocalTee { local_index } if local_index != *counter => {}
+                Call { function_index } if m.inline[function_index as usize].is_some() => {
+                    let callee = m.inline[function_index as usize].unwrap();
+                    let off = h - m.sig(function_index).params().len();
+                    write!(cost, "+C{callee}")?;
+                    check_leaf(&mut checks, off, callee)?;
+                }
+                // Constants, local reads, select, comparisons, bit operations,
+                // non-trapping integer arithmetic and integer conversions.
+                _ if matches!(raw[*pos], 0x01|0x1a..=0x1c|0x20|0x41..=0x42|0x45..=0x5a|
+                    0x67..=0x6c|0x71..=0x7e|0x83..=0x8a|0xa7|0xac..=0xad|0xc0..=0xc4) => {}
+                _ => continue 'candidate,
+            }
+        }
+        headers.insert(
+            start,
+            format!(
+                "{checks}
+                const PER_ITER:u64={cost};
+                let remaining=(x[{counter}] as u32).wrapping_sub(1) as u64;
+                let cap=(1024u64/PER_ITER).saturating_sub(1).min(63);
+                let extra=remaining.min(cap).min(rt.limits.fuel/PER_ITER);
+                rt.limits.fuel-=extra*PER_ITER;
+                for _ in 0..(extra+1){{"
+            ),
+        );
+    }
+    Ok(headers)
+}
+
 pub(super) fn lower(
     m: &Module,
     f: FuncToValidate<ValidatorResources>,
@@ -156,6 +246,11 @@ pub(super) fn lower(
             Call { function_index } if m.inline[*function_index as usize].is_some() => {}
             Call { .. }
             | CallIndirect { .. }
+            | Suspend { .. }
+            | Resume { .. }
+            | ResumeThrow { .. }
+            | ResumeThrowRef { .. }
+            | Switch { .. }
             | CallRef { .. }
             | BrOnNull { .. }
             | BrOnNonNull { .. }
@@ -166,9 +261,10 @@ pub(super) fn lower(
             }
             _ => {}
         }
-        ops.push((op, pos, top, dead));
+        ops.push((op, pos as usize, top, dead));
     }
     reader.finish()?;
+    let batches = countdowns(m, &ops, &starts, raw)?;
     crate::fold::simplify(&mut ops, &starts, raw);
     if !stack.is_empty() {
         return Err("missing function end".into());
@@ -210,7 +306,8 @@ pub(super) fn lower(
             if !terminated {
                 writeln!(block, "pc={i};")?
             }
-            writeln!(code, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+            let batch = batches.get(&start).map_or("", String::as_str);
+            writeln!(code, "{start}=>{{rt.tick({cost})?;{batch}{block}}},")?;
             if split && i - first >= FRAGMENT {
                 fragments.push((first, start, std::mem::take(&mut code)));
                 first = i;
@@ -295,6 +392,105 @@ pub(super) fn lower(
             | Operator::TryTable { .. }
             | Try { .. }
             | Delegate { .. } => {}
+            ContNew { cont_type_index: t } => {
+                let sig = m.canonical(m.continuations[&t]);
+                writeln!(
+                    out,
+                    "if x[{a}]==u64::MAX{{return Err(Trap::NullReference)}} x[{a}]=rt.fibers.new_func(indirect(x[{a}],{sig})?,rt.limits.max_stack_values.saturating_sub(base+x.len()))?;"
+                )?;
+            }
+            ContBind {
+                argument_index,
+                result_index,
+            } => {
+                let arity = |t| m.types[m.continuations[&t] as usize].params().len();
+                let lo = a - (arity(argument_index) - arity(result_index));
+                writeln!(
+                    out,
+                    "x[{lo}]=rt.fibers.bind(x[{a}],&x[{lo}..{a}],if WIDE{{&hi[{lo}..{a}]}}else{{&[]}},WIDE,rt.limits.max_stack_values.saturating_sub(base+x.len()))?;"
+                )?;
+            }
+            Resume {
+                cont_type_index,
+                ref resume_table,
+            }
+            | ResumeThrowRef {
+                cont_type_index,
+                ref resume_table,
+            }
+            | ResumeThrow {
+                cont_type_index,
+                ref resume_table,
+                ..
+            } => {
+                let reference = matches!(op, ResumeThrowRef { .. });
+                let (count, throw) = if reference {
+                    (1, None)
+                } else if let ResumeThrow { tag_index: t, .. } = op {
+                    (
+                        m.types[m.tags[t as usize] as usize].params().len(),
+                        Some(m.tag_ids[t as usize]),
+                    )
+                } else {
+                    (
+                        m.types[m.continuations[&cont_type_index] as usize]
+                            .params()
+                            .len(),
+                        None,
+                    )
+                };
+                let mut hs = String::new();
+                for handler in &resume_table.handlers {
+                    match *handler {
+                        Handle::OnLabel { tag, label: depth } => {
+                            let l = label(depth);
+                            write!(
+                                hs,
+                                "fibers::Handler::Label({},{},{}),",
+                                m.tag_ids[tag as usize], l.base, l.target
+                            )?;
+                        }
+                        Handle::OnSwitch { tag } => {
+                            write!(hs, "fibers::Handler::Switch({}),", m.tag_ids[tag as usize])?
+                        }
+                    }
+                }
+                write!(
+                    out,
+                    "return {finish}(Step::Transfer(&fibers::Transfer::Resume{{lo:{},count:{count},pc:{},handlers:&[{hs}],reference:{reference},throw:{throw:?}}}));",
+                    a - count,
+                    i + 1
+                )?;
+                terminated = true;
+            }
+            Suspend { tag_index: t } => {
+                let count = m.types[m.tags[t as usize] as usize].params().len();
+                write!(
+                    out,
+                    "return {finish}(Step::Transfer(&fibers::Transfer::Suspend{{lo:{},count:{count},pc:{},tag:{}}}));",
+                    h - count,
+                    i + 1,
+                    m.tag_ids[t as usize]
+                )?;
+                terminated = true;
+            }
+            Switch {
+                cont_type_index,
+                tag_index: t,
+            } => {
+                let count = m.types[m.continuations[&cont_type_index] as usize]
+                    .params()
+                    .len()
+                    - 1;
+                write!(
+                    out,
+                    "return {finish}(Step::Transfer(&fibers::Transfer::Switch{{lo:{},count:{count},pc:{},tag:{}}}));",
+                    a - count,
+                    i + 1,
+                    m.tag_ids[t as usize]
+                )?;
+                terminated = true;
+            }
             Rethrow { relative_depth } => {
                 let owner = stack[stack.len() - 1 - relative_depth as usize];
                 let handle = legacy.get(&owner).ok_or("missing rethrow target")?.handle;
@@ -368,11 +564,16 @@ pub(super) fn lower(
                 out.push_str(&jump(label(relative_depth), h));
                 terminated = true
             }
-            BrIf { relative_depth } => write!(
-                out,
-                "if x[{a}] as u32!=0{{{}}}",
-                jump(label(relative_depth), a)
-            )?,
+            BrIf { relative_depth } => {
+                if batches.contains_key(&start) {
+                    out.push('}');
+                }
+                write!(
+                    out,
+                    "if x[{a}] as u32!=0{{{}}}",
+                    jump(label(relative_depth), a)
+                )?
+            }
             Operator::BrTable { targets } => {
                 write!(out, "match x[{a}] as u32{{")?;
                 for (k, d) in targets.targets().enumerate() {
@@ -391,10 +592,12 @@ pub(super) fn lower(
                 let p = sig.params().len();
                 let n = sig.results().len();
                 let off = h - p;
+                if !batches.contains_key(&start) {
+                    check_leaf(out, off, callee)?;
+                }
                 write!(
                     out,
                     "{{
-                rt.check_leaf((base+{off}).saturating_add(N{callee}),C{callee})?;
                 let mut tmp=[0u64;N{callee}];
                 tmp[..{p}].copy_from_slice(&x[{off}..{h}]);
                 leaf{callee}(&mut tmp);
@@ -530,7 +733,7 @@ pub(super) fn lower(
                 "rt.elements[{elem_index}]=std::borrow::Cow::Borrowed(&[]);"
             )?,
             _ if (0x28..=0x3e).contains(&tag) => {
-                let mut r = BinaryReader::new(&raw[pos + 1..], pos + 1);
+                let mut r = BinaryReader::new(&raw[pos + 1..], pos as u64 + 1);
                 let (mem, shared, offset) = memory_operand(m, &mut r)?;
                 // The memory's sharing mode is fixed by the module. Keep
                 // synchronization out of private scalar loads and stores.

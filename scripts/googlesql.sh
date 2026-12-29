@@ -20,6 +20,8 @@ if [[ -z ${IGATA_BIN:-} ]]; then
 fi
 "${IGATA_BIN:-target/debug/igata}" compile "$work/googlesql.wasm" -o "$work/guest" --split-crates 256 --split 24 --jobs 2 \
     --entry _initialize --entry wasm_init --entry wasm_alloc --entry wasm_free \
+    --entry w_0_0 --entry w_615_7 --entry w_1247_17 --entry w_1570_158 --entry w_1570_140 \
+    --entry w_1570_137 --entry w_1570_155 --entry w_1570_121 --entry w_1570_118 \
     --entry w_0_2 --entry w_611_0 --entry w_611_87 --entry w_615_9 --entry w_615_12 --entry w_1293_23 \
     --entry w_1482_0 --entry w_1482_129 --entry w_1561_0 --entry w_1561_69 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31

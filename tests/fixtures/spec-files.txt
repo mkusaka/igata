@@ -55,3 +55,6 @@ throw
 throw_ref
 try_table
 unreachable
+stack-resume_throw
+stack-validation
+stack-validation_gc

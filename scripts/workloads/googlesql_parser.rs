@@ -130,13 +130,16 @@ fn analyze_literals_and_reject_unknown_table() {
         assert_eq!(handle[0], 8);
         assert!(handle[1..].iter().any(|b| b & 127 != 0));
     }
-    let missing = "select * from unknown_table";
-    for sql in ["select 1", missing, "select 123 as answer", "select 'ok'"] {
+    let request = |sql: &str| {
         let mut request = encode(10, sql.as_bytes());
         request.extend(encode(18, &options));
         request.extend(encode(26, &catalog));
         request.extend(encode(34, &factory));
-        let analyzed = call(&mut vm, "w_0_2", &request);
+        request
+    };
+    let missing = "select * from unknown_table";
+    for sql in ["select 1", missing, "select 123 as answer", "select 'ok'"] {
+        let analyzed = call(&mut vm, "w_0_2", &request(sql));
         if sql == missing {
             assert_eq!(
                 field(122, &analyzed),
@@ -149,6 +152,60 @@ fn analyze_literals_and_reject_unknown_table() {
         let resolved = encode(10, field(10, &statement));
         // ResolvedQueryStmt from the analyzer, independent of the parser AST kind.
         assert_eq!(call(&mut vm, "w_1293_23", &resolved), [8, 39]);
+        assert!(call(&mut vm, "w_615_12", &output).is_empty());
+    }
+    // AnalyzeExpression can fold a cast into a typed ResolvedLiteral.
+    // Read the Value while the AnalyzerOutput still owns the expression.
+    enum Expected<'a> {
+        Literal(u8, &'a str, &'a [u8]),
+        NullInt64,
+        DeferredCast,
+        Error(&'a [u8]),
+    }
+    use Expected::*;
+    for (sql, expected) in [
+        ("CAST('42' AS INT64)", Literal(3, "w_1570_137", &[8, 42])),
+        ("SAFE_CAST('oops' AS INT64)", NullInt64),
+        ("CAST('oops' AS INT64)", DeferredCast),
+        ("DATE '2025-02-29'", Error(b"Invalid DATE literal [at 1:1]")),
+        // 19,782 days since the epoch, encoded as a protobuf varint.
+        (
+            "CAST('2024-02-29' AS DATE)",
+            Literal(11, "w_1570_121", &[8, 0xc6, 0x9a, 1]),
+        ),
+        (
+            "CAST(42 AS STRING)",
+            Literal(9, "w_1570_155", b"\x0a\x0242"),
+        ),
+        ("CAST('true' AS BOOL)", Literal(6, "w_1570_118", &[8, 1])),
+        ("CAST('false' AS BOOL)", Literal(6, "w_1570_118", &[])),
+    ] {
+        let result = call(&mut vm, "w_0_0", &request(sql));
+        if let Error(message) = expected {
+            assert_eq!(field(122, &result), message, "{sql}");
+            continue;
+        }
+        let output = encode(10, field(18, &result));
+        let expr = call(&mut vm, "w_615_7", &output);
+        let resolved = encode(10, field(10, &expr));
+        let kind = call(&mut vm, "w_1293_23", &resolved);
+        if matches!(expected, DeferredCast) {
+            assert_eq!(kind, [8, 12], "{sql}");
+        } else {
+            assert_eq!(kind, [8, 4], "{sql}");
+            let literal = call(&mut vm, "w_1247_17", &resolved);
+            let value = encode(10, field(10, &literal));
+            let ty = call(&mut vm, "w_1570_158", &value);
+            let is_null = call(&mut vm, "w_1570_140", &value);
+            if let Literal(type_id, getter, bytes) = expected {
+                assert_eq!(ty, [8, type_id], "{sql}");
+                assert!(is_null.is_empty(), "{sql}");
+                assert_eq!(call(&mut vm, getter, &value), bytes, "{sql}");
+            } else {
+                assert_eq!(ty, [8, 3], "{sql}");
+                assert_eq!(is_null, [8, 1], "{sql}");
+            }
+        }
         assert!(call(&mut vm, "w_615_12", &output).is_empty());
     }
     for (release, handle) in [

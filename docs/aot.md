@@ -94,3 +94,44 @@ and checks duplicated callees and multiple results.
 The final mix medians were 2.346 and 2.152 ns, and ring medians were
 3.695 and 3.472 ns. All return values and the 16 KiB memory image still
 matched. These observations cover this synthetic workload only.
+
+### Counted loops
+
+A single straight-line Wasm block ending in a decrement of an i32 local
+and a conditional backedge can run several iterations between budget
+polls. The translator verifies that the body never writes the countdown
+local. Other local writes, total integer operations, and eligible direct
+leaf calls are allowed. The first iteration pays the original block and
+leaf charges, including frame checks in call order. Only complete further
+iterations that fit in the remaining fuel are prepaid. A batch spans at
+most 64 iterations and limits the additional work to fit a 1,024-opcode
+budget including leaf costs. A single larger iteration runs alone.
+Cancellation and deadline checks still occur at each batch boundary.
+
+The paired runs below used the same balanced command and parameters.
+The run order was baseline, optimized, optimized, baseline. Each cell is
+a pair of median nanoseconds per iteration. Both baselines include
+straight-line leaf substitution.
+
+| Kernel | Baseline | Counted loops | Native Rust during optimized runs | wasm2c during optimized runs |
+|---|---:|---:|---:|---:|
+| Mix | 2.141 / 2.304 | 1.518 / 1.447 | 1.463 / 1.422 | 1.460 / 1.421 |
+| Calls | 2.781 / 2.918 | 0.621 / 0.585 | 0.606 / 0.580 | 0.588 / 0.577 |
+| Ring | 3.334 / 2.510 | 3.677 / 2.840 | 3.035 / 2.452 | 2.599 / 2.332 |
+
+The ring loop was ineligible because of its memory operations. Its
+variation illustrates the host contention in this experiment.
+All four runs verified results and memory. The generated guest test
+in `tests/loops.rs` compares both countdown encodings with equivalent
+loops that receive the decrement as an argument, forcing one ordinary
+checkpoint per iteration. Across 38,448 comparisons it checks the
+return or trap and unspent fuel, including zero and negative initial counters,
+partially funded calls and batch boundaries. Separate cases exercise
+depth, stack limits, deadlines, a counter overwritten inside the loop
+and a division trap. A float select checks exact preservation of negative zero and NaN payload bits. Floating-point arithmetic keeps ordinary checkpoints.
+
+A separate prototype wrapped the generated ring body in a counted loop
+while debiting each trip individually to preserve the exact fuel at a
+possible memory trap. It measured 2.980 and 3.195 ns per iteration, both
+inside the observed range without that change. The evidence did not
+justify the extra code path. Memory operations retain ordinary checks.

@@ -185,7 +185,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         unsupported, 0,
         "new unsupported directives in pinned scripts"
     );
-    assert!(invoked > 0);
+    assert!(invoked > 0 || (name.starts_with("stack-validation") && negative > 0));
     execute_module(&out, name, &lines, imported, registration);
     (invoked, negative)
 }
@@ -201,7 +201,7 @@ fn fixture_bindings(bytes: &[u8]) -> (Option<u32>, Option<u32>, Option<u32>) {
     for section in Parser::new(0).parse_all(bytes) {
         match section.unwrap() {
             Payload::ImportSection(imports) => {
-                for import in imports {
+                for import in imports.into_imports() {
                     let i = import.unwrap();
                     if let TypeRef::Tag(_) = i.ty {
                         if i.module == "test" && i.name == "e0" {

@@ -99,7 +99,7 @@ impl Host for Preview2 {
         let output =
             |s: Resource| matches!(s, Resource::Out | Resource::Err | Resource::Writer(_, _));
         let v = match (interface, name, args) {
-            ("resource-drop", _, [Handle(id)]) => {
+            ("resource-drop", ordinal, [Handle(id)]) if ordinal.parse::<u32>().is_ok() => {
                 match self.resources.remove(id).ok_or(Trap::InvalidReference)? {
                     Resource::Fd(i, _) | Resource::Reader(i, _) | Resource::Writer(i, _) => {
                         self.release_file(i)
@@ -207,7 +207,7 @@ impl Host for Preview2 {
                     .unwrap_or(usize::MAX)
                     .min(65536)
                     .min(self.stdin.len().saturating_sub(self.position));
-                let start = self.position;
+                let start = self.position.min(self.stdin.len());
                 self.position += len;
                 if len == 0 && *n != 0 {
                     closed()

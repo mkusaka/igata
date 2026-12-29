@@ -55,6 +55,17 @@ pub enum ComponentValue {
     Handle(u32),
 }
 
+/// Lazily allocated canonical resource table. Keys are never reused.
+/// Each entry holds the resource identity, representation and ownership.
+#[derive(Clone, Debug, Default)]
+#[doc(hidden)]
+pub struct ComponentResources {
+    pub next: u32,
+    pub entries: std::collections::BTreeMap<u32, (u32, u32, bool)>,
+    pub borrow_count: usize,
+    pub nesting: usize,
+}
+
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
     /// Called after validating and copying the arguments of a canonical import.
@@ -126,6 +137,8 @@ include!("threads.rs");
 /// Clones share declared shared memories. Private guest state is copied.
 #[derive(Clone, Debug)]
 pub struct Runtime {
+    #[doc(hidden)]
+    pub fibers: fibers::Store,
     /// Primary private memory. For shared memory use with_memory and with_memory_mut.
     pub memory: Vec<u8>,
     shared: Option<SharedMemory>,
@@ -143,6 +156,8 @@ pub struct Runtime {
     pub pending: Option<u64>,
     #[doc(hidden)]
     pub canonical_lock: bool,
+    #[doc(hidden)]
+    pub resources: Option<Box<ComponentResources>>,
     exceptions: Vec<GuestException>,
     exception_slots: usize,
     pub limits: Limits,
@@ -268,6 +283,7 @@ impl Runtime {
             function_counts: Vec::new(),
             pending: None,
             canonical_lock: false,
+            resources: None,
             exceptions: Vec::new(),
             exception_slots: 0,
             limits,
@@ -275,6 +291,7 @@ impl Runtime {
             elements: Vec::new(),
             request_cancel: None,
             depth: 0,
+            fibers: Default::default(),
             page_cap,
             grow_failed,
             table_cap,
@@ -361,6 +378,7 @@ impl Runtime {
     /// Call only at an export boundary. Include all references retained by the host.
     pub fn collect(&mut self, host_roots: &[u64]) -> Result<usize, Trap> {
         let mut roots = host_roots.to_vec();
+        self.fibers.roots(&mut roots);
         roots.extend_from_slice(&self.globals);
         roots.extend_from_slice(&self.table);
         for t in &self.extra_tables {
@@ -985,4 +1003,19 @@ pub fn binary(op: u8, a: u64, b: u64) -> Result<u64, Trap> {
         0xa6 => d.copysign(e).to_bits(),
         _ => return Err(Trap::Unreachable),
     })
+}
+
+#[doc(hidden)]
+pub mod fibers {
+    include!("fibers.rs");
+}
+impl Runtime {
+    #[doc(hidden)]
+    pub fn fiber_depth(&mut self, n: usize) -> Result<(), Trap> {
+        if n > self.limits.max_call_depth as usize {
+            return Err(Trap::StackOverflow);
+        }
+        self.depth = n as u32;
+        Ok(())
+    }
 }

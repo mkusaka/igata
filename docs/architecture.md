@@ -23,7 +23,7 @@ A direct pointer backend would enlarge the safety review surface. The current im
 
 ## Known limits
 
-The compiler does not recover source-level aliasing or ownership from bytecode. The binding generator uses header metadata and explicit policy. Supported C++ interfaces require wrappers for complex types. A complete optimizing SSA pipeline, source-level debug reconstruction, shared memory and threads, full GC coverage, component linking, stack switching, WASI Preview 2 and unrestricted POSIX compatibility remain outside the verified feature set. No claim of complete upstream compatibility follows from passing the selected scripts.
+The compiler does not recover source-level aliasing or ownership from bytecode. The binding generator uses header metadata and explicit policy. Supported C++ interfaces require wrappers for complex types. [Shared memory and threads](threads.md) cover atomic operations, worker spawning and a compiled pthreads guest. The [stack switching tests](../tests/continuations.rs) exercise continuation handlers in generated Rust. A complete optimizing SSA pipeline, source-level debug reconstruction, full GC coverage, full component linking, full WASI Preview 2 and unrestricted POSIX compatibility remain outside the verified feature set. No claim of complete upstream compatibility follows from passing the selected scripts.
 
 
 ## Scale and feature boundaries
@@ -45,5 +45,6 @@ Use `igata inspect input.wasm` to list embedded core definitions in binary order
 and `igata compile input.wasm --extract-core 0 -o guest` to translate one.
 Validation covers the enclosing component, including nested components.
 Imported modules do not count toward the index. The extracted guest needs
-its own host implementation. Component wiring, canonical ABI adapters and
-WIT bindings are outside this operation.
+its own host implementation. Omit `--extract-core` to link supported component
+graphs and generate canonical adapters. See [components](components.md) for
+WIT inspection, the Preview 2 command runner and the supported subset.

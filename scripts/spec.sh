@@ -7,8 +7,12 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
     trap 'rm -rf "$IGATA_SPEC_DIR"' EXIT
     while IFS= read -r name; do
         [[ "$name" == "${IGATA_SPEC_PREFIX:-}"* ]] || continue
+        src="testsuite/$rev/$name.wast"
+        if [[ $name == stack-* ]]; then
+            src="stack-switching/f0b43efd4952e6520592e4d601f2c271ea6cd659/test/core/stack-switching/${name#stack-}.wast"
+        fi
         curl --fail --silent --show-error --retry 3 \
-            "https://raw.githubusercontent.com/WebAssembly/testsuite/$rev/$name.wast" \
+            "https://raw.githubusercontent.com/WebAssembly/$src" \
             -o "$IGATA_SPEC_DIR/$name.wast"
     done < tests/fixtures/spec-files.txt
 fi

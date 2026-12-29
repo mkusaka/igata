@@ -75,6 +75,14 @@ read-only mount supplies the record. No table storage or query execution
 engine is involved. Supply `googlesql.wasm` and `tzdata.whl` under
 `IGATA_WORKLOAD_DIR` for offline testing.
 
+The expression cases use AnalyzeExpression and read typed values from
+ResolvedLiteral. They check integer, string, Boolean and leap-day date
+conversions, a typed NULL from SAFE_CAST, an invalid DATE diagnostic, and
+a failed regular cast that remains a ResolvedCast. Wasmtime with the
+Igata WASI host supplied the reference bytes. The public binding has no
+PreparedExpression or PreparedQuery API. ConstantEvaluator wraps a host
+callback. These cases only exercise the analyzer's own constant folding.
+
 ## Graphviz layout and rendering
 
 The pinned [Graphviz guest](https://github.com/goccy/go-graphviz/tree/76e04975df88d41930377420c9a3170ef0031379)

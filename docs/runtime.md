@@ -26,6 +26,31 @@ Growth instructions return the all-ones sentinel of the relevant address width i
 
 Budgets are cooperative. A memory copy, a host call or an allocation can outlast a deadline before the next checkpoint. Fuel does not measure wall time. The page and stack caps constrain specific guest resources, not total process RSS. Parsing, compilation, snapshots, result vectors, allocator overhead and host work consume separate resources. Run the build and execution in restricted processes with OS quotas when a hard limit is required.
 
+## Continuation quotas
+
+The current register window, suspended callers and parked continuations
+share the stack-value limit. A parked context costs its low register
+count, one header and one entry per saved call frame. A vector register
+uses the same logical slot count as a scalar. The store caches its total
+slot use and the depth of the active continuation chain. A normal call
+return in a switching module rechecks its budget because the callee may
+have parked another handle. A resume checks the entire saved frame, even
+when its destination and all supplied arguments fit in a shorter prefix.
+
+Creating or binding a continuation that would exceed storage returns
+`ResourceLimitExceeded`. Running a frame with too few remaining slots
+or excessive active call depth returns `StackOverflow`. Stored handles
+are one-shot. Dropping the guest reference alone does not reclaim the
+parked context. A stored context is released when consumed or when the
+instance is destroyed.
+
+`cargo test --test continuations` runs generated guests with panic abort.
+The limit cases cover creation at four versus five slots, binding at
+three versus four, and a nested resume that needs sixteen slots even
+though the first supplied value fits at fifteen. Two other cases verify
+that a retired sixteen-slot callee releases its scratch space and that
+the same buffer cannot hide a saved handle when a larger caller resumes.
+
 ## Verification
 
 - `cargo test --test tables` runs a generated three-table crate with abort-on-panic, split code generation, overlapping lifetimes of snapshots and tables, indirect calls, growth limits and dropped element segments.
@@ -75,3 +100,26 @@ The generated GC regression runs 10,000 iterations on a 40-slot heap with
 live objects in two activations and pinned host storage. It checks that
 releasing the last pin makes the handle collectible. Function subtyping is
 also included in reachability analysis, runtime indirect calls and casts.
+
+## Stack switching and exception delivery
+
+The compiler decodes the current switch opcode using wasmparser 0.264,
+matching the text encoder. It lowers `cont.new`, `cont.bind`, `resume`,
+`resume_throw`, `resume_throw_ref`, `suspend` and `switch` into transitions
+in the generated dispatch loop. A continuation owns its saved registers,
+return PCs and handlers. The store consumes the old handle on bind or
+resume. A second attempt traps. A suspended call can return to an outer
+handler across multiple guest frames. An exception injected into a fresh
+continuation propagates to the parent before the body runs.
+
+The [regression](../tests/guests/continuations.wat) covers vector arguments,
+one-shot reuse, unhandled suspension, forwarding an exception reference,
+switching between peers and recovery after traps. The runtime retains
+unconsumed handles until use or instance disposal. Suspended contexts are
+bounded by the stack budget and contribute to conservative GC roots.
+Use `IGATA_SPEC_PREFIX=stack- bash scripts/spec.sh` for the pinned proposal
+fixtures. Inter-instance continuation transfer is outside this interface.
+
+Legacy C++ exception tables use lexical try regions with ordered tag
+selection, catch-all, rethrow and delegation. Traps bypass the handlers.
+See [the model test](llama.md) for a full C++ guest.
