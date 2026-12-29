@@ -476,6 +476,9 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
 }
 mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
+    emit_inner(input, out, o, false)
+}
+fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std::path::PathBuf>> {
     let (bytes, constructors) = if o.type_providers.is_empty() {
         half_text::read(input)?
     } else {
@@ -500,6 +503,9 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
             return Err("rebuild Igata with --features components".into());
         }
     } else if Parser::is_component(&bytes) {
+        if capi {
+            return Err("C adapter requires a core module".into());
+        }
         #[cfg(feature = "components")]
         {
             if !o.entries.is_empty() {
@@ -558,7 +564,11 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     }
     m.hot.extend(&o.hot_funcs);
     let dir = out.join("src");
+    let adapter = capi.then(|| c_api::Adapter::new(&m, &bytes)).transpose()?;
     let mut output = output::Output::new(out)?;
+    if let Some(adapter) = adapter {
+        adapter.stage(out, &mut output)?;
+    }
     let jobs = if o.jobs == 0 {
         std::thread::available_parallelism().map_or(1, usize::from)
     } else {

@@ -35,7 +35,7 @@ typedef struct { uint64_t id; } wasm_instance_t;
 typedef struct { uint64_t id; size_t index; } wasm_func_t;
 typedef wasm_func_t wasm_extern_t;
 typedef struct { size_t size; wasm_extern_t **data; } wasm_extern_vec_t;
-typedef struct { uint32_t code; } wasm_trap_t;
+typedef struct { uint32_t code; uint8_t owned; } wasm_trap_t;
 typedef struct { size_t size; char *data; } wasm_message_t;
 
 typedef struct {
@@ -76,11 +76,12 @@ static inline const char *igata_error(uint32_t code) {
 }
 static inline wasm_trap_t *igata_trap(uint32_t code) {
     wasm_trap_t *t = (wasm_trap_t *)malloc(sizeof *t);
-    if (!t) abort(); /* A null return would signal success. */
-    t->code = code;
+    static wasm_trap_t allocation_failure = {10, 0};
+    if (!t) return &allocation_failure;
+    t->code = code; t->owned = 1;
     return t;
 }
-static inline void wasm_trap_delete(wasm_trap_t *t) { free(t); }
+static inline void wasm_trap_delete(wasm_trap_t *t) { if (t && t->owned) free(t); }
 static inline void wasm_trap_message(const wasm_trap_t *t, wasm_message_t *out) {
     const char *text = igata_error(t->code);
     out->size = strlen(text) + 1;
@@ -105,7 +106,7 @@ static inline void wasm_instance_delete(wasm_instance_t *vm) {
     if (vm) { igata_abi_drop(vm->id); free(vm); }
 }
 static inline igata_status_t igata_memory_size(const wasm_instance_t *vm) {
-    return igata_abi_memory(vm->id, 0, 0, 0, 0);
+    return igata_abi_memory(vm->id, 0, 0, 2, 0);
 }
 static inline igata_status_t igata_memory_read(const wasm_instance_t *vm, uint64_t offset, uint32_t n) {
     return igata_abi_memory(vm->id, offset, n, 0, 0);

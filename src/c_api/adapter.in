@@ -2,10 +2,7 @@
 // defined once in this adapter and must not be linked twice.
 use igata_guest::{Instance, Limits, Trap};
 use std::collections::BTreeMap;
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicU64, Ordering},
-};
+use std::sync::{Arc, Mutex};
 
 #[repr(C)]
 #[derive(Default)]
@@ -22,12 +19,19 @@ pub struct Packet {
 }
 
 type Guest = Arc<Mutex<Instance<()>>>;
-static LIVE: Mutex<BTreeMap<u64, Guest>> = Mutex::new(BTreeMap::new());
-static NEXT: AtomicU64 = AtomicU64::new(1);
+struct Registry {
+    last: u64,
+    handles: BTreeMap<u64, Guest>,
+}
+static LIVE: Mutex<Registry> = Mutex::new(Registry {
+    last: 0,
+    handles: BTreeMap::new(),
+});
 
 fn instance(id: u64) -> Result<Guest, Trap> {
     LIVE.lock()
         .map_err(|_| Trap::ResourceLimitExceeded)?
+        .handles
         .get(&id)
         .cloned()
         .ok_or(Trap::InvalidReference)
@@ -71,20 +75,21 @@ pub extern "C" fn igata_abi_new(fuel: u64) -> Status {
                 ..Limits::default()
             },
         )?;
-        let id = NEXT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-            .map_err(|_| Trap::ResourceLimitExceeded)?;
-        LIVE.lock()
-            .map_err(|_| Trap::ResourceLimitExceeded)?
-            .insert(id, Arc::new(Mutex::new(vm)));
+        let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let id = registry
+            .last
+            .checked_add(1)
+            .ok_or(Trap::ResourceLimitExceeded)?;
+        registry.last = id;
+        registry.handles.insert(id, Arc::new(Mutex::new(vm)));
         Ok(id)
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn igata_abi_drop(id: u64) {
-    if let Ok(mut handles) = LIVE.lock() {
-        handles.remove(&id);
+    if let Ok(mut registry) = LIVE.lock() {
+        registry.handles.remove(&id);
     }
 }
 
@@ -129,7 +134,7 @@ pub extern "C" fn igata_abi_memory(
     status(|| {
         let guest = instance(id)?;
         let mut vm = guest.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
-        if size == 0 && write == 0 {
+        if size == 0 && write == 2 {
             return Ok(vm.rt.with_memory(|buf| buf.len() as u64));
         }
         if size == 0 || size > 8 || write > 1 {

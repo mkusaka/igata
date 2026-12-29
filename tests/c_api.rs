@@ -1,0 +1,122 @@
+use std::{fs, path::PathBuf};
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+use std::{path::Path, process::Command};
+
+struct Temp(PathBuf);
+impl Temp {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("igata-c-{name}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+}
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn rejects_unsupported_abis_before_publication() {
+    let tmp = Temp::new("unsupported");
+    let input = tmp.0.join("guest.wat");
+    let out = tmp.0.join("out");
+    for module in [
+        r#"(module (import "env" "f" (func)) (export "foo" (func 0)))"#,
+        r#"(module (func (export "vec") (param v128)))"#,
+        r#"(module (func (export "ref") (result externref) ref.null extern))"#,
+        "(module (memory 1))",
+        &format!(
+            "(module (func (export \"long\") (param {})))",
+            "i32 ".repeat(65)
+        ),
+    ] {
+        fs::write(&input, module).unwrap();
+        assert!(igata::c_api::generate(&input, &out).is_err());
+        assert!(!out.exists());
+    }
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn c_and_cpp_link_the_same_standalone_archive() {
+    let tmp = Temp::new("link");
+    let input = Path::new("tests/guests/c_api.wat");
+    let out = tmp.0.join("out");
+    assert!(
+        Command::new(env!("CARGO_BIN_EXE_igata"))
+            .arg("capi")
+            .arg(input)
+            .arg("-o")
+            .arg(&out)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let dir = out.join("capi");
+    let target = dir.join("target");
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["build", "--quiet", "--offline", "-j1", "--manifest-path"])
+            .arg(dir.join("Cargo.toml"))
+            .env("CARGO_TARGET_DIR", &target)
+            .status()
+            .unwrap()
+            .success()
+    );
+    for (tool, file, std) in [("cc", "c", "-std=c11"), ("c++", "cpp", "-std=c++17")] {
+        let exe = tmp.0.join(format!("test-{file}"));
+        assert!(
+            Command::new(tool)
+                .args([
+                    std,
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-pedantic",
+                    "-fuse-ld=mold",
+                    "-I"
+                ])
+                .arg(&dir)
+                .arg(format!("tests/fixtures/c_api.{file}"))
+                .arg(target.join("debug/libigata_c_api.a"))
+                .args(["-ldl", "-lpthread", "-lm", "-o"])
+                .arg(&exe)
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(Command::new(exe).status().unwrap().success());
+    }
+    let header = fs::read(dir.join("igata.h")).unwrap();
+    igata::c_api::generate(input, &out).unwrap();
+    assert_eq!(header, fs::read(dir.join("igata.h")).unwrap());
+}
+
+#[test]
+fn invalid_body_leaves_header_and_guest_together() {
+    let tmp = Temp::new("atomic");
+    let input = tmp.0.join("module.wat");
+    let out = tmp.0.join("guest");
+    fs::write(
+        &input,
+        r#"(module (func (export "kept") (result i32) i32.const 7))"#,
+    )
+    .unwrap();
+    igata::c_api::generate(&input, &out).unwrap();
+    let paths = [
+        "capi/igata.h",
+        "capi/src/lib.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+    ];
+    let read = || paths.map(|path| fs::read(out.join(path)).unwrap());
+    let before = read();
+    fs::write(
+        &input,
+        r#"(module (func (export "removed") (result i32) i32.add))"#,
+    )
+    .unwrap();
+    assert!(igata::c_api::generate(&input, &out).is_err());
+    assert_eq!(read(), before);
+}

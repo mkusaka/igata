@@ -1,0 +1,85 @@
+# Embedding a compiled guest in C and C++
+
+Use `igata capi` to publish a Rust guest, a separate static library adapter
+and matching C11 and C++17 headers together. The generated build needs
+only the Rust standard library. The [C test](../tests/fixtures/c_api.c)
+and [C++ test](../tests/fixtures/c_api.cpp) link the same archive. Reproduce
+on Linux GNU with mold from the repository root:
+
+```sh
+work=$(mktemp -d)
+cargo +ohm run --locked --offline -j1 --bin igata -- capi tests/guests/c_api.wat -o "$work/guest"
+api="$work/guest/capi"
+cargo +ohm build --release --offline -j1 --manifest-path "$api/Cargo.toml"
+lib="$api/target/release/libigata_c_api.a"
+cc -std=c11 -fuse-ld=mold -I "$api" tests/fixtures/c_api.c "$lib" -ldl -lpthread -lm -o "$work/check-c"
+c++ -std=c++17 -fuse-ld=mold -I "$api" tests/fixtures/c_api.cpp "$lib" -ldl -lpthread -lm -o "$work/check-cpp"
+"$work/check-c" && "$work/check-cpp"
+```
+
+The same generation operation is available as
+`igata::c_api::generate(input_path, output_directory)`. The compiler checks
+signatures and stages the adapter in the same publication as the guest.
+Use a dedicated output directory and regenerate through `capi` whenever the
+input changes. Link only one such archive per executable. The C header
+contains the corresponding export table in declaration order.
+
+## C++ usage
+
+```cpp
+#include "igata.hpp"
+#include <cassert>
+
+int main() {
+    igata::instance vm;
+    auto values = vm.call("add", {igata_i32(20), igata_i32(22)});
+    assert(values.at(0).of.i32 == 42);
+}
+```
+
+The instance owns its guest state. Construction takes an optional
+cumulative fuel limit, defaulting to 100,000,000. A missing name raises
+`std::invalid_argument`. A guest trap raises `std::runtime_error`.
+Use `vm.get()` for direct access to the C functions.
+
+## C ownership and errors
+
+- `igata_instance_new(fuel, &trap)` runs guest initialization, including
+  the start function. Free each successful instance with `wasm_instance_delete`.
+- `igata_find(instance, name, byte_length)` returns an owned function handle
+  or null. Pass the byte length explicitly, even for names with embedded
+  zeros. Free an owned function with `wasm_func_delete`. Alternatively,
+  `wasm_instance_exports` returns a vector of function exports. Functions
+  obtained by `wasm_extern_as_func` borrow their entry from that vector.
+  Call `wasm_extern_vec_delete` once for the entire vector.
+- Inspect arities or use `wasm_func_type`. Parameter and result type vectors
+  borrow from that descriptor until `wasm_functype_delete`.
+- `wasm_func_call` consumes caller-provided argument and result buffers,
+  both with the exact arity. It checks each input kind before entering
+  the guest. On failure the result buffer stays unchanged. Free the returned
+  trap with `wasm_trap_delete`. If `wasm_trap_message` is used, release the
+  copied message with `wasm_byte_vec_delete`. Guest effects prior to a trap
+  remain visible.
+- `igata_memory_size` reports the primary memory length in bytes.
+  `igata_memory_read` and `igata_memory_write` operate on one through eight
+  bytes in little-endian order and validate the entire range. Check
+  `status.error` before reading `status.value`. These host functions can
+  access primary linear memory even if the guest does not export it.
+- Operations on one live handle are serialized. Separate instances can
+  run concurrently. Finish all host use of a C allocation before freeing
+  it. Retained, separately owned function handles trap after instance
+  deletion. Instance IDs are monotonic and local to the linked library.
+
+## Scope
+
+This interface implements a source-level subset of the
+[WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
+`igata.h` or `igata.hpp` by itself. The archive embeds one closed module.
+Dynamic loading, engine and store management, host imports, reference and
+vector parameters, and non-function export enumeration are outside this
+adapter. Each exported signature may contain up to 64 parameters and 64
+results of types i32, i64, f32 or f64. Internal guest code may use other
+supported features. Low-level calls exchange fixed-layout integer packets
+by value. Rust never dereferences a host pointer. The adapter's four
+Rust 2024 `unsafe(no_mangle)` annotations reserve the ABI symbol names.
+There are no unsafe blocks in the adapter, compiler or default guest.

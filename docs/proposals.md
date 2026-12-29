@@ -116,3 +116,8 @@ The adapter uses no dynamic JS compilation and performs no implicit fetch.
 The browser controls CSP and native Wasm module resolution. This adapter
 does not change browser policies or invoke the generated Rust crate.
 Native Rust applications need no JavaScript engine.
+
+For native embedding, `igata capi INPUT -o DIR` generates a standalone
+[static library adapter for C11 and C++17](c-api.md). Its scalar subset
+of the WebAssembly C API covers typed function calls, result vectors,
+traps and instance lifetime for precompiled, import-free core modules.
