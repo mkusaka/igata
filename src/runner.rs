@@ -44,6 +44,7 @@ struct Config {
     fuel: Option<u64>,
     timeout: Option<u64>,
     hard_timeout: Option<Duration>,
+    profile_funcs: Option<PathBuf>,
     depth: Option<u32>,
     output: Option<usize>,
     scratch: Option<usize>,
@@ -77,6 +78,16 @@ fn parse(args: &[String], bench: bool) -> Result<Config, String> {
             .next()
             .ok_or_else(|| format!("missing value for {arg}"))?;
         match arg.as_str() {
+            "--profile-funcs" => {
+                let path = PathBuf::from(val);
+                if c.profile_funcs.is_some() || val.is_empty() {
+                    return Err("expected one profile destination".into());
+                }
+                if fs::symlink_metadata(&path).is_ok() {
+                    return Err("function profile destination already exists".into());
+                }
+                c.profile_funcs = Some(path);
+            }
             "--pages" => c.pages = Some(number(arg, val)?),
             "--fuel" => c.fuel = Some(number(arg, val)?),
             "--timeout-ms" => c.timeout = Some(number(arg, val)?),
@@ -151,7 +162,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let scratch = Scratch::new()?;
     let dir = &scratch.0;
     let start = Instant::now();
-    igata::compile(Path::new(input), dir)?;
+    let options = igata::Options {
+        profile_funcs: c.profile_funcs.is_some(),
+        ..Default::default()
+    };
+    igata::generate(Path::new(input), dir, &options)?;
     let generation = start.elapsed();
     fs::write(dir.join("src/main.rs"), include_str!("runner.in")).map_err(|e| e.to_string())?;
     let target = dir.join("target");
@@ -202,6 +217,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         if let Some(n) = val {
             child.arg(key).arg(n.to_string());
         }
+    }
+    if let Some(path) = c.profile_funcs {
+        child.arg("profile").arg(path);
     }
     if let Some(input) = c.stdin {
         child.arg("stdin").arg(input);

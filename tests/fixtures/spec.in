@@ -9,6 +9,7 @@ fn matches_value(expected: &str, actual: u128) -> bool {
             .all(|(i, exp)| matches_value(exp, (actual >> (width * i)) & ((1u128 << width) - 1)));
     }
     match expected {
+        "nonnull" => actual < u64::MAX as u128,
         "canonical32" => actual & 0x7fff_ffff == 0x7fc0_0000,
         "canonical64" => actual & 0x7fff_ffff_ffff_ffff == 0x7ff8_0000_0000_0000,
         "arithmetic32" => actual & 0x7fc0_0000 == 0x7fc0_0000,
@@ -34,6 +35,11 @@ fn main() {
             "integer overflow" => actual == Err(Trap::IntegerOverflow),
             "invalid conversion to integer" => actual == Err(Trap::InvalidConversionToInteger),
             "invoke" => actual.is_ok(),
+            "out of bounds table access" => actual == Err(Trap::TableOutOfBounds),
+            "indirect call type mismatch" => actual == Err(Trap::IndirectCallTypeMismatch),
+            "null reference" | "null function reference" | "uninitialized element" => {
+                actual == Err(Trap::UninitializedElement)
+            }
             "undefined element" => actual == Err(Trap::TableOutOfBounds),
             "call stack exhausted" => actual == Err(Trap::StackOverflow),
             "unreachable" => actual == Err(Trap::Unreachable),

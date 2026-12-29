@@ -11,6 +11,8 @@ use wast::{
 
 fn argument(value: WastArg<'_>) -> Option<u128> {
     Some(match value {
+        WastArg::Core(Arg::RefNull(_)) => u64::MAX.into(),
+        WastArg::Core(Arg::RefExtern(n)) => n.into(),
         WastArg::Core(Arg::I32(n)) => n as u32 as u128,
         WastArg::Core(Arg::I64(n)) => n as u64 as u128,
         WastArg::Core(Arg::F32(n)) => n.bits as u128,
@@ -45,6 +47,9 @@ fn expected(value: WastRet<'_>) -> Option<String> {
             };
             u128::from_le_bytes(v.to_le_bytes()).to_string()
         }
+        WastRet::Core(Ret::RefNull(_)) => u64::MAX.to_string(),
+        WastRet::Core(Ret::RefExtern(Some(n))) => n.to_string(),
+        WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None)) => "nonnull".into(),
         WastRet::Core(Ret::I32(n)) => (n as u32).to_string(),
         WastRet::Core(Ret::I64(n)) => (n as u64).to_string(),
         WastRet::Core(Ret::F32(Nan::Value(n))) => n.bits.to_string(),
@@ -64,13 +69,17 @@ fn script(dir: &Path, name: &str, source: &str) {
     let input = dir.join("input.wasm");
     let out = dir.join(name);
     let mut lines = String::new();
+    let mut invoked = 0;
     let mut negative = 0;
     let mut unsupported = 0;
     for directive in script.directives {
         let line = directive.span().linecol_in(source).0 + 1;
         let case = match directive {
             Module(mut module) => {
-                assert!(!out.exists(), "one module per script");
+                if out.exists() {
+                    execute_module(&out, name, &lines);
+                    lines.clear();
+                }
                 fs::write(&input, module.encode().unwrap()).unwrap();
                 igata::compile(&input, &out).unwrap_or_else(|err| panic!("{name}:{line}: {err}"));
                 continue;
@@ -124,17 +133,21 @@ fn script(dir: &Path, name: &str, source: &str) {
             .map(u128::to_string)
             .collect::<Vec<_>>()
             .join(" ");
+        invoked += 1;
         writeln!(lines, "{}\t{args}\t{result}\t{name}:{line}", call.name).unwrap();
     }
     println!(
-        "{name}: {} invocations, {negative} negative cases, {unsupported} unsupported directives",
-        lines.lines().count()
+        "{name}: {invoked} invocations, {negative} negative cases, {unsupported} unsupported directives"
     );
     assert_eq!(
         unsupported, 0,
         "new unsupported directives in pinned scripts"
     );
-    assert!(!lines.is_empty());
+    assert!(invoked > 0);
+    execute_module(&out, name, &lines);
+}
+
+fn execute_module(out: &Path, name: &str, lines: &str) {
     fs::write(out.join("cases.txt"), lines).unwrap();
     fs::write(out.join("src/main.rs"), include_str!("fixtures/spec.in")).unwrap();
     assert!(

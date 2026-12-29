@@ -1,0 +1,79 @@
+name: Attest locked WAT fixture
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: instabox-medium
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain and linker
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold
+          rustup default stable
+      - name: Build and test the locked fixture
+        run: cargo run --locked -- test recipes/wat/igata.toml --locked
+      - name: Verify inventory against the locked digest
+        run: |
+          set -euo pipefail
+          work=recipes/wat/target/igata/igata-gcd
+          mkdir dist
+          cp "$work/guest.wasm" "$work/crate/bom.cdx.json" recipes/wat/igata.lock dist/
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          root = Path("dist")
+          digest = hashlib.sha256((root / "guest.wasm").read_bytes()).hexdigest()
+          lock = json.loads((root / "igata.lock").read_text())
+          bom = json.loads((root / "bom.cdx.json").read_text())
+          if digest != lock["wasm_sha256"] or bom["bomFormat"] != "CycloneDX":
+              raise SystemExit("fixture digest or inventory format mismatch")
+          expected = {"alg": "SHA-256", "content": digest}
+          if not any(c["name"] == "guest.wasm" and expected in c["hashes"] for c in bom["components"]):
+              raise SystemExit("missing fixture hash in inventory")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: igata-gcd
+          path: |
+            dist/guest.wasm
+            dist/bom.cdx.json
+            dist/igata.lock
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: igata-gcd
+          path: dist
+      - name: Sign build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/guest.wasm
+          create-storage-record: false
+      - name: Sign the CycloneDX inventory
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/guest.wasm
+          sbom-path: dist/bom.cdx.json
+          create-storage-record: false

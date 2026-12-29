@@ -61,3 +61,21 @@ An independent balanced run used 101 samples of 50,000 iterations following leaf
 | Calls | 0.587 / 5.430 / 35.656 | 4.225 / 17.072 / 41.111 | 7.19 |
 
 The remaining call-loop cost warrants separate profiling of quota checks, fuel charges and register copies before further changes.
+
+## Function profiles
+
+Collect a representative workload and supply the resulting counts to a second compilation of the same module.
+
+```sh
+igata run tests/fixtures/mix.wat mix 42 10000 --profile-funcs mix.counts
+igata compile tests/fixtures/mix.wat --hot-funcs mix.counts --profile speed -o mix-optimized
+igata bench tests/fixtures/mix.wat mix 42 1000 --iterations 100 --profile-funcs repeated.counts
+```
+
+Each line contains an original Wasm function index and a nonzero entry count, separated by a space. Higher counts appear first, with ties broken by ascending index. Benchmark counts accumulate over repeated invocations. The runner creates a new file only after successful invocation, refusing to overwrite an existing destination. Use a fresh filename for each collection. Keep each profile with the exact Wasm input used to produce it. Function indices can change across builds.
+
+For direct embedding, `igata compile INPUT --profile-funcs` enables counters on the generated runtime. Read `instance.rt.function_counts` after running your workload. Collection adds instrumentation and disables leaf substitution to keep calls visible. Measure performance separately with instrumentation disabled.
+
+The CLI marks functions with at least one percent of the highest entry count as hot. A hot profile can expand the integer-leaf substitution budget and mark infrequently called bodies cold. Counts describe call frequency only. A single entry can contain the majority of a program’s runtime. Verify changes on independent inputs.
+
+A 101-sample balanced regression check after introducing optional counters, with collection disabled, measured medians of 1.779 ns for mix, 3.593 ns for ring and 4.635 ns for calls. The generated crate contained 70,929 Rust source bytes and passed every numerical and memory comparison. This single run includes other compiler changes and cannot isolate instrumentation overhead.

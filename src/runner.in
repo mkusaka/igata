@@ -16,9 +16,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut limits = Limits::default();
     let mut params = Vec::new();
     let mut timeout = None;
+    let mut profile = None;
     while let Some(k) = args.next() {
         let v = args.next().ok_or("missing argument")?;
         match k.as_str() {
+            "profile" => profile = Some(v),
             "raw" => params.push(v.parse::<u64>()?),
             "pages" => limits.max_pages = v.parse()?,
             "fuel" => limits.fuel = v.parse()?,
@@ -76,6 +78,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     io::stderr().write_all(guest.host.stderr())?;
     if let Some(trap) = failure {
         return Err(trap.into());
+    }
+    if let Some(path) = profile {
+        let mut frequencies: Vec<_> = guest
+            .rt
+            .function_counts
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|&(_, count)| count != 0)
+            .collect();
+        frequencies.sort_unstable_by_key(|&(id, count)| (std::cmp::Reverse(count), id));
+        let mut writer = io::BufWriter::new(std::fs::File::create_new(path)?);
+        for (id, count) in frequencies {
+            writeln!(writer, "{id} {count}")?;
+        }
+        writer.flush()?;
     }
     if !result.is_empty() {
         println!("{result:?}");

@@ -21,6 +21,36 @@ fn run() -> Result<(), String> {
                     "--split-crates" => {
                         o.split_crates = value()?.parse().map_err(|_| "invalid crate count")?
                     }
+                    "--profile-funcs" => o.profile_funcs = true,
+                    "--debug-map" => o.debug_map = true,
+                    "--hot-funcs" => {
+                        let data = std::fs::read_to_string(value()?).map_err(|e| e.to_string())?;
+                        let mut counts = vec![];
+                        for line in data.lines() {
+                            let mut it = line.split_ascii_whitespace();
+                            let id: usize = it
+                                .next()
+                                .and_then(|n| n.parse().ok())
+                                .ok_or("invalid profile id")?;
+                            let n: u64 = it
+                                .next()
+                                .and_then(|n| n.parse().ok())
+                                .ok_or("invalid profile count")?;
+                            if it.next().is_some() {
+                                return Err("unexpected profile field".into());
+                            }
+                            counts.push((n, id));
+                        }
+                        let threshold = counts
+                            .iter()
+                            .map(|x| x.0)
+                            .max()
+                            .unwrap_or(0)
+                            .div_ceil(100)
+                            .max(1);
+                        o.hot_funcs
+                            .extend(counts.into_iter().filter(|x| x.0 >= threshold).map(|x| x.1));
+                    }
                     "--entry" => o.entries.push(value()?.clone()),
                     "--profile" => o.profile = value()?.clone(),
                     "--jobs" => o.jobs = value()?.parse().map_err(|_| "invalid worker count")?,
@@ -39,7 +69,7 @@ fn run() -> Result<(), String> {
         Some("inspect") => igata::inspect(Path::new(args.get(1).ok_or("expected module")?)),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build]
+            println!("igata compile INPUT [-o DIR] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
 igata run|bench INPUT [EXPORT [ARGS...]]
 igata init|fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");

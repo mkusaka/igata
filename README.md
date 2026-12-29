@@ -1,1 +1,81 @@
-# igata
+# Igata
+
+Cast WebAssembly into a Rust crate. Igata generates checked native Rust source for a fixed Wasm module, with typed exports and a per-instance host. Build the generated project with stable Cargo. It needs the standard library and no Wasm engine, C toolchain or network access.
+
+Igata is experimental. Test each guest against its original implementation before deployment. This project implements its own lowering, control flow, code generation and runtime. It uses wasmparser for decoding and validation and wat for text input.
+
+## Try a guest
+
+Install Rust, mold on GNU/Linux, and Node.js for the differential tests. These commands use the local Ohm toolchain. The CI workflow uses upstream Cargo.
+
+```sh
+export RUSTUP_TOOLCHAIN=ohm
+cargo build --locked
+target/debug/igata inspect tests/guests/counter.wat
+target/debug/igata run tests/guests/counter.wat count 7
+target/debug/igata compile tests/guests/counter.wat -o target/counter
+cargo build --offline --manifest-path target/counter/Cargo.toml
+```
+
+The run command prints `[7]`. In a Rust application, add the generated directory as a path dependency named `igata-guest`.
+
+```rust
+use igata_guest::{Instance, Limits, Trap};
+
+fn main() -> Result<(), Trap> {
+    let limits = Limits { fuel: 1_000_000, ..Default::default() };
+    let mut counter = Instance::new((), limits)?;
+    assert_eq!(counter.export_count(7)?, 7);
+    let checkpoint = counter.snapshot();
+    assert_eq!(counter.export_count(5)?, 12);
+    counter.restore(&checkpoint)?;
+    assert_eq!(counter.invoke("count", &[1])?, vec![8]);
+    Ok(())
+}
+```
+
+## Choose an interface
+
+| Task | Command or API |
+|---|---|
+| Build C, C++ or Wasm with a recipe | `igata test recipes/add/igata.toml` |
+| Keep selected exports and their dependencies | `igata compile guest.wasm --entry parse --entry reset` |
+| Bound the translation workers and split large builds | `igata compile guest.wasm --jobs 4 --split 64 --split-crates 8` |
+| Tune downstream release builds | `--profile fast-build`, `balanced`, `speed` or `size` |
+| Map Wasm byte ranges to emitted functions | `--debug-map` writes `functions.json` |
+| Record and consume call counts | `igata run guest.wasm --profile-funcs counts.txt`, then `igata compile guest.wasm --hot-funcs counts.txt` |
+| Benchmark a single export | `igata bench tests/guests/counter.wat count 1 --iterations 1000` |
+| Translate from a build tool | `igata::compile` or `igata::generate` |
+| Bind host imports | Implement `Host` or pass `wasi::Wasi::default()` |
+| Call an arbitrary export | `invoke` with raw scalar bits, or `invoke128` for vector signatures |
+
+## Execution model
+
+Every instance owns its memories, globals and tables. Imports receive guest bytes and the exact requested module and symbol names. Memory and table imports allocate isolated storage. Imported globals are initialized through the host. Mutable imports do not synchronize with a second instance.
+
+The default host rejects function calls. The WASI host exposes a capability-based subset of Preview 1. Give it only the data and directories required by the workload. The embedding application trusts its own host implementation. Treat recipes as executable build scripts. Run compilation and untrusted workloads under OS resource limits. An in-process sandbox cannot enforce a hard process memory quota.
+
+## Development and status
+
+- [Architecture and decisions](docs/architecture.md)
+- [Roadmap and acceptance criteria](docs/roadmap.md)
+- [Runtime, resource limits and verification](docs/runtime.md)
+- [WASI and CLI execution](docs/wasi.md)
+- [Recipes, bindings and maintenance](docs/build.md)
+- [Output safety and incremental builds](docs/output.md)
+- [Upstream workloads and coverage boundaries](docs/workloads.md)
+- [Benchmark methodology and measurements](docs/performance.md)
+- [Manual provenance workflow](docs/provenance.md)
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+bash scripts/spec.sh
+bash scripts/workloads.sh
+bash scripts/workloads.sh large
+bash scripts/workloads.sh inflate
+bash scripts/perf.sh balanced
+```
+
+The last three workload suites and the specification harness fetch pinned public fixtures. See the linked documents for offline inputs and additional prerequisites. MIT license. Check each guest's license before redistribution.

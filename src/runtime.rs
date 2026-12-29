@@ -82,8 +82,11 @@ pub struct Runtime {
     #[doc(hidden)]
     pub extra: Vec<Runtime>,
     pub table: Vec<u64>,
+    extra_tables: Vec<Vec<u64>>,
+    table_caps: Vec<u32>,
     pub globals: Vec<u64>,
     pub high_globals: Vec<u64>,
+    pub function_counts: Vec<u64>,
     pub limits: Limits,
     pub data: Vec<&'static [u8]>,
     pub elements: Vec<&'static [u64]>,
@@ -167,8 +170,11 @@ impl Runtime {
             memory: Vec::new(),
             extra: Vec::new(),
             table: Vec::new(),
+            extra_tables: Vec::new(),
+            table_caps: Vec::new(),
             globals: Vec::new(),
             high_globals: Vec::new(),
+            function_counts: Vec::new(),
             limits,
             data: Vec::new(),
             elements: Vec::new(),
@@ -324,30 +330,161 @@ impl Runtime {
         old
     }
 
-    pub fn table_grow(&mut self, init: u64, delta: u64) -> u64 {
-        let old = self.table.len() as u64;
-        let Some(new) = old
-            .checked_add(delta)
-            .filter(|n| *n <= u64::from(self.table_cap.min(self.limits.max_table)))
-        else {
+    /// The first table retains a separate field for the common one-table ABI.
+    /// All table sizes together consume the instance's table quota.
+    pub fn total_table_entries(&self) -> u64 {
+        self.table.len() as u64
+            + self
+                .extra_tables
+                .iter()
+                .map(|t| t.len() as u64)
+                .sum::<u64>()
+    }
+    pub fn add_table(&mut self, min: u32, max: u32) -> Result<(), Trap> {
+        if min > max
+            || self.total_table_entries() + u64::from(min) > u64::from(self.limits.max_table)
+        {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        let mut table = Vec::new();
+        extend_to(&mut table, min as usize, u64::MAX)?;
+        self.extra_tables
+            .try_reserve(1)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        self.table_caps
+            .try_reserve(1)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        self.extra_tables.push(table);
+        self.table_caps.push(max);
+        Ok(())
+    }
+    #[inline]
+    pub fn table_at(&self, t: usize) -> Result<&[u64], Trap> {
+        if t == 0 {
+            Ok(&self.table)
+        } else {
+            self.extra_tables
+                .get(t - 1)
+                .map(Vec::as_slice)
+                .ok_or(Trap::TableOutOfBounds)
+        }
+    }
+    #[inline]
+    fn table_mut(&mut self, t: usize) -> Result<&mut Vec<u64>, Trap> {
+        if t == 0 {
+            Ok(&mut self.table)
+        } else {
+            self.extra_tables
+                .get_mut(t - 1)
+                .ok_or(Trap::TableOutOfBounds)
+        }
+    }
+    #[inline]
+    pub fn table_size_at(&self, t: usize) -> u64 {
+        self.table_at(t).map_or(GROW_FAILED, |v| v.len() as u64)
+    }
+    pub fn table_grow_at(&mut self, t: usize, init: u64, delta: u64) -> u64 {
+        if self.total_table_entries().saturating_add(delta) > u64::from(self.limits.max_table) {
+            return GROW_FAILED;
+        }
+        let cap = if t == 0 {
+            self.table_cap
+        } else if let Some(cap) = self.table_caps.get(t - 1) {
+            *cap
+        } else {
             return GROW_FAILED;
         };
-        if extend_to(&mut self.table, new as usize, init).is_err() {
+        let Ok(table) = self.table_mut(t) else {
+            return GROW_FAILED;
+        };
+        let old = table.len() as u64;
+        let Some(new) = old.checked_add(delta).filter(|n| *n <= u64::from(cap)) else {
+            return GROW_FAILED;
+        };
+        if extend_to(table, new as usize, init).is_err() {
             return GROW_FAILED;
         }
         old
     }
-
+    pub fn table_grow(&mut self, init: u64, delta: u64) -> u64 {
+        self.table_grow_at(0, init, delta)
+    }
+    #[inline]
+    pub fn table_get_at(&self, t: usize, index: u64) -> Result<u64, Trap> {
+        let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+        self.table_at(t)?
+            .get(idx)
+            .copied()
+            .ok_or(Trap::TableOutOfBounds)
+    }
+    #[inline]
+    pub fn table_set_at(&mut self, t: usize, index: u64, val: u64) -> Result<(), Trap> {
+        let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+        *self
+            .table_mut(t)?
+            .get_mut(idx)
+            .ok_or(Trap::TableOutOfBounds)? = val;
+        Ok(())
+    }
     #[inline]
     pub fn table_get(&self, index: u64) -> Result<u64, Trap> {
-        let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
-        self.table.get(idx).copied().ok_or(Trap::TableOutOfBounds)
+        self.table_get_at(0, index)
     }
-
     #[inline]
     pub fn table_set(&mut self, index: u64, val: u64) -> Result<(), Trap> {
-        let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
-        *self.table.get_mut(idx).ok_or(Trap::TableOutOfBounds)? = val;
+        self.table_set_at(0, index, val)
+    }
+    pub fn table_copy_between(
+        &mut self,
+        dt: usize,
+        st: usize,
+        dst: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let err = Trap::TableOutOfBounds;
+        let from = checked_span(src, len, self.table_at(st)?.len(), err)?;
+        let to = checked_span(dst, len, self.table_at(dt)?.len(), err)?;
+        if dt == st {
+            self.table_mut(dt)?.copy_within(from, to.start);
+            return Ok(());
+        }
+        // Both indices were validated above. The disjoint borrow avoids staging
+        // a temporary allocation for large cross-table copies.
+        let (d, s) = if dt == 0 {
+            (&mut self.table, &self.extra_tables[st - 1])
+        } else if st == 0 {
+            (&mut self.extra_tables[dt - 1], &self.table)
+        } else {
+            let [d, s] = self
+                .extra_tables
+                .get_disjoint_mut([dt - 1, st - 1])
+                .map_err(|_| err)?;
+            (&mut *d, &*s)
+        };
+        d[to].copy_from_slice(&s[from]);
+        Ok(())
+    }
+    pub fn table_fill_at(&mut self, t: usize, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
+        let table = self.table_mut(t)?;
+        let to = checked_span(dst, len, table.len(), Trap::TableOutOfBounds)?;
+        table[to].fill(val);
+        Ok(())
+    }
+    pub fn table_init_at(
+        &mut self,
+        t: usize,
+        elem: usize,
+        dst: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        let err = Trap::TableOutOfBounds;
+        let data = *self.elements.get(elem).ok_or(err)?;
+        let from = checked_span(src, len, data.len(), err)?;
+        let table = self.table_mut(t)?;
+        let to = checked_span(dst, len, table.len(), err)?;
+        table[to].copy_from_slice(&data[from]);
         Ok(())
     }
 
@@ -423,33 +560,13 @@ impl Runtime {
     }
 
     pub fn table_copy(&mut self, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
-        let from = checked_span(src, len, self.table.len(), Trap::TableOutOfBounds)?;
-        let to = checked_span(dst, len, self.table.len(), Trap::TableOutOfBounds)?;
-        self.table.copy_within(from, to.start);
-        Ok(())
+        self.table_copy_between(0, 0, dst, src, len)
     }
-
     pub fn table_fill(&mut self, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
-        let to = checked_span(dst, len, self.table.len(), Trap::TableOutOfBounds)?;
-        self.table[to].fill(val);
-        Ok(())
+        self.table_fill_at(0, dst, val, len)
     }
-
-    pub fn table_init(
-        &mut self,
-        element_index: usize,
-        dst: u64,
-        src: u64,
-        len: u64,
-    ) -> Result<(), Trap> {
-        let data = self
-            .elements
-            .get(element_index)
-            .ok_or(Trap::TableOutOfBounds)?;
-        let from = checked_span(src, len, data.len(), Trap::TableOutOfBounds)?;
-        let to = checked_span(dst, len, self.table.len(), Trap::TableOutOfBounds)?;
-        self.table[to].copy_from_slice(&data[from]);
-        Ok(())
+    pub fn table_init(&mut self, elem: usize, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
+        self.table_init_at(0, elem, dst, src, len)
     }
 }
 

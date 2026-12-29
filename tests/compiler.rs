@@ -66,7 +66,7 @@ fn rejects_bad_inputs_including_unused_code() {
     for src in [
         "(module (func i32.add))",
         "(module (func call 22))",
-        "(module (table 2 funcref) (table 3 funcref))",
+        "(module (table 4 2 funcref))",
         "(module (memory 1 0))",
         "(module (func (result i64) i32.const 0))",
     ] {

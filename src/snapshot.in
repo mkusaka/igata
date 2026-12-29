@@ -39,7 +39,7 @@ impl<H: Host + Clone> Instance<H> {
     /// execution limits. Reject a checkpoint that exceeds those limits before mutation.
     pub fn restore(&mut self, snapshot: &Snapshot<H>) -> Result<(), Trap> {
         if snapshot.rt.total_pages() > u64::from(self.rt.limits.max_pages)
-            || snapshot.rt.table.len() > self.rt.limits.max_table as usize
+            || snapshot.rt.total_table_entries() > u64::from(self.rt.limits.max_table)
         {
             return Err(Trap::ResourceLimitExceeded);
         }

@@ -305,3 +305,49 @@ fn multi_memory_shares_quota_and_checks_both_sides_before_copy() {
     assert_eq!(&rt.memory[..6], b"\0hello");
     assert_eq!(&rt.memory[65533..], &[0; 3]);
 }
+
+#[test]
+fn multiple_tables_share_the_quota_but_keep_individual_maxima() {
+    let limits = Limits {
+        max_table: 10,
+        ..Limits::default()
+    };
+    let mut rt = Runtime::new(limits, 2, 4, 3, 4).unwrap();
+    rt.add_table(2, 2).unwrap();
+    rt.add_table(3, 5).unwrap();
+    assert_eq!(rt.total_table_entries(), 8);
+    assert_eq!(rt.add_table(3, 3), Err(Trap::ResourceLimitExceeded));
+    assert_eq!(rt.table_grow_at(1, 0, 1), GROW_FAILED);
+    assert_eq!(rt.table_grow_at(2, 5, 2), 3);
+    assert_eq!(rt.table_grow(0, 1), GROW_FAILED);
+    assert_eq!(rt.table_grow_at(2, 8, u64::MAX), GROW_FAILED);
+    assert_eq!(rt.table_size_at(2), 5);
+    assert_eq!(rt.table_get_at(2, 4), Ok(5));
+    assert_eq!(rt.table_get_at(3, 0), Err(Trap::TableOutOfBounds));
+    assert_eq!(rt.table_set_at(2, 5, 4), Err(Trap::TableOutOfBounds));
+    assert_eq!(rt.total_table_entries(), 10);
+}
+
+#[test]
+fn cross_table_copy_is_checked_and_overlapping_copy_is_stable() {
+    let mut rt = instance();
+    rt.add_table(4, 4).unwrap();
+    rt.add_table(4, 4).unwrap();
+    rt.elements.push(&[1, 2, 3, 4]);
+    rt.table_init_at(1, 0, 0, 0, 4).unwrap();
+    rt.table_copy_between(2, 1, 0, 0, 4).unwrap();
+    rt.table_copy_between(2, 2, 1, 0, 3).unwrap();
+    rt.table_copy_between(0, 2, 0, 0, 4).unwrap();
+    rt.table_fill_at(0, 1, 9, 2).unwrap();
+    rt.table_copy_between(1, 0, 0, 0, 4).unwrap();
+    assert_eq!(rt.table_at(1), Ok(&[1, 9, 9, 3][..]));
+    assert_eq!(rt.table_at(2), Ok(&[1, 1, 2, 3][..]));
+    for (dt, st, dst, src) in [(0, 2, 1, 0), (1, 2, 0, 1), (3, 0, 0, 0), (0, 3, 0, 0)] {
+        assert_eq!(
+            rt.table_copy_between(dt, st, dst, src, 4),
+            Err(Trap::TableOutOfBounds)
+        );
+    }
+    assert_eq!(rt.table_at(0), Ok(&[1, 9, 9, 3][..]));
+    assert_eq!(rt.table_at(1), Ok(&[1, 9, 9, 3][..]));
+}

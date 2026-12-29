@@ -3,8 +3,7 @@ pub enum Step {
     Call(usize, usize, usize),
     Tail(usize, usize),
 }
-pub fn indirect(rt: &Runtime, i: u64, sig: usize) -> Result<usize, Trap> {
-    let id = rt.table_get(i)?;
+pub fn indirect(id: u64, sig: usize) -> Result<usize, Trap> {
     if id == u64::MAX {
         return Err(Trap::UninitializedElement);
     }

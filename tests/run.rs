@@ -98,10 +98,24 @@ fn zero_deadline_traps_before_guest_initialization() {
 
 #[test]
 fn bench_reuses_one_instance_and_reports_separate_timings() {
+    let dir = std::env::temp_dir().join(format!("igata-bench-profile-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let profile = dir.join("profile");
     let out = igata(
-        &["bench", COUNTER, "count", "0x2", "--iterations", "10"],
+        &[
+            "bench",
+            COUNTER,
+            "count",
+            "0x2",
+            "--iterations",
+            "10",
+            "--profile-funcs",
+            profile.to_str().unwrap(),
+        ],
         true,
     );
+    assert_eq!(std::fs::read_to_string(profile).unwrap(), "0 10\n");
+    std::fs::remove_dir_all(dir).unwrap();
     assert_eq!(out.stdout, b"[20]\n");
     let report = String::from_utf8_lossy(&out.stderr);
     for key in [
@@ -193,4 +207,55 @@ fn watchdog_reaps_spinning_guest_and_cleans_build_directory() {
             .starts_with("igata-run-")
     }));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn function_profiles_rank_calls_exclude_zeroes_and_never_overwrite() {
+    let dir = std::env::temp_dir().join(format!("igata-profile-test-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let wat = dir.join("calls.wat");
+    std::fs::write(
+        &wat,
+        r#"(module
+      (func $a (export "a") (param i32) (result i32) local.get 0 i32.const 1 i32.add)
+      (func $b (param i32) (result i32) local.get 0 call $a call $a)
+      (func (export "unused") i32.const 1 call $b drop)
+      (func (export "top") (result i32) i32.const 4 call $b))"#,
+    )
+    .unwrap();
+    let profile = dir.join("profile");
+    let args = [
+        "run",
+        wat.to_str().unwrap(),
+        "top",
+        "--profile-funcs",
+        profile.to_str().unwrap(),
+    ];
+    let out = igata(&args, true);
+    assert_eq!(out.stdout, b"[6]\n");
+    let expected = "0 2\n1 1\n3 1\n";
+    assert_eq!(std::fs::read_to_string(&profile).unwrap(), expected);
+    let refused = igata(&args, false);
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("already exists"));
+    assert_eq!(std::fs::read_to_string(&profile).unwrap(), expected);
+    let optimized = dir.join("optimized");
+    let compile = [
+        "compile",
+        wat.to_str().unwrap(),
+        "--hot-funcs",
+        profile.to_str().unwrap(),
+        "-o",
+        optimized.to_str().unwrap(),
+    ];
+    igata(&compile, true);
+    let generated = std::fs::read_to_string(optimized.join("src/part0.rs")).unwrap();
+    assert!(generated.contains("#[cold]"));
+    std::fs::write(&profile, "99 10\n").unwrap();
+    let error = igata(&compile, false);
+    assert!(String::from_utf8_lossy(&error.stderr).contains("unknown function"));
+    assert_eq!(
+        std::fs::read_to_string(optimized.join("src/part0.rs")).unwrap(),
+        generated
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
 }

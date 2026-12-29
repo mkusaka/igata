@@ -24,6 +24,7 @@ The default export is `_start`. Positional arguments after the export are unsign
 | `--fuel N` | Set the guest execution budget. |
 | `--timeout-ms N` | Set a cooperative deadline starting at instantiation. |
 | `--hard-timeout-ms N` | Parent-process watchdog covering guest startup, host imports, output and execution. |
+| `--profile-funcs FILE` | Write per-function counts to a new file after successful execution. |
 | `--iterations N` | Benchmark only. Defaults to 1000 invocations. |
 
 Use synthetic values for CLI tests. Command-line arguments can be visible to other processes. The trusted runner reads mount sources before instantiation. The guest cannot reopen those host paths.

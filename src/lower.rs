@@ -99,7 +99,12 @@ pub(super) fn lower(
                 }
             }
             Call { function_index } if m.inline[*function_index as usize].is_some() => {}
-            Call { .. } | CallIndirect { .. } | BrIf { .. } => {
+            Call { .. }
+            | CallIndirect { .. }
+            | CallRef { .. }
+            | BrOnNull { .. }
+            | BrOnNonNull { .. }
+            | BrIf { .. } => {
                 starts.insert(i + 1);
             }
             _ => {}
@@ -113,6 +118,8 @@ pub(super) fn lower(
     let slots = slots.max(locals + m.sig(id).results().len());
     let attr = if m.inline[id as usize].is_some() {
         "#[inline(always)]"
+    } else if !m.hot.is_empty() && !m.hot.contains(&(id as usize)) {
+        "#[cold]"
     } else {
         ""
     };
@@ -240,11 +247,18 @@ pub(super) fn lower(
                 }
                 terminated = true
             }
-            CallIndirect { type_index, .. } | ReturnCallIndirect { type_index, .. } => {
+            CallIndirect {
+                type_index,
+                table_index,
+            }
+            | ReturnCallIndirect {
+                type_index,
+                table_index,
+            } => {
                 let off = a - m.types[type_index as usize].params().len();
                 write!(
                     out,
-                    "let dest=indirect(rt,x[{a}],{})?;",
+                    "let dest=indirect(rt.table_get_at({table_index},x[{a}])?,{})?;",
                     m.canonical(type_index)
                 )?;
                 if tag == 0x13 {
@@ -254,6 +268,34 @@ pub(super) fn lower(
                 }
                 terminated = true
             }
+            CallRef { type_index } | ReturnCallRef { type_index } => {
+                let off = a - m.types[type_index as usize].params().len();
+                write!(
+                    out,
+                    "let dest=indirect(x[{a}],{})?;",
+                    m.canonical(type_index)
+                )?;
+                if tag == 0x15 {
+                    write!(out, "return Ok(Step::Tail(dest,{off}));")?
+                } else {
+                    write!(out, "return Ok(Step::Call(dest,{off},{}));", i + 1)?
+                }
+                terminated = true
+            }
+            RefAsNonNull => write!(
+                out,
+                "if x[{a}]==u64::MAX{{return Err(Trap::UninitializedElement)}}"
+            )?,
+            BrOnNull { relative_depth } => write!(
+                out,
+                "if x[{a}]==u64::MAX{{{}}}",
+                jump(label(relative_depth), a)
+            )?,
+            BrOnNonNull { relative_depth } => write!(
+                out,
+                "if x[{a}]!=u64::MAX{{{}}}",
+                jump(label(relative_depth), h)
+            )?,
             Select | TypedSelect { .. } => writeln!(
                 out,
                 "if x[{a}] as u32==0{{x[{c}]=x[{b}];if WIDE{{hi[{c}]=hi[{b}];}}}}"
@@ -294,15 +336,26 @@ pub(super) fn lower(
                 writeln!(out, "rt.init_at({mem},{data_index},x[{c}],x[{b}],x[{a}])?;")?
             }
             DataDrop { data_index } => writeln!(out, "rt.data[{data_index}]=&[];")?,
-            TableSize { .. } => writeln!(out, "x[{h}]=rt.table.len() as u64;")?,
-            TableGrow { .. } => writeln!(out, "x[{b}]=rt.table_grow(x[{b}],x[{a}]);")?,
-            TableGet { .. } => writeln!(out, "x[{a}]=rt.table_get(x[{a}])?;")?,
-            TableSet { .. } => writeln!(out, "rt.table_set(x[{b}],x[{a}])?;")?,
-            TableFill { .. } => writeln!(out, "rt.table_fill(x[{c}],x[{b}],x[{a}])?;")?,
-            TableCopy { .. } => writeln!(out, "rt.table_copy(x[{c}],x[{b}],x[{a}])?;")?,
-            Operator::TableInit { elem_index, .. } => {
-                writeln!(out, "rt.table_init({elem_index},x[{c}],x[{b}],x[{a}])?;")?
+            TableSize { table } => writeln!(out, "x[{h}]=rt.table_size_at({table});")?,
+            TableGrow { table } => {
+                writeln!(out, "x[{b}]=rt.table_grow_at({table},x[{b}],x[{a}]);")?
             }
+            TableGet { table } => writeln!(out, "x[{a}]=rt.table_get_at({table},x[{a}])?;")?,
+            TableSet { table } => writeln!(out, "rt.table_set_at({table},x[{b}],x[{a}])?;")?,
+            TableFill { table } => {
+                writeln!(out, "rt.table_fill_at({table},x[{c}],x[{b}],x[{a}])?;")?
+            }
+            TableCopy {
+                dst_table,
+                src_table,
+            } => writeln!(
+                out,
+                "rt.table_copy_between({dst_table},{src_table},x[{c}],x[{b}],x[{a}])?;"
+            )?,
+            Operator::TableInit { elem_index, table } => writeln!(
+                out,
+                "rt.table_init_at({table},{elem_index},x[{c}],x[{b}],x[{a}])?;"
+            )?,
             ElemDrop { elem_index } => writeln!(out, "rt.elements[{elem_index}]=&[];")?,
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos + 1);

@@ -49,12 +49,17 @@ case ${1:-smoke} in
         test_guest mal mal
         fixture "wasm3/wasm3/$rev/test/wasi/coremark/coremark.wasm" coremark \
             97dbf73f3da4c9d836ce1354f28ec8cb53b4fd63c0fad5ae3f4955de9ea246f6
-        test_guest coremark wasi
+        test_guest coremark wasi --split-crates 8
         fixture "wasm3/wasm3/$rev/test/wasi/simple/test-opt.wasm" test-opt \
             af36a334f5df8456eaf9aa96adb07ce6d20e2a9a125c2d6362af5bfad3c3443a
-        test_guest test-opt wasi
+        test_guest test-opt wasi --split-crates 8
         ;;
     large)
+        fixture 'hd3a/micropython-wasm/1e8d43d77f0e1d87c55d3866ddebaa7dab5eec0a/micropython.wasm' mpy \
+            f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4
+        test_guest mpy mpy --entry mp_sched_keyboard_interrupt --entry mp_hal_get_interrupt_char \
+            --entry emscripten_stack_init --entry emscripten_stack_get_current \
+            --entry _emscripten_stack_alloc --entry _emscripten_stack_restore
         fixture 'fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm' qjs \
             49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2
         test_guest qjs qjs --entry JS_NewNull --entry JS_NewUndefined --entry QJS_IsUndefined \
@@ -71,11 +76,17 @@ case ${1:-smoke} in
             9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8
         test_guest lua lua --entry _llvm_bswap_i32 --entry _memcpy --entry _memset
         ;;
+    inflate)
+        fixture 'gildas-lormeau/zlib-streams/3d1a797bee2ade58c141ce13ab6acb81f9d4d904/dist/zlib-streams.wasm' zlib \
+            46f729acd6190568922be4b5be49c5fec73027b3064921908fe587536d8b91c8
+        test_guest zlib zlib --split-crates 12 --entry _initialize --entry malloc --entry inflate_new \
+            --entry inflate_init --entry inflate_process --entry inflate_end --entry inflate_last_consumed
+        ;;
     sdk)
         : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
         for recipe in zlib lua sqlite; do
             "$bin" test "recipes/$recipe/igata.toml"
         done
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|large|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|sdk]' >&2; exit 2 ;;
 esac

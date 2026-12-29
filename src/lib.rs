@@ -12,6 +12,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
     wide: bool,
+    hot: std::collections::BTreeSet<usize>,
     inline: Vec<Option<usize>>,
     types: Vec<FuncType>,
     signatures: Vec<usize>,
@@ -22,13 +23,25 @@ struct Module {
     init: String,
     memories: Vec<MemoryType>,
     has_table: bool,
+    table_init: String,
+    table_count: usize,
     table: (u64, u64),
     data: Vec<Vec<u8>>,
 }
 impl Module {
     fn table(&mut self, a: TableType) -> Res<()> {
-        if self.has_table || a.table64 {
-            return Err("requires a single wasm32 table".into());
+        if a.table64 {
+            return Err("Table64 unsupported".into());
+        }
+        self.table_count += 1;
+        if self.has_table {
+            writeln!(
+                self.table_init,
+                "rt.add_table({},{})?;",
+                a.initial,
+                a.maximum.unwrap_or(u32::MAX.into())
+            )?;
+            return Ok(());
         }
         self.has_table = true;
         self.table = (a.initial, a.maximum.unwrap_or(u32::MAX.into()));
@@ -63,6 +76,7 @@ type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
         WasmFeatures::WASM2
+            | WasmFeatures::FUNCTION_REFERENCES
             | WasmFeatures::RELAXED_SIMD
             | WasmFeatures::TAIL_CALL
             | WasmFeatures::MULTI_MEMORY
@@ -114,12 +128,18 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                 }
             }
             TableSection(s) => {
-                if s.count() > 1 {
-                    return Err("multiple tables are unsupported".into());
-                }
                 for a in s {
-                    let a = a?.ty;
-                    m.table(a)?
+                    let a = a?;
+                    let index = m.table_count;
+                    m.table(a.ty)?;
+                    if let TableInit::Expr(e) = a.init {
+                        writeln!(
+                            m.init,
+                            "rt.table_fill_at({index},0,{},{})?;",
+                            init_value(e)?,
+                            a.ty.initial
+                        )?;
+                    }
                 }
             }
             GlobalSection(s) => {
@@ -169,9 +189,13 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                     };
                     writeln!(m.init, "rt.elements.push(&{items:?});")?;
                     match e.kind {
-                        ElementKind::Active { offset_expr, .. } => writeln!(
+                        ElementKind::Active {
+                            offset_expr,
+                            table_index,
+                        } => writeln!(
                             m.init,
-                            "rt.table_init({i},{},0,{})?;rt.elements[{i}]=&[];",
+                            "rt.table_init_at({},{i},{},0,{})?;rt.elements[{i}]=&[];",
+                            table_index.unwrap_or(0),
                             init_value(offset_expr)?,
                             items.len()
                         )?,
@@ -242,6 +266,9 @@ pub struct Options {
     pub split_crates: usize,
     pub profile: String,
     pub entries: Vec<String>,
+    pub profile_funcs: bool,
+    pub hot_funcs: Vec<usize>,
+    pub debug_map: bool,
 }
 pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), String> {
     emit(input, output, opts).map_err(|e| e.to_string())
@@ -258,6 +285,10 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
         }
         m.exports.retain(|e| o.entries.contains(&e.0));
     }
+    if o.hot_funcs.iter().any(|&id| id >= m.funcs.len()) {
+        return Err("profile references an unknown function".into());
+    }
+    m.hot.extend(&o.hot_funcs);
     let dir = out.join("src");
     let mut output = output::Output::new(out)?;
     let jobs = if o.jobs == 0 {
@@ -275,6 +306,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<()> {
     };
     let header = "#![forbid(unsafe_code)]\n#![allow(dead_code,unused_variables,unused_mut,unused_assignments,unreachable_code,unused_imports)]\n";
     let mut root = String::from(header);
+    writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
     let mut support = String::from("mod runtime;pub use runtime::*;\n");
     writeln!(support, "pub const WIDE:bool={};", m.wide)?;
     if m.wide {
@@ -335,6 +367,10 @@ path="../support.rs"
     for a in m.memories.iter().skip(1) {
         writeln!(root, "rt.extra.push({}0,0)?);", init(a))?
     }
+    if o.profile_funcs {
+        writeln!(root, "rt.function_counts.resize({},0);", m.funcs.len())?;
+    }
+    root.push_str(&m.table_init);
     root.push_str(&m.init);
     root.push_str(
         "let mut instance=Self{rt,host,values:Vec::new(),high:Vec::new(),frames:Vec::new()};\n",
@@ -350,11 +386,27 @@ path="../support.rs"
     let mut code = String::new();
     let mut files = 0;
     let plan = plan_functions(&m, &bodies)?;
+    if o.debug_map {
+        let map=bodies.iter().map(|(f,b)|serde_json::json!({"index":f.index,"source_start":b.range().start,"source_end":b.range().end,"emitted":plan[f.index as usize]})).collect::<Vec<_>>();
+        output.put(
+            &out.join("functions.json"),
+            serde_json::to_vec_pretty(&map)?,
+        )?;
+    }
+    for &id in &o.hot_funcs {
+        if let Some(real) = plan[id] {
+            m.hot.insert(real);
+        }
+    }
     m.inline = vec![None; m.funcs.len()];
-    if shards <= 1 && !m.wide && !matches!(o.profile.as_str(), "fast-build" | "size") {
+    if !o.profile_funcs
+        && shards <= 1
+        && !m.wide
+        && !matches!(o.profile.as_str(), "fast-build" | "size")
+    {
         for (f, b) in &bodies {
             let i = f.index as usize;
-            if b.as_bytes().len() > 32
+            if b.as_bytes().len() > (if m.hot.contains(&i) { 96 } else { 32 })
                 || m.sig(f.index).params().len() > 8
                 || m.sig(f.index).results().len() > 4
             {
@@ -586,12 +638,16 @@ pub fn inspect(path: &Path) -> Result<(), String> {
 }
 
 // Keep original indices for tables. Every omitted body is still validated.
-// An indirect call can target a function supplied by the host, so retain all
-// bodies in that case. Deduplicate code only for byte-identical, typed bodies.
+// Retain every compatible signature for indirect calls. Host-provided references
+// may target any matching function. Only identical, typed bodies share code.
 fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
     let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
     let mut live = vec![false; m.funcs.len()];
-    'visit: while let Some(id) = pending.pop() {
+    let mut by_type = vec![vec![]; m.types.len()];
+    for (id, &t) in m.funcs.iter().enumerate() {
+        by_type[m.canonical(t)].push(id as u32)
+    }
+    while let Some(id) = pending.pop() {
         let i = id as usize;
         if *live.get(i).ok_or("invalid function index")? {
             continue;
@@ -605,9 +661,11 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>]) -> Res<Vec<Option<usize>>> {
                 Operator::Call { function_index } | Operator::ReturnCall { function_index } => {
                     pending.push(function_index)
                 }
-                Operator::CallIndirect { .. } | Operator::ReturnCallIndirect { .. } => {
-                    live.fill(true);
-                    break 'visit;
+                Operator::CallIndirect { type_index, .. }
+                | Operator::ReturnCallIndirect { type_index, .. }
+                | Operator::CallRef { type_index }
+                | Operator::ReturnCallRef { type_index } => {
+                    pending.append(&mut by_type[m.canonical(type_index)]);
                 }
                 _ => {}
             }

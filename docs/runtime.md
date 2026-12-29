@@ -1,6 +1,6 @@
 # Runtime contract
 
-Generated guests use independent Rust-owned linear memories, up to one table, and separate global slots per instance. Each scalar or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
+Generated guests use independent Rust-owned linear memories, independently sized tables, and separate global slots per instance. Each scalar or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
 
 Modules using SIMD keep a parallel high half for vector registers. Use `invoke128` to pass and return vectors as little-endian packed `u128` values, with lane 0 occupying the low bits. Scalar results are zero-extended. The regular `invoke` entry rejects signatures containing vectors. Memory operations use checked byte slices and accept unaligned addresses. Portable Rust implements the numeric instructions without CPU-specific intrinsics. Relaxed SIMD selects particular allowed results, including fused multiply-add, bitwise lane selection and saturating conversions. It does not promise bit-identical results to every other engine for relaxed operations.
 
@@ -11,7 +11,7 @@ The default host `()` rejects imports. A host implementation is trusted code. It
 | Limit | Default | Semantics |
 |---|---:|---|
 | Linear memory | 1,024 pages (64 MiB) | The cap spans all memories. Each memory also obeys its declared maximum. |
-| Table | 1,048,576 entries | Growth fails before mutation when over quota. |
+| Table | 1,048,576 entries | The total quota covers every table. Growth fails before mutation when over quota. |
 | Call depth | 512 | Explicit guest call frames are separate from the native stack. |
 | Stack | 1,048,576 slots | Includes locals and operands. |
 | Fuel | 100,000,000 | A cumulative budget decremented at generated checkpoints. |
@@ -32,4 +32,4 @@ Budgets are cooperative. A memory copy, a host call or an allocation can outlast
 
 ## Upstream coverage boundary
 
-The pinned selection covers scalar math, comparisons, conversions, branches, loops, locals, calls, stack exhaustion memory redundancy and selected SIMD operations. The newer upstream br_table script also uses multiple tables and indexed function references. The current validator rejects it before execution. It is excluded from these totals. The f32 script exposed platform-dependent rounding of signaling NaNs. The runtime now sets the quiet bit for such arithmetic inputs and preserves the payload for bitwise operators.
+The pinned selection covers scalar math, comparisons, conversions, branches, loops, locals, calls, stack exhaustion memory redundancy and selected SIMD operations. The br_table script initially failed because it requires multiple tables and indexed function references. Both are now covered, including tests for table growth, null values and element bounds. The f32 script exposed platform-dependent rounding of signaling NaNs. The runtime now sets the quiet bit for such arithmetic inputs and preserves the payload for bitwise operators.

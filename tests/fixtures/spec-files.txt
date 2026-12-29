@@ -25,3 +25,17 @@ simd_i16x8_q15mulr_sat_s
 simd_i32x4_dot_i16x8
 simd_i32x4_extmul_i16x8
 simd_select
+br_table
+table_get
+table_set
+table_fill
+table_size
+local_tee
+call_ref
+return_call_ref
+br_on_null
+br_on_non_null
+ref_as_non_null
+call_indirect
+return_call_indirect
+ref_is_null
