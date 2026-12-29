@@ -109,10 +109,10 @@ impl Analyzer {
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
         // Pinned wasmify enum values for analytics, recursive WITH,
         // multiway UNNEST, ROLLUP, GROUPING, GROUPING SETS, GROUP BY ALL
-        // and combined grouping sets. The final three features enable
-        // in-aggregate ORDER BY, LIMIT and NULL handling.
+        // and combined grouping sets. The final four features enable
+        // aggregate ordering, limits and analytic/aggregate NULL handling.
         for feature in [
-            2, 13012, 14034, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11011,
+            2, 13012, 14034, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
         ] {
             register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
         }
@@ -507,6 +507,18 @@ impl Analyzer {
             }
             let (name, args) = self.function(&expr)?;
             let distinct = self.num("w_1295_8", &expr)? != 0;
+            let ignore_nulls = match self.num("w_1295_10", &expr)? {
+                1 => false,
+                mode @ (2 | 3)
+                    if matches!(
+                        name.as_str(),
+                        "first_value" | "last_value" | "nth_value" | "array_agg"
+                    ) =>
+                {
+                    mode == 2
+                }
+                _ => return Err(format!("unsupported analytic NULL handling on {name}")),
+            };
             let frame = self.read("w_865_12", &expr)?;
             let frame = if frame.is_empty() {
                 Frame::Ranking
@@ -539,7 +551,7 @@ impl Analyzer {
                     distinct,
                     order: vec![],
                     limit: None,
-                    ignore_nulls: false,
+                    ignore_nulls,
                 },
                 frame,
             ));

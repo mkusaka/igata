@@ -1100,6 +1100,7 @@ impl Position<'_> {
         end: &Boundary,
         range: bool,
         prefix: &[Totals],
+        non_null: Option<&[usize]>,
     ) -> ResultOf<Value> {
         let a = self.index(start, range, false)?;
         let b = self.index(end, range, true)?;
@@ -1111,20 +1112,52 @@ impl Position<'_> {
             return result.finish(func);
         }
         let rows = &self.rows[a..b];
-        let selected = match func.name.as_str() {
-            "first_value" => rows.first(),
-            "last_value" => rows.last(),
-            "nth_value" => {
-                let i = self
-                    .offset(func, 1)?
-                    .checked_sub(1)
-                    .ok_or("NTH_VALUE requires a positive index")?;
-                rows.get(i)
-            }
+        let offset = match func.name.as_str() {
+            "first_value" | "last_value" => 0,
+            "nth_value" => self
+                .offset(func, 1)?
+                .checked_sub(1)
+                .ok_or("NTH_VALUE requires a positive index")?,
             _ => return func.eval(rows, self.tables),
+        };
+        let last = func.name == "last_value";
+        let selected = if let Some(indices) = non_null {
+            // Apply the physical or peer-based frame before skipping NULLs.
+            let lo = indices.partition_point(|&i| i < a);
+            let hi = indices.partition_point(|&i| i < b);
+            let within = &indices[lo..hi];
+            let index = if last { within.last() } else { within.get(offset) };
+            index.map(|&i| &self.rows[i])
+        } else if last {
+            rows.last()
+        } else {
+            rows.get(offset)
         };
         selected.map_or(Ok(Null), |r| func.args[0].eval(r, self.tables))
     }
+}
+
+// Build one index per ordered partition and navigation call. Even an
+// all-NULL partition has an index, with no eligible positions.
+fn non_null_positions(
+    func: &Aggregate,
+    rows: &[Row],
+    tables: &Execution<'_>,
+) -> ResultOf<Option<Vec<usize>>> {
+    if !func.ignore_nulls
+        || !matches!(func.name.as_str(), "first_value" | "last_value" | "nth_value")
+    {
+        return Ok(None);
+    }
+    tables.work(rows.len())?;
+    tables.bytes(rows.len().saturating_mul(std::mem::size_of::<usize>()))?;
+    let mut indices = Vec::with_capacity(rows.len());
+    for (i, row) in rows.iter().enumerate() {
+        if func.args[0].eval(row, tables)? != Null {
+            indices.push(i);
+        }
+    }
+    Ok(Some(indices))
 }
 
 // Prefix differences answer arbitrary integer SUM, AVG and count frames
@@ -1208,6 +1241,7 @@ impl Window {
                     Ok((
                         Accumulator::new(),
                         prefix_totals(func, frame, &rows, tables)?,
+                        non_null_positions(func, &rows, tables)?,
                     ))
                 })
                 .collect::<ResultOf<Vec<_>>>()?;
@@ -1218,7 +1252,9 @@ impl Window {
                     end += 1
                 }
                 // RANGE ends at the last peer. ROWS ends at the physical row.
-                for ((col, func, frame), (state, prefix)) in self.calls.iter().zip(&mut states) {
+                for ((col, func, frame), (state, prefix, non_null)) in
+                    self.calls.iter().zip(&mut states)
+                {
                     match frame {
                         Frame::All => {
                             if start == 0 {
@@ -1258,7 +1294,14 @@ impl Window {
                                     limit: end,
                                 };
                                 let value = if let Frame::Bounded { start, end, range } = frame {
-                                    pos.bounded(func, start, end, *range, prefix)?
+                                    pos.bounded(
+                                        func,
+                                        start,
+                                        end,
+                                        *range,
+                                        prefix,
+                                        non_null.as_deref(),
+                                    )?
                                 } else {
                                     pos.ranked(func, dense)?
                                 };
@@ -2581,5 +2624,44 @@ fn ordered_aggregates_and_enum_conversion() -> ResultOf<()> {
     );
     assert_eq!(db.query("SELECT MOD(n,2) AS bucket, ARRAY_AGG(n ORDER BY n DESC LIMIT 1) FROM UNNEST([1,2,3,4]) n GROUP BY ROLLUP(bucket) ORDER BY bucket")?.rows,
        [vec![Null,Array(vec![Int(4)])],vec![Int(0),Array(vec![Int(4)])],vec![Int(1),Array(vec![Int(3)])]]);
+    Ok(())
+}
+
+#[test]
+fn navigation_null_modes_within_frames() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let sql = "SELECT FIRST_VALUE(x IGNORE NULLS) OVER w,
+                      LAST_VALUE(x IGNORE NULLS) OVER w,
+                      NTH_VALUE(x, 2 IGNORE NULLS) OVER w,
+                      FIRST_VALUE(x RESPECT NULLS) OVER w
+               FROM UNNEST([NULL,7,NULL,9,NULL,NULL,NULL]) x WITH OFFSET i
+               WINDOW w AS (ORDER BY i ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)
+               ORDER BY i";
+    assert_eq!(
+        db.query(sql)?.rows,
+        [
+            vec![Null, Null, Null, Null],
+            vec![Int(7), Int(7), Null, Null],
+            vec![Int(7), Int(7), Null, Null],
+            vec![Int(7), Int(9), Int(9), Int(7)],
+            vec![Int(9), Int(9), Null, Null],
+            vec![Int(9), Int(9), Null, Int(9)],
+            vec![Null, Null, Null, Null],
+        ]
+    );
+    let sql = "SELECT FIRST_VALUE(x IGNORE NULLS) OVER
+                      (PARTITION BY MOD(i,2) ORDER BY i),
+                      LAST_VALUE(x IGNORE NULLS) OVER
+                      (ORDER BY i ROWS BETWEEN 1 FOLLOWING AND 1 FOLLOWING)
+               FROM UNNEST([NULL,7,NULL,9]) x WITH OFFSET i ORDER BY i";
+    assert_eq!(
+        db.query(sql)?.rows,
+        [
+            vec![Null, Int(7)],
+            vec![Int(7), Null],
+            vec![Null, Int(9)],
+            vec![Int(7), Null],
+        ]
+    );
     Ok(())
 }

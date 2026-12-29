@@ -261,6 +261,13 @@ following, current and unbounded endpoints, including empty frames.
 Integer RANGE calculations use wider intermediate values at INT64 limits.
 Offset parameters are checked during execution.
 
+FIRST_VALUE, LAST_VALUE and NTH_VALUE respect NULLs by default. Each also
+accepts explicit RESPECT NULLS or IGNORE NULLS. For IGNORE NULLS the
+executor indexes non-NULL positions once per call and sorted partition.
+Two binary searches restrict that index to the current frame. Navigation
+therefore skips missing values without extending the frame. An empty frame
+or an unavailable Nth value returns NULL.
+
 Prefix windows consume each input row once. For bounded COUNT, COUNTIF,
 integer SUM and integer AVG, the executor stores cumulative counts and
 sums for each partition. A frame result needs two lookups after locating
@@ -281,8 +288,8 @@ precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
 and 127 columns per table. Direct arrays of arrays, recursion depth
-modifiers, explicit analytic IGNORE NULLS modifiers,
-DML, DDL and general GoogleSQL library coverage are outside this executor.
+modifiers, DML, DDL and general GoogleSQL library coverage are outside
+this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI uses only the standard
 library and the local generated guest crates. The guest has a 128 MiB
