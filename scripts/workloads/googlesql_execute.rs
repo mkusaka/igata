@@ -1,14 +1,27 @@
-//! A small Rust executor for resolved GoogleSQL trees. Only the translated
-//! guest parses SQL, resolves columns, chooses overloads and folds constants.
-use super::{Vm, call, encode, field, instance};
-use std::collections::{BTreeMap, BTreeSet};
+//! Execute resolved plans without retaining guest memory or parsing SQL here.
+use super::{ResultOf, Vm, encode, instance, invoke, take_field};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
+#[path = "googlesql_plan.rs"]
+mod plan;
+use plan::Analyzer;
 
-type Handle = Vec<u8>;
 type Column = u64;
 type Row = BTreeMap<Column, Value>;
+type Handle = Vec<u8>;
+
+/// Supported catalog column types. Every column accepts NULL.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Type {
+    Int64,
+    Bool,
+    String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Value {
+pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
@@ -16,78 +29,261 @@ enum Value {
 }
 use Value::*;
 
-fn scalar(data: &[u8]) -> u64 {
-    if data.is_empty() {
-        return 0;
-    }
-    assert_eq!(data[0], 8);
-    let mut n = 0;
-    for (i, &b) in data[1..].iter().enumerate() {
-        assert!(i < 9 || (i == 9 && b <= 1));
-        n |= u64::from(b & 127) << (7 * i);
-        if b < 128 {
-            assert_eq!(data.len(), i + 2);
-            return n;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Table {
+    pub name: String,
+    pub columns: Vec<(String, Type)>,
+    pub rows: Vec<Vec<Value>>,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct ResultSet {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<Value>>,
+}
+
+fn validate(tables: &[Table]) -> ResultOf<()> {
+    let mut names = BTreeSet::new();
+    for table in tables {
+        if table.name.is_empty()
+            || !names.insert(table.name.to_ascii_lowercase())
+            || table.columns.is_empty()
+        {
+            return Err(format!("invalid or duplicate table {}", table.name));
+        }
+        let mut cols = BTreeSet::new();
+        for (name, _) in &table.columns {
+            if name.is_empty() || !cols.insert(name.to_ascii_lowercase()) {
+                return Err(format!("invalid or duplicate column {name}"));
+            }
+        }
+        for (i, row) in table.rows.iter().enumerate() {
+            if row.len() != table.columns.len() {
+                return Err(format!("{} row {i} has wrong width", table.name));
+            }
+            for ((name, ty), v) in table.columns.iter().zip(row) {
+                if !matches!(
+                    (ty, v),
+                    (_, Null)
+                        | (Type::Int64, Int(_))
+                        | (Type::Bool, Bool(_))
+                        | (Type::String, Text(_))
+                ) {
+                    return Err(format!("{} row {i}, {name}: expected {ty:?}", table.name));
+                }
+            }
         }
     }
-    panic!("truncated varint")
+    Ok(())
 }
 
-fn handles(mut data: &[u8]) -> Vec<Handle> {
-    let mut out = vec![];
-    while !data.is_empty() {
-        let len = 2 + field(10, data).len();
-        out.push(data[..len].to_vec());
-        data = &data[len..];
-    }
-    out
+/// A translated analyzer and its registered in-memory tables.
+pub struct Database {
+    analyzer: Analyzer,
+    tables: Vec<Table>,
 }
 
-fn string(data: &[u8]) -> String {
-    if data.is_empty() {
-        String::new()
-    } else {
-        String::from_utf8(field(10, data).to_vec()).unwrap()
+impl Database {
+    pub fn new(tables: Vec<Table>) -> ResultOf<Self> {
+        validate(&tables)?;
+        Ok(Self {
+            analyzer: Analyzer::new(&tables)?,
+            tables,
+        })
     }
+    /// Analyze SQL once. The plan is independent of the guest's lifetime.
+    pub fn prepare(&mut self, sql: &str) -> ResultOf<Query> {
+        self.analyzer.prepare(sql, &self.tables)
+    }
+    /// Analyze and execute against the tables supplied to new.
+    pub fn query(&mut self, sql: &str) -> ResultOf<ResultSet> {
+        self.prepare(sql)?.run(&self.tables)
+    }
+}
+
+/// A resolved, reusable plan scoped to an ordered schema.
+pub struct Query {
+    schema: Vec<(String, Vec<(String, Type)>)>,
+    output: Vec<(String, Column)>,
+    input: Scan,
+}
+
+impl Query {
+    /// Reuse this plan on a new batch of rows with the same schema.
+    pub fn execute(&self, tables: &[Table]) -> ResultOf<ResultSet> {
+        validate(tables)?;
+        if !tables
+            .iter()
+            .map(|t| (&t.name, &t.columns))
+            .eq(self.schema.iter().map(|(n, c)| (n, c)))
+        {
+            return Err("table schema does not match the plan".into());
+        }
+        self.run(tables)
+    }
+    fn run(&self, tables: &[Table]) -> ResultOf<ResultSet> {
+        let rows = self
+            .input
+            .rows(tables, &Row::new())?
+            .iter()
+            .map(|row| self.output.iter().map(|(_, id)| lookup(row, *id)).collect())
+            .collect::<ResultOf<_>>()?;
+        Ok(ResultSet {
+            columns: self.output.iter().map(|(s, _)| s.clone()).collect(),
+            rows,
+        })
+    }
+}
+
+fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
+    row.get(&id)
+        .cloned()
+        .ok_or_else(|| format!("unbound resolved column {id}"))
 }
 
 enum Expr {
     Literal(Value),
     Ref(Column),
     Function(String, Vec<Expr>),
+    Subquery(u64, Box<Scan>, Option<Box<Expr>>),
+    Cast(Box<Expr>, Type, bool),
+}
+
+fn cast(v: Value, ty: Type) -> ResultOf<Value> {
+    match (v, ty) {
+        (Null, _) => Ok(Null),
+        (Int(n), Type::String) => Ok(Text(n.to_string())),
+        (Bool(b), Type::String) => Ok(Text(b.to_string())),
+        (Int(n), Type::Bool) => Ok(Bool(n != 0)),
+        (Bool(b), Type::Int64) => Ok(Int(i64::from(b))),
+        (Text(s), Type::Int64) => s.parse().map(Int).map_err(|_| "invalid INT64".into()),
+        (Text(s), Type::Bool) => s
+            .to_ascii_lowercase()
+            .parse()
+            .map(Bool)
+            .map_err(|_| "invalid BOOL".into()),
+        (v, _) => Ok(v),
+    }
+}
+
+fn contains(value: &Value, mut list: impl Iterator<Item = Value>) -> Value {
+    let mut result = Bool(false);
+    for item in &mut list {
+        if value == &Null || item == Null {
+            result = Null
+        } else if &item == value {
+            return Bool(true);
+        }
+    }
+    result
 }
 
 impl Expr {
-    fn eval(&self, row: &Row) -> Value {
+    fn eval(&self, row: &Row, tables: &[Table]) -> ResultOf<Value> {
         let (name, children) = match self {
-            Self::Literal(value) => return value.clone(),
-            Self::Ref(id) => return row[id].clone(),
-            Self::Function(name, children) => (name.as_str(), children),
+            Self::Literal(v) => return Ok(v.clone()),
+            Self::Ref(id) => return lookup(row, *id),
+            Self::Cast(expr, ty, safe) => {
+                let result = cast(expr.eval(row, tables)?, *ty);
+                return if *safe {
+                    Ok(result.unwrap_or(Null))
+                } else {
+                    result
+                };
+            }
+            Self::Subquery(mode, scan, expr) => {
+                let rows = scan.rows(tables, row)?;
+                if *mode == 3 {
+                    return Ok(Bool(!rows.is_empty()));
+                }
+                let [col] = scan.ids.as_slice() else {
+                    return Err("expected one subquery column".into());
+                };
+                return match (*mode, expr) {
+                    (1, None) => match rows.as_slice() {
+                        [] => Ok(Null),
+                        [r] => lookup(r, *col),
+                        _ => Err("scalar subquery returned multiple rows".into()),
+                    },
+                    (4, Some(expr)) => Ok(contains(
+                        &expr.eval(row, tables)?,
+                        rows.iter().map(|r| r[col].clone()),
+                    )),
+                    _ => Err("unsupported subquery".into()),
+                };
+            }
+            Self::Function(name, args) => (name.as_str(), args),
         };
-        let args: Vec<_> = children.iter().map(|e| e.eval(row)).collect();
-        match (name, args.as_slice()) {
+        let eval = |e: &Expr| e.eval(row, tables);
+        // Conditional functions must only evaluate selected branches.
+        match (name, children.as_slice()) {
+            ("if", [cond, a, b]) => return eval(if eval(cond)? == Bool(true) { a } else { b }),
+            ("coalesce" | "ifnull", args) => {
+                for e in args {
+                    let v = eval(e)?;
+                    if v != Null {
+                        return Ok(v);
+                    }
+                }
+                return Ok(Null);
+            }
+            ("$case_no_value", args) if args.len() % 2 == 1 => {
+                for pair in args.chunks_exact(2) {
+                    if eval(&pair[0])? == Bool(true) {
+                        return eval(&pair[1]);
+                    }
+                }
+                return eval(args.last().unwrap());
+            }
+            _ => {}
+        }
+        let args = children.iter().map(eval).collect::<ResultOf<Vec<_>>>()?;
+        let checked = |v: Option<i64>| v.map(Int).ok_or("INT64 arithmetic error");
+        Ok(match (name, args.as_slice()) {
             ("$is_null", [v]) => Bool(*v == Null),
+            ("$is_true", [v]) => Bool(*v == Bool(true)),
+            ("$is_false", [v]) => Bool(*v == Bool(false)),
+            ("$in", [v, items @ ..]) => contains(v, items.iter().cloned()),
+            ("nullif", [a, b]) => {
+                if a == b {
+                    Null
+                } else {
+                    a.clone()
+                }
+            }
             ("$and", a) if a.contains(&Bool(false)) => Bool(false),
             ("$or", a) if a.contains(&Bool(true)) => Bool(true),
-            (
-                "$and" | "$or" | "$not" | "$add" | "$subtract" | "$multiply" | "$equal"
-                | "$not_equal" | "$less" | "$less_or_equal" | "$greater" | "$greater_or_equal",
-                a,
-            ) if a.contains(&Null) => Null,
+            (_, a) if a.contains(&Null) => Null,
             ("$and", _) => Bool(true),
             ("$or", _) => Bool(false),
             ("$not", [Bool(b)]) => Bool(!b),
-            ("$add", [Int(a), Int(b)]) => Int(a.checked_add(*b).expect("INT64 overflow")),
-            ("$subtract", [Int(a), Int(b)]) => Int(a.checked_sub(*b).expect("INT64 overflow")),
-            ("$multiply", [Int(a), Int(b)]) => Int(a.checked_mul(*b).expect("INT64 overflow")),
+            ("$add", [Int(a), Int(b)]) => checked(a.checked_add(*b))?,
+            ("$subtract", [Int(a), Int(b)]) => checked(a.checked_sub(*b))?,
+            ("$multiply", [Int(a), Int(b)]) => checked(a.checked_mul(*b))?,
+            ("$unary_minus", [Int(a)]) => checked(a.checked_neg())?,
+            ("div", [Int(a), Int(b)]) => checked(a.checked_div(*b))?,
+            ("mod", [Int(a), Int(b)]) => checked(a.checked_rem(*b))?,
+            ("abs", [Int(a)]) => checked(a.checked_abs())?,
+            ("length" | "char_length", [Text(s)]) => Int(s.chars().count() as i64),
+            ("upper", [Text(s)]) => Text(s.to_uppercase()),
+            ("lower", [Text(s)]) => Text(s.to_lowercase()),
+            ("concat", items) => Text(
+                items
+                    .iter()
+                    .map(|v| match v {
+                        Text(s) => Ok(s.as_str()),
+                        _ => Err("expected text"),
+                    })
+                    .collect::<Result<String, _>>()?,
+            ),
             ("$equal", [a, b]) => Bool(a == b),
             ("$not_equal", [a, b]) => Bool(a != b),
             ("$less", [a, b]) => Bool(a < b),
             ("$less_or_equal", [a, b]) => Bool(a <= b),
             ("$greater", [a, b]) => Bool(a > b),
             ("$greater_or_equal", [a, b]) => Bool(a >= b),
-            _ => panic!("unsupported function {name} with {args:?}"),
-        }
+            ("$between", [a, b, c]) => Bool(b <= a && a <= c),
+            _ => return Err(format!("unsupported function {name}")),
+        })
     }
 }
 
@@ -98,32 +294,42 @@ struct Aggregate {
 }
 
 impl Aggregate {
-    fn eval(&self, rows: &[Row]) -> Value {
+    fn eval(&self, rows: &[Row], tables: &[Table]) -> ResultOf<Value> {
         if self.name == "$count_star" {
-            assert!(self.args.is_empty() && !self.distinct);
-            return Int(rows.len() as i64);
+            return Ok(Int(rows.len() as i64));
         }
-        assert_eq!(self.args.len(), 1);
+        let [arg] = self.args.as_slice() else {
+            return Err(format!("unsupported aggregate {}", self.name));
+        };
         let mut seen = BTreeSet::new();
-        let mut values = rows
-            .iter()
-            .map(|r| self.args[0].eval(r))
-            .filter(|v| *v != Null && (!self.distinct || seen.insert(v.clone())));
-        match self.name.as_str() {
-            "count" => Int(values.count() as i64),
-            "min" => values.min().unwrap_or(Null),
-            "max" => values.max().unwrap_or(Null),
-            "sum" => {
-                let Some(first) = values.next() else {
-                    return Null;
-                };
-                values.fold(first, |a, b| match (a, b) {
-                    (Int(a), Int(b)) => Int(a.checked_add(b).expect("INT64 overflow")),
-                    _ => panic!("expected INT64"),
-                })
+        let mut values = vec![];
+        for row in rows {
+            let v = arg.eval(row, tables)?;
+            if v != Null && (!self.distinct || seen.insert(v.clone())) {
+                values.push(v)
             }
-            _ => panic!("unsupported aggregate {}", self.name),
         }
+        Ok(match self.name.as_str() {
+            "count" => Int(values.len() as i64),
+            "countif" => Int(values.iter().filter(|v| **v == Bool(true)).count() as i64),
+            "min" => values.into_iter().min().unwrap_or(Null),
+            "max" => values.into_iter().max().unwrap_or(Null),
+            "logical_and" | "logical_or" if values.is_empty() => Null,
+            "logical_and" => Bool(!values.contains(&Bool(false))),
+            "logical_or" => Bool(values.contains(&Bool(true))),
+            "sum" if values.is_empty() => Null,
+            "sum" => {
+                let mut sum = 0i128;
+                for v in values {
+                    let Int(n) = v else {
+                        return Err("expected INT64".into());
+                    };
+                    sum += i128::from(n);
+                }
+                Int(sum.try_into().map_err(|_| "INT64 overflow")?)
+            }
+            _ => return Err(format!("unsupported aggregate {}", self.name)),
+        })
     }
 }
 
@@ -133,77 +339,121 @@ struct Order {
     nulls_first: bool,
 }
 
-enum Scan {
+struct Scan {
+    ids: Vec<Column>,
+    op: Op,
+}
+
+enum Op {
     Single,
-    Table(Vec<(Column, usize)>),
-    Join(Box<Scan>, Box<Scan>, Expr),
+    Table(usize, Vec<usize>),
+    Join(Box<Scan>, Box<Scan>, Expr, u64),
     Filter(Box<Scan>, Expr),
     Project(Box<Scan>, Vec<(Column, Expr)>),
     Group(Box<Scan>, Vec<(Column, Expr)>, Vec<(Column, Aggregate)>),
     OrderBy(Box<Scan>, Vec<Order>),
     Limit(Box<Scan>, usize, usize),
+    Remap(Rc<Scan>),
+    Union(Vec<(Scan, Vec<Column>)>, bool),
 }
 
 impl Scan {
-    fn rows(&self, table: &[[Value; 3]]) -> Vec<Row> {
-        match self {
-            Self::Single => vec![Row::new()],
-            Self::Table(columns) => table
+    fn rows(&self, tables: &[Table], outer: &Row) -> ResultOf<Vec<Row>> {
+        let remap = |row: &Row, ids: &[Column]| -> ResultOf<Row> {
+            if ids.len() != self.ids.len() {
+                return Err("column count mismatch".into());
+            }
+            let mut out = outer.clone();
+            for (&src, &dest) in ids.iter().zip(&self.ids) {
+                out.insert(dest, lookup(row, src)?);
+            }
+            Ok(out)
+        };
+        Ok(match &self.op {
+            Op::Single => vec![outer.clone()],
+            Op::Table(i, cols) => tables[*i]
+                .rows
                 .iter()
-                .map(|r| columns.iter().map(|&(id, i)| (id, r[i].clone())).collect())
+                .map(|source| {
+                    let mut row = outer.clone();
+                    for (&id, &index) in self.ids.iter().zip(cols) {
+                        row.insert(id, source[index].clone());
+                    }
+                    row
+                })
                 .collect(),
-            Self::Join(left, right, on) => {
-                let right = right.rows(table);
+            Op::Join(left, right, on, kind) => {
+                let rhs = right.rows(tables, outer)?;
+                let mut matched = vec![false; rhs.len()];
                 let mut out = vec![];
-                for l in left.rows(table) {
-                    for r in &right {
+                for l in left.rows(tables, outer)? {
+                    let mut found = false;
+                    for (i, r) in rhs.iter().enumerate() {
                         let mut row = l.clone();
                         row.extend(r.clone());
-                        if on.eval(&row) == Bool(true) {
+                        if on.eval(&row, tables)? == Bool(true) {
+                            matched[i] = true;
+                            found = true;
                             out.push(row);
+                        }
+                    }
+                    if !found && matches!(kind, 2 | 4) {
+                        let mut row = l;
+                        row.extend(right.ids.iter().map(|&c| (c, Null)));
+                        out.push(row);
+                    }
+                }
+                if matches!(kind, 3 | 4) {
+                    for (mut r, hit) in rhs.into_iter().zip(matched) {
+                        if !hit {
+                            r.extend(left.ids.iter().map(|&c| (c, Null)));
+                            out.push(r)
                         }
                     }
                 }
                 out
             }
-            Self::Filter(input, expr) => input
-                .rows(table)
-                .into_iter()
-                .filter(|r| expr.eval(r) == Bool(true))
-                .collect(),
-            Self::Project(input, cols) => {
-                let mut rows = input.rows(table);
+            Op::Filter(input, expr) => {
+                let mut out = vec![];
+                for r in input.rows(tables, outer)? {
+                    if expr.eval(&r, tables)? == Bool(true) {
+                        out.push(r)
+                    }
+                }
+                out
+            }
+            Op::Project(input, cols) => {
+                let mut rows = input.rows(tables, outer)?;
                 for row in &mut rows {
                     for (id, expr) in cols {
-                        row.insert(*id, expr.eval(row));
+                        row.insert(*id, expr.eval(row, tables)?);
                     }
                 }
                 rows
             }
-            Self::Group(input, keys, aggregates) => {
+            Op::Group(input, keys, aggregates) => {
                 let mut groups: BTreeMap<Row, Vec<Row>> = BTreeMap::new();
                 if keys.is_empty() {
-                    groups.insert(Row::new(), vec![]);
+                    groups.insert(outer.clone(), vec![]);
                 }
-                for row in input.rows(table) {
-                    let key = keys
-                        .iter()
-                        .map(|(id, expr)| (*id, expr.eval(&row)))
-                        .collect();
+                for row in input.rows(tables, outer)? {
+                    let mut key = outer.clone();
+                    for (id, expr) in keys {
+                        key.insert(*id, expr.eval(&row, tables)?);
+                    }
                     groups.entry(key).or_default().push(row);
                 }
-                groups
-                    .into_iter()
-                    .map(|(mut key, rows)| {
-                        for (id, agg) in aggregates {
-                            key.insert(*id, agg.eval(&rows));
-                        }
-                        key
-                    })
-                    .collect()
+                let mut out = vec![];
+                for (mut key, rows) in groups {
+                    for (id, agg) in aggregates {
+                        key.insert(*id, agg.eval(&rows, tables)?);
+                    }
+                    out.push(key);
+                }
+                out
             }
-            Self::OrderBy(input, keys) => {
-                let mut rows = input.rows(table);
+            Op::OrderBy(input, keys) => {
+                let mut rows = input.rows(tables, outer)?;
                 rows.sort_by(|a, b| {
                     for key in keys {
                         let (a, b) = (&a[&key.id], &b[&key.id]);
@@ -221,364 +471,183 @@ impl Scan {
                 });
                 rows
             }
-            Self::Limit(input, skip, take) => input
-                .rows(table)
+            Op::Limit(input, skip, take) => input
+                .rows(tables, outer)?
                 .into_iter()
                 .skip(*skip)
                 .take(*take)
                 .collect(),
-        }
+            Op::Remap(src) => src
+                .rows(tables, outer)?
+                .iter()
+                .map(|r| remap(r, &src.ids))
+                .collect::<ResultOf<_>>()?,
+            Op::Union(inputs, distinct) => {
+                let mut out = vec![];
+                let mut seen = BTreeSet::new();
+                for (src, cols) in inputs {
+                    for r in src.rows(tables, outer)? {
+                        let row = remap(&r, cols)?;
+                        if !distinct || seen.insert(row.clone()) {
+                            out.push(row)
+                        }
+                    }
+                }
+                out
+            }
+        })
     }
 }
 
-struct Query {
-    output: Vec<(String, Column)>,
-    input: Scan,
-}
-
-impl Query {
-    fn execute(&self, rows: &[[Value; 3]]) -> Vec<Vec<Value>> {
-        self.input
-            .rows(rows)
-            .iter()
-            .map(|row| self.output.iter().map(|(_, id)| row[id].clone()).collect())
-            .collect()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn text(s: &str) -> Value {
+        Text(s.into())
     }
-}
-
-struct Analyzer {
-    vm: Vm,
-    options: Handle,
-    factory: Handle,
-    catalog: Handle,
-    table: Handle,
-}
-
-impl Analyzer {
-    fn new() -> Self {
-        let mut vm = instance();
-        let options = call(&mut vm, "w_611_0", &[]);
-        let factory = call(&mut vm, "w_1561_0", &[]);
-        let mut request = encode(10, b"catalog");
-        request.extend(encode(18, &factory));
-        let catalog = call(&mut vm, "w_1482_0", &request);
-        assert!(call(&mut vm, "w_1482_3", &encode(10, &catalog)).is_empty());
-        let mut request = encode(10, b"sales");
-        request.extend([16, 1]);
-        let table = call(&mut vm, "w_1520_0", &request);
-        for (name, kind) in [("item", 9), ("qty", 3), ("price", 3)] {
-            let mut request = encode(10, &factory);
-            request.extend([16, kind]);
-            let ty = call(&mut vm, "w_1561_34", &request);
-            let mut request = encode(10, b"sales");
-            request.extend(encode(18, name.as_bytes()));
-            request.extend(encode(26, field(10, &ty)));
-            let column = call(&mut vm, "w_1485_0", &request);
-            let mut request = encode(10, &table);
-            request.extend(encode(18, &column));
-            // SimpleTable takes ownership of each column.
-            assert!(call(&mut vm, "w_1520_4", &request).is_empty());
+    #[test]
+    fn run_resolved_queries() -> ResultOf<()> {
+        let a = text("apple");
+        let b = text("bread");
+        let c = text("coffee");
+        let mut sales = Table {
+            name: "sales".into(),
+            columns: vec![
+                ("item".into(), Type::String),
+                ("qty".into(), Type::Int64),
+                ("price".into(), Type::Int64),
+            ],
+            rows: vec![
+                vec![a.clone(), Int(3), Int(2)],
+                vec![b.clone(), Int(2), Int(5)],
+                vec![a.clone(), Int(1), Int(3)],
+                vec![c.clone(), Null, Int(4)],
+                vec![a.clone(), Int(3), Int(2)],
+            ],
+        };
+        let offers = Table {
+            name: "offers".into(),
+            columns: vec![("item".into(), Type::String), ("active".into(), Type::Bool)],
+            rows: vec![
+                vec![b.clone(), Bool(true)],
+                vec![a.clone(), Bool(false)],
+                vec![text("tea"), Bool(true)],
+            ],
+        };
+        let mut db = Database::new(vec![sales.clone(), offers.clone()])?;
+        macro_rules! check {
+            ($sql:expr,$expected:expr) => {{
+                let q = db.query($sql).map_err(|e| format!("{}: {e}", $sql))?;
+                assert_eq!(q.rows, $expected, "{}", $sql);
+            }};
         }
-        let mut request = encode(10, &catalog);
-        request.extend(encode(18, &table));
-        assert!(call(&mut vm, "w_1482_79", &request).is_empty());
-        Self {
-            vm,
-            options,
-            factory,
-            catalog,
-            table,
-        }
-    }
-
-    fn close(mut self) {
-        for (op, handle) in [
-            ("w_1482_129", self.catalog),
-            ("w_1520_30", self.table),
-            ("w_1561_69", self.factory),
-            ("w_611_87", self.options),
-        ] {
-            assert!(call(&mut self.vm, op, &encode(10, &handle)).is_empty());
-        }
-    }
-
-    fn read(&mut self, method: &str, handle: &[u8]) -> Handle {
-        assert!(
-            scalar(field(10, handle)) != 0,
-            "missing receiver for {method}"
+        check!(
+            "SELECT 1 + 2 * 3, 5 - 8, 3 < 4",
+            [vec![Int(7), Int(-3), Bool(true)]]
         );
-        call(&mut self.vm, method, handle)
-    }
-
-    fn column(&mut self, node: &[u8], getter: &str) -> Column {
-        let col = self.read(getter, node);
-        scalar(&self.read("w_915_8", &col))
-    }
-
-    fn function(&mut self, node: &[u8]) -> (String, Vec<Expr>) {
-        let function = self.read("w_1102_22", node);
-        let name = string(&self.read("w_700_31", &function));
-        let args = handles(&self.read("w_1102_12", node))
-            .iter()
-            .map(|arg| self.expr(arg))
-            .collect();
-        (name, args)
-    }
-
-    fn expr(&mut self, node: &[u8]) -> Expr {
-        match scalar(&self.read("w_1293_23", node)) {
-            4 => {
-                let value = self.read("w_1247_17", node);
-                Expr::Literal(if scalar(&self.read("w_1570_140", &value)) != 0 {
-                    Null
-                } else {
-                    match scalar(&self.read("w_1570_158", &value)) {
-                        3 => Int(scalar(&self.read("w_1570_137", &value)) as i64),
-                        6 => Bool(scalar(&self.read("w_1570_118", &value)) != 0),
-                        9 => Text(string(&self.read("w_1570_155", &value))),
-                        kind => panic!("unsupported literal type {kind}"),
-                    }
-                })
-            }
-            7 => Expr::Ref(self.column(node, "w_925_6")),
-            9 => {
-                let (name, args) = self.function(node);
-                Expr::Function(name, args)
-            }
-            kind => panic!("unsupported resolved expression {kind}"),
-        }
-    }
-
-    fn computed(&mut self, node: &[u8], method: &str) -> Vec<(Column, Handle)> {
-        handles(&self.read(method, node))
-            .iter()
-            .map(|col| {
-                assert_eq!(scalar(&self.read("w_1293_23", col)), 33);
-                (self.column(col, "w_929_8"), self.read("w_929_10", col))
-            })
-            .collect()
-    }
-
-    fn expressions(&mut self, node: &[u8], method: &str) -> Vec<(Column, Expr)> {
-        self.computed(node, method)
-            .into_iter()
-            .map(|(id, expr)| (id, self.expr(&expr)))
-            .collect()
-    }
-
-    fn input(&mut self, node: &[u8], method: &str) -> Box<Scan> {
-        let child = self.read(method, node);
-        Box::new(self.scan(&child))
-    }
-
-    fn scan(&mut self, node: &[u8]) -> Scan {
-        match scalar(&self.read("w_1293_23", node)) {
-            20 => Scan::Single,
-            21 => {
-                assert_eq!(field(10, &self.read("w_1421_40", node)), self.table);
-                let cols = handles(&self.read("w_1375_13", node));
-                let indices = self.read("w_1421_12", node);
-                let indices = if indices.is_empty() {
-                    &[]
-                } else {
-                    field(10, &indices)
-                };
-                assert_eq!(cols.len(), indices.len());
-                Scan::Table(
-                    cols.iter()
-                        .zip(indices)
-                        .map(|(col, &i)| {
-                            assert!(i < 3);
-                            (scalar(&self.read("w_915_8", col)), usize::from(i))
-                        })
-                        .collect(),
-                )
-            }
-            22 => {
-                assert_eq!(scalar(&self.read("w_1243_15", node)), 1, "only inner joins");
-                let on = self.read("w_1243_13", node);
-                let predicate = if on.is_empty() {
-                    Expr::Literal(Bool(true))
-                } else {
-                    self.expr(&on)
-                };
-                Scan::Join(
-                    self.input(node, "w_1243_17"),
-                    self.input(node, "w_1243_29"),
-                    predicate,
-                )
-            }
-            25 => {
-                let predicate = self.read("w_1087_8", node);
-                Scan::Filter(self.input(node, "w_1087_10"), self.expr(&predicate))
-            }
-            26 => {
-                let groups = self.expressions(node, "w_802_22");
-                let aggregates = self
-                    .computed(node, "w_802_14")
-                    .into_iter()
-                    .map(|(id, agg)| {
-                        assert_eq!(scalar(&self.read("w_1293_23", &agg)), 10);
-                        // No aggregate HAVING modifier, LIMIT or local ORDER BY.
-                        for op in ["w_797_28", "w_797_30", "w_797_34"] {
-                            assert!(self.read(op, &agg).is_empty());
-                        }
-                        let distinct = scalar(&self.read("w_1295_8", &agg)) != 0;
-                        let (name, args) = self.function(&agg);
-                        (
-                            id,
-                            Aggregate {
-                                name,
-                                args,
-                                distinct,
-                            },
-                        )
-                    })
-                    .collect();
-                Scan::Group(self.input(node, "w_802_34"), groups, aggregates)
-            }
-            28 => {
-                let keys = handles(&self.read("w_1305_13", node))
-                    .iter()
-                    .map(|key| {
-                        let col = self.read("w_1303_12", key);
-                        let Expr::Ref(id) = self.expr(&col) else {
-                            panic!("expected sort column")
-                        };
-                        let descending = scalar(&self.read("w_1303_14", key)) != 0;
-                        let nulls_first = match scalar(&self.read("w_1303_18", key)) {
-                            1 => !descending,
-                            2 => true,
-                            3 => false,
-                            _ => panic!("unknown null order"),
-                        };
-                        Order {
-                            id,
-                            descending,
-                            nulls_first,
-                        }
-                    })
-                    .collect();
-                Scan::OrderBy(self.input(node, "w_1305_9"), keys)
-            }
-            29 => {
-                let mut bound = |method| {
-                    let expr = self.read(method, node);
-                    if expr.is_empty() {
-                        return 0;
-                    }
-                    let Int(n) = self.expr(&expr).eval(&Row::new()) else {
-                        panic!("expected integer bound")
-                    };
-                    usize::try_from(n).unwrap()
-                };
-                let count = bound("w_1245_10");
-                let offset = bound("w_1245_14");
-                Scan::Limit(self.input(node, "w_1245_8"), offset, count)
-            }
-            36 => Scan::Project(
-                self.input(node, "w_1333_13"),
-                self.expressions(node, "w_1333_9"),
-            ),
-            kind => panic!("unsupported resolved scan {kind}"),
-        }
-    }
-
-    fn prepare(&mut self, sql: &str) -> Query {
-        let mut request = encode(10, sql.as_bytes());
-        request.extend(encode(18, &self.options));
-        request.extend(encode(26, &self.catalog));
-        request.extend(encode(34, &self.factory));
-        let response = call(&mut self.vm, "w_0_2", &request);
+        let totals = db.prepare(
+            "SELECT item, qty * price AS total FROM sales WHERE qty >= 2 ORDER BY total DESC, item",
+        )?;
+        let result = totals.execute(&[sales.clone(), offers.clone()])?;
+        assert_eq!(result.columns, ["item", "total"]);
         assert_eq!(
-            response[0],
-            18,
-            "{sql}: {}",
-            String::from_utf8_lossy(&response)
+            result.rows,
+            [
+                vec![b.clone(), Int(10)],
+                vec![a.clone(), Int(6)],
+                vec![a.clone(), Int(6)]
+            ]
         );
-        let owner = encode(10, field(18, &response));
-        let statement = self.read("w_615_9", &owner);
-        assert_eq!(scalar(&self.read("w_1293_23", &statement)), 39);
-        let output = handles(&self.read("w_1335_13", &statement))
-            .iter()
-            .map(|col| {
-                (
-                    string(&self.read("w_1307_8", col)),
-                    self.column(col, "w_1307_6"),
-                )
-            })
-            .collect();
-        let root = self.read("w_1335_17", &statement);
-        let input = self.scan(&root);
-        // The Rust plan now owns all values and retains no guest pointers.
-        assert!(self.read("w_615_12", &owner).is_empty());
-        Query { input, output }
+        check!(
+            "SELECT item, SUM(qty * price) AS n, COUNT(*) FROM sales GROUP BY item HAVING COUNT(*) >= 2 ORDER BY n",
+            [vec![a.clone(), Int(15), Int(3)]]
+        );
+        let stats=db.prepare("SELECT COUNT(*),COUNT(qty),COUNT(DISTINCT qty),SUM(qty),MIN(price),MAX(price) FROM sales")?;
+        assert_eq!(
+            stats.execute(&[sales.clone(), offers.clone()])?.rows,
+            [vec![Int(5), Int(4), Int(3), Int(9), Int(2), Int(5)]]
+        );
+        check!(
+            "SELECT item,qty+1 FROM sales WHERE qty IS NULL OR (item='bread' AND price>2) ORDER BY qty",
+            [vec![c.clone(), Null], vec![b.clone(), Int(3)]]
+        );
+        check!(
+            "SELECT item FROM sales ORDER BY qty DESC, price LIMIT 2 OFFSET 1",
+            [vec![a.clone()], vec![b.clone()]]
+        );
+        check!(
+            "SELECT l.item,r.item FROM sales l JOIN sales r ON l.price + 1 = r.price WHERE l.item != r.item ORDER BY l.item",
+            [vec![a.clone(), c.clone()], vec![c.clone(), b.clone()]]
+        );
+        check!(
+            "SELECT s.item,o.active FROM sales s LEFT JOIN offers o ON s.item=o.item WHERE s.qty IS NULL",
+            [vec![c.clone(), Null]]
+        );
+        check!(
+            "SELECT DISTINCT s.item, o.item FROM sales s RIGHT JOIN offers o ON s.item=o.item ORDER BY o.item",
+            [
+                vec![a.clone(), a.clone()],
+                vec![b.clone(), b.clone()],
+                vec![Null, text("tea")]
+            ]
+        );
+        check!(
+            "SELECT COUNT(*) FROM sales s FULL JOIN offers o ON s.item=o.item",
+            [vec![Int(6)]]
+        );
+        check!(
+            "WITH t AS (SELECT item, SUM(qty) AS n FROM sales GROUP BY item), pairs AS (SELECT t.item, t.n FROM t WHERE t.n > 1) SELECT item, n FROM pairs ORDER BY n",
+            [vec![b.clone(), Int(2)], vec![a.clone(), Int(7)]]
+        );
+        check!(
+            "SELECT item FROM sales WHERE item IN (SELECT item FROM offers WHERE active)",
+            [vec![b.clone()]]
+        );
+        check!(
+            "SELECT o.item FROM offers o WHERE NOT EXISTS (SELECT 1 FROM sales s WHERE s.item=o.item)",
+            [vec![text("tea")]]
+        );
+        check!(
+            "SELECT item FROM sales WHERE price = (SELECT MAX(price) FROM sales)",
+            [vec![b.clone()]]
+        );
+        check!(
+            "SELECT item FROM offers UNION DISTINCT SELECT item FROM sales ORDER BY item",
+            [
+                vec![a.clone()],
+                vec![b.clone()],
+                vec![c.clone()],
+                vec![text("tea")]
+            ]
+        );
+        check!(
+            "SELECT COUNTIF(qty >= 2),SUM(IFNULL(qty,0)), LOGICAL_OR(qty=1) FROM sales",
+            [vec![Int(3), Int(9), Bool(true)]]
+        );
+        check!(
+            "SELECT CASE WHEN qty IS NULL THEN UPPER(item) ELSE 'x' END, COALESCE(qty,1) FROM sales WHERE price=4",
+            [vec![text("COFFEE"), Int(1)]]
+        );
+        check!(
+            "SELECT CONCAT(item,'!'), CAST(qty AS STRING), MOD(qty,2) FROM sales WHERE price=5",
+            [vec![text("bread!"), text("2"), Int(0)]]
+        );
+        assert!(db.query("SELECT missing FROM sales").is_err());
+        assert!(db.query("SELECT SQRT(4)").is_err());
+        assert!(db.query("SELECT (SELECT qty FROM sales)").is_err());
+        check!("SELECT 42", [vec![Int(42)]]);
+        drop(db);
+        sales.rows = vec![vec![c.clone(), Int(4), Int(8)]];
+        assert_eq!(
+            totals.execute(&[sales.clone(), offers.clone()])?.rows,
+            [vec![c, Int(32)]]
+        );
+        sales.rows.clear();
+        assert_eq!(
+            stats.execute(&[sales, offers])?.rows,
+            [vec![Int(0), Int(0), Int(0), Null, Null, Null]]
+        );
+        assert!(totals.execute(&[]).is_err());
+        Ok(())
     }
-}
-
-#[test]
-fn run_resolved_queries() {
-    let mut db = Analyzer::new();
-    let a = Text("apple".into());
-    let b = Text("bread".into());
-    let c = Text("coffee".into());
-    let rows = [
-        [a.clone(), Int(3), Int(2)],
-        [b.clone(), Int(2), Int(5)],
-        [a.clone(), Int(1), Int(3)],
-        [c.clone(), Null, Int(4)],
-        [a.clone(), Int(3), Int(2)],
-    ];
-    assert_eq!(
-        db.prepare("SELECT 1 + 2 * 3, 5 - 8, 3 < 4").execute(&[]),
-        [vec![Int(7), Int(-3), Bool(true)]]
-    );
-    let totals = db.prepare(
-        "SELECT item, qty * price AS total FROM sales WHERE qty >= 2 ORDER BY total DESC, item",
-    );
-    assert_eq!(
-        totals
-            .output
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect::<Vec<_>>(),
-        ["item", "total"]
-    );
-    assert_eq!(
-        totals.execute(&rows),
-        [
-            vec![b.clone(), Int(10)],
-            vec![a.clone(), Int(6)],
-            vec![a.clone(), Int(6)]
-        ]
-    );
-    assert_eq!(db.prepare("SELECT item, SUM(qty * price) AS n, COUNT(*) FROM sales GROUP BY item HAVING COUNT(*) >= 2 ORDER BY n").execute(&rows),
-               [vec![a.clone(),Int(15),Int(3)]]);
-    let stats = db.prepare(
-        "SELECT COUNT(*),COUNT(qty),COUNT(DISTINCT qty),SUM(qty),MIN(price),MAX(price) FROM sales",
-    );
-    assert_eq!(
-        stats.execute(&rows),
-        [vec![Int(5), Int(4), Int(3), Int(9), Int(2), Int(5)]]
-    );
-    assert_eq!(
-        stats.execute(&[]),
-        [vec![Int(0), Int(0), Int(0), Null, Null, Null]]
-    );
-    assert_eq!(db.prepare("SELECT item,qty+1 FROM sales WHERE qty IS NULL OR (item='bread' AND price>2) ORDER BY qty").execute(&rows),
-               [vec![c.clone(),Null],vec![b.clone(),Int(3)]]);
-    assert_eq!(
-        db.prepare("SELECT item FROM sales ORDER BY qty DESC, price LIMIT 2 OFFSET 1")
-            .execute(&rows),
-        [vec![a.clone()], vec![b.clone()]]
-    );
-    assert_eq!(db.prepare("SELECT l.item,r.item FROM sales l JOIN sales r ON l.price + 1 = r.price WHERE l.item != r.item ORDER BY l.item").execute(&rows),
-               [vec![a.clone(),c.clone()],vec![c.clone(),b.clone()]]);
-    db.close();
-    // Execute the same plan on different data after closing the analyzer.
-    assert_eq!(
-        totals.execute(&[[c.clone(), Int(4), Int(8)]]),
-        [vec![c, Int(32)]]
-    );
-    assert!(totals.execute(&[]).is_empty());
 }

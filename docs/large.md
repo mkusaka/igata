@@ -48,7 +48,7 @@ rights with the operations available on the actual object. Tests verify
 that a directory has no file read right, a file has no path operations,
 and neither request can add write permission.
 
-## GoogleSQL parser, formatter and semantic analyzer
+## GoogleSQL parser, analyzer and query execution
 
 The [v0.5.0 guest](https://github.com/goccy/googlesql-wasm/releases/tag/v0.5.0)
 uses the wasmify protobuf ABI. The test calls reactor initialization, creates
@@ -59,9 +59,9 @@ query in the middle must yield a syntax error from both interfaces.
 The subsequent valid statement tests recovery. The formatter output is
 compared byte for byte with the reference from V8.
 
-This binding only handles the single-byte lengths and field tags in these
-fixtures. Method numbers and the AST enumeration are specific to the pinned
-release.
+The binding handles the protobuf field tags used by the selected calls and
+variable-length payloads. Method numbers and AST kinds are specific to the
+pinned release.
 
 The semantic test constructs AnalyzerOptions, a TypeFactory and an empty
 SimpleCatalog. It verifies the resolved query node for integer and string
@@ -71,8 +71,7 @@ the type factory. V8 produced the expected resolved node kind 39. The
 analyzer's default timezone requires the Los Angeles zoneinfo record. The
 script verifies the [tzdata 2025.2](https://pypi.org/project/tzdata/2025.2/)
 wheel and extracts only that data file. No package is installed. A private
-read-only mount supplies the record. No table storage or query execution
-engine is involved. Supply `googlesql.wasm` and `tzdata.whl` under
+read-only mount supplies the record. Supply `googlesql.wasm` and `tzdata.whl` under
 `IGATA_WORKLOAD_DIR` for offline testing.
 
 The expression cases use AnalyzeExpression and read typed values from
@@ -82,6 +81,83 @@ a failed regular cast that remains a ResolvedCast. Wasmtime with the
 Igata WASI host supplied the reference bytes. The public binding has no
 PreparedExpression or PreparedQuery API. ConstantEvaluator wraps a host
 callback. These cases only exercise the analyzer's own constant folding.
+
+### Build a local GoogleSQL CLI and library
+
+Pass a new directory to keep a standalone Rust package and the translated
+guest. Without this option the script removes its test workspace on exit.
+The package has only path dependencies and supports offline Cargo builds
+after generation.
+
+```sh
+export RUSTUP_TOOLCHAIN=ohm
+bash scripts/googlesql.sh --output target/sql
+printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > target/sales.tsv
+target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
+  'SELECT item, SUM(qty) AS total FROM sales GROUP BY item ORDER BY total DESC'
+```
+
+The output has columns `item` and `total` with rows `apple`, 7 and `bread`, 2.
+Repeat `--table NAME=FILE` to supply more tables. Use a tab-separated header
+of `name:TYPE` fields with types `INT64`, `STRING` or `BOOL`. Each UTF-8 row
+must have the same number of fields as the header. Use `\N` for SQL NULL.
+Escape a backslash, tab, newline or carriage return as `\\`, `\t`, `\n`
+or `\r`. Output includes the column names on its first line. The CLI reads
+only the named files. The guest receives column metadata and SQL, with a
+private timezone mount and a bounded diagnostic buffer for Abseil.
+
+For Rust callers, use the generated directory as a Cargo path dependency
+named `igata-googlesql`. This example prepares a query, releases the guest,
+then applies the owned Rust plan to a new batch of rows.
+
+```rust
+use igata_googlesql::{Database, Table, Type, Value};
+
+fn main() -> Result<(), String> {
+    let mut sales = Table {
+        name: "sales".into(),
+        columns: vec![("qty".into(), Type::Int64)],
+        rows: vec![vec![Value::Int(3)]],
+    };
+    let mut db = Database::new(vec![sales.clone()])?;
+    let result = db.query("SELECT qty FROM sales")?;
+    assert_eq!(result.columns, ["qty"]);
+    let query = db.prepare("SELECT SUM(qty) AS n FROM sales")?;
+    drop(db);
+    sales.rows.push(vec![Value::Int(4)]);
+    assert_eq!(query.execute(&[sales])?.rows, [vec![Value::Int(7)]]);
+    Ok(())
+}
+```
+
+### Execution model and limits
+
+The translated guest registers builtin functions and creates a SimpleTable
+for each schema. AnalyzeStatement resolves the column identities, types,
+function overloads, filters, aggregate expressions and scan tree.
+[Plan decoding](../scripts/workloads/googlesql_plan.rs) copies those nodes
+before releasing AnalyzerOutput. The [Rust executor](../scripts/workloads/googlesql_execute.rs)
+reads values by resolved column ID. Prepared queries check table order,
+names, types and row shape on reuse. The executor never parses SQL.
+
+The regression suite covers integer calculations, three-valued Boolean
+logic, projection, filtering, inner and outer joins, grouping, HAVING,
+COUNT, COUNTIF, SUM, MIN, MAX, DISTINCT, ORDER BY, LIMIT and OFFSET.
+It also exercises nonrecursive CTEs, UNION DISTINCT, correlated NOT EXISTS,
+IN and scalar subqueries, conditional expressions, string functions and
+casts. It checks empty inputs, duplicate rows, NULLs, unknown names,
+unsupported functions and a scalar subquery that returns multiple rows.
+A separate process checks the CLI's complete TSV output.
+
+This is an in-memory subset. The current binding accepts up to 127 tables
+and 127 columns per table. Floating point, window operations, recursive
+CTEs, DML, DDL and general GoogleSQL library coverage are outside this
+executor. String operations use Rust's Unicode behavior. Joins use nested
+loops, and intermediate results can be large. Native row processing runs
+outside guest fuel accounting. Use trusted queries and bounded inputs.
+Wasmtime with the same Rust host verified the expanded SQL tests before
+the generated-code run. The CLI and library use the generated Rust guest
+and do not require Wasmtime.
 
 ## Graphviz layout and rendering
 

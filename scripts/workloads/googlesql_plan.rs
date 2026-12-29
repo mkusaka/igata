@@ -1,0 +1,446 @@
+//! Decode the pinned wasmify ABI into an owned query plan.
+use super::*;
+
+fn scalar(data: &[u8]) -> ResultOf<u64> {
+    if data.is_empty() {
+        return Ok(0);
+    }
+    if data[0] != 8 {
+        return Err("expected scalar".into());
+    }
+    let mut n = 0;
+    for (i, &b) in data[1..].iter().take(10).enumerate() {
+        n |= u64::from(b & 127) << (7 * i);
+        if b < 128 {
+            return Ok(n);
+        }
+    }
+    Err("truncated scalar".into())
+}
+
+fn handles(mut data: &[u8]) -> ResultOf<Vec<Handle>> {
+    let mut out = vec![];
+    while !data.is_empty() {
+        let (item, next) = take_field(10, data)?;
+        out.push(encode(10, item));
+        data = next;
+    }
+    Ok(out)
+}
+
+fn string(data: &[u8]) -> ResultOf<String> {
+    if data.is_empty() {
+        return Ok(String::new());
+    }
+    String::from_utf8(take_field(10, data)?.0.to_vec()).map_err(|_| "invalid UTF-8".into())
+}
+
+fn register(vm: &mut Vm, method: &str, request: &[u8]) -> ResultOf<Handle> {
+    let r = invoke(vm, method, request)?;
+    if r.first() == Some(&122) {
+        return Err(String::from_utf8_lossy(take_field(122, &r)?.0).into_owned());
+    }
+    Ok(r)
+}
+
+pub(super) struct Analyzer {
+    vm: Vm,
+    options: Handle,
+    factory: Handle,
+    catalog: Handle,
+    tables: Vec<Handle>,
+    ctes: BTreeMap<String, Rc<Scan>>,
+}
+
+impl Drop for Analyzer {
+    fn drop(&mut self) {
+        let _ = invoke(&mut self.vm, "w_1482_129", &encode(10, &self.catalog));
+        for t in &self.tables {
+            let _ = invoke(&mut self.vm, "w_1520_30", &encode(10, t));
+        }
+        let _ = invoke(&mut self.vm, "w_1561_69", &encode(10, &self.factory));
+        let _ = invoke(&mut self.vm, "w_611_87", &encode(10, &self.options));
+    }
+}
+
+impl Analyzer {
+    pub(super) fn new(tables: &[Table]) -> ResultOf<Self> {
+        let mut vm = instance()?;
+        let options = register(&mut vm, "w_611_0", &[])?;
+        let factory = register(&mut vm, "w_1561_0", &[])?;
+        let mut request = encode(10, b"catalog");
+        request.extend(encode(18, &factory));
+        let catalog = register(&mut vm, "w_1482_0", &request)?;
+        register(&mut vm, "w_1482_3", &encode(10, &catalog))?;
+        let mut handles = vec![];
+        for (index, table) in tables.iter().enumerate() {
+            if index >= 127 || table.columns.len() > 127 {
+                return Err("at most 127 tables and 127 columns per table".into());
+            }
+            let mut req = encode(10, table.name.as_bytes());
+            req.extend([16, (index + 1) as u8]);
+            let t = register(&mut vm, "w_1520_0", &req)?;
+            for (name, kind) in &table.columns {
+                let mut req = encode(10, &factory);
+                req.extend([
+                    16,
+                    match kind {
+                        Type::Int64 => 3,
+                        Type::Bool => 6,
+                        Type::String => 9,
+                    },
+                ]);
+                let ty = register(&mut vm, "w_1561_34", &req)?;
+                let mut req = encode(10, table.name.as_bytes());
+                req.extend(encode(18, name.as_bytes()));
+                req.extend(encode(26, take_field(10, &ty)?.0));
+                let col = register(&mut vm, "w_1485_0", &req)?;
+                let mut req = encode(10, &t);
+                req.extend(encode(18, &col));
+                register(&mut vm, "w_1520_4", &req)?;
+            }
+            let mut req = encode(10, &catalog);
+            req.extend(encode(18, &t));
+            register(&mut vm, "w_1482_79", &req)?;
+            handles.push(t);
+        }
+        Ok(Self {
+            vm,
+            options,
+            factory,
+            catalog,
+            tables: handles,
+            ctes: BTreeMap::new(),
+        })
+    }
+
+    fn read(&mut self, method: &str, node: &[u8]) -> ResultOf<Handle> {
+        if node.is_empty() || scalar(take_field(10, node)?.0)? == 0 {
+            return Err(format!("missing receiver for {method}"));
+        }
+        register(&mut self.vm, method, node)
+    }
+
+    fn num(&mut self, method: &str, node: &[u8]) -> ResultOf<u64> {
+        scalar(&self.read(method, node)?)
+    }
+    fn list(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<Handle>> {
+        handles(&self.read(method, node)?)
+    }
+    fn ids(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<Column>> {
+        self.list(method, node)?
+            .iter()
+            .map(|col| self.num("w_915_8", col))
+            .collect()
+    }
+    fn column(&mut self, method: &str, node: &[u8]) -> ResultOf<Column> {
+        let col = self.read(method, node)?;
+        self.num("w_915_8", &col)
+    }
+    fn function(&mut self, node: &[u8]) -> ResultOf<(String, Vec<Expr>)> {
+        if self.num("w_1102_20", node)? != 1 {
+            return Err("unsupported function error mode".into());
+        }
+        let f = self.read("w_1102_22", node)?;
+        let name = string(&self.read("w_700_31", &f)?)?;
+        let args = self
+            .list("w_1102_12", node)?
+            .iter()
+            .map(|arg| self.expr(arg))
+            .collect::<ResultOf<_>>()?;
+        Ok((name, args))
+    }
+    fn expr(&mut self, node: &[u8]) -> ResultOf<Expr> {
+        Ok(match self.num("w_1293_23", node)? {
+            4 => {
+                let v = self.read("w_1247_17", node)?;
+                Expr::Literal(if self.num("w_1570_140", &v)? != 0 {
+                    Null
+                } else {
+                    match self.num("w_1570_158", &v)? {
+                        3 => Int(self.num("w_1570_137", &v)? as i64),
+                        6 => Bool(self.num("w_1570_118", &v)? != 0),
+                        9 => Text(string(&self.read("w_1570_155", &v)?)?),
+                        ty => return Err(format!("unsupported literal type {ty}")),
+                    }
+                })
+            }
+            7 => Expr::Ref(self.column("w_925_6", node)?),
+            9 => {
+                let (name, args) = self.function(node)?;
+                if !matches!(
+                    name.as_str(),
+                    "if" | "nullif"
+                        | "ifnull"
+                        | "coalesce"
+                        | "$case_no_value"
+                        | "$is_null"
+                        | "$is_true"
+                        | "$is_false"
+                        | "$in"
+                        | "$and"
+                        | "$or"
+                        | "$not"
+                        | "$add"
+                        | "$subtract"
+                        | "$multiply"
+                        | "$unary_minus"
+                        | "div"
+                        | "mod"
+                        | "abs"
+                        | "length"
+                        | "char_length"
+                        | "upper"
+                        | "lower"
+                        | "concat"
+                        | "$equal"
+                        | "$not_equal"
+                        | "$less"
+                        | "$less_or_equal"
+                        | "$greater"
+                        | "$greater_or_equal"
+                        | "$between"
+                ) {
+                    return Err(format!("unsupported function {name}"));
+                }
+                Expr::Function(name, args)
+            }
+            12 => {
+                let source = self.read("w_905_8", node)?;
+                let ty = self.read("w_1075_10", node)?;
+                let ty = match self.num("w_1559_96", &ty)? {
+                    3 => Type::Int64,
+                    6 => Type::Bool,
+                    9 => Type::String,
+                    k => return Err(format!("unsupported cast type {k}")),
+                };
+                Expr::Cast(
+                    Box::new(self.expr(&source)?),
+                    ty,
+                    self.num("w_905_20", node)? != 0,
+                )
+            }
+            18 => {
+                let kind = self.num("w_1413_35", node)?;
+                let arg = if kind == 4 {
+                    let expr = self.read("w_1413_16", node)?;
+                    Some(Box::new(self.expr(&expr)?))
+                } else {
+                    None
+                };
+                Expr::Subquery(kind, self.input("w_1413_34", node)?, arg)
+            }
+            k => return Err(format!("unsupported resolved expression {k}")),
+        })
+    }
+
+    fn computed(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<(Column, Handle)>> {
+        self.list(method, node)?
+            .iter()
+            .map(|col| {
+                if self.num("w_1293_23", col)? != 33 {
+                    return Err("unsupported computed column".into());
+                }
+                Ok((self.column("w_929_8", col)?, self.read("w_929_10", col)?))
+            })
+            .collect()
+    }
+    fn expressions(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<(Column, Expr)>> {
+        self.computed(method, node)?
+            .into_iter()
+            .map(|(id, e)| Ok((id, self.expr(&e)?)))
+            .collect()
+    }
+    fn input(&mut self, method: &str, node: &[u8]) -> ResultOf<Box<Scan>> {
+        let child = self.read(method, node)?;
+        self.scan(&child).map(Box::new)
+    }
+    fn scan(&mut self, node: &[u8]) -> ResultOf<Scan> {
+        let ids = self.ids("w_1375_13", node)?;
+        let op = match self.num("w_1293_23", node)? {
+            20 => Op::Single,
+            21 => {
+                let t = self.read("w_1421_40", node)?;
+                let ptr = take_field(10, &t)?.0;
+                let index = self
+                    .tables
+                    .iter()
+                    .position(|h| h == ptr)
+                    .ok_or("unregistered table")?;
+                let data = self.read("w_1421_12", node)?;
+                let indices = if data.is_empty() {
+                    &[][..]
+                } else {
+                    take_field(10, &data)?.0
+                };
+                if ids.len() != indices.len() {
+                    return Err("column mapping mismatch".into());
+                }
+                Op::Table(index, indices.iter().map(|&i| usize::from(i)).collect())
+            }
+            22 => {
+                let kind = self.num("w_1243_15", node)?;
+                let on = self.read("w_1243_13", node)?;
+                let on = if on.is_empty() {
+                    Expr::Literal(Bool(true))
+                } else {
+                    self.expr(&on)?
+                };
+                Op::Join(
+                    self.input("w_1243_17", node)?,
+                    self.input("w_1243_29", node)?,
+                    on,
+                    kind,
+                )
+            }
+            25 => {
+                let expr = self.read("w_1087_8", node)?;
+                Op::Filter(self.input("w_1087_10", node)?, self.expr(&expr)?)
+            }
+            26 => {
+                if !self.read("w_802_30", node)?.is_empty() {
+                    return Err("unsupported grouping sets".into());
+                }
+                let keys = self.expressions("w_802_22", node)?;
+                let aggregates = self
+                    .computed("w_802_14", node)?
+                    .into_iter()
+                    .map(|(id, agg)| {
+                        if self.num("w_1293_23", &agg)? != 10 {
+                            return Err("expected aggregate".into());
+                        }
+                        for op in ["w_797_28", "w_797_30", "w_797_34", "w_1295_16", "w_797_22"] {
+                            if !self.read(op, &agg)?.is_empty() {
+                                return Err("unsupported aggregate modifier".into());
+                            }
+                        }
+                        let distinct = self.num("w_1295_8", &agg)? != 0;
+                        let (name, args) = self.function(&agg)?;
+                        Ok((
+                            id,
+                            Aggregate {
+                                name,
+                                args,
+                                distinct,
+                            },
+                        ))
+                    })
+                    .collect::<ResultOf<_>>()?;
+                Op::Group(self.input("w_802_34", node)?, keys, aggregates)
+            }
+            27 => {
+                let kind = self.num("w_1387_19", node)?;
+                if kind > 2 {
+                    return Err("expected UNION ALL or UNION DISTINCT".into());
+                }
+                let mut inputs = vec![];
+                for entry in self.list("w_1387_13", node)? {
+                    inputs.push((
+                        *self.input("w_1385_18", &entry)?,
+                        self.ids("w_1385_12", &entry)?,
+                    ));
+                }
+                Op::Union(inputs, kind == 2)
+            }
+            28 => {
+                let keys = self
+                    .list("w_1305_13", node)?
+                    .iter()
+                    .map(|key| {
+                        let col = self.read("w_1303_12", key)?;
+                        let Expr::Ref(id) = self.expr(&col)? else {
+                            return Err("expected sort column".into());
+                        };
+                        let descending = self.num("w_1303_14", key)? != 0;
+                        let nulls_first = match self.num("w_1303_18", key)? {
+                            1 => !descending,
+                            2 => true,
+                            3 => false,
+                            _ => return Err("unknown null order".into()),
+                        };
+                        Ok(Order {
+                            id,
+                            descending,
+                            nulls_first,
+                        })
+                    })
+                    .collect::<ResultOf<_>>()?;
+                Op::OrderBy(self.input("w_1305_9", node)?, keys)
+            }
+            29 => {
+                let mut bound = |method| -> ResultOf<usize> {
+                    let expr = self.read(method, node)?;
+                    if expr.is_empty() {
+                        return Ok(0);
+                    }
+                    let Int(n) = self.expr(&expr)?.eval(&Row::new(), &[])? else {
+                        return Err("expected integer bound".into());
+                    };
+                    n.try_into().map_err(|_| "invalid bound".into())
+                };
+                let count = bound("w_1245_10")?;
+                let offset = bound("w_1245_14")?;
+                Op::Limit(self.input("w_1245_8", node)?, offset, count)
+            }
+            30 => {
+                let name = string(&self.read("w_1463_8", node)?)?;
+                Op::Remap(self.ctes.get(&name).ok_or("unknown CTE")?.clone())
+            }
+            36 => Op::Project(
+                self.input("w_1333_13", node)?,
+                self.expressions("w_1333_9", node)?,
+            ),
+            52 => {
+                if self.num("w_1465_13", node)? != 0 {
+                    return Err("recursive CTE unsupported".into());
+                }
+                for entry in self.list("w_1465_20", node)? {
+                    let name = string(&self.read("w_1457_13", &entry)?)?;
+                    let scan = self.input("w_1457_15", &entry)?;
+                    self.ctes.insert(name, Rc::from(scan));
+                }
+                return self.input("w_1465_11", node).map(|s| *s);
+            }
+            k => return Err(format!("unsupported resolved scan {k}")),
+        };
+        Ok(Scan { ids, op })
+    }
+
+    pub(super) fn prepare(&mut self, sql: &str, tables: &[Table]) -> ResultOf<Query> {
+        let mut request = encode(10, sql.as_bytes());
+        request.extend(encode(18, &self.options));
+        request.extend(encode(26, &self.catalog));
+        request.extend(encode(34, &self.factory));
+        let response = register(&mut self.vm, "w_0_2", &request)?;
+        let owner = encode(10, take_field(18, &response)?.0);
+        let query = (|| {
+            let stmt = self.read("w_615_9", &owner)?;
+            if self.num("w_1293_23", &stmt)? != 39 {
+                return Err("expected query statement".into());
+            }
+            let output = self
+                .list("w_1335_13", &stmt)?
+                .iter()
+                .map(|col| {
+                    Ok((
+                        string(&self.read("w_1307_8", col)?)?,
+                        self.column("w_1307_6", col)?,
+                    ))
+                })
+                .collect::<ResultOf<_>>()?;
+            let input = *self.input("w_1335_17", &stmt)?;
+            let schema = tables
+                .iter()
+                .map(|t| (t.name.clone(), t.columns.clone()))
+                .collect();
+            Ok(Query {
+                schema,
+                output,
+                input,
+            })
+        })();
+        self.ctes.clear();
+        self.read("w_615_12", &owner)?;
+        query
+    }
+}

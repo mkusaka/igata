@@ -1,9 +1,19 @@
 #!/usr/bin/env bash
-# Compile the real C++ parser, formatter and analyzer with the wasmify protobuf ABI.
+# Build and exercise the GoogleSQL library and CLI. Use --output DIR to keep them.
 set -euo pipefail
-cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+if [[ $# == 0 ]]; then
+    out="$work/project"
+elif [[ $# == 2 && $1 == --output ]]; then
+    out=$2
+else
+    echo "usage: $0 [--output NEW_DIRECTORY]" >&2
+    exit 2
+fi
+mkdir -- "$out"
+out=$(cd -- "$out" && pwd)
+cd "$(dirname "$0")/.."
 if [[ -n ${IGATA_WORKLOAD_DIR:-} ]]; then
     cp "$IGATA_WORKLOAD_DIR/tzdata.whl" "$work/tzdata.whl"
     cp "$IGATA_WORKLOAD_DIR/googlesql.wasm" "$work/googlesql.wasm"
@@ -18,7 +28,7 @@ printf '%s  %s\n' 200d05754f6d83a371cf408d7085125797657b3b0bebeba1e508cffe86a3e5
 if [[ -z ${IGATA_BIN:-} ]]; then
     cargo build --locked --bin igata
 fi
-"${IGATA_BIN:-target/debug/igata}" compile "$work/googlesql.wasm" -o "$work/guest" --split-crates 256 --split 24 --jobs 2 \
+"${IGATA_BIN:-target/debug/igata}" compile "$work/googlesql.wasm" -o "$out/guest" --split-crates 256 --split 24 --jobs 2 \
     --entry _initialize --entry wasm_init --entry wasm_alloc --entry wasm_free \
     --entry w_0_0 --entry w_615_7 --entry w_1247_17 --entry w_1570_158 --entry w_1570_140 \
     --entry w_1570_137 --entry w_1570_155 --entry w_1570_121 --entry w_1570_118 \
@@ -31,13 +41,39 @@ fi
     --entry w_802_22 --entry w_802_14 --entry w_802_34 --entry w_1295_8 --entry w_797_28 --entry w_797_30 --entry w_797_34 \
     --entry w_1245_8 --entry w_1245_10 --entry w_1245_14 --entry w_1305_9 --entry w_1305_13 \
     --entry w_1303_12 --entry w_1303_14 --entry w_1303_18 --entry w_1243_13 --entry w_1243_15 --entry w_1243_17 --entry w_1243_29 \
+    --entry w_1075_10 --entry w_1102_20 --entry w_1295_16 --entry w_1385_12 --entry w_1385_18 --entry w_1387_13 \
+    --entry w_1387_19 --entry w_1413_16 --entry w_1413_34 --entry w_1413_35 --entry w_1457_13 --entry w_1457_15 \
+    --entry w_1463_8 --entry w_1465_11 --entry w_1465_13 --entry w_1465_20 --entry w_1559_96 --entry w_797_22 \
+    --entry w_802_30 --entry w_905_20 --entry w_905_8 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
-mkdir -p "$work/guest/tests"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{parser,execute}.rs "$work/guest/tests/"
+mkdir "$out/src"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan}.rs "$out/src/"
+cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
+cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
+cat > "$out/Cargo.toml" <<'TOML'
+[package]
+name = "igata-googlesql"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+igata-guest = { path = "guest" }
+
+[workspace]
+exclude = ["guest"]
+TOML
 flags=()
 if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
     flags=(-Zohm-defaults=no)
-    export RUSTFLAGS="-Zthreads=1 -Zmir-opt-level=0 -C codegen-units=1 -C link-arg=-fuse-ld=mold"
+    export RUSTFLAGS="-Zthreads=1 -Zmir-opt-level=0 -Zfunction-sections=no -C codegen-units=1 -C link-arg=-fuse-ld=mold"
 fi
-CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo "${flags[@]}" test --offline -j"${IGATA_LARGE_JOBS:-1}" \
-    --manifest-path "$work/guest/Cargo.toml" --test googlesql_parser
+export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+cargo_args=(--offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
+cargo "${flags[@]}" test "${cargo_args[@]}" --lib
+cargo "${flags[@]}" build "${cargo_args[@]}" --bin igata-googlesql
+printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > "$work/sales.tsv"
+"$out/target/debug/igata-googlesql" --table "sales=$work/sales.tsv" \
+    'SELECT item, SUM(qty) AS total FROM sales GROUP BY item ORDER BY total DESC' > "$work/out.tsv"
+printf 'item\ttotal\napple\t7\nbread\t2\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"

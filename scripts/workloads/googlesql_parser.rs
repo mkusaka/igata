@@ -1,7 +1,9 @@
-//! The small-message subset of the pinned wasmify ABI needed for these fixed queries.
+//! A local SQL engine using the translated GoogleSQL analyzer and a Rust row executor.
 use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 
 mod googlesql_execute;
+pub use googlesql_execute::{Database, Query, ResultSet, Table, Type, Value};
+type ResultOf<T> = Result<T, String>;
 type Vm = Instance<SqlHost>;
 
 // The builtin registry logs during initialization. The pinned C++ runtime
@@ -63,51 +65,74 @@ impl Host for SqlHost {
     }
 }
 
-fn call(vm: &mut Vm, method: &str, bytes: &[u8]) -> Vec<u8> {
-    let length = i32::try_from(bytes.len()).unwrap();
+fn invoke(vm: &mut Vm, method: &str, bytes: &[u8]) -> ResultOf<Vec<u8>> {
+    let length = i32::try_from(bytes.len()).map_err(|_| "message too long")?;
     let ptr = if length == 0 {
         0
     } else {
-        let p = vm.export_wasm_alloc(length).unwrap();
-        assert_ne!(p, 0);
+        let p = vm.export_wasm_alloc(length).map_err(|e| e.to_string())?;
+        if p == 0 {
+            return Err("guest allocation failed".into());
+        }
         let start = p as u32 as usize;
-        vm.rt.memory[start..start + bytes.len()].copy_from_slice(bytes);
+        vm.rt
+            .memory
+            .get_mut(start..)
+            .and_then(|m| m.get_mut(..bytes.len()))
+            .ok_or("invalid input buffer")?
+            .copy_from_slice(bytes);
         p
     };
-    let packed = vm
-        .invoke(method, &[ptr as u32 as u64, length as u64])
-        .unwrap()[0];
+    let response = vm.invoke(method, &[ptr as u32 as u64, length as u64]);
+    if ptr != 0 {
+        vm.export_wasm_free(ptr).map_err(|e| e.to_string())?;
+    }
+    let packed = response.map_err(|e| format!("{method}: {e}"))?[0];
     let result = (packed >> 32) as usize;
     let len = packed as u32 as usize;
-    let out = if len == 0 {
-        Vec::new()
-    } else {
-        assert_ne!(result, 0);
-        let value = vm.rt.memory[result..result + len].to_vec();
-        vm.export_wasm_free(result as i32).unwrap();
-        value
-    };
-    if ptr != 0 {
-        vm.export_wasm_free(ptr).unwrap();
+    let bytes = vm
+        .rt
+        .memory
+        .get(result..)
+        .and_then(|m| m.get(..len))
+        .ok_or("invalid output buffer")?
+        .to_vec();
+    if result != 0 {
+        vm.export_wasm_free(result as i32)
+            .map_err(|e| e.to_string())?;
     }
-    out
+    Ok(bytes)
 }
 
-// All tested messages fit in a single-byte protobuf length.
 fn encode(tag: u8, payload: &[u8]) -> Vec<u8> {
-    assert!(payload.len() < 128);
-    let mut data = vec![tag, payload.len() as u8];
+    let mut data = vec![tag];
+    let mut n = payload.len();
+    while n >= 128 {
+        data.push((n as u8) | 128);
+        n >>= 7;
+    }
+    data.push(n as u8);
     data.extend_from_slice(payload);
     data
 }
 
-fn field(tag: u8, data: &[u8]) -> &[u8] {
-    assert_eq!(data[0], tag, "unexpected response {data:?}");
-    assert!(data[1] < 128);
-    &data[2..2 + usize::from(data[1])]
+fn take_field(tag: u8, data: &[u8]) -> ResultOf<(&[u8], &[u8])> {
+    if data.first() != Some(&tag) {
+        return Err(format!("expected protobuf tag {tag}"));
+    }
+    let mut n = 0usize;
+    for (i, &b) in data[1..].iter().take(5).enumerate() {
+        n |= usize::from(b & 127) << (7 * i);
+        if b < 128 {
+            return data[2 + i..]
+                .split_at_checked(n)
+                .ok_or_else(|| "truncated protobuf field".into());
+        }
+    }
+    Err("invalid protobuf length".into())
 }
 
-fn instance() -> Vm {
+fn instance() -> ResultOf<Vm> {
     let host = Wasi::builder()
         .env("TZDIR", "/tz")
         .mount_readonly(
@@ -133,15 +158,27 @@ fn instance() -> Vm {
             ..Limits::default()
         },
     )
-    .unwrap();
-    vm.export__initialize().unwrap();
-    assert_eq!(vm.export_wasm_init().unwrap(), 0);
-    vm
+    .map_err(|e| e.to_string())?;
+    vm.export__initialize().map_err(|e| e.to_string())?;
+    if vm.export_wasm_init().map_err(|e| e.to_string())? != 0 {
+        return Err("GoogleSQL initialization failed".into());
+    }
+    Ok(vm)
+}
+
+#[cfg(test)]
+fn field(tag: u8, data: &[u8]) -> &[u8] {
+    take_field(tag, data).unwrap().0
+}
+
+#[cfg(test)]
+fn call(vm: &mut Vm, method: &str, data: &[u8]) -> Vec<u8> {
+    invoke(vm, method, data).unwrap()
 }
 
 #[test]
 fn parse_format_and_recover() {
-    let mut vm = instance();
+    let mut vm = instance().unwrap();
     let options = call(&mut vm, "w_765_0", &[]);
     assert_eq!(options[0], 8);
     assert!(options[1..].iter().any(|b| b & 127 != 0));
@@ -183,7 +220,7 @@ fn parse_format_and_recover() {
 
 #[test]
 fn analyze_literals_and_reject_unknown_table() {
-    let mut vm = instance();
+    let mut vm = instance().unwrap();
     let options = call(&mut vm, "w_611_0", &[]);
     let factory = call(&mut vm, "w_1561_0", &[]);
     let mut request = encode(10, b"catalog");
