@@ -4,6 +4,7 @@ pub mod build;
 #[cfg(feature = "components")]
 pub mod component;
 mod constructors;
+mod flex;
 mod fold;
 pub mod gc;
 pub mod half;
@@ -97,28 +98,42 @@ impl Module {
 }
 type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
-    let mut v = Validator::new_with_features(
-        WasmFeatures::WASM2
-            | WasmFeatures::EXCEPTIONS
-            | WasmFeatures::LEGACY_EXCEPTIONS
-            | WasmFeatures::GC
-            | WasmFeatures::FUNCTION_REFERENCES
-            | WasmFeatures::RELAXED_SIMD
-            | WasmFeatures::TAIL_CALL
-            | WasmFeatures::MULTI_MEMORY
-            | WasmFeatures::STACK_SWITCHING
-            | WasmFeatures::SHARED_EVERYTHING_THREADS
-            | WasmFeatures::THREADS
-            | WasmFeatures::MEMORY64
-            | WasmFeatures::EXTENDED_CONST
-            | WasmFeatures::WIDE_ARITHMETIC
-            | WasmFeatures::CUSTOM_PAGE_SIZES
-            | WasmFeatures::MEMORY_CONTROL
-            | WasmFeatures::CUSTOM_DESCRIPTORS
-            | WasmFeatures::COMPACT_IMPORTS
-            | WasmFeatures::ACQUIRE_RELEASE_ATOMICS
-            | WasmFeatures::MULTIBYTE_ARRAY_ACCESS,
-    );
+    parse_profile(bytes, "full")
+}
+fn parse_profile<'a>(bytes: &'a [u8], profile: &str) -> Res<(Module, Vec<Body<'a>>)> {
+    let mut features = WasmFeatures::WASM2
+        | WasmFeatures::EXCEPTIONS
+        | WasmFeatures::LEGACY_EXCEPTIONS
+        | WasmFeatures::GC
+        | WasmFeatures::FUNCTION_REFERENCES
+        | WasmFeatures::RELAXED_SIMD
+        | WasmFeatures::TAIL_CALL
+        | WasmFeatures::MULTI_MEMORY
+        | WasmFeatures::STACK_SWITCHING
+        | WasmFeatures::SHARED_EVERYTHING_THREADS
+        | WasmFeatures::THREADS
+        | WasmFeatures::MEMORY64
+        | WasmFeatures::EXTENDED_CONST
+        | WasmFeatures::WIDE_ARITHMETIC
+        | WasmFeatures::CUSTOM_PAGE_SIZES
+        | WasmFeatures::MEMORY_CONTROL
+        | WasmFeatures::CUSTOM_DESCRIPTORS
+        | WasmFeatures::COMPACT_IMPORTS
+        | WasmFeatures::ACQUIRE_RELEASE_ATOMICS
+        | WasmFeatures::MULTIBYTE_ARRAY_ACCESS;
+    match profile {
+        "" | "full" => {}
+        "scalar" => features.remove(WasmFeatures::SIMD | WasmFeatures::RELAXED_SIMD),
+        "deterministic" => features.remove(
+            WasmFeatures::FLOATS
+                | WasmFeatures::RELAXED_SIMD
+                | WasmFeatures::THREADS
+                | WasmFeatures::SHARED_EVERYTHING_THREADS
+                | WasmFeatures::ACQUIRE_RELEASE_ATOMICS,
+        ),
+        _ => return Err(format!("unknown Wasm language profile {profile}").into()),
+    }
+    let mut v = Validator::new_with_features(features);
     let mut m = Module::default();
     let mut tag_names = std::collections::HashMap::new();
     let mut bodies = Vec::new();
@@ -431,6 +446,8 @@ pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
 }
 #[derive(Default)]
 pub struct Options {
+    /// Input language subset, independent of the Cargo build profile.
+    pub wasm_profile: String,
     /// Permit the experimental stack-polymorphic dead code rules.
     pub relaxed_dead_code: bool,
     pub jobs: usize,
@@ -485,7 +502,10 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     #[cfg(not(feature = "components"))]
     let mut bytes = bytes;
     let half = half_lower::decode(&mut bytes)?;
-    let (mut m, bodies) = parse(&bytes)?;
+    if o.wasm_profile == "deterministic" && half.values().any(|&(op, _)| op != 4) {
+        return Err("floating point disabled by deterministic profile".into());
+    }
+    let (mut m, bodies) = parse_profile(&bytes, &o.wasm_profile)?;
     m.half = half;
     m.constructors = constructors;
     m.relaxed_dead_code = o.relaxed_dead_code;

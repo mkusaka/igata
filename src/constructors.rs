@@ -15,6 +15,7 @@ pub struct Constructor {
     shared: bool,
 }
 enum Source {
+    Vector(flex::Site),
     Text(string_text::Site),
     Array,
     Memory(usize, usize),
@@ -159,6 +160,13 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, Map)> {
 }
 
 impl Constructor {
+    pub fn vector(site: flex::Site) -> Self {
+        Self {
+            dst: 0,
+            source: Source::Vector(site),
+            shared: false,
+        }
+    }
     pub fn string(site: string_text::Site) -> Self {
         Self {
             dst: 0,
@@ -170,6 +178,9 @@ impl Constructor {
         matches!(self.source, Source::Text(_))
     }
     pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {
+        if let Source::Vector(s) = &self.source {
+            return s.emit(h, out);
+        }
         if let Source::Text(s) = &self.source {
             return s.emit(h, out);
         }
@@ -177,7 +188,7 @@ impl Constructor {
         let b = h - 2;
         let d = self.dst;
         let (slot, expr) = match self.source {
-            Source::Text(_) => unreachable!(),
+            Source::Text(_) | Source::Vector(_) => unreachable!(),
             Source::Array => (
                 h - 3,
                 format!("rt.heap.array_new_array({d},x[{}],x[{b}],x[{a}])", h - 3),

@@ -1,0 +1,246 @@
+//! Text specialization of the flexible-vector draft for a 128-bit target.
+//! Reuse Wasm SIMD for identical operations. The remaining operations use
+//! typed WAT helper signatures and direct Rust for each statically known lane.
+use super::*;
+use wast::lexer::{Lexer, TokenKind};
+
+pub struct Site {
+    op: String,
+    bits: usize,
+    params: usize,
+}
+fn lower(name: &str, op: &str, helpers: &mut Vec<(Site, String)>, prefix: &str) -> Res<String> {
+    let w: usize = name.get(1..).ok_or("invalid vector type")?.parse()?;
+    if !matches!(name, "i8" | "i16" | "i32" | "i64" | "f32" | "f64") {
+        return Err("unknown vector type".into());
+    }
+    let n = 128 / w;
+    let simd = format!("{name}x{n}");
+    let scalar = if w < 32 { "i32" } else { name };
+    let op = op.strip_prefix('.').unwrap_or(op);
+    let ordinary = match op {
+        "" => "v128".into(),
+        "length" => format!("i32.const {n}"),
+        "load" | "store" | "and" | "or" | "xor" | "not" | "andnot" | "bitselect" | "any_true" => {
+            format!("v128.{op}")
+        }
+        "replace_lane_imm" => format!("{simd}.replace_lane"),
+        "extract_lane_imm" | "extract_lane_imm_s" | "extract_lane_imm_u" => {
+            let suffix = if w >= 32 {
+                ""
+            } else if op.ends_with("_s") {
+                "_s"
+            } else {
+                "_u"
+            };
+            format!("{simd}.extract_lane{suffix}")
+        }
+        "convert_s" if name == "f32" => "f32x4.convert_i32x4_s".into(),
+        "widen_high_s" | "widen_high_u" | "widen_low_s" | "widen_low_u" if w < 64 => format!(
+            "i{}x{}.extend_{}_{}_{}",
+            w * 2,
+            n / 2,
+            if op.contains("low") { "low" } else { "high" },
+            simd,
+            &op[op.len() - 1..]
+        ),
+        "narrow_s" | "narrow_u" if matches!(w, 16 | 32) => format!(
+            "i{}x{}.narrow_{}_{}",
+            w / 2,
+            n * 2,
+            simd,
+            &op[op.len() - 1..]
+        ),
+        _ => {
+            let (p, r, count) = match op {
+                "extract_lane" | "extract_lane_u" | "extract_lane_s" | "extract_lane_mod"
+                | "extract_lane_mod_u" | "extract_lane_mod_s" => {
+                    ("v128 i32".to_string(), scalar, 2)
+                }
+                "replace_lane" | "replace_lane_mod" => (format!("v128 i32 {scalar}"), "v128", 3),
+                "lshl" | "lshr" => ("v128 i32".into(), "v128", 2),
+                "reverse" | "dup_odd" => ("v128".into(), "v128", 1),
+                "convert_s" if name == "f64" => ("v128".into(), "v128", 1),
+                "concat_lower_lower" | "concat_lower_upper" | "concat_upper_lower"
+                | "concat_upper_upper" | "concat_even" | "concat_odd" | "oddeven" => {
+                    ("v128 v128".into(), "v128", 2)
+                }
+                "mul" if name == "i8" => ("v128 v128".into(), "v128", 2),
+                "avgr_u" | "add_sat_s" | "sub_sat_s" | "add_sat_u" | "sub_sat_u"
+                    if matches!(name, "i32" | "i64") =>
+                {
+                    ("v128 v128".into(), "v128", 2)
+                }
+                "lt_u" | "le_u" | "gt_u" | "ge_u" | "min_u" | "min_s" | "max_u" | "max_s"
+                | "narrow_s" | "narrow_u"
+                    if name == "i64" =>
+                {
+                    ("v128 v128".into(), "v128", 2)
+                }
+                _ => return Ok(format!("{simd}.{op}")),
+            };
+            let i = helpers.len();
+            helpers.push((
+                Site {
+                    op: op.into(),
+                    bits: w,
+                    params: count,
+                },
+                format!("(func {prefix}{i} (param {p}) (result {r}) unreachable)"),
+            ));
+            format!("call {prefix}{i}")
+        }
+    };
+    Ok(ordinary)
+}
+pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
+    let mut input = String::new();
+    let mut end = 0;
+    let mut helpers = vec![];
+    let mut prefix = "$__igata_flex".to_owned();
+    while text.contains(&prefix) {
+        prefix.push('_')
+    }
+    for token in Lexer::new(text).iter(0) {
+        let t = token?;
+        let word = t.src(text);
+        if let Some(v) = word.strip_prefix("vec.") {
+            let (name, op) = v.split_once('.').unwrap_or((v, ""));
+            input.push_str(&lower(name, op, &mut helpers, &prefix)?);
+        } else {
+            if t.kind == TokenKind::RParen {
+                end = input.len()
+            }
+            input.push_str(word);
+        }
+    }
+    let mut extra = String::new();
+    for (_, helper) in &helpers {
+        extra.push_str(helper)
+    }
+    input.insert_str(end, &extra);
+    let bytes = super::half_text::encode(&input)?;
+    let mut copy = bytes.clone();
+    super::half_lower::decode(&mut copy)?;
+    let (m, _) = parse(&copy)?;
+    let first = m
+        .funcs
+        .len()
+        .checked_sub(helpers.len())
+        .ok_or("invalid flexible vector helpers")?;
+    Ok((
+        bytes,
+        helpers
+            .into_iter()
+            .enumerate()
+            .map(|(i, (s, _))| ((i + first) as u32, constructors::Constructor::vector(s)))
+            .collect(),
+    ))
+}
+impl Site {
+    pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {
+        let i = h - self.params;
+        let j = i + 1;
+        let w = self.bits;
+        let n = 128 / w;
+        let op = self.op.as_str();
+        let mask = (1u128 << w) - 1;
+        write!(out, "{{let a=combine(x[{i}],hi[{i}]);")?;
+        if self.params >= 2 {
+            write!(out, "let b=combine(x[{j}],hi[{j}]);")?;
+        }
+        if op.starts_with("extract") || op.starts_with("replace") {
+            write!(out, "let k=x[{j}] as u32;")?;
+            if op.contains("_mod") {
+                write!(out, "let k=k%{n};")?
+            } else {
+                write!(out, "if k>={n}{{return Err(Trap::Unreachable)}}")?
+            }
+            if op.starts_with("extract") {
+                write!(out, "let v=(a>>(k*{w}))&{mask}u128;")?;
+                if op.ends_with("_s") && w < 32 {
+                    write!(out, "x[{i}]=v as i{w} as u32 as u64;")?
+                } else {
+                    write!(out, "x[{i}]=v as u64;")?
+                }
+                out.push('}');
+                return Ok(());
+            }
+            write!(
+                out,
+                "let v=(a&!({mask}u128<<(k*{w})))|(((x[{}] as u128)&{mask})<<(k*{w}));",
+                j + 1
+            )?;
+        } else if matches!(op, "lshl" | "lshr") {
+            write!(
+                out,
+                "let v=a.checked_{}((x[{j}] as u32).saturating_mul({w})).unwrap_or(0);",
+                &op[1..]
+            )?;
+        } else {
+            let narrow = op.starts_with("narrow");
+            let width = if narrow { 32 } else { w };
+            write!(out, "let mut v=0u128;for l in 0..{}usize{{", 128 / width)?;
+            let lane = |v: &str, k: &str| format!("(({v}>>(({k})*{w}))as u{w})");
+            let x = lane("a", "l");
+            let y = lane("b", "l");
+            let expr = match op {
+                "mul" => format!("{x}.wrapping_mul({})", &y[1..y.len() - 1]),
+                "avgr_u" => format!("({x} as u128+{y} as u128+1)>>1"),
+                "convert_s" => format!("({x} as i64 as f64).to_bits()"),
+                "reverse" => lane("a", &format!("{}-l", n - 1)),
+                "dup_odd" => lane("a", "l|1"),
+                "oddeven" => format!("if l&1==1{{{x}}}else{{{y}}}"),
+                "concat_even" | "concat_odd" => lane(
+                    &format!("(if l<{}{{a}}else{{b}})", n / 2),
+                    &format!("l%{}*2+{}", n / 2, usize::from(op == "concat_odd")),
+                ),
+                "narrow_s" | "narrow_u" => {
+                    let t = lane("(if l<2{a}else{b})", "l%2");
+                    if op == "narrow_s" {
+                        format!("({t} as i64).clamp(i32::MIN as i64,i32::MAX as i64)")
+                    } else {
+                        format!("({t} as i64).clamp(0,u32::MAX as i64)")
+                    }
+                }
+                _ if op.starts_with("concat") => {
+                    let lo = usize::from(op.starts_with("concat_upper")) * n / 2;
+                    let hi = usize::from(op.ends_with("upper")) * n / 2;
+                    format!(
+                        "if l<{}{{{}}}else{{{}}}",
+                        n / 2,
+                        lane("a", &format!("l+{lo}")),
+                        lane("b", &format!("l-{}+{hi}", n / 2))
+                    )
+                }
+                _ => {
+                    let f = match op.split('_').next().unwrap() {
+                        "min" => "min",
+                        "max" => "max",
+                        "add" => "saturating_add",
+                        "sub" => "saturating_sub",
+                        cmp => {
+                            let c = match cmp {
+                                "lt" => "<",
+                                "le" => "<=",
+                                "gt" => ">",
+                                "ge" => ">=",
+                                _ => return Err("invalid vector op".into()),
+                            };
+                            write!(
+                                out,
+                                "if {x}{c}{y}{{v|={mask}u128<<(l*{w});}}}}x[{i}]=v as u64;hi[{i}]=(v>>64)as u64;}}"
+                            )?;
+                            return Ok(());
+                        }
+                    };
+                    let ty = if op.ends_with("_s") { "i" } else { "u" };
+                    format!("({x} as {ty}{w}).{f}({y} as {ty}{w})")
+                }
+            };
+            write!(out, "v|=(({expr}) as u{width} as u128)<<(l*{width});}}")?;
+        }
+        write!(out, "x[{i}]=v as u64;hi[{i}]=(v>>64)as u64;}}")?;
+        Ok(())
+    }
+}

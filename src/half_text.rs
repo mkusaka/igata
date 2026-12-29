@@ -17,6 +17,9 @@ pub fn read(path: &Path) -> Res<(Vec<u8>, BTreeMap<u32, super::constructors::Con
             let Ok(text) = std::fs::read_to_string(path) else {
                 return Err(e.into());
             };
+            if text.contains("vec.") {
+                return super::flex::encode(&text);
+            }
             if text.contains("string.") || text.contains("stringview_") {
                 return super::string_text::encode(&text);
             }

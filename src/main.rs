@@ -22,6 +22,7 @@ fn run() -> Result<(), String> {
                         o.split_crates = value()?.parse().map_err(|_| "invalid crate count")?
                     }
                     "--profile-funcs" => o.profile_funcs = true,
+                    "--wasm-profile" => o.wasm_profile = value()?.clone(),
                     "--relaxed-dead-code" => o.relaxed_dead_code = true,
                     "--debug-map" => o.debug_map = true,
                     "--hot-funcs" => {
@@ -83,7 +84,7 @@ fn run() -> Result<(), String> {
         Some("component") => runner::run(&args),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
+            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
 igata wit INPUT (requires wit)
 igata component INPUT [EXPORT [VALUES...]] [--arg TEXT] [--env KEY=VALUE] [--stdin TEXT] (requires components)

@@ -100,3 +100,37 @@ fn more_constructors() {
 fn string_views() {
     check("stringref", include_str!("fixtures/stringref.in"));
 }
+
+#[test]
+fn flexible_vectors() {
+    check("flex", include_str!("fixtures/flex.in"));
+}
+
+#[test]
+fn language_profiles() {
+    let tmp = Temp::new("language");
+    for (i, (profile, body, valid)) in [
+        ("full", "v128.const i64x2 0 0 drop", true),
+        ("scalar", "v128.const i64x2 0 0 drop", false),
+        ("scalar", "f32.const 0 drop", true),
+        ("deterministic", "f32.const 0 drop", false),
+        ("deterministic", "i64.const 0 drop", true),
+        ("deterministic", "f32.const 2 f32.sqrt_ceil drop", false),
+        ("invalid", "nop", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = tmp.0.join("profile.wat");
+        fs::write(&path, format!("(module (func {body}))")).unwrap();
+        let opts = igata::Options {
+            wasm_profile: profile.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            igata::generate(&path, &tmp.0.join(i.to_string()), &opts).is_ok(),
+            valid,
+            "{profile} / {body}"
+        );
+    }
+}
