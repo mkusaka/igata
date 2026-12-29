@@ -59,3 +59,44 @@ fn link_transitive_memory_and_table() {
     fs::remove_dir_all(dir).unwrap();
     assert!(status.success());
 }
+
+#[test]
+fn dynamic_function_types_do_not_hide_invalid_non_function_imports() {
+    let source = wat::parse_str(
+        r#"(module
+      (func (export "f"))
+      (memory (export "mem") 2 4)
+      (global (export "g") i32 (i32.const 7))
+      (table (export "table") 2 4 funcref))"#,
+    )
+    .unwrap();
+    let relay = wat::parse_str(
+        r#"(module
+      (func (import "source" "f")) (export "f" (func 0)))"#,
+    )
+    .unwrap();
+    let providers = [("source", source.as_slice()), ("relay", relay.as_slice())];
+    let check = |imports: &str| {
+        let consumer = wat::parse_str(format!(
+            r#"(module
+          (type $f (func))
+          (import "relay" "f" (func (exact (type $f))))
+          {imports})"#
+        ))
+        .unwrap();
+        link_core(&providers, &consumer).is_ok()
+    };
+    assert!(check(
+        r#"(memory (import "source" "mem") 1 5)
+        (table (import "source" "table") 1 funcref)
+        (global (import "source" "g") i32)"#
+    ));
+    for bad in [
+        r#"(memory (import "source" "mem") 1 3)"#,
+        r#"(memory (import "source" "mem") 3)"#,
+        r#"(table (import "source" "table") 1 externref)"#,
+        r#"(global (import "source" "g") (mut i32))"#,
+    ] {
+        assert!(!check(bad));
+    }
+}

@@ -52,7 +52,9 @@ globals and functions. The [generated example](../tests/core_link.rs)
 mutates memory through a relay and observes the write through an indirect
 call. Static linking rejects starts because moving them past later data
 segments can change observable state. Exact dynamic function re-exports
-that lose static precision are recovered for function-only imports.
+that lose static precision are recovered even alongside memory, table,
+tag and global imports. This fallback requires matching global types,
+checks table element identity and applies memory and table limits.
 This API does not join already running instances.
 
 ## Text experiments

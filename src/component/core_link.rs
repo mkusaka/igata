@@ -103,9 +103,9 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
 }
 
 fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<bool> {
-    use wasmparser::TypeRef;
+    use wasmparser::{TypeRef, types::EntityType};
     let mut validator = Validator::new_with_features(WasmFeatures::all());
-    let mut instances = BTreeMap::<_, BTreeMap<_, wasmparser::types::CoreTypeId>>::new();
+    let mut instances = BTreeMap::<_, BTreeMap<_, EntityType>>::new();
     let mut exact_seen = false;
     for (name, module) in providers
         .iter()
@@ -115,22 +115,44 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
         let types = validator.validate_all(module)?;
         let t = types.as_ref();
         let mut dynamic = vec![];
+        let mut tables = 0;
+        let mut globals = 0;
         let mut exports = BTreeMap::new();
         for part in Parser::new(0).parse_all(module) {
             match part? {
                 Payload::ImportSection(s) => {
                     for imp in s.into_imports() {
                         let imp = imp?;
-                        let (idx, exact) = match imp.ty {
-                            TypeRef::Func(i) => (i, false),
-                            TypeRef::FuncExact(i) => (i, true),
-                            _ => return Ok(false),
-                        };
-                        exact_seen |= exact;
                         let Some(&actual) = instances.get(imp.module).and_then(|m| m.get(imp.name))
                         else {
                             return Ok(false);
                         };
+                        let (idx, exact) = match imp.ty {
+                            TypeRef::Func(i) => (i, false),
+                            TypeRef::FuncExact(i) => (i, true),
+                            _ => {
+                                // Obtain canonical reference types, never compare module-local indices.
+                                let expected = match imp.ty {
+                                    TypeRef::Table(_) => {
+                                        tables += 1;
+                                        EntityType::Table(t.table_at(tables - 1))
+                                    }
+                                    TypeRef::Global(_) => {
+                                        globals += 1;
+                                        EntityType::Global(t.global_at(globals - 1))
+                                    }
+                                    _ => t.entity_type_from_import(&imp).ok_or("unknown import")?,
+                                };
+                                if !compatible(actual, expected) {
+                                    return Ok(false);
+                                }
+                                continue;
+                            }
+                        };
+                        let EntityType::Func(actual) = actual else {
+                            return Ok(false);
+                        };
+                        exact_seen |= exact;
                         let required = t.core_type_at_in_module(idx);
                         let mut ty = actual;
                         while ty != required {
@@ -148,15 +170,17 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
                 Payload::ExportSection(s) => {
                     for e in s {
                         let e = e?;
-                        if matches!(e.kind, ExternalKind::Func | ExternalKind::FuncExact) {
-                            exports.insert(
-                                e.name,
+                        let ty = if matches!(e.kind, ExternalKind::Func | ExternalKind::FuncExact) {
+                            EntityType::Func(
                                 dynamic
                                     .get(e.index as usize)
                                     .copied()
                                     .unwrap_or_else(|| t.core_function_at(e.index)),
-                            );
-                        }
+                            )
+                        } else {
+                            t.entity_type_from_export(&e).ok_or("unknown export")?
+                        };
+                        exports.insert(e.name, ty);
                     }
                 }
                 _ => {}
@@ -167,4 +191,33 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
         validator.reset();
     }
     Ok(exact_seen)
+}
+
+fn compatible(
+    actual: wasmparser::types::EntityType,
+    expected: wasmparser::types::EntityType,
+) -> bool {
+    use wasmparser::types::EntityType::{Memory, Table};
+    let limits = |a, b: Option<u64>, x, y: Option<u64>| {
+        a >= x && y.is_none_or(|y| b.is_some_and(|b| b <= y))
+    };
+    match (actual, expected) {
+        (Memory(a), Memory(b)) => {
+            limits(a.initial, a.maximum, b.initial, b.maximum)
+                && a == wasmparser::MemoryType {
+                    initial: a.initial,
+                    maximum: a.maximum,
+                    ..b
+                }
+        }
+        (Table(a), Table(b)) => {
+            limits(a.initial, a.maximum, b.initial, b.maximum)
+                && a == wasmparser::TableType {
+                    initial: a.initial,
+                    maximum: a.maximum,
+                    ..b
+                }
+        }
+        _ => actual == expected,
+    }
 }
