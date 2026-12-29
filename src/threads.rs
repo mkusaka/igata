@@ -1,0 +1,294 @@
+// Shared memories are initialized as private buffers, then published exactly
+// once before start. A memory's lock orders atomic and ordinary accesses,
+// including overlapping accesses of different widths. Never retain a slice
+// across a wait, a memory growth or a release of the lock.
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{
+    Arc, Condvar, Mutex, MutexGuard,
+    atomic::{AtomicBool, Ordering},
+};
+
+#[derive(Debug, Default)]
+struct Waiter {
+    ready: AtomicBool,
+    wake: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct Shared {
+    bytes: Vec<u8>,
+    waiting: BTreeMap<usize, VecDeque<Arc<Waiter>>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SharedMemory(Arc<Mutex<Shared>>);
+
+impl SharedMemory {
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// The slice is exclusively borrowed for this callback. Do not block or
+    /// reenter the memory from the callback.
+    pub fn with_bytes<R>(&self, f: impl FnOnce(&mut [u8]) -> R) -> R {
+        f(&mut self.lock().bytes)
+    }
+    pub fn waiter_count(&self, address: usize) -> usize {
+        self.lock().waiting.get(&address).map_or(0, VecDeque::len)
+    }
+}
+
+fn atomic_position(address: u64, offset: u64, width: usize) -> Result<usize, Trap> {
+    let pos = effective_address(address, offset)?;
+    if !pos.is_multiple_of(width) {
+        return Err(Trap::UnalignedAtomic);
+    }
+    Ok(pos)
+}
+
+fn read_atomic(bytes: &[u8]) -> u64 {
+    let mut buf = [0u8; 8];
+    buf[..bytes.len()].copy_from_slice(bytes);
+    u64::from_le_bytes(buf)
+}
+
+impl Runtime {
+    /// Publish all shared memories together before any guest invocation.
+    #[doc(hidden)]
+    pub fn share_memories(&mut self, indices: &[usize]) -> Result<(), Trap> {
+        if self.growth_budget.is_some() {
+            return Err(Trap::InvalidArguments);
+        }
+        self.growth_budget = Some(Arc::new(Mutex::new(
+            std::iter::once(self.size())
+                .chain(self.extra.iter().map(Self::size))
+                .collect(),
+        )));
+        for &index in indices {
+            let rt = if index == 0 {
+                &mut *self
+            } else {
+                self.extra
+                    .get_mut(index - 1)
+                    .ok_or(Trap::InvalidArguments)?
+            };
+            if rt.shared.is_some() {
+                return Err(Trap::InvalidArguments);
+            }
+            rt.shared = Some(SharedMemory(Arc::new(Mutex::new(Shared {
+                bytes: std::mem::take(&mut rt.memory),
+                ..Default::default()
+            }))));
+        }
+        Ok(())
+    }
+    pub fn shared_memory(&self, index: usize) -> Option<SharedMemory> {
+        if index == 0 {
+            self.shared.clone()
+        } else {
+            self.extra.get(index - 1)?.shared.clone()
+        }
+    }
+    #[inline]
+    pub fn with_memory<R>(&self, f: impl FnOnce(&[u8]) -> R) -> R {
+        if let Some(shared) = &self.shared {
+            f(&shared.lock().bytes)
+        } else {
+            f(&self.memory)
+        }
+    }
+    #[inline]
+    pub fn with_memory_mut<R>(&mut self, f: impl FnOnce(&mut [u8]) -> R) -> R {
+        if let Some(shared) = &self.shared {
+            shared.with_bytes(f)
+        } else {
+            f(&mut self.memory)
+        }
+    }
+
+    // A group reserves the high-water mark of each memory across its forks.
+    // Growth in two agents must never race past the aggregate page budget.
+    fn grow_group(&mut self, index: usize, delta: u64) -> u64 {
+        let budget = self.growth_budget.as_ref().unwrap().clone();
+        let mut peaks = budget.lock().unwrap_or_else(|e| e.into_inner());
+        let max = u64::from(self.limits.max_pages);
+        let mem = if index == 0 {
+            &mut *self
+        } else if let Some(rt) = self.extra.get_mut(index - 1) {
+            rt
+        } else {
+            return u64::MAX;
+        };
+        let Some(&peak) = peaks.get(index) else {
+            return mem.grow_failed;
+        };
+        let Some(pages) = mem.size().checked_add(delta) else {
+            return mem.grow_failed;
+        };
+        if (peaks.iter().sum::<u64>() - peak).saturating_add(pages) > max {
+            return mem.grow_failed;
+        }
+        let cap = mem.page_cap.min(mem.limits.max_pages);
+        let old = if let Some(shared) = &mem.shared {
+            grow_buffer(&mut shared.lock().bytes, cap, delta, mem.grow_failed)
+        } else {
+            grow_buffer(&mut mem.memory, cap, delta, mem.grow_failed)
+        };
+        if old != mem.grow_failed {
+            peaks[index] = peak.max(pages)
+        }
+        old
+    }
+
+    /// Loads, stores and read-modify-write operators in the threads proposal.
+    /// The caller supplies the validated 0xfe subopcode and raw values.
+    #[inline]
+    pub fn atomic(
+        &mut self,
+        op: u8,
+        address: u64,
+        offset: u64,
+        operand: u64,
+        replacement: u64,
+    ) -> Result<u64, Trap> {
+        if !(0x10..=0x4e).contains(&op) {
+            return Err(Trap::Unreachable);
+        }
+        let width = [4, 8, 1, 2, 1, 2, 4][usize::from((op - 0x10) % 7)];
+        let pos = atomic_position(address, offset, width)?;
+        self.with_memory_mut(|bytes| {
+            let dst = bytes
+                .get_mut(pos..)
+                .and_then(|s| s.get_mut(..width))
+                .ok_or(Trap::MemoryOutOfBounds)?;
+            let old = read_atomic(dst);
+            let next = match (op - 0x10) / 7 {
+                0 => return Ok(old),
+                1 | 7 => operand,
+                2 => old.wrapping_add(operand),
+                3 => old.wrapping_sub(operand),
+                4 => old & operand,
+                5 => old | operand,
+                6 => old ^ operand,
+                _ if old == (operand & (u64::MAX >> (64 - 8 * width))) => replacement,
+                _ => return Ok(old),
+            };
+            dst.copy_from_slice(&next.to_le_bytes()[..width]);
+            Ok(old)
+        })
+    }
+
+    pub fn atomic_notify(&self, address: u64, offset: u64, count: u64) -> Result<u64, Trap> {
+        let pos = atomic_position(address, offset, 4)?;
+        let Some(shared) = &self.shared else {
+            checked_span(pos as u64, 4, self.memory.len(), Trap::MemoryOutOfBounds)?;
+            return Ok(0);
+        };
+        let mut state = shared.lock();
+        checked_span(pos as u64, 4, state.bytes.len(), Trap::MemoryOutOfBounds)?;
+        let Some(queue) = state.waiting.get_mut(&pos) else {
+            return Ok(0);
+        };
+        let n = queue.len().min(count as u32 as usize);
+        for waiter in queue.drain(..n) {
+            waiter.ready.store(true, Ordering::Relaxed);
+            waiter.wake.notify_one();
+        }
+        if queue.is_empty() {
+            state.waiting.remove(&pos);
+        }
+        Ok(n as u64)
+    }
+
+    /// Wait outcomes are woken (0), mismatch (1), or timeout (2).
+    pub fn atomic_wait(
+        &mut self,
+        index: usize,
+        width: usize,
+        address: u64,
+        offset: u64,
+        expected: u64,
+        timeout: u64,
+    ) -> Result<u64, Trap> {
+        use std::time::{Duration, Instant};
+        if !matches!(width, 4 | 8) {
+            return Err(Trap::InvalidArguments);
+        }
+        let pos = atomic_position(address, offset, width)?;
+        let Some(shared) = self.shared_memory(index) else {
+            let size = self.memory_at(index).ok_or(Trap::MemoryOutOfBounds)?.len();
+            checked_span(pos as u64, width as u64, size, Trap::MemoryOutOfBounds)?;
+            return Err(Trap::WaitOnUnsharedMemory);
+        };
+        let mut state = shared.lock();
+        let bytes = state
+            .bytes
+            .get(pos..)
+            .and_then(|s| s.get(..width))
+            .ok_or(Trap::MemoryOutOfBounds)?;
+        if bytes != &expected.to_le_bytes()[..width] {
+            return Ok(1);
+        }
+        if timeout == 0 {
+            return Ok(2);
+        }
+        let start = Instant::now();
+        let limit = if (timeout as i64) < 0 {
+            None
+        } else {
+            Some(Duration::from_nanos(timeout))
+        };
+        let waiter = Arc::new(Waiter::default());
+        state
+            .waiting
+            .entry(pos)
+            .or_default()
+            .push_back(waiter.clone());
+        // A notify removes its own waiters under the same lock that guards
+        // comparison and registration. Poll cancellation even for infinite waits.
+        let result = loop {
+            if waiter.ready.load(Ordering::Relaxed) {
+                return Ok(0);
+            }
+            if let Err(trap) = self.tick(0) {
+                break Err(trap);
+            }
+            let mut pause = Duration::from_millis(5);
+            if let Some(limit) = limit {
+                let remaining = limit.saturating_sub(start.elapsed());
+                if remaining.is_zero() {
+                    break Ok(2);
+                }
+                pause = pause.min(remaining);
+            }
+            if let Some(end) = self.limits.deadline {
+                pause = pause.min(end.saturating_duration_since(Instant::now()));
+            }
+            state = waiter
+                .wake
+                .wait_timeout(state, pause)
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+        };
+        if let Some(queue) = state.waiting.get_mut(&pos) {
+            queue.retain(|item| !Arc::ptr_eq(item, &waiter));
+            if queue.is_empty() {
+                state.waiting.remove(&pos);
+            }
+        }
+        result
+    }
+}
+
+fn grow_buffer(memory: &mut Vec<u8>, cap: u32, delta: u64, failed: u64) -> u64 {
+    let old = (memory.len() / PAGE_SIZE) as u64;
+    let Some(pages) = old.checked_add(delta).filter(|&p| p <= u64::from(cap)) else {
+        return failed;
+    };
+    let Some(bytes) = (pages as usize).checked_mul(PAGE_SIZE) else {
+        return failed;
+    };
+    if extend_to(memory, bytes, 0).is_err() {
+        return failed;
+    }
+    old
+}

@@ -511,6 +511,7 @@ pub(super) fn lower(
                 )?;
             }
             _ if tag == 0xfb || tag == 0xd3 => crate::objects::lower(m, &op, h, out)?,
+            _ if tag == 0xfe => atomic(out, &raw[pos + 1..], h)?,
             _ if tag == 0xfd => vector(out, &raw[pos + 1..], h)?,
             _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
                 writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
@@ -573,8 +574,9 @@ fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
             };
             let addr = if pair { h - 2 } else { h - 1 };
             let input = if pair { value(h - 1) } else { "0".into() };
-            let expr =
-                format!("vector_memory(&mut {mem}.memory,{op},x[{addr}],{offset},{lane},{input})?");
+            let expr = format!(
+                "{mem}.with_memory_mut(|bytes|vector_memory(bytes,{op},x[{addr}],{offset},{lane},{input}))?"
+            );
             if op == 11 || (88..=91).contains(&op) {
                 writeln!(out, "{expr};")?;
                 return Ok(());
@@ -622,5 +624,61 @@ fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
         out,
         "{{let v={expr};x[{dst}]=v as u64;hi[{dst}]=(v>>64) as u64;}}"
     )?;
+    Ok(())
+}
+
+// The validator has already checked each natural alignment, operand type
+// and memory index. Preserve the original offset width for memory64.
+fn atomic(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
+    let mut r = BinaryReader::new(raw, 0);
+    let op = r.read_var_u32()?;
+    if op == 3 {
+        writeln!(
+            out,
+            "std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);"
+        )?;
+        return Ok(());
+    }
+    let arity = match op {
+        0 | 0x17..=0x47 => 2,
+        1 | 2 | 0x48..=0x4e => 3,
+        0x10..=0x16 => 1,
+        _ => return Err(format!("unsupported atomic subopcode {op}").into()),
+    };
+    let flags = r.read_var_u32()?;
+    let index = if flags & 64 != 0 {
+        r.read_var_u32()?
+    } else {
+        0
+    };
+    let mem = memory(index);
+    let offset = r.read_var_u64()?;
+    let addr = h.checked_sub(arity).ok_or("invalid atomic operands")?;
+    let x = if arity >= 2 {
+        format!("x[{}]", addr + 1)
+    } else {
+        "0".into()
+    };
+    let y = if arity >= 3 {
+        format!("x[{}]", addr + 2)
+    } else {
+        "0".into()
+    };
+    match op {
+        0 => writeln!(
+            out,
+            "x[{addr}]={mem}.atomic_notify(x[{addr}],{offset},{x})?;"
+        )?,
+        1 | 2 => writeln!(
+            out,
+            "x[{addr}]=rt.atomic_wait({index},{},x[{addr}],{offset},{x},{y})?;",
+            op * 4
+        )?,
+        0x17..=0x1d => writeln!(out, "{mem}.atomic({op},x[{addr}],{offset},{x},{y})?;")?,
+        _ => writeln!(
+            out,
+            "x[{addr}]={mem}.atomic({op},x[{addr}],{offset},{x},{y})?;"
+        )?,
+    }
     Ok(())
 }

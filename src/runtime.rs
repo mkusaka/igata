@@ -7,6 +7,8 @@ pub enum Trap {
     ArrayOutOfBounds,
     InvalidReference,
     MemoryOutOfBounds,
+    UnalignedAtomic,
+    WaitOnUnsharedMemory,
     TableOutOfBounds,
     IntegerDivisionByZero,
     IntegerOverflow,
@@ -92,10 +94,15 @@ impl Default for Limits {
     }
 }
 
-/// A deep copy snapshots guest state. Host capabilities are held separately.
+include!("threads.rs");
+
+/// Clones share declared shared memories. Private guest state is copied.
 #[derive(Clone, Debug)]
 pub struct Runtime {
+    /// Primary private memory. For shared memory use with_memory and with_memory_mut.
     pub memory: Vec<u8>,
+    shared: Option<SharedMemory>,
+    growth_budget: Option<Arc<Mutex<Vec<u64>>>>,
     #[doc(hidden)]
     pub extra: Vec<Runtime>,
     pub table: Vec<u64>,
@@ -220,6 +227,8 @@ impl Runtime {
         }
         let mut rt = Self {
             memory: Vec::new(),
+            shared: None,
+            growth_budget: None,
             extra: Vec::new(),
             table: Vec::new(),
             extra_tables: Vec::new(),
@@ -320,13 +329,17 @@ impl Runtime {
         self.size() + self.extra.iter().map(Self::size).sum::<u64>()
     }
     pub fn memory_at(&self, index: usize) -> Option<&[u8]> {
-        if index == 0 {
-            Some(&self.memory)
+        let memory = if index == 0 {
+            self
         } else {
-            Some(&self.extra.get(index - 1)?.memory)
-        }
+            self.extra.get(index - 1)?
+        };
+        memory.shared.is_none().then_some(&memory.memory)
     }
     pub fn grow_at(&mut self, index: usize, delta: u64) -> u64 {
+        if self.growth_budget.is_some() {
+            return self.grow_group(index, delta);
+        }
         if self.total_pages().saturating_add(delta) > u64::from(self.limits.max_pages) {
             return if index == 0 {
                 self.grow_failed
@@ -365,23 +378,44 @@ impl Runtime {
                     .memory_copy(dst, src, len)
             };
         }
-        let (d, s) = if di == 0 {
-            (&mut self.memory, &self.extra.get(si - 1).ok_or(err)?.memory)
-        } else if si == 0 {
+        let (dest, ds, source, ss) = if di == 0 {
+            let source = self.extra.get(si - 1).ok_or(err)?;
             (
-                &mut self.extra.get_mut(di - 1).ok_or(err)?.memory,
-                &self.memory,
+                &mut self.memory,
+                &self.shared,
+                &source.memory,
+                &source.shared,
             )
+        } else if si == 0 {
+            let dest = self.extra.get_mut(di - 1).ok_or(err)?;
+            (&mut dest.memory, &dest.shared, &self.memory, &self.shared)
         } else {
             let [d, s] = self
                 .extra
                 .get_disjoint_mut([di - 1, si - 1])
                 .map_err(|_| err)?;
-            (&mut d.memory, &s.memory)
+            (&mut d.memory, &d.shared, &s.memory, &s.shared)
         };
-        let from = checked_span(src, len, s.len(), err)?;
-        let to = checked_span(dst, len, d.len(), err)?;
-        d[to].copy_from_slice(&s[from]);
+        // Acquire locks by memory index even when agents copy in opposite directions.
+        if let (Some(d), Some(s)) = (ds, ss)
+            && Arc::ptr_eq(&d.0, &s.0)
+        {
+            return d.with_bytes(|bytes| copy_within(bytes, dst, src, len));
+        }
+        let (mut d, s) = if di < si {
+            (
+                ds.as_ref().map(SharedMemory::lock),
+                ss.as_ref().map(SharedMemory::lock),
+            )
+        } else {
+            let s = ss.as_ref().map(SharedMemory::lock);
+            (ds.as_ref().map(SharedMemory::lock), s)
+        };
+        let dest = d.as_mut().map_or(dest, |guard| &mut guard.bytes);
+        let source = s.as_ref().map_or(source, |guard| &guard.bytes);
+        let from = checked_span(src, len, source.len(), err)?;
+        let to = checked_span(dst, len, dest.len(), err)?;
+        dest[to].copy_from_slice(&source[from]);
         Ok(())
     }
     pub fn init_at(
@@ -397,31 +431,33 @@ impl Runtime {
         }
         let err = Trap::MemoryOutOfBounds;
         let data = self.data.get(index).ok_or(err)?;
-        let memory = &mut self.extra.get_mut(mem - 1).ok_or(err)?.memory;
         let from = checked_span(src, len, data.len(), err)?;
-        let to = checked_span(dst, len, memory.len(), err)?;
-        memory[to].copy_from_slice(&data[from]);
-        Ok(())
+        self.extra
+            .get_mut(mem - 1)
+            .ok_or(err)?
+            .with_memory_mut(|memory| {
+                let to = checked_span(dst, len, memory.len(), err)?;
+                memory[to].copy_from_slice(&data[from]);
+                Ok(())
+            })
     }
     pub fn size(&self) -> u64 {
-        (self.memory.len() / PAGE_SIZE) as u64
+        self.with_memory(|m| (m.len() / PAGE_SIZE) as u64)
     }
 
     pub fn grow(&mut self, delta: u64) -> u64 {
-        let old = self.size();
-        let Some(new) = old
-            .checked_add(delta)
-            .filter(|n| *n <= u64::from(self.page_cap.min(self.limits.max_pages)))
-        else {
-            return self.grow_failed;
-        };
-        let Some(bytes) = (new as usize).checked_mul(PAGE_SIZE) else {
-            return self.grow_failed;
-        };
-        if extend_to(&mut self.memory, bytes, 0).is_err() {
+        if self.growth_budget.is_some() {
+            return self.grow_group(0, delta);
+        }
+        if self.shared.is_some() {
             return self.grow_failed;
         }
-        old
+        grow_buffer(
+            &mut self.memory,
+            self.page_cap.min(self.limits.max_pages),
+            delta,
+            self.grow_failed,
+        )
     }
 
     /// The first table retains a separate field for the common one-table ABI.
@@ -588,19 +624,28 @@ impl Runtime {
 
     #[inline]
     pub fn load(&self, op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
+        self.with_memory(|memory| Self::load_from(memory, op, addr, offset))
+    }
+
+    #[inline]
+    pub fn store(&mut self, op: u8, addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
+        self.with_memory_mut(|memory| Self::store_to(memory, op, addr, offset, value))
+    }
+
+    #[inline]
+    fn load_from(memory: &[u8], op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
         let pos = effective_address(addr, offset)?;
         // Byte accesses need only a single bounds check. Wider accesses
         // borrow a fixed-size chunk so unaligned little-endian reads stay safe.
         macro_rules! byte {
             () => {
-                *self.memory.get(pos).ok_or(Trap::MemoryOutOfBounds)?
+                *memory.get(pos).ok_or(Trap::MemoryOutOfBounds)?
             };
         }
         macro_rules! read {
             ($ty:ty) => {
                 <$ty>::from_le_bytes(
-                    *self
-                        .memory
+                    *memory
                         .get(pos..)
                         .and_then(|s| s.first_chunk())
                         .ok_or(Trap::MemoryOutOfBounds)?,
@@ -623,12 +668,11 @@ impl Runtime {
     }
 
     #[inline]
-    pub fn store(&mut self, op: u8, addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
+    fn store_to(memory: &mut [u8], op: u8, addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
         let pos = effective_address(addr, offset)?;
         macro_rules! write {
             ($ty:ty) => {
-                *self
-                    .memory
+                *memory
                     .get_mut(pos..)
                     .and_then(|s| s.first_chunk_mut())
                     .ok_or(Trap::MemoryOutOfBounds)? = (value as $ty).to_le_bytes()
@@ -637,7 +681,7 @@ impl Runtime {
         match op {
             0x36 | 0x38 | 0x3e => write!(u32),
             0x37 | 0x39 => write!(u64),
-            0x3a | 0x3c => *self.memory.get_mut(pos).ok_or(Trap::MemoryOutOfBounds)? = value as u8,
+            0x3a | 0x3c => *memory.get_mut(pos).ok_or(Trap::MemoryOutOfBounds)? = value as u8,
             0x3b | 0x3d => write!(u16),
             _ => return Err(Trap::Unreachable),
         }
@@ -645,30 +689,25 @@ impl Runtime {
     }
 
     pub fn memory_copy(&mut self, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
-        let from = checked_span(src, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
-        let to = checked_span(dst, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
-        self.memory.copy_within(from, to.start);
-        Ok(())
+        self.with_memory_mut(|memory| copy_within(memory, dst, src, len))
     }
 
     pub fn memory_fill(&mut self, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
-        let to = checked_span(dst, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
-        self.memory[to].fill(val as u8);
-        Ok(())
+        self.with_memory_mut(|memory| {
+            let to = checked_span(dst, len, memory.len(), Trap::MemoryOutOfBounds)?;
+            memory[to].fill(val as u8);
+            Ok(())
+        })
     }
 
-    pub fn memory_init(
-        &mut self,
-        data_index: usize,
-        dst: u64,
-        src: u64,
-        len: u64,
-    ) -> Result<(), Trap> {
-        let data = self.data.get(data_index).ok_or(Trap::MemoryOutOfBounds)?;
+    pub fn memory_init(&mut self, index: usize, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
+        let data = *self.data.get(index).ok_or(Trap::MemoryOutOfBounds)?;
         let from = checked_span(src, len, data.len(), Trap::MemoryOutOfBounds)?;
-        let to = checked_span(dst, len, self.memory.len(), Trap::MemoryOutOfBounds)?;
-        self.memory[to].copy_from_slice(&data[from]);
-        Ok(())
+        self.with_memory_mut(|memory| {
+            let to = checked_span(dst, len, memory.len(), Trap::MemoryOutOfBounds)?;
+            memory[to].copy_from_slice(&data[from]);
+            Ok(())
+        })
     }
 
     pub fn table_copy(&mut self, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
@@ -680,6 +719,13 @@ impl Runtime {
     pub fn table_init(&mut self, elem: usize, dst: u64, src: u64, len: u64) -> Result<(), Trap> {
         self.table_init_at(0, elem, dst, src, len)
     }
+}
+
+fn copy_within(memory: &mut [u8], dst: u64, src: u64, len: u64) -> Result<(), Trap> {
+    let from = checked_span(src, len, memory.len(), Trap::MemoryOutOfBounds)?;
+    let to = checked_span(dst, len, memory.len(), Trap::MemoryOutOfBounds)?;
+    memory.copy_within(from, to.start);
+    Ok(())
 }
 
 #[inline]
