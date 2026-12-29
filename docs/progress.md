@@ -13,7 +13,7 @@ The project is experimental.
 | 2. State | Generated zlib decompression, indirect calls, passive segments and [17,240 Wasmtime comparisons](differential.md) across four seeds. |
 | 3. Isolation | Abort-profile trap tests, fuel, cooperative cancellation, worker futures and a process watchdog. Hosts must bound external work. |
 | 4. WASI | [Preview 1 capabilities](wasi.md), private files and copy-on-write WASI snapshots. SDK 35 builds pinned zlib, Lua and SQLite sources. No full POSIX environment or full upstream language test suites. |
-| 5. Performance | Constant folding, leaf substitution, hot function profiles, LLVM PGO, body reuse, explicit export selection, packed data and sharded builds. Results vary by kernel. |
+| 5. Performance | Constant folding, leaf substitution, hot function profiles, LLVM PGO, body reuse, explicit export selection, packed data, packed lane arithmetic, opt-in SSE2 or NEON and sharded builds. Results vary by kernel. |
 | 6. Scale | [QuickJS, MicroPython and SQLite](workloads.md) run source or queries. Graphviz coverage is limited to selected exports. |
 | 7. Recipes | [Build recipes](build.md), lock checking, explicit files for packaging and offline guest tests. Build commands run with the builder's permissions. |
 | 8. Bindings | Clang declarations and explicit handle policies. The [SQLite example](../recipes/sqlite-memory) combines generated ownership and a handwritten VFS and SQL API. The [SDK job](https://github.com/mkusaka/igata/actions/runs/52561230490/job/162628874130) passed. |

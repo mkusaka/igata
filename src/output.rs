@@ -106,7 +106,7 @@ impl Output {
         }
         exists(&root.join("src"), true)?;
         let stage = root.join(".igata-writing");
-        let mut builder = fs::DirBuilder::new();
+        let builder = &mut fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;

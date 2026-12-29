@@ -1,3 +1,4 @@
+#[inline(always)]
 pub fn combine(lo: u64, hi: u64) -> u128 {
     (lo as u128) | ((hi as u128) << 64)
 }

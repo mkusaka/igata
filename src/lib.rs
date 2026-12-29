@@ -1,4 +1,5 @@
-#![forbid(unsafe_code)]
+#![cfg_attr(not(feature = "native-simd"), forbid(unsafe_code))]
+#![deny(unsafe_code)]
 pub mod build;
 #[cfg(feature = "components")]
 mod component;
@@ -403,7 +404,13 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
         split
     };
     let header = "#![forbid(unsafe_code)]\n#![allow(dead_code,unused_variables,unused_mut,unused_assignments,unreachable_code,unused_imports)]\n";
-    let mut root = String::from(header);
+    let simd_header = header.replace(
+        "#![forbid(unsafe_code)]",
+        r#"#![cfg_attr(not(feature="native-simd"),forbid(unsafe_code))]
+#![deny(unsafe_code)]"#,
+    );
+    let support_header = if m.wide { simd_header.as_str() } else { header };
+    let mut root = String::from(if shards > 1 { header } else { support_header });
     writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
     let mut support = String::from("pub mod gc;mod runtime;pub use runtime::*;\n");
     writeln!(support, "pub const WIDE:bool={};", m.wide)?;
@@ -417,7 +424,10 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     support.push_str(include_str!("support.in"));
     let mut deps = String::new();
     if shards > 1 {
-        output.put(&dir.join("support.rs"), format!("{header}{support}"))?;
+        output.put(
+            &dir.join("support.rs"),
+            format!("{support_header}{support}"),
+        )?;
         output.put(
             &dir.join("support/Cargo.toml"),
             r#"[package]
@@ -426,6 +436,8 @@ version="0.1.0"
 edition="2024"
 [lib]
 path="../support.rs"
+[features]
+native-simd=[]
 "#,
         )?;
         root.push_str("pub use igata_support::*;\n");
@@ -679,6 +691,11 @@ path="../support.rs"
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
     output.put(&dir.join("wasi.rs"), include_str!("wasi.rs"))?;
+    if shards > 1 {
+        deps.push_str("[features]\nnative-simd = [\"igata-support/native-simd\"]\n");
+    } else {
+        deps.push_str("[features]\nnative-simd = []\n");
+    }
     let profile = match o.profile.as_str() {
         "fast-build" => "opt-level = 1\ncodegen-units = 64",
         "size" => "opt-level = \"z\"\nlto = true\nstrip = true",

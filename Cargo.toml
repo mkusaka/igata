@@ -20,4 +20,5 @@ codegen-units = 1
 wast = "264"
 
 [features]
+native-simd = []
 components = ["wasmparser/component-model"]

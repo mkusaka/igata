@@ -154,3 +154,39 @@ Run `cargo test --release --test wasi snapshot_large_host_timing -- --ignored --
 | Copy on write | 0.25–0.45 µs | 115–259 µs |
 
 These ranges cover four local optimized runs per strategy, each reporting the median of 101 trials on a shared machine. Allocator reuse, zero pages, cache state and scheduling affect the numbers. The first write now copies the affected 4 MiB file. A branch that only reads input skips all three payload copies. Metadata costs still scale with descriptor and file counts. Benchmark the complete guest separately, especially when large linear memories dominate checkpoint time.
+
+## Generated SIMD dispatch
+
+```sh
+cargo +ohm test --locked --offline --test native_simd -- --ignored --nocapture
+```
+
+The [manual SIMD benchmark](../tests/native_simd.rs) compiles the same
+generated guest twice in release mode. Both builds disable default features.
+Only the second guest build enables `native-simd`. Each iteration performs
+`i32x4.add`, `v128.xor` and `i32x4.sub` on two dependent vectors. After a
+warm-up, the harness times 11 calls with different seeds and 500,000
+iterations each. The timer covers the guest call, including two final
+vector stores. Outside the timer, the driver compares all eight resulting
+lanes with independent Rust arithmetic. All builds produced checksum
+`0x8c488a3cbb27fd8d`.
+
+These are median nanoseconds per loop iteration from successive local
+experiments on Linux x86-64 with SSE2, Ohm 1.100.0-18 and mold.
+
+| Lowering and arithmetic | Portable | With `native-simd` |
+| --- | ---: | ---: |
+| General SIMD evaluator | 161.430 | 89.090 |
+| Constant opcode for integer operations and direct XOR | 136.212 | 6.008 |
+| Same lowering with packed portable wrapping arithmetic | 10.920 | 12.535 |
+
+The first specialization exposed the two arithmetic opcodes to LLVM and
+removed the evaluator call for XOR. Packed wrapping arithmetic then made
+the portable path independent of the generic per-lane loop for add and
+subtract. This test exercises only 32-bit lanes and a register-heavy loop.
+Results depend on compiler optimizations, host features and machine load.
+Two repeats of the middle stage measured 126.870 and 123.300 ns for
+portable code and 11.223 and 6.628 ns with the feature enabled. These
+measurements describe this kernel on a shared host. There is no timing
+pass threshold. On unsupported targets the feature uses the portable
+implementation.

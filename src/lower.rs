@@ -600,10 +600,22 @@ fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
                     "0".into()
                 }
             };
-            (
-                dst,
-                format!("simd::eval({op},{},{},{},{imm})?", arg(0), arg(1), arg(2)),
-            )
+            // Keep common register operations visible to LLVM even across
+            // generated crate boundaries. Do not inline the entire evaluator.
+            let expr = match op {
+                0x4d => format!("!{}", arg(0)),
+                0x4e => format!("{}&{}", arg(0), arg(1)),
+                0x4f => format!("{}&!{}", arg(0), arg(1)),
+                0x50 => format!("{}|{}", arg(0), arg(1)),
+                0x51 => format!("{}^{}", arg(0), arg(1)),
+                0x52 => format!("({}&{})|({}&!{})", arg(0), arg(2), arg(1), arg(2)),
+                0x53 => format!("({}!=0) as u128", arg(0)),
+                _ if simd::specialized(op) => {
+                    format!("simd::binary_integer::<{op}>({},{})?", arg(0), arg(1))
+                }
+                _ => format!("simd::eval({op},{},{},{},{imm})?", arg(0), arg(1), arg(2)),
+            };
+            (dst, expr)
         }
     };
     writeln!(

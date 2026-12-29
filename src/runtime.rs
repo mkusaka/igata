@@ -353,19 +353,25 @@ impl Runtime {
         len: u64,
     ) -> Result<(), Trap> {
         let err = Trap::MemoryOutOfBounds;
-        let from = checked_span(src, len, self.memory_at(si).ok_or(err)?.len(), err)?;
-        let to = checked_span(dst, len, self.memory_at(di).ok_or(err)?.len(), err)?;
+        // Same-memory copies (including overlapping moves) check both spans
+        // inside memory_copy. Validate the memory index before dispatch.
         if di == si {
             return if di == 0 {
                 self.memory_copy(dst, src, len)
             } else {
-                self.extra[di - 1].memory_copy(dst, src, len)
+                self.extra
+                    .get_mut(di - 1)
+                    .ok_or(err)?
+                    .memory_copy(dst, src, len)
             };
         }
         let (d, s) = if di == 0 {
-            (&mut self.memory, &self.extra[si - 1].memory)
+            (&mut self.memory, &self.extra.get(si - 1).ok_or(err)?.memory)
         } else if si == 0 {
-            (&mut self.extra[di - 1].memory, &self.memory)
+            (
+                &mut self.extra.get_mut(di - 1).ok_or(err)?.memory,
+                &self.memory,
+            )
         } else {
             let [d, s] = self
                 .extra
@@ -373,6 +379,8 @@ impl Runtime {
                 .map_err(|_| err)?;
             (&mut d.memory, &s.memory)
         };
+        let from = checked_span(src, len, s.len(), err)?;
+        let to = checked_span(dst, len, d.len(), err)?;
         d[to].copy_from_slice(&s[from]);
         Ok(())
     }
@@ -581,20 +589,32 @@ impl Runtime {
     #[inline]
     pub fn load(&self, op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
         let pos = effective_address(addr, offset)?;
-        let bytes = self.memory.get(pos..).ok_or(Trap::MemoryOutOfBounds)?;
+        // Byte accesses need only a single bounds check. Wider accesses
+        // borrow a fixed-size chunk so unaligned little-endian reads stay safe.
+        macro_rules! byte {
+            () => {
+                *self.memory.get(pos).ok_or(Trap::MemoryOutOfBounds)?
+            };
+        }
         macro_rules! read {
             ($ty:ty) => {
-                <$ty>::from_le_bytes(*bytes.first_chunk().ok_or(Trap::MemoryOutOfBounds)?)
+                <$ty>::from_le_bytes(
+                    *self
+                        .memory
+                        .get(pos..)
+                        .and_then(|s| s.first_chunk())
+                        .ok_or(Trap::MemoryOutOfBounds)?,
+                )
             };
         }
         Ok(match op {
             0x28 | 0x2a => read!(u32) as u64,
             0x29 | 0x2b => read!(u64),
-            0x2c => read!(i8) as u32 as u64,
-            0x2d | 0x31 => read!(u8) as u64,
+            0x2c => byte!() as i8 as u32 as u64,
+            0x2d | 0x31 => byte!() as u64,
             0x2e => read!(i16) as u32 as u64,
             0x2f | 0x33 => read!(u16) as u64,
-            0x30 => read!(i8) as u64,
+            0x30 => byte!() as i8 as u64,
             0x32 => read!(i16) as u64,
             0x34 => read!(i32) as u64,
             0x35 => read!(u32) as u64,
@@ -605,17 +625,19 @@ impl Runtime {
     #[inline]
     pub fn store(&mut self, op: u8, addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
         let pos = effective_address(addr, offset)?;
-        let bytes = self.memory.get_mut(pos..).ok_or(Trap::MemoryOutOfBounds)?;
         macro_rules! write {
             ($ty:ty) => {
-                *bytes.first_chunk_mut().ok_or(Trap::MemoryOutOfBounds)? =
-                    (value as $ty).to_le_bytes()
+                *self
+                    .memory
+                    .get_mut(pos..)
+                    .and_then(|s| s.first_chunk_mut())
+                    .ok_or(Trap::MemoryOutOfBounds)? = (value as $ty).to_le_bytes()
             };
         }
         match op {
             0x36 | 0x38 | 0x3e => write!(u32),
             0x37 | 0x39 => write!(u64),
-            0x3a | 0x3c => write!(u8),
+            0x3a | 0x3c => *self.memory.get_mut(pos).ok_or(Trap::MemoryOutOfBounds)? = value as u8,
             0x3b | 0x3d => write!(u16),
             _ => return Err(Trap::Unreachable),
         }

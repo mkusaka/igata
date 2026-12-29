@@ -100,7 +100,157 @@ fn truth(v: bool) -> u128 {
     0u128.wrapping_sub(v as u128)
 }
 
+// Use the target ABI's guaranteed vector features only. A build without the
+// feature, including a target with disabled SSE2 or NEON, stays portable.
+#[cfg(all(
+    feature = "native-simd",
+    target_endian = "little",
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon")
+    )
+))]
+#[allow(unsafe_code)]
+#[inline(always)]
+fn native_integer(op: u32, a: u128, b: u128) -> Option<u128> {
+    #[cfg(target_arch = "aarch64")]
+    use core::arch::aarch64::*;
+    #[cfg(target_arch = "x86_64")]
+    use core::arch::x86_64::*;
+    use core::mem::transmute;
+
+    // SAFETY: Each conversion is between by-value 128-bit integers and
+    // 128-bit integer vectors. Every bit pattern is valid in both directions.
+    // Little-endian register lanes match Wasm. These register-only intrinsics
+    // require exactly SSE2 or NEON, checked at compile time above.
+    macro_rules! lanes {
+        ($sse:ident, $neon:ident, $ty:ty) => {{
+            #[cfg(target_arch = "x86_64")]
+            let value = unsafe {
+                transmute::<__m128i, u128>($sse(
+                    transmute::<u128, __m128i>(a),
+                    transmute::<u128, __m128i>(b),
+                ))
+            };
+            #[cfg(target_arch = "aarch64")]
+            let value = unsafe {
+                transmute::<$ty, u128>($neon(transmute::<u128, $ty>(a), transmute::<u128, $ty>(b)))
+            };
+            value
+        }};
+    }
+
+    Some(match op {
+        0x6e => lanes!(_mm_add_epi8, vaddq_u8, uint8x16_t),
+        0x6f => lanes!(_mm_adds_epi8, vqaddq_s8, int8x16_t),
+        0x70 => lanes!(_mm_adds_epu8, vqaddq_u8, uint8x16_t),
+        0x71 => lanes!(_mm_sub_epi8, vsubq_u8, uint8x16_t),
+        0x72 => lanes!(_mm_subs_epi8, vqsubq_s8, int8x16_t),
+        0x73 => lanes!(_mm_subs_epu8, vqsubq_u8, uint8x16_t),
+        0x77 => lanes!(_mm_min_epu8, vminq_u8, uint8x16_t),
+        0x79 => lanes!(_mm_max_epu8, vmaxq_u8, uint8x16_t),
+        0x7b => lanes!(_mm_avg_epu8, vrhaddq_u8, uint8x16_t),
+        0x8e => lanes!(_mm_add_epi16, vaddq_u16, uint16x8_t),
+        0x8f => lanes!(_mm_adds_epi16, vqaddq_s16, int16x8_t),
+        0x90 => lanes!(_mm_adds_epu16, vqaddq_u16, uint16x8_t),
+        0x91 => lanes!(_mm_sub_epi16, vsubq_u16, uint16x8_t),
+        0x92 => lanes!(_mm_subs_epi16, vqsubq_s16, int16x8_t),
+        0x93 => lanes!(_mm_subs_epu16, vqsubq_u16, uint16x8_t),
+        0x95 => lanes!(_mm_mullo_epi16, vmulq_u16, uint16x8_t),
+        0x96 => lanes!(_mm_min_epi16, vminq_s16, int16x8_t),
+        0x98 => lanes!(_mm_max_epi16, vmaxq_s16, int16x8_t),
+        0x9b => lanes!(_mm_avg_epu16, vrhaddq_u16, uint16x8_t),
+        0xae => lanes!(_mm_add_epi32, vaddq_u32, uint32x4_t),
+        0xb1 => lanes!(_mm_sub_epi32, vsubq_u32, uint32x4_t),
+        0xce => lanes!(_mm_add_epi64, vaddq_u64, uint64x2_t),
+        0xd1 => lanes!(_mm_sub_epi64, vsubq_u64, uint64x2_t),
+        _ => return None,
+    })
+}
+
+pub(crate) const fn specialized(op: u32) -> bool {
+    matches!(op,
+        0x6e..=0x73
+        | 0x77
+        | 0x79
+        | 0x7b
+        | 0x8e..=0x93
+        | 0x95
+        | 0x96
+        | 0x98
+        | 0x9b
+        | 0xae
+        | 0xb1
+        | 0xce
+        | 0xd1)
+}
+
+/// Specialize validated integer lane operations at generated call sites.
+#[inline(always)]
+pub fn binary_integer<const OP: u32>(a: u128, b: u128) -> Result<u128, Trap> {
+    if specialized(OP) {
+        Ok(integer(OP, a, b))
+    } else {
+        Err(Trap::Unreachable)
+    }
+}
+
+#[inline(always)]
 fn integer(op: u32, a: u128, b: u128) -> u128 {
+    #[cfg(all(
+        feature = "native-simd",
+        target_endian = "little",
+        any(
+            all(target_arch = "x86_64", target_feature = "sse2"),
+            all(target_arch = "aarch64", target_feature = "neon")
+        )
+    ))]
+    if let Some(result) = native_integer(op, a, b) {
+        return result;
+    }
+    match op {
+        0x6e | 0x71 | 0x8e | 0x91 | 0xae | 0xb1 | 0xce | 0xd1 => packed_wrapping(op, a, b),
+        _ => portable_integer(op, a, b),
+    }
+}
+
+// Reserve the high bit in every lane to absorb carry (or supply borrow),
+// then restore its parity. No carry can propagate into the next lane.
+#[inline(always)]
+fn packed_wrapping(op: u32, a: u128, b: u128) -> u128 {
+    let high = match op {
+        0x6e | 0x71 => u128::from_le_bytes([0x80; 16]),
+        0x8e | 0x91 => 0x8000_8000_8000_8000_8000_8000_8000_8000,
+        0xae | 0xb1 => 0x8000_0000_8000_0000_8000_0000_8000_0000,
+        _ => 0x8000_0000_0000_0000_8000_0000_0000_0000,
+    };
+    if op & 31 == 14 {
+        ((a & !high) + (b & !high)) ^ ((a ^ b) & high)
+    } else {
+        ((a | high) - (b & !high)) ^ (!(a ^ b) & high)
+    }
+}
+
+#[test]
+fn packed_lanes_agree_with_scalar_arithmetic() {
+    for op in [0x6e, 0x71, 0x8e, 0x91, 0xae, 0xb1, 0xce, 0xd1] {
+        let mut x = 0x35c39u128;
+        for i in 0..2048 {
+            x ^= x << 19;
+            x ^= x >> 57;
+            x ^= x << 31;
+            let y = match i % 4 {
+                0 => u128::MAX,
+                1 => 0,
+                2 => !x,
+                _ => x.rotate_right(23),
+            };
+            assert_eq!(packed_wrapping(op, x, y), portable_integer(op, x, y));
+        }
+    }
+}
+
+fn portable_integer(op: u32, a: u128, b: u128) -> u128 {
     let w = 8 << ((op - 0x60) / 32);
     let k = op & 31;
     let count = 128 / w;
@@ -338,4 +488,42 @@ fn floating(op: u32, a: u128, b: u128) -> Result<u128, Trap> {
         result |= (value & mask(output)) << (i * output);
     }
     Ok(result)
+}
+
+#[cfg(all(
+    test,
+    feature = "native-simd",
+    target_endian = "little",
+    any(
+        all(target_arch = "x86_64", target_feature = "sse2"),
+        all(target_arch = "aarch64", target_feature = "neon")
+    )
+))]
+#[test]
+fn hardware_lanes_match_portable() {
+    let mut x = 0x1234_9876_ffff_0000_ff00_00ff_0080_7f81u128;
+    let mut count = 0;
+    for op in 0..=255 {
+        if native_integer(op, 0, 0).is_none() {
+            continue;
+        }
+        count += 1;
+        assert_eq!(arity(op), Some(2));
+        for i in 0..1024 {
+            x ^= x << 19;
+            x ^= x >> 57;
+            x ^= x << 31;
+            let y = match i % 8 {
+                0 => 0,
+                1 => u128::MAX,
+                2 => !x,
+                3 => x,
+                _ => x.rotate_right(47),
+            };
+            let portable = portable_integer(op, x, y);
+            assert_eq!(native_integer(op, x, y), Some(portable), "{op:#x}");
+            assert_eq!(eval(op, x, y, 0, 0), Ok(portable), "{op:#x}");
+        }
+    }
+    assert_eq!(count, 23);
 }

@@ -367,3 +367,52 @@ fn passive_elements_keep_heap_references_alive_until_drop() {
     rt.table_set(1, u64::MAX).unwrap();
     assert_eq!(rt.collect(&[]), Ok(1));
 }
+
+#[test]
+fn byte_access_checks_empty_memory_and_exact_end_once() {
+    let mut rt = instance();
+    rt.memory = vec![0; 2];
+    for op in [0x3a, 0x3c] {
+        rt.store(op, 0, 1, 0x1_80).unwrap();
+        assert_eq!(rt.memory, [0, 0x80]);
+        for (load, value) in [
+            (0x2c, 0xffff_ff80),
+            (0x2d, 128),
+            (0x30, u64::MAX - 127),
+            (0x31, 128),
+        ] {
+            assert_eq!(rt.load(load, 1, 0), Ok(value));
+            assert_eq!(rt.load(load, 1, 1), Err(Trap::MemoryOutOfBounds));
+            assert_eq!(rt.load(load, u64::MAX, 1), Err(Trap::MemoryOutOfBounds));
+        }
+        assert_eq!(rt.store(op, 1, 1, 0), Err(Trap::MemoryOutOfBounds));
+        assert_eq!(rt.store(op, u64::MAX, 1, 0), Err(Trap::MemoryOutOfBounds));
+        assert_eq!(rt.memory, [0, 0x80]);
+    }
+    rt.memory.clear();
+    assert_eq!(rt.load(0x2d, 0, 0), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(rt.store(0x3a, 0, 0, 0), Err(Trap::MemoryOutOfBounds));
+}
+
+#[test]
+fn same_memory_copy_validates_index_and_both_intervals_before_writing() {
+    let mut rt = instance();
+    rt.extra.push(instance());
+    for i in [0, 1] {
+        rt.copy_between(i, i, 65536, 65536, 0).unwrap();
+        for (dst, src, len) in [
+            (0, 65536, 1),
+            (65536, 0, 1),
+            (65537, 0, 0),
+            (0, u64::MAX, 1),
+        ] {
+            assert_eq!(
+                rt.copy_between(i, i, dst, src, len),
+                Err(Trap::MemoryOutOfBounds)
+            );
+        }
+    }
+    for i in [2, usize::MAX] {
+        assert_eq!(rt.copy_between(i, i, 0, 0, 0), Err(Trap::MemoryOutOfBounds));
+    }
+}

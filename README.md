@@ -44,6 +44,7 @@ fn main() -> Result<(), Trap> {
 | Tune downstream release builds | `--profile fast-build`, `balanced`, `speed` or `size` |
 | Map Wasm byte ranges to emitted functions | `--debug-map` writes `functions.json` |
 | Record and consume call counts | `igata run guest.wasm --profile-funcs counts.txt`, then `igata compile guest.wasm --hot-funcs counts.txt` |
+| Build a vector guest with optional SSE2 or NEON | `cargo build --release --features native-simd --manifest-path guest/Cargo.toml` |
 | Benchmark a single export | `igata bench tests/guests/counter.wat count 1 --iterations 1000` |
 | Translate from a build tool | `igata::compile` or `igata::generate` |
 | Bind host imports | Implement `Host` or pass `wasi::Wasi::default()` |
@@ -61,6 +62,7 @@ The default host rejects function calls. The WASI host exposes a capability-base
 - [Recipe source drift](docs/build-monitor.md)
 - [Architecture and decisions](docs/architecture.md)
 - [Roadmap and acceptance criteria](docs/roadmap.md)
+- [Wasmtime differential testing](docs/differential.md)
 - [Runtime, resource limits and verification](docs/runtime.md)
 - [WASI and CLI execution](docs/wasi.md)
 - [Recipes, bindings and maintenance](docs/build.md)

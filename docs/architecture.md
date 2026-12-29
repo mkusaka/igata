@@ -15,7 +15,7 @@ The compiler consumes one core Wasm module or a WAT file. The validator checks e
 
 ## Performance choices
 
-Scalar slots hold raw 64-bit patterns. SIMD modules maintain a second high half. The portable vector implementation uses Rust lane operations. It makes no guarantee that LLVM will select native vector instructions. Explicit wrapping arithmetic preserves Wasm semantics in debug and release. Typed wrappers expose signed Rust integers and native floats.
+Scalar slots hold raw 64-bit patterns. SIMD modules maintain a second high half. The default vector implementation uses Rust lane operations and packed arithmetic. The optional `native-simd` feature in the generated project enables selected SSE2 and NEON integer operations when the target supports them. Only the register conversion and intrinsic helper permits unsafe code. Memory access stays checked in both builds. Explicit wrapping arithmetic preserves Wasm semantics in debug and release. Typed wrappers expose signed Rust integers and native floats.
 
 The balanced and speed profiles can inline nonrecursive integer leaves. Their temporary frames are bounded, and fuel, stack and depth checks stay active. Instrumentation disables substitution so call counts remain observable. A profile guides the inlining budget and cold annotations. Use only counts from the same module revision. LLVM PGO is a separate technique.
 
