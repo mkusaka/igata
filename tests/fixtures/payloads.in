@@ -42,4 +42,8 @@ fn main() {
     vm.component_close(id).unwrap();
     vm.component_close(child).unwrap();
     vm.invoke_component("b#close", &[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("a#local", &[]),
+        Err(Trap::InvalidArguments)
+    );
 }

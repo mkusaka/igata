@@ -103,7 +103,7 @@ mark UTF-16. Resource and waitable handles remain 32-bit.
 
 The [mixed-width guest](../tests/guests/canonical64.wat) passes nested lists
 and options, a 17-field indirect tuple and a delayed host string through a
-64-bit memory. It also sends two strings to a 32-bit reader, one element
+64-bit memory. It sends two strings to a nested 32-bit reader, one element
 per read, so each cursor must advance by its own element size. The
 [driver](../tests/fixtures/canonical64.in) checks that addresses and lengths
 above 4 GiB cannot alias low memory. These negative cases use small memories.
@@ -334,11 +334,14 @@ uses the ordinary single-agent policy.
 ### Streams, futures and errors
 
 A guest may create, read, write, cancel, forward and drop stream and future
-ends. Numeric transfers copy bytes directly. Compound transfers lift a
-batch in the writer's scope and lower it in the reader's scope. The
+ends. Numeric transfers copy bytes directly. A nonempty transfer of
+nonnumeric elements requires distinct component instances, even when
+the ends use separate memories. The runtime lifts a batch in the
+writer's scope and lowers it in the reader's scope. The
 [payload fixture](../tests/guests/payloads.wat) moves a tuple containing
 a future and an error context between components and out to a host.
-It also checks that a transferred resource gets a new handle. The [pipeline](../tests/guests/pipeline.wat) moves
+It also checks that a resource sent through a future to a nested
+component gets a new handle when returned. The [pipeline](../tests/guests/pipeline.wat) moves
 a pending UTF-8 stream to a UTF-16 consumer, uses the consuming component's
 allocator, and delivers completion to the original writer. It also checks
 a one-shot future and a readable end passed through both host and guest.

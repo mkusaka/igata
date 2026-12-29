@@ -221,11 +221,7 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
     let y = x as u32;
     Ok(match t {
         T::Unit => return Err(BAD),
-        T::Bool => V::Bool(match y {
-            0 => false,
-            1 => true,
-            _ => return Err(BAD),
-        }),
+        T::Bool => V::Bool(y != 0),
         T::U8 => V::Unsigned(x as u8 as u64),
         T::S8 => V::Signed(x as i8 as i64),
         T::U16 => V::Unsigned(x as u16 as u64),

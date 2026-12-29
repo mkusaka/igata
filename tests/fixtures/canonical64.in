@@ -58,7 +58,14 @@ fn main() {
         Ok(Some(N((1u64 << 48) + 16)))
     );
     let inputs = L(vec![S("abc".into()), S("🌲".into())]);
-    assert_eq!(vm.invoke_component("transfer", &[inputs]), Ok(Some(N(7))));
+    assert_eq!(
+        vm.invoke_component("transfer", std::slice::from_ref(&inputs)),
+        Ok(Some(N(7)))
+    );
+    assert_eq!(
+        vm.invoke_component("local-transfer", &[inputs]),
+        Err(Trap::InvalidArguments)
+    );
     for export in [
         "bad-pointer",
         "bad-memory",

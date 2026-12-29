@@ -1,6 +1,37 @@
 (component
   (import "echo" (func $echo (param "s" string) (result string)))
   (import "fetch" (func $fetch async (result string)))
+  (component $consumer
+    (type $text (stream string))
+    (core module $heap
+      (memory (export "memory") 1)
+      (global $top (mut i32) (i32.const 128))
+      (func (export "alloc") (param i32 i32 i32 i32) (result i32)
+        global.get $top global.get $top local.get 3 i32.add global.set $top))
+    (core instance $h (instantiate $heap))
+    (alias core export $h "memory" (core memory $m))
+    (alias core export $h "alloc" (core func $alloc))
+    (core func $read (canon stream.read $text async (memory $m) (realloc $alloc)))
+    (core func $close (canon stream.drop-readable $text))
+    (core instance $ops
+      (export "read" (func $read)) (export "close" (func $close)))
+    (core module $reader
+      (import "heap" "memory" (memory 1))
+      (import "ops" "read" (func $read (param i32 i32 i32) (result i32)))
+      (import "ops" "close" (func $close (param i32)))
+      (func (export "consume") (param i32) (result i32)
+        local.get 0 i32.const 0 i32.const 1 call $read i32.const 16 i32.ne if unreachable end
+        local.get 0 i32.const 8 i32.const 1 call $read i32.const 16 i32.ne if unreachable end
+        local.get 0 call $close
+        i32.const 0 i32.load i32.load8_u i32.const 97 i32.ne if unreachable end
+        i32.const 8 i32.load i32.load i32.const 0xb28c9ff0 i32.ne if unreachable end
+        i32.const 4 i32.load i32.const 12 i32.load i32.add))
+    (core instance $i (instantiate $reader (with "heap" (instance $h)) (with "ops" (instance $ops))))
+    (func (export "consume") (param "input" $text) (result u32)
+      (canon lift (core func $i "consume"))))
+  (instance $c (instantiate $consumer))
+  (alias export $c "consume" (func $consume))
+  (core func $consume (canon lower (func $consume)))
   (type $text (stream string))
   (core module $heap
     (memory (export "m32") 1)
@@ -31,6 +62,7 @@
   (core func $dr (canon stream.drop-readable $text))
   (core func $dw (canon stream.drop-writable $text))
   (core instance $ops
+    (export "consume" (func $consume))
     (export "fetch" (func $fetch)) (export "finish" (func $finish))
     (export "echo" (func $echo)) (export "return" (func $return))
     (export "new" (func $new)) (export "drop" (func $drop))
@@ -40,6 +72,7 @@
   (core module $app
     (import "heap" "m64" (memory $wide i64 1))
     (import "heap" "m32" (memory $small 1))
+    (import "ops" "consume" (func $consume (param i32) (result i32)))
     (import "ops" "fetch" (func $fetch (param i64) (result i32)))
     (import "ops" "finish" (func $finish (param i32)))
     (import "ops" "echo" (func $echo (param i64 i64 i64)))
@@ -89,13 +122,15 @@
       call $pair local.tee $p i32.wrap_i64 local.set $r
       local.get $p i64.const 32 i64.shr_u i32.wrap_i64 local.set $w
       local.get $w local.get 0 local.get 1 call $write i64.const 0xffffffff i64.ne if unreachable end
-      local.get $r i32.const 0 i32.const 1 call $read i32.const 16 i32.ne if unreachable end
-      local.get $r i32.const 8 i32.const 1 call $read i32.const 16 i32.ne if unreachable end
+      local.get $r call $consume
       local.get $w call $new local.tee $set call $join
       local.get $set i64.const 32 call $poll i32.const 3 i32.ne if unreachable end
       local.get $w i32.const 0 call $join local.get $set call $drop
-      local.get $r call $dr local.get $w call $dw
-      i32.const 4 i32.load $small i32.const 12 i32.load $small i32.add))
+      local.get $w call $dw)
+    (func (export "local-transfer") (param i64 i64) (result i32) (local $p i64)
+      call $pair local.tee $p i64.const 32 i64.shr_u i32.wrap_i64
+      local.get 0 local.get 1 call $write drop
+      local.get $p i32.wrap_i64 i32.const 0 i32.const 1 call $read))
   (core instance $i (instantiate $app (with "heap" (instance $h)) (with "ops" (instance $ops))))
   (func (export "text") (param "s" string) (result string)
     (canon lift (core func $i "echo") (memory $m) (realloc $alloc)))
@@ -111,6 +146,8 @@
     (canon lift (core func $i "indirect") (memory $m) (realloc $alloc)))
   (func (export "transfer") (param "messages" (list string)) (result u32)
     (canon lift (core func $i "transfer") (memory $m) (realloc $alloc)))
+  (func (export "local-transfer") (param "messages" (list string)) (result u32)
+    (canon lift (core func $i "local-transfer") (memory $m) (realloc $alloc)))
   (func (export "bad-alloc") (param "s" string) (result string)
     (canon lift (core func $i "echo") (memory $m) (realloc $bad)))
   (func (export "fetch") (result string) (canon lift (core func $i "fetch") (memory $m)))

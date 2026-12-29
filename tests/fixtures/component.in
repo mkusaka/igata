@@ -22,6 +22,10 @@ fn main() {
         Err(Trap::InvalidArguments)
     );
     assert_eq!(
+        vm.invoke_component("nonzero", &[]),
+        Ok(Some(V::Bool(true)))
+    );
+    assert_eq!(
         vm.invoke_component("wrong", &[]),
         Err(Trap::InvalidArguments)
     );

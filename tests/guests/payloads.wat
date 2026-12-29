@@ -4,6 +4,29 @@
     (type $packet (future (tuple $number error-context)))
     (type $r (resource (rep i32)))
     (type $owned (future (own $r)))
+    (component $receiver
+      (import "item" (type $r (sub resource)))
+      (type $owned (future (own $r)))
+      (core module $heap (memory (export "m") 1))
+      (core instance $heap (instantiate $heap))
+      (alias core export $heap "m" (core memory $m))
+      (core func $read (canon future.read $owned async (memory $m)))
+      (core func $close (canon future.drop-readable $owned))
+      (core instance $ops
+        (export "read" (func $read)) (export "close" (func $close)))
+      (core module $receive
+        (import "heap" "m" (memory 1))
+        (import "ops" "read" (func $read (param i32 i32) (result i32)))
+        (import "ops" "close" (func $close (param i32)))
+        (func (export "receive") (param i32) (result i32)
+          local.get 0 i32.const 0 call $read if unreachable end
+          local.get 0 call $close i32.const 0 i32.load))
+      (core instance $i (instantiate $receive (with "heap" (instance $heap)) (with "ops" (instance $ops))))
+      (func (export "receive") (param "input" $owned) (result (own $r))
+        (canon lift (core func $i "receive"))))
+    (instance $receiver (instantiate $receiver (with "item" (type $r))))
+    (alias export $receiver "receive" (func $receive))
+    (core func $receive (canon lower (func $receive)))
     (core module $memory
       (memory (export "m") 1)
       (data (i32.const 96) "payload"))
@@ -54,6 +77,7 @@
       (export "number-write" (func $number-write))
       (export "number-close" (func $number-close))
       (export "number-finish" (func $number-finish))
+      (export "receive" (func $receive))
       (export "owned-new" (func $owned-new))
       (export "owned-read" (func $owned-read))
       (export "owned-write" (func $owned-write))
@@ -81,6 +105,7 @@
       (import "env" "number-write" (func $number-write (param i32 i32) (result i32)))
       (import "env" "number-close" (func $number-close (param i32)))
       (import "env" "number-finish" (func $number-finish (param i32)))
+      (import "env" "receive" (func $receive (param i32) (result i32)))
       (import "env" "owned-new" (func $owned-new (result i64)))
       (import "env" "owned-read" (func $owned-read (param i32 i32) (result i32)))
       (import "env" "owned-write" (func $owned-write (param i32 i32) (result i32)))
@@ -114,12 +139,18 @@
         i32.const 40 local.get 0 call $make i32.store
         call $owned-new local.tee 1 i64.const 32 i64.shr_u i32.wrap_i64 local.tee 2
         i32.const 40 call $owned-write i32.const -1 i32.ne if unreachable end
-        local.get 1 i32.wrap_i64 i32.const 48 call $owned-read if unreachable end
+        local.get 1 i32.wrap_i64 call $receive local.set 3
         local.get 2 call $wait local.get 2 call $owned-finish
-        local.get 1 i32.wrap_i64 call $owned-close
-        i32.const 48 i32.load local.tee 3 i32.const 40 i32.load i32.eq if unreachable end
-        local.get 3 call $rep local.get 3 call $release))
+        local.get 3 i32.const 40 i32.load i32.eq if unreachable end
+        local.get 3 call $rep local.get 3 call $release)
+      (func (export "local") (result i32) (local i64)
+        i32.const 40 i32.const 4 call $make i32.store
+        call $owned-new local.tee 0 i64.const 32 i64.shr_u i32.wrap_i64
+        i32.const 40 call $owned-write drop
+        local.get 0 i32.wrap_i64 i32.const 48 call $owned-read if unreachable end
+        i32.const 48 i32.load call $rep))
     (core instance $i (instantiate $work (with "env" (instance $env))))
+    (func (export "local") (result u32) (canon lift (core func $i "local")))
     (func (export "open") (param "n" u32) (result $packet) (canon lift (core func $i "open")))
     (func (export "read") (param "packet" $packet) (result u32) (canon lift (core func $i "read")))
     (func (export "close") (canon lift (core func $i "close")))
