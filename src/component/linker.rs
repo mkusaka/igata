@@ -33,7 +33,8 @@ pub(super) struct Linker<'a> {
     element_count: u32,
     imports: BTreeMap<usize, (u32, u32)>,
     pub exports: BTreeMap<String, Symbol>,
-    start: Option<Symbol>,
+    pub start: Option<Symbol>,
+    pub after_start: bool,
 }
 
 struct Part<'a> {
@@ -57,9 +58,6 @@ impl<'a> Linker<'a> {
         instances: &[Exports<'a>],
     ) -> Res<Exports<'a>> {
         use ExternalKind as K;
-        if self.start.is_some() {
-            return Err("a core start function must be in the last instantiated module".into());
-        }
         let mut part = Part {
             module,
             types: self.type_count,
@@ -81,6 +79,18 @@ impl<'a> Linker<'a> {
                 ImportSection(s) => {
                     for item in s.into_imports() {
                         let Import { module, name, ty } = item?;
+                        // Module initialization is fused before replaying starts. A
+                        // later imported memory/table/global could make that observable.
+                        if self.after_start
+                            && matches!(
+                                ty,
+                                TypeRef::Memory(_) | TypeRef::Table(_) | TypeRef::Global(_)
+                            )
+                        {
+                            return Err(
+                                "cannot share state through a later module after a start".into()
+                            );
+                        }
                         let inst = args
                             .iter()
                             .find(|a| a.name == module)
@@ -216,11 +226,6 @@ impl<'a> Linker<'a> {
             module.section(&tags);
         }
         module.section(&globals).section(&exports);
-        if let Some(s) = self.start {
-            module.section(&enc::StartSection {
-                function_index: resolve(s)?,
-            });
-        }
         module
             .section(&elements)
             .section(&enc::DataCountSection { count: data.len() })

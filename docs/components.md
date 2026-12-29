@@ -88,8 +88,23 @@ instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
 Adapters require private 32-bit memories. Non-i32 resource representations,
-component-level threads, GC ABI options and component start sections remain
-unsupported. A core start function must belong to the final core instance.
+component-level threads and GC ABI options remain unsupported.
+
+## Initialization
+
+The generated constructor runs core and component starts in instantiation
+order. A start can call a lifted function or an imported `Host::canonical`
+handler. Nested components can use an earlier start result as a typed value
+argument. The generated `take_component_value(name)` method moves an exported
+result out of the instance once. Unknown and already-consumed names return
+`Trap::UnknownExport`. A trap in any initializer aborts construction. Host
+side effects before that trap are visible.
+
+Core memory, table and global initialization is fused. To avoid reordering
+observable writes, the linker rejects later modules that import these objects
+after a start. External root value imports are unsupported. The
+[start fixture](../tests/guests/start.wat) checks ordering across instances,
+value movement and failure during startup.
 
 ## Nested components
 

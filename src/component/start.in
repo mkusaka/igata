@@ -1,0 +1,59 @@
+// Start results are linear values. Instantiation consumes arguments in
+// declaration order and retains only values exported by the root.
+#[derive(Clone, Copy)]
+enum Init {
+    Core(u32, &'static str),
+    Lift(usize, &'static [usize], bool),
+    Host(u32, &'static str, &'static str, &'static [usize], bool),
+}
+
+impl<H: Host> Instance<H> {
+    pub(super) fn start_components(&mut self) -> R<()> {
+        if STARTS.is_empty() {
+            return Ok(());
+        }
+        let mut slots: Vec<Option<V>> = Vec::with_capacity(STARTS.len());
+        for &action in STARTS {
+            let (owner, ids, expected) = match action {
+                Init::Core(owner, core) => {
+                    self.select_component(owner, true)?;
+                    self.invoke(core, &[])?;
+                    slots.push(None);
+                    continue;
+                }
+                Init::Lift(i, args, has_result) => (LIFT[i].0, args, has_result),
+                Init::Host(owner, _, _, args, has_result) => (owner, args, has_result),
+            };
+            self.select_component(owner, true)?;
+            let args = ids
+                .iter()
+                .map(|&id| slots.get_mut(id).and_then(Option::take).ok_or(BAD))
+                .collect::<R<Vec<_>>>()?;
+            let result = match action {
+                Init::Lift(i, ..) => self.invoke_lift(i, &args)?,
+                Init::Host(_, interface, name, ..) => {
+                    self.host.canonical(interface, name, &args)?
+                }
+                Init::Core(..) => return Err(BAD),
+            };
+            if result.is_some() != expected {
+                return Err(BAD);
+            }
+            slots.push(result);
+        }
+        self.select_component(0, true)?;
+        for &(name, id) in VALUES {
+            let value = slots.get_mut(id).and_then(Option::take).ok_or(BAD)?;
+            self.scheduler().values.insert(name, value);
+        }
+        Ok(())
+    }
+    /// Consume an exported component value. Values are available once.
+    pub fn take_component_value(&mut self, name: &str) -> R<V> {
+        self.select_component(0, true)?;
+        self.scheduler()
+            .values
+            .remove(name)
+            .ok_or(Trap::UnknownExport)
+    }
+}

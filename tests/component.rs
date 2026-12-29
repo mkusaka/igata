@@ -185,3 +185,8 @@ fn reject_component_expansion_before_emitting_rust() {
         assert!(!output.join("src/lib.rs").exists());
     }
 }
+
+#[test]
+fn component_start_order_and_traps() {
+    run_fixture("start", include_str!("fixtures/start.in"));
+}

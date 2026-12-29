@@ -1,0 +1,40 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Seed(u64);
+impl Host for Seed {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, interface: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert!(interface.is_empty() && args.is_empty());
+        assert_eq!(name, "seed");
+        Ok(Some(V::Unsigned(self.0)))
+    }
+}
+fn main() {
+    assert!(matches!(
+        Instance::new((), Limits::default()),
+        Err(Trap::UnknownImport)
+    ));
+    assert!(matches!(
+        Instance::new(Seed(0), Limits::default()),
+        Err(Trap::Unreachable)
+    ));
+    assert!(Instance::new(Seed(u64::MAX), Limits::default()).is_err());
+    for seed in [1, 37, u32::MAX as u64] {
+        let mut instance = Instance::new(Seed(seed), Limits::default()).unwrap();
+        let sum = V::Unsigned((seed + 5) as u32 as u64);
+        assert_eq!(
+            instance.invoke_component("worker#read", &[]),
+            Ok(Some(sum.clone()))
+        );
+        assert_eq!(instance.take_component_value("worker#result"), Ok(sum));
+        assert_eq!(
+            instance.take_component_value("worker#result"),
+            Err(Trap::UnknownExport)
+        );
+        assert_eq!(
+            instance.invoke_component("read", &[]),
+            Ok(Some(V::Unsigned(9)))
+        );
+    }
+}

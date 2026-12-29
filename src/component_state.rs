@@ -14,6 +14,7 @@ pub enum ComponentCall {
 #[derive(Clone, Debug, Default)]
 pub struct Scheduler {
     pub owner: u32,
+    pub values: BTreeMap<&'static str, ComponentValue>,
     pub parked_handles: usize,
     pub parked_errors: usize,
     pub parked: BTreeMap<u32, Box<super::ComponentResources>>,

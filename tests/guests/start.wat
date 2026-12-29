@@ -1,0 +1,40 @@
+(component
+  (import "seed" (func $seed (result u32)))
+  (component $source
+    (import "seed" (func $init (result u32)))
+    (start $init (result (value $x)))
+    (export "initial" (value $x)))
+  (instance $s (instantiate $source (with "seed" (func $seed))))
+  (alias export $s "initial" (value $seed-value))
+  (component $worker
+    (import "initial" (value $x u32))
+    (core module $m
+      (global $state (mut i32) (i32.const 0))
+      (func $bootstrap i32.const 5 global.set $state)
+      (start $bootstrap)
+      (func (export "add") (param i32) (result i32)
+        local.get 0 i32.eqz if unreachable end
+        local.get 0 global.get $state i32.add global.set $state
+        global.get $state)
+      (func (export "read") (result i32) global.get $state))
+    (core instance $i (instantiate $m))
+    (alias core export $i "add" (core func $add))
+    (alias core export $i "read" (core func $read))
+    (func $sum (param "arg" u32) (result u32) (canon lift (core func $add)))
+    (func (export "read") (result u32) (canon lift (core func $read)))
+    (start $sum (value $x) (result (value $result)))
+    (export "result" (value $result)))
+  (instance $w (instantiate $worker (with "initial" (value $seed-value))))
+  (export "worker" (instance $w))
+  (core module $main
+    (global $state (mut i32) (i32.const 0))
+    (func $boot i32.const 8 global.set $state)
+    (start $boot)
+    (func (export "boot") global.get $state i32.const 1 i32.add global.set $state)
+    (func (export "read") (result i32) global.get $state))
+  (core instance $app (instantiate $main))
+  (alias core export $app "boot" (core func $boot))
+  (alias core export $app "read" (core func $read))
+  (func $init (canon lift (core func $boot)))
+  (func (export "read") (result u32) (canon lift (core func $read)))
+  (start $init))

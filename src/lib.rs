@@ -754,6 +754,10 @@ native-simd=[]
     if let Some(id) = m.start {
         writeln!(root, "instance.execute({id},&[])?;")?
     }
+    #[cfg(feature = "components")]
+    if component_plan.is_some() {
+        root.push_str("instance.start_components()?;\n");
+    }
     root.push_str("Ok(instance)}\n");
     for (name, id) in &m.exports {
         typed(&mut root, name, m.sig(*id), *id)?

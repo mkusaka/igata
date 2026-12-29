@@ -29,6 +29,7 @@ mod linker;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
         | WasmFeatures::COMPONENT_MODEL
+        | WasmFeatures::CM_VALUES
         | WasmFeatures::CM_ASYNC
         | WasmFeatures::CM_ASYNC_STACKFUL
         | WasmFeatures::CM_FORWARD
@@ -65,6 +66,7 @@ enum Func<'a> {
     Imported(Cow<'a, str>, Cow<'a, str>),
     Lifted(usize),
     Resource(u32),
+    Value(usize),
 }
 
 #[derive(Clone)]
@@ -291,6 +293,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let graph::Graph {
         linker,
         resource_types,
+        starts,
         lowers,
         lifts,
         channels,
@@ -299,6 +302,8 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let mut bindings = String::from("pub mod component {use super::*;\n");
     bindings.push_str(include_str!("component/runtime.in"));
     bindings.push_str(include_str!("component/bridge.in"));
+    bindings.push_str(include_str!("component/start.in"));
+    writeln!(bindings, "static STARTS:&[Init]=&[{}];", starts.join(","))?;
     bindings.push_str(include_str!("component/async.in"));
     bindings.push_str(include_str!("component/future.in"));
     bindings.push_str(include_str!("component/channels.in"));
@@ -320,8 +325,13 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
         "static LIFT:&[(u32,&str,Sig)]=&[{}];",
         lifts.join(",")
     )?;
+    let mut values = Vec::new();
     bindings.push_str("static EXPORTED:&[(&str,usize)]=&[");
     for (name, func) in exports {
+        if let Func::Value(slot) = func {
+            values.push((name, slot));
+            continue;
+        }
         if matches!(func, Func::Resource(_)) {
             continue;
         }
@@ -330,7 +340,10 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
         };
         writeln!(bindings, "({name:?},{binding}),")?;
     }
-    bindings.push_str("];\n}\n");
+    writeln!(
+        bindings,
+        "];\nstatic VALUES:&[(&str,usize)]=&{values:?};\n}}"
+    )?;
     Ok(Linked {
         wasm: linker.encode()?,
         bindings,

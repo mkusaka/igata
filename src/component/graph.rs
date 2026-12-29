@@ -10,6 +10,7 @@ type Fields<'a> = BTreeMap<Cow<'a, str>, Func<'a>>;
 pub(super) struct Graph<'a> {
     pub linker: Linker<'a>,
     pub lowers: Vec<String>,
+    pub starts: Vec<String>,
     pub lifts: Vec<String>,
     pub channels: BTreeSet<String>,
     pub resource_types: Vec<(u32, Option<String>)>,
@@ -51,6 +52,7 @@ enum Argument<'a> {
     Module(&'a [u8]),
     Component(Definition<'a>),
     Type(Option<u32>),
+    Value(usize),
 }
 
 // Capture the validator's exact environment at each component end. In
@@ -143,6 +145,7 @@ impl<'a> Graph<'a> {
 
         let mut instances: Vec<Interface> = vec![];
         let mut funcs: Vec<Func> = vec![];
+        let mut values = Vec::new();
 
         let mut type_count = 0;
         let mut exports = BTreeMap::new();
@@ -217,6 +220,7 @@ impl<'a> Graph<'a> {
                                 .get(imp.name.name)
                                 .ok_or("missing component instantiation argument")?
                             {
+                                Argument::Value(i) => values.push(*i),
                                 Argument::Func(f) => funcs.push(f.clone()),
                                 Argument::Instance(i) => instances.push(i.clone()),
                                 Argument::Module(m) => scope.modules.push(m),
@@ -252,7 +256,14 @@ impl<'a> Graph<'a> {
                             wasmparser::Instance::Instantiate { module_index, args } => {
                                 let module = scope.modules[module_index as usize];
                                 self.charge(module.len())?;
-                                self.linker.instantiate(module, &args, &cores)?
+                                let result = self.linker.instantiate(module, &args, &cores)?;
+                                if let Some(symbol) = self.linker.start.take() {
+                                    let name = format!("core-start-{}", self.starts.len());
+                                    self.linker.exports.insert(name.clone(), symbol);
+                                    self.starts.push(format!("Init::Core({owner},{name:?})"));
+                                    self.linker.after_start = true;
+                                }
+                                result
                             }
                         };
                         cores.push(group);
@@ -265,6 +276,12 @@ impl<'a> Graph<'a> {
                                 let mut fields = BTreeMap::new();
                                 for item in items.iter() {
                                     match item.kind {
+                                        K::Value => {
+                                            fields.insert(
+                                                item.name.full_name(),
+                                                Func::Value(values[item.index as usize]),
+                                            );
+                                        }
                                         K::Func => {
                                             fields.insert(
                                                 item.name.full_name(),
@@ -296,6 +313,7 @@ impl<'a> Graph<'a> {
                                 for arg in args.iter() {
                                     let i = arg.index as usize;
                                     let value = match arg.kind {
+                                        K::Value => Argument::Value(values[i]),
                                         K::Func => Argument::Func(funcs[i].clone()),
                                         K::Instance => Argument::Instance(instances[i].clone()),
                                         K::Module => Argument::Module(scope.modules[i]),
@@ -303,7 +321,6 @@ impl<'a> Graph<'a> {
                                             Argument::Component(scope.components[i].clone())
                                         }
                                         K::Type => Argument::Type(schema.resource_type(arg.index)),
-                                        _ => return Err("unsupported component argument".into()),
                                     };
                                     bindings.insert(arg.name, value);
                                 }
@@ -331,6 +348,18 @@ impl<'a> Graph<'a> {
                                     .get(name)
                                     .ok_or("missing linked export")?,
                             ),
+                            ComponentAlias::InstanceExport {
+                                kind: K::Value,
+                                instance_index,
+                                name,
+                            } => {
+                                let Func::Value(slot) =
+                                    instances[instance_index as usize].get(name)?
+                                else {
+                                    return Err("expected a linked component value".into());
+                                };
+                                values.push(slot);
+                            }
                             ComponentAlias::InstanceExport {
                                 kind: K::Func,
                                 instance_index,
@@ -414,7 +443,7 @@ impl<'a> Graph<'a> {
                                         format!("Lower::Host({interface:?},{name:?},{sig})")
                                     }
                                     Func::Lifted(index) => format!("Lower::Guest({index},{sig})"),
-                                    Func::Resource(_) => {
+                                    Func::Resource(_) | Func::Value(_) => {
                                         return Err("expected a function binding".into());
                                     }
                                 });
@@ -446,6 +475,11 @@ impl<'a> Graph<'a> {
                     for exp in s {
                         let exp = exp?;
                         match exp.kind {
+                            K::Value => {
+                                let slot = values[exp.index as usize];
+                                exports.insert(exp.name.full_name(), Func::Value(slot));
+                                values.push(slot);
+                            }
                             K::Func => {
                                 let func = funcs[exp.index as usize].clone();
                                 exports.insert(exp.name.full_name(), func.clone());
@@ -474,8 +508,25 @@ impl<'a> Graph<'a> {
                         }
                     }
                 }
-                ComponentStartSection { .. } => {
-                    return Err("component start functions are unsupported".into());
+                ComponentStartSection { start, .. } => {
+                    let args = start
+                        .arguments
+                        .iter()
+                        .map(|&i| values[i as usize])
+                        .collect::<Vec<_>>();
+                    let result = start.results == 1;
+                    let action = match &funcs[start.func_index as usize] {
+                        Func::Lifted(id) => format!("Init::Lift({id},&{args:?},{result})"),
+                        Func::Imported(interface, name) => {
+                            format!("Init::Host({owner},{interface:?},{name:?},&{args:?},{result})")
+                        }
+                        _ => return Err("expected a component start function".into()),
+                    };
+                    if result {
+                        values.push(self.starts.len());
+                    }
+                    self.starts.push(action);
+                    self.linker.after_start = true;
                 }
                 _ => {}
             }
