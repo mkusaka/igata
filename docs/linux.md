@@ -31,7 +31,8 @@ browser is reachable by the kernel.
 In a local Zig 0.13.0, Ohm and mold run, the Wasm contained six functions
 and zero imports. Both V8 and the release Rust guest reached the expected
 output after 257 batches of up to 131,072 emulated instructions. The Rust
-test completed in 12.02 seconds in a repeat run. A fixed batch limit,
+test completed in 12.02 seconds in a repeat run. Rebuilding the CPU with
+WASI SDK 35 also passed in 257 batches under Igata. A fixed batch limit,
 fuel and a two-minute execution deadline guard regressions. This setup
 boots a single-core kernel with the shell as init. It does not emulate
 a full distribution's service startup or a multiprocessor machine.

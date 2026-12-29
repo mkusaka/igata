@@ -304,16 +304,32 @@ impl<H: Host> Instance<H> {
             return Err(LIMIT);
         }
         let name = sig.realloc.ok_or(BAD)?;
+        let stack_limit = self.rt.limits.max_stack_values;
+        let suspended = if self.rt.canonical_lock {
+            return Err(BAD);
+        } else {
+            self.values.len()
+        };
+        let remaining = stack_limit
+            .checked_sub(suspended)
+            .ok_or(Trap::StackOverflow)?;
+        self.rt.enter()?;
         let mut pinned = Vec::new();
         if HAS_HEAP {
             for &r in &self.values {
                 if self.rt.heap.type_id(r).is_ok() {
-                    self.rt.heap.pin(r)?;
+                    if let Err(error) = self.rt.heap.pin(r) {
+                        self.rt.leave();
+                        for p in pinned {
+                            self.rt.heap.unpin(p)?;
+                        }
+                        return Err(error);
+                    }
                     pinned.push(r);
                 }
             }
         }
-        self.rt.enter()?;
+        self.rt.limits.max_stack_values = remaining;
         let saved = (
             std::mem::take(&mut self.values),
             std::mem::take(&mut self.high),
@@ -323,6 +339,7 @@ impl<H: Host> Instance<H> {
         self.rt.canonical_lock = true;
         let result = self.invoke(name, &[0, 0, a as u64, n as u64]);
         self.rt.canonical_lock = false;
+        self.rt.limits.max_stack_values = stack_limit;
         (self.values, self.high, self.frames, self.rt.pending) = saved;
         self.rt.leave();
         for r in pinned {
@@ -533,6 +550,8 @@ impl<H: Host> Instance<H> {
         if args.len() != sig.params.len() {
             return Err(BAD);
         }
+        self.values.clear();
+        self.high.clear();
         let mut flat = Vec::new();
         for (&ty, value) in sig.params.iter().zip(args) {
             self.lower_value(ty, value, sig, &mut flat)?;

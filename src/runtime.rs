@@ -325,6 +325,25 @@ impl Runtime {
         Ok(())
     }
 
+    // An inlined leaf cannot call a guest or host, so no nested code can
+    // observe the transient depth increment. Its stack and depth limits still apply.
+    #[inline(always)]
+    #[doc(hidden)]
+    pub fn check_leaf(&mut self, end: usize, cost: u64) -> Result<(), Trap> {
+        if self.depth >= self.limits.max_call_depth || end > self.limits.max_stack_values {
+            return Err(Trap::StackOverflow);
+        }
+        // This bounded, straight-line sequence is part of the caller's basic
+        // block. Cancellation and deadlines are polled at that block's entry.
+        // Preserve the original accounting if fuel expires on the final End.
+        if let Some(left) = self.limits.fuel.checked_sub(cost) {
+            self.limits.fuel = left;
+            return Ok(());
+        }
+        self.tick(cost.saturating_sub(1))?;
+        self.tick(1)
+    }
+
     #[inline]
     pub fn enter(&mut self) -> Result<(), Trap> {
         if self.depth >= self.limits.max_call_depth {
@@ -663,7 +682,8 @@ impl Runtime {
     }
 
     #[inline]
-    fn load_from(memory: &[u8], op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
+    #[doc(hidden)]
+    pub fn load_from(memory: &[u8], op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
         let pos = effective_address(addr, offset)?;
         // Byte accesses need only a single bounds check. Wider accesses
         // borrow a fixed-size chunk so unaligned little-endian reads stay safe.
@@ -698,7 +718,14 @@ impl Runtime {
     }
 
     #[inline]
-    fn store_to(memory: &mut [u8], op: u8, addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
+    #[doc(hidden)]
+    pub fn store_to(
+        memory: &mut [u8],
+        op: u8,
+        addr: u64,
+        offset: u64,
+        value: u64,
+    ) -> Result<(), Trap> {
         let pos = effective_address(addr, offset)?;
         macro_rules! write {
             ($ty:ty) => {

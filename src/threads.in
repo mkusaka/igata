@@ -44,7 +44,7 @@ mod guest_threads {
                 return Err(Trap::ResourceLimitExceeded);
             }
             let start = export("wasi_thread_start").ok_or(Trap::UnknownExport)?;
-            if FUNCS[start].params != 2 || FUNCS[start].results != 0 || FUNCS[start].vector_abi {
+            if !super::VALID_THREAD_ABI {
                 return Err(Trap::InvalidArguments);
             }
             let group = Arc::new(Group {

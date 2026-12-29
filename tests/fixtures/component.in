@@ -1,0 +1,174 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap, component::Preview2};
+struct Double;
+impl Host for Double {
+    fn canonical(&mut self, interface: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        match (interface, name, args) {
+            ("", "double", [V::Unsigned(x)]) => Ok(Some(V::Unsigned(x * 2))),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Double, Limits::default()).unwrap();
+    assert_eq!(
+        vm.invoke_component("run", &[V::Unsigned(8)]),
+        Ok(Some(V::Unsigned(17)))
+    );
+    assert_eq!(
+        vm.invoke_component("run", &[V::Unsigned(1 << 32)]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component("wrong", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component("bad", &[]),
+        Err(Trap::MemoryOutOfBounds)
+    );
+    assert_eq!(
+        vm.invoke_component("missing", &[]),
+        Err(Trap::UnknownExport)
+    );
+    assert_eq!(
+        vm.invoke_component("utf8", &[V::Bool(true)]),
+        Err(Trap::InvalidArguments)
+    );
+    for name in ["utf8", "utf16", "compact"] {
+        for text in ["", "a\0b", "Øÿ", "λ🐈"] {
+            let value = V::String(text.into());
+            assert_eq!(
+                vm.invoke_component(name, std::slice::from_ref(&value)),
+                Ok(Some(value))
+            );
+        }
+    }
+    assert_eq!(vm.invoke_component("count", &[]), Ok(Some(V::Unsigned(4))));
+    let bytes = V::Bytes((0..=255).collect());
+    assert_eq!(
+        vm.invoke_component("bytes", std::slice::from_ref(&bytes)),
+        Ok(Some(bytes))
+    );
+    for (name, x) in [
+        ("maybe", V::Case(0, None)),
+        ("maybe", V::Case(1, Some(Box::new(V::Unsigned(42))))),
+        ("outcome", V::Case(0, Some(Box::new(V::Unsigned(123))))),
+        ("outcome", V::Case(1, Some(Box::new(V::Signed(-3))))),
+    ] {
+        assert_eq!(
+            vm.invoke_component(name, std::slice::from_ref(&x)),
+            Ok(Some(x))
+        );
+    }
+    let tuple = V::Product((1..=17).map(V::Unsigned).collect());
+    assert_eq!(
+        vm.invoke_component("sum", &[tuple]),
+        Ok(Some(V::Unsigned(18)))
+    );
+    assert_eq!(
+        vm.invoke_component("bad-string", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component("maybe", &[V::Case(2, None)]),
+        Err(Trap::InvalidArguments)
+    );
+    let mut wasi = Preview2::default();
+    assert_eq!(
+        wasi.canonical("wasi:random/random@0.2.1", "get-random-u64", &[]),
+        Err(Trap::UnknownImport)
+    );
+    let id = wasi
+        .canonical("wasi:cli/stdout@0.2.1", "get-stdout", &[])
+        .unwrap()
+        .unwrap();
+    let write = |host: &mut Preview2| {
+        host.canonical(
+            "wasi:io/streams@0.2.1",
+            "[method]output-stream.write",
+            &[id.clone(), V::Bytes(vec![65, 66])],
+        )
+    };
+    wasi.output_limit = 2;
+    assert_eq!(write(&mut wasi), Ok(Some(V::Case(0, None))));
+    assert_eq!(wasi.stdout, b"AB");
+    assert!(matches!(write(&mut wasi), Ok(Some(V::Case(1, _)))));
+    assert_eq!(wasi.stdout, b"AB");
+    wasi.canonical("resource-drop", "0", std::slice::from_ref(&id))
+        .unwrap();
+    assert_eq!(write(&mut wasi), Err(Trap::InvalidReference));
+
+    assert!(wasi.mount("../escape", vec![]).is_err());
+    wasi.mount("read", vec![42]).unwrap();
+    assert!(wasi.mount("read", vec![]).is_err());
+    wasi.scratch = 3;
+    let V::List(pre) = wasi
+        .canonical("wasi:filesystem/preopens@0.2.0", "get-directories", &[])
+        .unwrap()
+        .unwrap()
+    else {
+        panic!()
+    };
+    let V::Product(mount) = &pre[0] else { panic!() };
+    let dir = mount[0].clone();
+    let fs = |host: &mut Preview2, name: &str, args: &[V]| {
+        host.canonical(
+            "wasi:filesystem/types@0.2.0",
+            &format!("[method]descriptor.{name}"),
+            args,
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let open = |host: &mut Preview2, path: &str| {
+        fs(
+            host,
+            "open-at",
+            &[
+                dir.clone(),
+                V::Unsigned(0),
+                V::String(path.into()),
+                V::Unsigned(9),
+                V::Unsigned(3),
+            ],
+        )
+    };
+    assert!(matches!(open(&mut wasi, "read"), V::Case(1, _)));
+    assert!(matches!(open(&mut wasi, "../read"), V::Case(1, _)));
+    let V::Case(0, Some(file)) = open(&mut wasi, "temp") else {
+        panic!()
+    };
+    let write = |host: &mut Preview2, p: u64| {
+        fs(
+            host,
+            "write",
+            &[(*file).clone(), V::Bytes(vec![8, 9]), V::Unsigned(p)],
+        )
+    };
+    assert!(matches!(write(&mut wasi, 1), V::Case(0, _)));
+    assert!(matches!(write(&mut wasi, 2), V::Case(1, _)));
+    assert!(matches!(write(&mut wasi, u64::MAX), V::Case(1, _)));
+    assert_eq!(wasi.file("temp"), Some(&[0, 8, 9][..]));
+    assert_eq!(wasi.file("read"), Some(&[42][..]));
+    assert_eq!(
+        fs(
+            &mut wasi,
+            "unlink-file-at",
+            &[dir, V::String("temp".into())]
+        ),
+        V::Case(0, None)
+    );
+    assert!(wasi.file("temp").is_none());
+    assert!(matches!(
+        fs(
+            &mut wasi,
+            "read",
+            &[(*file).clone(), V::Unsigned(3), V::Unsigned(0)]
+        ),
+        V::Case(0, _)
+    ));
+    wasi.canonical("resource-drop", "0", &[*file]).unwrap();
+}

@@ -17,6 +17,17 @@ The `@wllama/wllama` 2.3.7 module is 2,158,740 bytes with 1,881 functions, 21 im
 
 Both engines matched the recorded pointers. The generated guest also retained distinct heap byte patterns across stack writes. The local Ohm run passed with one Cargo job and debug information disabled. The script uses ordinary Cargo in CI.
 
-## Remaining boundary
+## Inference
 
-The 4.1.0 package's shared-memory module requires threads. The single-threaded 2.3.7 variant still contains legacy exception handling. Entry selection allows validation of omitted bodies, but reachable legacy exception operators remain unsupported. Selecting either `x` (wllama_malloc) or `y` (wllama_start) reached that diagnostic at byte 6,749 during this experiment. Full startup, model loading, tensor operations and token generation remain untested. This result only covers the allocator and stack ABI of an actual llama.cpp distribution.
+Run `RUSTUP_TOOLCHAIN=ohm bash scripts/inference.sh` for the full module.
+The script verifies the archive, Wasm and stories260K GGUF digests.
+Use `IGATA_MODEL` to supply the same file offline. Model bytes are exposed
+through a read-only in-memory descriptor with seek and vectored reads.
+The first version stopped at a zero-length vector, which broke GGUF magic
+detection. A read now continues through empty entries.
+
+The [test](../scripts/workloads/inference.rs) initializes the runtime,
+loads the 512-token vocabulary, decodes from token 1 and feeds back the
+highest-ranked token four times. It checks the context position, ordered
+probabilities and V8 reference IDs 403, 407, 261 and 378. This covers
+one small model and single-threaded greedy decoding.

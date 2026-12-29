@@ -1,0 +1,265 @@
+// Flat virtual preopen. No guest path reaches a host filesystem operation.
+#[derive(Clone)]
+struct File {
+    name: String,
+    data: std::sync::Arc<Vec<u8>>,
+    writable: bool,
+    linked: bool,
+}
+fn file_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && name.len() <= 255 && !name.contains(['/', '\\', '\0'])
+}
+impl Preview2 {
+    /// Make an immutable, caller-provided file available as /guest/NAME.
+    pub fn mount(&mut self, name: &str, bytes: Vec<u8>) -> R<()> {
+        if !file_name(name) || self.lookup(name).is_some() {
+            return Err(BAD);
+        }
+        if self.files.len() >= 4096 {
+            return Err(LIMIT);
+        }
+        self.files.push(File {
+            name: name.into(),
+            data: std::sync::Arc::new(bytes),
+            writable: false,
+            linked: true,
+        });
+        Ok(())
+    }
+    pub fn file(&self, name: &str) -> Option<&[u8]> {
+        Some(self.files[self.lookup(name)?].data.as_slice())
+    }
+    fn lookup(&self, name: &str) -> Option<usize> {
+        self.files.iter().position(|f| f.linked && f.name == name)
+    }
+    fn space(&self) -> usize {
+        self.files
+            .iter()
+            .filter(|f| f.writable)
+            .fold(self.scratch, |n, f| n.saturating_sub(f.data.len()))
+    }
+    fn release_file(&mut self, i: usize) {
+        if !self.files[i].linked && !self.resources.values().any(|entry| matches!(entry,Resource::Fd(j,_)|Resource::Reader(j,_)|Resource::Writer(j,_) if *j==i)) {
+            self.files[i].data=Default::default();
+            self.files[i].name.clear();
+        }
+    }
+    fn resize(&mut self, i: usize, n: usize) -> R<()> {
+        if !self.files[i].writable {
+            return Err(BAD);
+        }
+        let len = self.files[i].data.len();
+        if n.saturating_sub(len) > self.space() {
+            return Err(LIMIT);
+        }
+        let bytes = std::sync::Arc::make_mut(&mut self.files[i].data);
+        bytes
+            .try_reserve(n.saturating_sub(len))
+            .map_err(|_| LIMIT)?;
+        bytes.resize(n, 0);
+        Ok(())
+    }
+    fn write_file(&mut self, i: usize, pos: usize, bytes: &[u8]) -> R<usize> {
+        if bytes.is_empty() {
+            return Ok(pos);
+        }
+        let end = pos.checked_add(bytes.len()).ok_or(LIMIT)?;
+        if end > self.files[i].data.len() {
+            self.resize(i, end)?
+        }
+        std::sync::Arc::make_mut(&mut self.files[i].data)[pos..end].copy_from_slice(bytes);
+        Ok(end)
+    }
+    fn preopens(&mut self) -> R<V> {
+        let mut dirs = Vec::new();
+        if self.scratch > 0 || !self.files.is_empty() {
+            dirs.push(V::Product(vec![
+                self.own(Resource::Dir(self.scratch > 0))?,
+                V::String("/guest".into()),
+            ]));
+        }
+        Ok(V::List(dirs))
+    }
+    fn filesystem(&mut self, name: &str, args: &[V]) -> R<V> {
+        use Resource::{Dir, Entries, Fd, Reader, Writer};
+        use V::*;
+        // Discriminants are from wasi:filesystem/types@0.2 error-code.
+        let ok = |v: V| Case(0, Some(Box::new(v)));
+        let error = |code| Case(1, Some(Box::new(Case(code, None))));
+        let file_type = |r| Case(if matches!(r, Dir(_)) { 3 } else { 6 }, None);
+        let Some((Handle(id), rest)) = args.split_first() else {
+            return Err(BAD);
+        };
+        let r = self.handle(*id)?;
+        let stat = |r| {
+            Product(vec![
+                file_type(r),
+                Unsigned(1),
+                Unsigned(match r {
+                    Fd(i, _) => self.files[i].data.len() as u64,
+                    _ => 0,
+                }),
+                Case(0, None),
+                Case(0, None),
+                Case(0, None),
+            ])
+        };
+        let hash = |r| {
+            Product(vec![
+                Unsigned(match r {
+                    Fd(i, _) => (i + 2) as u64,
+                    _ => 1,
+                }),
+                Unsigned(0),
+            ])
+        };
+        let method = name.strip_prefix("[method]descriptor.").unwrap_or(name);
+        Ok(match (r, method, rest) {
+            (Dir(w), "open-at", [Unsigned(_), String(path), Unsigned(open), Unsigned(rights)]) => {
+                let path = path.strip_prefix("./").unwrap_or(path);
+                let (create, directory, exclusive, truncate) =
+                    (open & 1 != 0, open & 2 != 0, open & 4 != 0, open & 8 != 0);
+                if path == "." {
+                    if create || truncate || rights & 2 != 0 {
+                        return Ok(error(14));
+                    }
+                    return Ok(ok(self.own(Dir(w && rights & 32 != 0))?));
+                }
+                if !file_name(path) {
+                    return Ok(error(31));
+                }
+                if directory {
+                    return Ok(error(24));
+                }
+                if truncate && rights & 2 == 0 {
+                    return Ok(error(12));
+                }
+                let i = match self.lookup(path) {
+                    Some(_) if create && exclusive => return Ok(error(7)),
+                    Some(i) => i,
+                    None if !create => return Ok(error(20)),
+                    None if !w => return Ok(error(33)),
+                    None => {
+                        if let Some(i) = self.files.iter().position(|f| f.name.is_empty()) {
+                            self.files[i].name = path.into();
+                            self.files[i].linked = true;
+                            i
+                        } else {
+                            if self.files.len() >= 4096 {
+                                return Ok(error(6));
+                            }
+                            let i = self.files.len();
+                            self.files.push(File {
+                                name: path.into(),
+                                data: Default::default(),
+                                writable: true,
+                                linked: true,
+                            });
+                            i
+                        }
+                    }
+                };
+                if rights & 2 != 0 && (!w || !self.files[i].writable) {
+                    return Ok(error(33));
+                }
+                if truncate {
+                    self.resize(i, 0)?
+                }
+                ok(self.own(Fd(i, *rights & 3))?)
+            }
+            (Dir(_) | Fd(_, _), "get-type", []) => ok(file_type(r)),
+            (Dir(_) | Fd(_, _), "stat", []) => ok(stat(r)),
+            (Dir(_) | Fd(_, _), "metadata-hash", []) => ok(hash(r)),
+            (Dir(_) | Fd(_, _), "is-same-object", [Handle(other)]) => {
+                Bool(hash(r) == hash(self.handle(*other)?))
+            }
+            (Dir(_), "stat-at" | "metadata-hash-at", [Unsigned(_), String(path)]) => {
+                let path = path.strip_prefix("./").unwrap_or(path);
+                let item = if path == "." {
+                    r
+                } else if let Some(i) = self.lookup(path) {
+                    Fd(i, 1)
+                } else {
+                    return Ok(error(20));
+                };
+                ok(if method == "stat-at" {
+                    stat(item)
+                } else {
+                    hash(item)
+                })
+            }
+            (Dir(w), "get-flags", []) => ok(Unsigned(if w { 33 } else { 1 })),
+            (Fd(_, flags), "get-flags", []) => ok(Unsigned(flags)),
+            (Fd(i, f), "read-via-stream", [Unsigned(p)]) if f & 1 != 0 => {
+                ok(self.own(Reader(i, usize::try_from(*p).unwrap_or(usize::MAX)))?)
+            }
+            (Fd(i, f), "write-via-stream", [Unsigned(p)]) if f & 2 != 0 => {
+                ok(self.own(Writer(i, Some(usize::try_from(*p).unwrap_or(usize::MAX))))?)
+            }
+            (Fd(i, f), "append-via-stream", []) if f & 2 != 0 => ok(self.own(Writer(i, None))?),
+            (Fd(i, f), "read", [Unsigned(n), Unsigned(p)]) if f & 1 != 0 => {
+                let src = &self.files[i].data;
+                let start = usize::try_from(*p).unwrap_or(usize::MAX).min(src.len());
+                let end = (start + (*n).min(65536) as usize).min(src.len());
+                ok(Product(vec![
+                    Bytes(src[start..end].to_vec()),
+                    Bool(end == src.len()),
+                ]))
+            }
+            (Fd(i, f), "write", [Bytes(data), Unsigned(p)]) if f & 2 != 0 => {
+                if self
+                    .write_file(i, usize::try_from(*p).unwrap_or(usize::MAX), data)
+                    .is_err()
+                {
+                    error(23)
+                } else {
+                    ok(Unsigned(data.len() as u64))
+                }
+            }
+            (Fd(i, f), "set-size", [Unsigned(n)]) if f & 2 != 0 => {
+                if self
+                    .resize(i, usize::try_from(*n).unwrap_or(usize::MAX))
+                    .is_err()
+                {
+                    error(23)
+                } else {
+                    Case(0, None)
+                }
+            }
+            (Fd(_, _), "sync" | "sync-data", []) => Case(0, None),
+            (Dir(true), "unlink-file-at", [String(path)]) => {
+                let Some(i) = self.lookup(path) else {
+                    return Ok(error(20));
+                };
+                if !self.files[i].writable {
+                    return Ok(error(33));
+                }
+                self.files[i].linked = false;
+                self.release_file(i);
+                Case(0, None)
+            }
+            (Dir(_), "read-directory", []) => ok(self.own(Entries(0))?),
+            (Entries(p), "[method]directory-entry-stream.read-directory-entry", []) => {
+                let Some((i, item)) = self
+                    .files
+                    .iter()
+                    .enumerate()
+                    .skip(p)
+                    .find(|(_, x)| x.linked)
+                else {
+                    return Ok(ok(Case(0, None)));
+                };
+                self.resources.insert(*id, Entries(i + 1));
+                ok(Case(
+                    1,
+                    Some(Box::new(Product(vec![
+                        Case(6, None),
+                        String(item.name.clone()),
+                    ]))),
+                ))
+            }
+            (Fd(_, _) | Dir(_), _, _) => error(31),
+            _ => return Err(Trap::InvalidReference),
+        })
+    }
+}

@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
-# Compile the real C++ parser and formatter with the wasmify protobuf ABI.
+# Compile the real C++ parser, formatter and analyzer with the wasmify protobuf ABI.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [[ -n ${IGATA_WORKLOAD_DIR:-} ]]; then
+    cp "$IGATA_WORKLOAD_DIR/tzdata.whl" "$work/tzdata.whl"
     cp "$IGATA_WORKLOAD_DIR/googlesql.wasm" "$work/googlesql.wasm"
 else
+    curl -fsSL --retry 3 https://files.pythonhosted.org/packages/5c/23/c7abc0ca0a1526a0774eca151daeb8de62ec457e77262b66b359c3c7679e/tzdata-2025.2-py2.py3-none-any.whl -o "$work/tzdata.whl"
     curl -fsSL --retry 3 https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql.wasm -o "$work/googlesql.wasm"
 fi
 printf '%s  %s\n' f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c "$work/googlesql.wasm" | sha256sum --check --status
+printf '%s  %s\n' 1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8 "$work/tzdata.whl" | sha256sum --check --status
+unzip -p "$work/tzdata.whl" tzdata/zoneinfo/America/Los_Angeles > "$work/Los_Angeles"
+printf '%s  %s\n' 200d05754f6d83a371cf408d7085125797657b3b0bebeba1e508cffe86a3e5c8 "$work/Los_Angeles" | sha256sum --check --status
 if [[ -z ${IGATA_BIN:-} ]]; then
     cargo build --locked --bin igata
 fi
 "${IGATA_BIN:-target/debug/igata}" compile "$work/googlesql.wasm" -o "$work/guest" --split-crates 256 --split 24 --jobs 2 \
     --entry _initialize --entry wasm_init --entry wasm_alloc --entry wasm_free \
+    --entry w_0_2 --entry w_611_0 --entry w_611_87 --entry w_615_9 --entry w_615_12 --entry w_1293_23 \
+    --entry w_1482_0 --entry w_1482_129 --entry w_1561_0 --entry w_1561_69 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir -p "$work/guest/tests"
-cp scripts/workloads/googlesql_parser.rs "$work/guest/tests/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_parser.rs "$work/guest/tests/"
 flags=()
 if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
     flags=(-Zohm-defaults=no)

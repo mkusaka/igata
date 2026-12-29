@@ -123,6 +123,14 @@ impl Database {
     }
     /// Returns the first column of each row of the first SQL statement as an integer.
     pub fn query_i64(&mut self, sql: &str) -> ResultSQL<Vec<i64>> {
+        self.query_rows(sql, |vm, stmt| Ok(vm.export_sqlite3_column_int64(stmt, 0)?))
+    }
+
+    fn query_rows<T>(
+        &mut self,
+        sql: &str,
+        mut row: impl FnMut(&mut Instance<Environment>, i32) -> ResultSQL<T>,
+    ) -> ResultSQL<Vec<T>> {
         let stmt = self.argument(sql, |db, p| {
             let code = db
                 .vm
@@ -137,7 +145,7 @@ impl Database {
             let mut rows = Vec::new();
             loop {
                 match self.vm.export_sqlite3_step(stmt)? {
-                    100 => rows.push(self.vm.export_sqlite3_column_int64(stmt, 0)?),
+                    100 => rows.push(row(&mut self.vm, stmt)?),
                     101 => return Ok(rows),
                     0 => return Err(Error::InvalidInput),
                     code => self.check(code)?,
@@ -183,4 +191,68 @@ fn transaction_and_error_recovery() {
         db.query_i64("SELECT -9223372036854775807"),
         Ok(vec![-9223372036854775807])
     );
+}
+
+// Inputs prepared by sqlite_cases.py contain no NULLs or spaces inside values.
+// Preserve the row order specified by each original test.
+fn run_cases(records: &str, count: usize) {
+    let mut db = Database::in_memory().unwrap();
+    let mut executed = 0;
+    for line in records.lines() {
+        let fields = line.split('\t').collect::<Vec<_>>();
+        let &[label, kind, sql, expected] = fields.as_slice() else {
+            panic!("invalid case record")
+        };
+        // Keep a finite per-statement budget on long suites.
+        db.vm.rt.limits.fuel = 100_000_000;
+        match kind {
+            "execute" => db.execute(sql).unwrap(),
+            "error" => assert_eq!(
+                db.execute(sql),
+                Err(Error::Sqlite(1, expected.to_owned())),
+                "{label}"
+            ),
+            "query" => {
+                let rows = db
+                    .query_rows(sql, |vm, stmt| {
+                        let columns = vm.export_sqlite3_column_count(stmt)?;
+                        let mut row = Vec::new();
+                        for col in 0..columns {
+                            let ptr = vm.export_sqlite3_column_text(stmt, col)? as u32 as usize;
+                            let n = vm.export_sqlite3_column_bytes(stmt, col)? as u32 as usize;
+                            if ptr == 0 {
+                                return Err(Error::InvalidInput);
+                            }
+                            let bytes = vm
+                                .rt
+                                .memory
+                                .get(ptr..)
+                                .and_then(|s| s.get(..n))
+                                .ok_or(Error::InvalidInput)?;
+                            row.push(
+                                std::str::from_utf8(bytes)
+                                    .map_err(|_| Error::InvalidInput)?
+                                    .to_owned(),
+                            );
+                        }
+                        Ok(row.join(" "))
+                    })
+                    .unwrap_or_else(|err| panic!("{label}: {err:?}"));
+                assert_eq!(rows.join(" "), expected, "{label}: {sql}");
+            }
+            _ => panic!("unknown test kind"),
+        }
+        executed += 1;
+    }
+    assert_eq!(executed, count);
+}
+
+#[test]
+fn upstream_sqlite_select1_section_one() {
+    run_cases(include_str!("select1.tsv"), 24)
+}
+
+#[test]
+fn sql_logic_test_select1() {
+    run_cases(include_str!("logic.tsv"), 1031)
 }

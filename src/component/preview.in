@@ -10,6 +10,8 @@ pub struct Preview2 {
     pub output_limit: usize,
     pub clock: Option<fn(bool) -> u64>,
     pub random: Option<fn(&mut [u8]) -> bool>,
+    pub scratch: usize,
+    files: Vec<File>,
     position: usize,
     next: u32,
     resources: std::collections::BTreeMap<u32, Resource>,
@@ -21,6 +23,11 @@ enum Resource {
     Out,
     Err,
     Poll(Option<u64>),
+    Dir(bool),
+    Fd(usize, u64),
+    Reader(usize, usize),
+    Writer(usize, Option<usize>),
+    Entries(usize),
 }
 
 impl Default for Preview2 {
@@ -34,6 +41,8 @@ impl Default for Preview2 {
             output_limit: 1 << 20,
             clock: None,
             random: None,
+            scratch: 0,
+            files: vec![],
             position: 0,
             next: 1,
             resources: Default::default(),
@@ -87,10 +96,16 @@ impl Host for Preview2 {
         };
         let ok = |v: V| Case(0, Some(Box::new(v)));
         let closed = || Case(1, Some(Box::new(Case(1, None))));
-        let output = |s: Resource| matches!(s, Resource::Out | Resource::Err);
+        let output =
+            |s: Resource| matches!(s, Resource::Out | Resource::Err | Resource::Writer(_, _));
         let v = match (interface, name, args) {
             ("resource-drop", _, [Handle(id)]) => {
-                self.resources.remove(id).ok_or(Trap::InvalidReference)?;
+                match self.resources.remove(id).ok_or(Trap::InvalidReference)? {
+                    Resource::Fd(i, _) | Resource::Reader(i, _) | Resource::Writer(i, _) => {
+                        self.release_file(i)
+                    }
+                    _ => {}
+                }
                 return Ok(None);
             }
             ("wasi:cli/environment", "get-arguments", []) => {
@@ -118,10 +133,18 @@ impl Host for Preview2 {
             ("wasi:io/streams", "[method]output-stream.check-write", [Handle(id)])
                 if output(self.handle(*id)?) =>
             {
-                if self.remaining() == 0 {
+                let available = match self.handle(*id)? {
+                    Resource::Writer(i, p) => self.files[i]
+                        .data
+                        .len()
+                        .saturating_add(self.space())
+                        .saturating_sub(p.unwrap_or(self.files[i].data.len())),
+                    _ => self.remaining(),
+                };
+                if available == 0 {
                     closed()
                 } else {
-                    ok(Unsigned(self.remaining().min(65536) as u64))
+                    ok(Unsigned(available.min(65536) as u64))
                 }
             }
             (
@@ -133,7 +156,16 @@ impl Host for Preview2 {
                 if !output(target) {
                     return Err(BAD);
                 }
-                if bytes.len() > self.remaining() {
+                if let Resource::Writer(i, p) = target {
+                    let start = p.unwrap_or(self.files[i].data.len());
+                    if let Ok(end) = self.write_file(i, start, bytes) {
+                        self.resources
+                            .insert(*id, Resource::Writer(i, p.map(|_| end)));
+                        Case(0, None)
+                    } else {
+                        closed()
+                    }
+                } else if bytes.len() > self.remaining() {
                     closed()
                 } else {
                     if target == Resource::Out {
@@ -156,7 +188,21 @@ impl Host for Preview2 {
                 | "[method]input-stream.skip"
                 | "[method]input-stream.blocking-skip",
                 [Handle(id), Unsigned(n)],
-            ) if self.handle(*id)? == Resource::In => {
+            ) if matches!(self.handle(*id)?, Resource::In | Resource::Reader(_, _)) => {
+                if let Resource::Reader(i, p) = self.handle(*id)? {
+                    let bytes = &self.files[i].data;
+                    let len = bytes.len().saturating_sub(p).min((*n).min(65536) as usize);
+                    self.resources.insert(*id, Resource::Reader(i, p + len));
+                    return Ok(Some(if len == 0 && *n != 0 {
+                        closed()
+                    } else if name.ends_with("skip") {
+                        ok(Unsigned(len as u64))
+                    } else if len == 0 {
+                        ok(Bytes(vec![]))
+                    } else {
+                        ok(Bytes(bytes[p..p + len].to_vec()))
+                    }));
+                }
                 let len = usize::try_from(*n)
                     .unwrap_or(usize::MAX)
                     .min(65536)
@@ -177,7 +223,7 @@ impl Host for Preview2 {
                 self.own(Resource::Poll(None))?
             }
             ("wasi:io/streams", "[method]input-stream.subscribe", [Handle(id)])
-                if self.handle(*id)? == Resource::In =>
+                if matches!(self.handle(*id)?, Resource::In | Resource::Reader(_, _)) =>
             {
                 self.own(Resource::Poll(None))?
             }
@@ -235,7 +281,8 @@ impl Host for Preview2 {
                 }
                 Unsigned(u64::from_le_bytes(bytes))
             }
-            ("wasi:filesystem/preopens", "get-directories", []) => List(vec![]),
+            ("wasi:filesystem/preopens", "get-directories", []) => self.preopens()?,
+            ("wasi:filesystem/types", method, input) => self.filesystem(method, input)?,
             _ => return Err(Trap::UnknownImport),
         };
         Ok(Some(v))

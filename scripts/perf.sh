@@ -22,12 +22,15 @@ import time
 
 compare = os.environ.get("IGATA_COMPARE") == "1"
 guided = os.environ.get("IGATA_PGO") == "1"
-if compare or guided:
+aot = os.environ.get("IGATA_WASM2C") == "1"
+if compare or guided or aot:
     sys.path.insert(0, str(Path("scripts").resolve()))
 if compare:
     import compare as external
 if guided:
     import pgo
+if aot:
+    import wasm2c_bench
 
 profiles = sys.argv[1:] or ["balanced", "speed", "size", "fast-build"]
 if not set(profiles) <= {"balanced", "speed", "size", "fast-build"}:
@@ -72,6 +75,9 @@ wat = wat[:-1] + """
       local.get $n i32.const 1 i32.sub local.tee $n br_if $again)
     local.get $seed))
 """
+
+if aot:
+    wat = wat.replace("(memory 1)", '(memory (export "memory") 1)')
 
 runner = r"""
 #![forbid(unsafe_code)]
@@ -124,11 +130,16 @@ fn main() {
             println!("{name} {} {} {}",native.1,guest.1,native.0);
         }
     }
-    for (i,word) in ring.iter().enumerate() {
+@DUMP@    for (i,word) in ring.iter().enumerate() {
         assert_eq!(&guest.rt.memory[4*i..4*i+4],&word.to_le_bytes());
     }
 }
 """.replace("@N@", str(n)).replace("@S@", str(samples))
+
+runner = runner.replace("@DUMP@", r"""    if std::env::args().nth(1).as_deref() == Some("dump") {
+        std::fs::write(std::env::args().nth(2).unwrap(),&guest.rt.memory[..16384]).unwrap();
+    }
+""" if aot else "")
 
 def distribution(values):
     ordered = sorted(values)
@@ -140,6 +151,8 @@ for profile in profiles:
         root = Path(td)
         if compare:
             source = external.binary(root, wat)
+        elif aot:
+            source = wasm2c_bench.binary(root, wat)
         else:
             source = root / "input.wat"
             source.write_text(wat)
@@ -165,7 +178,8 @@ for profile in profiles:
         stats["unchanged_build"] = measure(build)
         binary = target / "release/igata-guest"
         stats["binary_bytes"] = binary.stat().st_size
-        result = subprocess.check_output([binary], text=True).splitlines()
+        dump = ["dump", root / "igata.ring"] if aot else []
+        result = subprocess.check_output([binary, *dump], text=True).splitlines()
         stats["init_ns"] = int(result[0].split()[1])
         stats["ns_per_iteration"] = {}
         expected = {}
@@ -194,5 +208,8 @@ for profile in profiles:
         if compare:
             stats["external_ns_per_iteration"] = external.compare(
                 source, n, samples, expected, distribution)
+        if aot:
+            stats["wasm2c"] = wasm2c_bench.compare(
+                source, n, samples, expected, distribution, measure)
         print(json.dumps(stats, sort_keys=True), flush=True)
 PY

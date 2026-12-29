@@ -34,7 +34,8 @@ impl Host for Model {
                     let dst = word(m, v);
                     let size = word(m, v + 4).min(self.image.len().saturating_sub(self.offset));
                     if size == 0 {
-                        break;
+                        // A zero-length leading iovec precedes the real file buffer.
+                        continue;
                     }
                     m[dst..dst + size]
                         .copy_from_slice(&self.image[self.offset..self.offset + size]);

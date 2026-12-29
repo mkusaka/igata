@@ -175,7 +175,13 @@ pub(super) fn lower(
     }
     let slots = slots.max(locals + m.sig(id).results().len());
     let mut handlers = Vec::new();
-    let attr = if m.inline[id as usize].is_some() {
+    let leaf = m.inline[id as usize].is_some();
+    if leaf {
+        // A leaf has no internal branch targets. Its final End can share
+        // the straight-line body. Keep the original two fuel charges on entry.
+        starts.remove(&(ops.len() - 1));
+    }
+    let attr = if leaf {
         "#[inline(always)]"
     } else if !m.hot.is_empty() && !m.hot.contains(&(id as usize)) {
         "#[cold]"
@@ -311,6 +317,27 @@ pub(super) fn lower(
                 terminated = true
             }
 
+            End if outer && leaf => {
+                let n = m.sig(id).results().len();
+                let body_cost = cost - 1;
+                write!(
+                    s,
+                    "if pc!=0{{return Err(Trap::Unreachable)}}rt.tick({body_cost})?;leaf{id}(x);rt.tick(1)?;Ok(Step::Return)}}"
+                )?;
+                write!(
+                    s,
+                    "const C{id}:u64={cost};#[inline(always)]fn leaf{id}(x:&mut[u64]){{let hi:&mut [u64]=&mut [];{block}"
+                )?;
+                if n > 0 {
+                    write!(s, "x.copy_within({locals}..{},0);", locals + n)?;
+                }
+                s.push_str("}\n");
+                return Ok(Lowered {
+                    slots,
+                    function: s,
+                    groups: Vec::new(),
+                });
+            }
             End if outer => {
                 let n = m.sig(id).results().len();
                 if n > 0 {
@@ -364,16 +391,17 @@ pub(super) fn lower(
                 let p = sig.params().len();
                 let n = sig.results().len();
                 let off = h - p;
-                write!(out,"{{
-                rt.enter()?;
-                if (base+{off}).saturating_add(N{callee})>rt.limits.max_stack_values{{rt.leave();return Err(Trap::StackOverflow)}}
+                write!(
+                    out,
+                    "{{
+                rt.check_leaf((base+{off}).saturating_add(N{callee}),C{callee})?;
                 let mut tmp=[0u64;N{callee}];
                 tmp[..{p}].copy_from_slice(&x[{off}..{h}]);
-                let result=f{callee}(rt,&mut tmp,&mut [],0,base+{off});
-                rt.leave();
-                result?;
+                leaf{callee}(&mut tmp);
                 x[{off}..{}].copy_from_slice(&tmp[..{n}]);
-                }}",off+n)?;
+                }}",
+                    off + n
+                )?;
             }
             Call { function_index } | ReturnCall { function_index } => {
                 let off = h - m.sig(function_index).params().len();
@@ -503,17 +531,19 @@ pub(super) fn lower(
             )?,
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos + 1);
-                let flags = r.read_var_u32()?;
-                let mem = memory(if flags & 64 != 0 {
-                    r.read_var_u32()?
-                } else {
-                    0
-                });
-                let offset = r.read_var_u64()?;
+                let (mem, shared, offset) = memory_operand(m, &mut r)?;
+                // The memory's sharing mode is fixed by the module. Keep
+                // synchronization out of private scalar loads and stores.
+                let operation = match (tag < 0x36, shared) {
+                    (true, true) => format!("{mem}.load("),
+                    (true, false) => format!("Runtime::load_from(&{mem}.memory,"),
+                    (false, true) => format!("{mem}.store("),
+                    (false, false) => format!("Runtime::store_to(&mut {mem}.memory,"),
+                };
                 if tag < 0x36 {
-                    writeln!(out, "x[{a}]={mem}.load({tag},x[{a}],{offset})?;")?
+                    writeln!(out, "x[{a}]={operation}{tag},x[{a}],{offset})?;")?
                 } else {
-                    writeln!(out, "{mem}.store({tag},x[{b}],{offset},x[{a}])?;")?
+                    writeln!(out, "{operation}{tag},x[{b}],{offset},x[{a}])?;")?
                 }
             }
             _ if matches!(tag,0x45|0x50|0x67..=0x69|0x79..=0x7b|0x8b..=0x91|0x99..=0x9f|0xa7..=0xc4) => {
@@ -573,7 +603,7 @@ pub(super) fn lower(
             }
             _ if tag == 0xfb || tag == 0xd3 => crate::objects::lower(m, &op, h, out)?,
             _ if tag == 0xfe => atomic(out, &raw[pos + 1..], h)?,
-            _ if tag == 0xfd => vector(out, &raw[pos + 1..], h)?,
+            _ if tag == 0xfd => vector(m, out, &raw[pos + 1..], h)?,
             _ if tag == 0xfc && raw[pos + 1] & 127 < 8 => {
                 writeln!(out, "x[{a}]=unary({},x[{a}])?;", 197 + (raw[pos + 1] & 127))?
             }
@@ -649,19 +679,27 @@ pub(super) fn lower(
     })
 }
 
-fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
+fn memory_operand(m: &Module, r: &mut BinaryReader<'_>) -> Res<(String, bool, u64)> {
+    let flags = r.read_var_u32()?;
+    let index = if flags & 64 != 0 {
+        r.read_var_u32()?
+    } else {
+        0
+    };
+    Ok((
+        memory(index),
+        m.memories[index as usize].shared,
+        r.read_var_u64()?,
+    ))
+}
+
+fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
     let mut r = BinaryReader::new(raw, 0);
     let op = r.read_var_u32()?;
     let value = |i: usize| format!("combine(x[{i}],hi[{i}])");
     let (dst, expr) = match op {
         0..=11 | 84..=93 => {
-            let flags = r.read_var_u32()?;
-            let mem = memory(if flags & 64 != 0 {
-                r.read_var_u32()?
-            } else {
-                0
-            });
-            let offset = r.read_var_u64()?;
+            let (mem, shared, offset) = memory_operand(m, &mut r)?;
             let pair = op == 11 || (84..=91).contains(&op);
             let lane = if (84..=91).contains(&op) {
                 r.read_u8()?
@@ -670,9 +708,12 @@ fn vector(out: &mut String, raw: &[u8], h: usize) -> Res<()> {
             };
             let addr = if pair { h - 2 } else { h - 1 };
             let input = if pair { value(h - 1) } else { "0".into() };
-            let expr = format!(
-                "{mem}.with_memory_mut(|bytes|vector_memory(bytes,{op},x[{addr}],{offset},{lane},{input}))?"
-            );
+            let args = format!("{op},x[{addr}],{offset},{lane},{input}");
+            let expr = if shared {
+                format!("{mem}.with_memory_mut(|bytes|vector_memory(bytes,{args}))?")
+            } else {
+                format!("vector_memory(&mut {mem}.memory,{args})?")
+            };
             if op == 11 || (88..=91).contains(&op) {
                 writeln!(out, "{expr};")?;
                 return Ok(());

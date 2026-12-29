@@ -10,4 +10,12 @@ Igata inspected a 9,864,607-byte core module containing 12,060 functions, 81 imp
 
 Selecting `coreabi_sample_i32`, `coreabi_sample_f32` and `coreabi_sample_f64` together produced a guest project of about 1.8 MiB. Separate trials selecting just `check_init` or just `cabi_realloc` each produced about 132 MiB before Rust compilation. Both reach indirect calls. Igata retains every function with a compatible signature when the target may come from the host.
 
-This experiment exercises the embedding's value ABI. It does not initialize SpiderMonkey, evaluate JavaScript, supply a WASI Preview 2 environment or measure engine throughput. The larger generated projects were inspected for size only. A full engine test would need host bindings, component initialization and a larger build budget.
+## JavaScript execution
+
+Run `RUSTUP_TOOLCHAIN=ohm bash scripts/engine.sh` to compile the engine
+and invoke its initialization path. The host supplies [JavaScript](../scripts/workloads/engine.js)
+that round-trips JSON, catches a syntax error, constructs a Map, iterates
+through a generator and reduces the results. The test checks initialization
+and the guest message `SpiderMonkey 42`. The engine passed in the
+[InstaBox CI run](https://github.com/mkusaka/igata/actions/runs/52591317105).
+This test exercises initialization-time execution, with no browser DOM.

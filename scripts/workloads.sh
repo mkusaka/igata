@@ -31,6 +31,18 @@ test_guest() {
     "$bin" compile "$work/$name.wasm" -o "$project" "$@"
     mkdir -p "$project/tests"
     cp "scripts/workloads/$harness.rs" "$project/tests/workload.rs"
+    if [[ $harness == database ]]; then
+        local cases="$project/tests"
+        if [[ -n ${IGATA_SQLITE_CASES:-} ]]; then
+            cp "$IGATA_SQLITE_CASES/select1.test" "$IGATA_SQLITE_CASES/logic.test" "$cases/"
+        else
+            curl -fsSL --retry 3 https://raw.githubusercontent.com/sqlite/sqlite/3cd92ce875fd4e5601e535c35fef33494a6684e3/test/select1.test -o "$cases/select1.test"
+            curl -fsSL --retry 3 https://raw.githubusercontent.com/duckdb/sqllogictest/42dfb23fd8476aa2c04a0fa1cdf15114ac83320b/test/select1.test -o "$cases/logic.test"
+        fi
+        printf '%s  %s\n' d4d18eee37ac4bfbb8240ef59cc4c6b55db78655488da4eb4640ed497485713f "$cases/select1.test" | sha256sum --check --status
+        printf '%s  %s\n' e93b83d64d06f78aee0e690455b6c604e86ad9a339f77d927a782cefb6b0e1d5 "$cases/logic.test" | sha256sum --check --status
+        python3 scripts/workloads/sqlite_cases.py "$cases"
+    fi
     printf 'Testing %s\n' "$name"
     local flags=()
     if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
@@ -100,7 +112,8 @@ case ${1:-smoke} in
         test_guest sqlite3 database --split-crates 140 --split 14 --entry __wasm_call_ctors \
             --entry sqlite3_initialize --entry sqlite3_malloc --entry sqlite3_free --entry sqlite3_open \
             --entry sqlite3_close_v2 --entry sqlite3_exec --entry sqlite3_prepare_v2 --entry sqlite3_step \
-            --entry sqlite3_finalize --entry sqlite3_column_int64 --entry sqlite3_errmsg
+            --entry sqlite3_finalize --entry sqlite3_column_int64 --entry sqlite3_errmsg \
+            --entry sqlite3_column_count --entry sqlite3_column_text --entry sqlite3_column_bytes
         ;;
     cpython)
         if [[ -n ${IGATA_WORKLOAD_DIR:-} ]]; then

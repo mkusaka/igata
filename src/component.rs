@@ -418,6 +418,7 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let mut bindings = String::from("pub mod component {use super::*;\n");
     bindings.push_str(include_str!("component/runtime.in"));
     bindings.push_str(include_str!("component/preview.in"));
+    bindings.push_str(include_str!("component/files.in"));
     writeln!(
         bindings,
         "static LOWER:&[(&str,&str,Sig)]=&[{}];",
@@ -435,4 +436,28 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
         wasm: linker.encode()?,
         bindings,
     })
+}
+
+/// Print the world reconstructed from the validated component, with the
+/// packages providing imported and exported interfaces included inline.
+#[cfg(feature = "wit")]
+pub fn wit(input: &Path) -> Result<String, String> {
+    let bytes = wat::parse_file(input).map_err(|e| e.to_string())?;
+    if !Parser::is_component(&bytes) {
+        return Err("expected a WebAssembly component".into());
+    }
+    let decoded = wit_component::decode(&bytes).map_err(|e| format!("cannot decode WIT: {e:#}"))?;
+    let mut printer = wit_component::WitPrinter::default();
+    let root = decoded.package();
+    let packages = decoded
+        .resolve()
+        .packages
+        .iter()
+        .filter_map(|(id, _)| (id != root).then_some(id))
+        .collect::<Vec<_>>();
+    printer
+        .emit_docs(false)
+        .print(decoded.resolve(), root, &packages)
+        .map_err(|e| format!("cannot print WIT: {e:#}"))?;
+    Ok(printer.output.into())
 }

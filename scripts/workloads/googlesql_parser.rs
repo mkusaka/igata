@@ -47,9 +47,14 @@ fn field(tag: u8, data: &[u8]) -> &[u8] {
     &data[2..2 + usize::from(data[1])]
 }
 
-#[test]
-fn parse_format_and_recover() {
+fn instance() -> Vm {
     let host = Wasi::builder()
+        .env("TZDIR", "/tz")
+        .mount_readonly(
+            "tz/America/Los_Angeles",
+            include_bytes!("Los_Angeles").to_vec(),
+        )
+        .unwrap()
         .clock(|_| Some(1_000_000_000))
         .random(|buf| {
             buf.fill(1);
@@ -67,7 +72,13 @@ fn parse_format_and_recover() {
     )
     .unwrap();
     vm.export__initialize().unwrap();
-    vm.export_wasm_init().unwrap();
+    assert_eq!(vm.export_wasm_init().unwrap(), 0);
+    vm
+}
+
+#[test]
+fn parse_format_and_recover() {
+    let mut vm = instance();
     let options = call(&mut vm, "w_765_0", &[]);
     assert_eq!(options[0], 8);
     assert!(options[1..].iter().any(|b| b & 127 != 0));
@@ -105,4 +116,46 @@ fn parse_format_and_recover() {
         }
     }
     assert!(call(&mut vm, "w_765_16", &encode(10, &options)).is_empty());
+}
+
+#[test]
+fn analyze_literals_and_reject_unknown_table() {
+    let mut vm = instance();
+    let options = call(&mut vm, "w_611_0", &[]);
+    let factory = call(&mut vm, "w_1561_0", &[]);
+    let mut request = encode(10, b"catalog");
+    request.extend(encode(18, &factory));
+    let catalog = call(&mut vm, "w_1482_0", &request);
+    for handle in [&options, &factory, &catalog] {
+        assert_eq!(handle[0], 8);
+        assert!(handle[1..].iter().any(|b| b & 127 != 0));
+    }
+    let missing = "select * from unknown_table";
+    for sql in ["select 1", missing, "select 123 as answer", "select 'ok'"] {
+        let mut request = encode(10, sql.as_bytes());
+        request.extend(encode(18, &options));
+        request.extend(encode(26, &catalog));
+        request.extend(encode(34, &factory));
+        let analyzed = call(&mut vm, "w_0_2", &request);
+        if sql == missing {
+            assert_eq!(
+                field(122, &analyzed),
+                b"Table not found: unknown_table [at 1:15]"
+            );
+            continue;
+        }
+        let output = encode(10, field(18, &analyzed));
+        let statement = call(&mut vm, "w_615_9", &output);
+        let resolved = encode(10, field(10, &statement));
+        // ResolvedQueryStmt from the analyzer, independent of the parser AST kind.
+        assert_eq!(call(&mut vm, "w_1293_23", &resolved), [8, 39]);
+        assert!(call(&mut vm, "w_615_12", &output).is_empty());
+    }
+    for (release, handle) in [
+        ("w_1482_129", catalog),
+        ("w_1561_69", factory),
+        ("w_611_87", options),
+    ] {
+        assert!(call(&mut vm, release, &encode(10, &handle)).is_empty());
+    }
 }

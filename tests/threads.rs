@@ -126,3 +126,30 @@ fn all_integer_atomic_widths_match_v8() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn checked_thread_spawn_abi() {
+    let dir = std::env::temp_dir().join(format!("igata-spawn-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let wat = dir.join("abi.wat");
+    for (arg, tid, valid) in [
+        ("i64", "i32", false),
+        ("i32", "f32", false),
+        ("i32", "i32", true),
+    ] {
+        fs::write(
+            &wat,
+            format!(
+                r#"(module
+            (import "wasi" "thread-spawn" (func (param {arg}) (result i32)))
+            (memory 1 1 shared)
+            (func (export "wasi_thread_start") (param {tid} i32)))"#
+            ),
+        )
+        .unwrap();
+        igata::compile(&wat, &dir.join("guest")).unwrap();
+        let source = fs::read_to_string(dir.join("guest/src/lib.rs")).unwrap();
+        assert!(source.contains(&format!("const VALID_THREAD_ABI:bool={valid};")));
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

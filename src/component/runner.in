@@ -3,6 +3,22 @@ use igata_guest::{ComponentValue as V, Instance, Limits, Trap, component::Previe
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
+fn snapshot(path: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    if !std::fs::metadata(path)?.is_file() {
+        return Err("expected a regular input file".into());
+    }
+    let file = std::fs::File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err("expected a regular input file".into());
+    }
+    let mut data = vec![];
+    file.take((16 << 20) + 1).read_to_end(&mut data)?;
+    if data.len() > 16 << 20 {
+        return Err("input larger than 16 MiB".into());
+    }
+    Ok(data)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(3);
     let name = args.next().ok_or("expected component export")?;
@@ -18,16 +34,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .env
                 .push((val, args.next().ok_or("missing environment value")?)),
             "stdin" => host.stdin = val.into_bytes(),
-            "stdin-file" => {
-                let file = std::fs::File::open(val)?;
-                if !file.metadata()?.is_file() {
-                    return Err("expected a regular input file".into());
-                }
-                file.take((16 << 20) + 1).read_to_end(&mut host.stdin)?;
-                if host.stdin.len() > 16 << 20 {
-                    return Err("input larger than 16 MiB".into());
-                }
-            }
+            "stdin-file" => host.stdin = snapshot(&val)?,
+            "mount" => host.mount(&val, snapshot(&args.next().ok_or("missing input file")?)?)?,
+            "scratch" => host.scratch = val.parse()?,
             "fuel" => limits.fuel = val.parse()?,
             "pages" => limits.max_pages = val.parse()?,
             "depth" => limits.max_call_depth = val.parse()?,

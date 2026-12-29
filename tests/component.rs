@@ -28,3 +28,71 @@ fn validate_and_select_nested_core() {
     assert!(code.contains("export_second") && !code.contains("export_first"));
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn linked_instances_and_canonical_values() {
+    use std::{fs, path::Path, process::Command};
+    let dir = std::env::temp_dir().join(format!("igata-lifts-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    igata::generate(
+        Path::new("tests/guests/component.wat"),
+        &dir,
+        &igata::Options {
+            split_crates: 3,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    fs::write(
+        dir.join("src/main.rs"),
+        include_str!("fixtures/component.in"),
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
+            .arg(dir.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn component_cli_lifts_string() {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
+        .args(["component", "tests/guests/component.wat", "utf16", "aπ𐐀"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(output.stdout, "aπ𐐀\n".as_bytes());
+}
+
+#[cfg(feature = "wit")]
+#[test]
+fn decode_wit_signatures() {
+    let file = std::path::Path::new("tests/guests/component.wat");
+    let world = igata::component::wit(file).unwrap();
+    assert!(
+        world.contains("import double: func(value: u32) -> u32;"),
+        "{world}"
+    );
+    assert!(
+        world.contains("export utf8: func(text: string) -> string;"),
+        "{world}"
+    );
+    assert!(world.contains("list<u8>"));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
+        .arg("wit")
+        .arg(file)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, world.as_bytes());
+    assert!(igata::component::wit(std::path::Path::new("tests/guests/control.wat")).is_err());
+}

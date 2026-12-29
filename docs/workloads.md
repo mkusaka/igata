@@ -82,7 +82,7 @@ interpreter. An additional `micropython` lane translates the
 with exception handling. Its test passes a small Python program through
 the guest command line. The module has 1,512 functions including imports.
 MicroPython and CPython are separate implementations.
-These checks leave CPython compatibility open.
+For CPython startup and standard library execution see the [large guest suite](large.md).
 
 ### Large function compilation
 
@@ -167,3 +167,17 @@ functions and omitting empty fragments reduced the root Rust file from
 groups and one support crate. A fresh offline Ohm debug test build with
 one worker, debug info disabled and mold finished in 6.32 seconds.
 This observation excludes translation and applies only to the selected ABI.
+
+## Extended execution
+
+The selected exports above provide short regressions. The separate
+[large guest suite](large.md) exercises complete interpreter startup,
+SQL parsing and analysis, and SVG layout. See [Linux](linux.md),
+[SpiderMonkey](spidermonkey.md) and [llama.cpp](llama.md) for experiments.
+
+Run `WASI_SDK_PATH="$PWD/sdk" bash scripts/lua-suite.sh` for the Lua 5.4.7
+interpreter and 19 unmodified upstream test scripts. Each script gets a
+fresh instance. The port uses the suite's soft and portable modes and
+exposes the C locale supported by this libc build. The locals test runs
+tracegc.lua, whose finalizer prints dots to stderr. The harness accepts
+only these progress bytes for this one case.

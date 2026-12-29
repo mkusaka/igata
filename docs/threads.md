@@ -31,3 +31,17 @@ The second example assumes a returning command with a `wasi_thread_start(i32, i3
 ## Tests
 
 `cargo test --test threads -- --test-threads=1` needs Node.js. The exact same Wasm module runs in V8 and generated Rust for 4,032 cases across all 63 load, store, exchange, compare-exchange and arithmetic subopcodes. Each case checks the returned value and all eight bytes around the operation. A separate split-crate guest covers eight-thread contention, selective wakeups, nested WASI spawn, spawn limits, cancellation, deadlines, out-of-bounds and alignment traps, vector writes, bulk copies, unshared state and concurrent growth across memory32 and memory64.
+
+## Real pthread guest
+
+Set `WASI_SDK_PATH` to the WASI SDK 35 installation root, then run
+`bash scripts/pthreads.sh`. The script compiles [C code](../scripts/workloads/pthreads.c)
+and the SDK's actual pthread implementation with `wasm32-wasip1-threads`,
+`-pthread`, imported shared memory and a 32 MiB growth cap. The [Rust
+driver](../scripts/workloads/pthreads.rs) executes the generated command with
+a four-thread allowance. Each worker checks its initialized TLS through
+its return value. The parent and workers rendezvous on a mutex and a
+condition variable. The guest checks 8,192 atomic increments and a mutex-
+protected sum of 110,592, joins all workers, and reports success through
+WASI stdout. The host checks the exit status, the output and child traps.
+A local Ohm and mold run passed 64 repeats of this generated test.

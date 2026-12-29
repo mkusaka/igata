@@ -171,8 +171,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let bench = args[0] == "bench";
     let component = args[0] == "component";
     let c = parse(&args[2..], bench, component)?;
-    if component && (c.profile_funcs.is_some() || c.scratch.is_some() || !c.mounts.is_empty()) {
+    if component && c.profile_funcs.is_some() {
         return Err("unsupported component host option".into());
+    }
+    if component
+        && !wasmparser::Parser::is_component(&wat::parse_file(input).map_err(|e| e.to_string())?)
+    {
+        return Err("expected a WebAssembly component".into());
     }
     let scratch = Scratch::new()?;
     let dir = &scratch.0;
@@ -185,12 +190,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
     igata::generate(Path::new(input), dir, &options)?;
     let generation = start.elapsed();
     let driver = if component {
-        if !fs::read_to_string(dir.join("src/lib.rs"))
-            .map_err(|e| e.to_string())?
-            .contains("pub mod component {use super::*;")
-        {
-            return Err("expected a WebAssembly component".into());
-        }
         include_str!("component/runner.in")
     } else {
         include_str!("runner.in")

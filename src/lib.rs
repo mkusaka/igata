@@ -472,6 +472,26 @@ native-simd=[]
     root.push_str(include_str!("snapshot.in"));
     root.push_str(include_str!("worker.in"));
     if m.memories.iter().any(|mem| mem.shared) {
+        // The opt-in WASI thread host only accepts the standard scalar ABI.
+        // A custom host can still implement an unrelated extension of its own.
+        let valid_spawn = m.imports.iter().enumerate().all(|(i, (module, name))| {
+            if module != "wasi" || name != "thread-spawn" {
+                return true;
+            }
+            let sig = m.sig(i as u32);
+            sig.params() == [ValType::I32] && sig.results() == [ValType::I32]
+        });
+        let valid_start = m.exports.iter().any(|(name, id)| {
+            let sig = m.sig(*id);
+            name == "wasi_thread_start"
+                && sig.params() == [ValType::I32, ValType::I32]
+                && sig.results().is_empty()
+        });
+        writeln!(
+            root,
+            "const VALID_THREAD_ABI:bool={};",
+            valid_spawn && valid_start
+        )?;
         root.push_str(include_str!("threads.in"));
     }
     root.push_str("fn export(name:&str)->Option<usize>{match name{\n");
