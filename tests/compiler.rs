@@ -155,3 +155,22 @@ fn split_guest_preserves_indirect_calls_and_traps() {
             .success()
     );
 }
+
+#[test]
+fn exception_handlers_unwind_nested_frames() {
+    let t = Temp::new("exceptions");
+    igata::compile(Path::new("tests/guests/exceptions.wat"), &t.0).unwrap();
+    fs::write(
+        t.0.join("src/main.rs"),
+        include_str!("fixtures/exception.in"),
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "--manifest-path"])
+            .arg(t.0.join("Cargo.toml"))
+            .status()
+            .unwrap()
+            .success()
+    );
+}

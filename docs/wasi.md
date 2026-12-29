@@ -16,6 +16,7 @@ The default export is `_start`. Positional arguments after the export are unsign
 | `--arg TEXT` | Append one WASI argument. No implicit program name. |
 | `--env KEY=VALUE` | Append an environment entry. No inherited environment. |
 | `--stdin TEXT` | Supply finite UTF-8 input. Defaults to immediate EOF. |
+| `--stdin-file FILE` | Read up to 16 MiB of binary input from one regular file. Mutually exclusive with `--stdin`. |
 | `--output-limit N` | Combined stdout and stderr budget in bytes. Defaults to 1 MiB. |
 | `--mount NAME=FILE` | Snapshot one explicitly supplied regular file under the virtual root. Maximum 16 MiB per snapshot. |
 | `--scratch N` | Permit file creation in memory. Budget includes mounted bytes. |

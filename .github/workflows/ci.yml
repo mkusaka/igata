@@ -34,3 +34,24 @@ jobs:
       - run: bash scripts/workloads.sh
       - run: bash scripts/workloads.sh large
       - run: bash scripts/workloads.sh inflate
+  upstream:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold make tcl
+          rustup default stable
+      - name: Verify WASI SDK archive
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-35/wasi-sdk-35.0-x86_64-linux.tar.gz -o sdk.tar.gz
+          echo '92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72  sdk.tar.gz' | sha256sum -c -
+          mkdir -p sdk
+          tar -xzf sdk.tar.gz --strip-components=1 -C sdk
+      - name: Test pinned zlib, Lua and SQLite C recipes
+        run: WASI_SDK_PATH="$PWD/sdk" bash scripts/workloads.sh sdk

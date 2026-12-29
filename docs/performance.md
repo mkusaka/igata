@@ -79,3 +79,26 @@ For direct embedding, `igata compile INPUT --profile-funcs` enables counters on 
 The CLI marks functions with at least one percent of the highest entry count as hot. A hot profile can expand the integer-leaf substitution budget and mark infrequently called bodies cold. Counts describe call frequency only. A single entry can contain the majority of a program’s runtime. Verify changes on independent inputs.
 
 A 101-sample balanced regression check after introducing optional counters, with collection disabled, measured medians of 1.779 ns for mix, 3.593 ns for ring and 4.635 ns for calls. The generated crate contained 70,929 Rust source bytes and passed every numerical and memory comparison. This single run includes other compiler changes and cannot isolate instrumentation overhead.
+
+## Native C, V8 and Wasmtime
+
+Optional comparison mode requires a POSIX C11 compiler, Node and the Python `wasmtime` package. Install benchmark tools in an isolated environment before starting offline measurements. Generated crates and the default performance matrix do not depend on these tools.
+
+```sh
+python3 -m venv target/perf-env
+. target/perf-env/bin/activate
+python3 -m pip install wasmtime==51.0.0
+RUSTUP_TOOLCHAIN=ohm IGATA_COMPARE=1 bash scripts/perf.sh balanced
+```
+
+The script assembles the combined WAT once and supplies the same Wasm binary to Igata, Node's V8 and Wasmtime. The report includes that binary's SHA-256 digest. The C11 reference uses unsigned 32-bit arithmetic and `-O3`. Every implementation executes the same seed sequence, loop counts, warm-ups and retained ring state. Any result mismatch fails the command, including a mismatch during warm-up.
+
+One Linux x86-64 run with 101 measured samples of 50,000 iterations each produced these medians in nanoseconds per iteration. The compilers were Ohm 1.100.0-18 and GCC 14.2.0. The engines were V8 13.6.233.17-node.66 and Wasmtime 51.0.0. The input binary was 259 bytes.
+
+| Kernel | Igata balanced | Native Rust | Native C | V8 | Wasmtime via Python |
+|---|---:|---:|---:|---:|---:|
+| Mix | 1.580 | 1.477 | 1.441 | 1.427 | 2.014 |
+| Ring | 3.239 | 2.571 | 2.379 | 2.431 | 3.692 |
+| Calls | 4.040 | 0.594 | 0.577 | 0.589 | 3.015 |
+
+These are end-to-end loop timings with one host-to-guest call per sample. The Wasmtime column includes Python binding overhead, amortized over the loop. Guest instantiation and engine compilation are excluded. Engine defaults differ from Igata's budget checks. Native and JIT compilers may inline or simplify the calls loop. All measurements came from the same shared host in successive runs. Differences in scheduler load, runtime overhead and optimization policy prevent drawing universal engine rankings from this sample.

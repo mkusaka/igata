@@ -19,6 +19,9 @@ pub enum Trap {
     UnknownImport,
     InvalidArguments,
     UnknownExport,
+    UncaughtException(u32),
+    InvalidException,
+    HostException(u32),
 }
 
 impl std::fmt::Display for Trap {
@@ -87,6 +90,10 @@ pub struct Runtime {
     pub globals: Vec<u64>,
     pub high_globals: Vec<u64>,
     pub function_counts: Vec<u64>,
+    #[doc(hidden)]
+    pub pending: Option<u64>,
+    exceptions: Vec<GuestException>,
+    exception_slots: usize,
     pub limits: Limits,
     pub data: Vec<&'static [u8]>,
     pub elements: Vec<&'static [u64]>,
@@ -123,7 +130,36 @@ fn checked_span(
     Ok(start as usize..end as usize)
 }
 
+#[derive(Clone, Debug)]
+pub struct GuestException {
+    pub tag: u32,
+    pub low: Vec<u64>,
+    pub high: Vec<u64>,
+}
 impl Runtime {
+    pub fn exception(&self, id: u64) -> Result<&GuestException, Trap> {
+        let i = usize::try_from(id).map_err(|_| Trap::InvalidException)?;
+        self.exceptions.get(i).ok_or(Trap::InvalidException)
+    }
+    pub fn throw(&mut self, tag: u32, low: &[u64], high: &[u64]) -> Result<u64, Trap> {
+        let next = self
+            .exception_slots
+            .checked_add(1 + low.len())
+            .filter(|&n| n <= self.limits.max_stack_values)
+            .ok_or(Trap::ResourceLimitExceeded)?;
+        let id = self.exceptions.len() as u64;
+        self.exceptions
+            .try_reserve(1)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        self.exceptions.push(GuestException {
+            tag,
+            low: low.to_vec(),
+            high: high.to_vec(),
+        });
+        self.exception_slots = next;
+        Ok(id)
+    }
+
     pub fn new(
         limits: Limits,
         min_pages: u32,
@@ -175,6 +211,9 @@ impl Runtime {
             globals: Vec::new(),
             high_globals: Vec::new(),
             function_counts: Vec::new(),
+            pending: None,
+            exceptions: Vec::new(),
+            exception_slots: 0,
             limits,
             data: Vec::new(),
             elements: Vec::new(),

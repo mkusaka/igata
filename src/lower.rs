@@ -68,7 +68,12 @@ pub(super) fn lower(
         v.op(pos, &op)?;
         let i = ops.len();
         match &op {
-            If { blockty } | Block { blockty } | Loop { blockty } => {
+            Operator::TryTable {
+                try_table: wasmparser::TryTable { ty: blockty, .. },
+            }
+            | If { blockty }
+            | Block { blockty }
+            | Loop { blockty } => {
                 let (p, n) = bounds(m, *blockty);
                 stack.push(i + 1);
                 let loop_ = matches!(op, Loop { .. });
@@ -116,6 +121,7 @@ pub(super) fn lower(
         return Err("missing function end".into());
     }
     let slots = slots.max(locals + m.sig(id).results().len());
+    let mut handlers = Vec::new();
     let attr = if m.inline[id as usize].is_some() {
         "#[inline(always)]"
     } else if !m.hot.is_empty() && !m.hot.contains(&(id as usize)) {
@@ -124,8 +130,9 @@ pub(super) fn lower(
         ""
     };
     let mut s = format!(
-        "const N{id}:usize={slots};{attr}pub fn f{id}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}loop{{match pc{{\n"
+        "const N{id}:usize={slots};{attr}pub fn f{id}(rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],mut pc:usize,base:usize)->Result<Step,Trap>{{if x.len()!={slots}{{return Err(Trap::StackOverflow)}}"
     );
+    let mut code = String::new();
     let mut block = String::new();
     let mut start = 0;
     let mut terminated = false;
@@ -136,7 +143,7 @@ pub(super) fn lower(
             if !terminated {
                 writeln!(block, "pc={i};")?
             }
-            writeln!(s, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+            writeln!(code, "{start}=>{{rt.tick({cost})?;{block}}},")?;
             block.clear();
             terminated = false;
             start = i;
@@ -144,7 +151,43 @@ pub(super) fn lower(
         }
         let outer = stack.len() == 1;
         let cur = *stack.last().unwrap();
-        match op {
+        match &op {
+            Operator::TryTable { try_table } => {
+                let end = labels[i + 1].target;
+                let mut cases = String::new();
+                for catch in &try_table.catches {
+                    use wasmparser::Catch::*;
+                    let (tag, depth, reference) = match *catch {
+                        One { tag, label } => (Some(m.tag_ids[tag as usize]), label, false),
+                        OneRef { tag, label } => (Some(m.tag_ids[tag as usize]), label, true),
+                        All { label } => (None, label, false),
+                        AllRef { label } => (None, label, true),
+                    };
+                    let dest = labels[stack[stack.len() - 1 - depth as usize]];
+                    let base = dest.base;
+                    let target = dest.target;
+                    let copy = dest.count - usize::from(reference);
+                    let test =
+                        tag.map_or_else(|| "true".to_owned(), |tag| format!("ex.tag=={tag}"));
+                    write!(cases, "if {test}{{")?;
+                    if copy > 0 {
+                        write!(
+                            cases,
+                            "if ex.low.len()!={copy}{{return Err(Trap::InvalidException)}}x[{base}..{}].copy_from_slice(&ex.low);if WIDE{{hi[{base}..{}].copy_from_slice(&ex.high);}}",
+                            base + copy,
+                            base + copy
+                        )?;
+                    }
+                    if reference {
+                        write!(cases, "x[{}]=handle;", base + copy)?
+                    }
+                    write!(cases, "pc={target};break 'caught;}}")?;
+                }
+                if !cases.is_empty() {
+                    handlers.push(format!("if pc>{} && pc<{end}{{{cases}}}", i + 1));
+                }
+                stack.push(i + 1);
+            }
             Block { .. } | If { .. } | Loop { .. } => stack.push(i + 1),
             End => {
                 stack.pop();
@@ -169,7 +212,23 @@ pub(super) fn lower(
         let label = |depth: u32| labels[stack[stack.len() - 1 - depth as usize]];
         let out = &mut block;
         match op {
-            Nop | Block { .. } | Loop { .. } | Drop => {}
+            Nop | Block { .. } | Loop { .. } | Drop | Operator::TryTable { .. } => {}
+            Throw { tag_index } => {
+                let count = m.types[m.tags[tag_index as usize] as usize].params().len();
+                let tag_index = m.tag_ids[tag_index as usize];
+                let from = h - count;
+                write!(
+                    out,
+                    "let ex=rt.throw({tag_index},&x[{from}..{h}],if WIDE{{&hi[{from}..{h}]}}else{{&[]}})?;return Ok(Step::Throw(ex,{}));",
+                    i + 1
+                )?;
+                terminated = true;
+            }
+            ThrowRef => {
+                write!(out, "return Ok(Step::Throw(x[{a}],{}));", i + 1)?;
+                terminated = true
+            }
+
             End if outer => {
                 let n = m.sig(id).results().len();
                 if n > 0 {
@@ -411,6 +470,17 @@ pub(super) fn lower(
             _ => return Err(format!("unsupported operator {op:?} at byte {pos}").into()),
         }
     }
+    if m.exceptions && handlers.is_empty() {
+        s.push_str("if let Some(handle)=rt.pending.take(){return Ok(Step::Unwind(handle))}");
+    } else if m.exceptions {
+        s.push_str("if let Some(handle)=rt.pending.take(){let ex=rt.exception(handle)?;'caught:{");
+        for h in handlers.iter().rev() {
+            s.push_str(h)
+        }
+        s.push_str("return Ok(Step::Unwind(handle));}}");
+    }
+    s.push_str("loop{match pc{");
+    s.push_str(&code);
     writeln!(
         s,
         "{start}=>{{rt.tick({cost})?;{block}}},_=>return Err(Trap::Unreachable)}}}}}}"

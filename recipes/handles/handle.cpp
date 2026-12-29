@@ -1,9 +1,22 @@
 #include "handle.h"
-static Cell cell;
-Cell *acquire() {
-    if (cell.value) return nullptr;
-    cell.value = 123;
-    return &cell;
+
+// Freestanding guest with a single slot, no C++ standard library required.
+using sample::Cell;
+alignas(Cell) static unsigned char slot[sizeof(Cell)];
+static bool occupied;
+
+void *operator new(__SIZE_TYPE__, void *storage) noexcept { return storage; }
+
+Cell *acquire(unsigned initial) {
+    if (occupied) return nullptr;
+    occupied = true;
+    return new (slot) Cell(initial);
 }
-void release(Cell *ptr) { ptr->value = 0; }
+
+void release(Cell *ptr) {
+    ptr->~Cell();
+    occupied = false;
+}
+
 unsigned get_value(Cell *ptr) { return ptr->get(); }
+void increment(Cell *ptr, unsigned delta) { ptr->add(delta); }

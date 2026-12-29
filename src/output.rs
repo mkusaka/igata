@@ -8,6 +8,39 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+#[cfg(any(target_os = "macos", test))]
+fn system_alias(link: &Path, target: &Path) -> bool {
+    // Only permit Apple's exact aliases, including the relative spelling.
+    matches!(
+        (link.to_str(), target.to_str()),
+        (Some("/tmp"), Some("private/tmp" | "/private/tmp"))
+            | (Some("/var"), Some("private/var" | "/private/var"))
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn trusted_alias(path: &Path) -> Res<bool> {
+    use std::os::unix::fs::MetadataExt;
+    if path != Path::new("/tmp") && path != Path::new("/var") {
+        return Ok(false);
+    }
+    let link = fs::symlink_metadata(path)?;
+    if !link.is_symlink() || link.uid() != 0 {
+        return Ok(false);
+    }
+    let target = fs::read_link(path)?;
+    if !system_alias(path, &target) {
+        return Ok(false);
+    }
+    for component in [PathBuf::from("/private"), Path::new("/").join(target)] {
+        let meta = fs::symlink_metadata(component)?;
+        if !meta.is_dir() || meta.uid() != 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 fn exists(path: &Path, directory: bool) -> Res<bool> {
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_symlink() => Err("refusing a symlink in generated output".into()),
@@ -48,10 +81,18 @@ pub(super) struct Output {
 
 impl Output {
     pub(super) fn new(root: &Path) -> Res<Self> {
-        // Never follow an output path component through a symbolic link.
+        // Inspect each parent before descending. Only OS-owned aliases are permitted.
         let mut parent = PathBuf::new();
         for component in root.components() {
             parent.push(component);
+            #[cfg(windows)]
+            if matches!(component, Component::Prefix(_)) {
+                continue;
+            }
+            #[cfg(target_os = "macos")]
+            if parent != root && trusted_alias(&parent)? {
+                continue;
+            }
             exists(&parent, true)?;
         }
         fs::create_dir_all(root)?;
@@ -172,6 +213,21 @@ impl Drop for Output {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_known_temporary_alias_pairs_match() {
+        for (link, target, expected) in [
+            ("/tmp", "private/tmp", true),
+            ("/var", "/private/var", true),
+            ("tmp", "private/tmp", false),
+            ("/tmp/work", "private/tmp", false),
+            ("/var", "private/tmp", false),
+            ("/tmp", "private/../tmp", false),
+            ("/tmp", "/private/tmp/guest", false),
+        ] {
+            assert_eq!(system_alias(Path::new(link), Path::new(target)), expected);
+        }
+    }
 
     #[test]
     fn nested_crates_and_publish_rollback() {

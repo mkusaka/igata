@@ -63,6 +63,7 @@ impl<H: Host> Instance<H> {
         self.values.clear();
         self.values.extend_from_slice(args);
         let result = self.dispatch(id);
+        self.rt.pending = None;
         for _ in self.frames.drain(..) {
             self.rt.leave();
         }
@@ -102,14 +103,28 @@ impl<H: Host> Instance<H> {
             let regs = &mut self.values[base..base + f.slots];
             let action = if let Some((m, n)) = f.import {
                 self.rt.tick(1)?;
-                let values = self
-                    .host
-                    .call(m, n, &regs[..f.params], &mut self.rt.memory)?;
-                if values.len() != f.results {
-                    return Err(Trap::InvalidArguments);
+                match self.host.call(m, n, &regs[..f.params], &mut self.rt.memory) {
+                    Ok(values) => {
+                        if values.len() != f.results {
+                            return Err(Trap::InvalidArguments);
+                        }
+                        regs[..f.results].copy_from_slice(&values);
+                        Step::Return
+                    }
+                    Err(Trap::HostException(tag)) => {
+                        let tag = if tag == u32::MAX {
+                            tag
+                        } else {
+                            EMPTY_TAGS
+                                .get(tag as usize)
+                                .copied()
+                                .flatten()
+                                .ok_or(Trap::InvalidException)?
+                        };
+                        Step::Unwind(self.rt.throw(tag, &[], &[])?)
+                    }
+                    Err(e) => return Err(e),
                 }
-                regs[..f.results].copy_from_slice(&values);
-                Step::Return
             } else {
                 let hi = if WIDE {
                     &mut self.high[base..base + f.slots]
@@ -119,6 +134,19 @@ impl<H: Host> Instance<H> {
                 f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, hi, pc, base)?
             };
             match action {
+                Step::Throw(ex, resume) => {
+                    self.rt.pending = Some(ex);
+                    pc = resume;
+                }
+                Step::Unwind(ex) => {
+                    if let Some(frame) = self.frames.pop() {
+                        self.rt.leave();
+                        (id, base, pc) = frame;
+                        self.rt.pending = Some(ex);
+                    } else {
+                        return Err(Trap::UncaughtException(self.rt.exception(ex)?.tag));
+                    }
+                }
                 Step::Return => {
                     if let Some(frame) = self.frames.pop() {
                         self.rt.leave();

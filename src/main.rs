@@ -71,7 +71,7 @@ fn run() -> Result<(), String> {
         None | Some("help" | "--help" | "-h") => {
             println!("igata compile INPUT [-o DIR] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--profile-funcs] [--hot-funcs FILE]
 igata inspect INPUT
-igata run|bench INPUT [EXPORT [ARGS...]]
+igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE]
 igata init|fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");
             Ok(())
         }

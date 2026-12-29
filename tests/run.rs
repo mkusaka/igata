@@ -135,6 +135,7 @@ fn malformed_options_fail_before_compilation() {
     for args in [
         &["run", "missing", "--pages", "-1"][..],
         &["run", "missing", "--fuel"],
+        &["run", "missing", "--stdin", "a", "--stdin-file", "b"],
         &["run", "missing", "--env", "oops"],
         &["run", "missing", "--mount", "oops"],
         &["bench", "missing", "--iterations", "0"],
@@ -258,4 +259,28 @@ fn function_profiles_rank_calls_exclude_zeroes_and_never_overwrite() {
         generated
     );
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn stdin_snapshot_preserves_non_utf8_and_embedded_nul() {
+    let dir = std::env::temp_dir().join(format!("igata-stdin-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let file = dir.join("bytes");
+    let bytes = [255, 0, 10, 0, 128, 1];
+    std::fs::write(&file, bytes).unwrap();
+    let out = igata(
+        &[
+            "run",
+            IO,
+            "--arg",
+            "echo",
+            "--env",
+            "X=1",
+            "--stdin-file",
+            file.to_str().unwrap(),
+        ],
+        true,
+    );
+    assert_eq!(out.stdout, bytes);
+    std::fs::remove_dir_all(dir).unwrap();
 }

@@ -63,10 +63,15 @@ fn lock_regeneration_api_and_provenance() {
     f.run(&["build", "--locked"], false);
     f.run(&["build"], true);
     let lock = f.get("igata.lock");
+    assert_eq!(lock, include_str!("../recipes/wat/igata.lock"));
     assert!(!lock.contains(&*f.0.to_string_lossy()));
     f.run(&["build", "--locked"], true);
     f.run(&["generate"], true);
     assert_eq!(f.get("target/igata/igata-gcd/crate/igata.lock"), lock);
+    let manifest = f.get("target/igata/igata-gcd/crate/Cargo.toml");
+    assert!(manifest.contains("autotests = false"));
+    assert!(manifest.contains("build = false"));
+    assert!(manifest.contains("tests/recipe_0.rs"));
     let sbom = f.get("target/igata/igata-gcd/crate/bom.cdx.json");
     assert!(sbom.contains("SHA-256"));
     assert!(!sbom.contains(&*f.0.to_string_lossy()));
@@ -74,9 +79,61 @@ fn lock_regeneration_api_and_provenance() {
     f.run(&["api-diff"], true);
     f.put("api.json", r#"{"FunctionDecl:removed":{}}"#);
     f.run(&["api-diff"], false);
+    f.put("smoke.rs", "// changed test");
+    f.run(&["build", "--locked"], false);
+    f.put("smoke.rs", include_str!("../recipes/wat/smoke.rs"));
     f.put("target/igata/igata-gcd/guest.wasm", "tampered");
     f.run(&["generate"], false);
     f.put("gcd.wat", "(module)");
     f.run(&["build", "--locked"], false);
     assert_eq!(f.get("igata.lock"), lock);
+}
+
+#[test]
+fn selective_codegen_and_renamed_package() {
+    let f = Fixture::new("codegen");
+    f.put(
+        "igata.toml",
+        r#"
+[package]
+name="igata-select"
+version="0.5.0"
+license="MIT"
+[build]
+system="wat"
+artifact="guest.wat"
+[codegen]
+entry=["selected"]
+profile="size"
+split=1
+jobs=2
+"#,
+    );
+    f.put(
+        "guest.wat",
+        r#"(module (func (export "selected")) (func (export "extra")))"#,
+    );
+    f.run(&["build"], true);
+    let lib = f.get("target/igata/igata-select/crate/src/lib.rs");
+    assert!(lib.contains("export_selected"));
+    assert!(!lib.contains("export_extra"));
+    let manifest = f.get("target/igata/igata-select/crate/Cargo.toml");
+    assert!(manifest.contains("igata-select") && manifest.contains("0.5.0"));
+    assert!(manifest.contains("opt-level = \"z\""));
+}
+
+#[cfg(unix)]
+#[test]
+fn recipe_refuses_linked_artifacts() {
+    let f = Fixture::new("links");
+    f.put("igata.toml", include_str!("../recipes/wat/igata.toml"));
+    f.put("gcd.wat", include_str!("../recipes/wat/gcd.wat"));
+    f.put("smoke.rs", include_str!("../recipes/wat/smoke.rs"));
+    f.put("sentinel", "unchanged");
+    f.run(&["build"], true);
+    let output = f.0.join("target/igata/igata-gcd/crate/bom.cdx.json");
+    fs::remove_file(&output).unwrap();
+    std::os::unix::fs::symlink(f.0.join("sentinel"), &output).unwrap();
+    f.run(&["generate"], false);
+    assert_eq!(f.get("sentinel"), "unchanged");
 }

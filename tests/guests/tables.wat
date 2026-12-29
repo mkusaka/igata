@@ -1,0 +1,20 @@
+(module
+  (type $fn (func (result i32)))
+  (table $left 2 5 funcref)
+  (table $right 2 5 funcref)
+  (table $out 2 5 funcref)
+  (func $first (type $fn) i32.const 11)
+  (func $second (type $fn) i32.const 22)
+  (elem $items func $first $second)
+  (func (export "init")
+    i32.const 0 i32.const 0 i32.const 2 table.init $right $items
+    elem.drop $items)
+  (func (export "copy") (param i32 i32 i32)
+    local.get 0 local.get 1 local.get 2 table.copy $out $right
+    i32.const 0 i32.const 0 i32.const 2 table.copy $left $out)
+  (func (export "indirect") (param i32) (result i32)
+    local.get 0 call_indirect $left (type $fn))
+  (func (export "tail") (param i32) (result i32)
+    local.get 0 return_call_indirect $out (type $fn))
+  (func (export "grow") (param i32) (result i32)
+    ref.null func local.get 0 table.grow $right))

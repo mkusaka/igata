@@ -39,3 +39,6 @@ ref_as_non_null
 call_indirect
 return_call_indirect
 ref_is_null
+throw
+throw_ref
+try_table

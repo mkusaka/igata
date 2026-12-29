@@ -17,8 +17,11 @@ impl Scratch {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
         }
+        let temp = env::temp_dir()
+            .canonicalize()
+            .map_err(|e| format!("resolve temporary root: {e}"))?;
         for n in 0..128 {
-            let dir = env::temp_dir().join(format!("igata-run-{}-{n}", std::process::id()));
+            let dir = temp.join(format!("igata-run-{}-{n}", std::process::id()));
             match builder.create(&dir) {
                 Ok(()) => return Ok(Self(dir)),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -48,7 +51,7 @@ struct Config {
     depth: Option<u32>,
     output: Option<usize>,
     scratch: Option<usize>,
-    stdin: Option<String>,
+    stdin: Option<(String, String)>,
     args: Vec<String>,
     vars: Vec<(String, String)>,
     mounts: Vec<(String, PathBuf)>,
@@ -102,7 +105,12 @@ fn parse(args: &[String], bench: bool) -> Result<Config, String> {
                 }
                 c.iterations = Some(n);
             }
-            "--stdin" => c.stdin = Some(val.clone()),
+            "--stdin" | "--stdin-file" => {
+                if c.stdin.is_some() {
+                    return Err("expected one stdin source".into());
+                }
+                c.stdin = Some((arg[2..].into(), val.clone()));
+            }
             "--arg" => c.args.push(val.clone()),
             "--env" => {
                 let (k, v) = val.split_once('=').ok_or("expected --env KEY=VALUE")?;
@@ -221,8 +229,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if let Some(path) = c.profile_funcs {
         child.arg("profile").arg(path);
     }
-    if let Some(input) = c.stdin {
-        child.arg("stdin").arg(input);
+    if let Some((kind, input)) = c.stdin {
+        child.arg(kind).arg(input);
     }
     for a in c.raw {
         child.arg("raw").arg(a.to_string());

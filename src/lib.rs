@@ -15,6 +15,9 @@ struct Module {
     hot: std::collections::BTreeSet<usize>,
     inline: Vec<Option<usize>>,
     types: Vec<FuncType>,
+    tags: Vec<u32>,
+    tag_ids: Vec<u32>,
+    exceptions: bool,
     signatures: Vec<usize>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
@@ -76,6 +79,7 @@ type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     let mut v = Validator::new_with_features(
         WasmFeatures::WASM2
+            | WasmFeatures::EXCEPTIONS
             | WasmFeatures::FUNCTION_REFERENCES
             | WasmFeatures::RELAXED_SIMD
             | WasmFeatures::TAIL_CALL
@@ -83,6 +87,7 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             | WasmFeatures::MEMORY64,
     );
     let mut m = Module::default();
+    let mut tag_names = std::collections::HashMap::new();
     let mut bodies = Vec::new();
     for p in Parser::new(0).parse_all(bytes) {
         let p = p?;
@@ -112,8 +117,28 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
                             "rt.high_globals.push(0);rt.globals.push(host.global({:?},{:?})?);",
                             i.module, i.name
                         )?,
+                        TypeRef::Tag(t) => {
+                            m.exceptions = true;
+                            let id = *tag_names
+                                .entry((i.module, i.name))
+                                .or_insert(m.tags.len() as u32);
+                            if let Some(old) = m.tags.get(id as usize)
+                                && m.types[*old as usize] != m.types[t.func_type_idx as usize]
+                            {
+                                return Err("conflicting tag imports".into());
+                            }
+                            m.tag_ids.push(id);
+                            m.tags.push(t.func_type_idx)
+                        }
                         _ => return Err("unsupported import".into()),
                     }
+                }
+            }
+            TagSection(s) => {
+                m.exceptions = true;
+                for tag in s {
+                    m.tag_ids.push(m.tags.len() as u32);
+                    m.tags.push(tag?.func_type_idx)
                 }
             }
             FunctionSection(s) => {
@@ -239,19 +264,24 @@ fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
             m.wide = true;
         }
     }
-    if !m.wide {
-        'detect: for (_, body) in &bodies {
-            if !body.as_bytes().contains(&0xfd) {
-                continue;
+    for (_, body) in &bodies {
+        if m.wide && m.exceptions {
+            break;
+        }
+        let data = body.as_bytes();
+        if (m.wide || !data.contains(&0xfd))
+            && (m.exceptions || (!data.contains(&0x1f) && !data.contains(&0x0a)))
+        {
+            continue;
+        }
+        let mut ops = body.get_operators_reader()?;
+        while !ops.eof() {
+            match bytes[ops.original_position()] {
+                0xfd => m.wide = true,
+                0x1f | 0x0a => m.exceptions = true,
+                _ => {}
             }
-            let mut ops = body.get_operators_reader()?;
-            while !ops.eof() {
-                if bytes[ops.original_position()] == 0xfd {
-                    m.wide = true;
-                    break 'detect;
-                }
-                ops.read()?;
-            }
+            ops.read()?;
         }
     }
     Ok((m, bodies))
@@ -335,6 +365,18 @@ path="../support.rs"
         root.push_str(&support)
     }
     root.push_str("pub mod wasi;\n");
+    let host_tags = m
+        .tags
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            m.types[*t as usize]
+                .params()
+                .is_empty()
+                .then_some(m.tag_ids[i])
+        })
+        .collect::<Vec<_>>();
+    writeln!(root, "static EMPTY_TAGS:&[Option<u32>]=&{host_tags:?};")?;
     root.push_str(include_str!("driver.in"));
     root.push_str(include_str!("snapshot.in"));
     root.push_str("fn export(name:&str)->Option<usize>{match name{\n");

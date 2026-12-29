@@ -38,7 +38,8 @@ directory or name. Use fresh build directories in CI to avoid stale products.
 | `source` | Optional public HTTPS `git` and 40-hex `rev`. `sha256` maps relative file names to expected digests |
 | `build` | `system`, `files`, `exports`, `flags`, optional numeric Clang `tool_version`, `steps`, `artifact` |
 | `build` tests | `rust_tests` copies recipe-relative integration tests. `tests` and `benches` are command arrays run in the source directory |
-| `bindings` | `headers`, allowlist `include` (exact name or trailing star), `flags`, `nullable`, `errors`, and `resources` |
+| `bindings` | `headers`, allowlist `include` (exact name or trailing star), `flags`, `nullable`, `errors`, `resources`, and `methods` |
+| `codegen` | Optional `entry` export names, `jobs`, `split`, `split_crates`, `profile`. Packaging requires single-crate output |
 
 The `clang` and `clang++` backends compile for wasm32-wasi with optimization
 and stripped symbols. Use `-nostdlib` for freestanding code or
@@ -75,9 +76,18 @@ types alone.
 * `nullable` converts a zero pointer return to `None`. `errors` interprets
   nonzero signed status returns as `Error::Status`.
 * `resources = { acquire = "release" }` generates `Handle_acquire` for a
-  nullable, parameterless constructor paired with a one-pointer destructor.
+  nullable constructor paired with a one-pointer destructor. Constructor
+  arguments are passed through to `Handle_acquire::new`.
   The guard exclusively borrows the VM and attempts release on drop. A
   destructor trap cannot be reported from drop.
+* `methods = { acquire = ["get_value", "increment"] }` forwards the owned
+  guest pointer to each named C method. The generated methods take a
+  mutable borrow of the handle and accept the remaining typed arguments.
+* A qualified pattern such as `sample::*` captures declarations from a C++
+  namespace. The API snapshot records class tags, explicit constructors,
+  destructors, member signatures, access modifiers and enum declarations.
+  See [the handle recipe](../recipes/handles/igata.toml) and its
+  [freestanding C++ shim](../recipes/handles/handle.cpp).
 * Variadic calls, native C++ ABI methods and by-value aggregates require
   explicit C shims. Record and enum members are exposed as metadata, with
   no assumptions about guest layout.
@@ -88,8 +98,9 @@ types alone.
    `update-check` compares upstream HEAD to the pin without changing files.
 2. `build` produces a guest, bindings, the Cargo project in `crate/`,
    a minimal CycloneDX inventory and `igata.lock`. Review and commit the
-   lock. It covers the recipe, tool identifier, guest and API digests, plus
-   Git revision. It does not attest the build or enumerate transitive native
+   lock. Format 2 covers the recipe, tool identifier, guest and API digests,
+   Git revision, declared source files, headers, notices and Rust tests.
+   For additional inputs, set `source.sha256` explicitly. It does not attest the build or enumerate transitive native
    libraries. Pin the build image and SDK separately.
 3. `generate` verifies the cached guest against the lock and regenerates
    Rust. `build --locked` rebuilds the guest and rejects drift.

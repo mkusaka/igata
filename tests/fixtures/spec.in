@@ -1,4 +1,26 @@
-use igata_guest::{Instance, Limits, Trap};
+use igata_guest::{Host, Instance, Limits, Trap};
+
+// The specification environment supplies a printing import with no results.
+// The try_table fixture also binds a stateless, no-argument throwing import.
+struct Spectest(Option<u32>);
+impl Host for Spectest {
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u64],
+        _: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        match (module, name, args.len()) {
+            ("spectest", "print_i32_f32", 2) => Ok(Vec::new()),
+            ("test", "throw", 0) => Err(self
+                .0
+                .map(Trap::HostException)
+                .unwrap_or(Trap::UnknownImport)),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
 
 fn matches_value(expected: &str, actual: u128) -> bool {
     if let Some((kind, lanes)) = expected.split_once(':') {
@@ -18,7 +40,17 @@ fn matches_value(expected: &str, actual: u128) -> bool {
     }
 }
 fn main() {
-    let mut guest = Instance::new((), Limits::default()).unwrap();
+    let mut guest = Instance::new(
+        Spectest(env!("IGATA_TAG_IMPORT").parse().ok()),
+        Limits::default(),
+    )
+    .unwrap();
+    if let Ok(tag) = env!("IGATA_TAG_EXPORT").parse() {
+        assert_eq!(
+            guest.invoke("throw", &[]),
+            Err(Trap::UncaughtException(tag))
+        );
+    }
     for line in include_str!("../cases.txt").lines() {
         let mut fields = line.split('\t');
         let name = fields.next().unwrap();
@@ -34,6 +66,7 @@ fn main() {
             "integer divide by zero" => actual == Err(Trap::IntegerDivisionByZero),
             "integer overflow" => actual == Err(Trap::IntegerOverflow),
             "invalid conversion to integer" => actual == Err(Trap::InvalidConversionToInteger),
+            "exception" => matches!(actual, Err(Trap::UncaughtException(_))),
             "invoke" => actual.is_ok(),
             "out of bounds table access" => actual == Err(Trap::TableOutOfBounds),
             "indirect call type mismatch" => actual == Err(Trap::IndirectCallTypeMismatch),

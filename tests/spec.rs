@@ -72,15 +72,34 @@ fn script(dir: &Path, name: &str, source: &str) {
     let mut invoked = 0;
     let mut negative = 0;
     let mut unsupported = 0;
+    let mut registered = false;
+    let mut registration = None;
+    let mut exported = None;
+    let mut imported = None;
     for directive in script.directives {
         let line = directive.span().linecol_in(source).0 + 1;
         let case = match directive {
+            Register {
+                name: "test",
+                module: None,
+                ..
+            } if name == "try_table" => {
+                // Register the fixture only after checking the source guest
+                // really throws its exported e0 tag on a call to test.throw.
+                registration = Some(exported.expect("missing e0 export"));
+                continue;
+            }
             Module(mut module) => {
                 if out.exists() {
-                    execute_module(&out, name, &lines);
+                    execute_module(&out, name, &lines, imported, registration);
+                    registered |= registration.take().is_some();
                     lines.clear();
                 }
-                fs::write(&input, module.encode().unwrap()).unwrap();
+                let bytes = module.encode().unwrap();
+                let (tag_export, tag_import) = fixture_tags(&bytes);
+                exported = tag_export;
+                imported = registered.then_some(tag_import.unwrap_or(u32::MAX));
+                fs::write(&input, bytes).unwrap();
                 igata::compile(&input, &out).unwrap_or_else(|err| panic!("{name}:{line}: {err}"));
                 continue;
             }
@@ -106,6 +125,10 @@ fn script(dir: &Path, name: &str, source: &str) {
                     .collect::<Option<Vec<_>>>();
                 values.map(|v| (call, v.join(" ")))
             }
+            AssertException {
+                exec: WastExecute::Invoke(call),
+                ..
+            } => Some((call, "exception".to_string())),
             Invoke(call) => Some((call, "invoke".to_string())),
             AssertExhaustion { call, message, .. } => Some((call, message.into())),
             AssertTrap {
@@ -144,10 +167,50 @@ fn script(dir: &Path, name: &str, source: &str) {
         "new unsupported directives in pinned scripts"
     );
     assert!(invoked > 0);
-    execute_module(&out, name, &lines);
+    execute_module(&out, name, &lines, imported, registration);
 }
 
-fn execute_module(out: &Path, name: &str, lines: &str) {
+// This fixture models a single stateless no-argument throwing import.
+// Resolve its identity from each guest's own tag namespace.
+fn fixture_tags(bytes: &[u8]) -> (Option<u32>, Option<u32>) {
+    use wasmparser::{ExternalKind, Parser, Payload, TypeRef};
+    let mut index = 0;
+    let mut imported = None;
+    let mut exported = None;
+    for section in Parser::new(0).parse_all(bytes) {
+        match section.unwrap() {
+            Payload::ImportSection(imports) => {
+                for import in imports {
+                    let i = import.unwrap();
+                    if let TypeRef::Tag(_) = i.ty {
+                        if i.module == "test" && i.name == "e0" {
+                            imported.get_or_insert(index);
+                        }
+                        index += 1;
+                    }
+                }
+            }
+            Payload::ExportSection(exports) => {
+                for export in exports {
+                    let e = export.unwrap();
+                    if e.kind == ExternalKind::Tag && e.name == "e0" {
+                        exported = Some(e.index);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    (exported, imported)
+}
+
+fn execute_module(
+    out: &Path,
+    name: &str,
+    lines: &str,
+    imported: Option<u32>,
+    registration: Option<u32>,
+) {
     fs::write(out.join("cases.txt"), lines).unwrap();
     fs::write(out.join("src/main.rs"), include_str!("fixtures/spec.in")).unwrap();
     assert!(
@@ -155,6 +218,14 @@ fn execute_module(out: &Path, name: &str, lines: &str) {
             .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
             .arg(out.join("Cargo.toml"))
             .env("CARGO_TARGET_DIR", out.join("target"))
+            .env(
+                "IGATA_TAG_IMPORT",
+                imported.map(|n| n.to_string()).unwrap_or_default()
+            )
+            .env(
+                "IGATA_TAG_EXPORT",
+                registration.map(|n| n.to_string()).unwrap_or_default()
+            )
             .status()
             .unwrap()
             .success(),

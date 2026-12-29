@@ -24,7 +24,19 @@ struct Recipe {
     source: Source,
     build: Build,
     #[serde(default)]
+    codegen: Codegen,
+    #[serde(default)]
     bindings: bindings::Config,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Codegen {
+    entry: Vec<String>,
+    profile: String,
+    jobs: usize,
+    split: usize,
+    split_crates: usize,
 }
 
 #[derive(Deserialize)]
@@ -118,7 +130,28 @@ fn digest(file: &Path) -> Res<String> {
 
 fn json_file(path: &Path, data: &Value) -> Res<()> {
     let json = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
-    fs::write(path, format!("{json}\n")).map_err(io)
+    replace(path, format!("{json}\n").as_bytes())
+}
+
+// Replace a file by name. A pre-existing hard link must never mutate its other names.
+fn replace(path: &Path, bytes: &[u8]) -> Res<()> {
+    if path.is_symlink() {
+        return Err("refusing to replace a symlink".into());
+    }
+    let tmp = path.with_added_extension(format!("new-{}", std::process::id()));
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&tmp)
+        .map_err(io)?;
+    let result = file.write_all(bytes).and_then(|_| {
+        drop(file);
+        fs::rename(&tmp, path)
+    });
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result.map_err(io)
 }
 
 fn git() -> Command {
@@ -360,10 +393,48 @@ fn diff(path: &Path, new: &Value) -> Res<()> {
 }
 
 impl Recipe {
-    fn emit(&self, src: &Path, base: &Path, work: &Path, wasm: &Path, lock: &Value) -> Res<()> {
+    fn inputs(&self, src: &Path, base: &Path) -> Res<Value> {
+        let mut inputs = BTreeMap::new();
+        let files = self
+            .build
+            .files
+            .iter()
+            .chain(&self.bindings.headers)
+            .chain(&self.package.notices);
+        for name in files {
+            inputs.insert(format!("source/{name}"), digest(&child(src, name)?)?);
+        }
+        if matches!(self.build.system.as_str(), "wat" | "wasm")
+            && let Some(name) = &self.build.artifact
+        {
+            inputs.insert(format!("source/{name}"), digest(&child(src, name)?)?);
+        }
+        for name in &self.build.rust_tests {
+            inputs.insert(format!("recipe/{name}"), digest(&child(base, name)?)?);
+        }
+        Ok(json!(inputs))
+    }
+
+    fn emit(
+        &self,
+        src: &Path,
+        base: &Path,
+        work: &Path,
+        wasm: &Path,
+        lock: &Value,
+    ) -> crate::Res<()> {
         let out = work.join("crate");
         let pkg = &self.package;
-        crate::compile(wasm, &out)?;
+        let options = crate::Options {
+            entries: self.codegen.entry.clone(),
+            jobs: self.codegen.jobs,
+            split: self.codegen.split,
+            split_crates: self.codegen.split_crates,
+            profile: self.codegen.profile.clone(),
+            ..Default::default()
+        };
+        crate::generate(wasm, &out, &options)?;
+        let mut stage = crate::output::Output::new(&out)?;
         let manifest = out.join("Cargo.toml");
         let mut toml: toml::Table = toml::from_str(&fs::read_to_string(&manifest).map_err(io)?)
             .map_err(|e| e.to_string())?;
@@ -378,37 +449,78 @@ impl Recipe {
         ] {
             package.insert(key.into(), toml::Value::String(value.clone()));
         }
-        fs::write(manifest, toml::to_string(&toml).map_err(|e| e.to_string())?).map_err(io)?;
-        if !self.bindings.headers.is_empty() {
-            fs::copy(work.join("bindings.rs"), out.join("src/bindings.rs")).map_err(io)?;
-            writeln!(
-                OpenOptions::new()
-                    .append(true)
-                    .open(out.join("src/lib.rs"))
-                    .map_err(io)?,
-                "\npub mod bindings;"
-            )
-            .map_err(io)?;
+        // Explicit test targets keep files from a previous recipe revision out
+        // of Cargo discovery. A stale build.rs must never be executed.
+        for field in [
+            "autotests",
+            "autobins",
+            "autoexamples",
+            "autobenches",
+            "build",
+        ] {
+            package.insert(field.into(), toml::Value::Boolean(false));
         }
-        fs::copy(work.join("api.json"), out.join("api.json")).map_err(io)?;
+        let mut include = vec![
+            "src/**".to_owned(),
+            "api.json".into(),
+            "igata.lock".into(),
+            "bom.cdx.json".into(),
+        ];
+        include.extend((0..pkg.notices.len()).map(|i| format!("NOTICE-{i}")));
+        include.extend((0..self.build.rust_tests.len()).map(|i| format!("tests/recipe_{i}.rs")));
+        package.insert("include".into(), toml::Value::try_from(include)?);
+        let tests: Vec<_> = (0..self.build.rust_tests.len())
+            .map(|i| {
+                let mut test = toml::Table::new();
+                test.insert("name".into(), toml::Value::String(format!("recipe_{i}")));
+                test.insert(
+                    "path".into(),
+                    toml::Value::String(format!("tests/recipe_{i}.rs")),
+                );
+                toml::Value::Table(test)
+            })
+            .collect();
+        if !tests.is_empty() {
+            toml.insert("test".into(), toml::Value::Array(tests));
+        }
+        stage.put(&manifest, toml::to_string(&toml)?)?;
+        if !self.bindings.headers.is_empty() {
+            stage.put(
+                &out.join("src/bindings.rs"),
+                fs::read(work.join("bindings.rs"))?,
+            )?;
+            let lib = out.join("src/lib.rs");
+            let mut source = fs::read_to_string(&lib)?;
+            source.push_str("\npub mod bindings;\n");
+            stage.put(&lib, source)?;
+        }
+        stage.put(&out.join("api.json"), fs::read(work.join("api.json"))?)?;
         for (i, notice) in pkg.notices.iter().enumerate() {
-            fs::copy(child(src, notice)?, out.join(format!("NOTICE-{i}"))).map_err(io)?;
+            stage.put(
+                &out.join(format!("NOTICE-{i}")),
+                fs::read(child(src, notice)?)?,
+            )?;
         }
         for (i, test) in self.build.rust_tests.iter().enumerate() {
-            fs::create_dir_all(out.join("tests")).map_err(io)?;
-            fs::copy(child(base, test)?, out.join(format!("tests/recipe_{i}.rs"))).map_err(io)?;
+            stage.put(
+                &out.join(format!("tests/recipe_{i}.rs")),
+                fs::read(child(base, test)?)?,
+            )?;
         }
-        json_file(&out.join("igata.lock"), lock)?;
-        json_file(
-            &out.join("bom.cdx.json"),
-            &json!({
-                "bomFormat":"CycloneDX","specVersion":"1.5","version":1,
-                "metadata":{"component":{"type":"library","name":pkg.name,"version":pkg.version,
-                    "licenses":[{"expression":pkg.license}]}},
-                "components":[{"type":"file","name":"guest.wasm",
-                    "hashes":[{"alg":"SHA-256","content":lock["wasm_sha256"]}]}]
-            }),
-        )
+        let inventory = json!({
+            "bomFormat":"CycloneDX","specVersion":"1.5","version":1,
+            "metadata":{"component":{"type":"library","name":pkg.name,"version":pkg.version,
+                "licenses":[{"expression":pkg.license}]}},
+            "components":[{"type":"file","name":"guest.wasm",
+                "hashes":[{"alg":"SHA-256","content":lock["wasm_sha256"]}]}]
+        });
+        for (name, value) in [("igata.lock", lock), ("bom.cdx.json", &inventory)] {
+            stage.put(
+                &out.join(name),
+                format!("{}\n", serde_json::to_string_pretty(value)?),
+            )?;
+        }
+        stage.commit()
     }
 }
 
@@ -464,8 +576,14 @@ pub fn run(args: &[String]) -> Res<()> {
             Err("upstream HEAD differs from pin".into())
         };
     }
-    let work = base.join("target/igata").join(name);
-    fs::create_dir_all(&work).map_err(io)?;
+    let mut work = base.to_owned();
+    for component in ["target", "igata", name.as_str()] {
+        work.push(component);
+        if work.is_symlink() {
+            return Err("refusing a symlink in the recipe work directory".into());
+        }
+        fs::create_dir_all(&work).map_err(io)?;
+    }
     let src = recipe.source.fetch(base, &work)?;
     if cmd == "fetch" {
         return Ok(());
@@ -490,6 +608,17 @@ pub fn run(args: &[String]) -> Res<()> {
     } else {
         None
     };
+    let recipe_hash = digest(&file)?;
+    let inputs = recipe.inputs(&src, base)?;
+    if before
+        .as_ref()
+        .is_some_and(|v| v["inputs"] != inputs || v["recipe_sha256"] != recipe_hash)
+    {
+        return Err("igata.lock differs from recipe inputs".into());
+    }
+    if cmd == "package" && recipe.codegen.split_crates > 1 {
+        return Err("a distributable package requires single-crate output".into());
+    }
     let tool = if cmd == "generate" {
         before
             .as_ref()
@@ -501,15 +630,17 @@ pub fn run(args: &[String]) -> Res<()> {
     };
     generate()?;
     let lock = json!({
-        "format": 1, "igata": env!("CARGO_PKG_VERSION"), "tool": tool,
+        "format": 2, "inputs":inputs, "igata": env!("CARGO_PKG_VERSION"), "tool": tool,
         "git":recipe.source.git,"revision":recipe.source.rev,
-        "recipe_sha256": digest(&file)?, "wasm_sha256":digest(&wasm)?,
+        "recipe_sha256": recipe_hash, "wasm_sha256":digest(&wasm)?,
         "api_sha256":digest(&work.join("api.json"))?,
     });
     if before.is_some_and(|v| v != lock) {
         return Err("igata.lock differs from build output".into());
     }
-    recipe.emit(&src, base, &work, &wasm, &lock)?;
+    recipe
+        .emit(&src, base, &work, &wasm, &lock)
+        .map_err(|e| e.to_string())?;
     if !locked && cmd != "generate" {
         json_file(&lock_path, &lock)?;
     }

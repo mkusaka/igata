@@ -1,5 +1,7 @@
 pub enum Step {
     Return,
+    Throw(u64, usize),
+    Unwind(u64),
     Call(usize, usize, usize),
     Tail(usize, usize),
 }

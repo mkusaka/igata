@@ -1,0 +1,32 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let limits = |max_table| Limits {
+        max_table,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        Instance::new((), limits(5)),
+        Err(Trap::ResourceLimitExceeded)
+    ));
+    let mut g = Instance::new((), limits(8)).unwrap();
+    assert_eq!(g.export_indirect(0), Err(Trap::UninitializedElement));
+    let empty = g.snapshot();
+    g.export_init().unwrap();
+    assert_eq!(g.export_init(), Err(Trap::TableOutOfBounds));
+    g.export_copy(0, 0, 2).unwrap();
+    assert_eq!(g.export_indirect(0), Ok(11));
+    assert_eq!(g.export_tail(1), Ok(22));
+    assert_eq!(g.export_copy(1, 0, 2), Err(Trap::TableOutOfBounds));
+    assert_eq!(g.export_tail(1), Ok(22));
+    assert_eq!(g.export_grow(3), Ok(-1));
+    assert_eq!(g.export_grow(2), Ok(2));
+    let full = g.snapshot();
+    g.restore(&empty).unwrap();
+    g.rt.limits.max_table = 7;
+    assert_eq!(g.restore(&full), Err(Trap::ResourceLimitExceeded));
+    assert_eq!(g.rt.total_table_entries(), 6);
+    assert_eq!(g.export_indirect(0), Err(Trap::UninitializedElement));
+    g.export_init().unwrap();
+    g.export_copy(0, 1, 1).unwrap();
+    assert_eq!(g.export_tail(0), Ok(22));
+}

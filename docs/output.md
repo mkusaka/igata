@@ -1,6 +1,6 @@
 # Regenerating a crate
 
-Igata accepts an empty output directory or a crate with its own versioned `.igata-generated` marker. A different marker, a nonempty unmarked directory or a symbolic link at a destination component causes generation to fail. Use resolved directory paths. Files unrelated to the emitted file set remain untouched, including custom tests and entry points. Old fragments from an earlier split configuration are left on disk deliberately. Only fragments referenced by the current crate participate in compilation. Generate into a fresh directory before packaging if stale fragments would be undesirable.
+Igata accepts an empty output directory or a crate with its own versioned `.igata-generated` marker. A different marker, a nonempty unmarked directory or a symbolic link at a destination component causes generation to fail. Use resolved directory paths. On macOS the two standard temporary directory aliases are permitted as ancestors only after checking the system owner, exact link destination and resolved directories. The runner resolves the temporary root before creating its own private directory. Files unrelated to the emitted file set remain untouched, including custom tests and entry points. Old fragments from an earlier split configuration are left on disk deliberately. Only fragments referenced by the current crate participate in compilation. Generate into a fresh directory before packaging if stale fragments would be undesirable.
 
 ## Publication
 

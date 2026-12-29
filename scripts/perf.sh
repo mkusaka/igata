@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# JSON Lines on stdout, diagnostics on stderr. No network or third-party packages.
+# JSON Lines on stdout, diagnostics on stderr. The base mode uses only the standard library.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_NET_OFFLINE=true
@@ -9,7 +9,7 @@ if [[ -z "${IGATA_BIN:-}" ]]; then
     cargo build --quiet --locked --offline --release --bin igata
     export IGATA_BIN="${CARGO_TARGET_DIR:-target}/release/igata"
 fi
-python3 - "$@" <<'PY'
+python3 -B - "$@" <<'PY'
 import hashlib
 import json
 import os
@@ -19,6 +19,11 @@ import subprocess
 import sys
 import tempfile
 import time
+
+compare = os.environ.get("IGATA_COMPARE") == "1"
+if compare:
+    sys.path.insert(0, str(Path("scripts").resolve()))
+    import compare as external
 
 profiles = sys.argv[1:] or ["balanced", "speed", "size", "fast-build"]
 if not set(profiles) <= {"balanced", "speed", "size", "fast-build"}:
@@ -111,7 +116,7 @@ fn main() {
                 (timed(&mut reference),g)
             };
             assert_eq!(native.0,guest.0,"{name} sample {sample}");
-            if sample>=3 {println!("{name} {} {}",native.1,guest.1);}
+            println!("{name} {} {} {}",native.1,guest.1,native.0);
         }
     }
     for (i,word) in ring.iter().enumerate() {
@@ -128,12 +133,15 @@ def distribution(values):
 for profile in profiles:
     with tempfile.TemporaryDirectory(prefix="igata-perf-") as td:
         root = Path(td)
-        source = root / "input.wat"
-        source.write_text(wat)
+        if compare:
+            source = external.binary(root, wat)
+        else:
+            source = root / "input.wat"
+            source.write_text(wat)
         out = root / "guest"
         stats = dict(profile=profile, samples=samples, iterations=n,
                      arch=platform.machine(), os=platform.system(), rust=rust, cargo=cargo,
-                     input_wat_bytes=source.stat().st_size)
+                     input_wat_bytes=len(wat.encode()))
         command = [tool, "compile", source, "-o", out, "--profile", profile]
         stats["generate"] = measure(command)
         stats["regenerate"] = measure(command)
@@ -155,13 +163,20 @@ for profile in profiles:
         result = subprocess.check_output([binary], text=True).splitlines()
         stats["init_ns"] = int(result[0].split()[1])
         stats["ns_per_iteration"] = {}
+        expected = {}
         for case in ("mix", "ring", "calls"):
             rows = [line.split() for line in result[1:] if line.startswith(case+" ")]
-            assert len(rows) == samples
+            if len(rows) != samples+3:
+                sys.exit("incomplete timing series")
+            expected[case] = [int(row[3]) for row in rows]
+            rows = rows[3:]
             reference = distribution([int(row[1]) for row in rows])
             generated = distribution([int(row[2]) for row in rows])
             stats["ns_per_iteration"][case] = dict(
                 native=reference, generated=generated,
                 median_ratio=round(generated["p50"]/reference["p50"], 3) if reference["p50"] else None)
+        if compare:
+            stats["external_ns_per_iteration"] = external.compare(
+                source, n, samples, expected, distribution)
         print(json.dumps(stats, sort_keys=True), flush=True)
 PY
