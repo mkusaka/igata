@@ -99,7 +99,9 @@ impl Site {
         Ok(())
     }
 }
-pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
+// Key literals by defined global ordinal, excluding both forms of import.
+pub type Globals = std::collections::BTreeMap<usize, Vec<u8>>;
+pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::Map)> {
     use TokenKind::{BlockComment, Id, Integer, LineComment, RParen, Whitespace};
     let lexer = Lexer::new(text);
     let mut ts = lexer
@@ -117,10 +119,40 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, constructors::Map)> {
     let mut sites = Vec::new();
     let mut end = None;
     let mut at = 0;
+    let mut depth = 0usize;
+    let mut in_global = false;
+    let mut defined = 0;
     while let Some(t) = ts.next() {
         let t = t?;
         end = Some(t);
         let word = t.src(text);
+        match word {
+            "(" => depth += 1,
+            ")" => {
+                if depth == 2 && in_global {
+                    defined += 1;
+                    in_global = false;
+                }
+                depth = depth.checked_sub(1).ok_or("unexpected closing delimiter")?;
+            }
+            "global" if depth == 2 => in_global = true,
+            "import" if depth == 3 => in_global = false,
+            "string.const" if in_global => {
+                let literal = ts.next().ok_or("missing global string literal")??;
+                if literal.kind != TokenKind::String
+                    || globals
+                        .insert(defined, literal.string(text).into_owned())
+                        .is_some()
+                {
+                    return Err("expected a single string literal".into());
+                }
+                source.push_str(&text[at..t.offset]);
+                source.push_str("ref.null extern ");
+                at = literal.offset + literal.len as usize;
+                continue;
+            }
+            _ => {}
+        }
         if let Some(op) = opcode(word) {
             source.push_str(&text[at..t.offset]);
             write!(source, "call {prefix}{} ", sites.len())?;

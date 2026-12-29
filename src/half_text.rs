@@ -11,6 +11,13 @@ use wast::{
 };
 
 pub fn read(path: &Path) -> Res<(Vec<u8>, BTreeMap<u32, super::constructors::Constructor>)> {
+    read_with_globals(path, &mut BTreeMap::new())
+}
+
+pub fn read_with_globals(
+    path: &Path,
+    globals: &mut super::string_text::Globals,
+) -> Res<(Vec<u8>, super::constructors::Map)> {
     match wat::parse_file(path) {
         Ok(bytes) => Ok((bytes, BTreeMap::new())),
         Err(e) => {
@@ -27,7 +34,7 @@ pub fn read(path: &Path) -> Res<(Vec<u8>, BTreeMap<u32, super::constructors::Con
                 return super::flex::encode(&text);
             }
             if text.contains("string.") || text.contains("stringview_") {
-                return super::string_text::encode(&text);
+                return super::string_text::encode(&text, globals);
             }
             if text.contains("array.new_") {
                 return super::constructors::encode(&text);

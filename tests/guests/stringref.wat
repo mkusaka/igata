@@ -1,4 +1,13 @@
 (module
+  (global $before i32 (i32.const 99))
+  (global $s stringref (string.const "🦀B"))
+  (global $copy stringref (global.get $s))
+  (global $mut (mut stringref) string.const "A")
+  (func (export "globals") (result i32 i32 i32)
+    global.get $before
+    global.get $copy string.measure_wtf16
+    global.get $mut string.measure_utf8
+    global.get $copy global.set $mut)
   (memory $m 1)
   (type $bytes (array (mut i8)))
   (func (export "length") (result i32 i32 i32) (local $s stringref)

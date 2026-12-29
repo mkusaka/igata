@@ -1,6 +1,8 @@
 use igata_guest::{Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.export_globals().unwrap(), (99, 3, 1));
+    assert_eq!(vm.export_globals().unwrap(), (99, 3, 5));
     assert_eq!(vm.export_length().unwrap(), (4, 6, 1));
     assert_eq!(vm.export_iter().unwrap(), (1, 0x1f980, 1, 1));
     assert_eq!(vm.export_bytes(65532).unwrap(), (5, 4, 1));

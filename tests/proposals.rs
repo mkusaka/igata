@@ -180,3 +180,18 @@ fn named_type_linkage() {
 fn function_environments() {
     check("environment", include_str!("fixtures/environment.in"));
 }
+
+#[test]
+fn global_literals_are_charged_before_start_without_body_intrinsics() {
+    check(
+        "string_globals",
+        r#"use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut limits = Limits { max_stack_values: 3, ..Default::default() };
+    assert!(matches!(Instance::new((), limits.clone()), Err(Trap::ResourceLimitExceeded)));
+    limits.max_stack_values = 4;
+    let mut guest = Instance::new((), limits).unwrap();
+    assert_eq!(guest.export_present(), Ok(1));
+}"#,
+    );
+}

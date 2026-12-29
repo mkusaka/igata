@@ -105,9 +105,13 @@ impl Module {
 }
 type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
-    parse_profile(bytes, "full")
+    parse_profile(bytes, "full", &Default::default())
 }
-fn parse_profile<'a>(bytes: &'a [u8], profile: &str) -> Res<(Module, Vec<Body<'a>>)> {
+fn parse_profile<'a>(
+    bytes: &'a [u8],
+    profile: &str,
+    literals: &string_text::Globals,
+) -> Res<(Module, Vec<Body<'a>>)> {
     let mut features = WasmFeatures::WASM2
         | WasmFeatures::EXCEPTIONS
         | WasmFeatures::LEGACY_EXCEPTIONS
@@ -310,11 +314,23 @@ fn parse_profile<'a>(bytes: &'a [u8], profile: &str) -> Res<(Module, Vec<Body<'a
                 }
             }
             GlobalSection(s) => {
-                for g in s {
+                for (ordinal, g) in s.into_iter().enumerate() {
                     let g = g?;
                     m.global_types.push(g.ty);
                     m.wide |= g.ty.content_type == ValType::V128;
-                    let val = initializers::value(&m, g.init_expr)?;
+                    let val = if let Some(lit) = literals.get(&ordinal) {
+                        let mut ops = g.init_expr.get_operators_reader();
+                        if !matches!(ops.read()?, Operator::RefNull { .. })
+                            || !matches!(ops.read()?, Operator::End)
+                        {
+                            return Err("string literal must be the entire initializer".into());
+                        }
+                        format!(
+                            "stringref::eval(&mut rt,130,0,&{lit:?},&[],STRING_TYPES)?[0] as u128"
+                        )
+                    } else {
+                        initializers::value(&m, g.init_expr)?
+                    };
                     writeln!(
                         m.init,
                         "let value={val};rt.high_globals.push((value>>64) as u64);rt.globals.push(value as u64);"
@@ -479,8 +495,9 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     emit_inner(input, out, o, false)
 }
 fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std::path::PathBuf>> {
+    let mut literals = string_text::Globals::new();
     let (bytes, constructors) = if o.type_providers.is_empty() {
-        half_text::read(input)?
+        half_text::read_with_globals(input, &mut literals)?
     } else {
         let linked = type_link::link(&std::fs::read_to_string(input)?, &o.type_providers)?;
         (wat::parse_str(linked)?, constructors::Map::new())
@@ -525,7 +542,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     if o.wasm_profile == "deterministic" && half.values().any(|&(op, _)| op != 4) {
         return Err("floating point disabled by deterministic profile".into());
     }
-    let (mut m, bodies) = parse_profile(&bytes, &o.wasm_profile)?;
+    let (mut m, bodies) = parse_profile(&bytes, &o.wasm_profile, &literals)?;
     #[cfg(feature = "components")]
     if matches!(component_plan, Some((_, true))) {
         m.cm_closures = m
@@ -604,9 +621,10 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         output.put(&dir.join("half.rs"), include_str!("half.rs"))?;
         support.push_str("pub mod half;\n");
     }
-    if m.constructors
-        .values()
-        .any(constructors::Constructor::is_string)
+    if !literals.is_empty()
+        || m.constructors
+            .values()
+            .any(constructors::Constructor::is_string)
     {
         let arrays = m
             .arrays
