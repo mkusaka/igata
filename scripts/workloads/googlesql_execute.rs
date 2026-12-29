@@ -1226,6 +1226,11 @@ struct Scan {
     op: Op,
 }
 
+struct GroupingSet {
+    missing: Vec<Column>,
+    indicators: Vec<(Column, i64)>,
+}
+
 enum Op {
     Recursive {
         seed: (Box<Scan>, Vec<Column>),
@@ -1246,7 +1251,12 @@ enum Op {
     },
     Filter(Box<Scan>, Expr),
     Project(Box<Scan>, Vec<(Column, Expr)>),
-    Group(Box<Scan>, Vec<(Column, Expr)>, Vec<(Column, Aggregate)>),
+    Group {
+        input: Box<Scan>,
+        keys: Vec<(Column, Expr)>,
+        aggregates: Vec<(Column, Aggregate)>,
+        sets: Vec<GroupingSet>,
+    },
     OrderBy(Box<Scan>, Vec<Order>),
     Limit(Box<Scan>, Expr, Expr),
     Remap(Rc<Scan>),
@@ -1509,33 +1519,84 @@ impl Scan {
                 }
                 rows
             }
-            Op::Group(input, keys, aggregates) => {
+            Op::Group {
+                input,
+                keys,
+                aggregates,
+                sets,
+            } => {
                 let initial = || {
                     aggregates
                         .iter()
                         .map(|_| Accumulator::new())
                         .collect::<Vec<_>>()
                 };
-                let mut groups = BTreeMap::new();
-                if keys.is_empty() {
-                    groups.insert(outer.clone(), initial());
+                let allocate = || -> ResultOf<_> {
+                    if sets.len() > 1 {
+                        tables.rows(1)?;
+                        tables.bytes(
+                            aggregates
+                                .len()
+                                .saturating_mul(std::mem::size_of::<Accumulator>()),
+                        )?;
+                    }
+                    Ok(initial())
+                };
+                // Keep one map per occurrence, even when two grouping sets
+                // have identical columns or all the key values are NULL.
+                let mut groups = Vec::with_capacity(sets.len());
+                for set in sets {
+                    let mut map = BTreeMap::new();
+                    if set.missing.len() == keys.len() {
+                        map.insert(outer.clone(), allocate()?);
+                    }
+                    groups.push(map);
                 }
                 for row in input.rows_with(tables, outer, recursive)? {
                     let mut key = outer.clone();
                     for (id, expr) in keys {
                         key.insert(*id, expr.eval(&row, tables)?);
                     }
-                    let states = groups.entry(key).or_insert_with(initial);
-                    for ((_, agg), state) in aggregates.iter().zip(states) {
-                        state.push(agg, &row, tables)?;
+                    if sets.len() == 1 {
+                        for id in &sets[0].missing {
+                            key.0.remove(id);
+                        }
+                        let states = groups[0].entry(key).or_insert_with(initial);
+                        for ((_, agg), state) in aggregates.iter().zip(states) {
+                            state.push(agg, &row, tables)?;
+                        }
+                        continue;
+                    }
+                    tables.work(
+                        sets.len()
+                            .saturating_mul(keys.len().saturating_add(aggregates.len()).max(1)),
+                    )?;
+                    for (set, map) in sets.iter().zip(&mut groups) {
+                        let mut part = key.clone();
+                        for id in &set.missing {
+                            part.0.remove(id);
+                        }
+                        let states = match map.entry(part) {
+                            std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
+                            std::collections::btree_map::Entry::Vacant(e) => e.insert(allocate()?),
+                        };
+                        for ((_, agg), state) in aggregates.iter().zip(states) {
+                            state.push(agg, &row, tables)?;
+                        }
                     }
                 }
                 let mut out = vec![];
-                for (mut key, states) in groups {
-                    for ((id, agg), state) in aggregates.iter().zip(states) {
-                        key.insert(*id, state.finish(agg)?);
+                for (set, map) in sets.iter().zip(groups) {
+                    for (mut key, states) in map {
+                        key.null_extend(&set.missing);
+                        for (id, value) in &set.indicators {
+                            key.insert(*id, Int(*value));
+                        }
+                        for ((id, agg), state) in aggregates.iter().zip(states) {
+                            key.insert(*id, state.finish(agg)?);
+                        }
+                        out.push(key);
                     }
-                    out.push(key);
                 }
                 out
             }
@@ -2338,6 +2399,92 @@ fn cast_boundaries_and_invalid_input() -> ResultOf<()> {
     );
     assert!(
         db.evaluate("GENERATE_ARRAY(-1,9223372036854775807)", &[])
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn grouping_sets_subtotals_and_nulls() -> ResultOf<()> {
+    let table = Table {
+        name: "metrics".into(),
+        columns: ["a", "b", "v"]
+            .into_iter()
+            .map(|name| (name.into(), Type::Int64))
+            .collect(),
+        rows: vec![
+            vec![Int(1), Int(1), Int(5)],
+            vec![Int(1), Int(2), Int(7)],
+            vec![Null, Int(1), Int(3)],
+            vec![Int(1), Int(1), Int(2)],
+        ],
+    };
+    let mut db = Database::new(vec![table])?;
+    let expected = [
+        vec![Null, Int(1), Int(0), Int(0), Int(3)],
+        vec![Int(1), Int(1), Int(0), Int(0), Int(7)],
+        vec![Int(1), Int(2), Int(0), Int(0), Int(7)],
+        vec![Null, Null, Int(0), Int(1), Int(3)],
+        vec![Int(1), Null, Int(0), Int(1), Int(14)],
+        vec![Null, Null, Int(1), Int(1), Int(17)],
+    ];
+    for grouping in ["ROLLUP(a,b)", "GROUPING SETS ((a,b),(a),())"] {
+        let sql = format!(
+            "SELECT a,b,GROUPING(a),GROUPING(b),SUM(v) FROM metrics GROUP BY {grouping} ORDER BY 3,4,1,2"
+        );
+        assert_eq!(db.query(&sql)?.rows, expected, "{grouping}");
+    }
+    assert_eq!(
+        db.query("SELECT a,b,SUM(v) FROM metrics GROUP BY ALL ORDER BY 1,2")?
+            .rows,
+        [
+            vec![Null, Int(1), Int(3)],
+            vec![Int(1), Int(1), Int(7)],
+            vec![Int(1), Int(2), Int(7)]
+        ]
+    );
+    assert_eq!(db.query("SELECT b,COUNT(DISTINCT a),SUM(v) FROM metrics GROUP BY CUBE(a,b) HAVING GROUPING(a)=1 ORDER BY 1")?.rows,[vec![Null,Int(1),Int(17)],vec![Int(1),Int(1),Int(10)],vec![Int(2),Int(1),Int(7)]]);
+    assert_eq!(
+        db.query("SELECT a, COUNT(*) FROM metrics GROUP BY GROUPING SETS ((a),(a)) ORDER BY 1")?
+            .rows,
+        [
+            vec![Null, Int(1)],
+            vec![Null, Int(1)],
+            vec![Int(1), Int(3)],
+            vec![Int(1), Int(3)]
+        ]
+    );
+    assert_eq!(
+        db.query(
+            "SELECT a,GROUPING(a),SUM(v),COUNT(*) FROM metrics WHERE FALSE GROUP BY ROLLUP(a)"
+        )?
+        .rows,
+        [vec![Null, Int(1), Null, Int(0)]]
+    );
+    assert_eq!(db.query("SELECT a,b,COUNT(*) FROM metrics GROUP BY a,GROUPING SETS ((b),()) HAVING GROUPING(b)=1 ORDER BY a")?.rows,[vec![Null,Null,Int(1)],vec![Int(1),Null,Int(3)]]);
+    // Compare the complete cube to independent ordinary aggregates.
+    let mut ordinary = vec![];
+    for sql in [
+        "SELECT a,b,SUM(v) FROM metrics GROUP BY a,b",
+        "SELECT a,NULL,SUM(v) FROM metrics GROUP BY a",
+        "SELECT NULL,b,SUM(v) FROM metrics GROUP BY b",
+        "SELECT NULL,NULL,SUM(v) FROM metrics",
+    ] {
+        ordinary.extend(db.query(sql)?.rows);
+    }
+    ordinary.sort();
+    let mut cube = db
+        .query("SELECT a,b,SUM(v) FROM metrics GROUP BY CUBE(a,b)")?
+        .rows;
+    cube.sort();
+    assert_eq!(cube, ordinary);
+    assert_eq!(
+        db.query("SELECT COUNT(*) FROM metrics WHERE FALSE GROUP BY GROUPING SETS ((),())")?
+            .rows,
+        [vec![Int(0)], vec![Int(0)]]
+    );
+    assert!(
+        db.query("SELECT GROUPING(v) FROM metrics GROUP BY ROLLUP(a)")
             .is_err()
     );
     Ok(())

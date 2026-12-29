@@ -107,8 +107,10 @@ impl Analyzer {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
-        // Analytic functions, recursive WITH and multiway UNNEST.
-        for feature in [2, 13012, 14034] {
+        // Pinned wasmify enum values for analytics, recursive WITH,
+        // multiway UNNEST, ROLLUP, GROUPING, GROUPING SETS, GROUP BY ALL
+        // and combined grouping sets. The guest expands ROLLUP and CUBE.
+        for feature in [2, 13012, 14034, 13, 14021, 14022, 14040, 14102] {
             register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
         }
         // Keep resolved array scans intact for native zip execution.
@@ -639,10 +641,45 @@ impl Analyzer {
                 Op::Filter(self.input("w_1087_10", node)?, self.expr(&expr)?)
             }
             26 => {
-                if !self.read("w_802_30", node)?.is_empty() {
-                    return Err("unsupported grouping sets".into());
-                }
                 let keys = self.expressions("w_802_22", node)?;
+                let mut flags = vec![];
+                for call in self.list("w_802_26", node)? {
+                    let reference = self.read("w_1215_8", &call)?;
+                    let key = self.column("w_925_6", &reference)?;
+                    flags.push((self.column("w_1215_12", &call)?, key));
+                }
+                let mut sets = vec![];
+                for set in self.list("w_802_30", node)? {
+                    if sets.len() >= 4096 {
+                        return Err("grouping set limit exceeded".into());
+                    }
+                    if self.num("w_1293_23", &set)? != 94 {
+                        return Err("expected expanded grouping set".into());
+                    }
+                    let active = self
+                        .list("w_1217_9", &set)?
+                        .iter()
+                        .map(|col| self.column("w_925_6", col))
+                        .collect::<ResultOf<BTreeSet<_>>>()?;
+                    let missing = keys
+                        .iter()
+                        .filter_map(|(id, _)| (!active.contains(id)).then_some(*id))
+                        .collect();
+                    let indicators = flags
+                        .iter()
+                        .map(|(out, key)| (*out, i64::from(!active.contains(key))))
+                        .collect();
+                    sets.push(GroupingSet {
+                        missing,
+                        indicators,
+                    });
+                }
+                if sets.is_empty() {
+                    sets.push(GroupingSet {
+                        missing: vec![],
+                        indicators: flags.into_iter().map(|(out, _)| (out, 0)).collect(),
+                    });
+                }
                 let aggregates = self
                     .computed("w_802_14", node)?
                     .into_iter()
@@ -667,7 +704,12 @@ impl Analyzer {
                         ))
                     })
                     .collect::<ResultOf<_>>()?;
-                Op::Group(self.input("w_802_34", node)?, keys, aggregates)
+                Op::Group {
+                    input: self.input("w_802_34", node)?,
+                    keys,
+                    aggregates,
+                    sets,
+                }
             }
             27 => {
                 let kind = self.num("w_1387_19", node)?;

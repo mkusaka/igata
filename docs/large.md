@@ -188,6 +188,21 @@ output names and reject ambiguous input references. The analyzer keeps
 named and positional parameters in separate collections. Clearing both
 before each analysis prevents stale bindings when switching modes.
 
+The guest resolves GROUP BY ALL and expands ROLLUP, CUBE and combined
+GROUPING SETS into explicit sets of column IDs. The executor computes
+each grouping key once per input row and keeps independent accumulators
+for each set occurrence. Repeated sets therefore preserve duplicate rows.
+GROUPING returns 1 when a set omitted the key and 0 for a retained key,
+even when the original value was NULL. Empty grouping sets produce a
+grand total on empty input. Tests compare a two-key cube with four
+ordinary aggregates and check HAVING, COUNT DISTINCT and NULL subtotals.
+
+```sh
+target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
+  'SELECT item, GROUPING(item) AS subtotal, SUM(qty) AS total
+   FROM sales GROUP BY ROLLUP(item) ORDER BY subtotal, item'
+```
+
 Array cases exercise constant and computed elements, typed table columns,
 typed parameters, scalar array subqueries and correlated LEFT JOIN UNNEST
 with offsets. An empty array or a NULL array yields no elements. A left
@@ -213,11 +228,11 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 23 invalid inputs. These include
+status, empty stdout and a diagnostic for 24 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Four
 cases also require specific diagnostics for invalid mode names, negative
-window offsets, unknown columns and excessive cross joins. Ten valid calls
+window offsets, unknown columns and excessive cross joins. Eleven valid calls
 compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
@@ -268,12 +283,13 @@ expansion. They do not bound total resident memory or elapsed time.
   table and one million elements per array input.
 - SQL text is limited to 1 MiB. Decoding a resolved plan and following
   scan references each have a nesting limit of 32.
-- Per execution, table scans, UNNEST, joins and set operation inputs
-  share a budget of one million rows. A cross join checks its product
-  before building the result. A separate 20 million unit work budget
-  covers candidate pairs, array expansion, aggregate rescans and LIKE
-  matching. A wildcard pattern uses the product of the input byte lengths
-  as a conservative estimate.
+- Per execution, table scans, UNNEST, joins, groups from multi-set
+  aggregations and set operation inputs share a budget of one million
+  rows. A scan accepts up to 4,096 expanded grouping sets. A cross join
+  checks its product before building the result. A separate 20 million
+  unit work budget covers candidate pairs, array expansion, grouping set
+  updates, aggregate rescans and LIKE matching. A wildcard pattern uses
+  the product of the input byte lengths as a conservative estimate.
 - A 256 MiB logical budget charges copied text and nested values, output
   cells and selected intermediate payloads. Repeated expressions can charge
   the same value several times. Immutable cells are shared across copied

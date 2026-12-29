@@ -56,6 +56,7 @@ fi
     --entry w_1343_16 --entry w_1528_17 --entry w_1559_13 --entry w_1561_35 --entry w_1570_130 --entry w_1570_157 \
     --entry w_611_31 --entry w_885_17 \
     --entry w_1450_11 --entry w_1559_89 \
+    --entry w_1215_12 --entry w_1215_8 --entry w_1217_9 --entry w_802_26 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
@@ -157,3 +158,7 @@ expect_error --param 'ARRAY<STRING>=["a" "b"]' --expr '?'
 expect_error --param 'STRING=0x8000000000000000' --expr 'CAST(? AS INT64)'
 expect_error 'WITH t AS (SELECT i FROM UNNEST(GENERATE_ARRAY(1,1001)) i) SELECT COUNT(*) FROM t a CROSS JOIN t b'
 grep -Fq 'native query limit' "$work/err"
+"$cli" --table "sales=$work/sales.tsv" 'SELECT item,GROUPING(item) AS subtotal,SUM(qty) AS total FROM sales GROUP BY ROLLUP(item) ORDER BY subtotal,item' > "$work/out.tsv"
+printf 'item\tsubtotal\ttotal\napple\t0\t7\nbread\t0\t2\n\\N\t1\t9\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --table "sales=$work/sales.tsv" 'SELECT GROUPING(qty) FROM sales GROUP BY ROLLUP(item)'
