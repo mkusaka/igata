@@ -36,12 +36,26 @@ struct Sig {
     params: &'static [T],
     result: T,
     memory: usize,
+    word: usize,
     realloc: Option<&'static str>,
     post: Option<&'static str>,
     encoding: u8,
     has_memory: bool,
     async_: bool,
     callback: Option<&'static str>,
+}
+impl Sig {
+    // Keep guest addresses wide until their conversion to host indices.
+    fn index(self, raw: u64) -> R<usize> {
+        if self.word == 8 {
+            usize::try_from(raw).map_err(|_| OOB)
+        } else {
+            Ok(raw as u32 as usize)
+        }
+    }
+    fn utf16_tag(self) -> u64 {
+        1u64 << (self.word * 8 - 1)
+    }
 }
 #[derive(Clone, Copy)]
 struct Layout {
@@ -62,14 +76,14 @@ fn discriminant(n: usize) -> usize {
         4
     }
 }
-fn fields(types: &[T]) -> Layout {
+fn fields(word: usize, types: &[T]) -> Layout {
     let mut l = Layout {
         size: 0,
         align: 1,
         flat: 0,
     };
     for t in types {
-        let x = t.layout();
+        let x = t.layout(word);
         l.align = l.align.max(x.align);
         l.size = align(l.size, x.align) + x.size;
         l.flat += x.flat;
@@ -78,20 +92,20 @@ fn fields(types: &[T]) -> Layout {
     l
 }
 impl T {
-    fn layout(self) -> Layout {
+    fn layout(self, word: usize) -> Layout {
         let size = match self {
-            T::Unit => return fields(&[]),
+            T::Unit => return fields(word, &[]),
             T::Bool | T::U8 | T::S8 | T::Flags(0..=8) => 1,
             T::U16 | T::S16 | T::Flags(9..=16) => 2,
             T::U64 | T::S64 | T::F64 => 8,
             T::String | T::List(_) => {
                 return Layout {
-                    size: 8,
-                    align: 4,
+                    size: 2 * word,
+                    align: word,
                     flat: 2,
                 };
             }
-            T::Product(ts) => return fields(ts),
+            T::Product(ts) => return fields(word, ts),
             T::Sum(ts) => {
                 let tag = discriminant(ts.len());
                 let mut l = Layout {
@@ -100,7 +114,7 @@ impl T {
                     flat: 0,
                 };
                 for t in ts {
-                    let x = t.layout();
+                    let x = t.layout(word);
                     l.size = l.size.max(x.size);
                     l.align = l.align.max(x.align);
                     l.flat = l.flat.max(x.flat);
@@ -127,22 +141,22 @@ fn span(memory: usize, p: usize, n: usize, a: usize) -> R<std::ops::Range<usize>
     Ok(p..end)
 }
 
-fn load(t: T, bytes: &[u8], out: &mut Vec<u64>) -> R<()> {
+fn load(word: usize, t: T, bytes: &[u8], out: &mut Vec<u64>) -> R<()> {
     fn number(bytes: &[u8]) -> u64 {
         let mut x = [0; 8];
         x[..bytes.len()].copy_from_slice(bytes);
         u64::from_le_bytes(x)
     }
-    let layout = t.layout();
+    let layout = t.layout(word);
     let end = out.len() + layout.flat;
     match t {
         T::Unit => {}
         T::Product(ts) => {
             let mut p = 0;
             for t in ts {
-                let l = t.layout();
+                let l = t.layout(word);
                 p = align(p, l.align);
-                load(*t, &bytes[p..p + l.size], out)?;
+                load(word, *t, &bytes[p..p + l.size], out)?;
                 p += l.size;
             }
         }
@@ -151,27 +165,27 @@ fn load(t: T, bytes: &[u8], out: &mut Vec<u64>) -> R<()> {
             let ty = *ts.get(tag as usize).ok_or(BAD)?;
             out.push(tag);
             let off = layout.align;
-            load(ty, &bytes[off..off + ty.layout().size], out)?;
+            load(word, ty, &bytes[off..off + ty.layout(word).size], out)?;
             out.resize(end, 0);
         }
         T::String | T::List(_) => {
-            out.push(number(&bytes[..4]));
-            out.push(number(&bytes[4..]));
+            out.push(number(&bytes[..word]));
+            out.push(number(&bytes[word..]));
         }
         _ => out.push(number(bytes)),
     }
     Ok(())
 }
 
-fn store(t: T, flat: &[u64], bytes: &mut [u8]) -> R<()> {
+fn store(word: usize, t: T, flat: &[u64], bytes: &mut [u8]) -> R<()> {
     match t {
         T::Unit => {}
         T::Product(ts) => {
             let (mut p, mut n) = (0, 0);
             for t in ts {
-                let l = t.layout();
+                let l = t.layout(word);
                 p = align(p, l.align);
-                store(*t, &flat[n..n + l.flat], &mut bytes[p..p + l.size])?;
+                store(word, *t, &flat[n..n + l.flat], &mut bytes[p..p + l.size])?;
                 p += l.size;
                 n += l.flat;
             }
@@ -180,12 +194,17 @@ fn store(t: T, flat: &[u64], bytes: &mut [u8]) -> R<()> {
             let ty = *ts.get(flat[0] as usize).ok_or(BAD)?;
             let tag = discriminant(ts.len());
             bytes[..tag].copy_from_slice(&flat[0].to_le_bytes()[..tag]);
-            let off = t.layout().align;
-            store(ty, &flat[1..], &mut bytes[off..off + ty.layout().size])?;
+            let off = t.layout(word).align;
+            store(
+                word,
+                ty,
+                &flat[1..],
+                &mut bytes[off..off + ty.layout(word).size],
+            )?;
         }
         T::String | T::List(_) => {
-            bytes[..4].copy_from_slice(&(flat[0] as u32).to_le_bytes());
-            bytes[4..8].copy_from_slice(&(flat[1] as u32).to_le_bytes());
+            bytes[..word].copy_from_slice(&flat[0].to_le_bytes()[..word]);
+            bytes[word..2 * word].copy_from_slice(&flat[1].to_le_bytes()[..word]);
         }
         _ => bytes.copy_from_slice(&flat[0].to_le_bytes()[..bytes.len()]),
     }
@@ -196,7 +215,7 @@ fn debit(budget: &mut usize, cost: usize) -> R<()> {
     *budget = budget.checked_sub(cost).ok_or(LIMIT)?;
     Ok(())
 }
-fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> R<V> {
+fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V> {
     debit(budget, std::mem::size_of::<V>())?;
     let x = flat.first().copied().unwrap_or(0);
     let y = x as u32;
@@ -221,18 +240,23 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
         T::Own(_) | T::Borrow(_) | T::ErrorContext | T::Future(_) | T::Stream(_) => V::Handle(y),
         T::Flags(n) => V::Unsigned((y as u64) & ((1u64 << n) - 1)),
         T::String => {
-            let n = flat[1] as u32 as usize;
-            let wide = encoding == 1 || (encoding == 2 && n >= 1 << 31);
+            let encoding = sig.encoding;
+            let tagged = encoding == 2 && flat[1] & sig.utf16_tag() != 0;
+            let wide = encoding == 1 || tagged;
+            let n = sig.index(if tagged {
+                flat[1] ^ sig.utf16_tag()
+            } else {
+                flat[1]
+            })?;
             let size = if wide {
-                let len = if encoding == 2 { n & 0x7fffffff } else { n };
-                len.checked_mul(2).ok_or(OOB)?
+                n.checked_mul(2).ok_or(OOB)?
             } else {
                 n
             };
             debit(budget, size.checked_mul(2).ok_or(LIMIT)?)?;
             let bytes = &memory[span(
                 memory.len(),
-                y as usize,
+                sig.index(x)?,
                 size,
                 if encoding == 0 { 1 } else { 2 },
             )?];
@@ -251,11 +275,11 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
             })
         }
         T::List(elem) => {
-            let l = elem.layout();
-            let n = flat[1] as u32 as usize;
+            let l = elem.layout(sig.word);
+            let n = sig.index(flat[1])?;
             let bytes = &memory[span(
                 memory.len(),
-                y as usize,
+                sig.index(x)?,
                 n.checked_mul(l.size).ok_or(OOB)?,
                 l.align,
             )?];
@@ -270,8 +294,13 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
                 let mut buf = Vec::new();
                 for i in 0..n {
                     buf.clear();
-                    load(*elem, &bytes[i * l.size..(i + 1) * l.size], &mut buf)?;
-                    values.push(lift(*elem, &buf, memory, encoding, budget)?);
+                    load(
+                        sig.word,
+                        *elem,
+                        &bytes[i * l.size..(i + 1) * l.size],
+                        &mut buf,
+                    )?;
+                    values.push(lift(*elem, &buf, memory, sig, budget)?);
                 }
                 V::List(values)
             }
@@ -280,8 +309,8 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
             let mut i = 0;
             let mut values = vec![];
             for ty in ts {
-                let n = ty.layout().flat;
-                values.push(lift(*ty, &flat[i..i + n], memory, encoding, budget)?);
+                let n = ty.layout(sig.word).flat;
+                values.push(lift(*ty, &flat[i..i + n], memory, sig, budget)?);
                 i += n;
             }
             V::Product(values)
@@ -293,7 +322,7 @@ fn lift(t: T, flat: &[u64], memory: &[u8], encoding: u8, budget: &mut usize) -> 
                 if matches!(ty, T::Unit) {
                     None
                 } else {
-                    Some(Box::new(lift(*ty, &flat[1..], memory, encoding, budget)?))
+                    Some(Box::new(lift(*ty, &flat[1..], memory, sig, budget)?))
                 },
             )
         }
@@ -312,7 +341,7 @@ impl<H: Host> Instance<H> {
         }
         let name = sig.realloc.ok_or(BAD)?;
         let result = self.nested_canonical(name, &[0, 0, a as u64, n as u64], true)?;
-        let p = *result.first().ok_or(BAD)? as u32 as usize;
+        let p = sig.index(*result.first().ok_or(BAD)?)?;
         span(self.mem(sig)?.len(), p, n, a)?;
         Ok(p)
     }
@@ -394,7 +423,7 @@ impl<H: Host> Instance<H> {
     }
 
     fn lower_value(&mut self, t: T, value: &V, sig: Sig, out: &mut Vec<u64>) -> R<()> {
-        let end = out.len() + t.layout().flat;
+        let end = out.len() + t.layout(sig.word).flat;
         let raw = match (t, value) {
             (T::Bool, V::Bool(x)) => u64::from(*x),
             (T::U8, V::Unsigned(x)) if *x <= u8::MAX as u64 => *x,
@@ -445,10 +474,10 @@ impl<H: Host> Instance<H> {
                     return Err(LIMIT);
                 }
                 let (bytes, len) = match sig.encoding {
-                    0 => (text.as_bytes().to_vec(), text.len()),
+                    0 => (text.as_bytes().to_vec(), text.len() as u64),
                     2 if text.chars().all(|c| c as u32 <= 255) => {
                         let bytes = text.chars().map(|c| c as u8).collect::<Vec<_>>();
-                        let len = bytes.len();
+                        let len = bytes.len() as u64;
                         (bytes, len)
                     }
                     _ => {
@@ -456,7 +485,12 @@ impl<H: Host> Instance<H> {
                             .encode_utf16()
                             .flat_map(u16::to_le_bytes)
                             .collect::<Vec<_>>();
-                        let len = bytes.len() / 2 | if sig.encoding == 2 { 1 << 31 } else { 0 };
+                        let len = (bytes.len() / 2) as u64
+                            | if sig.encoding == 2 {
+                                sig.utf16_tag()
+                            } else {
+                                0
+                            };
                         (bytes, len)
                     }
                 };
@@ -468,7 +502,7 @@ impl<H: Host> Instance<H> {
                 if !bytes.is_empty() {
                     self.mem_mut(sig)?[p..p + bytes.len()].copy_from_slice(&bytes);
                 }
-                out.extend([p as u64, len as u64]);
+                out.extend([p as u64, len]);
                 return Ok(());
             }
             (T::List(T::U8), V::Bytes(bytes)) => {
@@ -480,7 +514,7 @@ impl<H: Host> Instance<H> {
                 return Ok(());
             }
             (T::List(elem), V::List(values)) => {
-                let l = elem.layout();
+                let l = elem.layout(sig.word);
                 if values.len() > MAX_BYTES / std::mem::size_of::<V>() {
                     return Err(LIMIT);
                 }
@@ -495,6 +529,7 @@ impl<H: Host> Instance<H> {
                     self.lower_value(*elem, x, sig, &mut tmp)?;
                     let off = p + i * l.size;
                     store(
+                        sig.word,
                         *elem,
                         &tmp,
                         self.mem_mut(sig)?.get_mut(off..off + l.size).ok_or(OOB)?,
@@ -545,21 +580,16 @@ impl<H: Host> Instance<H> {
                 return self.resource_call(binding, self.values[base] as u32);
             }
         };
-        let result = sig.result.layout();
+        let result = sig.result.layout(sig.word);
         let params = T::Product(sig.params);
-        let layout = params.layout();
+        let layout = params.layout(sig.word);
         let args = &self.values[base..base + count];
         let mem = self.mem(sig)?;
         let (args, dst) = if result.flat > 1 || (sig.async_ && sig.result != T::Unit) {
             let (&ptr, args) = args.split_last().ok_or(BAD)?;
             (
                 args,
-                Some(span(
-                    mem.len(),
-                    ptr as u32 as usize,
-                    result.size,
-                    result.align,
-                )?),
+                Some(span(mem.len(), sig.index(ptr)?, result.size, result.align)?),
             )
         } else {
             (args, None)
@@ -570,13 +600,9 @@ impl<H: Host> Instance<H> {
                 return Err(BAD);
             }
             load(
+                sig.word,
                 params,
-                &mem[span(
-                    mem.len(),
-                    args[0] as u32 as usize,
-                    layout.size,
-                    layout.align,
-                )?],
+                &mem[span(mem.len(), sig.index(args[0])?, layout.size, layout.align)?],
                 &mut flat,
             )?;
             &flat[..]
@@ -587,7 +613,7 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         }
         let mut budget = MAX_BYTES;
-        let mut lifted = lift(params, args, mem, sig.encoding, &mut budget)?;
+        let mut lifted = lift(params, args, mem, sig, &mut budget)?;
         let loans = self.take_handles(params, &mut lifted)?;
         let V::Product(values) = lifted else {
             return Err(BAD);
@@ -624,6 +650,7 @@ impl<H: Host> Instance<H> {
         }
         if let Some(dst) = dst {
             store(
+                sig.word,
                 sig.result,
                 &out,
                 self.mem_mut(sig)?.get_mut(dst).ok_or(OOB)?,
@@ -665,9 +692,14 @@ impl<H: Host> Instance<H> {
             }
             if flat.len() > 16 {
                 let t = T::Product(sig.params);
-                let layout = t.layout();
+                let layout = t.layout(sig.word);
                 let p = vm.realloc_canonical(sig, layout.size, layout.align)?;
-                store(t, &flat, &mut vm.mem_mut(sig)?[p..p + layout.size])?;
+                store(
+                    sig.word,
+                    t,
+                    &flat,
+                    &mut vm.mem_mut(sig)?[p..p + layout.size],
+                )?;
                 flat.clear();
                 flat.push(p as u64);
             }
@@ -709,12 +741,13 @@ impl<H: Host> Instance<H> {
             return task.result.ok_or(BAD);
         }
         let ty = sig.result;
-        let l = ty.layout();
+        let l = ty.layout(sig.word);
         let memory = self.mem(sig)?;
         let mut result = Vec::new();
         if l.flat > 1 {
-            let ptr = *raw.first().ok_or(BAD)? as u32 as usize;
+            let ptr = sig.index(*raw.first().ok_or(BAD)?)?;
             load(
+                sig.word,
                 ty,
                 &memory[span(memory.len(), ptr, l.size, l.align)?],
                 &mut result,
@@ -729,7 +762,7 @@ impl<H: Host> Instance<H> {
         let value = if matches!(ty, T::Unit) {
             None
         } else {
-            let mut v = lift(ty, &result, memory, sig.encoding, &mut budget)?;
+            let mut v = lift(ty, &result, memory, sig, &mut budget)?;
             self.transfer_handles(ty, &mut v)?;
             Some(v)
         };

@@ -1,0 +1,87 @@
+use V::{Case, List as L, Product as P, String as S, Unsigned as N};
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Echo;
+impl Host for Echo {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "fetch");
+        assert!(args.is_empty());
+        Ok(ComponentCall::Pending(1))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert_eq!((token, cancel), (1, false));
+        Ok(ComponentCall::Ready(Some(S("fetched 🦀".into()))))
+    }
+    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(name, "echo");
+        let [S(text)] = args else { panic!() };
+        Ok(Some(S(format!("{text}!"))))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Echo, Limits::default()).unwrap();
+    for text in ["", "école", "山🌲"] {
+        let value = S(text.into());
+        for export in ["text", "asynchronous"] {
+            assert_eq!(
+                vm.invoke_component(export, std::slice::from_ref(&value)),
+                Ok(Some(value.clone()))
+            );
+        }
+        assert_eq!(
+            vm.invoke_component("host", &[value]),
+            Ok(Some(S(format!("{text}!"))))
+        );
+    }
+    assert_eq!(
+        vm.invoke_component("fetch", &[]),
+        Ok(Some(S("fetched 🦀".into())))
+    );
+    let value = S("β🦀".into());
+    assert_eq!(
+        vm.invoke_component("compact", std::slice::from_ref(&value)),
+        Ok(Some(value.clone()))
+    );
+    let list = L(vec![
+        P(vec![N(23), Case(1, Some(Box::new(value)))]),
+        P(vec![N(1), Case(0, None)]),
+    ]);
+    assert_eq!(
+        vm.invoke_component("nested", std::slice::from_ref(&list)),
+        Ok(Some(list))
+    );
+    let data = P((0..17).map(|i| N((1u64 << 48) + i)).collect());
+    assert_eq!(
+        vm.invoke_component("indirect", &[data]),
+        Ok(Some(N((1u64 << 48) + 16)))
+    );
+    let inputs = L(vec![S("abc".into()), S("🌲".into())]);
+    assert_eq!(vm.invoke_component("transfer", &[inputs]), Ok(Some(N(7))));
+    for export in [
+        "bad-pointer",
+        "bad-memory",
+        "bad-align",
+        "bad-host",
+        "bad-poll",
+    ] {
+        assert_eq!(
+            vm.invoke_component(export, &[]),
+            Err(Trap::MemoryOutOfBounds),
+            "{export}"
+        );
+    }
+    for export in ["bad-length", "bad-count"] {
+        let trap = if usize::BITS == 64 {
+            Trap::ResourceLimitExceeded
+        } else {
+            Trap::MemoryOutOfBounds
+        };
+        assert_eq!(vm.invoke_component(export, &[]), Err(trap));
+    }
+    assert_eq!(
+        vm.invoke_component("bad-alloc", &[S("a".into())]),
+        Err(Trap::MemoryOutOfBounds)
+    );
+}

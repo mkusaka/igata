@@ -210,3 +210,8 @@ fn channel_payloads_move_nested_handles() {
 fn nested_async_calls_resume_across_invocations() {
     run_fixture("deferred", include_str!("fixtures/deferred.in"));
 }
+
+#[test]
+fn canonical_memory64_and_mixed_channel_widths() {
+    run_fixture("canonical64", include_str!("fixtures/canonical64.in"));
+}

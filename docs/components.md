@@ -87,9 +87,27 @@ The compiler bounds expanded type descriptions and rejects unsupported
 instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
-Adapters require private 32-bit memories. Core code can also use separate
-shared 32-bit memories. Non-i32 resource representations and GC ABI options
-remain unsupported.
+Adapters require private memory. Core code can also use separate shared
+memories. Non-i32 resource representations and GC ABI options remain
+unsupported.
+
+### Canonical memory32 and memory64
+
+Each adapter uses the pointer width of its selected memory. A component
+can use both widths, including opposite ends of a stream. The linker
+tracks memory identity through core imports and aliases. A string or list
+occupies two words in guest memory. Aggregate layout, indirect parameter
+and result pointers, allocator calls and async result buffers follow the
+same width. Compact Latin-1/UTF-16 uses the high bit of the length word to
+mark UTF-16. Resource and waitable handles remain 32-bit.
+
+The [mixed-width guest](../tests/guests/canonical64.wat) passes nested lists
+and options, a 17-field indirect tuple and a delayed host string through a
+64-bit memory. It also sends two strings to a 32-bit reader, one element
+per read, so each cursor must advance by its own element size. The
+[driver](../tests/fixtures/canonical64.in) checks that addresses and lengths
+above 4 GiB cannot alias low memory. These negative cases use small memories.
+The configured page limit and host address space still bound allocations.
 
 ## Initialization
 
@@ -368,13 +386,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 15
+With `wit` enabled, [the component suite](../tests/component.rs) runs 16
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 4 input and adapter tests | Nested core extraction, WIT signatures, CLI invocation, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 5 input and adapter tests | Nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

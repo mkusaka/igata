@@ -137,14 +137,15 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         }
         let ty = sig.result;
-        let l = ty.layout();
+        let l = ty.layout(sig.word);
         let mem = self.mem(sig)?;
         let mut tmp = Vec::new();
         let flat = if l.flat > 16 {
             let [ptr] = args else { return Err(BAD) };
             load(
+                sig.word,
                 ty,
-                &mem[span(mem.len(), *ptr as u32 as usize, l.size, l.align)?],
+                &mem[span(mem.len(), sig.index(*ptr)?, l.size, l.align)?],
                 &mut tmp,
             )?;
             tmp.as_slice()
@@ -158,7 +159,7 @@ impl<H: Host> Instance<H> {
             None
         } else {
             let mut budget = MAX_BYTES;
-            let mut v = lift(ty, flat, mem, sig.encoding, &mut budget)?;
+            let mut v = lift(ty, flat, mem, sig, &mut budget)?;
             self.transfer_handles(ty, &mut v)?;
             Some(v)
         };
@@ -167,7 +168,7 @@ impl<H: Host> Instance<H> {
     }
 
     fn store_async(&mut self, sig: Sig, p: usize, value: Option<V>) -> R<()> {
-        let l = sig.result.layout();
+        let l = sig.result.layout(sig.word);
         let dst = if l.flat == 0 {
             None
         } else {
@@ -437,7 +438,7 @@ impl<H: Host> Instance<H> {
                 }
             }
             Wait(memory, wait) => {
-                let p = arg(1)? as usize;
+                let p = usize::try_from(*args.get(1).ok_or(BAD)?).map_err(|_| OOB)?;
                 span(self.rt.memory_at(memory).ok_or(OOB)?.len(), p, 8, 4)?;
                 let defer = wait && (self.has_ready_thread() || self.can_defer());
                 let event = self.wait_event(id, wait && !defer)?;
@@ -478,8 +479,7 @@ impl<H: Host> Instance<H> {
             }
             ErrorNew(sig) => {
                 let mut budget = MAX_BYTES;
-                let V::String(msg) =
-                    lift(T::String, args, self.mem(sig)?, sig.encoding, &mut budget)?
+                let V::String(msg) = lift(T::String, args, self.mem(sig)?, sig, &mut budget)?
                 else {
                     return Err(BAD);
                 };
@@ -487,7 +487,11 @@ impl<H: Host> Instance<H> {
             }
             ErrorMessage(sig) => {
                 let msg = self.scheduler().errors.get(&id).ok_or(INVALID)?.clone();
-                self.store_async(sig, arg(1)? as usize, Some(V::String(msg)))?;
+                self.store_async(
+                    sig,
+                    sig.index(*args.get(1).ok_or(BAD)?)?,
+                    Some(V::String(msg)),
+                )?;
             }
             ErrorDrop => {
                 let s = self.scheduler();
@@ -499,9 +503,16 @@ impl<H: Host> Instance<H> {
                 let count = if matches!(sig.result, T::Future(_)) {
                     1
                 } else {
-                    arg(2)? as usize
+                    sig.index(*args.get(2).ok_or(BAD)?)?
                 };
-                let result = self.copy_end(index, sig, id, write, arg(1)? as usize, count)?;
+                let result = self.copy_end(
+                    index,
+                    sig,
+                    id,
+                    write,
+                    sig.index(*args.get(1).ok_or(BAD)?)?,
+                    count,
+                )?;
                 if !sig.async_ && result == BLOCKED {
                     self.park_wait(base, ThreadWait::Copy(id))?;
                     return one(0);

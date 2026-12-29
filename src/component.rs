@@ -285,8 +285,13 @@ impl Schema<'_> {
                 _ => return Err("unsupported canonical ABI option".into()),
             }
         }
+        let word = if has_memory && linker.memory64[memory as usize] {
+            8
+        } else {
+            4
+        };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

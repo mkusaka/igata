@@ -35,6 +35,7 @@ pub(super) struct Linker<'a> {
     pub exports: BTreeMap<String, Symbol>,
     pub public_items: Vec<(&'a str, ExternalKind, u32)>,
     pub start: Option<Symbol>,
+    pub memory64: Vec<bool>,
     pub after_start: bool,
 }
 
@@ -120,10 +121,7 @@ impl<'a> Linker<'a> {
                 MemorySection(s) => {
                     let count = s.count();
                     for mem in s {
-                        let m = mem?;
-                        if m.memory64 {
-                            return Err("canonical ABI requires 32-bit memory".into());
-                        }
+                        self.memory64.push(mem?.memory64);
                     }
                     (K::Memory, count)
                 }
