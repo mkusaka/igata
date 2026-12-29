@@ -53,6 +53,7 @@ fn main() {
     }
     let mut vm = Instance::new((), Limits::default()).unwrap();
     let bound = vm.rt.limits.max_stack_values;
+    assert_eq!(vm.invoke_component("context", &[]), Ok(Some(N(37))));
     for mode in 0..32 {
         assert_eq!(
             vm.invoke_component("channel", &[N(mode % 2)]),

@@ -11,6 +11,7 @@
     (core func $resolve (canon task.return (result u32)))
     (core func $cancel (canon task.cancel))
     (core func $yield (canon thread.yield))
+    (core func $index (canon thread.index))
     (core func $host (canon lower (func $host) async (memory $m)))
     (core func $new (canon waitable-set.new))
     (core func $join (canon waitable.join))
@@ -18,6 +19,7 @@
     (core func $drop (canon waitable-set.drop))
     (core func $finish (canon subtask.drop))
     (core instance $ops
+      (export "index" (func $index))
       (export "read" (func $read)) (export "release" (func $release))
       (export "resolve" (func $resolve)) (export "cancel" (func $cancel))
       (export "yield" (func $yield)) (export "host" (func $host))
@@ -30,6 +32,7 @@
       (import "ops" "release" (func $release (param i32)))
       (import "ops" "resolve" (func $resolve (param i32)))
       (import "ops" "cancel" (func $cancel))
+      (import "ops" "index" (func $index (result i32)))
       (import "ops" "yield" (func $yield (result i32)))
       (import "ops" "host" (func $host (param i32 i32) (result i32)))
       (import "ops" "new" (func $new (result i32)))
@@ -42,8 +45,10 @@
         local.get 0 i32.const 48 call $read if unreachable end
         local.get 0 call $release
         i32.const 48 i32.load call $resolve)
-      (func $pause (param i32) (result i32)
+      (func $pause (param i32) (result i32) (local i32)
+        call $index local.set 1
         call $yield drop
+        call $index local.get 1 i32.ne if unreachable end
         local.get 0 i32.const 77 i32.eq if unreachable end
         local.get 0 i32.const 3 i32.mul)
       (func (export "stack") (param i32)

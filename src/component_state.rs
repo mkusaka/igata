@@ -120,7 +120,7 @@ pub struct ThreadGroup {
     pub ready: std::collections::VecDeque<u32>,
     pub waiting: BTreeMap<u32, (usize, ThreadWait)>,
     pub parked: BTreeMap<u32, GuestThread>,
-    pub output: Option<Vec<u64>>,
+    pub output: Option<(Vec<u64>, [u64; 2])>,
 }
 
 #[derive(Clone, Debug, Default)]

@@ -148,14 +148,16 @@ impl<H: Host> Instance<H> {
                 next
             } else {
                 if g.active == g.implicit {
-                    g.output = Some(self.values[..results].to_vec());
+                    g.output = Some((self.values[..results].to_vec(), self.task()?.context));
                 }
                 let Some(next) = g.ready.pop_front() else {
                     if !g.parked.is_empty() {
                         return Err(BAD);
                     }
                     g.active = g.implicit;
-                    return Ok(ThreadReturn::Finish(g.output.take().ok_or(BAD)?));
+                    let (result, context) = g.output.take().ok_or(BAD)?;
+                    self.task()?.context = context;
+                    return Ok(ThreadReturn::Finish(result));
                 };
                 next
             };

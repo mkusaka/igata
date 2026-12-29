@@ -33,11 +33,13 @@
   (core func $yr (canon thread.yield-then-resume))
   (core func $sp (canon thread.suspend-then-promote))
   (core func $yp (canon thread.yield-then-promote))
+  (core func $resolve (canon task.return (result u32)))
   (core func $get64 (canon context.get i64 1))
   (core func $set64 (canon context.set i64 1))
   (core func $get (canon context.get i64 0))
   (core func $set (canon context.set i64 0))
   (core instance $api
+    (export "resolve" (func $resolve))
     (export "get64" (func $get64)) (export "set64" (func $set64))
     (export "start" (func $start))
     (export "signal" (func $signal))
@@ -88,6 +90,7 @@
     (import "a" "yr" (func $yr (param i32) (result i32)))
     (import "a" "sp" (func $sp (param i32) (result i32)))
     (import "a" "yp" (func $yp (param i32) (result i32)))
+    (import "a" "resolve" (func $resolve (param i32)))
     (import "a" "get64" (func $get64 (result i64)))
     (import "a" "set64" (func $set64 (param i64)))
     (import "a" "get" (func $get (result i64)))
@@ -114,6 +117,7 @@
       call $suspend drop
       i32.const 413 global.set $sum)
     (func $loop (param i32)
+      i64.const 99 call $set64
       loop
         global.get $sum i32.const 1 i32.add global.set $sum
         call $yield drop
@@ -181,6 +185,14 @@
       global.get $child call $later
       global.get $child call $sp drop
       global.get $child call $yr drop global.get $sum)
+    ;; The implicit thread returns before the ready worker finishes.
+    ;; The callback must still see the implicit thread's context.
+    (func (export "begin") (result i32)
+      i64.const 37 call $set64
+      i32.const 5 i32.const 1 call $new call $later
+      i32.const 1)
+    (func (export "callback") (param i32 i32 i32) (result i32)
+      call $get64 i32.wrap_i64 call $resolve i32.const 0)
     (func (export "many") (param i32) (result i32)
       i32.const 0 global.set $sum
       i32.const 5 local.get 0 call $new call $later
@@ -194,6 +206,9 @@
     (func (export "blocked") call $suspend drop))
   (core instance $a (instantiate $app (with "s" (instance $s)) (with "a" (instance $api))))
   (func (export "run") (param "n" u32) (result u32) (canon lift (core func $a "run")))
+  (alias core export $a "callback" (core func $callback))
+  (func (export "context") async (result u32)
+    (canon lift (core func $a "begin") async (callback $callback)))
   (func (export "interact") (param "mode" u32) (result u32) (canon lift (core func $a "interact")))
   (func (export "channel") (param "mode" u32) (result u32) (canon lift (core func $a "channel")))
   (func (export "wide") (param "n" u64) (result u32) (canon lift (core func $a "wide")))
