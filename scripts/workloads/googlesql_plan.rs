@@ -182,7 +182,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH expressions and ROUNDING_MODE syntax.
         14001,77,14107,
         // Pipe INSERT and CREATE TABLE, table calls and joined deletes.
-        131,134,14106,186,
+        131,134,14106,186,195,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.

@@ -409,10 +409,7 @@ impl Analyzer {
                 return Ok(Change::Catalog(tables, 0));
             }
             64 => "w_1241_100",
-            65 => {
-                self.reject_clauses(s, &["w_1023_42"])?;
-                "w_1023_38"
-            }
+            65 => "w_1023_38",
             67 => {
                 self.reject_clauses(s, &["w_1447_58"])?;
                 "w_1447_56"
@@ -463,11 +460,11 @@ impl Analyzer {
             let expressions = self.expressions("w_1361_12", &ret)?;
             Some((action, expressions, ids, returned.insert(result)))
         };
-        let mut emit = |values: &[Value], verb: &str| -> ResultOf<()> {
+        let mut emit = |values: &[Value], verb: &str, source:&Row| -> ResultOf<()> {
             let Some((action, expressions, ids, result)) = &mut projection else {
                 return Ok(());
             };
-            let mut row = outer.clone();
+            let mut row = source.clone();
             for (&id, &col) in scan.ids.iter().zip(cols) {
                 row.insert(id, values[col].clone())
             }
@@ -500,9 +497,9 @@ impl Analyzer {
                     else {
                         continue;
                     };
-                    emit(&table.rows[pos], verb)?;
+                    emit(&table.rows[pos], verb,outer)?;
                 } else {
-                    emit(&row, action)?;
+                    emit(&row, action,outer)?;
                     table.rows.push(row);
                 }
                 if table.rows.len() > 1_000_000 {
@@ -523,8 +520,8 @@ impl Analyzer {
         };
         let mut source = None;
         let mut rhs = vec![];
-        if kind == 67 {
-            let node = self.read("w_1447_20", s)?;
+        {
+            let node = self.read(if kind==67{"w_1447_20"}else{"w_1023_42"}, s)?;
             if !node.is_empty() {
                 let input = self.scan(&node)?;
                 rhs = input.rows(db, outer)?;
@@ -553,6 +550,9 @@ impl Analyzer {
                             return Err("multiple source rows match one UPDATE target".into());
                         }
                         found = Some(joined);
+                        // DELETE USING is a semijoin. Further matching source rows
+                        // cannot cause a second deletion or a second RETURN row.
+                        if kind==65 {break}
                     }
                 }
                 found
@@ -562,7 +562,7 @@ impl Analyzer {
             if let Some(row) = matched {
                 count += 1;
                 if kind == 65 {
-                    emit(input, action)?;
+                    emit(input, action,&row)?;
                     continue;
                 }
                 let mut output = input.clone();
@@ -570,7 +570,7 @@ impl Analyzer {
                     expr.apply(&mut output[*col], &row, db)?
                 }
                 rules[i].generate(&mut output, db)?;
-                emit(&output, action)?;
+                emit(&output, action,&row)?;
                 table.rows.push(output);
             } else {
                 table.rows.push(input.clone())
@@ -582,7 +582,7 @@ impl Analyzer {
     }
 }
 
-// Equality joins share the same snapshot index for MERGE and UPDATE FROM.
+// Equality joins share the same snapshot index for MERGE, DELETE USING and UPDATE FROM.
 struct MatchIndex<'a> {
     key: Option<Column>,
     keys: BTreeMap<&'a Value, Vec<usize>>,
@@ -1310,5 +1310,18 @@ fn update_from_snapshot_and_duplicates() -> ResultOf<()> {
         .unwrap_err();
     assert!(err.contains("multiple source rows"), "{err}");
     assert_eq!(db.tables(), before);
+    Ok(())
+}
+
+#[test]
+fn joined_update_returns_source_and_target()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    db.script("CREATE TABLE tgt(x INT64);INSERT tgt VALUES(1),(2);CREATE TABLE src(y INT64);INSERT src VALUES(3)")?;
+    let (n,r)=db.execute_returning_with("UPDATE tgt t SET x=x+y FROM src s WHERE x=2 THEN RETURN t.x AS new_x,s.y AS inc",&[])?;
+    assert_eq!(n,1);
+    assert_eq!(r.unwrap().rows,[vec![Int(5),Int(3)]]);
+    let (n,r)=db.execute_returning_with("DELETE FROM tgt AS t USING (SELECT 2 AS k UNION ALL SELECT 4 AS k) AS s WHERE t.x<s.k THEN RETURN t.x",&[])?;
+    assert_eq!(n,1);
+    assert_eq!(r.unwrap().rows,[vec![Int(1)]]);
     Ok(())
 }
