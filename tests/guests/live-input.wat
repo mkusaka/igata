@@ -20,6 +20,11 @@
     (import "" "drop-f" (func $drop-f (param i32)))
     (import "" "return" (func $return (param i32)))
     (import "" "return-text" (func $return-text (param (ref $text))))
+    (func (export "probe") (param i32)
+      local.get 0 i32.const 16 i32.const 0 call $receive if unreachable end
+      local.get 0 i32.const 16 i32.const 1 call $receive i32.const 16 i32.ne if unreachable end
+      local.get 0 call $drop-s
+      i32.const 16 i32.load call $return)
     (func (export "sum") (param i32) (local $status i32)
       local.get 0 i32.const 16 i32.const 3 call $receive local.set $status
       local.get 0 call $drop-s
@@ -38,7 +43,34 @@
     (export "receive" (func $receive)) (export "await" (func $await))
     (export "drop-s" (func $drop-s)) (export "drop-f" (func $drop-f))
     (export "return" (func $return)) (export "return-text" (func $return-text))))))
+  (func (export "probe") async (param "items" $items) (result u32)
+    (canon lift (core func $app "probe") async))
   (func (export "sum") async (param "items" $items) (result u32)
     (canon lift (core func $app "sum") async))
   (func (export "text") async (param "message" $message) (result string)
-    (canon lift (core func $app "text") async gc)))
+    (canon lift (core func $app "text") async gc))
+  (component $sibling
+    (type $items (stream u32))
+    (core module $heap (memory (export "mem") 1))
+    (core instance $heap (instantiate $heap))
+    (alias core export $heap "mem" (core memory $mem))
+    (core func $read (canon stream.read $items (memory $mem)))
+    (core func $drop (canon stream.drop-readable $items))
+    (core func $finish (canon task.return (result u32)))
+    (core module $m
+      (import "" "mem" (memory 1))
+      (import "" "read" (func $read (param i32 i32 i32) (result i32)))
+      (import "" "drop" (func $drop (param i32)))
+      (import "" "finish" (func $finish (param i32)))
+      (func (export "run") (param i32)
+        local.get 0 i32.const 32 i32.const 1 call $read i32.const 16 i32.ne if unreachable end
+        local.get 0 call $drop
+        i32.const 32 i32.load call $finish))
+    (core instance $i (instantiate $m (with "" (instance
+      (export "mem" (memory $mem)) (export "read" (func $read))
+      (export "drop" (func $drop)) (export "finish" (func $finish))))))
+    (func (export "run") async (param "items" $items) (result u32)
+      (canon lift (core func $i "run") async)))
+  (instance $sibling (instantiate $sibling))
+  (alias export $sibling "run" (func $nested))
+  (export "nested" (func $nested)))

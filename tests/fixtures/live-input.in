@@ -38,6 +38,16 @@ fn main() {
             ComponentCall::Ready(Some(N(status))) if status == (n as u64 * 16 + 1)));
     }
 
+    let (r, w) = vm.component_channel("probe", 0).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("probe", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(vm.component_write(w, &[N(42)]), Ok(Pending));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+    assert_eq!(vm.component_write(w, &[N(42)]), Ok(Ready(Some(1))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(42)))));
+    vm.component_close(w).unwrap();
+
     let (r, w) = vm.component_channel("text", 0).unwrap();
     assert_eq!(vm.component_close(w), Err(Trap::InvalidReference));
     let ComponentCall::Pending(token) = vm.component_start("text", &[Handle(r)]).unwrap() else {
@@ -53,4 +63,34 @@ fn main() {
     vm.rt.collect(&[]).unwrap();
     assert!(matches!(vm.component_poll(token, false).unwrap(),
         ComponentCall::Ready(Some(v)) if v == text));
+
+    // The readable end is moved to a sibling with a separate memory and
+    // handle namespace. Its writer stays in the original export's scope.
+    let (r, w) = vm.component_channel("sum", 0).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("nested", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(vm.component_write(w, &[N(71)]), Ok(Ready(Some(1))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(71)))));
+    vm.component_close(w).unwrap();
+
+    // Allocate every destination before filling any. A collection must keep
+    // both empty cells and populated cells reachable through parked tasks.
+    let mut tasks = Vec::new();
+    for i in 0..32 {
+        let (r, w) = vm.component_channel("text", 0).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("text", &[Handle(r)]).unwrap() else {
+            panic!()
+        };
+        tasks.push((token, w, V::String(format!("async {i} 🌲"))));
+    }
+    for (_, w, text) in tasks.iter().rev() {
+        assert_eq!(vm.component_write(*w, std::slice::from_ref(text)), Ok(Ready(Some(1))));
+        vm.component_close(*w).unwrap();
+        vm.rt.collect(&[]).unwrap();
+    }
+    for (token, _, expected) in tasks {
+        assert!(matches!(vm.component_poll(token, false).unwrap(),
+            ComponentCall::Ready(Some(v)) if v == expected));
+    }
 }
