@@ -80,6 +80,21 @@ fn await_result<F: std::future::Future>(future: F) -> F::Output {
 }
 fn main() {
     let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
+    let mut pending = vec![];
+    for n in 0..64 {
+        let ComponentCall::Pending(token) = vm.component_start("pause", &[N(n)]).unwrap() else { panic!() };
+        pending.push((token, n));
+    }
+    for (token, n) in pending.into_iter().rev() {
+        let cancel = n % 3 == 0;
+        match vm.component_poll(token, cancel).unwrap() {
+            ComponentCall::Cancelled if cancel => {}
+            ComponentCall::Ready(Some(N(value))) if !cancel && value == n => {}
+            other => panic!("unexpected outcome {other:?}"),
+        }
+        assert!(matches!(vm.component_poll(token, false), Err(Trap::InvalidReference)));
+    }
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     let result = |x| Ok(Some(N(x)));
     // Failed admission must not start a host operation.
     let mut full = Instance::new(Backend::default(), Limits::default()).unwrap();

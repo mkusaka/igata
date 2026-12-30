@@ -75,6 +75,13 @@ impl<H: Host> Instance<H> {
 // Check owned host values without allocating a canonical buffer or transferring
 // resource ownership. A value may be re-exported without passing through a lift.
 impl T {
+    fn check_item(self, value: &V, budget: &mut usize) -> R<()> {
+        if self == T::Unit && matches!(value, V::Product(v) if v.is_empty()) {
+            *budget = budget.checked_sub(std::mem::size_of::<V>()).ok_or(LIMIT)?;
+            return Ok(());
+        }
+        self.check_value(value, budget)
+    }
     fn check_value(self, value: &V, budget: &mut usize) -> R<()> {
         *budget = budget.checked_sub(std::mem::size_of::<V>()).ok_or(LIMIT)?;
         let extra = match (self, value) {
@@ -101,7 +108,7 @@ impl T {
             }
             (T::List(t) | T::Stream(t), V::List(vs)) => {
                 for v in vs {
-                    t.check_value(v, budget)?
+                    t.check_item(v, budget)?
                 }
                 0
             }
@@ -114,7 +121,7 @@ impl T {
                 0
             }
             (T::Future(t), V::Case(0, Some(v))) => {
-                t.check_value(v, budget)?;
+                t.check_item(v, budget)?;
                 0
             }
             (T::Own(id) | T::Borrow((id, _)), V::Handle(_)) if !wide_resource(id) => 0,

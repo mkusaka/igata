@@ -20,8 +20,17 @@ pub struct ObjectResource {
     pub holder: Option<u32>,
 }
 
+#[derive(Clone, Debug)]
+pub enum RootCall {
+    Queued(Vec<ComponentValue>, usize),
+    Host(u64),
+    Guest,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Scheduler {
+    pub roots: BTreeMap<u64, (usize, RootCall, bool)>,
+    pub queued_bytes: usize,
     pub objects: BTreeMap<u32, ObjectResource>,
     pub owner: u32,
     pub agents: Option<std::sync::Arc<AgentGroup>>,
@@ -108,6 +117,7 @@ impl Scheduler {
     }
     pub fn count(&self) -> usize {
         self.parked_handles
+            + self.roots.len()
             + self.objects.len()
             + self.suspended_handles
             + self.sets.len()
