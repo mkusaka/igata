@@ -521,7 +521,7 @@ check 32 early returns and 64 outstanding callbacks. The
 The compiler validates the async encodings understood by wasmparser 0.264.
 The generated runtime implements the synchronous, stackful async and callback
 calling conventions in the [Canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md).
-It runs one top-level invocation at a time on each instance. Use
+A single mutable instance runs one guest turn at a time. Multiple top-level calls may be suspended. Use
 `invoke_component` to drive the invocation on the current thread, or move
 the instance to a worker with `invoke_component_async`. For example, with
 the [async guest](../tests/guests/async.wat):
@@ -607,9 +607,9 @@ active core continuation chain. Switching away retains the caller roots
 and stack reservations. The cooperative and deferred guests exercise
 8,192 yields, nested resumes, tail calls to yield, traps and recovery.
 Threads can wake a suspended peer in another task of the same instance.
-The peer executes when the embedder polls its task. The
+An explicit switch immediately runs the selected peer. The runtime saves the peer's result until its caller polls. A resume-later request queues a peer for a future turn. The
 [cooperative fixture](../tests/fixtures/cooperative.in) alternates two
-tasks for 2,048 rounds and pairs synchronous and asynchronous exports.
+tasks for 2,048 rounds, checks 4,096 round trips without intervening host polls and pairs synchronous and asynchronous exports.
 Use cooperative entry when the peer must run before the caller resumes.
 
 ### Shared component threads
