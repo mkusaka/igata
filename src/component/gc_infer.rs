@@ -148,38 +148,47 @@ impl Builder<'_> {
         };
         Ok(S::Val(v))
     }
-    fn flat(&mut self, t: C, dst: &mut Vec<V>, depth: usize) -> Res<()> {
-        if dst.len() > 16 {
-            return Ok(());
-        }
+    // Postpone emitting storage types until the width is known. A spilled
+    // signature never needs definitions for the discarded flat candidate.
+    fn flat(&mut self, t: C, dst: &mut Vec<(C, usize)>, depth: usize, limit: usize) -> Res<()> {
         self.check(depth)?;
         let types = self.t;
         if let C::Type(id) = t {
             match &types[id] {
                 D::Record(r) => {
                     for &part in r.fields.values() {
-                        self.flat(part, dst, depth + 1)?;
+                        self.flat(part, dst, depth + 1, limit)?;
+                        if dst.len() > limit {
+                            break;
+                        }
                     }
                     return Ok(());
                 }
                 D::Tuple(r) => {
                     for &part in &r.types {
-                        self.flat(part, dst, depth + 1)?;
+                        self.flat(part, dst, depth + 1, limit)?;
+                        if dst.len() > limit {
+                            break;
+                        }
                     }
                     return Ok(());
                 }
                 _ => {}
             }
         }
-        dst.push(self.storage(t, depth)?.unpack());
+        dst.push((t, depth));
         Ok(())
     }
     fn result(&mut self, t: Option<C>, out: &mut Vec<V>) -> Res<()> {
         if let Some(t) = t {
-            self.flat(t, out, 0)?;
-            if out.len() > 16 {
-                out.clear();
+            let mut leaves = Vec::new();
+            self.flat(t, &mut leaves, 0, 16)?;
+            if leaves.len() > 16 {
                 out.push(self.storage(t, 0)?.unpack());
+            } else {
+                for (ty, depth) in leaves {
+                    out.push(self.storage(ty, depth)?.unpack());
+                }
             }
         }
         Ok(())
@@ -205,11 +214,20 @@ impl Builder<'_> {
                 if sig.async_ != asynchronous {
                     return Err("GC function async mismatch".into());
                 }
+                let limit = if asynchronous { 4 } else { 16 };
+                let mut leaves = Vec::new();
                 for &(_, t) in &sig.params {
-                    self.flat(t, &mut args, 0)?;
+                    self.flat(t, &mut leaves, 0, limit)?;
+                    if leaves.len() > limit {
+                        break;
+                    }
                 }
-                if args.len() > if asynchronous { 4 } else { 16 } {
-                    args = vec![self.product(sig.params.iter().map(|v| v.1), 0)?];
+                if leaves.len() > limit {
+                    args.push(self.product(sig.params.iter().map(|v| v.1), 0)?);
+                } else {
+                    for (ty, depth) in leaves {
+                        args.push(self.storage(ty, depth)?.unpack());
+                    }
                 }
                 if asynchronous {
                     if let Some(t) = sig.result {

@@ -463,6 +463,37 @@ fn gc_channel_buffers_survive_collection() {
 }
 
 #[test]
+fn inferred_gc_tuple_parameters_at_the_flat_limits() {
+    let tmp = Scratch::new("gc-width");
+    let src = tmp.0.join("case.wat");
+    for (mode, limit, result) in [("", 16, ""), ("async", 4, "(result i32)")] {
+        for width in [limit, limit + 1, 256] {
+            let tuple = "u32 ".repeat(width);
+            let fields = "i32 ".repeat(width);
+            let params = if width > limit {
+                "(ref $args)"
+            } else {
+                &fields
+            };
+            let wat = format!(
+                r#"(component
+                  (import "accept" (func $accept {mode} (param "numbers" (tuple {tuple}))))
+                  (core func $accept (canon lower (func $accept) {mode} gc))
+                  (core module $m
+                    (type $tuple (struct (field {fields})))
+                    (type $args (struct (field (ref $tuple))))
+                    (import "" "accept" (func (param {params}) {result})))
+                  (core instance (instantiate $m (with "" (instance
+                    (export "accept" (func $accept)))))))"#
+            );
+            std::fs::write(&src, wat).unwrap();
+            let out = tmp.0.join(format!("width-{limit}-{width}"));
+            igata::generate(&src, &out, &Default::default()).unwrap();
+        }
+    }
+}
+
+#[test]
 fn live_host_stream_and_future_inputs() {
     run_fixture("live-input", include_str!("fixtures/live-input.in"));
 }
