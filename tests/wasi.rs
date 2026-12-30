@@ -207,6 +207,27 @@ fn virtual_file_seek_resize_quota_and_rights_attenuation() {
 }
 
 #[test]
+fn empty_directory_mounts_use_the_virtual_namespace() {
+    let mut w = Wasi::default().mount_directory("d/empty").unwrap();
+    let mut mem = [0; 128];
+    mem[..7].copy_from_slice(b"d/empty");
+    assert_eq!(
+        call(
+            &mut w,
+            "path_open",
+            &[3, 0, 0, 7, 2, 1 << 14, 0, 0, 8],
+            &mut mem
+        ),
+        0
+    );
+    assert_eq!(call(&mut w, "fd_readdir", &[4, 32, 64, 0, 12], &mut mem), 0);
+    assert_eq!(u32_at(&mem, 12), 0);
+    assert_eq!(w.clone().mount_readonly("d/empty", vec![]).err(), Some(20));
+    assert_eq!(w.clone().mount_directory("d").err(), Some(20));
+    assert_eq!(w.mount_directory("../escape").err(), Some(76));
+}
+
+#[test]
 fn directory_handles_are_scoped_and_listing_supports_resume() {
     let mut w = Wasi::default()
         .scratch(128)

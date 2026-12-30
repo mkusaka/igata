@@ -53,6 +53,49 @@ fn wasi_mount_reads_snapshot() {
 }
 
 #[test]
+fn wasi_directory_mount_snapshots_nested_files() {
+    use std::fs;
+    let dir = std::env::temp_dir().join(format!("igata-mount-tree-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let tree = dir.join("tree");
+    fs::create_dir_all(tree.join("b/empty")).unwrap();
+    fs::write(tree.join("b/c"), b"snapshot").unwrap();
+    let guest = dir.join("guest.wat");
+    let wat = include_str!("guests/io.wat")
+        .replace("\"test\"", "\"a/b/c\"")
+        .replace(
+            "i32.const 32 i32.const 4 i32.const 0",
+            "i32.const 32 i32.const 5 i32.const 0",
+        );
+    fs::write(&guest, wat).unwrap();
+    let guest = guest.to_str().unwrap();
+    let mount = format!("a={}", tree.display());
+    let args = ["run", guest, "mount", "--mount-dir", &mount];
+    assert_eq!(igata(&args, true).stdout, b"snapshot");
+    let out = igata(
+        &[
+            "run",
+            guest,
+            "mount",
+            "--mount-dir",
+            &mount,
+            "--scratch",
+            "7",
+        ],
+        false,
+    );
+    assert!(String::from_utf8_lossy(&out.stderr).contains("directory snapshot rejected"));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(guest, tree.join("b/link")).unwrap();
+        let out = igata(&args, false);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("without links or special files"));
+        assert!(out.stdout.is_empty());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn wasi_output_limit_returns_guest_errno() {
     let out = igata(
         &[
@@ -138,6 +181,7 @@ fn malformed_options_fail_before_compilation() {
         &["run", "missing", "--stdin", "a", "--stdin-file", "b"],
         &["run", "missing", "--env", "oops"],
         &["run", "missing", "--mount", "oops"],
+        &["run", "missing", "--mount-dir", "=tree"],
         &["bench", "missing", "--iterations", "0"],
         &["run", "missing", "--unknown", "1"],
         &["run", "missing", "count", "0xinvalid"],

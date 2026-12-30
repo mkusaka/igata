@@ -19,6 +19,7 @@ The default export is `_start`. Positional arguments after the export are unsign
 | `--stdin-file FILE` | Read up to 16 MiB of binary input from one regular file. Mutually exclusive with `--stdin`. |
 | `--output-limit N` | Combined stdout and stderr budget in bytes. Defaults to 1 MiB. |
 | `--mount NAME=FILE` | Snapshot one explicitly supplied regular file under the virtual root. Maximum 16 MiB per snapshot. |
+| `--mount-dir NAME=DIR` | Copy a trusted directory tree under a new virtual directory for a core WASI module. Includes empty directories and hidden files. |
 | `--scratch N` | Permit file creation in memory. Budget includes mounted bytes. |
 | `--pages N` | Maximum number of 64 KiB memory pages. |
 | `--depth N` | Bound nested calls. |
@@ -29,6 +30,14 @@ The default export is `_start`. Positional arguments after the export are unsign
 | `--iterations N` | Benchmark only. Defaults to 1000 invocations. |
 
 Use synthetic values for CLI tests. Command-line arguments can be visible to other processes. The trusted runner reads mount sources before instantiation. The guest cannot reopen those host paths.
+
+Use `--mount-dir` only on a tree you control and keep it unchanged while
+the runner copies it. The copy uses separate metadata and read operations.
+It rejects symbolic links, special files and non-UTF-8 entry names.
+All mounts share the virtual filesystem budget of 1024 entries and 16 MiB
+of file data by default. Each file is limited to 16 MiB even with a larger
+`--scratch` budget. Scratch changes stay in memory. Mounted file contents
+are read-only and nothing is written back to the source tree.
 
 ### Choosing a deadline
 

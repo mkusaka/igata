@@ -162,7 +162,7 @@ igata reflect INPUT [--esm]
 igata wit INPUT (requires wit)
 igata link-component INPUT --import NAME=FILE... -o OUTPUT (requires components)
 igata component INPUT [EXPORT [VALUES...]] [--arg TEXT] [--env KEY=VALUE] [--stdin TEXT] (requires components)
-igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE]
+igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE] [--mount NAME=FILE] [--mount-dir NAME=DIR]
 igata init [--from URL] [DIRECTORY]
 igata fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");
             Ok(())

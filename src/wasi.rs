@@ -222,8 +222,7 @@ impl Wasi {
         self.preopen = true;
         self
     }
-    /// Expose a host-supplied snapshot, never a live host path.
-    pub fn mount_readonly(mut self, name: &str, data: impl Into<Vec<u8>>) -> Sys<Self> {
+    fn reserve_mount<'a>(&mut self, name: &'a str) -> Sys<&'a str> {
         let name = path(name)?;
         if self.files.contains_key(name) || self.dirs.contains(name) {
             return Err(EXIST);
@@ -237,6 +236,18 @@ impl Wasi {
         if self.files.len() + self.dirs.len() >= MAX_ENTRIES {
             return Err(NOSPC);
         }
+        Ok(name)
+    }
+    /// Add an empty virtual directory, creating missing parents.
+    pub fn mount_directory(mut self, name: &str) -> Sys<Self> {
+        let name = self.reserve_mount(name)?;
+        self.dirs.insert(name.into());
+        self.preopen = true;
+        Ok(self)
+    }
+    /// Expose a host-supplied snapshot, never a live host path.
+    pub fn mount_readonly(mut self, name: &str, data: impl Into<Vec<u8>>) -> Sys<Self> {
+        let name = self.reserve_mount(name)?;
         let bytes = data.into();
         self.fs_size = self
             .fs_size

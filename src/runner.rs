@@ -55,7 +55,7 @@ struct Config {
     stdin: Option<(String, String)>,
     args: Vec<String>,
     vars: Vec<(String, String)>,
-    mounts: Vec<(String, PathBuf)>,
+    mounts: Vec<(String, String, PathBuf)>,
 }
 
 fn number<T: std::str::FromStr>(key: &str, s: &str) -> Result<T, String> {
@@ -122,12 +122,17 @@ fn parse(args: &[String], bench: bool, component: bool) -> Result<Config, String
                 }
                 c.vars.push((k.into(), v.into()));
             }
-            "--mount" => {
-                let (k, v) = val.split_once('=').ok_or("expected --mount NAME=FILE")?;
+            "--mount" | "--mount-dir" => {
+                if component && arg == "--mount-dir" {
+                    return Err("--mount-dir requires a core WASI module".into());
+                }
+                let (k, v) = val
+                    .split_once('=')
+                    .ok_or_else(|| format!("expected {arg} NAME=SOURCE"))?;
                 if k.is_empty() || v.is_empty() {
                     return Err("missing mount name or source".into());
                 }
-                c.mounts.push((k.into(), v.into()));
+                c.mounts.push((arg[2..].into(), k.into(), v.into()));
             }
             _ => return Err(format!("unsupported option {arg}")),
         }
@@ -273,8 +278,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for (k, v) in c.vars {
         child.arg("env").arg(k).arg(v);
     }
-    for (name, file) in c.mounts {
-        child.arg("mount").arg(name).arg(file);
+    for (kind, name, file) in c.mounts {
+        child.arg(kind).arg(name).arg(file);
     }
     let status = supervise(&mut child, c.hard_timeout)?;
     if !status.success() {
