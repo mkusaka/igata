@@ -24,12 +24,14 @@ fn main() {
     }
     // Compare every Unicode scalar with the standard encoder. Chunk
     // boundaries cross all eight positions of the word-counting loop.
-    for start in (0..=0x10ffff).step_by(65533) {
-        let text: String = (start..start + 65533).filter_map(char::from_u32).collect();
-        let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let n = (bytes.len() / 2) as u64;
-        assert_eq!(vm.invoke_component("utf16-m32", &[V::String(text)]), Ok(Some(V::Unsigned(n))));
-        assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+    for (first, last) in [(0, 127), (128, 2047), (2048, 65535), (65536, 0x10ffff)] {
+        for start in (first..=last).step_by(65533) {
+            let text: String = (start..(start + 65533).min(last + 1)).filter_map(char::from_u32).collect();
+            let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let n = (bytes.len() / 2) as u64;
+            assert_eq!(vm.invoke_component("utf16-m32", &[V::String(text)]), Ok(Some(V::Unsigned(n))));
+            assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+        }
     }
     for pad in 0..16 {
         for scalar in ['ÿ', 'Ā', '⚙', '🦀'] {
