@@ -123,11 +123,14 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
-        9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054,
-        17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006,
-        13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043,
-        12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41,
-        12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        // Pipe queries, SELECT star modifiers, null ordering, name-based
+        // set operations, dynamic limits, lateral joins and LIMIT ALL.
+        102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114,
+        9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119,
+        14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004,
+        12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040,
+        13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30,
+        41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -561,6 +564,8 @@ impl Analyzer {
                         | "upper"
                         | "lower"
                         | "concat"
+                        | "$is_distinct_from"
+                        | "$is_not_distinct_from"
                         | "$equal"
                         | "$not_equal"
                         | "$less"
@@ -927,12 +932,16 @@ impl Analyzer {
                 } else {
                     self.expr(&on)?
                 };
-                Op::Join(
-                    self.input("w_1243_17", node)?,
-                    self.input("w_1243_29", node)?,
-                    on,
-                    kind,
-                )
+                let left = self.input("w_1243_17", node)?;
+                let right = self.input("w_1243_29", node)?;
+                if self.num("w_1243_11", node)? != 0 {
+                    if !matches!(kind, 1 | 2) {
+                        return Err("unsupported lateral join kind".into());
+                    }
+                    Op::Lateral(left, right, on, kind == 2)
+                } else {
+                    Op::Join(left, right, on, kind)
+                }
             }
             23 => {
                 let src = self.read("w_885_24", node)?;
@@ -1054,16 +1063,16 @@ impl Analyzer {
                 Op::OrderBy(self.input("w_1305_9", node)?, keys)
             }
             29 => {
-                let mut bound = |method| -> ResultOf<Expr> {
+                let mut bound = |method, default| -> ResultOf<Expr> {
                     let expr = self.read(method, node)?;
                     if expr.is_empty() {
-                        Ok(Expr::Literal(Int(0)))
+                        Ok(Expr::Literal(Int(default)))
                     } else {
                         self.expr(&expr)
                     }
                 };
-                let count = bound("w_1245_10")?;
-                let offset = bound("w_1245_14")?;
+                let count = bound("w_1245_10", i64::MAX)?;
+                let offset = bound("w_1245_14", 0)?;
                 Op::Limit(self.input("w_1245_8", node)?, offset, count)
             }
             30 => {

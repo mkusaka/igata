@@ -120,6 +120,7 @@ fi
     --entry w_999_17 --entry w_999_24 --entry w_999_29 --entry w_999_33 --entry w_999_37 \
     --entry w_701_48 --entry w_702_16 --entry w_708_38 \
     --entry w_1005_17 --entry w_1005_19 --entry w_1005_23 --entry w_1005_27 --entry w_1005_29 \
+    --entry w_1243_11 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
@@ -358,3 +359,7 @@ expect_error --execute 'CREATE TEMP AGGREGATE FUNCTION invalid(x INT64) AS (x+CO
 printf 'y\n5\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE VIEW v AS SELECT 1 AS y' --execute 'DELETE v WHERE TRUE'
+"$cli" --table "sales=$work/sales.tsv" 'FROM sales |> WHERE qty>=3 |> AGGREGATE SUM(qty) AS total GROUP BY item |> ORDER BY item' > "$work/out.tsv"
+printf 'item\ttotal\napple\t7\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error 'SELECT 1 AS a UNION ALL BY NAME SELECT 2 AS b'

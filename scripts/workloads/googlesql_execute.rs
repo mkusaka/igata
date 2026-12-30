@@ -763,6 +763,8 @@ impl Expr {
     fn scalar(name: &str, args: Vec<Value>, tables: &Execution<'_>) -> ResultOf<Value> {
         let checked = |v: Option<i64>| v.map(Int).ok_or("INT64 arithmetic error");
         Ok(match (name, args.as_slice()) {
+            ("$is_not_distinct_from", [a, b]) => Bool(a == b),
+            ("$is_distinct_from", [a, b]) => Bool(a != b),
             ("$is_null", [v]) => Bool(*v == Null),
             ("$is_true", [v]) => Bool(*v == Bool(true)),
             ("$is_false", [v]) => Bool(*v == Bool(false)),
@@ -1818,6 +1820,7 @@ enum Op {
     RecursiveRef,
     Single,
     Table(usize, Vec<usize>),
+    Lateral(Box<Scan>, Box<Scan>, Expr, bool),
     Join(Box<Scan>, Box<Scan>, Expr, u64),
     Unnest {
         input: Box<Scan>,
@@ -2094,12 +2097,31 @@ impl Scan {
                 }
                 result
             }
+            Op::Lateral(left, right, on, keep_left) => {
+                let mut result = vec![];
+                for mut row in left.rows_with(tables, outer, recursive)? {
+                    let before = result.len();
+                    for joined in right.rows_with(tables, &row, recursive)? {
+                        tables.work(1)?;
+                        if on.eval(&joined, tables)? == Bool(true) {
+                            tables.rows(1)?;
+                            result.push(joined)
+                        }
+                    }
+                    if *keep_left && result.len() == before {
+                        tables.rows(1)?;
+                        row.null_extend(&right.ids);
+                        result.push(row)
+                    }
+                }
+                result
+            }
             Op::Join(left, right, on, kind) => {
                 let rhs = right.rows_with(tables, outer, recursive)?;
                 // Preserve input order and duplicate matches. NULL keys
                 // never compare equal, including NULL on both sides.
                 let keys = equality_keys(on, left, right)
-                    .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_))));
+                    .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_))));
                 let mut index = BTreeMap::<&Value, Vec<usize>>::new();
                 let mut all = vec![];
                 if let Some((_, key)) = keys {
@@ -2539,7 +2561,11 @@ mod tests {
         assert!(db.query("SELECT missing FROM sales").is_err());
         assert!(db.query("SELECT SQRT(-1)").is_err());
         assert_eq!(db.query("SELECT SIN(0.0)")?.rows, [vec![number(0.)?]]);
-        assert!(db.query("SELECT CURRENT_TIMESTAMP()").is_err());
+        assert!(matches!(
+            db.query("SELECT CURRENT_TIMESTAMP()")?.rows[0][0],
+            Timestamp(_)
+        ));
+        assert!(db.query("SELECT no_such_function()").is_err());
         check!(
             "SELECT AVG(qty),SUM(1.0+qty),COUNT(*) FROM sales",
             [vec![number(2.25)?, number(13.0)?, Int(5)]]
@@ -3290,5 +3316,48 @@ fn decimal_guest_totals_and_windows() -> ResultOf<()> {
             vec![n("3.75"), n("1.875"), n("3.75"), Int(2)]
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn composition_pipe_group_and_replacement() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("FROM UNNEST([1,2,3,4]) x |> WHERE x>1 |> EXTEND x*2 AS y |> AGGREGATE SUM(y) AS total GROUP BY MOD(x,2) AS k |> ORDER BY k")?;
+    assert_eq!(r.rows, [vec![Int(0), Int(12)], vec![Int(1), Int(6)]]);
+    let r = db.query("SELECT * EXCEPT(b) REPLACE(a+1 AS a) FROM (SELECT 1 AS a,2 AS b,3 AS c)")?;
+    assert_eq!(r.rows, [vec![Int(2), Int(3)]]);
+    Ok(())
+}
+#[test]
+fn composition_named_sets_nulls_and_limits() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query(
+        "SELECT 1 AS a,2 AS b UNION ALL BY NAME SELECT 4 AS b,3 AS a ORDER BY a LIMIT 1+1",
+    )?;
+    assert_eq!(r.rows, [vec![Int(1), Int(2)], vec![Int(3), Int(4)]]);
+    let r = db.query(
+        "SELECT 1 AS a FULL OUTER UNION ALL BY NAME SELECT 2 AS b ORDER BY a NULLS LAST LIMIT ALL",
+    )?;
+    assert_eq!(r.rows, [vec![Int(1), Null], vec![Null, Int(2)]]);
+    assert_eq!(
+        db.query(
+            "SELECT NULL IS NOT DISTINCT FROM NULL,NULL IS DISTINCT FROM 1,3 IS DISTINCT FROM 3"
+        )?
+        .rows,
+        [vec![Bool(true), Bool(true), Bool(false)]]
+    );
+    Ok(())
+}
+#[test]
+fn composition_lateral_and_nullable_array_join() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT x,k FROM UNNEST([1,2,3]) x LEFT JOIN LATERAL (SELECT x+1 AS k FROM UNNEST([1]) WHERE x>1) s ON k<4 ORDER BY x")?;
+    assert_eq!(
+        r.rows,
+        [vec![Int(1), Null], vec![Int(2), Int(3)], vec![Int(3), Null]]
+    );
+    let r =
+        db.query("SELECT COUNT(*) FROM (SELECT [1,NULL] AS a) JOIN (SELECT [1,NULL] AS b) ON a=b")?;
+    assert_eq!(r.rows, [vec![Int(0)]]);
     Ok(())
 }
