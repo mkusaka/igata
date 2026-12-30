@@ -313,11 +313,15 @@ impl<'a> Linker<'a> {
                             if min != 0 {
                                 init.instruction(&size);
                                 if wide {
-                                    init.instruction(&I::I64Const(min as i64)).instruction(&I::I64LtU);
+                                    init.instruction(&I::I64Const(min as i64))
+                                        .instruction(&I::I64LtU);
                                 } else {
-                                    init.instruction(&I::I32Const(min as i32)).instruction(&I::I32LtU);
+                                    init.instruction(&I::I32Const(min as i32))
+                                        .instruction(&I::I32LtU);
                                 }
-                                init.instruction(&I::If(enc::BlockType::Empty)).instruction(&I::Unreachable).instruction(&I::End);
+                                init.instruction(&I::If(enc::BlockType::Empty))
+                                    .instruction(&I::Unreachable)
+                                    .instruction(&I::End);
                             }
                         }
                     }
@@ -326,11 +330,16 @@ impl<'a> Linker<'a> {
                             let table = table?;
                             if let wasmparser::TableInit::Expr(expr) = &table.init {
                                 let mut ops = expr.get_operators_reader();
-                                if let wasmparser::Operator::GlobalGet { global_index } = ops.read()?
+                                if let wasmparser::Operator::GlobalGet { global_index } =
+                                    ops.read()?
                                     && matches!(ops.read()?, wasmparser::Operator::End)
-                                    && let Some(&func) = constant_functions.get(&map.global_index(global_index)?)
+                                    && let Some(&func) =
+                                        constant_functions.get(&map.global_index(global_index)?)
                                 {
-                                    tables.table_with_init(map.table_type(table.ty)?, &enc::ConstExpr::ref_func(func));
+                                    tables.table_with_init(
+                                        map.table_type(table.ty)?,
+                                        &enc::ConstExpr::ref_func(func),
+                                    );
                                     continue;
                                 }
                             }
@@ -343,10 +352,13 @@ impl<'a> Linker<'a> {
                         for g in s {
                             let g = g?;
                             let mut ops = g.init_expr.get_operators_reader();
-                            if !g.ty.mutable && let wasmparser::Operator::RefFunc { function_index } = ops.read()?
+                            if !g.ty.mutable
+                                && let wasmparser::Operator::RefFunc { function_index } =
+                                    ops.read()?
                                 && matches!(ops.read()?, wasmparser::Operator::End)
                             {
-                                constant_functions.insert(globals.len(), map.function_index(function_index)?);
+                                constant_functions
+                                    .insert(globals.len(), map.function_index(function_index)?);
                             }
                             map.parse_global(&mut globals, g)?;
                         }

@@ -77,11 +77,28 @@ fn expected(value: WastRet<'_>) -> Option<String> {
 }
 
 fn link_script(name: &str) -> bool {
-    name.starts_with("link-") || matches!(name, "proposals/compact-import-section/imports-compact" | "proposals/compact-import-section/binary-compact-imports" | "proposals/custom-descriptors/ref_get_desc" | "proposals/custom-descriptors/struct_new_desc" | "proposals/custom-descriptors/exact-func-import") || name.starts_with("proposals/custom-page-sizes/")
+    name.starts_with("link-")
+        || matches!(
+            name,
+            "proposals/compact-import-section/imports-compact"
+                | "proposals/compact-import-section/binary-compact-imports"
+                | "proposals/custom-descriptors/ref_get_desc"
+                | "proposals/custom-descriptors/struct_new_desc"
+                | "proposals/custom-descriptors/exact-func-import"
+        )
+        || name.starts_with("proposals/custom-page-sizes/")
         || matches!(
             name,
             "data1"
-                | "linking" | "linking1" | "exports" | "global" | "instance" | "data" | "elem" | "imports" | "imports4"
+                | "linking"
+                | "linking1"
+                | "exports"
+                | "global"
+                | "instance"
+                | "data"
+                | "elem"
+                | "imports"
+                | "imports4"
                 | "extern"
                 | "imports0"
                 | "imports2"
@@ -98,7 +115,9 @@ fn link_script(name: &str) -> bool {
                 | "memory_size_import"
                 | "store2"
                 | "store1"
-                | "table_copy" | "table_copy64" | "table64"
+                | "table_copy"
+                | "table_copy64"
+                | "table64"
                 | "table"
                 | "table_grow64"
                 | "table_grow"
@@ -140,7 +159,20 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     let mut current = Vec::new();
     #[cfg(feature = "components")]
-    let staged = matches!(name, "imports4" | "table_grow" | "load1" | "store1" | "exports" | "linking" | "elem" | "linking0" | "linking1" | "linking2" | "linking3");
+    let staged = matches!(
+        name,
+        "imports4"
+            | "table_grow"
+            | "load1"
+            | "store1"
+            | "exports"
+            | "linking"
+            | "elem"
+            | "linking0"
+            | "linking1"
+            | "linking2"
+            | "linking3"
+    );
     #[cfg(feature = "components")]
     let mut ids = std::collections::BTreeMap::new();
     #[cfg(feature = "components")]
@@ -149,8 +181,24 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     let mut definitions = std::collections::BTreeMap::new();
     #[cfg(feature = "components")]
-    if matches!(name, "global" | "linking" | "imports" | "imports2" | "imports4" | "data" | "elem" | "table" | "table64" | "linking0" | "linking3") {
-        providers.push(("spectest", wat::parse_str(r#"(module
+    if matches!(
+        name,
+        "global"
+            | "linking"
+            | "imports"
+            | "imports2"
+            | "imports4"
+            | "data"
+            | "elem"
+            | "table"
+            | "table64"
+            | "linking0"
+            | "linking3"
+    ) {
+        providers.push((
+            "spectest",
+            wat::parse_str(
+                r#"(module
             (memory (export "memory") 1 2)
             (table (export "table") 10 20 funcref)
             (table (export "table64") i64 10 20 funcref)
@@ -165,7 +213,10 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             (func (export "print_f64") (param f64))
             (func (export "print_i32_f32") (param i32 f32))
             (func (export "print_f64_f64") (param f64 f64))
-        )"#).unwrap()));
+        )"#,
+            )
+            .unwrap(),
+        ));
     }
     let mut registered = false;
     let mut registration = None;
@@ -183,7 +234,11 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     let id = module.name().map(|id| id.name());
                     Some((id, module.encode().unwrap(), "invoke"))
                 }
-                AssertTrap { exec: WastExecute::Wat(m), message, .. } => {
+                AssertTrap {
+                    exec: WastExecute::Wat(m),
+                    message,
+                    ..
+                } => {
                     negative += 1;
                     Some((None, m.encode().unwrap(), *message))
                 }
@@ -192,11 +247,21 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     providers[i].0 = name;
                     continue;
                 }
-                AssertReturn {exec: WastExecute::Get { module, global, .. }, results, ..} => {
+                AssertReturn {
+                    exec: WastExecute::Get { module, global, .. },
+                    results,
+                    ..
+                } => {
                     let i = ids[&module.map(|id| id.name())];
                     assert_eq!(results.len(), 1);
                     let value = results.pop().unwrap();
-                    events.push((lines.len(), i, Some(*global), expected(value).unwrap(), line));
+                    events.push((
+                        lines.len(),
+                        i,
+                        Some(*global),
+                        expected(value).unwrap(),
+                        line,
+                    ));
                     invoked += 1;
                     continue;
                 }
@@ -204,8 +269,12 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             };
             if let Some((id, bytes, message)) = module {
                 let i = providers.len();
-                if id.is_some() { ids.insert(id, i); }
-                if message == "invoke" { ids.insert(None, i); }
+                if id.is_some() {
+                    ids.insert(id, i);
+                }
+                if message == "invoke" {
+                    ids.insert(None, i);
+                }
                 events.push((lines.len(), i, None, message.to_owned(), line));
                 providers.push(("", bytes));
                 continue;
@@ -267,7 +336,9 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 continue;
             }
             #[cfg(feature = "components")]
-            ModuleInstance { instance, module, .. } if link_script(name) => {
+            ModuleInstance {
+                instance, module, ..
+            } if link_script(name) => {
                 let _ = instance;
                 current = definitions[&module.map(|id| id.name())].clone();
                 continue;
@@ -280,9 +351,15 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 let bytes = module.encode().unwrap();
                 #[cfg(feature = "components")]
                 let bytes = if link_script(name) {
-                    let inputs = providers.iter().map(|(n, b)| (*n, b.as_slice())).collect::<Vec<_>>();
-                    igata::component::link_core(&inputs, &bytes).unwrap_or_else(|e| panic!("{name}:{line}: {e}"))
-                } else { bytes };
+                    let inputs = providers
+                        .iter()
+                        .map(|(n, b)| (*n, b.as_slice()))
+                        .collect::<Vec<_>>();
+                    igata::component::link_core(&inputs, &bytes)
+                        .unwrap_or_else(|e| panic!("{name}:{line}: {e}"))
+                } else {
+                    bytes
+                };
                 fs::write(&input, bytes).unwrap();
                 let bad = dir.join("init-trap");
                 igata::compile(&input, &bad).unwrap();
@@ -412,16 +489,24 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         let export = if staged {
             let i = ids[&call.module.map(|id| id.name())];
             format!("{i}/{}", call.name)
-        } else { export };
-        let export = export.as_bytes().iter().fold(String::from("call:"), |mut out, byte| {
-            write!(out, "{byte:02x}").unwrap();
-            out
-        });
+        } else {
+            export
+        };
+        let export = export
+            .as_bytes()
+            .iter()
+            .fold(String::from("call:"), |mut out, byte| {
+                write!(out, "{byte:02x}").unwrap();
+                out
+            });
         writeln!(lines, "{export}\t{args}\t{result}\t{name}:{line}").unwrap();
     }
     #[cfg(feature = "components")]
     if staged {
-        let inputs = providers.iter().map(|(n, b)| (*n, b.as_slice())).collect::<Vec<_>>();
+        let inputs = providers
+            .iter()
+            .map(|(n, b)| (*n, b.as_slice()))
+            .collect::<Vec<_>>();
         let store = igata::component::link_core_store(&inputs).unwrap();
         let mut all = String::new();
         let mut pos = 0;
@@ -433,7 +518,9 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 writeln!(all, "get-value\t{id}\t{expected}").unwrap();
             } else if let Some(init) = &store.initializers[index] {
                 writeln!(all, "start:{init}\t\t{expected}\t{name}:{line}").unwrap();
-            } else { assert_eq!(expected, "invoke"); }
+            } else {
+                assert_eq!(expected, "invoke");
+            }
         }
         all.push_str(&lines[pos..]);
         lines = all;
@@ -554,7 +641,8 @@ fn upstream_spec() {
             let Some(name) = queue.lock().unwrap().next() else {
                 return totals;
             };
-            let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
+            let source =
+                fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
             let work = dir.join(name);
             fs::create_dir_all(&work).unwrap();
             let (invoked, negative) = script(&work, name, &source);
@@ -564,7 +652,9 @@ fn upstream_spec() {
         }
     };
     let (invocations, negatives) = std::thread::scope(|scope| {
-        let workers = (0..count.min(4)).map(|_| scope.spawn(run)).collect::<Vec<_>>();
+        let workers = (0..count.min(4))
+            .map(|_| scope.spawn(run))
+            .collect::<Vec<_>>();
         workers.into_iter().fold((0, 0), |(a, b), worker| {
             let (c, d) = worker.join().unwrap();
             (a + c, b + d)
