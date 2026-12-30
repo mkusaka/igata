@@ -312,3 +312,54 @@ fn imported_bounds_and_named_field_scopes() {
         assert_eq!(result.is_ok(), valid, "{layout}");
     }
 }
+
+#[test]
+fn function_environments_decode_without_candidate_hints() {
+    // Execute the same inputs, traps and guest-agent assertions with the AOT
+    // names removed. The generator has no precompiled targets here.
+    for (fixture, driver) in [
+        ("environment", include_str!("fixtures/environment.in")),
+        (
+            "environment_numeric",
+            include_str!("fixtures/environment_numeric.in"),
+        ),
+        (
+            "environment_simd",
+            include_str!("fixtures/environment_simd.in"),
+        ),
+    ] {
+        let t = Temp::new("env-fallback");
+        let src = t.0.join("input.wat");
+        let out = t.0.join("generated");
+        let text = fs::read_to_string(format!("tests/guests/{fixture}.wat")).unwrap();
+        fs::write(&src, text.replace("$code_", "$opaque_")).unwrap();
+        igata::generate(
+            &src,
+            &out,
+            &igata::Options {
+                split_crates: 3,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        fs::write(out.join("src/main.rs"), driver).unwrap();
+        assert!(
+            Command::new(env!("CARGO"))
+                .args(["run", "--quiet", "--offline", "-j1"])
+                .env("CARGO_PROFILE_DEV_PANIC", "abort")
+                .current_dir(&out)
+                .status()
+                .unwrap()
+                .success(),
+            "{fixture}"
+        );
+    }
+}
+
+#[test]
+fn function_environments_validate_snapshot_and_resume_new_bodies() {
+    check(
+        "environment_live",
+        include_str!("fixtures/environment_live.in"),
+    );
+}

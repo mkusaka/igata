@@ -1,0 +1,821 @@
+//! Checked runtime fallback for guest-provided func.new bodies.
+//! Generated only in modules using the function environment extension.
+use super::{DYNAMIC_PROFILE, Runtime, SIGNATURES, Step, Trap, binary, simd, unary, vector_memory};
+use std::sync::Arc;
+
+type R<T> = Result<T, Trap>;
+const BAD: Trap = Trap::Unreachable;
+const LIMIT: Trap = Trap::ResourceLimitExceeded;
+const I: u8 = 0x7f;
+const L: u8 = 0x7e;
+const F: u8 = 0x7d;
+const D: u8 = 0x7c;
+const V: u8 = 0x7b;
+
+#[derive(Debug)]
+pub struct Signature {
+    pub params: &'static [u8],
+    pub results: &'static [u8],
+}
+#[derive(Debug)]
+pub struct Site {
+    pub id: usize,
+    pub code: usize,
+    pub ty: usize,
+    pub signature: Signature,
+    pub functions: &'static [(usize, Signature)],
+    pub globals: &'static [(usize, u8, bool, bool)],
+    pub memories: &'static [(usize, u8)],
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Store {
+    entries: Vec<Arc<Program>>,
+    units: usize,
+}
+#[derive(Debug)]
+struct Program {
+    site: &'static Site,
+    slots: usize,
+    locals: usize,
+    code: Vec<(usize, Op)>,
+    labels: Vec<Label>,
+}
+#[derive(Debug)]
+struct Label {
+    dest: usize,
+    base: usize,
+    count: usize,
+}
+#[derive(Debug)]
+enum Op {
+    Trap,
+    Nop,
+    Return,
+    If(usize),
+    Jump(usize),
+    Branch(usize, bool),
+    Switch(Vec<usize>),
+    Call(usize, usize, bool),
+    Local(u8, usize),
+    Global(bool, usize, bool),
+    Select,
+    Const(u128),
+    Unary(u8),
+    Binary(u8),
+    Access(u8, usize, u64),
+    Size(usize),
+    Grow(usize),
+    Fill(usize),
+    Copy(usize, usize),
+    Atomic(u8, usize, u64, usize),
+    Fence,
+    Vector(u32, usize, u128),
+    VecMem(u32, usize, u64, usize),
+}
+
+fn program(rt: &Runtime, id: usize) -> R<&Arc<Program>> {
+    id.checked_sub(SIGNATURES.len())
+        .and_then(|n| rt.dynamic.entries.get(n))
+        .ok_or(Trap::InvalidReference)
+}
+
+pub fn function_signature(rt: &Runtime, id: usize) -> Option<usize> {
+    SIGNATURES
+        .get(id)
+        .copied()
+        .or_else(|| Some(program(rt, id).ok()?.site.ty))
+}
+
+pub fn layout(rt: &Runtime, id: usize) -> R<(usize, usize, usize)> {
+    let p = program(rt, id)?;
+    Ok((
+        p.site.signature.params.len(),
+        p.site.signature.results.len(),
+        p.slots,
+    ))
+}
+
+pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64> {
+    let err = Trap::MemoryOutOfBounds;
+    let a = usize::try_from(addr).map_err(|_| err)?;
+    let b = usize::try_from(addr.checked_add(n).ok_or(err)?).map_err(|_| err)?;
+    rt.tick(n)?;
+    let bytes = rt
+        .memory_at(site.code)
+        .and_then(|m| m.get(a..b))
+        .ok_or(err)?;
+    // Charge retained programs before parsing or publishing a handle.
+    let units = rt.dynamic.units.checked_add(bytes.len() + 1).ok_or(LIMIT)?;
+    if units > rt.limits.max_stack_values || bytes.len() > 65536 {
+        return Err(LIMIT);
+    }
+    let p = decode(bytes, site, rt.limits.max_stack_values)?;
+    let id = SIGNATURES
+        .len()
+        .checked_add(rt.dynamic.entries.len())
+        .ok_or(LIMIT)?;
+    rt.dynamic.entries.try_reserve(1).map_err(|_| LIMIT)?;
+    rt.dynamic.entries.push(Arc::new(p));
+    rt.dynamic.units = units;
+    Ok(id as u64)
+}
+
+struct Bytes<'a>(&'a [u8]);
+impl Bytes<'_> {
+    fn byte(&mut self) -> R<u8> {
+        let (&b, rest) = self.0.split_first().ok_or(BAD)?;
+        self.0 = rest;
+        Ok(b)
+    }
+    fn fixed<const N: usize>(&mut self) -> R<[u8; N]> {
+        let (a, b) = self.0.split_first_chunk::<N>().ok_or(BAD)?;
+        self.0 = b;
+        Ok(*a)
+    }
+    // Accept non-minimal LEBs but require all unused bits to be the
+    // correct extension of the final significant bit.
+    fn leb(&mut self, bits: u32, signed: bool) -> R<u64> {
+        let mut n = 0u64;
+        let mut shift = 0;
+        while shift < bits {
+            let b = self.byte()?;
+            let left = bits - shift;
+            if left < 7 {
+                let field = 0x7fu8 << (left - u32::from(signed)) & 0x7f;
+                if (b & field) != 0 && !(signed && (b & field) == field) {
+                    return Err(BAD);
+                }
+            }
+            n |= u64::from(b & 127) << shift;
+            shift += 7;
+            if b < 128 {
+                if signed && b & 64 != 0 && shift < 64 {
+                    n |= u64::MAX << shift;
+                }
+                return Ok(n);
+            }
+        }
+        Err(BAD)
+    }
+    fn idx(&mut self) -> R<usize> {
+        Ok(self.leb(32, false)? as usize)
+    }
+    fn memarg(&mut self, site: &Site, max: u8, atomic: bool) -> R<(usize, u8, u64)> {
+        let flags = self.idx()?;
+        let i = if flags & 64 != 0 { self.idx()? } else { 0 };
+        let align = flags & !64;
+        if align > max as usize || atomic && align != max as usize {
+            return Err(BAD);
+        }
+        let &(mem, t) = site.memories.get(i).ok_or(BAD)?;
+        let off = self.leb(if t == I { 32 } else { 64 }, false)?;
+        Ok((mem, t, off))
+    }
+}
+
+fn value(t: u8) -> R<u8> {
+    match t {
+        I | L => Ok(t),
+        F | D if DYNAMIC_PROFILE != "deterministic" => Ok(t),
+        V if DYNAMIC_PROFILE != "scalar" => Ok(t),
+        _ => Err(BAD),
+    }
+}
+
+struct Block {
+    kind: u8,
+    label: usize,
+    start: usize,
+    base: usize,
+    result: Vec<u8>,
+    dead: bool,
+}
+struct Stack {
+    types: Vec<u8>,
+    blocks: Vec<Block>,
+}
+impl Stack {
+    fn pop(&mut self, t: u8) -> R<u8> {
+        let block = self.blocks.last().ok_or(BAD)?;
+        if self.types.len() == block.base && block.dead {
+            return Ok(t);
+        }
+        if self.types.len() <= block.base {
+            return Err(BAD);
+        }
+        let actual = self.types.pop().ok_or(BAD)?;
+        if actual != 0 && t != 0 && actual != t {
+            return Err(BAD);
+        }
+        Ok(t.max(actual))
+    }
+    fn consume(&mut self, args: &[u8]) -> R<()> {
+        for &t in args.iter().rev() {
+            self.pop(value(t)?)?;
+        }
+        Ok(())
+    }
+    fn push(&mut self, t: u8) -> R<()> {
+        self.types.push(value(t)?);
+        Ok(())
+    }
+    fn unreachable(&mut self) {
+        let block = self.blocks.last_mut().unwrap();
+        self.types.truncate(block.base);
+        block.dead = true;
+    }
+    fn target(&self, depth: usize) -> R<(usize, &[u8])> {
+        let block = self.blocks.iter().rev().nth(depth).ok_or(BAD)?;
+        Ok((
+            block.label,
+            if block.kind == 3 { &[] } else { &block.result },
+        ))
+    }
+}
+
+fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
+    let sig = &site.signature;
+    let mut r = Bytes(data);
+    for &t in sig.params.iter().chain(sig.results) {
+        value(t)?;
+    }
+    let mut locals = sig.params.to_vec();
+    for _ in 0..r.idx()? {
+        let n = r.idx()?;
+        let ty = value(r.byte()?)?;
+        let end = locals.len().checked_add(n).ok_or(BAD)?;
+        if end - sig.params.len() > 256 {
+            return Err(BAD);
+        }
+        locals.resize(end, ty);
+    }
+    let local = locals.len();
+    let mut slots = local.max(sig.results.len());
+    let mut s = Stack {
+        types: vec![],
+        blocks: vec![Block {
+            kind: 0,
+            label: 0,
+            start: 0,
+            base: 0,
+            result: sig.results.to_vec(),
+            dead: false,
+        }],
+    };
+    let mut labels = vec![Label {
+        dest: 0,
+        base: local,
+        count: sig.results.len(),
+    }];
+    let mut code: Vec<(usize, Op)> = vec![];
+    while !s.blocks.is_empty() {
+        let h = local + s.types.len();
+        let mut op = r.byte()?;
+        if op == 0xfc {
+            op = match r.idx()? {
+                n @ 0..=7 => 0xc5 + n as u8,
+                10 => 0xcd,
+                11 => 0xce,
+                _ => return Err(BAD),
+            };
+        } else if (0xc5..=0xce).contains(&op) {
+            return Err(BAD);
+        }
+        let ins = match op {
+            0 => {
+                s.unreachable();
+                Op::Trap
+            }
+            1 => Op::Nop,
+            2..=4 => {
+                if op == 4 {
+                    s.pop(I)?;
+                }
+                let result = match r.byte()? {
+                    0x40 => vec![],
+                    t => vec![value(t)?],
+                };
+                let base = s.types.len();
+                s.blocks.push(Block {
+                    kind: op,
+                    label: labels.len(),
+                    start: code.len(),
+                    base,
+                    result: result.clone(),
+                    dead: false,
+                });
+                labels.push(Label {
+                    dest: code.len() + 1,
+                    base: base + local,
+                    count: if op == 3 { 0 } else { result.len() },
+                });
+                if op == 4 { Op::If(0) } else { Op::Nop }
+            }
+            5 | 11 => {
+                let result = s.blocks.last().ok_or(BAD)?.result.clone();
+                s.consume(&result)?;
+                let mut b = s.blocks.pop().ok_or(BAD)?;
+                if s.types.len() != b.base {
+                    return Err(BAD);
+                }
+                if b.kind == 4 {
+                    if op == 11 && !result.is_empty() {
+                        return Err(BAD);
+                    }
+                    code[b.start].1 = Op::If(code.len() + 1);
+                }
+                if op == 5 {
+                    if b.kind != 4 {
+                        return Err(BAD);
+                    }
+                    b.start = code.len();
+                    b.kind = 5;
+                    b.dead = false;
+                    s.blocks.push(b);
+                    Op::Jump(0)
+                } else {
+                    if b.kind == 5 {
+                        code[b.start].1 = Op::Jump(code.len() + 1);
+                    }
+                    if b.kind != 3 {
+                        labels[b.label].dest = code.len() + 1;
+                    }
+                    s.types.extend(result);
+                    Op::Nop
+                }
+            }
+            12..=15 => {
+                if op == 13 || op == 14 {
+                    s.pop(I)?;
+                }
+                let n = if op == 14 { r.idx()? } else { 0 };
+                if n > r.0.len() {
+                    return Err(BAD);
+                }
+                let mut ids = Vec::new();
+                let mut types = None;
+                for _ in 0..=n {
+                    let d = if op == 15 {
+                        s.blocks.len() - 1
+                    } else {
+                        r.idx()?
+                    };
+                    let (id, ts) = s.target(d)?;
+                    if types.is_some_and(|previous: &[u8]| previous != ts) {
+                        return Err(BAD);
+                    }
+                    types = Some(ts);
+                    ids.push(id);
+                }
+                let types = types.ok_or(BAD)?.to_vec();
+                s.consume(&types)?;
+                if op == 13 {
+                    s.types.extend(types);
+                } else {
+                    s.unreachable();
+                }
+                if op == 14 {
+                    Op::Switch(ids)
+                } else {
+                    Op::Branch(ids[0], op == 13)
+                }
+            }
+            16 | 18 => {
+                let (func, call) = site.functions.get(r.idx()?).ok_or(BAD)?;
+                s.consume(call.params)?;
+                for &ty in call.results {
+                    value(ty)?;
+                }
+                if op == 18 {
+                    if call.results != sig.results {
+                        return Err(BAD);
+                    }
+                    s.unreachable();
+                } else {
+                    s.types.extend_from_slice(call.results)
+                }
+                Op::Call(*func, call.params.len(), op == 18)
+            }
+            26 => {
+                s.pop(0)?;
+                Op::Nop
+            }
+            27 | 28 => {
+                let ty = if op == 28 {
+                    if r.idx()? != 1 {
+                        return Err(BAD);
+                    }
+                    value(r.byte()?)?
+                } else {
+                    0
+                };
+                s.pop(I)?;
+                let a = s.pop(ty)?;
+                let b = s.pop(a)?;
+                s.types.push(b);
+                Op::Select
+            }
+            32..=34 => {
+                let i = r.idx()?;
+                let t = *locals.get(i).ok_or(BAD)?;
+                if op != 32 {
+                    s.pop(t)?;
+                }
+                if op != 33 {
+                    s.push(t)?;
+                }
+                Op::Local(op, i)
+            }
+            35 | 36 => {
+                let &(i, t, mutable, shared) = site.globals.get(r.idx()?).ok_or(BAD)?;
+                if op == 36 {
+                    if !mutable {
+                        return Err(BAD);
+                    }
+                    s.pop(value(t)?)?;
+                } else {
+                    s.push(t)?
+                }
+                Op::Global(op == 36, i, shared)
+            }
+            0x28..=0x3e => {
+                let (t, align) = match op {
+                    0x28 | 0x36 => (I, 2),
+                    0x29 | 0x37 => (L, 3),
+                    0x2a | 0x38 => (F, 2),
+                    0x2b | 0x39 => (D, 3),
+                    0x2c | 0x2d | 0x3a => (I, 0),
+                    0x2e | 0x2f | 0x3b => (I, 1),
+                    0x30 | 0x31 | 0x3c => (L, 0),
+                    0x32 | 0x33 | 0x3d => (L, 1),
+                    _ => (L, 2),
+                };
+                let (mem, addr, off) = r.memarg(site, align, false)?;
+                if op >= 0x36 {
+                    s.pop(value(t)?)?;
+                }
+                s.pop(addr)?;
+                if op < 0x36 {
+                    s.push(t)?;
+                }
+                Op::Access(op, mem, off)
+            }
+            0x3f | 0x40 => {
+                let &(mem, t) = site.memories.get(r.idx()?).ok_or(BAD)?;
+                if op == 0x40 {
+                    s.pop(t)?;
+                }
+                s.push(t)?;
+                if op == 0x3f {
+                    Op::Size(mem)
+                } else {
+                    Op::Grow(mem)
+                }
+            }
+            0xcd | 0xce => {
+                let &(dest, t) = site.memories.get(r.idx()?).ok_or(BAD)?;
+                if op == 0xce {
+                    s.consume(&[t, I, t])?;
+                    Op::Fill(dest)
+                } else {
+                    let &(src, u) = site.memories.get(r.idx()?).ok_or(BAD)?;
+                    s.consume(&[t, u, if t == I || u == I { I } else { L }])?;
+                    Op::Copy(dest, src)
+                }
+            }
+            0x41..=0x44 => {
+                let t = [I, L, F, D][usize::from(op - 0x41)];
+                s.push(t)?;
+                let n = match t {
+                    I => r.leb(32, true)? as u32 as u64,
+                    L => r.leb(64, true)?,
+                    F => u32::from_le_bytes(r.fixed()?) as u64,
+                    _ => u64::from_le_bytes(r.fixed()?),
+                };
+                Op::Const(n as u128)
+            }
+            0x45..=0xcc => numeric(op, &mut s)?,
+            0xfd => vector(&mut r, &mut s, site)?,
+            0xfe => atomic(&mut r, &mut s, site)?,
+            _ => return Err(BAD),
+        };
+        slots = slots.max(local + s.types.len());
+        if slots > limit {
+            return Err(Trap::StackOverflow);
+        }
+        code.push((h, ins));
+    }
+    if !r.0.is_empty() {
+        return Err(BAD);
+    }
+    code.push((local, Op::Return));
+    Ok(Program {
+        site,
+        slots,
+        locals: local,
+        code,
+        labels,
+    })
+}
+
+fn numeric(op: u8, s: &mut Stack) -> R<Op> {
+    let (a, b, unary) = match op {
+        0x45 | 0x67..=0x69 | 0xc0 | 0xc1 => (I, I, true),
+        0x46..=0x4f | 0x6a..=0x78 => (I, I, false),
+        0x50 | 0xa7 => (L, I, true),
+        0x51..=0x5a => (L, I, false),
+        0x5b..=0x60 => (F, I, false),
+        0x61..=0x66 => (D, I, false),
+        0x79..=0x7b | 0xc2..=0xc4 => (L, L, true),
+        0x7c..=0x8a => (L, L, false),
+        0x8b..=0x91 => (F, F, true),
+        0x92..=0x98 => (F, F, false),
+        0x99..=0x9f => (D, D, true),
+        0xa0..=0xa6 => (D, D, false),
+        0xa8 | 0xa9 | 0xbc | 0xc5 | 0xc6 => (F, I, true),
+        0xaa | 0xab | 0xc7 | 0xc8 => (D, I, true),
+        0xac | 0xad => (I, L, true),
+        0xae | 0xaf | 0xc9 | 0xca => (F, L, true),
+        0xb0 | 0xb1 | 0xbd | 0xcb | 0xcc => (D, L, true),
+        0xb2 | 0xb3 | 0xbe => (I, F, true),
+        0xb4 | 0xb5 => (L, F, true),
+        0xb6 => (D, F, true),
+        0xb7 | 0xb8 => (I, D, true),
+        0xb9 | 0xba | 0xbf => (L, D, true),
+        0xbb => (F, D, true),
+        _ => return Err(BAD),
+    };
+    s.pop(value(a)?)?;
+    if !unary {
+        s.pop(a)?;
+    }
+    s.push(b)?;
+    Ok(if unary { Op::Unary(op) } else { Op::Binary(op) })
+}
+
+fn vector(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
+    value(V)?;
+    let op = r.idx()? as u32;
+    if DYNAMIC_PROFILE == "deterministic"
+        && matches!(op,
+       0x13|0x14|0x1f..=0x22|0x41..=0x4c|0x5e|0x5f|0x67..=0x6a|0x74|0x75|0x7a|0x94|0xe0..=u32::MAX)
+    {
+        return Err(BAD);
+    }
+    if op == 12 {
+        s.push(V)?;
+        return Ok(Op::Const(u128::from_le_bytes(r.fixed()?)));
+    }
+    if op <= 11 || (84..=93).contains(&op) {
+        let align = match op {
+            0 | 11 => 4,
+            1..=6 | 93 => 3,
+            7..=10 => op - 7,
+            84..=91 => (op - 84) % 4,
+            _ => 2,
+        };
+        let (mem, t, offset) = r.memarg(site, align as u8, false)?;
+        let lane = if (84..=91).contains(&op) {
+            let n = r.byte()? as usize;
+            if n >= 16 >> align {
+                return Err(BAD);
+            }
+            n
+        } else {
+            0
+        };
+        if matches!(op, 11 | 84..=91) {
+            s.pop(V)?;
+        }
+        s.pop(t)?;
+        if !matches!(op, 11 | 88..=91) {
+            s.push(V)?;
+        }
+        return Ok(Op::VecMem(op, mem, offset, lane));
+    }
+    let count = simd::arity(op).ok_or(BAD)?;
+    let mut args = [V; 3];
+    let mut result = V;
+    let mut imm = 0;
+    match op {
+        13 => {
+            let lanes = r.fixed::<16>()?;
+            if lanes.iter().any(|&i| i > 31) {
+                return Err(BAD);
+            }
+            imm = u128::from_le_bytes(lanes);
+        }
+        15..=20 => args[0] = [I, I, I, L, F, D][op as usize - 15],
+        0x15..=0x22 => {
+            let (ty, n) = match op {
+                0x15..=0x17 => (I, 16),
+                0x18..=0x1a => (I, 8),
+                0x1b | 0x1c => (I, 4),
+                0x1d | 0x1e => (L, 2),
+                0x1f | 0x20 => (F, 4),
+                _ => (D, 2),
+            };
+            let lane = r.byte()?;
+            if lane >= n {
+                return Err(BAD);
+            }
+            imm = lane as u128;
+            if count == 1 {
+                result = ty
+            } else {
+                args[1] = ty
+            }
+        }
+        0x53 | 0x63 | 0x64 | 0x83 | 0x84 | 0xa3 | 0xa4 | 0xc3 | 0xc4 => result = I,
+        0x6b..=0x6d | 0x8b..=0x8d | 0xab..=0xad | 0xcb..=0xcd => args[1] = I,
+        _ => {}
+    }
+    s.consume(&args[..count])?;
+    s.push(result)?;
+    Ok(Op::Vector(op, count, imm))
+}
+
+fn atomic(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
+    if DYNAMIC_PROFILE == "deterministic" {
+        return Err(BAD);
+    }
+    let op = u8::try_from(r.idx()?).map_err(|_| BAD)?;
+    if op == 3 && r.byte()? == 0 {
+        return Ok(Op::Fence);
+    }
+    let (align, ty) = match op {
+        0 | 1 => (2, I),
+        2 => (3, L),
+        0x10..=0x4e => {
+            [(2, I), (3, L), (0, I), (1, I), (0, L), (1, L), (2, L)][(op as usize - 16) % 7]
+        }
+        _ => return Err(BAD),
+    };
+    let (mem, t, off) = r.memarg(site, align, true)?;
+    let count = match op {
+        0 => {
+            s.consume(&[t, I])?;
+            2
+        }
+        1 | 2 => {
+            s.consume(&[t, ty, L])?;
+            3
+        }
+        0x10..=0x16 => {
+            s.pop(t)?;
+            1
+        }
+        0x48..=0x4e => {
+            s.consume(&[t, ty, ty])?;
+            3
+        }
+        _ => {
+            s.consume(&[t, ty])?;
+            2
+        }
+    };
+    if !(0x17..=0x1d).contains(&op) {
+        s.push(if op <= 2 { I } else { ty })?;
+    }
+    Ok(Op::Atomic(op, mem, off, count))
+}
+
+fn memory(rt: &mut Runtime, index: usize) -> R<&mut Runtime> {
+    if index == 0 {
+        Ok(rt)
+    } else {
+        rt.extra.get_mut(index - 1).ok_or(BAD)
+    }
+}
+
+pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: usize) -> R<Step> {
+    let p = Arc::clone(program(rt, id)?);
+    if let Some(ex) = rt.pending.take() {
+        return Ok(Step::Unwind(ex));
+    }
+    macro_rules! get {
+        ($i:expr) => {
+            x[$i] as u128 | ((hi[$i] as u128) << 64)
+        };
+    }
+    macro_rules! set {
+        ($i:expr,$v:expr) => {{
+            let v = $v;
+            x[$i] = v as u64;
+            hi[$i] = (v >> 64) as u64;
+        }};
+    }
+    loop {
+        rt.tick(1)?;
+        let (height, op) = p.code.get(pc).ok_or(BAD)?;
+        pc += 1;
+        let h = *height;
+        let mut branch = None;
+        match *op {
+            Op::Trap => return Err(BAD),
+            Op::Nop => {}
+            Op::Return => {
+                let n = p.site.signature.results.len();
+                x.copy_within(p.locals..p.locals + n, 0);
+                hi.copy_within(p.locals..p.locals + n, 0);
+                return Ok(Step::Return);
+            }
+            Op::If(to) => {
+                if x[h - 1] as u32 == 0 {
+                    pc = to
+                }
+            }
+            Op::Jump(to) => pc = to,
+            Op::Branch(i, cond) => {
+                if !cond || x[h - 1] as u32 != 0 {
+                    branch = Some((i, h - usize::from(cond)))
+                }
+            }
+            Op::Switch(ref ids) => {
+                let i = (x[h - 1] as u32 as usize).min(ids.len() - 1);
+                branch = Some((ids[i], h - 1))
+            }
+            Op::Call(f, n, tail) => {
+                return Ok(if tail {
+                    Step::Tail(f, h - n)
+                } else {
+                    Step::Call(f, h - n, pc)
+                });
+            }
+            Op::Local(32, i) => set!(h, get!(i)),
+            Op::Local(_, i) => set!(i, get!(h - 1)),
+            Op::Global(store, i, shared) => {
+                let mut access = |rt: &mut Runtime| -> R<()> {
+                    if store {
+                        rt.globals[i] = x[h - 1];
+                        rt.high_globals[i] = hi[h - 1];
+                    } else {
+                        x[h] = rt.globals[i];
+                        hi[h] = rt.high_globals[i];
+                    }
+                    Ok(())
+                };
+                if shared {
+                    rt.entities(false, access)?
+                } else {
+                    access(rt)?
+                }
+            }
+            Op::Select => {
+                if x[h - 1] as u32 == 0 {
+                    set!(h - 3, get!(h - 2))
+                }
+            }
+            Op::Const(v) => set!(h, v),
+            Op::Unary(n) => x[h - 1] = unary(n, x[h - 1])?,
+            Op::Binary(n) => x[h - 2] = binary(n, x[h - 2], x[h - 1])?,
+            Op::Access(n, m, off) => {
+                let mem = memory(rt, m)?;
+                if n < 0x36 {
+                    x[h - 1] = mem.with_memory(|buf| Runtime::load_from(buf, n, x[h - 1], off))?;
+                } else {
+                    mem.with_memory_mut(|buf| Runtime::store_to(buf, n, x[h - 2], off, x[h - 1]))?;
+                }
+            }
+            Op::Size(m) => x[h] = memory(rt, m)?.size(),
+            Op::Grow(m) => x[h - 1] = rt.grow_at(m, x[h - 1]),
+            Op::Fill(m) => memory(rt, m)?.memory_fill(x[h - 3], x[h - 2], x[h - 1])?,
+            Op::Copy(dest, src) => rt.copy_between(dest, src, x[h - 3], x[h - 2], x[h - 1])?,
+            Op::Atomic(n, m, off, count) => {
+                let a = h - count;
+                let arg = if count >= 2 { x[a + 1] } else { 0 };
+                let extra = if count == 3 { x[a + 2] } else { 0 };
+                x[a] = match n {
+                    0 => memory(rt, m)?.atomic_notify(x[a], off, arg)?,
+                    1 | 2 => {
+                        rt.atomic_wait(m, if n == 1 { 4 } else { 8 }, x[a], off, arg, extra)?
+                    }
+                    _ => memory(rt, m)?.atomic(n, x[a], off, arg, extra)?,
+                };
+            }
+            Op::Fence => std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst),
+            Op::Vector(n, count, imm) => {
+                let i = h - count;
+                let a = get!(i);
+                let b = if count > 1 { get!(i + 1) } else { 0 };
+                let c = if count > 2 { get!(i + 2) } else { 0 };
+                set!(i, simd::eval(n, a, b, c, imm)?);
+            }
+            Op::VecMem(n, m, off, lane) => {
+                let input = matches!(n, 11 | 84..=91);
+                let i = if input { h - 2 } else { h - 1 };
+                let v = if input { get!(i + 1) } else { 0 };
+                let result = memory(rt, m)?
+                    .with_memory_mut(|bytes| vector_memory(bytes, n, x[i], off, lane, v))?;
+                set!(i, result);
+            }
+        }
+        if let Some((i, top)) = branch {
+            let target = &p.labels[i];
+            x.copy_within(top - target.count..top, target.base);
+            hi.copy_within(top - target.count..top, target.base);
+            pc = target.dest;
+        }
+    }
+}

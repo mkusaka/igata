@@ -44,7 +44,7 @@ fn main() {
         vm.rt.memory[32 + k] ^= 0x80;
     }
     vm.export_change().unwrap();
-    assert_eq!(vm.export_run(0, 7, 12), Err(Trap::Unreachable));
+    assert_eq!(vm.export_run(0, 7, 12), Ok(21));
     vm.rt.limits.fuel = 10000;
     assert_eq!(vm.export_run(176, 9, 1), Err(Trap::FuelExhausted));
 }

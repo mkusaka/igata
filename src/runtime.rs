@@ -189,6 +189,7 @@ include!("threads.rs");
 /// Clones share declared shared memories. Private guest state is copied.
 #[derive(Clone, Debug)]
 pub struct Runtime {
+    // @dynamic-field
     #[doc(hidden)]
     pub string_pool: Vec<(std::sync::Arc<[u16]>, Option<usize>)>,
     #[doc(hidden)]
@@ -358,6 +359,7 @@ impl Runtime {
             return Err(Trap::ResourceLimitExceeded);
         }
         let mut rt = Self {
+            // @dynamic-init
             memory: Vec::new(),
             shared: None,
             entities: None,

@@ -1,7 +1,5 @@
-//! Closed-world specialization for the JIT interface experiment. Code is
-//! restricted to whole, named candidate data segments. The compiler validates
-//! each candidate under the declared environment. Runtime selection compares
-//! the entire byte sequence with those compiled into the guest.
+//! Specialize known func.new bodies ahead of time. A miss goes through
+//! the generated runtime decoder using the same explicit bindings.
 use super::*;
 use std::collections::BTreeMap;
 use wast::lexer::{Lexer, TokenKind};
@@ -263,6 +261,25 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
     }
     Err("missing end".into())
 }
+fn value_type(t: ValType) -> u8 {
+    match t {
+        ValType::I32 => 0x7f,
+        ValType::I64 => 0x7e,
+        ValType::F32 => 0x7d,
+        ValType::F64 => 0x7c,
+        ValType::V128 => 0x7b,
+        ValType::Ref(_) => 0,
+    }
+}
+fn signature(sig: &FuncType) -> String {
+    let types = |vals: &[ValType]| vals.iter().copied().map(value_type).collect::<Vec<_>>();
+    format!(
+        "dynamic::Signature{{params:&{:?},results:&{:?}}}",
+        types(sig.params()),
+        types(sig.results())
+    )
+}
+
 pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
     use TokenKind::{BlockComment, Id, LineComment, RParen, Whitespace};
     let mut tokens = vec![];
@@ -392,7 +409,18 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             }
         }
     }
+    let mut bindings = BTreeMap::new();
+    for item in Parser::new(0).parse_all(&bytes) {
+        if let Payload::ExportSection(exports) = item? {
+            for entry in exports {
+                let entry = entry?;
+                bindings.insert(entry.name, entry.index);
+            }
+        }
+    }
+    let mut dynamic = constructors::Map::new();
     let mut funcs = String::new();
+    let mut stubs = String::new();
     for (i, &(mem, ty, id)) in sites.iter().enumerate() {
         let env = envs.get(id).ok_or("unknown environment")?;
         let Operator::MemorySize { mem: index } =
@@ -456,11 +484,77 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             }
             write!(s, "if ref.func {label} return end end ")?;
         }
-        s.push_str(" unreachable)");
+        // Preserve environment-local indices, including repeated names.
+        let k = envs
+            .keys()
+            .position(|&name| name == id)
+            .ok_or("missing environment")?;
+        let indices = |kind: &str, count: usize| -> Res<Vec<u32>> {
+            (0..count)
+                .map(|j| {
+                    bindings
+                        .get(format!("{prefix}_{kind}_{k}_{j}").as_str())
+                        .copied()
+                        .ok_or_else(|| "missing binding".into())
+                })
+                .collect()
+        };
+        let calls = indices("func", env.funcs.len())?;
+        let mut functions = String::new();
+        for &f in &calls {
+            write!(functions, "({f},{}),", signature(m.sig(f)))?;
+        }
+        let mut vars = String::new();
+        for g in indices("global", env.globals.len())? {
+            let v = &m.global_types[g as usize];
+            write!(
+                vars,
+                "({g},{},{},{}),",
+                value_type(v.content_type),
+                v.mutable,
+                v.shared
+            )?;
+        }
+        let mut memories = String::new();
+        for mem in indices("memory", env.memories.len())? {
+            write!(
+                memories,
+                "({mem},{}),",
+                value_type(m.memories[mem as usize].index_type())
+            )?;
+        }
+        let site_id = bodies[offset + i].0.index;
+        let [ValType::Ref(r)] = m.sig(site_id).results() else {
+            return Err("invalid dynamic function type".into());
+        };
+        let HeapType::Concrete(t) = r.heap_type() else {
+            return Err("expected a concrete function type".into());
+        };
+        let t = t.as_module_index().ok_or("invalid environment type")?;
+        if m.object[t as usize] || m.continuations.contains_key(&t) {
+            return Err("func.new requires a function type".into());
+        }
+        let decl = format!(
+            "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}]}}",
+            m.canonical(t),
+            signature(&m.types[t as usize])
+        );
+        dynamic.insert(
+            (m.imports.len() + offset + sites.len() + i) as u32,
+            constructors::Constructor::dynamic(decl, calls),
+        );
+        write!(s, "local.get 0 local.get 1 call {prefix}decode{i})")?;
+        write!(
+            stubs,
+            "(func {prefix}decode{i} (param {at} {at}) (result (ref {ty})) unreachable)"
+        )?;
     }
+    s.push_str(&stubs);
     s.push_str(&funcs);
     s.push(')');
-    freeze::encode(&s, globals)
+    let (bytes, mut map) = freeze::encode(&s, globals)?;
+    map.append(&mut dynamic);
+    Ok((bytes, map))
 }
 
 #[cfg(test)]

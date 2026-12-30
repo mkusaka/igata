@@ -316,7 +316,7 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
                 format!("rt.heap.type_id({r})==Ok({id})")
             } else {
                 let slot = format!("usize::try_from({r}).ok()");
-                format!("{slot}.and_then(|i|SIGNATURES.get(i))==Some(&{id})")
+                format!("{slot}.and_then(|i|function_signature(rt,i))==Some({id})")
             }
         }
         HeapType::Concrete(index) => {
@@ -327,7 +327,7 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
                     m.canonical(i)
                 )
             } else {
-                format!("indirect({r},{}).is_ok()", m.canonical(i))
+                format!("indirect_at({r},{},rt).is_ok()", m.canonical(i))
             }
         }
         HeapType::Abstract { ty, .. } => match ty {

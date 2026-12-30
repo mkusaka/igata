@@ -1,9 +1,11 @@
-# Function environments and finite code selection
+# Function environments and runtime bytecode
 
-The [JIT interface experiment](proposals.md) resolves a finite set of
-`func.new` bodies at translation time. It can run on a host that permits
-only ahead-of-time compilation. It cannot accept arbitrary new code at
-runtime.
+The [JIT interface experiment](proposals.md) implements `func.new`
+with two execution paths. A matching static candidate uses ordinary
+generated Rust. Other bodies are validated and decoded from guest memory
+at runtime. Both paths work without executable-memory allocation, a host
+compiler or extra Rust dependencies. Only guests using this instruction
+include the [decoder](../src/dynamic.in).
 
 ## Selecting code
 
@@ -35,10 +37,21 @@ The runtime compares the requested length and memory contents against
 eligible bodies for that site. It compares eight bytes per unaligned
 little-endian load, then any remaining bytes individually. All reads
 use checked Wasm displacements. An out-of-bounds read traps. If no
-candidate matches, the operation traps with `Unreachable`. A saved
-reference continues to call the selected function after memory changes.
-Re-selecting the same candidate at the same site returns the same
-precompiled function identity.
+candidate matches, the decoder reads the complete byte range from private
+guest memory before publishing a reference. It checks integer encodings,
+types, control flow, branch destinations, immediate values and binding
+indices. Invalid code traps with `Unreachable` even when the caller
+would only save the reference. Memory changes cannot alter a previously
+created function.
+
+The runtime stores an immutable instruction array in an instance-local
+registry. A fresh runtime definition gets a distinct reference. A
+precompiled candidate keeps its static identity. Snapshot and fork clone
+the registry with shared immutable entries. Execution uses the ordinary
+guest register stack, including the upper vector lanes. Calls to imported
+and static functions save an instruction index on the normal frame stack.
+The runtime resumes at that instruction after return. Changing code memory
+in a host callback therefore has no effect on the suspended body.
 
 ## Memory bindings
 
@@ -79,15 +92,17 @@ The usual runtime bounds checks and growth limits apply when executing it.
   calls. Direct calls, global accesses, scalar memory loads and stores,
   memory size, growth, copy and fill use the declared environment.
   The translator validates each body under the site's requested signature.
-- Each body is limited to 4,096 bytes. The module may have at most
-  64 sites and at most 64 site/body pairs. Code memory must be private.
-  Explicit acquire/release ordering, data-segment instructions, indirect calls and
-  dynamically supplied environments are outside this subset.
-- Generated selection and body code use the ordinary guest fuel, stack,
-  depth and trap checks. Changing the comparison strategy can change
-  the selection cost. A runtime decoder would also need to preserve
-  distinct live identities, snapshot code bytes and account for
-  environment calls across suspended guest frames.
+- Specialization currently accepts up to 64 sites and 64 site/body pairs
+  with at most 4,096 bytes per hint. Runtime bodies can use up to 65,536
+  bytes. Code memory must be private. Runtime signatures and locals accept
+  scalar and vector types. Explicit atomic ordering, indirect calls from
+  the decoded body and data-segment instructions remain outside this subset.
+- Runtime decoding charges one fuel unit per byte. Each executed instruction
+  and the final return charge a unit. Live register and call frames obey
+  normal limits. Retained decoded programs cost the input length plus one
+  unit per definition against a separate budget of `max_stack_values`.
+  Entries live for the instance lifetime, including dropped references.
+  Exhausting the budget traps with `ResourceLimitExceeded`.
 
 ## Verification
 
@@ -121,3 +136,11 @@ to identify supported instructions and immediates. The tests check that
 the derived text mnemonics encode the original instructions.
 Floating-point constants cover every exponent, both signs and four
 significands per exponent, for 18,432 bit patterns across both widths.
+
+The [host-fed guest](../tests/guests/environment_live.wat) contains no
+candidate bytes. Its [driver](../tests/fixtures/environment_live.in)
+installs new functions, calls through a table, checks type errors, mutates
+code memory in an import, forks and restores snapshots, rejects malformed
+bodies at installation and interrupts a runtime loop. The other three
+drivers also run with all candidate names removed in sharded builds,
+forcing the runtime path on identical inputs.

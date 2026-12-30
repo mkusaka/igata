@@ -554,7 +554,7 @@ pub(super) fn lower(
                 let sig = m.canonical(m.continuations[&t]);
                 writeln!(
                     out,
-                    "if x[{a}]==u64::MAX{{return Err(Trap::NullReference)}} x[{a}]=rt.fibers.new_func(indirect(x[{a}],{sig})?,rt.limits.max_stack_values.saturating_sub(base+x.len()))?;"
+                    "if x[{a}]==u64::MAX{{return Err(Trap::NullReference)}} x[{a}]=rt.fibers.new_func(indirect_at(x[{a}],{sig},rt)?,rt.limits.max_stack_values.saturating_sub(base+x.len()))?;"
                 )?;
             }
             ContBind {
@@ -848,7 +848,7 @@ pub(super) fn lower(
                 };
                 write!(
                     out,
-                    "let dest=indirect({source}?,{})?;",
+                    "let dest=indirect_at({source}?,{},rt)?;",
                     m.canonical(type_index)
                 )?;
                 if tag == 0x13 {
@@ -862,7 +862,7 @@ pub(super) fn lower(
                 let off = a - m.types[type_index as usize].params().len();
                 write!(
                     out,
-                    "let dest=indirect(x[{a}],{})?;",
+                    "let dest=indirect_at(x[{a}],{},rt)?;",
                     m.canonical(type_index)
                 )?;
                 if tag == 0x15 {

@@ -1,0 +1,32 @@
+// Dynamic bodies occupy the function index range just after static code.
+// Save the ordinary frame and pc when entering an environment function.
+fn dispatch_target(rt: &Runtime, id: usize) -> Result<Func, Trap> {
+    if let Some(&f) = FUNCS.get(id) {
+        return Ok(f);
+    }
+    let (params, results, slots) = dynamic::layout(rt, id)?;
+    Ok(Func {
+        params,
+        results,
+        slots,
+        vector_params: &[],
+        vectors: &[],
+        vector_abi: false,
+        code: None,
+        import: None,
+    })
+}
+fn dispatch_code(
+    code: Option<Code>,
+    rt: &mut Runtime,
+    x: &mut [u64],
+    hi: &mut [u64],
+    pc: usize,
+    base: usize,
+    id: usize,
+) -> Result<Step, Trap> {
+    if id < FUNCS.len() {
+        return code.ok_or(Trap::UnknownImport)?(rt, x, hi, pc, base);
+    }
+    dynamic::run(rt, x, hi, pc, id)
+}

@@ -1,0 +1,70 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+
+#[derive(Clone, Default)]
+struct HostState(usize);
+impl Host for HostState {
+    fn call(&mut self, m: &str, n: &str, a: &[u64], memory: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        assert_eq!((m, n), ("env", "change"));
+        self.0 += 1;
+        memory[..100].fill(0xff);
+        Ok(vec![a[0] + 1])
+    }
+}
+
+fn main() {
+    let mut vm = Instance::new(HostState::default(), Limits::default()).unwrap();
+    fn install(vm: &mut Instance<HostState>, i: i32, bytes: &[u8]) -> Result<(), Trap> {
+        vm.rt.memory[..bytes.len()].copy_from_slice(bytes);
+        vm.export_install(i, bytes.len() as i32)
+    }
+    // No static data segments exist. Only the host knows the body.
+    // The host import overwrites all code bytes before the resumed add.
+    let body = [0, 32, 0, 16, 0, 16, 1, 65, 5, 106, 11];
+    install(&mut vm, 0, &body).unwrap();
+    assert_eq!(vm.export_apply(0, 11), Ok(28));
+    assert_eq!(vm.host.0, 1);
+    assert_eq!(vm.export_test(0), Ok(1));
+    assert_eq!(vm.export_wrong(0, 17), Err(Trap::IndirectCallTypeMismatch));
+    let snapshot = vm.snapshot();
+    for i in 0..63 {
+        install(&mut vm, 1, &[0, 32, 0, 65, i, 106, 11]).unwrap();
+        assert_eq!(vm.export_tail(1, 11), Ok(11 + i as i32));
+        assert_eq!(vm.export_tail(0, 11), Ok(28));
+    }
+    let mut fork = vm.fork();
+    vm.restore(&snapshot).unwrap();
+    assert_eq!(vm.export_apply(1, 11), Err(Trap::UninitializedElement));
+    assert_eq!(fork.export_apply(1, 11), Ok(73));
+    assert_eq!(vm.export_apply(0, 11), Ok(28));
+    // Rejection must occur before the reference becomes observable.
+    for invalid in [
+        &[][..],
+        &[0, 65, 1],
+        &[0, 65, 1, 11, 11],
+        &[0, 32, 1, 11],
+        &[0, 32, 0, 16, 2, 11],
+        &[0, 65, 128, 128, 128, 128, 8, 11],
+        &[0, 65, 1, 4, 127, 65, 0, 11, 11],
+        &[0, 12, 1, 11],
+        &[0, 66, 1, 11],
+        &[0, 0, 32, 9, 11],
+        &[0, 65, 3, 65, 4, 11],
+        &[0, 65, 0, 40, 2, 0, 11],
+        &[0, 65, 1, 4, 64, 5, 5, 11, 65, 1, 11],
+    ] {
+        assert_eq!(
+            install(&mut vm, 0, invalid),
+            Err(Trap::Unreachable),
+            "{invalid:x?}"
+        );
+        assert_eq!(vm.export_apply(0, 11), Ok(28));
+    }
+    // A direct tail call enters a different typed guest frame.
+    install(&mut vm, 2, &[0, 32, 0, 18, 0, 11]).unwrap();
+    assert_eq!(vm.export_tail(2, 21), Ok(42));
+    install(&mut vm, 3, &[0, 3, 64, 12, 0, 11, 65, 1, 11]).unwrap();
+    vm.rt.limits.fuel = 300;
+    assert_eq!(vm.export_apply(3, 0), Err(Trap::FuelExhausted));
+    vm.rt.limits.fuel = 10000;
+    assert_eq!(vm.export_apply(2, 21), Ok(42));
+}

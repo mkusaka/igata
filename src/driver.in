@@ -13,6 +13,7 @@ enum ThreadReturn {
 }
 
 type Code = fn(&mut Runtime, &mut [u64], &mut [u64], usize, usize) -> Result<Step, Trap>;
+#[derive(Clone, Copy)]
 struct Func {
     vector_params: &'static [usize],
     vector_abi: bool,
@@ -95,8 +96,8 @@ impl<H: Host> Instance<H> {
         mut pc: usize,
     ) -> Result<Vec<u64>, Trap> {
         loop {
-            let f = &FUNCS[id];
-            if PROFILE_FUNCS && pc == 0 {
+            let f = dispatch_target(&self.rt, id)?;
+            if PROFILE_FUNCS && pc == 0 && id < FUNCS.len() {
                 self.rt.function_counts[id] = self.rt.function_counts[id].saturating_add(1);
             }
             // A callee can park continuations before it returns. In a
@@ -182,7 +183,7 @@ impl<H: Host> Instance<H> {
                 } else {
                     &mut [][..]
                 };
-                f.code.ok_or(Trap::UnknownImport)?(&mut self.rt, regs, hi, pc, base)?
+                dispatch_code(f.code, &mut self.rt, regs, hi, pc, base, id)?
             };
             let regs = &mut self.values[base..base + f.slots];
             match action {
@@ -240,11 +241,12 @@ impl<H: Host> Instance<H> {
                     pc = 0;
                 }
                 Step::Tail(next, offset) => {
+                    let params = dispatch_target(&self.rt, next)?.params;
                     if WIDE {
                         self.high
-                            .copy_within(base + offset..base + offset + FUNCS[next].params, base);
+                            .copy_within(base + offset..base + offset + params, base);
                     }
-                    regs.copy_within(offset..offset + FUNCS[next].params, 0);
+                    regs.copy_within(offset..offset + params, 0);
                     id = next;
                     pc = 0;
                 }

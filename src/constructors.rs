@@ -15,6 +15,7 @@ pub struct Constructor {
     shared: bool,
 }
 enum Source {
+    Dynamic(String, Vec<u32>),
     Freeze(String),
     Vector(flex::Site),
     Text(string_text::Site),
@@ -164,6 +165,20 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, Map)> {
 }
 
 impl Constructor {
+    pub fn dynamic(site: String, calls: Vec<u32>) -> Self {
+        Self {
+            dst: 0,
+            source: Source::Dynamic(site, calls),
+            shared: false,
+        }
+    }
+    pub fn bindings(&self) -> Option<&[u32]> {
+        if let Source::Dynamic(_, calls) = &self.source {
+            Some(calls)
+        } else {
+            None
+        }
+    }
     pub fn freeze(rules: String) -> Self {
         Self {
             dst: 0,
@@ -189,6 +204,15 @@ impl Constructor {
         matches!(self.source, Source::Text(_))
     }
     pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {
+        if let Source::Dynamic(site, _) = &self.source {
+            writeln!(
+                out,
+                "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}])?;",
+                h - 2,
+                h - 1
+            )?;
+            return Ok(());
+        }
         if let Source::Freeze(rules) = &self.source {
             writeln!(out, "x[{0}]=rt.heap.freeze(x[{0}],{rules})?;", h - 1)?;
             return Ok(());
@@ -203,7 +227,9 @@ impl Constructor {
         let b = h - 2;
         let d = self.dst;
         let (slot, expr) = match self.source {
-            Source::Freeze(_) | Source::Text(_) | Source::Vector(_) => unreachable!(),
+            Source::Dynamic(..) | Source::Freeze(_) | Source::Text(_) | Source::Vector(_) => {
+                unreachable!()
+            }
             Source::CrossHeap => (
                 h - 3,
                 format!(

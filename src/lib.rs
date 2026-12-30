@@ -583,6 +583,8 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             .collect();
     }
     m.half = half;
+    let dynamic = constructors.values().any(|c| c.bindings().is_some());
+    m.wide |= dynamic;
     m.constructors = constructors;
     m.relaxed_dead_code = o.relaxed_dead_code;
     if !o.entries.is_empty() {
@@ -676,6 +678,25 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     writeln!(support, "pub static SIGNATURES:&[usize]=&{signatures:?};")?;
     objects::emit_subtyping(&m, &mut support)?;
     support.push_str(include_str!("support.in"));
+    if dynamic {
+        output.put(&dir.join("dynamic.rs"), include_str!("dynamic.in"))?;
+        writeln!(
+            support,
+            "pub mod dynamic;pub use dynamic::function_signature;pub const DYNAMIC_PROFILE:&str={:?};",
+            o.wasm_profile
+        )?;
+        root.push_str(include_str!("dynamic_driver.in"));
+    } else {
+        support.push_str("#[inline(always)]pub fn function_signature(_: &Runtime,i:usize)->Option<usize>{SIGNATURES.get(i).copied()}\n");
+        root.push_str(r#"
+#[inline(always)]
+fn dispatch_target(_: &Runtime,id:usize)->Result<&'static Func,Trap>{Ok(&FUNCS[id])}
+#[inline(always)]
+fn dispatch_code(code:Option<Code>,rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],pc:usize,base:usize,_:usize)->Result<Step,Trap>{
+    code.ok_or(Trap::UnknownImport)?(rt,x,hi,pc,base)
+}
+"#);
+    }
     let mut deps = String::new();
     if shards > 1 {
         output.put(
@@ -1098,7 +1119,20 @@ native-simd=[]
     output.put(&dir.join("fibers.rs"), include_str!("fibers.rs"))?;
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
-    output.put(&dir.join("runtime.rs"), include_str!("runtime.rs"))?;
+    let runtime = include_str!("runtime.rs");
+    if dynamic {
+        output.put(
+            &dir.join("runtime.rs"),
+            runtime
+                .replace(
+                    "// @dynamic-field",
+                    "pub(crate) dynamic: crate::dynamic::Store,",
+                )
+                .replace("// @dynamic-init", "dynamic: Default::default(),"),
+        )?;
+    } else {
+        output.put(&dir.join("runtime.rs"), runtime)?;
+    }
     output.put(&dir.join("wasi.rs"), include_str!("wasi.rs"))?;
     if shards > 1 {
         deps.push_str("[features]\nnative-simd = [\"igata-support/native-simd\"]\n");
@@ -1250,6 +1284,9 @@ pub fn inspect(path: &Path) -> Result<(), String> {
 // may target any matching function. Only identical, typed bodies share code.
 fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<Vec<Option<usize>>> {
     let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
+    for calls in m.constructors.values().filter_map(|c| c.bindings()) {
+        pending.extend_from_slice(calls);
+    }
     // thread.new-indirect reaches table entries outside the core call graph.
     for (i, &width) in m.cm_closures.iter().enumerate() {
         if width != 0 {

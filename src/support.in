@@ -7,15 +7,23 @@ pub enum Step {
     Tail(usize, usize),
 }
 pub fn indirect(id: u64, sig: usize) -> Result<usize, Trap> {
+    checked_target(id, sig, |i| SIGNATURES.get(i).copied())
+}
+pub fn indirect_at(id: u64, sig: usize, rt: &Runtime) -> Result<usize, Trap> {
+    checked_target(id, sig, |i| function_signature(rt, i))
+}
+fn checked_target(
+    id: u64,
+    sig: usize,
+    lookup: impl FnOnce(usize) -> Option<usize>,
+) -> Result<usize, Trap> {
     if id == u64::MAX {
         return Err(Trap::UninitializedElement);
     }
     // A host-provided reference may exceed the target pointer width.
     let id = usize::try_from(id).map_err(|_| Trap::IndirectCallTypeMismatch)?;
-    let f = SIGNATURES
-        .get(id)
-        .ok_or(Trap::IndirectCallTypeMismatch)?;
-    if *f != sig && !gc_subtype(*f as u32, sig as u32) {
+    let f = lookup(id).ok_or(Trap::IndirectCallTypeMismatch)?;
+    if f != sig && !gc_subtype(f as u32, sig as u32) {
         return Err(Trap::IndirectCallTypeMismatch);
     }
     Ok(id)
