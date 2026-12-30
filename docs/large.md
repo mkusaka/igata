@@ -164,6 +164,28 @@ insertion, replacement with a lambda and deletion. Folded literals use
 a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
 through ordinary expression evaluation.
 
+[Additional numeric widths](../scripts/workloads/googlesql_widths.rs)
+retain INT32, UINT32, UINT64 and FLOAT in literal decoding, table schemas,
+CLI input and output, bit casts, JSON scalar and array conversions.
+Unsigned integer sums use a wider accumulator and check the final range.
+
+[Protocol buffer conversions](../scripts/workloads/googlesql_proto.rs)
+support TO_PROTO and FROM_PROTO on scalar wrappers and well-known date,
+time, timestamp and duration messages. Resolved field reads and BYTES
+casts use the wrapped SQL value. An interval with calendar months cannot
+be represented by a protobuf Duration. UUID values support generated and
+cast inputs, canonical string output and UUID table columns.
+
+[Property graphs](../scripts/workloads/googlesql_graph.rs) retain
+CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH
+MATCH and GRAPH_TABLE use the guest's query AST to turn directed paths
+into joins, then analyze those joins in the same catalog. The executor
+supports fixed-length patterns with unique labels, inline property
+filters, scalar WHERE clauses, path length and identity predicates.
+Identifiers are derived from table aliases and JSON-encoded keys.
+Variable length paths, ambiguous labels, dynamic properties and graph
+writes are outside this subset.
+
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
 JSON_EXISTS_ALL test lists of paths. SAFE_TO_JSON handles wide numbers. A JSON null differs from a
@@ -829,8 +851,9 @@ precede the window and differential tests.
 This is an in-memory subset. Table identifiers and packed column offsets
 use protobuf varints. The wide catalog test projects column 129 of table
 128, adds another column, then checks a foreign key targeting column 129.
-The analyzer and guest memory still limit schema size. Direct arrays of
-arrays and general GoogleSQL library coverage are outside this executor.
+The analyzer and guest memory still limit schema size. Nested arrays
+can occur in queries. The pinned guest rejects direct ARRAY<ARRAY<T>>
+declarations in CREATE TABLE.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI links the generated
 guest crates and the host libraries. The guest has a 128 MiB

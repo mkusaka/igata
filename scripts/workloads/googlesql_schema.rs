@@ -69,6 +69,10 @@ impl Analyzer {
             return Err("schema nesting exceeds 32 levels".into());
         }
         Ok(match self.num("w_1559_96", ty)? {
+            2 => Type::Int32,
+            4 => Type::Uint32,
+            5 => Type::Uint64,
+            7 => Type::Float32,
             3 => Type::Int64,
             6 => Type::Bool,
             8 => Type::Double,

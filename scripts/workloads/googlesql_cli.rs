@@ -36,6 +36,14 @@ fn unescape(s: &str) -> Result<String, String> {
 
 fn kind(ty: &str) -> Result<Type, String> {
     Ok(match ty.to_ascii_uppercase().as_str() {
+        "INT32" => Type::Int32,
+        "UINT32" => Type::Uint32,
+        "UINT64" => Type::Uint64,
+        "FLOAT" | "FLOAT32" => Type::Float32,
+        "ARRAY<INT32>" => Type::Array(&Type::Int32),
+        "ARRAY<UINT32>" => Type::Array(&Type::Uint32),
+        "ARRAY<UINT64>" => Type::Array(&Type::Uint64),
+        "ARRAY<FLOAT>" | "ARRAY<FLOAT32>" => Type::Array(&Type::Float32),
         "INT64" => Type::Int64,
         "DOUBLE" => Type::Double,
         "TIME" => Type::Time,
@@ -88,6 +96,12 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Map(..) => return Err("MAP inputs require the Rust API".into()),
         Type::DateTime => Value::DateTime(s.parse()?),
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
+        Type::Int32 => Value::Int32(s.parse().map_err(|_| invalid())?),
+        Type::Uint32 => Value::Uint32(s.parse().map_err(|_| invalid())?),
+        Type::Uint64 => Value::Uint64(s.parse().map_err(|_| invalid())?),
+        Type::Float32 => Value::Float32(igata_googlesql::Float64::new(
+            s.parse::<f32>().map_err(|_| invalid())? as f64,
+        )?),
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
         Type::Bool => Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?),
         Type::Numeric | Type::BigNumeric => {
@@ -196,11 +210,17 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
             match (token, element) {
                 ("null", _) => Value::Null,
                 ("true" | "false", Type::Bool) => value(element, token)?,
-                (_, Type::Numeric | Type::BigNumeric | Type::Double | Type::Int64)
-                    if json_number(token) =>
-                {
-                    value(element, token)?
-                }
+                (
+                    _,
+                    Type::Numeric
+                    | Type::BigNumeric
+                    | Type::Double
+                    | Type::Int64
+                    | Type::Int32
+                    | Type::Uint32
+                    | Type::Uint64
+                    | Type::Float32,
+                ) if json_number(token) => value(element, token)?,
                 _ => return Err("invalid JSON element".into()),
             }
         };
@@ -224,6 +244,10 @@ fn json(v: &Value) -> String {
     match v {
         Value::Null => "null".into(),
         Value::Bool(b) => b.to_string(),
+        Value::Int32(i) => i.to_string(),
+        Value::Uint32(i) => i.to_string(),
+        Value::Uint64(i) => i.to_string(),
+        Value::Float32(f) => json(&Value::Double(*f)),
         Value::Int(i) => i.to_string(),
         Value::Enum { name, .. } => json(&Value::Text(name.clone())),
         Value::Double(n) => n
@@ -412,6 +436,10 @@ fn run() -> Result<(), String> {
                 .map(|v| match v {
                     Value::Null => r"\N".into(),
                     Value::Bool(b) => b.to_string(),
+                    Value::Int32(i) => i.to_string(),
+                    Value::Uint32(i) => i.to_string(),
+                    Value::Uint64(i) => i.to_string(),
+                    Value::Float32(i) => (i.get() as f32).to_string(),
                     Value::Int(i) => i.to_string(),
                     Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),

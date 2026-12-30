@@ -20,6 +20,10 @@ pub(super) fn supports(name: &str) -> bool {
             | "bit_cast_to_bytes"
             | "bit_cast_to_double"
             | "bit_cast_to_int64"
+            | "bit_cast_to_uint64"
+            | "bit_cast_to_int32"
+            | "bit_cast_to_uint32"
+            | "bit_cast_to_float"
     )
 }
 
@@ -52,25 +56,31 @@ fn bit_cast(name: &str, args: &[Value]) -> ResultOf<Value> {
         [Enum { name, .. }] if name.contains("BIG") => true,
         _ => return Err("invalid bit cast byte order".into()),
     };
-    if name == "bit_cast_to_int64" && matches!(v, Int(_)) {
-        return Ok(v.clone());
-    }
     let mut bits = match v {
-        Int(x) => x.to_le_bytes(),
-        Double(x) => x.get().to_le_bytes(),
-        Bytes(b) => b
-            .as_slice()
-            .try_into()
-            .map_err(|_| "expected eight bytes")?,
+        Int(x) => x.to_le_bytes().to_vec(),
+        Int32(x) => x.to_le_bytes().to_vec(),
+        Uint32(x) => x.to_le_bytes().to_vec(),
+        Uint64(x) => x.to_le_bytes().to_vec(),
+        Float32(x) => (x.get() as f32).to_le_bytes().to_vec(),
+        Double(x) => x.get().to_le_bytes().to_vec(),
+        Bytes(b) if b.len() == 4 || b.len() == 8 => b.clone(),
+        Bytes(_) => return Err("invalid bit cast size".into()),
         _ => return Err("unsupported bit cast source".into()),
     };
     if reverse {
-        bits.reverse();
+        bits.reverse()
     }
+    let size = "wrong bit cast size";
     Ok(match name {
-        "bit_cast_to_int64" => Int(i64::from_le_bytes(bits)),
-        "bit_cast_to_double" => ieee(f64::from_le_bytes(bits)),
-        _ => Bytes(bits.to_vec()),
+        "bit_cast_to_int64" => Int(i64::from_le_bytes(bits.try_into().map_err(|_| size)?)),
+        "bit_cast_to_uint64" => Uint64(u64::from_le_bytes(bits.try_into().map_err(|_| size)?)),
+        "bit_cast_to_int32" => Int32(i32::from_le_bytes(bits.try_into().map_err(|_| size)?)),
+        "bit_cast_to_uint32" => Uint32(u32::from_le_bytes(bits.try_into().map_err(|_| size)?)),
+        "bit_cast_to_float" => {
+            widths::float(f32::from_le_bytes(bits.try_into().map_err(|_| size)?))
+        }
+        "bit_cast_to_double" => ieee(f64::from_le_bytes(bits.try_into().map_err(|_| size)?)),
+        _ => Bytes(bits),
     })
 }
 
