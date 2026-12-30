@@ -163,6 +163,7 @@ pub enum Type {
     Bool,
     Geography,
     Json,
+    Message(&'static str),
     Numeric,
     BigNumeric,
     Bytes,
@@ -271,6 +272,7 @@ impl Type {
                 | (Type::Date, Date(_))
                 | (Type::Geography, Geography(_))
                 | (Type::Json, Value::Json(_))
+                | (Type::Message(_), Message(_))
                 | (Type::Uuid, Uuid(_))
                 | (Type::Bytes, Bytes(_))
                 | (Type::String, Text(_))
@@ -291,6 +293,7 @@ impl Type {
             Type::Json => 27,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
+            Type::Message(_) => 19,
             Type::Uuid => 33,
             Type::Bytes => 10,
             Type::String => 9,
@@ -674,6 +677,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         }
         (v, Type::Int32 | Type::Uint32 | Type::Uint64 | Type::Float32)
         | (v @ (Int32(_) | Uint32(_) | Uint64(_) | Float32(_)), _) => widths::cast(v, ty),
+        (m @ Message(_), Type::Message(_)) => Ok(m),
         (Message(bytes), Type::Bytes) => Ok(Bytes(bytes)),
         (Proto(v), Type::Bytes) => proto::wire(&v).map(Bytes),
         (Uuid(id), Type::String) => Ok(Text(id.to_string())),

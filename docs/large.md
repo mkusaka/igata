@@ -225,8 +225,14 @@ Registration is atomic, including reanalysis of existing definitions.
 Use CAST from BYTES or a NEW constructor to build a message. Field access,
 KEY and SAFE_KEY, PROTO_MAP_CONTAINS_KEY and PROTO_MODIFY_MAP operate on
 typed fields. Casting back to BYTES or printing a message uses the encoded
-wire form, with base64 for CLI output. Direct table and parameter schemas
-for arbitrary PROTO types remain outside the scalar Type API.
+wire form, with base64 for CLI output. SQL tables can declare registered
+message types directly. Bind Rust parameters with Type::Message and
+Value::Message after registering a descriptor. The pool accepts at most
+4,096 message types per catalog. Descriptor registration precedes table
+construction, preserving typed columns across schema refreshes.
+EXTRACT(ONEOF_CASE(...)), REPLACE_FIELDS and FILTER_FIELDS resolve field
+paths against these descriptors. REPLACE_FIELDS can also update nested
+STRUCT fields. CLI input schemas can pass serialized BYTES and use CAST.
 
 [Property graphs](../scripts/workloads/googlesql_graph.rs) retain
 CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH

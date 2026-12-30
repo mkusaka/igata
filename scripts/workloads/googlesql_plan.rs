@@ -91,30 +91,39 @@ fn register(vm: &mut Vm, method: &str, request: &[u8]) -> ResultOf<Handle> {
     Ok(r)
 }
 
-fn catalog_type(vm: &mut Vm, factory: &Handle, kind: Type) -> ResultOf<Handle> {
+fn catalog_type(
+    vm: &mut Vm,
+    factory: &Handle,
+    messages: &BTreeMap<String, Handle>,
+    kind: Type,
+) -> ResultOf<Handle> {
     let mut request = encode(10, factory);
     match kind {
+        Type::Message(name) => messages
+            .get(name)
+            .cloned()
+            .ok_or_else(|| format!("unregistered protocol type {name}")),
         Type::Range(t) => {
-            let h = catalog_type(vm, factory, *t)?;
+            let h = catalog_type(vm, factory, messages, *t)?;
             request.extend(encode(18, take_field(10, &h)?.0));
             let reply = register(vm, "w_1561_31", &request)?;
             Ok(encode(10, take_field(18, &reply)?.0))
         }
         Type::Map(k, v) => {
             for (tag, ty) in [(18, k), (26, v)] {
-                let h = catalog_type(vm, factory, *ty)?;
+                let h = catalog_type(vm, factory, messages, *ty)?;
                 request.extend(encode(tag, take_field(10, &h)?.0));
             }
             register(vm, "w_1561_24", &request)
         }
         Type::Array(child) => {
-            let ty = catalog_type(vm, factory, *child)?;
+            let ty = catalog_type(vm, factory, messages, *child)?;
             request.extend(encode(18, take_field(10, &ty)?.0));
             register(vm, "w_1561_12", &request)
         }
         Type::Struct(fields) => {
             for (name, ty) in fields {
-                let ty = catalog_type(vm, factory, *ty)?;
+                let ty = catalog_type(vm, factory, messages, *ty)?;
                 let mut field = encode(10, name.as_bytes());
                 field.extend(encode(18, take_field(10, &ty)?.0));
                 request.extend(encode(18, &field));
@@ -161,7 +170,9 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
-        140, // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
+        140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
+        51, 13008, 13033, 14061,
+        // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
         14073, 14079, 14096, 14100, 14039, 14126, 14129, 14135,
@@ -220,6 +231,7 @@ pub(super) struct Analyzer {
     handler_message: Option<String>,
     value_proto: Handle,
     descriptors: prost_reflect::DescriptorPool,
+    messages: BTreeMap<String, Handle>,
     formula_columns: BTreeMap<String, Column>,
     inputs: Option<BTreeSet<Column>>,
 }
@@ -239,7 +251,15 @@ impl Drop for Analyzer {
 }
 
 impl Analyzer {
+    #[cfg(test)]
     pub(super) fn new(tables: &[Table], rules: &[TableRules]) -> ResultOf<Self> {
+        Self::new_with_files(tables, rules, &[])
+    }
+    fn new_with_files(
+        tables: &[Table],
+        rules: &[TableRules],
+        files: &[Rc<[u8]>],
+    ) -> ResultOf<Self> {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
@@ -259,6 +279,7 @@ impl Analyzer {
         request.extend(encode(18, &factory));
         let catalog = register(&mut vm, "w_1482_0", &request)?;
         register(&mut vm, "w_1482_3", &encode(10, &catalog))?;
+        let (descriptors, messages) = dynamic::install_files(&mut vm, &catalog, &factory, files)?;
         let mut handles = vec![];
         for (index, table) in tables.iter().enumerate() {
             let id = i32::try_from(index + 1).map_err(|_| "table id overflow")?;
@@ -271,7 +292,7 @@ impl Analyzer {
                 register(&mut vm, "w_1520_29", &argument(encode(10, &t), 1))?;
             }
             for ((name, kind), rule) in table.columns.iter().zip(&rules[index].columns) {
-                let ty = catalog_type(&mut vm, &factory, *kind)?;
+                let ty = catalog_type(&mut vm, &factory, &messages, *kind)?;
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
                 req.extend(encode(26, take_field(10, &ty)?.0));
@@ -313,7 +334,8 @@ impl Analyzer {
             routine_owners: vec![],
             handler_message: None,
             value_proto: vec![],
-            descriptors: prost_reflect::DescriptorPool::new(),
+            descriptors,
+            messages,
             formula_columns: BTreeMap::new(),
             inputs: None,
         })
@@ -405,7 +427,7 @@ impl Analyzer {
                     let id = self.read("w_1570_161", &v)?;
                     Uuid(string(&self.read("w_1569_7", &id)?)?.parse()?)
                 }
-                32 => self.map_literal(&v)?,
+                19 | 32 => self.map_literal(&v)?,
                 2 => Int32(self.num("w_1570_136", &v)? as i32),
                 4 => Uint32(self.num("w_1570_159", &v)? as u32),
                 5 => Uint64(self.num("w_1570_160", &v)?),
@@ -580,6 +602,7 @@ impl Analyzer {
                 )
             }
             14 => return self.message_constructor(node),
+            k @ (130 | 131 | 175) => return self.message_edit(node, k),
             17 => {
                 let parent = self.read("w_1119_10", node)?;
                 let field = self.read("w_1119_12", node)?;
@@ -1428,7 +1451,8 @@ impl Analyzer {
             if !p.ty.accepts(&p.value) {
                 return Err(format!("parameter {} type mismatch", i + 1));
             }
-            let ty = catalog_type(&mut self.vm, &self.factory, p.ty)?;
+            let ty = catalog_type(&mut self.vm, &self.factory, &self.messages, p.ty)?;
+            dynamic::validate_message(&self.descriptors, p.ty, &p.value)?;
             let mut req = encode(10, &self.options);
             if let Some(name) = &p.name {
                 if name.is_empty() || self.named.insert(name.to_ascii_lowercase(), i).is_some() {

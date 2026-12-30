@@ -94,6 +94,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Timestamp => Value::Timestamp(s.parse()?),
         Type::Interval => Value::Interval(s.parse()?),
         Type::Range(t) => Value::Range(Box::new(igata_googlesql::SqlRange::parse(s, *t)?)),
+        Type::Message(_) => return Err("protocol inputs require a registered descriptor".into()),
         Type::Map(..) => return Err("MAP inputs require the Rust API".into()),
         Type::DateTime => Value::DateTime(s.parse()?),
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
