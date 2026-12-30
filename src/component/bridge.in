@@ -104,7 +104,7 @@ impl<H: Host> Instance<H> {
                     && task.result.is_none()
                     && LIFT
                         .get(task.lift)
-                        .is_some_and(|t| t.2.async_ && t.2.callback.is_none())
+                        .is_some_and(|t| t.2.callback.is_none())
             })
         })
     }
@@ -267,11 +267,11 @@ impl<H: Host> Instance<H> {
         let ordinal = exported(name)?;
         let (owner, _, sig) = LIFT[ordinal];
         self.select_component(owner, true)?;
-        if !sig.async_ {
+        if !sig.async_ && FORWARDS.binary_search_by_key(&ordinal, |x| x.0).is_ok() {
             return self.invoke_lift(ordinal, args).map(ComponentCall::Ready);
         }
         let token = self.reserve_handles(1)? as u64;
-        if self.scheduler().pressure != 0 {
+        if sig.async_ && self.scheduler().pressure != 0 {
             let mut budget = MAX_BYTES.checked_sub(self.scheduler().queued_bytes).ok_or(LIMIT)?;
             let initial = budget;
             if sig.params.len() != args.len() {

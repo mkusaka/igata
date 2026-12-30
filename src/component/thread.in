@@ -89,12 +89,15 @@ impl<H: Host> Instance<H> {
         if let Some(id) = target
             && !self.thread_group()?.parked.contains_key(&id)
         {
-            if !ready && !defer {
+            if !ready && !defer && self.thread_group()?.ready.is_empty() {
                 return Err(BAD);
             }
             self.wake_suspended_thread(id, promote, true)?;
+            let group = self.thread_group()?;
             if defer {
-                self.thread_group()?.request = Some((0, ready));
+                group.request = Some((0, ready));
+            } else if let Some(next) = group.ready.pop_front() {
+                group.request = Some((next, ready));
             }
             return Ok(());
         }
@@ -168,7 +171,7 @@ impl<H: Host> Instance<H> {
         if let Some(request) = task.request.take() {
             let thread = self.park_stack()?;
             let task = self.task()?;
-            if let Some(group) = task.threads.as_mut().filter(|g| !g.waiting.is_empty()) {
+            if let Some(group) = task.threads.as_mut() {
                 group.parked.insert(group.active, thread);
                 group.waiting.insert(group.active, request);
                 // Thread handles start at one. No worker owns the dispatch stack.
