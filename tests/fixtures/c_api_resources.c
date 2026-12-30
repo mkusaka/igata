@@ -1,0 +1,87 @@
+#include "igata.h"
+#include <assert.h>
+
+int main(void) {
+    wasm_instance_t *vm = igata_instance_new(100000, NULL);
+    assert(vm && !igata_find(vm, "counter", 7));
+    wasm_extern_vec_t exports;
+    wasm_instance_exports(vm, &exports);
+    assert(exports.size == 15);
+    wasm_extern_t **e = exports.data;
+    assert(wasm_extern_kind(e[0]) == WASM_EXTERN_MEMORY && !wasm_extern_as_func(e[0]));
+    assert(wasm_extern_kind(e[1]) == WASM_EXTERN_GLOBAL && !wasm_extern_as_table(e[1]));
+    assert(wasm_extern_kind(e[2]) == WASM_EXTERN_FUNC && !wasm_extern_as_global(e[2]));
+    assert(wasm_extern_kind(e[3]) == WASM_EXTERN_TABLE && !wasm_extern_as_memory(e[3]));
+    assert(wasm_extern_kind(e[13]) == WASM_EXTERN_TAG);
+    wasm_tagtype_t *tag = wasm_tag_type(wasm_extern_as_tag(e[13]));
+    assert(wasm_functype_params(wasm_tagtype_functype(tag))->size == 2);
+    wasm_tagtype_delete(tag);
+    wasm_global_t *g = wasm_global_copy(wasm_extern_as_global(e[1]));
+    assert(wasm_global_same(g, wasm_extern_as_global(e[14])));
+    wasm_globaltype_t *gt = wasm_global_type(g);
+    assert(wasm_globaltype_mutability(gt) == WASM_VAR);
+    assert(wasm_valtype_kind(wasm_globaltype_content(gt)) == WASM_I32);
+    wasm_globaltype_delete(gt);
+    wasm_val_t v;
+    wasm_global_get(g, &v);
+    assert(v.of.i32 == 9);
+    v = igata_i32(21);
+    wasm_global_set(g, &v);
+    wasm_global_get(e[8], &v);
+    assert(v.kind == WASM_I64 && v.of.i64 == -5);
+    assert(igata_global_set(e[8], &v) && igata_global_set(g, &v));
+    v = igata_v128(8, UINT64_MAX);
+    assert(!igata_global_set(e[9], &v));
+    wasm_global_get(e[9], &v);
+    assert(v.of.v128.lo == 8 && v.of.v128.hi == UINT64_MAX);
+    wasm_global_get(e[12], &v);
+    assert(v.of.i32 == 77);
+    v = igata_i32(78);
+    wasm_global_set(e[12], &v);
+    wasm_global_get(e[12], &v);
+    assert(v.of.i32 == 78);
+
+    wasm_table_t *t = wasm_extern_as_table(e[3]);
+    wasm_tabletype_t *tt = wasm_table_type(t);
+    assert(wasm_tabletype_limits(tt)->min == 2 && wasm_tabletype_limits(tt)->max == 3);
+    assert(wasm_valtype_kind(wasm_tabletype_element(tt)) == WASM_FUNCREF);
+    wasm_tabletype_delete(tt);
+    wasm_ref_t *ref = wasm_table_get(t, 0);
+    assert(wasm_ref_same(ref, wasm_func_as_ref(e[2])));
+    assert(!wasm_table_get(t, 1) && !wasm_table_get(t, 2));
+    wasm_val_vec_t empty = {0, NULL}, result = {1, &v};
+    assert(!wasm_func_call(wasm_ref_as_func(ref), &empty, &result) && v.of.i32 == 21);
+    assert(wasm_table_set(t, 1, ref) && !wasm_table_set(t, 2, ref));
+    assert(!wasm_table_set(e[10], 0, ref));
+    wasm_ref_delete(ref);
+    assert(wasm_table_grow(t, 1, wasm_func_as_ref(e[5])));
+    assert(!wasm_table_grow(t, 1, NULL) && wasm_table_size(t) == 3);
+    wasm_val_t argument = igata_i32(2);
+    wasm_val_vec_t args = {1, &argument};
+    assert(!wasm_func_call(e[6], &args, &result) && v.of.i32 == 42);
+    assert(wasm_table_set(t, 2, NULL));
+    wasm_trap_t *trap = wasm_func_call(e[6], &args, &result);
+    assert(trap && trap->code == 20);
+    wasm_trap_delete(trap);
+
+    wasm_memory_t *mem = wasm_extern_as_memory(e[4]);
+    wasm_memorytype_t *mt = wasm_memory_type(mem);
+    assert(wasm_memorytype_limits(mt)->min == 1 && wasm_memorytype_limits(mt)->max == 2);
+    wasm_memorytype_delete(mt);
+    assert(wasm_memory_size(mem) == 1 && wasm_memory_data_size(mem) == 65536);
+    wasm_memory_data(mem)[0] = 42;
+    assert(!wasm_func_call(e[7], &empty, &result) && v.of.i32 == 42);
+    assert(wasm_memory_grow(mem, 1) && !wasm_memory_grow(mem, 1));
+    assert(wasm_memory_data(mem)[0] == 42 && wasm_memory_data_size(mem) == 131072);
+    assert(!wasm_memory_data(e[11]));
+    assert(!igata_memory_write_at(e[11], 0, 4, 99).error);
+    assert(igata_memory_read_at(e[11], 0, 4).value == 99);
+    assert(igata_memory_read_at(e[11], 65535, 2).error);
+    assert(igata_memory_read_at(e[0], 0, 4).value == 0);
+    wasm_extern_vec_delete(&exports);
+    wasm_global_get(g, &v);
+    assert(v.of.i32 == 21);
+    wasm_instance_delete(vm);
+    assert(igata_global_get(g, &v) == 2);
+    wasm_global_delete(g);
+}

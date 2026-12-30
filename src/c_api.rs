@@ -2,7 +2,7 @@
 //! The compiler and guest never receive pointers into a native caller.
 use super::{Res, output::Output};
 use std::{fmt::Write, path::Path};
-use wasmparser::{Parser, Payload, TypeRef, ValType};
+use wasmparser::{ExternalKind, Parser, Payload, RefType, TypeRef, ValType};
 
 pub fn generate(input: &Path, out: &Path) -> Result<(), String> {
     super::emit_inner(input, out, &super::Options::default(), true)
@@ -19,39 +19,59 @@ fn literal(bytes: &[u8]) -> String {
     s
 }
 
+fn numeric(ty: ValType) -> Res<u8> {
+    match ty {
+        ValType::I32 => Ok(0),
+        ValType::I64 => Ok(1),
+        ValType::F32 => Ok(2),
+        ValType::F64 => Ok(3),
+        ValType::V128 => Ok(4),
+        _ => Err("C adapter requires numeric value types".into()),
+    }
+}
+
 fn types(values: &[ValType]) -> Res<String> {
     if values.len() > 64 {
         return Err("C adapter supports up to 64 parameters and 64 results".into());
     }
     let mut codes = vec![];
     for ty in values {
-        codes.push(match ty {
-            ValType::I32 => 0,
-            ValType::I64 => 1,
-            ValType::F32 => 2,
-            ValType::F64 => 3,
-            ValType::V128 => 4,
-            _ => return Err("C adapter requires numeric export types".into()),
-        })
+        codes.push(numeric(*ty)?);
     }
     Ok(literal(&codes))
 }
 
 pub(super) struct Adapter {
     descriptors: String,
+    entities: String,
     imports: String,
     functions: String,
 }
 
 impl Adapter {
     pub(super) fn new(m: &mut super::Module, bytes: &[u8]) -> Res<Self> {
+        let mut exports = Vec::new();
+        let mut tables = Vec::new();
         for payload in Parser::new(0).parse_all(bytes) {
-            if let Payload::ImportSection(section) = payload? {
-                for import in section.into_imports() {
-                    if !matches!(import?.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
-                        return Err("C adapter requires function imports".into());
+            match payload? {
+                Payload::ImportSection(section) => {
+                    for import in section.into_imports() {
+                        if !matches!(import?.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
+                            return Err("C adapter requires function imports".into());
+                        }
                     }
                 }
+                Payload::TableSection(section) => {
+                    for table in section {
+                        tables.push(table?.ty);
+                    }
+                }
+                Payload::ExportSection(section) => {
+                    for export in section {
+                        exports.push(export?);
+                    }
+                }
+                _ => {}
             }
         }
         let mut imports = String::new();
@@ -75,32 +95,82 @@ impl Adapter {
         for (i, slot) in m.imports.iter_mut().enumerate() {
             *slot = ("igata.capi".into(), i.to_string());
         }
-        if m.exports.is_empty() {
-            return Err("expected an exported function".into());
+        if exports.is_empty() {
+            return Err("expected a core export".into());
         }
         let mut descriptors = String::new();
+        let mut entities = String::new();
+        let mut resources = String::from("static RESOURCES:&[Resource]=&[\n");
         let mut functions = String::from("static FUNCTIONS:&[(&str,usize,usize,bool)]=&[\n");
-        for (name, index) in &m.exports {
-            let ty = m.sig(*index);
-            let p = ty.params().len();
-            let r = ty.results().len();
-            let vector =
-                ty.params().contains(&ValType::V128) || ty.results().contains(&ValType::V128);
+        for export in exports {
+            let index = export.index as usize;
+            let name = export.name;
+            let mut value = 0;
+            let mut mutable = false;
+            let mut shared = false;
+            let mut wide = false;
+            let mut min = 0;
+            let mut max = None;
+            let mut page = 0;
+            let (kind, descriptor, signature) = match export.kind {
+                ExternalKind::Func => (0, "Function".into(), Some(m.sig(export.index))),
+                ExternalKind::Global => {
+                    let ty = m.global_types[index];
+                    value = numeric(ty.content_type)?;
+                    mutable = ty.mutable;
+                    shared = ty.shared;
+                    (1, format!("Global({index},{mutable},{shared})"), None)
+                }
+                ExternalKind::Table => {
+                    let ty = tables[index];
+                    value = match ty.element_type {
+                        RefType::FUNCREF => 129,
+                        RefType::EXTERNREF => 128,
+                        _ => return Err("C table exports require funcref or externref".into()),
+                    };
+                    min = ty.initial;
+                    max = ty.maximum;
+                    shared = ty.shared;
+                    wide = ty.table64;
+                    (2, format!("Table({index},{shared})"), None)
+                }
+                ExternalKind::Memory => {
+                    let ty = m.memories[index];
+                    min = ty.initial;
+                    max = ty.maximum;
+                    shared = ty.shared;
+                    wide = ty.memory64;
+                    page = ty.page_size_log2();
+                    (3, format!("Memory({index},{wide})"), None)
+                }
+                ExternalKind::Tag => (4, "Tag".into(), Some(&m.types[m.tags[index] as usize])),
+                _ => return Err("unsupported C export kind".into()),
+            };
+            let (params, results) = signature.map_or((&[][..],&[][..]), |ty| (ty.params(), ty.results()));
+            let p = params.len();
+            let r = results.len();
+            let vector = params.contains(&ValType::V128) || results.contains(&ValType::V128);
             writeln!(functions, "({name:?},{p},{r},{vector}),")?;
+            writeln!(resources, "Resource::{descriptor},")?;
+            writeln!(entities, "    {{{kind},{index},{value},{},{},{},{page},UINT64_C({min}),UINT64_C({})}},",
+                u8::from(mutable), u8::from(shared), u8::from(wide), max.unwrap_or(u64::MAX))?;
             writeln!(
                 descriptors,
                 "    {{{}, {}, {}, {}, {}, {}}},",
                 literal(name.as_bytes()),
                 name.len(),
-                types(ty.params())?,
+                types(params)?,
                 p,
-                types(ty.results())?,
+                types(results)?,
                 r
             )?;
         }
         functions.push_str("];\n");
+        functions.push_str(&resources);
+        functions.push_str("];\n");
         Ok(Self {
             descriptors,
+            entities,
             imports,
             functions,
         })
@@ -108,6 +178,7 @@ impl Adapter {
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
             descriptors,
+            entities,
             imports,
             functions,
         } = self;
@@ -136,7 +207,9 @@ igata-guest = { path = ".." }
             &dir.join("igata.h"),
             include_str!("c_api/igata.h")
                 .replace("/* signatures */", &descriptors)
-                .replace("/* imports */", &imports),
+                .replace("/* imports */", &imports)
+                .replace("/* entities */", &entities)
+                .replace("/* resources */", include_str!("c_api/resources.h")),
         )?;
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())
