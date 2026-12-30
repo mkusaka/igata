@@ -5,13 +5,10 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
     if !Parser::is_component(bytes) {
         return Err("expected a WebAssembly component".into());
     }
-    if let Err(err) = Validator::new_with_features(features()).validate_all(bytes) {
-        if !gc_extension(&err)
-            && !gc_compact::mismatch(&err)
-            && gc_builtins::project(bytes)?.is_none()
-        {
-            return Err(err.into());
-        }
+    if Validator::new_with_features(features())
+        .validate_all(bytes)
+        .is_err()
+    {
         link(bytes)?;
     }
     let mut result = Vec::new();
@@ -333,13 +330,25 @@ mod gc_compact;
 mod gc_maps;
 mod gc_shapes;
 mod gc_validate;
+pub(crate) mod gc_wait;
 mod graph;
 fn gc_extension(err: &BinaryReaderError) -> bool {
     err.message()
         .contains("GC lowering for component `map` type")
 }
 
+/// Decode either a component binary or text, including draft GC waitables.
+pub fn read_component(input: &Path) -> Result<Vec<u8>, String> {
+    let (bytes, _) = super::half_text::read(input).map_err(|e| e.to_string())?;
+    if !Parser::is_component(&bytes) {
+        return Err("expected a WebAssembly component".into());
+    }
+    Ok(bytes)
+}
+
 pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
+    let decoded = gc_wait::decode(bytes)?;
+    let bytes = decoded.as_ref();
     match link_inner(bytes) {
         Err(err)
             if err
@@ -434,11 +443,27 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
 /// packages providing imported and exported interfaces included inline.
 #[cfg(feature = "wit")]
 pub fn wit(input: &Path) -> Result<String, String> {
-    let bytes = wat::parse_file(input).map_err(|e| e.to_string())?;
-    if !Parser::is_component(&bytes) {
-        return Err("expected a WebAssembly component".into());
-    }
-    let decoded = wit_component::decode(&bytes).map_err(|e| format!("cannot decode WIT: {e:#}"))?;
+    let bytes = read_component(input)?;
+    let decoded = match wit_component::decode(&bytes) {
+        Ok(decoded) => decoded,
+        Err(original) => {
+            // The validation views for draft event and array signatures
+            // preserve all component-level names and function types.
+            link(&bytes).map_err(|e| format!("cannot decode WIT: {e}"))?;
+            let raw = gc_wait::decode(&bytes).map_err(|e| e.to_string())?;
+            let view = gc_builtins::project(&raw).map_err(|e| e.to_string())?;
+            let bytes = view.as_ref().map_or(raw.as_ref(), |v| v.0.as_slice());
+            match wit_component::decode(bytes) {
+                Ok(decoded) => decoded,
+                Err(_) => {
+                    let compact = gc_compact::project(bytes)
+                        .map_err(|_| format!("cannot decode WIT: {original:#}"))?;
+                    wit_component::decode(&compact.bytes)
+                        .map_err(|e| format!("cannot decode WIT: {e:#}"))?
+                }
+            }
+        }
+    };
     let mut printer = wit_component::WitPrinter::default();
     let root = decoded.package();
     let packages = decoded

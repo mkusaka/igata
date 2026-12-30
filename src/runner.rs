@@ -174,6 +174,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if component && c.profile_funcs.is_some() {
         return Err("unsupported component host option".into());
     }
+    #[cfg(feature = "components")]
+    if component {
+        igata::component::read_component(Path::new(input))?;
+    }
+    #[cfg(not(feature = "components"))]
     if component
         && !wasmparser::Parser::is_component(&wat::parse_file(input).map_err(|e| e.to_string())?)
     {

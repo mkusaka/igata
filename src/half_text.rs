@@ -34,6 +34,10 @@ pub fn fallback(
     globals: &mut super::string_text::Globals,
     original: wat::Error,
 ) -> Res<(Vec<u8>, super::constructors::Map)> {
+    #[cfg(feature = "components")]
+    if let Some(bytes) = super::component::gc_wait::wat(text)? {
+        return Ok((bytes, BTreeMap::new()));
+    }
     // Each stage appends its helpers after the previous stage. Probe
     // passes discount the inner helper suffix to preserve function IDs.
     let mut draft = false;

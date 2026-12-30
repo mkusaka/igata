@@ -1,0 +1,24 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Later;
+impl Host for Later {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, _: &str, _: &[V]) -> Result<ComponentCall, Trap> {
+        Ok(ComponentCall::Pending(0))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert!(!cancel);
+        Ok(if token < 2 {
+            ComponentCall::Pending(token + 1)
+        } else {
+            ComponentCall::Ready(Some(V::Unsigned(991)))
+        })
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Later, Limits::default()).unwrap();
+    for _ in 0..4 {
+        assert_eq!(vm.invoke_component("go", &[]), Ok(Some(V::Unsigned(991))));
+    }
+}

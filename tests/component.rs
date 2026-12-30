@@ -398,3 +398,29 @@ fn gc_channel_rejects_invalid_builtin_types_and_options() {
 fn packed_gc_subtasks_trace_results_and_cancel() {
     run_fixture("gc-subtask", include_str!("fixtures/gc-subtask.in"));
 }
+
+#[test]
+fn gc_wait_and_poll_return_three_core_values() {
+    run_fixture("gc-wait", include_str!("fixtures/gc-wait.in"));
+    let input = std::path::Path::new("tests/guests/gc-wait.wat");
+    let bytes = igata::component::read_component(input).unwrap();
+    assert!(bytes.windows(2).any(|w| w == [0x46, 0x47]));
+    let tmp = Scratch::new("gc-events");
+    let path = tmp.0.join("events.wasm");
+    std::fs::write(&path, bytes).unwrap();
+    igata::generate(&path, &tmp.0.join("guest"), &Default::default()).unwrap();
+    #[cfg(feature = "wit")]
+    {
+        let world = igata::component::wit(input).unwrap();
+        assert!(world.contains("import later: async func"), "{world}");
+        assert!(world.contains("export go: func() -> u32"), "{world}");
+        assert_eq!(igata::component::wit(&path).unwrap(), world);
+    }
+    let bad = tmp.0.join("bad.wat");
+    std::fs::write(
+        &bad,
+        "(component (core func (canon waitable-set.wait (memory 4294967295))))",
+    )
+    .unwrap();
+    assert!(igata::generate(&bad, &tmp.0.join("bad"), &Default::default()).is_err());
+}

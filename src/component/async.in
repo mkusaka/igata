@@ -18,6 +18,7 @@ enum Async {
     SetDrop,
     Join,
     Wait(usize, bool),
+    WaitGc(bool),
     DropTask,
     CancelSubtask(bool),
     Pair(T),
@@ -480,6 +481,14 @@ impl<H: Host> Instance<H> {
                 } else {
                     return Err(INVALID);
                 }
+            }
+            WaitGc(wait) => {
+                let defer = wait && (self.has_ready_thread() || self.can_defer());
+                let event = self.wait_event(id, wait && !defer)?;
+                if defer && event[0] == 0 {
+                    self.park_wait(base, ThreadWait::GcSet(id))?;
+                }
+                return Ok(event.map(u64::from).to_vec());
             }
             Wait(memory, wait) => {
                 let p = usize::try_from(*args.get(1).ok_or(BAD)?).map_err(|_| OOB)?;

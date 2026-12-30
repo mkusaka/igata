@@ -151,6 +151,7 @@ pub struct GuestThread {
 pub enum ThreadWait {
     Yield,
     Set(u32, usize, usize),
+    GcSet(u32),
     Copy(u32),
     Cancel(u32),
 }

@@ -179,7 +179,12 @@ impl<H: Host> Instance<H> {
             }
             Pause::Stack(request, thread) => {
                 let (slot, wait) = request;
-                let status = self.bridge_status(wait);
+                let status = match wait {
+                    ThreadWait::GcSet(set) => self
+                        .wait_event(set, false)
+                        .map(|ev| (ev[0] != 0).then_some(ev)),
+                    _ => self.bridge_status(wait).map(|v| v.map(|n| [n, 0, 0])),
+                };
                 if matches!(status, Ok(None)) {
                     self.task()?.pause = Some(Box::new(Pause::Stack(request, thread)));
                     return Ok(Vec::new());
@@ -192,7 +197,16 @@ impl<H: Host> Instance<H> {
                     self.rt.heap.unpin(r)?;
                 }
                 let raw = (|| {
-                    *self.values.get_mut(slot).ok_or(BAD)? = status?.ok_or(BAD)? as u64;
+                    let event = status?.ok_or(BAD)?;
+                    let n = if matches!(wait, ThreadWait::GcSet(_)) {
+                        3
+                    } else {
+                        1
+                    };
+                    self.values
+                        .get_mut(slot..slot + n)
+                        .ok_or(BAD)?
+                        .copy_from_slice(&event.map(u64::from)[..n]);
                     let (id, base, pc) = thread.resume.ok_or(BAD)?;
                     self.dispatch_at(id, base, pc)
                 })();
@@ -202,6 +216,7 @@ impl<H: Host> Instance<H> {
     }
     fn bridge_status(&mut self, wait: ThreadWait) -> R<Option<u32>> {
         match wait {
+            ThreadWait::GcSet(_) => Err(BAD),
             ThreadWait::Yield => Ok(Some(0)),
             ThreadWait::Cancel(handle) => self.poll_subtask(handle),
             ThreadWait::Copy(handle) => Ok(self.take_event(handle)?.map(|event| event[2])),

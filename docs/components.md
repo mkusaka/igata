@@ -119,6 +119,14 @@ sets. The [driver](../tests/fixtures/gc-subtask.in) issues two simultaneous
 calls and checks that the second can complete before the first. It also
 forces collection before cancellation and verifies release afterwards.
 
+Memory-free [waitable sets](../tests/guests/gc-wait.wat) use
+`(canon waitable-set.wait gc)` and `(canon waitable-set.poll gc)`.
+Both return three i32 values, the event code, handle and payload.
+[The draft binary format](https://github.com/WebAssembly/component-model/pull/773)
+assigns 0x46 and 0x47 to these operations. The parser handles them only in
+canonical function sections. The WAT loader skips comments and strings.
+The WIT command preserves the component interface for these operations.
+
 The direct-result `async gc` signature from wasmparser 0.264 remains
 available. Without a packed status slot, it polls a pending host import
 inside the core call, charging fuel and checking cancellation on each poll.
@@ -501,7 +509,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 28
+With `wit` enabled, [the component suite](../tests/component.rs) runs 29
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -511,7 +519,7 @@ projects split across three Cargo code shards.
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
-| 5 async and threading tests | Packed GC results, Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
+| 6 async and threading tests | Memory-free waits and polls, Packed GC results, Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's

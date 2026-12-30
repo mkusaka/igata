@@ -96,6 +96,12 @@ impl Schema<'_> {
             WaitableSetNew => "SetNew".into(),
             WaitableSetDrop => "SetDrop".into(),
             WaitableJoin => "Join".into(),
+            WaitableSetWait {
+                memory: gc_wait::SENTINEL,
+            } => "WaitGc(true)".into(),
+            WaitableSetPoll {
+                memory: gc_wait::SENTINEL,
+            } => "WaitGc(false)".into(),
             WaitableSetWait { memory: i } => format!("Wait({},true)", memory(i)?),
             WaitableSetPoll { memory: i } => format!("Wait({},false)", memory(i)?),
             StreamNew { ty } | FutureNew { ty } => format!("Pair({})", self.channel(ty)?),

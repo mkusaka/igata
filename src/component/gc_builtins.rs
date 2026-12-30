@@ -68,16 +68,23 @@ struct Scope {
     types: e::TypeSection,
     count: u32,
     exports: BTreeSet<u32>,
+    event: bool,
 }
 impl Scope {
-    fn insert(self, dst: &mut e::Component) {
+    fn insert(mut self, dst: &mut e::Component) {
         let mut module = e::Module::new();
         let mut funcs = e::FunctionSection::new();
         let mut exports = e::ExportSection::new();
         let mut code = e::CodeSection::new();
+        if self.event {
+            self.types
+                .ty()
+                .function([e::ValType::I32], [e::ValType::I32; 3]);
+            self.exports.insert(u32::MAX);
+        }
         for i in self.exports {
             exports.export(&i.to_string(), e::ExportKind::Func, funcs.len());
-            funcs.function(i);
+            funcs.function(if i == u32::MAX { self.count } else { i });
             let mut f = e::Function::new([]);
             f.instruction(&e::Instruction::Unreachable)
                 .instruction(&e::Instruction::End);
@@ -142,9 +149,13 @@ impl ReencodeComponent for Projection {
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
                     let op = op?;
-                    if let Some(i) = declaration(&op)
-                        .map_err(|err| Error::UserError(std::io::Error::other(err)))?
-                    {
+                    let index = if gc_wait::is_event(&op) {
+                        Some(u32::MAX)
+                    } else {
+                        declaration(&op)
+                            .map_err(|err| Error::UserError(std::io::Error::other(err)))?
+                    };
+                    if let Some(i) = index {
                         let mut aliases = e::ComponentAliasSection::new();
                         aliases.alias(e::Alias::CoreInstanceExport {
                             instance: 0,
@@ -217,7 +228,12 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
             }
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
-                    if let Some(i) = declaration(&op?)? {
+                    let op = op?;
+                    if gc_wait::is_event(&op) {
+                        scope.event = true;
+                        found = true;
+                    }
+                    if let Some(i) = declaration(&op)? {
                         if i >= scope.count {
                             return Err("GC builtin core-type index out of bounds".into());
                         }

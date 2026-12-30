@@ -195,7 +195,10 @@ impl<H: Host> Instance<H> {
             .is_some_and(|g| {
                 g.waiting.values().any(|(_, wait)| match *wait {
                     ThreadWait::Yield => false,
-                    ThreadWait::Set(x, ..) | ThreadWait::Copy(x) | ThreadWait::Cancel(x) => x == id,
+                    ThreadWait::GcSet(x)
+                    | ThreadWait::Set(x, ..)
+                    | ThreadWait::Copy(x)
+                    | ThreadWait::Cancel(x) => x == id,
                 })
             })
     }
@@ -238,7 +241,7 @@ impl<H: Host> Instance<H> {
                 self.rt.tick(1)?;
                 let status = match wait {
                     ThreadWait::Yield => 0,
-                    ThreadWait::Set(set, memory, p) => {
+                    ThreadWait::Set(set, ..) | ThreadWait::GcSet(set) => {
                         let event = self.wait_event(set, false)?;
                         if event[0] == 0 {
                             let s = self.scheduler();
@@ -247,7 +250,16 @@ impl<H: Host> Instance<H> {
                             });
                             continue;
                         }
-                        self.store_wait(memory, p, event)?
+                        if let ThreadWait::Set(_, memory, p) = wait {
+                            self.store_wait(memory, p, event)?
+                        } else {
+                            let values = &mut g.parked.get_mut(&id).ok_or(BAD)?.values;
+                            values
+                                .get_mut(base..base + 3)
+                                .ok_or(BAD)?
+                                .copy_from_slice(&event.map(u64::from));
+                            event[0]
+                        }
                     }
                     ThreadWait::Cancel(handle) => {
                         let Some(status) = self.poll_subtask(handle)? else {
