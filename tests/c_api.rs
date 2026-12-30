@@ -92,6 +92,12 @@ fn tag_imports_use_runtime_identity_for_catches_and_host_throws() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn foreign_references_keep_store_metadata_across_guest_roots_and_callbacks() {
+    link("c_api_foreign");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");

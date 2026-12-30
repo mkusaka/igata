@@ -78,7 +78,7 @@ impl BoundTable {
 
 impl BoundEntries {
     fn check(&mut self, value: u64, owner: Option<u64>) -> Result<(), Trap> {
-        if let Some(id) = owner && value != u64::MAX && id != self.owner {
+        if let Some(id) = owner && value != u64::MAX && value >> 60 != 3 && id != self.owner {
             if self.remaining.strong_count() != 0 || !self.values.iter().all(|&v| v == u64::MAX) {
                 return Err(Trap::InvalidReference);
             }
@@ -99,7 +99,7 @@ impl Runtime {
         for table in imports {
             let mut state = table.lock();
             if state.remaining.strong_count() == 0 {
-                if state.owner != id && state.values.iter().any(|&v| v != u64::MAX) {
+                if state.owner != id && state.values.iter().any(|&v| v != u64::MAX && v >> 60 != 3) {
                     return Err(Trap::InvalidReference);
                 }
                 state.remaining = Arc::downgrade(&self.table_quota);

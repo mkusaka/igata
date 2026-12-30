@@ -511,7 +511,7 @@ fn memory(rt: &mut Runtime, index: usize) -> Result<&mut Runtime, Trap> {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_tag_new() -> Status {
+pub extern "C" fn igata_abi_identity() -> Status {
     status(|| {
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         registry.last = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;

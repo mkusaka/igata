@@ -3,7 +3,6 @@
 #define WASM_ARRAY_VEC(a) {sizeof(a) / sizeof((a)[0]), (a)}
 typedef igata_limits_t wasm_config_t;
 typedef struct { igata_limits_t limits; } wasm_engine_t;
-typedef struct { igata_limits_t limits; } wasm_store_t;
 typedef struct { const wasm_store_t *store; } wasm_module_t;
 typedef struct { const uint8_t *image; } wasm_shared_module_t;
 const uint8_t *igata_abi_module(void);
@@ -27,10 +26,19 @@ static inline void wasm_engine_delete(wasm_engine_t *e) { free(e); }
 static inline wasm_store_t *wasm_store_new(wasm_engine_t *e) {
     if (!e) return NULL;
     wasm_store_t *s = (wasm_store_t *)malloc(sizeof *s);
-    if (s) s->limits = e->limits;
+    if (s) { s->limits = e->limits; s->info = NULL; }
     return s;
 }
-static inline void wasm_store_delete(wasm_store_t *s) { free(s); }
+static inline void wasm_store_delete(wasm_store_t *s) {
+    if (!s) return;
+    while (s->info) {
+        igata_host_info_t *item = s->info;
+        s->info = item->next;
+        if (item->finalize) item->finalize(item->data);
+        free(item);
+    }
+    free(s);
+}
 
 static inline void wasm_byte_vec_new_empty(wasm_byte_vec_t *v) { v->data = NULL; v->size = 0; }
 static inline void wasm_byte_vec_new_uninitialized(wasm_byte_vec_t *v, size_t n) {
@@ -285,7 +293,9 @@ static inline wasm_functype_t *wasm_functype_new_3_2(wasm_valtype_t *a0, wasm_va
 
 static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_globaltype_t *type, const wasm_val_t *value) {
     if (!store || !type || type->kind != WASM_EXTERN_GLOBAL || !value ||
-            type->value.kind != value->kind || value->kind > IGATA_V128) return NULL;
+            type->value.kind != value->kind ||
+            (value->kind > IGATA_V128 && (value->kind != WASM_EXTERNREF ||
+                !igata_ref_valid(store, 0, WASM_EXTERNREF, value->of.ref)))) return NULL;
     wasm_global_t *g = (wasm_global_t *)calloc(1, sizeof *g);
     if (!g) return NULL;
     g->native = (igata_native_t *)calloc(1, sizeof *g->native);
@@ -294,7 +304,7 @@ static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_glo
     if (!g->native->type) { free(g->native); free(g); return NULL; }
     igata_packet_t p;
     p.words[0] = 0; p.high[0] = 0;
-    (void)igata_pack(0, &p, 0, value);
+    (void)igata_pack(store, 0, &p, 0, value);
     igata_words_t id = igata_abi_global(0, 0, p.words[0], p.high[0]);
     if (id.error) { free(g->native->type); free(g->native); free(g); return NULL; }
     g->raw = id.lo;
@@ -302,12 +312,13 @@ static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_glo
     g->kind = WASM_EXTERNREF;
     g->native->refs = 1;
     g->native->store = store;
+    g->store = store;
     return g;
 }
 
 static inline wasm_tag_t *igata_tag_new(wasm_store_t *store, const wasm_tagtype_t *type) {
     if (!store || !type || type->kind != WASM_EXTERN_TAG) return NULL;
-    igata_status_t id = igata_abi_tag_new();
+    igata_status_t id = igata_abi_identity();
     if (id.error) return NULL;
     wasm_tag_t *t = (wasm_tag_t *)calloc(1, sizeof *t);
     if (!t) return NULL;
@@ -320,6 +331,7 @@ static inline wasm_tag_t *igata_tag_new(wasm_store_t *store, const wasm_tagtype_
     t->kind = WASM_EXTERNREF;
     t->native->refs = 1;
     t->native->store = store;
+    t->store = store;
     return t;
 }
 static inline wasm_trap_t *igata_throw(const wasm_tag_t *tag) {
@@ -333,7 +345,7 @@ static inline wasm_trap_t *igata_throw(const wasm_tag_t *tag) {
 
 static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_tabletype_t *type, wasm_ref_t *init) {
     if (!store || !type || type->kind != WASM_EXTERN_TABLE ||
-            !igata_ref_valid(init ? init->id : 0, type->element.kind, init)) return NULL;
+            !igata_ref_valid(store, init ? init->id : 0, type->element.kind, init)) return NULL;
     wasm_table_t *t = (wasm_table_t *)calloc(1, sizeof *t);
     if (!t) return NULL;
     t->native = (igata_native_t *)calloc(1, sizeof *t->native);
@@ -350,6 +362,7 @@ static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_table
     t->kind = WASM_EXTERNREF;
     t->native->refs = 1;
     t->native->store = store;
+    t->store = store;
     return t;
 }
 
@@ -371,6 +384,7 @@ static inline wasm_memory_t *wasm_memory_new(wasm_store_t *store, const wasm_mem
     m->kind = WASM_EXTERNREF;
     m->native->refs = 1;
     m->native->store = store;
+    m->store = store;
     return m;
 }
 
@@ -378,6 +392,8 @@ static inline wasm_func_t *igata_native_new(wasm_store_t *store, const wasm_func
         wasm_func_callback_t plain, wasm_func_callback_with_env_t callback, void *env,
         void (*finalize)(void *)) {
     if (!store || !type || type->kind != WASM_EXTERN_FUNC || (!plain && !callback)) return NULL;
+    igata_status_t key = igata_abi_identity();
+    if (key.error) return NULL;
     wasm_func_t *f = (wasm_func_t *)calloc(1, sizeof *f);
     if (!f) return NULL;
     f->native = (igata_native_t *)malloc(sizeof *f->native);
@@ -390,7 +406,9 @@ static inline wasm_func_t *igata_native_new(wasm_store_t *store, const wasm_func
     f->native->env = env;
     f->native->finalize = finalize;
     f->native->store = store;
+    f->store = store;
     f->index = SIZE_MAX;
+    f->raw = key.value;
     f->kind = WASM_FUNCREF;
     return f;
 }
@@ -405,15 +423,21 @@ static inline wasm_trap_t *igata_native_dispatch(void *context, const wasm_val_v
     igata_native_t *f = (igata_native_t *)context;
     const wasm_functype_t *type = f->type;
     if (type->params.size != args->size || type->results.size != results->size) return igata_trap(1);
-    for (size_t i = 0; i < args->size; ++i)
-        if (args->data[i].kind != type->params.data[i]->kind) return igata_trap(1);
+    for (size_t i = 0; i < args->size; ++i) {
+        const wasm_val_t *v = &args->data[i];
+        if (v->kind != type->params.data[i]->kind) return igata_trap(1);
+        if (igata_ref_kind(v->kind) && v->of.ref && v->of.ref->store != f->store) return igata_trap(2);
+    }
     wasm_val_t temp[64];
     for (size_t i = 0; i < results->size; ++i) temp[i].kind = UINT8_MAX;
     wasm_val_vec_t out = {results->size, temp};
     wasm_trap_t *trap = f->plain ? f->plain(args, &out) : f->callback(f->env, args, &out);
     bool valid = !trap && out.data == temp && out.size == results->size;
-    for (size_t i = 0; valid && i < out.size; ++i)
+    for (size_t i = 0; valid && i < out.size; ++i) {
         valid = temp[i].kind == type->results.data[i]->kind;
+        if (valid && igata_ref_kind(temp[i].kind) && temp[i].of.ref)
+            valid = temp[i].of.ref->store == f->store;
+    }
     if (!valid) {
         igata_delete_values(temp, results->size);
         return trap ? trap : igata_trap(1);
@@ -437,7 +461,7 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
         if (trap) *trap = igata_trap(1);
         return NULL;
     }
-    if (!imports->size) return igata_instance_with_limits(s->limits, trap);
+    if (!imports->size) return igata_bind(s, s->limits, NULL, 0, trap);
     for (size_t i = 0; i < imports->size; ++i) {
         const wasm_extern_t *e = imports->data[i];
         const igata_import_t *item = &igata_imports[i];
@@ -464,7 +488,7 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
             slots[i].env = retained.data[i]->native;
         }
     }
-    wasm_instance_t *vm = igata_instance_with_imports(s->limits, slots, imports->size, trap);
+    wasm_instance_t *vm = igata_bind(s, s->limits, slots, imports->size, trap);
     free(slots);
     if (!vm) wasm_extern_vec_delete(&retained);
     else { vm->retained = retained.data; vm->count = retained.size; }
