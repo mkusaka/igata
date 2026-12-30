@@ -42,10 +42,10 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         assert_eq!(source.matches("let ready=funded.min(available/").count(), 2);
         assert_eq!(
             source.matches("let writable=len.saturating_sub(d)").count(),
-            4
+            10
         );
-        assert_eq!(source.matches("rt.tick(64*12)").count(), 4);
-        assert_eq!(source.matches("rt.can_batch_without_poll()").count(), 6);
+        assert_eq!(source.matches("rt.tick(64*12)").count(), 10);
+        assert_eq!(source.matches("rt.can_batch_without_poll()").count(), 12);
         if name == "bulk64" {
             assert!(!source.contains("min(1<<32)"));
         }
@@ -255,6 +255,22 @@ fn check_contiguous(name: &str, fixture: &str) {
                 local.get $n i32.const 1 i32.sub local.tee $n br_if 0
             end local.get $d)"#));
     }
+    for (name, width, ty, val, store) in [
+        ("word", 2, "i64", "local.get 1", "i64.store16"),
+        ("dword", 4, "i64", "local.get 1", "i64.store32"),
+        ("qword", 8, "i64", "local.get 1", "i64.store"),
+        ("constant", 8, "i64", "i64.const -42", "i64.store"),
+        ("single", 4, "i64", "f32.const -0", "f32.store"),
+        ("double", 8, "i64", "f64.const nan:0x100", "f64.store"),
+    ] {
+        wat.push_str(&format!(r#"
+        (func (export "fill{name}") (param $d {ptr}) (param {ty}) (param $n i32) (param $unit i32) (result {ptr})
+            loop
+                local.get $d {val} {store} offset=3
+                local.get $d {ptr}.const {width} {ptr}.add local.set $d
+                local.get $n i32.const 1 i32.sub local.tee $n br_if 0
+            end local.get $d)"#));
+    }
     let body = wat.split_once(')').unwrap().1;
     let mut scalar = body
         .replace("(export \"", "(export \"scalar_")
@@ -270,10 +286,11 @@ fn check_contiguous(name: &str, fixture: &str) {
             let mut fast=Instance::new((),Limits::default()).unwrap();
             let mut slow=Instance::new((),Limits::default()).unwrap();
             let original=(0..65536).map(|i|(i*37) as u8).collect::<Vec<_>>();
-            for name in ["copy","fill","sum","fill2","fill4","fill8"] {
+            for name in ["copy","fill","sum","fill2","fill4","fill8","fillword","filldword","fillqword","fillconstant","fillsingle","filldouble"] {
                 let reference=format!("scalar_{name}");
                 let mut addresses=vec![(0,500),(1,0),(0,1),(0,2),(2000,0),(64800,1),(65510,10),
                               (3,65512),(65535,65535),(u32::MAX as u64,0),(2,u32::MAX as u64)];
+                if name == "fillqword" { addresses.push((1,0x0123456789abcdef)); }
                 if MEMORY64 {
                     // Include pointers whose lower half alone would be valid,
                     // as well as base+offset and end-of-span overflow.

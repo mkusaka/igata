@@ -123,14 +123,29 @@ pub(super) fn header(
             if !advance(&body[3..], dst, width) {
                 return None;
             }
-            let byte = match body[1].0 {
-                LocalGet { local_index: i } if width == 1 && i != counter && i != dst => {
-                    format!("x[{i}] as u8")
+            let (value, splat) = match body[1].0 {
+                LocalGet { local_index: i } if i != counter && i != dst => {
+                    (format!("x[{i}]"), width == 1)
                 }
-                I32Const { value } => repeated(value as u32 as u64, width)?,
-                I64Const { value } => repeated(value as u64, width)?,
+                I32Const { value } => pattern(value as u32 as u64, width),
+                I64Const { value } => pattern(value as u64, width),
+                F32Const { value } => pattern(value.bits() as u64, width),
+                F64Const { value } => pattern(value.bits(), width),
                 _ => return None,
             };
+            let emit = |span: &str| {
+                if splat {
+                    format!("{buffer}[{span}].fill(byte as u8);")
+                } else {
+                    format!(
+                        "for word in {buffer}[{span}].chunks_exact_mut({width}) {{
+                            word.copy_from_slice(&byte.to_le_bytes()[..{width}]);
+                        }}"
+                    )
+                }
+            };
+            let single_fill = emit("d as usize..end");
+            let chunk_fill = emit(&format!("at..at+{}", 64 * width));
             // Bound the full writable prefix once. Long fills can issue a
             // single slice operation only if interruption is impossible.
             // Otherwise keep fixed-size chunks and poll every 64 elements.
@@ -147,16 +162,16 @@ pub(super) fn header(
                     let single=ready<64 || (ready>=128 && rt.can_batch_without_poll());
                     let trips=if single{{ready}}else{{ready&!63}};
                     let bytes=trips*{width};
-                    let byte={byte};
+                    let byte={value};
                     let end=(d+bytes) as usize;
                     if single {{
                         rt.limits.fuel-=(trips-1)*{cost};
-                        {buffer}[d as usize..end].fill(byte);
+                        {single_fill}
                     }} else {{
                         rt.limits.fuel-=63*{cost};
                         let mut at=d as usize;
                         loop {{
-                            {buffer}[at..at+{chunk}].fill(byte);
+                            {chunk_fill}
                             at+={chunk};
                             if at==end {{break}}
                             rt.tick(64*{cost})?;
@@ -294,10 +309,10 @@ pub(super) fn header(
     ))
 }
 
-fn repeated(value: u64, width: u32) -> Option<String> {
+fn pattern(value: u64, width: u32) -> (String, bool) {
     let byte = value as u8;
-    value.to_le_bytes()[..width as usize]
+    let splat = value.to_le_bytes()[..width as usize]
         .iter()
-        .all(|&b| b == byte)
-        .then(|| byte.to_string())
+        .all(|&b| b == byte);
+    (format!("{value}u64"), splat)
 }
