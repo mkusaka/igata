@@ -662,40 +662,45 @@ impl<H: Host> Instance<H> {
                 if text.len() > MAX_BYTES {
                     return Err(LIMIT);
                 }
-                use std::borrow::Cow;
-                let (bytes, len) = match sig.encoding {
-                    0 => (Cow::Borrowed(text.as_bytes()), text.len() as u64),
-                    2 if text.is_ascii() => (Cow::Borrowed(text.as_bytes()), text.len() as u64),
-                    2 if text.chars().all(|c| c as u32 <= 255) => {
-                        let bytes = text.chars().map(|c| c as u8).collect::<Vec<_>>();
-                        let len = bytes.len() as u64;
-                        (Cow::Owned(bytes), len)
-                    }
-                    _ => {
-                        let mut bytes = Vec::with_capacity((text.len() * 2).min(MAX_BYTES));
-                        for u in text.encode_utf16() {
-                            if bytes.len() == MAX_BYTES {
-                                return Err(LIMIT);
-                            }
-                            bytes.extend_from_slice(&u.to_le_bytes());
-                        }
-                        let len = (bytes.len() / 2) as u64
-                            | if sig.encoding == 2 {
-                                sig.utf16_tag()
-                            } else {
-                                0
-                            };
-                        (Cow::Owned(bytes), len)
-                    }
+                let bytes = text.as_bytes();
+                let compact = sig.encoding == 2;
+                let ascii = sig.encoding != 0 && text.is_ascii();
+                // In valid UTF-8 all Latin-1 scalars begin with ASCII,
+                // 0xc2 or 0xc3, and continuation bytes are below 0xc0.
+                let latin = compact && (ascii || bytes.iter().all(|&b| b <= 0xc3));
+                let wide = sig.encoding != 0 && !latin;
+                let units = if sig.encoding == 0 || ascii {
+                    bytes.len()
+                } else if latin {
+                    text.chars().count()
+                } else {
+                    // Every leading byte contributes one UTF-16 code unit,
+                    // and a four-byte scalar contributes a second one.
+                    bytes.iter().map(|&b| {
+                        usize::from(b & 0xc0 != 0x80) + usize::from(b >= 0xf0)
+                    }).sum()
                 };
-                let p = self.realloc_canonical(
-                    sig,
-                    bytes.len(),
-                    if sig.encoding == 0 { 1 } else { 2 },
-                )?;
-                if !bytes.is_empty() {
-                    self.mem_mut(sig)?[p..p + bytes.len()].copy_from_slice(&bytes);
+                let size = if wide { units * 2 } else { units };
+                let p = self.realloc_canonical(sig, size, if sig.encoding == 0 { 1 } else { 2 })?;
+                if size != 0 {
+                    let dst = &mut self.mem_mut(sig)?[p..p + size];
+                    if !wide && bytes.len() == units {
+                        dst.copy_from_slice(bytes);
+                    } else if latin {
+                        for (slot, c) in dst.iter_mut().zip(text.chars()) {
+                            *slot = c as u8;
+                        }
+                    } else if ascii {
+                        for (slot, &b) in dst.as_chunks_mut::<2>().0.iter_mut().zip(bytes) {
+                            *slot = [b, 0];
+                        }
+                    } else {
+                        for (slot, u) in dst.as_chunks_mut::<2>().0.iter_mut().zip(text.encode_utf16()) {
+                            *slot = u.to_le_bytes();
+                        }
+                    }
                 }
+                let len = units as u64 | if compact && wide { sig.utf16_tag() } else { 0 };
                 out.extend([p as u64, len]);
                 return Ok(());
             }

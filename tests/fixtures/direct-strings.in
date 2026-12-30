@@ -1,0 +1,27 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let mixed = "abcé東京🦀".repeat(4096);
+    for text in ["", "A\0\u{7f}", "\u{80}\u{ff}", "\u{100}\u{7ff}", "\u{800}\u{d7ff}\u{e000}\u{ffff}", "\u{10000}\u{10ffff}", &mixed] {
+        for bits in [32, 64] {
+            for method in ["utf8", "utf16", "compact"] {
+                let latin = method == "compact" && text.chars().all(|c| u32::from(c) <= 255);
+                let (bytes, len) = if method == "utf8" {
+                    (text.as_bytes().to_vec(), text.len() as u64)
+                } else if latin {
+                    (text.chars().map(|c| c as u8).collect(), text.chars().count() as u64)
+                } else {
+                    let units = text.encode_utf16().count() as u64;
+                    let tag = if method == "compact" { 1u64 << (bits - 1) } else { 0 };
+                    (text.encode_utf16().flat_map(u16::to_le_bytes).collect(), units | tag)
+                };
+                let name = format!("{method}-m{bits}");
+                assert_eq!(vm.invoke_component(&name, &[V::String(text.into())]), Ok(Some(V::Unsigned(len))));
+                let memory = vm.rt.memory_at(usize::from(bits == 64)).unwrap();
+                assert_eq!(&memory[16..16 + bytes.len()], bytes);
+            }
+        }
+    }
+    let large = V::String("a".repeat((8 << 20) + 1));
+    assert_eq!(vm.invoke_component("utf16-m32", &[large]), Err(Trap::ResourceLimitExceeded));
+}
