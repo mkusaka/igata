@@ -5,7 +5,8 @@ use V::{Handle, Unsigned as N};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     assert!(matches!(vm.component_start("bad-callback", &[]), Err(Trap::InvalidReference)));
-    for name in ["stack-wait", "linear-wait", "callback-wait"] {
+    for name in ["callback-wait", "stack-wait", "linear-wait"] {
+        vm.set_legacy_wait_cancellation(name != "callback-wait");
         let ComponentCall::Pending(token) = vm.component_start(name, &[]).unwrap() else {
             panic!("{name} should suspend")
         };
@@ -14,6 +15,21 @@ fn main() {
             assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
         }
         assert!(matches!(vm.component_poll(token, true).unwrap(), ComponentCall::Cancelled));
+    }
+    vm.set_legacy_wait_cancellation(false);
+    // In the standard ABI a pending cancellation never replaces the stream
+    // event, whether requested before or after that event becomes ready.
+    for before in [true, false] {
+        let (r, w) = vm.component_channel("wait", 0).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("wait", &[Handle(r), N(16)]).unwrap() else {
+            panic!()
+        };
+        if before {
+            assert!(matches!(vm.component_poll(token, true), Ok(ComponentCall::Pending(t)) if t == token));
+        }
+        assert_eq!(vm.component_write(w, &[N(73)]), Ok(Ready(Some(1))));
+        assert!(matches!(vm.component_poll(token, !before), Ok(ComponentCall::Ready(Some(N(73))))));
+        vm.component_close(w).unwrap();
     }
     assert_eq!(vm.component_channel("sum", 1), Err(Trap::InvalidArguments));
     assert_eq!(vm.component_channel("missing", 0), Err(Trap::UnknownExport));
@@ -104,7 +120,8 @@ fn main() {
     assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(111)))));
     vm.component_close(second).unwrap();
 
-    // Cancellation wins over a queued read event. The guest checks the
+    vm.set_legacy_wait_cancellation(true);
+    // Legacy cancellation wins over a queued read event. The guest checks the
     // exact status, including any copied items and the peer-drop bit.
     for (cancel, close, n, expected) in [
         (true, false, 0, 2),
@@ -137,6 +154,7 @@ fn main() {
         }
     }
 
+    vm.set_legacy_wait_cancellation(false);
     let (r, w) = vm.component_channel("bulk", 0).unwrap();
     let ComponentCall::Pending(token) = vm.component_start("bulk", &[Handle(r)]).unwrap() else {
         panic!()

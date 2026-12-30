@@ -47,6 +47,7 @@ pub struct Scheduler {
     pub suspended: BTreeMap<u64, Task>,
     pub suspended_handles: usize,
     pub pressure: u16,
+    pub legacy_wait_cancellation: bool,
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,
     pub tasks: BTreeMap<u32, Subtask>,

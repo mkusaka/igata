@@ -27,6 +27,7 @@ impl<H: Host> Instance<H> {
         let mut parked = std::mem::take(&mut current.scheduler.parked);
         let mut next = parked.remove(&target).unwrap_or_default();
         next.scheduler.owner = target;
+        next.scheduler.legacy_wait_cancellation = current.scheduler.legacy_wait_cancellation;
         next.scheduler.parked_handles = handles - (next.entries.len() + next.scheduler.count());
         next.scheduler.parked_errors = errors - next.scheduler.error_bytes;
         // Preserve monotonic host token identity and aggregate reentry depth.

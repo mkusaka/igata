@@ -570,6 +570,15 @@ mod tests {
     }
 
     #[test]
+    fn waitable_set_legacy_cancellation_byte_is_reserved() {
+        for tag in [0x20, 0x21] {
+            let bytes = section(&[1, tag, 0, 0]);
+            assert_eq!(decode(&bytes).unwrap().as_ref(), bytes);
+            assert!(decode(&section(&[1, tag, 1, 0])).is_err());
+        }
+    }
+
+    #[test]
     fn bare_gc_does_not_consume_spawn_immediates() {
         for (tag, operands) in [(0x40, &[8][..]), (0x41, &[8, 8][..]), (0x42, &[][..])] {
             for shared in [false, true] {

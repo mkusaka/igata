@@ -20,6 +20,10 @@
   (import "ops" "new" (func $new (result i32)))
   (import "ops" "poll" (func $poll (param i32 i32)(result i32)))
   (import "ops" "drop" (func $drop (param i32)))
+  (func (export "pending") (local i32)
+    call $new local.tee 0 i32.const 0 call $poll if unreachable end
+    local.get 0 call $drop
+    call $cancel unreachable)
   (func (export "resolve") (param i32 i32)
     local.get 1 if local.get 0 call $release end
     call $resolve
@@ -31,6 +35,7 @@
     call $cancel
     local.get 1 i32.eqz if local.get 0 call $release end))
  (core instance $i (instantiate $app (with "ops" (instance $ops))))
+ (func (export "pending") async (canon lift (core func $i "pending") async))
  (func (export "resolve") async (param "handle" (borrow $external)) (param "early" bool)
    (canon lift (core func $i "resolve") async))
  (func (export "cancel") async (param "handle" (borrow $external)) (param "early" bool)
