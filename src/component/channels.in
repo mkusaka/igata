@@ -178,9 +178,8 @@ impl<H: Host> Instance<H> {
     }
 
     fn read_input(&mut self, id: u32, sig: Sig, buffer: Buffer) -> R<u32> {
-        let (ptr, count) = (buffer.ptr, buffer.len);
+        let count = buffer.len;
         let ty = element(sig.result)?;
-        let layout = ty.layout(sig.word);
         let values = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?;
         if values.is_empty() {
             self.end_mut(id)?.done = true;
@@ -193,9 +192,20 @@ impl<H: Host> Instance<H> {
             return Ok(copy_result(sig.result, buffer.progress + n));
         }
         let values: Vec<_> = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?.drain(..n).collect();
+        self.store_input(sig, buffer, &values)?;
+        if matches!(sig.result, T::Future(_)) {
+            self.end_mut(id)?.done = true;
+        }
+        Ok(copy_result(sig.result, buffer.progress + n))
+    }
+
+    fn store_input(&mut self, sig: Sig, buffer: Buffer, values: &[V]) -> R<()> {
+        let ptr = buffer.ptr;
+        let ty = element(sig.result)?;
+        let layout = ty.layout(sig.word);
         self.lower_checked(|vm| {
             if sig.gc {
-                return vm.gc_buffer_store(buffer, sig, &values);
+                return vm.gc_buffer_store(buffer, sig, values);
             }
             let mut flat = vec![];
             for (i, v) in values.iter().enumerate() {
@@ -213,11 +223,7 @@ impl<H: Host> Instance<H> {
                 )?;
             }
             Ok(())
-        })?;
-        if matches!(sig.result, T::Future(_)) {
-            self.end_mut(id)?.done = true;
-        }
-        Ok(copy_result(sig.result, buffer.progress + n))
+        })
     }
 
     fn take_event(&mut self, id: u32) -> R<Option<Event>> {
@@ -601,6 +607,83 @@ impl<H: Host> Instance<H> {
 }
 
 impl<H: Host> Instance<H> {
+    /// Create a live input for a stream or future parameter of an export.
+    /// Pass the first handle to the guest and keep the second for writes.
+    pub fn component_channel(&mut self, name: &str, param: usize) -> R<(u32, u32)> {
+        let (owner, _, sig) = LIFT[exported(name)?];
+        let ty = *sig.params.get(param).ok_or(BAD)?;
+        let binding = LOWER.len() + CHANNELS.iter().position(|&t| t == ty).ok_or(BAD)?;
+        self.select_component(owner, true)?;
+        let pair = self.new_pair(binding)?;
+        let (reader, writer) = (pair as u32, (pair >> 32) as u32);
+        for id in [reader, writer] {
+            let e = self.end_mut(id)?;
+            e.host = true;
+            e.host_id = id;
+        }
+        Ok((reader, writer))
+    }
+
+    /// Supply items to a pending read. Pending consumes nothing. Ready(None)
+    /// indicates a dropped reader. Ready(Some(n)) consumes exactly n items.
+    /// A future accepts one item once. Close the writer after delivery.
+    pub fn component_write(
+        &mut self,
+        id: u32,
+        values: &[V],
+    ) -> R<std::task::Poll<Option<usize>>> {
+        use std::task::Poll::{Pending, Ready};
+        self.select_host_end(id)?;
+        let writer = self.endpoint(id)?;
+        if !writer.host || !writer.write || writer.done {
+            return Err(INVALID);
+        }
+        let ty = channel_type(writer)?;
+        let future = matches!(ty, T::Future(_));
+        if values.is_empty() || (future && values.len() != 1) {
+            return Err(BAD);
+        }
+        if writer.peer == 0 {
+            self.end_mut(id)?.done = true;
+            return Ok(Ready(None));
+        }
+        let reader = self.endpoint(writer.peer)?;
+        let Some(mut buffer) = reader.buffer else {
+            return Ok(Pending);
+        };
+        if buffer.len == 0 {
+            let e = self.end_mut(writer.peer)?;
+            e.event = Some(0);
+            e.buffer = None;
+            return Ok(Pending);
+        }
+        let n = values.len().min(buffer.len);
+        let elem = element(ty)?;
+        let mut budget = MAX_BYTES;
+        for value in &values[..n] {
+            elem.check_item(value, &mut budget)?;
+        }
+        let sig = copy_sig(buffer)?;
+        let stride = if sig.gc { 1 } else { elem.layout(sig.word).size };
+        let next = buffer.ptr.checked_add(n.checked_mul(stride).ok_or(OOB)?).ok_or(OOB)?;
+        self.rt.tick(n as u64)?;
+        let owner = self.scheduler().endpoint_owner(writer.peer).ok_or(INVALID)?;
+        let caller = self.select_component(owner, false)?;
+        let result = self.store_input(sig, buffer, &values[..n]);
+        self.select_component(caller, false)?;
+        result?;
+        buffer.progress += n;
+        buffer.len -= n;
+        buffer.ptr = next;
+        let dst = self.end_mut(writer.peer)?;
+        dst.buffer = (buffer.len > 0).then_some(buffer);
+        dst.event = Some(copy_result(ty, buffer.progress));
+        if future {
+            self.end_mut(id)?.done = true;
+        }
+        Ok(Ready(Some(n)))
+    }
+
     /// Read at most `limit` items from a transferred stream or future.
     /// Pending means that no data is available. This includes a zero-length
     /// readiness probe from the writer. Ready(None) signals closure.
@@ -718,10 +801,14 @@ impl<H: Host> Instance<H> {
         Ok(Ready(Some(values)))
     }
 
-    /// Relinquish a host-owned readable endpoint. Pending writes are notified.
+    /// Relinquish a host endpoint and notify its peer. A live future
+    /// writer must supply its value before closing while a reader exists.
     pub fn component_close(&mut self, id: u32) -> R<()> {
         self.select_host_end(id)?;
-        if !self.endpoint(id)?.host {
+        let end = self.endpoint(id)?;
+        if !end.host
+            || (end.write && !end.done && end.peer != 0 && matches!(channel_type(end)?, T::Future(_)))
+        {
             return Err(INVALID);
         }
         self.detach_end(id)
