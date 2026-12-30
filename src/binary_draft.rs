@@ -428,6 +428,51 @@ impl Draft<'_> {
         Ok(())
     }
 
+    fn import_type(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        match r.clone().read_u8()? {
+            1 => {
+                out.push(r.read_u8()?);
+                self.table(r, out)?;
+            }
+            3 => {
+                out.push(r.read_u8()?);
+                self.val(r, out)?;
+                out.push(r.read_u8()?);
+            }
+            _ => {
+                let mut start = r.clone();
+                r.read::<TypeRef>()?;
+                out.extend_from_slice(start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?);
+            }
+        }
+        Ok(())
+    }
+
+    fn imports(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        bytes(out, r.read_string()?.as_bytes())?;
+        let name = r.read_string()?;
+        bytes(out, name.as_bytes())?;
+        // Keep the compact group intact. The first encoding gives each
+        // item its own type. The second gives one type for all names.
+        let kind = r.clone().read_u8()?;
+        if !name.is_empty() || !matches!(kind, 0x7e | 0x7f) {
+            return self.import_type(r, out);
+        }
+        out.push(r.read_u8()?);
+        if kind == 0x7e {
+            self.import_type(r, out)?;
+        }
+        let count = r.read_var_u32()?;
+        leb(out, count);
+        for _ in 0..count {
+            bytes(out, r.read_string()?.as_bytes())?;
+            if kind == 0x7f {
+                self.import_type(r, out)?;
+            }
+        }
+        Ok(())
+    }
+
     fn rewrite(&mut self, id: u8, raw: &[u8]) -> Res<Vec<u8>> {
         let mut r = BinaryReader::new(raw, 0);
         let mut out = vec![];
@@ -436,30 +481,7 @@ impl Draft<'_> {
         for ordinal in 0..n {
             match id {
                 1 => self.types(&mut r, &mut out)?,
-                2 => {
-                    let mut start = r.clone();
-                    r.read_string()?;
-                    r.read_string()?;
-                    let kind = r.read_u8()?;
-                    if kind == 1 {
-                        out.extend_from_slice(
-                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
-                        );
-                        self.table(&mut r, &mut out)?;
-                    } else if kind == 3 {
-                        out.extend_from_slice(
-                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
-                        );
-                        self.val(&mut r, &mut out)?;
-                        out.push(r.read_u8()?);
-                    } else {
-                        r = start.clone();
-                        r.read::<Imports>()?;
-                        out.extend_from_slice(
-                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
-                        );
-                    }
-                }
+                2 => self.imports(&mut r, &mut out)?,
                 4 => {
                     let expr = r.clone().read_u8()? == 0x40;
                     if expr {
