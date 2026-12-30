@@ -1534,18 +1534,11 @@ impl Accumulator {
                 | "corr",
                 _,
             ) => {
-                let y = match func.args.get(1) {
-                    None => 0.0,
-                    Some(expr) => match expr.eval(row, tables)? {
-                        Null => return Ok(()),
-                        y => statistics::real(&y)?,
-                    },
+                let y=match func.args.get(1){
+                    None=>None,
+                    Some(expr)=>match expr.eval(row,tables)?{Null=>return Ok(()),v=>Some(v)},
                 };
-                self.moments.get_or_insert_with(Default::default).add(
-                    statistics::real(&v)?,
-                    y,
-                    self.count + 1,
-                );
+                self.moments.get_or_insert_with(Default::default).push(&v,y.as_ref(),self.count+1)?;
             }
             ("array_agg", _) => {
                 if let Array(items) = &mut self.value {

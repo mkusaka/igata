@@ -17,9 +17,17 @@ pub(super) struct Moments {
     xx: f64,
     yy: f64,
     xy: f64,
+    decimal:Option<Box<decimal::DecimalMoments>>,
 }
 impl Moments {
-    pub(super) fn add(&mut self, x: f64, y: f64, count: i64) {
+    pub(super) fn push(&mut self,x:&Value,y:Option<&Value>,count:i64)->ResultOf<()>{
+        if let Value::Numeric(x)=x{
+            let y=match y{Some(Value::Numeric(n))=>Some(n),None=>None,_=>return Err("inconsistent decimal moment arguments".into())};
+            self.decimal.get_or_insert_with(Default::default).push(x,y);
+            return Ok(())
+        }
+        let x=real(x)?;
+        let y=y.map(real).transpose()?.unwrap_or(0.0);
         let dx = x - self.x;
         let dy = y - self.y;
         self.x += dx / count as f64;
@@ -27,19 +35,21 @@ impl Moments {
         self.xx += dx * (x - self.x);
         self.yy += dy * (y - self.y);
         self.xy += dx * (y - self.y);
+        Ok(())
     }
     pub(super) fn finish(&self, name: &str, count: i64) -> ResultOf<Value> {
         let sample = name.ends_with("_samp");
         if count < if sample || name == "corr" { 2 } else { 1 } {
             return Ok(Null);
         }
+        if let Some(m)=&self.decimal{return Ok(ieee(m.finish(name,count)))}
         let n = (count - i64::from(sample)) as f64;
-        number(match name {
+        Ok(ieee(match name {
             "corr" => self.xy / self.xx.sqrt() / self.yy.sqrt(),
             "var_pop" | "var_samp" => self.xx / n,
             "stddev_pop" | "stddev_samp" => (self.xx / n).sqrt(),
             _ => self.xy / n,
-        })
+        }))
     }
 }
 
@@ -50,7 +60,11 @@ pub(super) fn percentile(func: &Aggregate, rows: &[Row], db: &Execution<'_>) -> 
     let [expr, p] = func.args.as_slice() else {
         return Err("expected two percentile arguments".into());
     };
-    let p = real(&p.eval(first, db)?)?;
+    let probability=p.eval(first,db)?;
+    let p=match &probability{
+        Value::Numeric(n)=>if n.rank(1).is_ok(){0.0}else{-1.0},
+        _=>real(&probability)?
+    };
     if !(0.0..=1.0).contains(&p) {
         return if func.safe {
             Ok(Null)
@@ -70,6 +84,20 @@ pub(super) fn percentile(func: &Aggregate, rows: &[Row], db: &Execution<'_>) -> 
     let n = values.len();
     if n == 0 {
         return Ok(Null);
+    }
+    if let Value::Numeric(p)=probability{
+        let discrete=func.name=="percentile_disc";
+        let (i,f)=p.rank(if discrete{n}else{n-1})?;
+        if discrete{
+            let i=if f.zero(){i.saturating_sub(1)}else{i};
+            return Ok(values.select_nth_unstable(i).1.clone())
+        }
+        let (_,a,rest)=values.select_nth_unstable(i);
+        if f.zero(){return Ok(a.clone())}
+        let b=rest.iter().min().ok_or("missing percentile neighbor")?;
+        if a==&Null{return Ok(b.clone())}
+        if let (Value::Numeric(a),Value::Numeric(b))=(&*a,b){return Ok(Value::Numeric(a.interpolate(b,&f)?))}
+        return Err("expected decimal percentile inputs".into())
     }
     if func.name == "percentile_disc" {
         let i = ((p * n as f64).ceil() as usize).saturating_sub(1);
@@ -151,5 +179,15 @@ fn statistics_percentile_partition() -> ResultOf<()> {
     let result=db.query("SELECT PERCENTILE_CONT(x,0.5) OVER(), PERCENTILE_DISC(x,0.5) OVER(), PERCENTILE_CONT(x,0.25 RESPECT NULLS) OVER(), PERCENTILE_DISC(x,0 RESPECT NULLS) OVER() FROM UNNEST([NULL,1,3,5,8]) x LIMIT 1")?;
     assert_eq!(result.rows, [vec![number(4.)?, Int(3), number(1.)?, Null]]);
     assert_eq!(db.query("SELECT PERCENTILE_DISC(x,0.5) OVER (PARTITION BY k) FROM (SELECT 1 k, 'a' x UNION ALL SELECT 1, 'b' UNION ALL SELECT 2,'z') ORDER BY k")?.rows,[vec![Text("a".into())],vec![Text("a".into())],vec![Text("z".into())]]);
+    Ok(())
+}
+
+#[test]
+fn decimal_statistics_keep_small_differences()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT VAR_POP(x), COVAR_POP(x,x),CORR(x,x) FROM UNNEST([NUMERIC '99999999999999999999999999991',NUMERIC '99999999999999999999999999993']) x")?;
+    assert_eq!(r.rows,[vec![ieee(1.),ieee(1.),ieee(1.)]]);
+    let r=db.query("SELECT PERCENTILE_CONT(x,BIGNUMERIC '0.5') OVER (),PERCENTILE_DISC(x,BIGNUMERIC '0.50000000000000000000000000000000000001') OVER () FROM UNNEST([BIGNUMERIC '2',BIGNUMERIC '4']) x LIMIT 1")?;
+    assert_eq!(r.rows,[vec![Value::Numeric(Numeric::parse("3",true)?),Value::Numeric(Numeric::parse("4",true)?)]]);
     Ok(())
 }

@@ -372,3 +372,34 @@ fn width_temporal_and_bytes_overloads() -> ResultOf<()> {
     );
     Ok(())
 }
+
+// Exercise analyzer resolution and verify the native return variant for
+// each concrete signature. Other tests check values and error behavior.
+#[test]
+fn typed_overload_matrix()->ResultOf<()>{
+    let cases=include_str!("overloads.tsv");
+    let mut db=Database::new(vec![])?;
+    let mut checked=0;
+    let mut failures=vec![];
+    for (i,line) in cases.lines().enumerate(){
+        if i>0&&i%150==0{db=Database::new(vec![])?}
+        let (sql,expected)=line.split_once('\t').ok_or("invalid overload fixture")?;
+        let result=match db.query(sql){
+            Ok(result)=>result,
+            Err(e)=>{failures.push(format!("{sql}: {e}"));continue}
+        };
+        let Some(value)=result.rows.iter().filter_map(|r|r.first()).find(|v|**v!=Null)else{
+            failures.push(format!("{sql}: no non-NULL result"));continue
+        };
+        let actual=match value{
+            Null=>unreachable!(),Bool(_)=>"BOOL",Int(_)=>"INT64",Int32(_)=>"INT32",Uint32(_)=>"UINT32",Uint64(_)=>"UINT64",Float32(_)=>"FLOAT",Enum{..}=>"ENUM",Uuid(_)=>"UUID",Proto(_)|Message(_)=>"PROTO",Array(_)=>"ARRAY",Struct(_)=>"STRUCT",Double(_)=>"DOUBLE",Timestamp(_)=>"TIMESTAMP",Interval(_)=>"INTERVAL",Range(_)=>"RANGE",Map(_)=>"MAP",Time(_)=>"TIME",DateTime(_)=>"DATETIME",Date(_)=>"DATE",Json(_)=>"JSON",Numeric(n)=>if n.big(){"BIGNUMERIC"}else{"NUMERIC"},Bytes(_)=>"BYTES",Text(_)=>"STRING"
+        };
+        if !expected.starts_with('<')&&expected!="ANY TYPE"&&!expected.starts_with(actual){
+            failures.push(format!("{sql}: expected {expected}, found {actual}"));
+        }
+        checked+=1;
+    }
+    if !failures.is_empty(){return Err(failures.join(" | "))}
+    assert!(checked>=720);
+    Ok(())
+}
