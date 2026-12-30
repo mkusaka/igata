@@ -12,14 +12,9 @@ type E = Error<std::io::Error>;
 pub(super) fn options(op: &CanonicalFunction) -> Option<&[CanonicalOption]> {
     use CanonicalFunction::*;
     let options = match op {
-        Lower { options, .. } | TaskReturn { options, .. }
-            if options
-                .iter()
-                .any(|o| matches!(o, CanonicalOption::CoreType(_))) =>
-        {
-            options
-        }
-        StreamRead { options, .. }
+        Lower { options, .. }
+        | TaskReturn { options, .. }
+        | StreamRead { options, .. }
         | StreamWrite { options, .. }
         | FutureRead { options, .. }
         | FutureWrite { options, .. }
@@ -32,6 +27,13 @@ pub(super) fn options(op: &CanonicalFunction) -> Option<&[CanonicalOption]> {
             .iter()
             .any(|o| matches!(o, CanonicalOption::Memory(_))))
     .then_some(options)
+}
+pub(super) fn inferred(op: &CanonicalFunction) -> Option<&[CanonicalOption]> {
+    options(op).filter(|options| {
+        !options
+            .iter()
+            .any(|o| matches!(o, CanonicalOption::CoreType(_)))
+    })
 }
 fn declaration(op: &CanonicalFunction) -> Res<Option<u32>> {
     let Some(options) = options(op) else {
@@ -65,9 +67,7 @@ fn declaration(op: &CanonicalFunction) -> Res<Option<u32>> {
         }
         flags |= flag;
     }
-    Ok(Some(
-        index.ok_or("GC builtin requires an explicit core-type")?,
-    ))
+    Ok(index)
 }
 
 #[derive(Default)]

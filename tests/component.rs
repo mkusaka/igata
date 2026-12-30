@@ -263,8 +263,8 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
         (
             r#"(component
                 (import "f" (func $f (param "n" u32)))
-                (core func (canon lower (func $f) gc)))"#,
-            "without also specifying a `core-type`",
+                (core func (canon lower (func $f) gc gc)))"#,
+            "duplicate GC builtin option",
         ),
         (
             r#"(component
@@ -689,5 +689,45 @@ fn gc_records_and_nested_tuples_flatten_to_core_multivalue_calls() {
     ] {
         std::fs::write(&input, body.replace(from, to)).unwrap();
         assert!(igata::generate(&input, &tmp.0.join("bad"), &Default::default()).is_err());
+    }
+}
+
+#[test]
+fn gc_infers_async_shapes_without_core_type_hints() {
+    run_fixture("gc-infer", include_str!("fixtures/gc-infer.in"));
+    let tmp = Scratch::new("inferred-gc");
+    let file = tmp.0.join("draft.wasm");
+    // This lower is last in its section. Bare 0x08 cannot be a pinned
+    // core-type option because it has no following type index.
+    let mut binary = wat::parse_str(
+        r#"(component
+        (import "f" (func $f (param "v" u32)))
+        (core func (canon lower (func $f) gc)))"#,
+    )
+    .unwrap();
+    let index = binary
+        .windows(5)
+        .position(|s| s == [1, 0, 0, 1, 9])
+        .unwrap()
+        + 4;
+    binary[index] = 8;
+    std::fs::write(&file, &binary).unwrap();
+    igata::generate(&file, &tmp.0.join("guest"), &Default::default()).unwrap();
+    binary[index] = 10;
+    std::fs::write(&file, &binary).unwrap();
+    assert!(igata::generate(&file, &tmp.0.join("bad"), &Default::default()).is_err());
+    let invalid = tmp.0.join("wrong-cell.wat");
+    let module = include_str!("guests/gc-infer.wat")
+        .replace("(field (mut (ref null $text)))", "(field (ref null $text))");
+    std::fs::write(&invalid, module).unwrap();
+    assert!(igata::generate(&invalid, &tmp.0.join("bad"), &Default::default()).is_err());
+    #[cfg(feature = "wit")]
+    {
+        let world =
+            igata::component::wit(std::path::Path::new("tests/guests/gc-infer.wat")).unwrap();
+        assert!(
+            world.contains("export run: async func(n: u32) -> string"),
+            "{world}"
+        );
     }
 }

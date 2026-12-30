@@ -305,8 +305,9 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<View>> {
     'find: for item in parser.clone().parse_all(bytes) {
         if let Payload::ComponentCanonicalSection(s) = item? {
             for op in s {
-                if let CanonicalFunction::Lift { options, .. } = op?
-                    && candidate(&options)
+                let op = op?;
+                if matches!(&op,CanonicalFunction::Lift {options,..} if candidate(options))
+                    || gc_builtins::inferred(&op).is_some()
                 {
                     found = true;
                     break 'find;
@@ -393,6 +394,18 @@ fn walk(
                             type_index,
                             remap.0.last_mut().unwrap(),
                         )?;
+                        feed(&mut v, &stub)?;
+                        output.extend_from_slice(&stub[8..]);
+                    } else if let Some(options) = gc_builtins::inferred(&op) {
+                        let types = v.types(0).ok_or("missing inferred GC scope")?;
+                        let scope = remap.0.last_mut().ok_or("missing inferred GC scope")?;
+                        let stub = gc_infer::witness(types, &op, options)?;
+                        scope
+                            .modules
+                            .push(types.module_count() - scope.modules.len() as u32);
+                        scope
+                            .instances
+                            .push(types.core_instance_count() - scope.instances.len() as u32);
                         feed(&mut v, &stub)?;
                         output.extend_from_slice(&stub[8..]);
                     } else {

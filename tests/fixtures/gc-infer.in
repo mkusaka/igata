@@ -1,0 +1,34 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Imports;
+impl Host for Imports {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        match (name, args) {
+            ("fetch", [V::Unsigned(n)]) => Ok(Some(V::String(format!("value {n} 🌲")))),
+            ("echo", [v]) => Ok(Some(v.clone())),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Imports, Limits::default()).unwrap();
+    for n in [0, 42, 255] {
+        assert_eq!(
+            vm.invoke_component("run", &[V::Unsigned(n)]),
+            Ok(Some(V::String(format!("value {n} 🌲"))))
+        );
+        assert_eq!(
+            vm.invoke_component("byte", &[V::Unsigned(n)]),
+            Ok(Some(V::Unsigned(n)))
+        );
+        for v in [V::Case(0, None), V::Case(1, Some(Box::new(V::Unsigned(n))))] {
+            assert_eq!(
+                vm.invoke_component("maybe", std::slice::from_ref(&v)),
+                Ok(Some(v))
+            );
+        }
+        vm.rt.collect(&[]).unwrap();
+    }
+}

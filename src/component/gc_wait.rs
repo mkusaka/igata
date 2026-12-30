@@ -132,7 +132,18 @@ fn rewrite<'a>(
         let raw = r.read_bytes(len)?;
         let changed = match id {
             4 => rewrite(raw, depth + 1, encode, count)?,
-            8 => canonical(raw, encode, count)?,
+            8 => match canonical(raw, encode, count) {
+                Ok(data) => data,
+                Err(original) if encode.is_none() => {
+                    // Pinned binaries use 0x08 plus an index for core-type.
+                    // Prefer that grammar whenever the section parses.
+                    let Some(view) = draft_gc(raw).ok().flatten() else {
+                        return Err(original);
+                    };
+                    Cow::Owned(canonical(&view, encode, count)?.into_owned())
+                }
+                Err(err) => return Err(err),
+            },
             _ => continue,
         };
         if let Cow::Owned(changed) = changed {
@@ -251,4 +262,89 @@ fn canonical<'a>(
     }
     output.extend_from_slice(&raw[at..]);
     Ok(Cow::Owned(output))
+}
+
+// Draft #773 assigns bare option byte 0x08 to GC. Never search raw bytes
+// for it. Follow canonical instruction boundaries and skip all immediates.
+fn draft_gc(raw: &[u8]) -> Res<Option<Vec<u8>>> {
+    let mut r = BinaryReader::new(raw, 0);
+    let n = r.read_var_u32()?;
+    let mut converted = None;
+    for _ in 0..n {
+        let tag = r.clone().read_u8()?;
+        match tag {
+            0 | 1 => {
+                r.read_u8()?;
+                if r.read_u8()? != 0 {
+                    return Err("invalid canonical sort".into());
+                }
+                r.read_var_u32()?;
+            }
+            9 => {
+                r.read_u8()?;
+                match r.read_u8()? {
+                    0 => {
+                        r.read::<wasmparser::ComponentValType>()?;
+                    }
+                    1 if r.read_u8()? == 0 => {}
+                    _ => return Err("invalid task result".into()),
+                }
+            }
+            0x0f | 0x10 | 0x16 | 0x17 => {
+                r.read_u8()?;
+                r.read_var_u32()?;
+            }
+            0x1c | 0x1d => {
+                r.read_u8()?;
+            }
+            0x43..=0x45 => {
+                r.read_u8()?;
+                r.read_var_u32()?;
+                r.read_var_u32()?;
+                continue;
+            }
+            0x46 | 0x47 => {
+                r.read_u8()?;
+                continue;
+            }
+            0x48 => {
+                r.read_u8()?;
+                if r.read_var_u32()? != 1 || r.read_u8()? != 8 {
+                    return Err("invalid GC option prefix".into());
+                }
+                match r.read_u8()? {
+                    2..=4 => {
+                        r.read_var_u32()?;
+                    }
+                    0x1e => {}
+                    _ => return Err("invalid canonical handle".into()),
+                }
+                continue;
+            }
+            _ => {
+                r.read::<CanonicalFunction>()?;
+                continue;
+            }
+        }
+        for _ in 0..r.read_var_u32()? {
+            let i = r.original_position() as usize;
+            match r.read_u8()? {
+                0..=2 | 6 => {}
+                3..=5 | 7 => {
+                    r.read_var_u32()?;
+                }
+                8 => {
+                    converted.get_or_insert_with(|| raw.to_vec())[i] = 9;
+                }
+                _ => return Err("invalid draft canonical option".into()),
+            }
+        }
+        if tag == 0 {
+            r.read_var_u32()?;
+        }
+    }
+    if !r.eof() {
+        return Err("trailing bytes in draft canonical section".into());
+    }
+    Ok(converted)
 }

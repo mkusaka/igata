@@ -100,7 +100,14 @@ memories. Resource representations can be i32, i64 or a non-null GC (ref any).
 
 Canonical `gc` lifts and lowers support scalar integers, floats,
 booleans, characters, enums and flags. The validator infers the core
-signature for a lift. A lower requires an explicit `core-type`.
+signature for a lift. [Draft GC lowers and builtins](../tests/guests/gc-infer.wat)
+can omit `core-type`. During validation the compiler derives core types from
+the component signature, including recursive variant groups, string and list
+arrays, spilled arguments, mutable async result cells and channel buffers.
+These private modules are never instantiated at runtime. Explicit `core-type`
+options remain available for the pinned dialect. The binary reader gives
+that grammar priority. If a canonical section fails to parse, the reader
+also checks the draft's bare `0x08` GC option at canonical option positions.
 [Records and tuples](../tests/guests/gc-flat.wat) can flatten recursively
 into core parameters and multi-value results, including nested string
 references and `task.return` arguments. Fixed lists and variant payloads
@@ -162,7 +169,7 @@ The WIT command preserves the component interface for these operations.
 The direct-result `async gc` signature from wasmparser 0.264 remains
 available. Without a packed status slot, it polls a pending host import
 inside the core call, charging fuel and checking cancellation on each poll.
-A GC `task.return` supplies its own explicit core type. The runtime lifts
+A GC `task.return` can infer its core type from its result declaration. The runtime lifts
 the value immediately, including reference payloads. GC callbacks require
 a single core `i32` control result and must finish via `task.return` or
 cancellation. A [stackful lift](../tests/guests/gc-lift.wat) may return
@@ -622,13 +629,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 38
+With `wit` enabled, [the component suite](../tests/component.rs) runs 39
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 17 input and adapter tests | Scalar, reference, flat multi-value records, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 18 input and adapter tests | GC signature inference, scalar, reference, flat multi-value records, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 6 resource tests | GC reference and 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

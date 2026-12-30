@@ -328,16 +328,15 @@ impl Schema<'_> {
                 None
             }
         });
-        let Some(i) = declared else {
-            return Err("missing GC builtin core type".into());
-        };
-        let i = i
-            .checked_add(self.witness as u32)
-            .ok_or("core type index overflow")?;
-        if i >= types.core_type_count_in_component()
-            || types.core_type_at_in_component(i) != ct::ComponentCoreTypeId::Sub(core)
-        {
-            return Err("GC builtin core type mismatch".into());
+        if let Some(i) = declared {
+            let i = i
+                .checked_add(self.witness as u32)
+                .ok_or("core type index overflow")?;
+            if i >= types.core_type_count_in_component()
+                || types.core_type_at_in_component(i) != ct::ComponentCoreTypeId::Sub(core)
+            {
+                return Err("GC builtin core type mismatch".into());
+            }
         }
         if let TaskReturn { result, .. } = op {
             let ty = self.value(*result)?;
