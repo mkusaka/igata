@@ -406,11 +406,16 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 .collect::<ResultOf<_>>()?,
         )),
         ("st_linelocatepoint", [v]) => number(nearest(line()?, single(&read(v)?)?)?.2),
-        ("st_closestpoint", [v, ..]) => match g {
-            G::Point(p) => output(p),
-            G::LineString(l) => output(nearest(&l, single(&read(v)?)?)?.1),
-            _ => Err("expected point or line".into()),
-        },
+        ("st_closestpoint", [v] | [v, Bool(false)]) => {
+            let other = read(v)?;
+            if g.coords_count() == 0 || other.coords_count() == 0 {
+                return Ok(Null);
+            }
+            match g {
+                G::Point(p) => output(p),
+                _ => output(closest_to(single(&other)?, &g)?.1),
+            }
+        }
         (
             "st_intersects" | "st_contains" | "st_within" | "st_covers" | "st_coveredby"
             | "st_equals" | "st_disjoint" | "st_touches" | "st_union" | "st_difference"
@@ -1410,30 +1415,64 @@ fn sliced(l: &LineString, start: f64, end: f64) -> ResultOf<Value> {
     line.push(b.0);
     output(LineString(line))
 }
-fn distance_to(p: P, g: &G) -> ResultOf<f64> {
+fn closest_to(p: P, g: &G) -> ResultOf<(f64, P)> {
+    let line_point = |line: &LineString| -> ResultOf<_> {
+        let (distance, point, _) = nearest(line, p)?;
+        Ok((distance, point))
+    };
+    let nearer = |best: (f64, P), candidate: (f64, P)| {
+        if candidate.0 < best.0 {
+            candidate
+        } else {
+            best
+        }
+    };
     match g {
-        G::Point(q) => Ok(dist(p, *q)),
-        G::LineString(l) => Ok(nearest(l, p)?.0),
+        G::Point(q) => Ok((dist(p, *q), *q)),
+        G::LineString(l) => line_point(l),
         G::Polygon(poly) => {
             if topology("st_covers", g, &G::Point(p))? == Bool(true) {
-                return Ok(0.);
+                return Ok((0., p));
             }
-            let mut d = nearest(poly.exterior(), p)?.0;
+            let mut best = line_point(poly.exterior())?;
             for hole in poly.interiors() {
-                d = d.min(nearest(hole, p)?.0)
+                best = nearer(best, line_point(hole)?);
             }
-            Ok(d)
+            Ok(best)
         }
         _ => {
             let mut flat = vec![];
             parts(g, &mut flat);
-            let mut d = f64::INFINITY;
+            let mut best = (f64::INFINITY, p);
             for member in flat {
-                d = d.min(distance_to(p, &member)?)
+                best = nearer(best, closest_to(p, &member)?);
             }
-            Ok(d)
+            Ok(best)
         }
     }
+}
+fn distance_to(p: P, g: &G) -> ResultOf<f64> {
+    Ok(closest_to(p, g)?.0)
+}
+
+#[test]
+fn closest_point_on_polygons_and_collections() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query(
+        "WITH t AS (
+            SELECT ST_GEOGFROMTEXT('POLYGON((-1 -1,1 -1,1 1,-1 1,-1 -1))') AS polygon,
+              ST_GEOGFROMTEXT('MULTIPOINT((2 0),(5 0))') AS points,
+              ST_GEOGPOINT(0,0) AS origin,
+              ST_GEOGFROMKML('<MultiGeometry></MultiGeometry>') AS empty_geog
+        )
+        SELECT ST_EQUALS(ST_CLOSESTPOINT(polygon, origin), origin),
+          ST_X(ST_CLOSESTPOINT(points, origin)),
+          ST_CLOSESTPOINT(origin, empty_geog) IS NULL,
+          ST_CLOSESTPOINT(empty_geog, origin) IS NULL
+        FROM t",
+    )?;
+    assert_eq!(r.rows, [vec![Bool(true), number(2.)?, Bool(true), Bool(true)]]);
+    Ok(())
 }
 fn metric(name: &str, a: &G, b: &G, directed: bool) -> ResultOf<f64> {
     if a.coords_count().saturating_mul(b.coords_count()) > 2_000_000 {

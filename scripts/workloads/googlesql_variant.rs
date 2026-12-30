@@ -124,7 +124,12 @@ pub(crate) fn eval(
         for step in path(p)? {
             db.work(1)?;
             let key = match step {
-                Step::Index(i) => Int(i as i64),
+                Step::Index(i) => {
+                    let Ok(i) = i64::try_from(i) else {
+                        return Ok(Null);
+                    };
+                    Int(i)
+                }
                 Step::Key(k) => Text(k),
                 _ => return Err("invalid variant path".into()),
             };
@@ -180,5 +185,25 @@ fn typed_variant_access() -> ResultOf<()> {
 fn geography_variant_schema() -> ResultOf<()> {
     let value = wrap(Geography("POINT(1 2)".into()))?;
     assert_eq!(schema(&value), "GEOGRAPHY");
+    Ok(())
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn variant_path_index_does_not_wrap_to_map_key() -> ResultOf<()> {
+    let map = Map([(Int(i64::MIN), Int(7)), (Int(i64::MAX), Int(8))]
+        .into_iter()
+        .collect());
+    let db = Execution::new(&[]);
+    let last_index = Text("$[9223372036854775807]".into());
+    let oversized_index = Text("$[9223372036854775808]".into());
+    assert_eq!(
+        eval("variant_query", &map, &[last_index], &db)?,
+        wrap(Int(8))?
+    );
+    assert_eq!(
+        eval("variant_query", &map, &[oversized_index], &db)?,
+        Null
+    );
     Ok(())
 }

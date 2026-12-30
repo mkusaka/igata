@@ -1,10 +1,13 @@
 use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
-struct Values(u8);
+struct Values(u8, bool);
 impl Host for Values {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
     }
     fn component_value(&mut self, name: &str) -> Result<V, Trap> {
+        if name == "settings#group#inner" {
+            assert!(!std::mem::replace(&mut self.1, true));
+        }
         Ok(match name {
             "settings#count" => V::Unsigned(71),
             "settings#group#inner" if self.0 == 4 => V::Bool(true),
@@ -16,7 +19,12 @@ impl Host for Values {
             _ => return Err(Trap::UnknownImport),
         })
     }
-    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+    fn canonical(&mut self, interface: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        if name == "keep" {
+            assert_eq!(interface, "settings#group");
+            assert!(args.is_empty());
+            return Ok(Some(V::Unsigned(72)));
+        }
         assert_eq!(name, "transform");
         assert_eq!(args, &[V::Unsigned(41)]);
         Ok(Some(V::Unsigned(if self.0 == 3 { 256 } else { 42 })))
@@ -29,15 +37,27 @@ fn main() {
     ));
     for i in 1..=4 {
         assert!(matches!(
-            Instance::new(Values(i), Limits::default()),
+            Instance::new(Values(i, false), Limits::default()),
             Err(Trap::InvalidArguments)
         ))
     }
-    let mut vm = Instance::new(Values(0), Limits::default()).unwrap();
+    let mut vm = Instance::new(Values(0, false), Limits::default()).unwrap();
+    assert_eq!(
+        vm.invoke_component("config#part#keep", &[]),
+        Ok(Some(V::Unsigned(72)))
+    );
+    assert_eq!(
+        vm.invoke_component("config#part#extra", &[]),
+        Err(Trap::UnknownExport)
+    );
     assert_eq!(vm.take_component_value("count"), Ok(V::Unsigned(71)));
     assert_eq!(
         vm.take_component_value("config#part#inner"),
         Ok(V::String("nested".into()))
+    );
+    assert_eq!(
+        vm.take_component_value("config#part#inner"),
+        Err(Trap::UnknownExport)
     );
     assert_eq!(vm.take_component_value("out"), Ok(V::Unsigned(42)));
     assert_eq!(

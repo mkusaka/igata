@@ -158,7 +158,8 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         if norm_a == 0.0 || norm_b == 0.0 {
             return Err("zero cosine vector".into());
         }
-        sum = 1.0 - sum / norm_a / norm_b;
+        // Rounding can put cosine similarity just outside [-1, 1].
+        sum = 1.0 - (sum / norm_a / norm_b).clamp(-1.0, 1.0);
     }
     if special {
         Ok(values::ieee(sum))
@@ -227,5 +228,23 @@ fn extended_vector_values() -> ResultOf<()> {
         db.query("SELECT L1_NORM(v) FROM features")?.rows,
         [vec![number(7.0)?]]
     );
+    Ok(())
+}
+
+#[test]
+fn cosine_distance_stays_in_its_mathematical_range() -> ResultOf<()> {
+    let db = Execution::new(&[]);
+    let a = Array(vec![number(1.0)?, number(1.0)?, number(3.0)?]);
+    let reversed = Array(vec![number(-1.0)?, number(-1.0)?, number(-3.0)?]);
+
+    let Double(same) = eval("cosine_distance", &[a.clone(), a.clone()], &db)? else {
+        return Err("expected DOUBLE cosine distance".into());
+    };
+    let Double(opposite) = eval("cosine_distance", &[a, reversed], &db)? else {
+        return Err("expected DOUBLE cosine distance".into());
+    };
+    let tolerance = 4.0 * f64::EPSILON;
+    assert!((0.0..=tolerance).contains(&same.get()));
+    assert!((2.0 - tolerance..=2.0).contains(&opposite.get()));
     Ok(())
 }

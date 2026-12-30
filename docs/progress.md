@@ -27,7 +27,7 @@ The project is experimental.
 - Large functions exhausted memory even with file splitting. Smaller dispatch fragments inside one function and separate Cargo packages let MicroPython execute a generator and catch a Python exception. QuickJS needed a low-memory build of one large group on the development machine.
 - Thousands of static data initializers overwhelmed rustc on GoogleSQL. Packing bytes and looping over adjacent constant offsets made the allocator-only crate build. A regression covers overlapping offsets, passive indices and a zero-length segment at the memory boundary.
 - Early C++ experiments stopped at legacy exception handlers. Lowering catch chains, delegate and rethrow enabled the full single-thread llama.cpp module. The model reader has to skip empty iovecs before filling later buffers.
-- Simultaneous nested Ohm builds can exceed memory. Use `cargo +ohm test --locked -j1 -- --test-threads=1` on a constrained host. The CI workflow uses upstream Cargo, mold on GNU/Linux and separate InstaBox lanes for verification, guests, SDK builds and portability. Cross-target checks verify compilation only.
+- Simultaneous nested Ohm builds can exceed memory. Use `cargo +ohm test --locked -j1 -- --test-threads=1` on a constrained host. The CI workflow uses upstream Cargo, mold on GNU/Linux and separate GitHub-hosted Ubuntu jobs for verification, guests, SDK builds and portability. Cross-target checks verify compilation only.
 
 ## Follow-up implementation and measurements
 

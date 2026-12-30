@@ -492,7 +492,9 @@ A separate three-round `scripts/perf-translators.sh` run recorded
 0.0439 / 0.0375 / 0.0439 for wasm2rs 0.8.1. The observed ranges
 overlap. All checksums and full-page assertions matched. This workload
 does not predict throughput with a live cancellation handle or a
-deadline, where the checked 64-element loop remains in use.
+deadline, where the checked 64-element loop remains in use. The
+[wide-fill benchmark](#multi-byte-fill-coverage) exercises that path with
+a live cancellation token.
 
 ### 64-bit counters
 
@@ -718,4 +720,15 @@ with little-endian bytes. The [differential tests](../tests/optimizer.rs)
 exercise memory32 and memory64, offsets, partial writes, interrupts and
 remaining fuel against equal-cost scalar code. [The first run](https://github.com/mkusaka/igata/actions/runs/52723395258)
 passed all twelve optimizer tests. The byte-fill row above predates this
-change and does not measure the new path.
+change and does not measure the new path. Run the paired release benchmark with
+`cargo test --locked --test wide_fill wide_fill_cost -- --ignored --nocapture`.
+It compares repeated-byte and patterned constants at widths of two,
+four and eight bytes with an equal-cost scalar loop in the same generated
+crate. It alternates execution order and reports the median of 101 measured
+calls per variant in nanoseconds per element after three warm-ups. Every
+call checks the final pointer and all memory bytes, and each pair checks
+remaining fuel. Validation and memory initialization are outside the
+measurements. The benchmark repeats the comparison with a cloned but unset
+cancellation token. This keeps the 64-element polling path active without
+interrupting the guest. The 4,000-element count covers complete polling
+chunks and a final partial chunk.

@@ -2,7 +2,7 @@
 
 The **Recipe source drift** workflow runs on Tuesdays at 04:23 UTC and on manual dispatch against `main`. Look in the Actions job summary for the pinned revision and observed default-branch commit of each recipe using a public GitHub source. A different commit can represent ordinary development, a different release line or a rewritten branch. The monitor does not determine ancestry, release freshness or vulnerability status.
 
-One Instabox medium job checks out the repository with read-only contents permission and credential persistence disabled. No repository secrets are required. The script reads TOML without evaluating build commands. It sends one anonymous SHA request per distinct supported GitHub repository, with a 12-second timeout and redirects disabled. Local recipes are skipped. No external project is checked out, built or executed. Neither recipes nor lock files change.
+One GitHub-hosted Ubuntu job checks out the repository with read-only contents permission and credential persistence disabled. No repository secrets are required. The script reads TOML without evaluating build commands. It sends one anonymous SHA request per distinct supported GitHub repository, with a 12-second timeout and redirects disabled. Local recipes are skipped. No external project is checked out, built or executed. Neither recipes nor lock files change.
 
 ## Run locally
 

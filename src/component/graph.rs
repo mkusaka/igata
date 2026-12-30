@@ -1,7 +1,7 @@
 //! Lexical component definitions are immutable. Each instantiation gets fresh
 //! core index spaces, resources, adapters and module initializers.
 use super::*;
-use std::rc::Rc;
+use std::{ops::Bound, rc::Rc};
 use wasmparser::{Encoding, FuncValidatorAllocations, ValidPayload};
 
 type Fields<'a> = BTreeMap<Cow<'a, str>, LinkedItem<'a>>;
@@ -243,6 +243,23 @@ impl<'a> Graph<'a> {
             fields.insert(Cow::Owned(name.clone()), member);
         }
         Ok(fields)
+    }
+
+    fn has_export(types: &Types, mut id: ct::ComponentInstanceTypeId, path: &str) -> bool {
+        let mut segments = path.split('#').peekable();
+        while let Some(name) = segments.next() {
+            let Some(item) = types[id].exports.get(name) else {
+                return false;
+            };
+            if segments.peek().is_none() {
+                return true;
+            }
+            let ct::ComponentEntityType::Instance(child) = item.ty else {
+                return false;
+            };
+            id = child;
+        }
+        false
     }
 
     fn instantiate<'t>(
@@ -570,11 +587,16 @@ impl<'a> Graph<'a> {
                                 };
                                 let prefix = format!("{name}#");
                                 let mut members = Fields::new();
-                                for (key, f) in fields {
-                                    if let Some(tail) = key.strip_prefix(&prefix) {
-                                        self.charge(tail.len() + 64)?;
-                                        members.insert(Cow::Owned(tail.to_string()), f.clone());
-                                    }
+                                // Matching paths are contiguous in the flattened map.
+                                for (key, f) in fields.range::<str, _>((
+                                    Bound::Included(prefix.as_str()),
+                                    Bound::Unbounded,
+                                )) {
+                                    let Some(tail) = key.strip_prefix(&prefix) else {
+                                        break;
+                                    };
+                                    self.charge(tail.len() + 64)?;
+                                    members.insert(Cow::Owned(tail.to_string()), f.clone());
                                 }
                                 instances.push(Interface::Local(members));
                             }
@@ -752,38 +774,44 @@ impl<'a> Graph<'a> {
                                 funcs.push(func);
                             }
                             K::Instance => {
-                                let group = instances[exp.index as usize].clone();
-                                let imported;
-                                let members = match &group {
-                                    Interface::Local(items) => items,
-                                    Interface::Imported(path) => {
-                                        let id = schema.types.component_instance_at(exp.index);
-                                        imported = schema.types[id]
-                                            .exports
-                                            .iter()
-                                            .filter(|(_, item)| {
-                                                matches!(item.ty, ct::ComponentEntityType::Func(_))
-                                            })
-                                            .map(|(name, _)| {
-                                                (
-                                                    Cow::Owned(name.clone()),
-                                                    LinkedItem::Imported(
-                                                        path.clone(),
-                                                        Cow::Owned(name.clone()),
-                                                    ),
-                                                )
-                                            })
-                                            .collect();
-                                        &imported
-                                    }
+                                let name = exp.name.full_name();
+                                let entity = schema
+                                    .types
+                                    .component_item_for_export(&name)
+                                    .ok_or("missing linked instance export")?;
+                                let ct::ComponentEntityType::Instance(id) = entity.ty else {
+                                    return Err("expected linked instance export".into());
                                 };
-                                for (name, func) in members {
-                                    exports.insert(
-                                        format!("{}#{name}", exp.name.full_name()).into(),
-                                        func.clone(),
-                                    );
+                                // Use the declared interface, which may expose fewer members
+                                // than the source because of narrowing or export ascriptions.
+                                let members: Fields<'a> = match &instances[exp.index as usize] {
+                                    Interface::Local(fields) => fields
+                                        .iter()
+                                        .filter(|(key, _)| Self::has_export(schema.types, id, key))
+                                        .map(|(key, item)| (key.clone(), item.clone()))
+                                        .collect(),
+                                    Interface::Imported(path) => schema.types[id]
+                                        .exports
+                                        .iter()
+                                        .filter(|(_, item)| {
+                                            matches!(item.ty, ct::ComponentEntityType::Func(_))
+                                        })
+                                        .map(|(name, _)| {
+                                            (
+                                                Cow::Owned(name.clone()),
+                                                LinkedItem::Imported(
+                                                    path.clone(),
+                                                    Cow::Owned(name.clone()),
+                                                ),
+                                            )
+                                        })
+                                        .collect(),
+                                };
+                                for (member, item) in &members {
+                                    self.charge(name.len() + member.len() + 64)?;
+                                    exports.insert(format!("{name}#{member}").into(), item.clone());
                                 }
-                                instances.push(group);
+                                instances.push(Interface::Local(members));
                             }
                             K::Type => {
                                 if let Some(id) = schema.resource_type(exp.index) {

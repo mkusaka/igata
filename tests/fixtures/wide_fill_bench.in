@@ -1,0 +1,67 @@
+use igata_guest::{Instance, Limits};
+use std::{hint::black_box, time::Instant};
+
+const COUNT: usize = 4_000;
+const SAMPLES: usize = 101;
+const WARMUP: usize = 3;
+const DST: usize = 2;
+const OFFSET: usize = 3;
+const INITIAL_BYTE: u8 = 0x55;
+
+fn main() {
+    for polling in [false, true] {
+        measure(polling);
+    }
+}
+
+fn measure(polling: bool) {
+    let mut guest = Instance::new((), Limits::default()).unwrap();
+    // A live but unset cancellation token forces checkpoint polls.
+    let token = polling.then(|| guest.rt.limits.cancel.clone());
+    assert_eq!(guest.rt.can_batch_without_poll(), !polling);
+    let mode = if polling { "polling" } else { "exclusive" };
+    for (pattern, value) in [
+        ("repeated", 0xabab_abab_abab_ababu64),
+        ("patterned", 0x0123_4567_89ab_cdef),
+    ] {
+        for width in [2, 4, 8] {
+            let word = value.to_le_bytes();
+            let mut expected = vec![INITIAL_BYTE; guest.rt.memory.len()];
+            let start = DST + OFFSET;
+            let end = start + COUNT * width;
+            for chunk in expected[start..end].chunks_exact_mut(width) {
+                chunk.copy_from_slice(&word[..width]);
+            }
+            let names = [
+                format!("batch_{pattern}_{width}"),
+                format!("scalar_{pattern}_{width}"),
+            ];
+            let mut times = [Vec::new(), Vec::new()];
+            for sample in 0..SAMPLES + WARMUP {
+                let mut fuel = [0; 2];
+                for kind in [sample % 2, 1 - sample % 2] {
+                    guest.rt.memory.fill(INITIAL_BYTE);
+                    guest.rt.limits.fuel = u64::MAX;
+                    let args = black_box([DST as u64, COUNT as u64, 1]);
+                    let start = Instant::now();
+                    let result = black_box(guest.invoke(&names[kind], &args));
+                    let elapsed = start.elapsed().as_nanos();
+                    assert_eq!(result.unwrap(), [(DST + COUNT * width) as u64]);
+                    assert_eq!(&guest.rt.memory[..], expected.as_slice());
+                    fuel[kind] = guest.rt.limits.fuel;
+                    if sample >= WARMUP {
+                        times[kind].push(elapsed);
+                    }
+                }
+                assert_eq!(fuel[0], fuel[1]);
+            }
+            for series in &mut times {
+                series.sort_unstable();
+            }
+            let batch = times[0][SAMPLES / 2] as f64 / COUNT as f64;
+            let scalar = times[1][SAMPLES / 2] as f64 / COUNT as f64;
+            println!("{mode} {pattern} {width} bytes: batch {batch:.4}, scalar {scalar:.4} ns/element");
+        }
+    }
+    drop(token);
+}
