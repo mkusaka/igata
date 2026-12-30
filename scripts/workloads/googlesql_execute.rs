@@ -106,7 +106,7 @@ impl<'a> Execution<'a> {
         match v {
             Value::Json(j) => self.bytes(j.bytes()?),
             Proto(v) => self.payload(v),
-            Bytes(b) => self.bytes(b.len()),
+            Bytes(b) | Message(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
                 self.bytes(std::mem::size_of_val(a.as_slice()))?;
@@ -177,6 +177,7 @@ pub enum Value {
     Enum { number: i64, name: String },
     Uuid(SqlUuid),
     Proto(Box<Value>),
+    Message(Vec<u8>),
     Array(Vec<Value>),
     Struct(Vec<(String, Value)>),
     Double(Float64),
@@ -427,6 +428,7 @@ enum DefinitionKind {
 }
 #[derive(Clone, Default)]
 struct Routines {
+    files: Vec<Rc<[u8]>>,
     session: Rc<Session>,
     definitions: Vec<(String, Rc<str>, DefinitionKind)>,
     procedures: BTreeMap<String, Rc<Procedure>>,
@@ -586,6 +588,7 @@ enum Expr {
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
     ProtoField(Box<Expr>, String, bool),
+    Dynamic(Box<plan::dynamic::Action>),
     Context(Rc<Session>, Box<Expr>),
     Protect(Rc<Session>, String, Vec<Expr>, bool),
     Ref(Column),
@@ -600,6 +603,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         (Null, _) => Ok(Null),
         (v, Type::Int32 | Type::Uint32 | Type::Uint64 | Type::Float32)
         | (v @ (Int32(_) | Uint32(_) | Uint64(_) | Float32(_)), _) => widths::cast(v, ty),
+        (Message(bytes),Type::Bytes)=>Ok(Bytes(bytes)),
         (Proto(v), Type::Bytes) => proto::wire(&v).map(Bytes),
         (Uuid(id), Type::String) => Ok(Text(id.to_string())),
         (Uuid(id), Type::Bytes) => Ok(Bytes(id.0.to_vec())),
@@ -766,6 +770,7 @@ impl Expr {
                     _ => Err("expected context key".into()),
                 };
             }
+            Self::Dynamic(action)=>return action.eval(row,tables),
             Self::ProtoField(expr, name, has) => {
                 return proto::field(expr.eval(row, tables)?, name, *has);
             }

@@ -2,6 +2,8 @@
 use super::*;
 #[path = "googlesql_graph.rs"]
 mod graph;
+#[path="googlesql_dynamic.rs"]
+pub(super) mod dynamic;
 #[path = "googlesql_map_literal.rs"]
 mod map_literal;
 #[path = "googlesql_mutation.rs"]
@@ -201,6 +203,7 @@ pub(super) struct Analyzer {
     routine_owners: Vec<Handle>,
     handler_message: Option<String>,
     value_proto: Handle,
+    descriptors: prost_reflect::DescriptorPool,
     formula_columns: BTreeMap<String, Column>,
     inputs: Option<BTreeSet<Column>>,
 }
@@ -227,7 +230,8 @@ impl Analyzer {
         configure_language(&mut vm, language)?;
         // Preserve resolved UNPIVOT, PIVOT and array scans for native execution.
         // Rewrite 17 would expand builtins into per-element subqueries.
-        for rewrite in [6, 7, 17, 26] {
+        // Rewrite 4 expands protobuf maps into nested scalar subqueries.
+        for rewrite in [4, 6, 7, 17, 26] {
             register(
                 &mut vm,
                 "w_611_31",
@@ -287,6 +291,7 @@ impl Analyzer {
             routine_owners: vec![],
             handler_message: None,
             value_proto: vec![],
+            descriptors: prost_reflect::DescriptorPool::new(),
             formula_columns: BTreeMap::new(),
             inputs: None,
         })
@@ -552,10 +557,17 @@ impl Analyzer {
                         .collect::<ResultOf<_>>()?,
                 )
             }
+            14=>return self.message_constructor(node),
             17 => {
                 let parent = self.read("w_1119_10", node)?;
                 let field = self.read("w_1119_12", node)?;
                 let name = string(&self.read("w_5_38", &field)?)?;
+                let qualified=string(&self.read("w_5_22",&field)?)?;
+                if let Some((message,_))=qualified.rsplit_once('.')
+                    && let Some(desc)=self.descriptors.get_message_by_name(message)
+                    && let Some(field)=desc.get_field_by_name(&name){
+                        return Ok(Expr::Dynamic(Box::new(dynamic::Action::Field(field,self.expr(&parent)?,self.num("w_1119_14",node)?!=0))))
+                    }
                 Expr::ProtoField(
                     Box::new(self.expr(&parent)?),
                     name,
@@ -581,6 +593,9 @@ impl Analyzer {
             }
             9 => {
                 let (name, mut args, safe) = self.function(node)?;
+                if matches!(name.as_str(),"$proto_map_at_key"|"$safe_proto_map_at_key"|"proto_map_contains_key"|"proto_modify_map"){
+                    return self.proto_map_call(node,name,args,safe)
+                }
                 if protection::supports(&name) {
                     return Ok(Expr::Protect(self.session.clone(), name, args, safe));
                 }
@@ -754,6 +769,7 @@ impl Analyzer {
                     33 => Type::Uuid,
                     10 => Type::Bytes,
                     9 => Type::String,
+                    19=>return Ok(Expr::Dynamic(Box::new(dynamic::Action::Cast(self.message_type(&ty)?,self.expr(&source)?,self.num("w_905_20",node)?!=0)))),
                     16 if string(&self.read("w_1559_89", &argument(ty.clone(), 0))?)?
                         == "ARRAY_ZIP_MODE" =>
                     {
