@@ -58,6 +58,8 @@ fn leaf_budgets_frame_bounds_and_duplicate_targets() {
         Command::new(env!("CARGO"))
             .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
             .arg(out.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(out.join("target"))
             .status()
             .unwrap()
             .success()
@@ -135,6 +137,8 @@ fn inline_checkpoints_match_dispatch_for_effects_depth_and_batches() {
         let run = Command::new(env!("CARGO"))
             .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
             .arg(out.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(out.join("target"))
             .output()
             .unwrap();
         assert!(

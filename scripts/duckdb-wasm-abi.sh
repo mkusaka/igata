@@ -2,17 +2,19 @@
 set -euo pipefail
 
 run_feature=0
+relocations=0
 query_abi=0
 query_check=0
 forward=0
 case ${1:-} in
+    --run-relocations) run_feature=1; relocations=1; shift ;;
     --run-feature) run_feature=1; shift ;;
     --check-forwarded-query) query_check=1; forward=1; shift ;;
     --check-query) query_check=1; shift ;;
     --query-abi) query_abi=1; shift ;;
 esac
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s [--run-feature|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature|--run-relocations|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -112,13 +114,17 @@ if (runFeature === '1') {
 }
 JS
 
-if (( run_feature )); then
+extra=()
+if (( relocations )); then
+    node "$repo/scripts/workloads/duckdb-reference.cjs" --capture-relocations "$work" "$archive"
+    extra+=(--entry __wasm_apply_data_relocs)
+elif (( run_feature )); then
     node "$repo/scripts/workloads/duckdb-reference.cjs" --capture-bindings "$work/loader.tsv" "$archive"
 fi
 
 printf 'Attempting Igata compilation of %s\n' "$entry"
 compile_status=0
-"$bin" compile "$wasm" --entry "$entry" -o "$work/guest" || compile_status=$?
+"$bin" compile "$wasm" --entry "$entry" "${extra[@]}" -o "$work/guest" || compile_status=$?
 printf 'Node ABI check status: %d\nIgata compile status: %d\n' "$abi_status" "$compile_status"
 if (( compile_status != 0 )); then
     exit "$compile_status"
@@ -130,5 +136,10 @@ if (( run_feature )); then
     mkdir -p "$work/guest/tests"
     cp "$work/loader.tsv" "$work/guest/tests/"
     cp "$repo/scripts/workloads/duckdb-features.rs" "$work/guest/tests/features.rs"
+    if (( relocations )); then
+        mv "$work"/{linked.tsv,before.bin,after.bin} "$work/guest/tests/"
+        cp "$repo/scripts/workloads/duckdb-relocations.rs" "$work/guest/tests/relocations.rs"
+        echo 'mod relocations;' >> "$work/guest/tests/features.rs"
+    fi
     "${CARGO:-cargo}" test --offline --manifest-path "$work/guest/Cargo.toml" --test features
 fi

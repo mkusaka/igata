@@ -7,6 +7,7 @@ mod bulk;
 mod entities;
 mod expressions;
 mod pretest;
+mod relocations;
 mod spans;
 
 #[derive(Clone, Copy, Default)]
@@ -400,6 +401,13 @@ pub(super) fn lower(
     // only when crossing between fragments of the same guest activation.
     const FRAGMENT: usize = 384;
     let split = ops.len() > FRAGMENT * 2;
+    // Only straight-line bodies have predictable fragment boundaries.
+    let relocations = if split && starts.iter().all(|&i| i == 0 || i == ops.len() - 1) {
+        relocations::plan(m, &ops, FRAGMENT)?
+    } else {
+        Default::default()
+    };
+    let mut skip_until = 0;
     let windows = spans::plan(m, &ops, &starts, raw, split);
     let finish = if split { "done" } else { "Ok" };
     let mut fragments = Vec::new();
@@ -509,6 +517,17 @@ pub(super) fn lower(
                     writeln!(block, "x[{j}]=u64::MAX;")?
                 }
             }
+        }
+        if i < skip_until {
+            continue;
+        }
+        if !relocations.is_empty()
+            && let Some((len, code)) = relocations.get(&i)
+        {
+            expressions.flush(&mut block)?;
+            block.push_str(code);
+            skip_until = i + len;
+            continue;
         }
         let a = h.saturating_sub(1);
         let b = h.saturating_sub(2);

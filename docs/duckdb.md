@@ -64,6 +64,28 @@ selected and no crate splitting, batching 30,718 literal global initializers
 reduced the generated root file from 4,175,403 bytes to 1,564,539 bytes.
 The input Wasm, global values and their order were unchanged.
 
+## Data relocations
+
+Run `bash scripts/duckdb-wasm-abi.sh --run-relocations duckdb-wasm-1.32.0.tgz`
+to include the exported `__wasm_apply_data_relocs` function. The official
+worker saves the full 16 MiB linear memory immediately before and after
+the call. For the pinned module, 57,730 bytes change. The harness keeps
+both images in the temporary build directory and uses them only for
+comparison.
+
+A fresh generated instance runs core start with the initial loader inputs.
+The harness checks its memory against the first image, applies the observed
+link-time values of 285 imported globals and grows the table to its observed
+length. It then invokes the guest relocation code and compares every byte
+against the second image. The appended table slots remain null. This check
+does not exercise constructors or SQL in generated Rust.
+
+On Linux x86-64 with Rust 1.101.0, both memory comparisons and the feature
+checks passed. For this two-export build, grouping repeated i32 stores and
+global updates reduced the combined size of the four generated `part*.rs`
+files from 17,309,576 bytes at `7ab84f2d` to 3,776,026 bytes. This excludes
+the runtime, root file and data segments.
+
 ## Query ABI check
 
 Run `bash scripts/duckdb-wasm-abi.sh --query-abi duckdb-wasm-1.32.0.tgz`

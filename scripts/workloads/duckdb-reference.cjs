@@ -4,7 +4,7 @@ const { createHash, webcrypto } = require('node:crypto');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { createContext, runInContext } = require('node:vm');
 
-function traceLoader(browser, bytes, output) {
+function traceLoader(browser, bytes, output, relocations) {
     const wasm = runInContext('WebAssembly', browser);
     const module = new wasm.Module(bytes);
     const counts = new Map();
@@ -54,17 +54,45 @@ function traceLoader(browser, bytes, output) {
         },
     });
 
-    return () => {
-        if (output) {
-            const lines = [];
-            for (const { namespace, name, kind, initial } of bindings.values()) {
-                assert.ok(Number.isSafeInteger(initial) && initial >= 0);
-                assert.doesNotMatch(namespace + name, /[\t\r\n]/);
-                lines.push([kind, namespace, name, initial].join('\t'));
-            }
-            assert.equal(lines.length, 287);
-            writeFileSync(output, lines.join('\n') + '\n', { flag: 'wx' });
+    function saveBindings(path, linked) {
+        const lines = [];
+        for (const { namespace, name, kind, item, initial } of bindings.values()) {
+            const value = linked ? readBinding(kind, item) : initial;
+            assert.ok(Number.isSafeInteger(value) && value >= 0);
+            assert.doesNotMatch(namespace + name, /[\t\r\n]/);
+            lines.push([kind, namespace, name, value].join('\t'));
         }
+        assert.equal(lines.length, 287);
+        writeFileSync(path, lines.join('\n') + '\n', { flag: 'wx' });
+    }
+
+    let relocated = false;
+    if (relocations) {
+        const instantiate = wasm.instantiateStreaming;
+        wasm.instantiateStreaming = async (...args) => {
+            const { module, instance } = await instantiate(...args);
+            const memory = bindings.get('env.memory').item;
+            const snapshot = name => writeFileSync(
+                `${relocations}/${name}.bin`, new Uint8Array(memory.buffer), { flag: 'wx' },
+            );
+            // The original exports object has non-configurable properties.
+            const exports = { ...instance.exports };
+            exports.__wasm_apply_data_relocs = (...params) => {
+                assert.equal(relocated, false);
+                saveBindings(`${relocations}/linked.tsv`, true);
+                snapshot('before');
+                const result = instance.exports.__wasm_apply_data_relocs(...params);
+                snapshot('after');
+                relocated = true;
+                return result;
+            };
+            return { module, instance: { exports } };
+        };
+    }
+
+    return () => {
+        if (relocations) assert.ok(relocated, 'Worker did not apply data relocations');
+        if (output) saveBindings(output, false);
         let changedFunctions = 0;
         for (const [name, { kind, item, initial }] of bindings) {
             assert.notEqual(item, undefined, `No loader binding observed for ${name}`);
@@ -152,13 +180,15 @@ function traceImportCalls(browser, bytes, destination) {
 }
 
 async function main(args) {
-    const output = args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
+    const relocations = args[0] === '--capture-relocations' ? args.splice(1, 1)[0] : undefined;
+    const output = relocations ? `${relocations}/loader.tsv`
+        : args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
     const trace = args[0] === '--trace-imports' || Boolean(output);
     const invokes = args[0] === '--capture-invokes' ? args.splice(1, 1)[0] : undefined;
     const inventory = args[0] === '--trace-import-calls' || Boolean(invokes);
     const [archive, ...rest] = trace || inventory ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--trace-import-calls|--capture-invokes FILE] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--trace-import-calls|--capture-invokes FILE] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -185,7 +215,7 @@ async function main(args) {
             }
         },
     });
-    const reportBindings = trace ? traceLoader(browser, wasm, output) : undefined;
+    const reportBindings = trace ? traceLoader(browser, wasm, output, relocations) : undefined;
     const calls = inventory ? traceImportCalls(browser, wasm, invokes) : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
