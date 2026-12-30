@@ -89,7 +89,10 @@ impl<H: Host> Instance<H> {
         result
     }
 
-    fn dispatch_at(
+    fn dispatch_at(&mut self, id: usize, base: usize, pc: usize) -> Result<Vec<u64>, Trap> {
+        self.dispatch_mode::<false>(id, base, pc)
+    }
+    fn dispatch_mode<const KEEP: bool>(
         &mut self,
         mut id: usize,
         mut base: usize,
@@ -233,6 +236,13 @@ impl<H: Host> Instance<H> {
                         if CAN_SWITCH && self.rt.fibers.depth() != 0 {
                             (id, base, pc) = self.return_fiber(f.results)?;
                         } else {
+                            if KEEP {
+                                if base != 0 {
+                                    self.values.copy_within(base..base + f.results, 0);
+                                    if WIDE { self.high.copy_within(base..base + f.results, 0); }
+                                }
+                                return Ok(Vec::new());
+                            }
                             return Ok(self.values[base..base + f.results].to_vec());
                         }
                     }
