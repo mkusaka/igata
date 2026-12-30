@@ -63,16 +63,105 @@ fn private_recursive_dependencies_keep_local_indices() {
             )
             .unwrap();
         }
-        let out = root.0.join(if binary { "bin" } else { "text" });
-        igata::generate(&path, &out, &opts).unwrap();
-        fs::write(out.join("src/main.rs"),"use igata_guest::{Instance,Limits};fn main(){let mut m=Instance::new((),Limits::default()).unwrap();assert_eq!(m.export_run(),Ok(42));}").unwrap();
-        assert!(
-            Command::new(env!("CARGO"))
-                .args(["run", "--offline", "--quiet", "-j1"])
-                .current_dir(out)
-                .status()
-                .unwrap()
-                .success()
-        );
+        execute(&root, &opts, binary);
     }
+}
+fn execute(root: &Temp, opts: &igata::Options, binary: bool) {
+    let path = root.0.join("in.wasm");
+    let out = root.0.join(if binary { "bin" } else { "text" });
+    igata::generate(&path, &out, opts).unwrap();
+    fs::write(out.join("src/main.rs"),"use igata_guest::{Instance,Limits};fn main(){let mut m=Instance::new((),Limits::default()).unwrap();assert_eq!(m.export_run(),Ok(42));}").unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1"])
+            .current_dir(out)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
+fn imported_continuation_resumes_a_provider_signature() {
+    let root = Temp::new("type-cont");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+          (type $entry (func (result i32)))
+          (type $k (cont $entry))
+          (export "k" (type $k))
+          (export "f" (type $entry)))"#
+            .into(),
+    );
+    let path = root.0.join("in.wasm");
+    let client = r#"(module (import "p" "k" (type $k (sub cont)))
+               (import "p" "f" (type $f (sub func)))
+               (func $start (type $f) i32.const 42)
+               (elem declare func $start)
+               (func (export "run") (type $f)
+                   ref.func $start cont.new $k resume $k))"#;
+    for invalid in ["func", "any", "eq"] {
+        fs::write(&path, client.replace("sub cont", &format!("sub {invalid}"))).unwrap();
+        let e = igata::generate(&path, &root.0.join("bad"), &opts).unwrap_err();
+        assert!(e.contains("import bound"), "{e}");
+    }
+    fs::write(&path, client).unwrap();
+    execute(&root, &opts, false);
+    let mut provider = b"\0asm\x01\0\0\0".to_vec();
+    provider.extend([1, 7, 2, 0x60, 0, 1, 0x7f, 0x5d, 0]);
+    provider.extend([7, 9, 2, 1, b'k', 5, 1, 1, b'f', 5, 0]);
+    opts.type_providers
+        .insert("p".into(), igata::type_provider(&provider).unwrap());
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    for (id, part) in [
+        (
+            2,
+            &[
+                2, 1, b'p', 1, b'k', 5, 0, 0x68, 1, b'p', 1, b'f', 5, 0, 0x70,
+            ][..],
+        ),
+        (3, &[2, 1, 1]),
+        (7, &[1, 3, b'r', b'u', b'n', 0, 1]),
+        (9, &[1, 3, 0, 1, 0]),
+        (
+            10,
+            &[2, 4, 0, 65, 42, 11, 9, 0, 210, 0, 224, 0, 227, 0, 0, 11],
+        ),
+    ] {
+        bytes.extend([id, part.len() as u8]);
+        bytes.extend(part);
+    }
+    opts.binary_draft = "type-imports".into();
+    fs::write(&path, bytes).unwrap();
+    execute(&root, &opts, true);
+}
+
+#[test]
+fn private_continuation_relocates_local_types() {
+    let root = Temp::new("private-cont");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+      (type $start (func))
+      (type $k (cont $start))
+      (type $r (struct (field (ref null $k))))
+      (export "root" (type $r)))"#
+            .into(),
+    );
+    fs::write(
+        root.0.join("in.wasm"),
+        r#"(module
+      (import "p" "root" (type $r (sub struct)))
+      (type (func (result i32)))
+      (type (cont 1))
+      (func $start (type 1) i32.const 41)
+      (elem declare func $start)
+      (func (export "run") (type 1)
+        struct.new_default 0 struct.get 0 0 ref.is_null
+        ref.func $start cont.new 2 resume 2 i32.add))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
 }

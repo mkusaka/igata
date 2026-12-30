@@ -118,7 +118,7 @@ fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
     for field in &fields {
         if let ["(", "export", key, "(", "type", id, ")", ")"] = field.tokens.as_slice() {
             let body = types.get(name(id)?).ok_or("unknown exported type")?;
-            if !matches!(body.get(1), Some(&"struct" | &"array" | &"func"))
+            if !matches!(body.get(1), Some(&"struct" | &"array" | &"func" | &"cont"))
                 || body.iter().enumerate().any(|(i, t)| {
                     let binding = i > 0 && matches!(body[i - 1], "field" | "param");
                     (t.starts_with('$') && !binding && !types.contains_key(t))
@@ -203,10 +203,9 @@ fn private_closure(source: &str, providers: &BTreeMap<String, String>) -> Res<Op
                 if public.contains_key(&alias) {
                     return Err("conflicting private type name".into());
                 }
-                let bound = if body.get(1) == Some(&"func") {
-                    "func"
-                } else {
-                    "any"
+                let bound = match body.get(1) {
+                    Some(&kind @ ("func" | "cont")) => kind,
+                    _ => "any",
                 };
                 write!(extra, r#" (export "{alias}" (type {id}))"#)?;
                 write!(
@@ -263,6 +262,9 @@ fn private_closure(source: &str, providers: &BTreeMap<String, String>) -> Res<Op
                 | "cont.bind"
                 | "resume"
                 | "resume_throw"
+                | "resume_throw_ref"
+                | "descriptor"
+                | "describes"
                 | "switch"
                 | "ref.freeze"
         ) || prev[1].starts_with("struct.")
@@ -367,7 +369,7 @@ fn link_named(source: &str, providers: &BTreeMap<String, String>) -> Res<String>
             let constraint = match bound {
                 [] => "any",
                 ["(", "sub", t, ")"]
-                    if matches!(*t, "any" | "eq" | "struct" | "array" | "func") =>
+                    if matches!(*t, "any" | "eq" | "struct" | "array" | "func" | "cont") =>
                 {
                     *t
                 }

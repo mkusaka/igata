@@ -156,8 +156,8 @@ draft binary encodings are outside these tests.
   source globals must remain private.
 - [Type imports](../src/type_link.rs) use static type providers.
   `--type-provider records=records.wat` resolves imports from
-  `"records"` against named type exports. The linker accepts function, struct
-  and array layouts, including self references and references to other
+  `"records"` against named type exports. The linker accepts function, continuation,
+  struct and array layouts, including self references and references to other
   imported types from the same provider. Explicitly import referenced public layouts.
   The linker includes [reachable private layouts](../tests/private_types.rs)
   from the same provider without exporting them. It relocates numeric
@@ -166,7 +166,9 @@ draft binary encodings are outside these tests.
   Contiguous imports with forward references form recursion groups. The
   linker renames references, preserves field names, checks abstract bounds
   and ignores provider code. Imports precede local type definitions.
-  The implicit bound is `(sub any)`. Use `(sub func)` for function layouts. It exposes concrete layouts after linking. It does not
+  The implicit bound is `(sub any)`. Use `(sub func)` for function layouts
+  and `(sub cont)` for [continuations](../tests/private_types.rs).
+  The linker exposes concrete layouts after linking. It does not
   implement dynamic type identity.
 - [JIT interface](../tests/guests/environment_live.wat) supports runtime
   `func.new` bodies in private and shared memory. Named environments bind

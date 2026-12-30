@@ -822,6 +822,7 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
                     -21 => "struct",
                     -22 => "array",
                     -16 => "func",
+                    -24 => "cont",
                     _ => return Err("unsupported type import bound".into()),
                 };
                 write!(imports, "(import {module} {name} (type $t{i} (sub {ty})))")?;
