@@ -25,7 +25,14 @@ impl<H: Host> Instance<H> {
         current.scheduler.parked_handles = 0;
         current.scheduler.parked_errors = 0;
         let mut parked = std::mem::take(&mut current.scheduler.parked);
+        // The first switch activates the endpoint directory, including
+        // any channels created before the second namespace was entered.
+        if parked.is_empty() {
+            current.scheduler.end_owners.extend(current.scheduler.ends.keys().map(|&id| (id, owner)));
+        }
         let mut next = parked.remove(&target).unwrap_or_default();
+        debug_assert!(next.scheduler.end_owners.is_empty());
+        next.scheduler.end_owners = std::mem::take(&mut current.scheduler.end_owners);
         next.scheduler.owner = target;
         // Host tokens are global. Move their index with the active table
         // so polling a sibling never searches every parked component.
@@ -50,11 +57,10 @@ impl<H: Host> Instance<H> {
         if s.ends.contains_key(&id) {
             return Ok(());
         }
-        let (&owner, _) = s
-            .parked
-            .iter()
-            .find(|(_, t)| t.scheduler.ends.get(&id).is_some_and(|e| e.host))
-            .ok_or(INVALID)?;
+        let owner = s.endpoint_owner(id).ok_or(INVALID)?;
+        if !s.peer_mut(id).is_some_and(|e| e.host) {
+            return Err(INVALID);
+        }
         self.select_component(owner, true)?;
         Ok(())
     }
