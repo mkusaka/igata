@@ -1,4 +1,4 @@
-//! Lower bounded property graph patterns to ordinary joins. The guest
+//! Lower graph patterns to joins and terminal writes to ordinary DML. The guest
 //! supplies every AST boundary and validates the resulting expression types.
 use super::*;
 
@@ -95,6 +95,7 @@ impl Analyzer {
             }
             let mut labels = vec![];
             let mut properties = BTreeMap::new();
+            let mut writable=BTreeMap::new();
             let mut measures = BTreeMap::new();
             let dynamic = n
                 .find("GraphDynamicProperties")
@@ -126,6 +127,7 @@ impl Analyzer {
                     let excluded = p.find("ColumnList").map(Node::ids).unwrap_or_default();
                     for (column, _) in &table.columns {
                         if !excluded.iter().any(|n| eq(n, column)) {
+                            writable.insert(column.to_ascii_lowercase(),column.clone());
                             properties.insert(column.clone(), quote(column));
                         }
                     }
@@ -163,6 +165,9 @@ impl Analyzer {
                             },
                         );
                     } else {
+                        if expr.kind=="PathExpression"&&let [column]=expr.ids().as_slice()&&table.columns.iter().any(|(name,_)|eq(name,column)){
+                            writable.insert(field.to_ascii_lowercase(),column.clone());
+                        }
                         properties.insert(field, expr.span.into());
                     }
                 }
@@ -187,6 +192,7 @@ impl Analyzer {
                     keys,
                     labels,
                     properties,
+                    writable,
                     dynamic,
                     dynamic_label,
                     measures,
@@ -204,7 +210,7 @@ impl Analyzer {
         for query in root.all("GraphTableQuery").into_iter().rev() {
             let name = query.get("PathExpression")?.key()?.to_ascii_lowercase();
             let graph = self.graphs.get(&name).ok_or("unknown property graph")?;
-            let body = graph.query(query)?;
+            let body = if query.has_graph_write(){graph.write(query)?}else{graph.query(query)?};
             let start = query.span.as_ptr() as usize - sql.as_ptr() as usize;
             if body.len() + text.len() - query.span.len() > 1 << 20 {
                 return Err("graph SQL exceeds 1 MiB".into());
@@ -243,6 +249,7 @@ struct Element {
     keys: Vec<String>,
     labels: Vec<String>,
     properties: BTreeMap<String, String>,
+    writable:BTreeMap<String,String>,
     measures: BTreeMap<String, Measure>,
     dynamic: Option<String>,
     dynamic_label: Option<String>,
@@ -339,6 +346,8 @@ struct Pattern<'a> {
     selected: BTreeMap<String, String>,
     vars: BTreeMap<String, &'a Element>,
     paths: BTreeMap<String, Vec<String>>,
+    walk:Option<String>,
+    repeated_edge:Option<String>,
     groups: BTreeMap<String, Vec<String>>,
     sources: Vec<(String, String)>,
     joins: Vec<(String, String, String)>,
@@ -564,7 +573,7 @@ impl<'a> Pattern<'a> {
         };
         for child in &path.children {
             match child.kind.as_str() {
-                "Identifier" => continue,
+                "Identifier"|"GraphPathMode" => continue,
                 "GraphNodePattern" => {
                     let name = self.bind(child, false)?;
                     if zero {
@@ -620,6 +629,14 @@ impl<'a> Pattern<'a> {
         }
         for i in (1..names.len()).step_by(2) {
             self.join(&names[i - 1], &names[i], &names[i + 1], edges[i / 2])?;
+        }
+        if let Some(mode)=path.find("GraphPathMode"){
+            let kind=mode.span.trim().to_ascii_uppercase();
+            if kind!="WALK"{
+                if !matches!(kind.as_str(),"TRAIL"|"ACYCLIC"|"SIMPLE"){return Err("unknown graph path mode".into())}
+                let items=names.iter().skip(usize::from(kind=="TRAIL")).step_by(2).cloned().collect::<Vec<_>>();
+                self.conditions.push(self.compare(&items,false,kind=="SIMPLE")?);
+            }
         }
         if let Some(id) = path.find("Identifier") {
             self.paths.insert(id.id.to_ascii_lowercase(), names);
@@ -748,6 +765,9 @@ impl<'a> Pattern<'a> {
     fn special(&self, n: &Node) -> ResultOf<Option<String>> {
         if n.kind == "PathExpression" {
             let ids = n.ids();
+            if let [name]=ids.as_slice()&&self.repeated_edge.as_ref().is_some_and(|v|eq(v,name)){
+                return Ok(Some("__walk.edges".into()))
+            }
             if let [name] = ids.as_slice()
                 && let Some(group) = self.groups.get(&name.to_ascii_lowercase())
             {
@@ -840,6 +860,20 @@ impl<'a> Pattern<'a> {
             return Ok(None);
         };
         let key = arg.span.to_ascii_lowercase();
+        if self.walk.as_ref()==Some(&key){
+            let value=match func.as_str(){
+                "path_length"=>"__walk.hops",
+                "path_first"=>"__walk.nodes[OFFSET(0)]",
+                "path_last"=>"ARRAY_LAST(__walk.nodes)",
+                "nodes"=>"__walk.nodes",
+                "edges"=>"__walk.edges",
+                "is_trail"=>"__walk.trail",
+                "is_simple"=>"__walk.simple",
+                "is_acyclic"=>"__walk.acyclic",
+                _=>return Ok(None)
+            };
+            return Ok(Some(value.into()))
+        }
         if func == "array_length"
             && let Some(group) = self.groups.get(&key)
         {
@@ -1073,6 +1107,11 @@ impl Graph {
     }
     fn query(&self, n: &Node) -> ResultOf<String> {
         let paths = n.all("GraphPathPattern");
+        if let [path]=paths.as_slice()&&let Some(segment)=path.find("GraphPathPattern")
+            &&(path.find("GraphPathSearchPrefix").is_some()||segment.find("SymbolQuantifier").is_some()||
+              segment.find("BoundedQuantifier").is_some_and(|q|q.children.last().is_some_and(|b|b.span.trim().is_empty()))){
+             return self.walk(n,path,segment)
+        }
         let mut choices = vec![vec![]];
         for segment in paths
             .iter()
@@ -1121,6 +1160,7 @@ impl Graph {
                 selected: selected.clone(),
                 vars: BTreeMap::new(),
                 paths: BTreeMap::new(),
+                walk:None,repeated_edge:None,
                 groups: BTreeMap::new(),
                 sources: vec![],
                 joins: vec![],
@@ -1366,5 +1406,237 @@ fn graph_compound_label_filters() -> ResultOf<()> {
     assert_eq!(r.rows, [vec![Text("Kyoto".into())]]);
     let r = db.query("GRAPH mixed MATCH (n) RETURN COUNT(*) AS total")?;
     assert_eq!(r.rows, [vec![Int(4)]]);
+    Ok(())
+}
+
+impl Node<'_>{
+    pub(super) fn has_graph_write(&self)->bool{
+        matches!(self.kind.as_str(),"GqlInsert"|"GqlDelete"|"GqlSet"|"GqlRemove")||self.children.iter().any(Node::has_graph_write)
+    }
+}
+impl Element{
+    fn target(&self,name:&str)->ResultOf<String>{
+        self.writable.get(&name.to_ascii_lowercase()).map(|s|quote(s)).ok_or_else(||format!("property {name} is not a writable source column"))
+    }
+}
+impl Graph{
+    // All writes re-enter the normal SQL mutation planner, including its
+    // generated-column, uniqueness, constraint and transaction checks.
+    fn write(&self,node:&Node)->ResultOf<String>{
+        let operations=["GqlInsert","GqlDelete","GqlSet","GqlRemove"].into_iter().flat_map(|k|node.all(k)).collect::<Vec<_>>();
+        let [op]=operations.as_slice() else{return Err("expected one terminal graph mutation".into())};
+        if !node.all("GqlReturn").is_empty(){return Err("expected non-returning graph mutation".into())}
+        let bindings=self.bindings(node)?;
+        let [selected]=bindings.as_slice()else{return Err("ambiguous graph mutation target".into())};
+        let mut p=Pattern{graph:self,selected:selected.clone(),vars:BTreeMap::new(),paths:BTreeMap::new(),walk:None,repeated_edge:None,groups:BTreeMap::new(),sources:vec![],joins:vec![],conditions:vec![]};
+        for path in node.all("GraphPathPattern"){
+            p.add(path,&mut std::iter::empty())?;
+        }
+        for clause in node.all("WhereClause"){
+            let condition=clause.children.first().ok_or("missing graph predicate")?;
+            p.conditions.push(format!("({})",p.rewrite(condition)?));
+        }
+        let mut source=if p.sources.is_empty(){String::new()}else{format!(" FROM {}",p.from_clause())};
+        if !p.conditions.is_empty(){source.push_str(&format!(" WHERE {}",p.conditions.join(" AND ")))}
+        if op.kind=="GqlInsert"{
+            let [path]=op.children.as_slice()else{return Err("one insertion path required".into())};
+            let (filler,endpoints)=match path.children.as_slice(){
+                [n]=>(n.get("GraphInsertElementPatternFiller")?,None),
+                [a,e,b]=>{
+                    let mut ends=[a.get("GraphInsertElementPatternFiller")?.key()?.to_ascii_lowercase(),b.get("GraphInsertElementPatternFiller")?.key()?.to_ascii_lowercase()];
+                    if e.span.starts_with('<'){ends.swap(0,1)}else if !e.span.ends_with('>'){return Err("insert requires a directed edge".into())}
+                    (e.get("GraphInsertElementPatternFiller")?,Some(ends))
+                }
+                _=>return Err("expected one node or edge insertion".into())
+            };
+            let label=filler.find("GraphLabelFilter");
+            let mut matching=vec![];
+            for table in self.elements.values(){
+                if table.refs.is_empty()!=endpoints.is_none(){continue}
+                if let Some(label)=label&&table.label_expr("candidate",label)?!="TRUE"{continue}
+                matching.push(table);
+            }
+            let [target]=matching.as_slice()else{return Err("expected one graph insert target".into())};
+            let mut cols=vec![];
+            let mut exprs=vec![];
+            if let Some(ends)=endpoints{
+                for (var,link) in ends.into_iter().zip(&target.refs){
+                    let element=p.vars.get(&var).ok_or("missing matched endpoint")?;
+                    if !eq(&element.alias,&link.node){return Err("incorrect endpoint table".into())}
+                    let keys=if link.keys.is_empty(){&element.keys}else{&link.keys};
+                    if keys.len()!=link.edge.len(){return Err("invalid endpoint keys".into())}
+                    for (key,edge) in keys.iter().zip(&link.edge){
+                        cols.push(quote(edge));
+                        exprs.push(key_field(&var,key))
+                    }
+                }
+            }
+            for pair in filler.all("GraphPropertyNameAndValue"){
+                cols.push(target.target(&pair.key()?)?);
+                exprs.push(p.rewrite(pair.children.get(1).ok_or("missing property value")?)?);
+            }
+            if cols.is_empty(){return Err("missing inserted properties".into())}
+            return Ok(format!("INSERT INTO {} ({}) SELECT {}{source}",quote(&target.source),cols.join(","),exprs.join(",")))
+        }
+        let deleting=op.kind=="GqlDelete";
+        let mut var=None;
+        let mut changes=vec![];
+        if deleting{
+            if op.span.to_ascii_uppercase().starts_with("DETACH"){return Err("DETACH DELETE requires multi-table mutation".into())}
+            let [item]=op.children.as_slice()else{return Err("expected one graph delete target".into())};
+            var=Some(item.key()?.to_ascii_lowercase());
+        }else{
+            for item in &op.children{
+                let path=item.get("PathExpression")?.ids();
+                let [v,key]=path.as_slice()else{return Err("expected a property target".into())};
+                let v=v.to_ascii_lowercase();
+                if var.as_ref().is_some_and(|old|old!=&v){return Err("expected one graph update target".into())}
+                let target=p.vars.get(&v).ok_or("unknown update target")?;
+                let col=target.target(key)?;
+                let value=if op.kind=="GqlRemove"{"NULL".into()}else{p.rewrite(item.children.get(1).ok_or("missing value")?)?};
+                changes.push((col,value));
+                var=Some(v)
+            }
+        }
+        let var=var.ok_or("missing graph mutation variable")?;
+        let target=p.vars.get(&var).ok_or("unknown mutation target")?;
+        let table=quote(&target.source);
+        let mut projected=vec![];
+        let mut keys=vec![];
+        for (i,col) in target.keys.iter().enumerate(){
+            projected.push(format!("{} AS k{i}",key_field(&var,col)));
+            keys.push(format!("__target.{}=__patch.k{i}",quote(col)));
+        }
+        if keys.is_empty(){return Err("graph mutation requires keys".into())}
+        let key=keys.join(" AND ");
+        if deleting{
+            let fields=projected.join(",");
+            return Ok(format!("DELETE FROM {table} AS __target WHERE EXISTS (SELECT 1 FROM (SELECT {fields}{source}) AS __patch WHERE {key})"))
+        }
+        let mut assignments=vec![];
+        for (i,(col,value)) in changes.into_iter().enumerate(){
+            projected.push(format!("({value}) AS v{i}"));
+            assignments.push(format!("{col}=__patch.v{i}"))
+        }
+        let set=assignments.join(",");
+        let fields=projected.join(",");
+        Ok(format!("UPDATE {table} AS __target SET {set} FROM (SELECT {fields}{source}) AS __patch WHERE {key}"))
+    }
+}
+
+#[test]
+fn graph_terminal_mutations()->ResultOf<()>{
+    let mut db=graph_db()?;
+    assert_eq!(db.execute("GRAPH social INSERT (a:Person {id:4,name:'Dee'})")?,1);
+    assert_eq!(db.execute("GRAPH social MATCH (a:Person) WHERE a.id=4 SET a.name=UPPER(a.name)")?,1);
+    assert_eq!(db.query("SELECT name FROM people WHERE id=4")?.rows,[vec![Text("DEE".into())]]);
+    assert_eq!(db.execute("GRAPH social MATCH (a:Person {id:3}), (b:Person {id:4}) INSERT (a)-[:Knows]->(b)")?,1);
+    assert_eq!(db.query("SELECT dst FROM friends WHERE src=3")?.rows,[vec![Int(4)]]);
+    let r=db.script("BEGIN TRANSACTION; GRAPH social MATCH (a:Person) WHERE a.id=4 REMOVE a.name; ROLLBACK; SELECT name FROM people WHERE id=4")?;
+    assert_eq!(r.rows,[vec![Text("DEE".into())]]);
+    assert_eq!(db.execute("GRAPH social MATCH (a:Person)-[e:Knows]->(b:Person) WHERE b.id=4 DELETE e")?,1);
+    assert_eq!(db.execute("GRAPH social MATCH (a:Person) WHERE a.id=4 DELETE a")?,1);
+    assert!(db.query("SELECT * FROM people WHERE id=4")?.rows.is_empty());
+    Ok(())
+}
+
+impl Graph{
+    // Materialize directed adjacency once. Each recursive step extends the
+    // frontier over indexed endpoints and carries only values and identities.
+    fn walk(&self,n:&Node,path:&Node,segment:&Node)->ResultOf<String>{
+        let mut bindings=self.bindings(n)?;
+        if bindings.len()!=1{return Err("ambiguous repeated graph path".into())}
+        let nodes=path.children.iter().filter(|v|v.kind=="GraphNodePattern").collect::<Vec<_>>();
+        let [start,end]=&nodes[..]else{return Err("expected one repeated edge between two nodes".into())};
+        let edge=segment.get("GraphEdgePattern")?;
+        let selected=bindings.remove(0);
+        let make=||Pattern{graph:self,selected:selected.clone(),vars:BTreeMap::new(),paths:BTreeMap::new(),walk:None,repeated_edge:None,groups:BTreeMap::new(),sources:vec![],joins:vec![],conditions:vec![]};
+        let mut result=make();
+        let a=result.bind(start,false)?;
+        let b=result.bind(end,false)?;
+        let node=result.vars[&a];
+        if node.alias!=result.vars[&b].alias{return Err("repetition requires a common node table".into())}
+        result.walk=path.find("Identifier").map(|n|n.id.to_ascii_lowercase());
+        result.repeated_edge=edge.find("GraphElementPatternFiller").and_then(|f|f.find("Identifier")).map(|id|id.id.to_ascii_lowercase());
+        let anonymous=Node{kind:"GraphNodePattern".into(),span:"()",id:String::new(),children:vec![]};
+        let mut step=make();
+        step.selected.insert(binding_key(&anonymous),node.alias.to_ascii_lowercase());
+        let x=step.bind(&anonymous,true)?;
+        let e=step.bind(edge,true)?;
+        let y=step.bind(&anonymous,true)?;
+        step.join(&x,&e,&y,edge)?;
+        let mut links=format!("SELECT {} AS src,{} AS dst,{} AS eid,{} AS vertex,{} AS link FROM {}",step.id(&x)?,step.id(&y)?,step.id(&e)?,quote(&y),quote(&e),step.from_clause());
+        if !step.conditions.is_empty(){links.push_str(&format!(" WHERE {}",step.conditions.join(" AND ")))}
+        let mode=path.find("GraphPathMode").map(|v|v.span.trim().to_ascii_uppercase()).unwrap_or_else(||"WALK".into());
+        let prefix=path.find("GraphPathSearchPrefix").map(|v|v.span.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_uppercase());
+        let (lo,hi)=if let Some(q)=segment.find("SymbolQuantifier"){
+            match q.span{"+"=>(1,None),"*"=>(0,None),"?"=>(0,Some(1)),_=>return Err("invalid path quantifier".into())}
+        }else if let Some(q)=segment.find("BoundedQuantifier")&&q.children.last().is_some_and(|b|b.span.trim().is_empty()){
+            let lower=q.children.first().ok_or("missing path lower bound")?.span.trim();
+            (lower.parse::<usize>().map_err(|_|"invalid path lower bound")?,None)
+        }else{
+            let bounds=quantifier(segment)?;
+            (*bounds.start(),Some(*bounds.end()))
+        };
+        let mut checks=Vec::<String>::new();
+        if let Some(max)=hi{checks.push(format!("w.hops<{max}"))}
+        match mode.as_str(){
+            "ACYCLIC"=>checks.push("NOT ARRAY_INCLUDES(w.node_ids,l.dst)".into()),
+            "TRAIL"=>checks.push("NOT ARRAY_INCLUDES(w.edge_ids,l.eid)".into()),
+            "SIMPLE"=>checks.push("w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))".into()),
+            "WALK" if hi.is_some()=>{},
+            "WALK" if prefix.is_some()=>checks.push("w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))".into()),
+            _=>return Err("unbounded WALK requires a finite path search".into())
+        }
+        let ranking=match prefix.as_deref(){
+            None=>String::new(),
+            Some("ALL SHORTEST")=>" QUALIFY RANK() OVER(PARTITION BY src,dst ORDER BY hops)=1".into(),
+            Some("ANY"|"ANY SHORTEST")=>" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY hops)=1".into(),
+            Some(prefix) if prefix.starts_with("SHORTEST ")=>{
+                let count=prefix[9..].parse::<usize>().map_err(|_|"invalid path count")?;
+                if count==0{return Err("zero path count".into())}
+                format!(" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY hops)<={count}")
+            }
+            _=>return Err("unknown path search prefix".into())
+        };
+        let source=&step.sources[0].1;
+        let id=step.id(&x)?;
+        let seed=quote(&x);
+        let guard=checks.join(" AND ");
+        let ctes=format!("WITH RECURSIVE __links AS ({links}), __reach AS (
+            SELECT {id} AS src,{id} AS dst,0 AS hops,[{id}] AS node_ids,ARRAY<STRING>[] AS edge_ids,[{seed}] AS nodes,ARRAY(SELECT link FROM __links WHERE FALSE) AS edges,TRUE AS trail,TRUE AS acyclic,TRUE AS simple FROM {source}
+            UNION ALL
+            SELECT w.src,l.dst,w.hops+1,ARRAY_CONCAT(w.node_ids,[l.dst]),ARRAY_CONCAT(w.edge_ids,[l.eid]),ARRAY_CONCAT(w.nodes,[l.vertex]),ARRAY_CONCAT(w.edges,[l.link]),
+                w.trail AND NOT ARRAY_INCLUDES(w.edge_ids,l.eid),w.acyclic AND NOT ARRAY_INCLUDES(w.node_ids,l.dst),
+                w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))
+            FROM __reach AS w JOIN __links AS l ON w.dst=l.src WHERE {guard}
+        ), __walk AS (SELECT * FROM __reach WHERE hops>={lo}{ranking})");
+        result.sources.insert(0,("__walk".into(),"__walk".into()));
+        result.joins.push(("__walk".into(),a.clone(),format!("__walk.src={}",result.id(&a)?)));
+        result.joins.push(("__walk".into(),b.clone(),format!("__walk.dst={}",result.id(&b)?)));
+        for condition in n.all("WhereClause"){
+            result.conditions.push(result.rewrite(condition.children.first().ok_or("missing graph condition")?)?)
+        }
+        let columns=n.find("Select");
+        let projection=match columns{
+            Some(c)=>c.get("SelectList")?,
+            None=>n.all("GqlReturn").first().ok_or("expected path result")?.get("Select")?
+        };
+        let mut sql=format!("{ctes} SELECT {} FROM {}",result.rewrite(projection)?,result.from_clause());
+        if !result.conditions.is_empty(){sql.push_str(&format!(" WHERE {}",result.conditions.join(" AND ")))}
+        if let Some(tail)=n.all("GqlOrderByAndPage").first(){sql.push(' ');sql.push_str(tail.span)}
+        Ok(if columns.is_some(){format!("({sql})")}else{sql})
+    }
+}
+#[test]
+fn graph_recursive_shortest_and_path_modes()->ResultOf<()>{
+    let mut db=graph_db()?;
+    db.execute("INSERT friends VALUES (3,1)")?;
+    let r=db.query("GRAPH social MATCH p=ANY SHORTEST (a:Person)-[:Knows]->+(b:Person) WHERE a.id=1 AND b.id=3 RETURN PATH_LENGTH(p) AS steps,ARRAY_LENGTH(NODES(p)) AS vertices,IS_TRAIL(p) AS trail")?;
+    assert_eq!(r.rows,[vec![Int(2),Int(3),Bool(true)]]);
+    let r=db.query("GRAPH social MATCH p=TRAIL (a:Person)-[:Knows]->*(b:Person) WHERE a.id=1 AND b.id=1 RETURN PATH_LENGTH(p) AS steps ORDER BY steps")?;
+    assert_eq!(r.rows,[vec![Int(0)],vec![Int(3)]]);
+    let r=db.query("GRAPH social MATCH p=ACYCLIC (a:Person)-[:Knows]->{1,3}(b:Person) WHERE a.id=1 RETURN COUNT(*) AS n")?;
+    assert_eq!(r.rows,[vec![Int(2)]]);
     Ok(())
 }
