@@ -77,6 +77,7 @@ fi
     --entry w_1566_6 \
     --entry w_827_8 --entry w_916_11 --entry w_916_15 --entry w_916_19 --entry w_916_21 --entry w_916_33 \
     --entry w_918_8 \
+    --entry w_1361_12 --entry w_1361_18 --entry w_1361_8 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation}.rs "$out/src/"
@@ -223,3 +224,9 @@ printf 'id\tqty\n1\t9\n2\t7\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE TABLE t(x INT64 NOT NULL)' --execute 'INSERT t VALUES (NULL)'
 grep -Fq 'NOT NULL' "$work/err"
+"$cli" --table "sales=$work/sales.tsv" \
+    --execute "UPDATE sales t SET qty=s.n+t.qty FROM (SELECT 'apple' item,7 n) s WHERE t.item=s.item THEN RETURN WITH ACTION AS act item,qty,qty+1 AS x" > "$work/out.tsv"
+printf 'item\tqty\tx\tact\napple\t10\t11\tUPDATE\napple\t11\t12\tUPDATE\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --table "sales=$work/sales.tsv" --execute 'UPDATE sales t SET qty=s.qty FROM sales s WHERE t.item=s.item'
+grep -Fq 'multiple source rows' "$work/err"

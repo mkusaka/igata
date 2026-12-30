@@ -169,8 +169,8 @@ levels, including arrays of structs.
 Pass each write as one `--execute` argument. Options bind in command-line
 order. Each statement consumes the parameters immediately preceding it.
 After all writes, the CLI runs the optional final query or expression.
-Without a final query it prints one `affected_rows` field for the last
-statement. The CLI keeps changes in memory and leaves TSV files untouched.
+Without a final query it prints the last statement’s THEN RETURN result
+or one `affected_rows` field if the statement has no such clause. The CLI keeps changes in memory and leaves TSV files untouched.
 It prints no result if any statement fails.
 
 ```sh
@@ -221,8 +221,7 @@ DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
 INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
 zero. Use one unqualified table name. Primary keys, CHECK and foreign key constraints, generated
-columns, partitioned tables, nested update targets, UPDATE FROM and
-RETURNING are outside this subset. Use the closure API for transactions
+columns, partitioned tables and nested update targets are outside this subset. Use the closure API for transactions
 instead of submitting a multi-statement SQL script.
 
 CREATE TABLE and ADD COLUMN accept NOT NULL and typed DEFAULT expressions
@@ -242,6 +241,24 @@ INT64 to DOUBLE. The conversion follows floating-point rounding, so large
 integers may lose precision. Column positions track renames and drops.
 A prepared query rejects a changed schema. A failed change leaves the
 prior catalog intact.
+
+UPDATE FROM reads a snapshot of its source. Multiple matches for one
+target row fail the entire statement. INSERT, UPDATE and DELETE accept
+GoogleSQL THEN RETURN, including computed expressions and WITH ACTION.
+Use target columns in the projection. INSERT and UPDATE return the new
+values. DELETE returns the previous ones. A projection error cancels the
+write. The pinned analyzer rejects PostgreSQL RETURNING syntax.
+`Database::execute_returning_with(sql, parameters)` returns the affected
+count and an optional `ResultSet`. The count-only APIs still evaluate
+the projection. With no matches the result retains its column names.
+
+```sh
+target/sql/target/debug/igata-googlesql \
+  --execute "CREATE TABLE cart AS SELECT 'apple' AS item,3 AS qty" \
+  --execute "UPDATE cart t SET qty=t.qty+s.n
+             FROM (SELECT 'apple' AS item,2 AS n) s WHERE t.item=s.item
+             THEN RETURN WITH ACTION AS op item,qty"
+```
 
 MERGE accepts a table or resolved query as its source. Each target row
 uses the first applicable WHEN MATCHED or WHEN NOT MATCHED BY SOURCE
@@ -348,13 +365,13 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 30 invalid inputs. These include
+status, empty stdout and a diagnostic for 31 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Seven
+invalid parameter declarations, malformed arrays and malformed SQL. Eight
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
-matches, NOT NULL failures and negative aggregate limits. Seventeen valid calls compare exact TSV, including the
-signed hexadecimal INT64 minimum.
+and UPDATE FROM matches, NOT NULL failures and negative aggregate limits.
+Eighteen valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,

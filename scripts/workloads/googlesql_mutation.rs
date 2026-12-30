@@ -62,6 +62,17 @@ impl Database {
 
     /// Parameter values use the same binding rules as SELECT.
     pub fn execute_with(&mut self, sql: &str, parameters: &[Parameter]) -> ResultOf<usize> {
+        self.execute_returning_with(sql, parameters)
+            .map(|(count, _)| count)
+    }
+
+    /// Execute a write and return its count and optional THEN RETURN projection.
+    pub fn execute_returning_with(
+        &mut self,
+        sql: &str,
+        parameters: &[Parameter],
+    ) -> ResultOf<(usize, Option<ResultSet>)> {
+        let mut returned = None;
         let mut rules = self.rules.clone();
         let a = &mut self.analyzer;
         let owner = a.analyze("w_0_2", sql, parameters)?;
@@ -70,7 +81,13 @@ impl Database {
             for (i, p) in parameters.iter().enumerate() {
                 bindings.insert(slot(i), p.value.clone());
             }
-            a.change(&stmt, &Execution::new(&self.tables), &bindings, &mut rules)
+            a.change(
+                &stmt,
+                &Execution::new(&self.tables),
+                &bindings,
+                &mut rules,
+                &mut returned,
+            )
         });
         a.ctes.clear();
         a.read("w_615_12", &owner)?;
@@ -85,13 +102,13 @@ impl Database {
                 let mut next = Self::new(tables)?;
                 next.rules = rules;
                 *self = next;
-                Ok(count)
+                Ok((count, returned))
             }
             Change::Data(i, table, count) => {
                 validate(std::slice::from_ref(&table))?;
                 enforce(&table, &rules[i])?;
                 self.tables[i] = table;
-                Ok(count)
+                Ok((count, returned))
             }
         }
     }
@@ -261,16 +278,7 @@ impl Analyzer {
         if self.num("w_1241_36", s)? != 1 {
             return Err("unsupported INSERT mode".into());
         }
-        self.reject_clauses(
-            s,
-            &[
-                "w_1241_18",
-                "w_1241_32",
-                "w_1241_49",
-                "w_1241_77",
-                "w_1241_102",
-            ],
-        )?;
+        self.reject_clauses(s, &["w_1241_18", "w_1241_32", "w_1241_49", "w_1241_102"])?;
         let mut targets = vec![];
         for c in self.list("w_1241_28", s)? {
             targets.push(index(table, &string(&self.read("w_915_9", &c)?)?)?);
@@ -313,6 +321,7 @@ impl Analyzer {
         db: &Execution<'_>,
         outer: &Row,
         rules: &mut Rules,
+        returned: &mut Option<ResultSet>,
     ) -> ResultOf<Change> {
         let kind = self.num("w_1293_23", s)?;
         let getter = match kind {
@@ -340,11 +349,11 @@ impl Analyzer {
             }
             64 => "w_1241_100",
             65 => {
-                self.reject_clauses(s, &["w_1023_11", "w_1023_28", "w_1023_42"])?;
+                self.reject_clauses(s, &["w_1023_11", "w_1023_42"])?;
                 "w_1023_38"
             }
             67 => {
-                self.reject_clauses(s, &["w_1447_14", "w_1447_20", "w_1447_42", "w_1447_58"])?;
+                self.reject_clauses(s, &["w_1447_14", "w_1447_58"])?;
                 "w_1447_56"
             }
             134 => {
@@ -366,6 +375,58 @@ impl Analyzer {
         if kind == 134 {
             return Ok(Change::Data(i, table, original.rows.len()));
         }
+        let (method, action) = match kind {
+            64 => ("w_1241_77", "INSERT"),
+            65 => ("w_1023_28", "DELETE"),
+            _ => ("w_1447_42", "UPDATE"),
+        };
+        let ret = self.read(method, s)?;
+        let mut projection = if ret.is_empty() {
+            None
+        } else {
+            let holder = self.read("w_1361_8", &ret)?;
+            let action = if holder.is_empty() {
+                None
+            } else {
+                Some((self.column("w_922_6", &holder)?, action))
+            };
+            let mut result = ResultSet {
+                columns: vec![],
+                rows: vec![],
+            };
+            let mut ids = vec![];
+            for col in self.list("w_1361_18", &ret)? {
+                result.columns.push(string(&self.read("w_1307_8", &col)?)?);
+                ids.push(self.column("w_1307_6", &col)?);
+            }
+            let expressions = self.expressions("w_1361_12", &ret)?;
+            Some((action, expressions, ids, returned.insert(result)))
+        };
+        let mut emit = |values: &[Value]| -> ResultOf<()> {
+            let Some((action, expressions, ids, result)) = &mut projection else {
+                return Ok(());
+            };
+            let mut row = outer.clone();
+            for (&id, &col) in scan.ids.iter().zip(cols) {
+                row.insert(id, values[col].clone())
+            }
+            if let Some((id, text)) = action {
+                row.insert(*id, Text((*text).into()))
+            }
+            for (id, expr) in expressions {
+                let value = expr.eval(&row, db)?;
+                row.insert(*id, value);
+            }
+            db.bytes(ids.len() * std::mem::size_of::<Value>())?;
+            let mut output = Vec::with_capacity(ids.len());
+            for id in ids {
+                let value = lookup(&row, *id)?;
+                db.payload(&value)?;
+                output.push(value);
+            }
+            result.rows.push(output);
+            Ok(())
+        };
         if kind == 64 {
             let rows = self.insert_rows(s, original, &rules[i], db, outer)?;
             let n = rows.len();
@@ -373,6 +434,9 @@ impl Analyzer {
                 return Err("table row limit exceeded".into());
             }
             table.rows = original.rows.clone();
+            for row in &rows {
+                emit(row)?;
+            }
             table.rows.extend(rows);
             return Ok(Change::Data(i, table, n));
         }
@@ -384,6 +448,19 @@ impl Analyzer {
         } else {
             vec![]
         };
+        let mut source = None;
+        let mut rhs = vec![];
+        if kind == 67 {
+            let node = self.read("w_1447_20", s)?;
+            if !node.is_empty() {
+                let input = self.scan(&node)?;
+                rhs = input.rows(db, outer)?;
+                source = Some(input);
+            }
+        }
+        let matches = source
+            .as_ref()
+            .map(|input| MatchIndex::new(&predicate, &scan, input, &rhs));
         db.rows(original.rows.len())?;
         let mut count = 0;
         for input in &original.rows {
@@ -391,21 +468,78 @@ impl Analyzer {
             for (&id, &col) in scan.ids.iter().zip(cols) {
                 row.insert(id, input[col].clone())
             }
-            if predicate.eval(&row, db)? == Bool(true) {
+            let matched = if let Some(index) = &matches {
+                let candidates = index.candidates(&row);
+                db.work(candidates.len())?;
+                let mut found = None;
+                for &j in candidates {
+                    let mut joined = row.clone();
+                    joined.0.extend(rhs[j].0.clone());
+                    if index.key.is_some() || predicate.eval(&joined, db)? == Bool(true) {
+                        if found.is_some() {
+                            return Err("multiple source rows match one UPDATE target".into());
+                        }
+                        found = Some(joined);
+                    }
+                }
+                found
+            } else {
+                (predicate.eval(&row, db)? == Bool(true)).then_some(row)
+            };
+            if let Some(row) = matched {
                 count += 1;
                 if kind == 65 {
+                    emit(input)?;
                     continue;
                 }
                 let mut output = input.clone();
                 for (col, expr) in &updates {
                     output[*col] = expr.eval(&row, db)?
                 }
+                emit(&output)?;
                 table.rows.push(output);
             } else {
                 table.rows.push(input.clone())
             }
         }
         Ok(Change::Data(i, table, count))
+    }
+}
+
+// Equality joins share the same snapshot index for MERGE and UPDATE FROM.
+struct MatchIndex<'a> {
+    key: Option<Column>,
+    keys: BTreeMap<&'a Value, Vec<usize>>,
+    all: Vec<usize>,
+}
+impl<'a> MatchIndex<'a> {
+    fn new(on: &Expr, target: &Scan, source: &Scan, rhs: &'a [Row]) -> Self {
+        let mut keys = BTreeMap::<&Value, Vec<usize>>::new();
+        let mut all = vec![];
+        let pair = equality_keys(on, target, source)
+            .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_))));
+        if let Some((_, key)) = pair {
+            for (j, r) in rhs.iter().enumerate() {
+                if r[&key] != Null {
+                    keys.entry(&r[&key]).or_default().push(j)
+                }
+            }
+        } else {
+            all.extend(0..rhs.len())
+        }
+
+        Self {
+            key: pair.map(|(key, _)| key),
+            keys,
+            all,
+        }
+    }
+    fn candidates(&self, left: &Row) -> &[usize] {
+        if let Some(key) = self.key {
+            self.keys.get(&left[&key]).map_or(&[], Vec::as_slice)
+        } else {
+            &self.all
+        }
     }
 }
 
@@ -671,19 +805,7 @@ impl Analyzer {
         // participate in matching, even in a self-merge.
         let rhs = source.rows(db, outer)?;
         let mut matched = vec![false; rhs.len()];
-        let mut keys = BTreeMap::<&Value, Vec<usize>>::new();
-        let mut all = vec![];
-        let pair = equality_keys(&on, &target, &source)
-            .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_))));
-        if let Some((_, key)) = pair {
-            for (j, r) in rhs.iter().enumerate() {
-                if r[&key] != Null {
-                    keys.entry(&r[&key]).or_default().push(j)
-                }
-            }
-        } else {
-            all.extend(0..rhs.len())
-        }
+        let index = MatchIndex::new(&on, &target, &source, &rhs);
         let mut result = Table {
             name: table.name.clone(),
             columns: table.columns.clone(),
@@ -691,18 +813,14 @@ impl Analyzer {
         };
         let mut count = 0;
         for (input, left) in table.rows.iter().zip(target.rows(db, outer)?) {
-            let candidates = if let Some((key, _)) = pair {
-                keys.get(&left[&key]).map_or(&[][..], Vec::as_slice)
-            } else {
-                &all
-            };
+            let candidates = index.candidates(&left);
             db.work(candidates.len())?;
             let mut hits = 0;
             let mut write = None;
             for &j in candidates {
                 let mut row = left.clone();
                 row.0.extend(rhs[j].0.clone());
-                if pair.is_none() && on.eval(&row, db)? != Bool(true) {
+                if index.key.is_none() && on.eval(&row, db)? != Bool(true) {
                     continue;
                 }
                 matched[j] = true;
@@ -994,5 +1112,79 @@ fn alter_default_and_backfill() -> ResultOf<()> {
             vec![Null]
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn returning_before_after_and_atomic_failure() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(id INT64,qty INT64 DEFAULT 9)")?;
+    let (n, result) = db.execute_returning_with(
+        "INSERT t(id) VALUES (1),(2) THEN RETURN WITH ACTION AS op id,qty",
+        &[],
+    )?;
+    assert_eq!(n, 2);
+    let result = result.unwrap();
+    assert_eq!(result.columns, ["id", "qty", "op"]);
+    assert_eq!(
+        result.rows,
+        [
+            vec![Int(1), Int(9), Text("INSERT".into())],
+            vec![Int(2), Int(9), Text("INSERT".into())]
+        ]
+    );
+    let before = db.tables().to_vec();
+    assert!(
+        db.execute("UPDATE t SET qty=qty+2 WHERE TRUE THEN RETURN 1/(id-2) AS ratio")
+            .is_err()
+    );
+    assert_eq!(db.tables(), before);
+    let (n, result) = db.execute_returning_with(
+        "DELETE t WHERE id=1 THEN RETURN WITH ACTION AS op qty+1 AS next",
+        &[],
+    )?;
+    assert_eq!(n, 1);
+    assert_eq!(result.unwrap().rows, [vec![Int(10), Text("DELETE".into())]]);
+    let (n, result) = db.execute_returning_with("DELETE t WHERE id=1 THEN RETURN *", &[])?;
+    assert_eq!(n, 0);
+    assert_eq!(
+        result.unwrap(),
+        ResultSet {
+            columns: vec!["id".into(), "qty".into()],
+            rows: vec![]
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn update_from_snapshot_and_duplicates() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(id INT64,qty INT64)")?;
+    db.execute("INSERT t VALUES (1,2),(2,5),(3,6),(NULL,7)")?;
+    let (n,result)=db.execute_returning_with(
+        "UPDATE t a SET qty=b.qty FROM t b WHERE a.id=b.id+1 THEN RETURN WITH ACTION AS op id,qty,qty+1 AS next",&[])?;
+    assert_eq!(n, 2);
+    assert_eq!(
+        result.unwrap().rows,
+        [
+            vec![Int(2), Int(2), Int(3), Text("UPDATE".into())],
+            vec![Int(3), Int(5), Int(6), Text("UPDATE".into())]
+        ]
+    );
+    assert_eq!(
+        db.execute("UPDATE t a SET qty=b.qty+1 FROM t b WHERE b.id=a.id")?,
+        3
+    );
+    assert_eq!(
+        db.query("SELECT qty FROM t ORDER BY id")?.rows,
+        [vec![Int(7)], vec![Int(3)], vec![Int(3)], vec![Int(6)]]
+    );
+    let before = db.tables().to_vec();
+    let err = db
+        .execute("UPDATE t a SET qty=b.id FROM t b WHERE a.qty=b.qty")
+        .unwrap_err();
+    assert!(err.contains("multiple source rows"), "{err}");
+    assert_eq!(db.tables(), before);
     Ok(())
 }

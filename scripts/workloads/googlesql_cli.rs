@@ -303,8 +303,9 @@ fn run() -> Result<(), String> {
     // The CLI owns a private in-memory catalog. Nothing is printed or
     // written back to the input files until all statements succeed.
     let mut affected = 0;
+    let mut returned = None;
     for (statement, bindings) in writes {
-        affected = db.execute_with(&statement, &bindings)?;
+        (affected, returned) = db.execute_returning_with(&statement, &bindings)?;
     }
     let result = match sql {
         Some(sql) if expression => ResultSet {
@@ -312,10 +313,10 @@ fn run() -> Result<(), String> {
             rows: vec![vec![db.evaluate(&sql, &params)?]],
         },
         Some(sql) => db.query_with(&sql, &params)?,
-        None => ResultSet {
+        None => returned.unwrap_or_else(|| ResultSet {
             columns: vec!["affected_rows".into()],
             rows: vec![vec![Value::Int(affected as i64)]],
-        },
+        }),
     };
     let mut output = io::BufWriter::new(io::stdout().lock());
     let mut line =
