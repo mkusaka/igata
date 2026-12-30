@@ -77,6 +77,25 @@ fn read(v: &Value) -> ResultOf<G> {
     }
 }
 fn output(g: impl Into<G>) -> ResultOf<Value> {
+    let mut g = g.into();
+    fn canonical(g: &mut G) {
+        fn small(p: &mut Polygon) {
+            if signed_area(p.exterior()) < 0. {
+                p.exterior_mut(|l| l.0.reverse())
+            }
+        }
+        match g {
+            G::Polygon(p) => small(p),
+            G::MultiPolygon(m) => m.0.iter_mut().for_each(small),
+            G::GeometryCollection(c) => c.0.iter_mut().for_each(canonical),
+            _ => {}
+        }
+    }
+    canonical(&mut g);
+    oriented_output(g)
+}
+// Default constructors use positive exterior rings for small interiors.
+fn oriented_output(g: impl Into<G>) -> ResultOf<Value> {
     use geo::MapCoords;
     let g = g.into().try_map_coords(|c| point(c.x, c.y).map(|p| p.0))?;
     Ok(Geography(g.wkt_string()))
@@ -289,7 +308,7 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
             if lines.is_empty() {
                 return Err("no polygon rings".into());
             }
-            return output(Polygon::new(lines.remove(0), lines));
+            return oriented_output(Polygon::new(lines.remove(0), lines));
         }
         ("st_geogpoint", [x, y]) => return output(point(real(x)?, real(y)?)?),
         ("st_geogfromtext" | "st_geogfromgeojson" | "st_geogfrom", [Text(s), opts @ ..]) => {
@@ -303,7 +322,7 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 return Err("incompatible geography options".into());
             }
             if oriented {
-                return Err("oriented polygons require spherical interior selection".into());
+                return oriented_output(parse(s)?);
             }
             if !planar && !repair {
                 return from_text(s);
@@ -350,7 +369,7 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 all.iter()
                     .map(|part| {
                         if let G::Polygon(p) = part {
-                            ring_area(p.exterior())
+                            exterior_area(p.exterior())
                                 - p.interiors().iter().map(ring_area).sum::<f64>()
                         } else {
                             0.
@@ -689,11 +708,37 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
         ("st_convexhull", []) => output(g.convex_hull()),
         ("st_boundingbox", []) => {
             if let Some(r) = g.bounding_rect() {
+                let (mut west, mut east, mut lo, mut hi) =
+                    (r.min().x, r.max().x, r.min().y, r.max().y);
+                if east - west > 180. {
+                    let mut xs = g.coords_iter().map(|c| c.x).collect::<Vec<_>>();
+                    xs.sort_by(f64::total_cmp);
+                    let mut gap = 360. - east + west;
+                    for w in xs.windows(2) {
+                        if w[1] - w[0] > gap {
+                            gap = w[1] - w[0];
+                            west = w[1];
+                            east = w[0] + 360.;
+                        }
+                    }
+                }
+                if let G::Polygon(poly) = &g {
+                    if polygon_position(poly, P::new(0., 90.)) >= 0 {
+                        hi = 90.;
+                        west = -180.;
+                        east = 180.
+                    }
+                    if polygon_position(poly, P::new(0., -90.)) >= 0 {
+                        lo = -90.;
+                        west = -180.;
+                        east = 180.
+                    }
+                }
                 Ok(Struct(vec![
-                    ("xmin".into(), number(r.min().x)?),
-                    ("ymin".into(), number(r.min().y)?),
-                    ("xmax".into(), number(r.max().x)?),
-                    ("ymax".into(), number(r.max().y)?),
+                    ("xmin".into(), number(west)?),
+                    ("ymin".into(), number(lo)?),
+                    ("xmax".into(), number(east)?),
+                    ("ymax".into(), number(hi)?),
                 ]))
             } else {
                 Ok(Null)
@@ -798,7 +843,73 @@ fn mixed_shapes(a: &G, b: &G) -> Option<(geo::MultiPolygon, geo::MultiLineString
     }
     None
 }
+fn exterior_area(l: &LineString) -> f64 {
+    let a = signed_area(l);
+    if a < 0. { 2. * TAU * R * R + a } else { a }
+}
+// Sum signed changes in bearing around the query point. At its
+// antipode the winding has the opposite sign.
+fn ring_position(ring: &LineString, p: P) -> i8 {
+    let mut winding = 0.;
+    for edge in ring.lines() {
+        let (a, b) = (P::from(edge.start), P::from(edge.end));
+        let (ap, bp) = (dist(a, p), dist(b, p));
+        if ap < 1e-7 || bp < 1e-7 {
+            return 0;
+        }
+        if let (Some(x), Some(y)) = (bearing(p, a), bearing(p, b)) {
+            let (s, c) = (x - y).sin_cos();
+            if c < 0. && s.abs() < 1e-11 && ap + bp <= TAU * R / 2. {
+                return 0;
+            }
+            winding += s.atan2(c);
+        }
+    }
+    if winding.abs() > TAU / 2. && winding.signum() == signed_area(ring).signum() {
+        1
+    } else {
+        -1
+    }
+}
+fn polygon_position(polygon: &Polygon, p: P) -> i8 {
+    let mut location = ring_position(polygon.exterior(), p);
+    if signed_area(polygon.exterior()) < 0. {
+        location = -location
+    }
+    if location == 1 {
+        for hole in polygon.interiors() {
+            let pos = ring_position(hole, p);
+            if pos >= 0 {
+                return -pos;
+            }
+        }
+    }
+    location
+}
 fn topology(name: &str, a: &G, b: &G) -> ResultOf<Value> {
+    if let (G::Polygon(poly), G::Point(pt)) | (G::Point(pt), G::Polygon(poly)) = (a, b) {
+        let location = polygon_position(poly, *pt);
+        let first = matches!(a, G::Polygon(_));
+        return match name {
+            "st_contains" => Ok(Bool(first && location == 1)),
+            "st_within" => Ok(Bool(!first && location == 1)),
+            "st_covers" => Ok(Bool(first && location >= 0)),
+            "st_coveredby" => Ok(Bool(!first && location >= 0)),
+            "st_disjoint" => Ok(Bool(location < 0)),
+            "st_touches" => Ok(Bool(location == 0)),
+            "st_intersects" => Ok(Bool(location >= 0)),
+            "st_equals" => Ok(Bool(false)),
+            "st_intersection" if location >= 0 => output(*pt),
+            "st_difference" if first => oriented_output(poly.clone()),
+            "st_difference" if location < 0 => output(*pt),
+            "st_union" if location >= 0 => oriented_output(poly.clone()),
+            "st_union" => oriented_output(G::GeometryCollection(geo::GeometryCollection(vec![
+                a.clone(),
+                b.clone(),
+            ]))),
+            _ => output(G::GeometryCollection(geo::GeometryCollection(vec![]))),
+        };
+    }
     use geo::{BooleanOps, Relate};
     if let (G::Point(x), G::Point(y)) = (a, b) {
         return match name {
@@ -890,6 +1001,9 @@ fn topology(name: &str, a: &G, b: &G) -> ResultOf<Value> {
     }))
 }
 fn ring_area(l: &LineString) -> f64 {
+    signed_area(l).abs()
+}
+fn signed_area(l: &LineString) -> f64 {
     fn xyz(c: geo::Coord) -> [f64; 3] {
         let (s, x) = c.x.to_radians().sin_cos();
         let (y, z) = c.y.to_radians().sin_cos();
@@ -910,7 +1024,6 @@ fn ring_area(l: &LineString) -> f64 {
             2. * dot(a, cross).atan2(1. + dot(a, b) + dot(b, c) + dot(c, a))
         })
         .sum::<f64>()
-        .abs()
         * R
         * R
 }
@@ -1060,7 +1173,10 @@ fn binary_options(bytes: &[u8], opts: &[Value]) -> ResultOf<Value> {
         return binary_geometry(bytes);
     }
     if opts.first() == Some(&Bool(true)) {
-        return Err("oriented WKB requires spherical interior selection".into());
+        if opts.iter().skip(1).any(|v| v == &Bool(true)) {
+            return Err("incompatible geography options".into());
+        }
+        return oriented_output(decode_binary(bytes)?);
     }
     let g = read(&binary_geometry(bytes)?)?;
     output(normalize_edges(
@@ -1071,6 +1187,9 @@ fn binary_options(bytes: &[u8], opts: &[Value]) -> ResultOf<Value> {
     )?)
 }
 fn binary_geometry(bytes: &[u8]) -> ResultOf<Value> {
+    output(decode_binary(bytes)?)
+}
+fn decode_binary(bytes: &[u8]) -> ResultOf<G> {
     if bytes.len() > 1 << 22 {
         return Err("WKB too large".into());
     }
@@ -1079,7 +1198,7 @@ fn binary_geometry(bytes: &[u8]) -> ResultOf<Value> {
     if !r.0.is_empty() {
         return Err("trailing WKB bytes".into());
     }
-    output(g)
+    Ok(g)
 }
 fn write_binary(g: &G, out: &mut Vec<u8>) -> ResultOf<()> {
     fn word(out: &mut Vec<u8>, n: usize) {
@@ -1859,5 +1978,15 @@ fn geographic_mixed_overlay() -> ResultOf<()> {
         r.rows,
         [vec![Bool(true), Int(2), Bool(true), Int(1), Bool(true)]]
     );
+    Ok(())
+}
+
+#[test]
+fn geographic_large_interior() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let result=db.query("WITH s AS (SELECT ST_GEOGFROMTEXT('POLYGON((-1 -1,-1 1,1 1,1 -1,-1 -1))',oriented=>true) p, ST_GEOGFROMTEXT('POLYGON((-1 -1,-1 1,1 1,1 -1,-1 -1))') q, ST_GEOGPOINT(0,0) a,ST_GEOGPOINT(180,0) b) SELECT ST_AREA(p)>5e14,ST_AREA(q)<5e10,ST_CONTAINS(p,b),ST_CONTAINS(q,a),ST_DISJOINT(p,a),ST_DISJOINT(q,b),ST_COVERS(p,ST_GEOGPOINT(1,1)),ST_BOUNDINGBOX(ST_GEOGFROMTEXT('LINESTRING(179 0,-179 1)')).xmax FROM s")?;
+    let mut expected = vec![Bool(true); 7];
+    expected.push(number(181.)?);
+    assert_eq!(result.rows, [expected]);
     Ok(())
 }

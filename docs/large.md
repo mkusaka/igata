@@ -470,6 +470,9 @@ bounds, exhaustion and CYCLE are covered by the [catalog tests](../scripts/workl
 CREATE TABLE COPY and CLONE materialize independent snapshots of source
 rows and rules, including identity cursors. A WHERE filter can restrict
 a clone. CLONE DATA INTO appends selected rows using target validation.
+CREATE TABLE LIKE copies the schema with a fresh identity cursor and no
+source rows. ALTER COLUMN SET GENERATED AS IDENTITY only affects future
+inserts. DROP GENERATED preserves previously committed values.
 
 Parameterized STRING and BYTES columns enforce character and byte lengths,
 respectively. NUMERIC(p,s) and BIGNUMERIC(p,s) round to the declared scale
@@ -1124,7 +1127,10 @@ subdivision with a nine-metre midpoint criterion and bounded recursion.
 The make_valid option polygonizes crossing rings with an even-odd fill.
 The same options apply to binary and hexadecimal WKB inputs. Mixed overlays
 handle point membership and clip lines against polygons in the local projection.
-Full KML documents, large oriented polygon interiors and general curve overlays remain
+Oriented WKT and WKB preserve clockwise exterior rings for large interiors.
+Signed spherical triangles determine area. Point membership uses the winding
+of bearings and distinguishes the antipode. Bounding boxes can cross 180 degrees.
+Full KML documents and general curve overlays remain
 outside the tested subset. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
 

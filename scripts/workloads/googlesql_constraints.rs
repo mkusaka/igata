@@ -911,3 +911,38 @@ fn generation_update_and_merge() -> ResultOf<()> {
     );
     Ok(())
 }
+
+#[test]
+fn identity_alter_affects_future_rows() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(id INT64, x INT64)")?;
+    db.execute("INSERT t VALUES(55,1)")?;
+    db.execute("ALTER TABLE t ALTER COLUMN id SET GENERATED AS IDENTITY(START WITH 7)")?;
+    db.execute("INSERT t(x) VALUES (2),(3)")?;
+    assert!(db.execute("INSERT t(id,x) VALUES(9,4)").is_err());
+    db.execute("ALTER TABLE t ALTER COLUMN id DROP GENERATED")?;
+    db.execute("INSERT t(id,x) VALUES (20,4)")?;
+    assert_eq!(
+        db.query("SELECT id FROM t ORDER BY x")?.rows,
+        [vec![Int(55)], vec![Int(7)], vec![Int(8)], vec![Int(20)]]
+    );
+    Ok(())
+}
+
+#[test]
+fn identity_like_copies_schema_only() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute(
+        "CREATE TABLE src(id INT64 AS IDENTITY(START WITH 42), x INT64 NOT NULL, y INT64 AS (x*2))",
+    )?;
+    db.execute("INSERT src(x) VALUES(1),(2)")?;
+    db.execute("CREATE TABLE t LIKE src")?;
+    assert!(db.query("SELECT * FROM t")?.rows.is_empty());
+    assert!(db.execute("INSERT t(x) VALUES(NULL)").is_err());
+    db.execute("INSERT t(x) VALUES(3)")?;
+    assert_eq!(
+        db.query("SELECT * FROM t")?.rows,
+        [vec![Int(42), Int(3), Int(6)]]
+    );
+    Ok(())
+}
