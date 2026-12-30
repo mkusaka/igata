@@ -682,6 +682,10 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     support.push_str(include_str!("support.in"));
     if dynamic {
         output.put(&dir.join("dynamic.rs"), include_str!("dynamic.in"))?;
+        output.put(
+            &dir.join("dynamic/gc_ops.rs"),
+            include_str!("dynamic_gc.in"),
+        )?;
         writeln!(
             support,
             "pub mod dynamic;pub use dynamic::function_signature;pub const DYNAMIC_PROFILE:&str={:?};",

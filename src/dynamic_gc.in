@@ -1,0 +1,396 @@
+//! Aggregate instructions for runtime-defined functions.
+use super::*;
+use crate::gc;
+#[derive(Debug)]
+pub(super) enum Action {
+    Object(u8, &'static Layout, usize),
+    Length,
+    Descriptor(Ty),
+    MatchDescriptor(Ty),
+    Convert(u8),
+    Cast(u8, Ty),
+}
+
+pub(super) fn check_descriptor(site: &Site, s: &mut Stack, target: Ty) -> R<Ty> {
+    let desc = site
+        .types
+        .iter()
+        .find(|t| t.ty == target & !(EXACT | REQUIRED))
+        .and_then(|t| t.descriptor)
+        .ok_or(BAD)?;
+    let actual = s.pop(0)?;
+    if actual != 0 && !subtype(actual, desc | (target & EXACT)) {
+        return Err(BAD);
+    }
+    Ok(target | (actual & EXACT))
+}
+pub(super) fn same_descriptor(rt: &mut Runtime, raw: u64, d: u64, ty: Ty) -> R<bool> {
+    let read = |rt: &mut Runtime| rt.heap.matches_descriptor(raw, d, ty & REQUIRED == 0);
+    if ty & SHARED != 0 {
+        rt.entities(true, read)
+    } else {
+        read(rt)
+    }
+}
+pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -> R<Action> {
+    match n {
+        34 => {
+            let layout = site.types.get(r.idx()?).ok_or(BAD)?;
+            let descriptor = layout.descriptor.ok_or(BAD)?;
+            let actual = s.pop(0)?;
+            if actual != 0 && !subtype(actual, layout.ty) {
+                return Err(BAD);
+            }
+            s.push(descriptor | REQUIRED | (actual & EXACT))?;
+            return Ok(Action::Descriptor(descriptor));
+        }
+        35 | 36 => {
+            let target =
+                check_descriptor(site, s, r.heap(site)? | if n == 35 { REQUIRED } else { 0 })?;
+            s.pop(family(target))?;
+            s.push(target)?;
+            return Ok(Action::MatchDescriptor(target));
+        }
+        15 => {
+            let ty = s.pop(0)?;
+            if ty != 0 && !subtype(ty, ARRAY | (ty & SHARED)) {
+                return Err(BAD);
+            }
+            s.push(I)?;
+            return Ok(Action::Length);
+        }
+        20..=23 => {
+            let target = r.heap(site)? | if n & 1 == 0 { REQUIRED } else { 0 };
+            let src = s.pop(0)?;
+            if src != 0 && (!reference(src) || family(src) != family(target)) {
+                return Err(BAD);
+            }
+            s.push(if n < 22 { I } else { target })?;
+            return Ok(Action::Cast(n, target));
+        }
+        26..=30 => {
+            match n {
+                26 | 27 => {
+                    let (from, to) = if n == 26 {
+                        (EXTERN, ANY)
+                    } else {
+                        (ANY, EXTERN)
+                    };
+                    let actual = s.pop(0)?;
+                    if actual != 0 && !subtype(actual, from | (actual & SHARED)) {
+                        return Err(BAD);
+                    }
+                    s.push(to | (actual & (REQUIRED | SHARED)))?;
+                }
+                28 => {
+                    s.pop(I)?;
+                    s.push(I31 | REQUIRED)?;
+                }
+                _ => {
+                    s.pop(I31)?;
+                    s.push(I)?;
+                }
+            }
+            return Ok(Action::Convert(n));
+        }
+        _ => {}
+    }
+    let layout = site.types.get(r.idx()?).ok_or(BAD)?;
+    let ty = layout.ty;
+    let desc = matches!(n, 32 | 33);
+    let n = if desc { n - 32 } else { n };
+    if kind(ty) != if n < 6 { STRUCT } else { ARRAY } {
+        return Err(BAD);
+    }
+    let mut immediate = 0;
+    match n {
+        0 | 1 => {
+            if desc != layout.descriptor.is_some() {
+                return Err(BAD);
+            }
+            if let Some(d) = layout.descriptor {
+                s.pop(d | EXACT)?;
+            }
+            for field in layout.fields.iter().rev() {
+                value(field.ty)?;
+                if n == 0 {
+                    s.pop(field.ty)?;
+                } else if field.ty & REQUIRED != 0 {
+                    return Err(BAD);
+                }
+            }
+            s.push(ty | REQUIRED | EXACT)?;
+        }
+        2..=5 => {
+            immediate = r.idx()?;
+            let f = layout.fields.get(immediate).ok_or(BAD)?;
+            if n == 5 {
+                if !f.mutable {
+                    return Err(BAD);
+                }
+                s.pop(value(f.ty)?)?;
+            } else if (n == 2) != (f.bits == 0) {
+                return Err(BAD);
+            }
+            s.pop(ty)?;
+            if n != 5 {
+                s.push(f.ty)?;
+            }
+        }
+        _ => {
+            let f = layout.fields.first().ok_or(BAD)?;
+            let t = value(f.ty)?;
+            match n {
+                6 => s.consume(&[t, I])?,
+                7 => {
+                    if t & REQUIRED != 0 {
+                        return Err(BAD);
+                    }
+                    s.pop(I)?;
+                }
+                8 => {
+                    immediate = r.idx()?;
+                    if immediate > 10000 {
+                        return Err(BAD);
+                    }
+                    for _ in 0..immediate {
+                        s.pop(t)?;
+                    }
+                }
+                11..=13 => {
+                    if (n == 11) != (f.bits == 0) {
+                        return Err(BAD);
+                    }
+                    s.consume(&[ty, I])?;
+                    s.push(t)?;
+                }
+                14 | 16 => {
+                    if !f.mutable {
+                        return Err(BAD);
+                    }
+                    if n == 16 {
+                        s.pop(I)?;
+                    }
+                    s.consume(&[ty, I, t])?;
+                }
+                17 => {
+                    let src = site.types.get(r.idx()?).ok_or(BAD)?;
+                    if !f.mutable || kind(src.ty) != ARRAY || (src.ty ^ ty) & SHARED != 0 {
+                        return Err(BAD);
+                    }
+                    let g = src.fields.first().ok_or(BAD)?;
+                    if f.bits != g.bits || !subtype(g.ty, t) {
+                        return Err(BAD);
+                    }
+                    s.consume(&[ty, I, src.ty, I, I])?;
+                }
+                _ => return Err(BAD),
+            }
+            if n <= 8 {
+                s.push(ty | REQUIRED | EXACT)?;
+            }
+        }
+    }
+    Ok(Action::Object(n, layout, immediate))
+}
+
+pub(super) fn accepts(rt: &mut Runtime, raw: u64, target: Ty) -> R<bool> {
+    if raw == u64::MAX {
+        return Ok(target & REQUIRED == 0);
+    }
+    let actual = match kind(target) {
+        ANY | EXTERN | EXN => return Ok(true),
+        I31 => return Ok(gc::is_i31(raw)),
+        FUNC => function_signature(rt, usize::try_from(raw).map_err(|_| BAD)?).map(|i| i as u32),
+        STRUCT | ARRAY | EQ => {
+            if gc::is_i31(raw) {
+                return Ok(kind(target) == EQ);
+            }
+            if gc::is_shared(raw) != (target & SHARED != 0) {
+                return Ok(false);
+            }
+            let test = |rt: &mut Runtime| -> R<Option<u32>> {
+                Ok(
+                    if kind(target) == STRUCT && !rt.heap.is_struct(raw)
+                        || kind(target) == ARRAY && !rt.heap.is_array(raw)
+                    {
+                        None
+                    } else {
+                        rt.heap.type_id(raw).ok()
+                    },
+                )
+            };
+            if gc::is_shared(raw) {
+                rt.entities(true, test)?
+            } else {
+                test(rt)?
+            }
+        }
+        _ => return Ok(false),
+    };
+    let Some(actual) = actual else {
+        return Ok(false);
+    };
+    let Some(id) = index(target) else {
+        return Ok(true);
+    };
+    Ok(if target & EXACT != 0 {
+        actual == id as u32
+    } else {
+        crate::gc_subtype(actual, id as u32)
+    })
+}
+
+impl Action {
+    pub(super) fn apply(&self, rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], h: usize) -> R<()> {
+        let (n, t, imm) = match *self {
+            Self::Descriptor(ty) => {
+                let read = |rt: &mut Runtime| rt.heap.descriptor(x[h - 1]);
+                x[h - 1] = if ty & SHARED != 0 {
+                    rt.entities(true, read)?
+                } else {
+                    read(rt)?
+                };
+                return Ok(());
+            }
+            Self::MatchDescriptor(ty) => {
+                if !same_descriptor(rt, x[h - 2], x[h - 1], ty)? {
+                    return Err(Trap::InvalidReference);
+                }
+                return Ok(());
+            }
+            Self::Length => {
+                let raw = x[h - 1];
+                let len = |rt: &mut Runtime| rt.heap.array_len(raw);
+                x[h - 1] = if gc::is_shared(raw) {
+                    rt.entities(true, len)?
+                } else {
+                    len(rt)?
+                };
+                return Ok(());
+            }
+            Self::Convert(op) => {
+                let a = x[h - 1];
+                x[h - 1] = match op {
+                    28 => gc::i31(a),
+                    29 | 30 => gc::i31_get(a, op == 29)?,
+                    _ => a,
+                };
+                return Ok(());
+            }
+            Self::Cast(op, ty) => {
+                let ok = accepts(rt, x[h - 1], ty)?;
+                if op < 22 {
+                    x[h - 1] = u64::from(ok)
+                } else if !ok {
+                    return Err(Trap::InvalidReference);
+                }
+                return Ok(());
+            }
+            Self::Object(n, t, i) => (n, t, i),
+        };
+        let id = index(t.ty).ok_or(BAD)? as u32;
+        let shared = t.ty & SHARED != 0;
+        let fields = match n {
+            0 | 1 => Some(t.fields.len() as u64),
+            6 | 7 => Some(x[h - 1]),
+            8 => Some(imm as u64),
+            _ => None,
+        };
+        if !shared && fields.is_some_and(|n| rt.heap.pressure(n)) {
+            rt.collect(&x[..h])?;
+        }
+        let mut exec = |rt: &mut Runtime| -> R<()> {
+            let read = |i: usize| u128::from(x[i]) | (u128::from(hi[i]) << 64);
+            let default = |t: Ty| if reference(t) { u64::MAX as u128 } else { 0 };
+            match n {
+                0 | 1 => {
+                    let top = h - usize::from(t.descriptor.is_some());
+                    let first = if n == 0 { top - t.fields.len() } else { top };
+                    let values = t
+                        .fields
+                        .iter()
+                        .enumerate()
+                        .map(|(i, f)| {
+                            if n == 0 {
+                                gc::pack(read(first + i), f.bits)
+                            } else {
+                                default(f.ty)
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    x[first] = if t.descriptor.is_some() {
+                        rt.heap.described(id, &values, x[top])?
+                    } else {
+                        rt.heap.struct_new(id, &values)?
+                    };
+                    hi[first] = 0;
+                }
+                2..=4 => {
+                    let val = gc::unpack(
+                        rt.heap.struct_get(x[h - 1], imm as u32)?,
+                        t.fields[imm].bits,
+                        n == 3,
+                    );
+                    x[h - 1] = val as u64;
+                    hi[h - 1] = (val >> 64) as u64;
+                }
+                5 => rt.heap.struct_set(
+                    x[h - 2],
+                    imm as u32,
+                    gc::pack(read(h - 1), t.fields[imm].bits),
+                )?,
+                _ => {
+                    let f = t.fields[0];
+                    match n {
+                        6 | 7 => {
+                            let i = if n == 6 { h - 2 } else { h - 1 };
+                            let init = if n == 6 {
+                                gc::pack(read(i), f.bits)
+                            } else {
+                                default(f.ty)
+                            };
+                            x[i] = rt.heap.array_new(id, init, x[h - 1])?;
+                            hi[i] = 0;
+                        }
+                        8 => {
+                            let i = h - imm;
+                            let vals = (i..h)
+                                .map(|j| gc::pack(read(j), f.bits))
+                                .collect::<Vec<_>>();
+                            x[i] = rt.heap.array_fixed(id, &vals)?;
+                            hi[i] = 0;
+                        }
+                        11..=13 => {
+                            let val =
+                                gc::unpack(rt.heap.array_get(x[h - 2], x[h - 1])?, f.bits, n == 12);
+                            x[h - 2] = val as u64;
+                            hi[h - 2] = (val >> 64) as u64;
+                        }
+                        14 => {
+                            rt.heap
+                                .array_set(x[h - 3], x[h - 2], gc::pack(read(h - 1), f.bits))?
+                        }
+                        16 => rt.heap.array_fill(
+                            x[h - 4],
+                            x[h - 3],
+                            gc::pack(read(h - 2), f.bits),
+                            x[h - 1],
+                        )?,
+                        17 => {
+                            rt.heap
+                                .array_copy(x[h - 5], x[h - 4], x[h - 3], x[h - 2], x[h - 1])?
+                        }
+                        _ => return Err(BAD),
+                    }
+                }
+            }
+            Ok(())
+        };
+        if shared {
+            rt.entities(true, exec)
+        } else {
+            exec(rt)
+        }
+    }
+}

@@ -379,3 +379,8 @@ fn function_environments_snapshot_shared_code_before_validation() {
         include_str!("fixtures/environment_shared.in"),
     );
 }
+
+#[test]
+fn function_environments_trace_gc_and_call_typed_references() {
+    check("environment_gc", include_str!("fixtures/environment_gc.in"));
+}

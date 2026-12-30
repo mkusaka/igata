@@ -1,31 +1,110 @@
 //! Checked runtime fallback for guest-provided func.new bodies.
 //! Generated only in modules using the function environment extension.
 use super::{DYNAMIC_PROFILE, Runtime, SIGNATURES, Step, Trap, binary, simd, unary, vector_memory};
+mod gc_ops;
+use std::borrow::Cow;
 use std::sync::Arc;
+type Ty = u64;
 
 type R<T> = Result<T, Trap>;
 const BAD: Trap = Trap::Unreachable;
 const LIMIT: Trap = Trap::ResourceLimitExceeded;
-const I: u8 = 0x7f;
-const L: u8 = 0x7e;
-const F: u8 = 0x7d;
-const D: u8 = 0x7c;
-const V: u8 = 0x7b;
-const FUNC: u8 = 0x70;
-const EXN: u8 = 0x69;
+const I: Ty = 0x7f;
+const L: Ty = 0x7e;
+const F: Ty = 0x7d;
+const D: Ty = 0x7c;
+const V: Ty = 0x7b;
+const FUNC: Ty = 0x70;
+const EXN: Ty = 0x69;
 
+const ARRAY: Ty = 0x6a;
+const STRUCT: Ty = 0x6b;
+const I31: Ty = 0x6c;
+const EQ: Ty = 0x6d;
+const ANY: Ty = 0x6e;
+const EXTERN: Ty = 0x6f;
+const SHARED: Ty = 0x100;
+const REQUIRED: Ty = 0x200;
+const EXACT: Ty = 0x400;
+
+fn kind(t: Ty) -> Ty {
+    t & 255
+}
+fn reference(t: Ty) -> bool {
+    (EXN..=0x74).contains(&kind(t))
+}
+fn index(t: Ty) -> Option<usize> {
+    (t >> 12).checked_sub(1).map(|x| x as usize)
+}
+fn family(t: Ty) -> Ty {
+    let top = match kind(t) {
+        FUNC | 0x73 => FUNC,
+        EXTERN | 0x72 => EXTERN,
+        EXN | 0x74 => EXN,
+        _ => ANY,
+    };
+    top | (t & SHARED)
+}
+fn subtype(actual: Ty, expected: Ty) -> bool {
+    if actual == expected {
+        return true;
+    }
+    if !reference(actual)
+        || !reference(expected)
+        || family(actual) != family(expected)
+        || (expected & REQUIRED != 0 && actual & REQUIRED == 0)
+    {
+        return false;
+    }
+    if matches!(kind(actual), 0x71..=0x74) {
+        return true;
+    }
+    if let Some(target) = index(expected) {
+        let Some(a) = index(actual) else { return false };
+        return if expected & EXACT != 0 {
+            actual & EXACT != 0 && a == target
+        } else {
+            super::gc_subtype(a as u32, target as u32)
+        };
+    }
+    kind(actual) == kind(expected)
+        || kind(expected) == ANY
+        || kind(expected) == EQ && matches!(kind(actual), I31 | STRUCT | ARRAY)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Field {
+    pub ty: Ty,
+    pub bits: u8,
+    pub mutable: bool,
+}
+#[derive(Debug)]
+pub struct Layout {
+    pub descriptor: Option<Ty>,
+    pub ty: Ty,
+    pub fields: &'static [Field],
+    pub signature: Signature,
+}
+impl Layout {
+    fn function(&self) -> R<&Signature> {
+        if kind(self.ty) != FUNC {
+            return Err(BAD);
+        }
+        Ok(&self.signature)
+    }
+}
 #[derive(Debug)]
 pub struct Signature {
-    pub params: &'static [u8],
-    pub results: &'static [u8],
+    pub params: &'static [Ty],
+    pub results: &'static [Ty],
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Table {
     pub index: usize,
-    pub addr: u8,
+    pub addr: Ty,
     pub shared: bool,
     pub callable: bool,
-    pub plain: bool,
+    pub element: Ty,
 }
 #[derive(Debug)]
 pub struct Site {
@@ -33,11 +112,11 @@ pub struct Site {
     pub code: usize,
     pub ty: usize,
     pub signature: Signature,
-    pub functions: &'static [(usize, Signature)],
-    pub globals: &'static [(usize, u8, bool, bool)],
-    pub memories: &'static [(usize, u8)],
+    pub functions: &'static [(usize, Ty, Signature)],
+    pub globals: &'static [(usize, Ty, bool, bool)],
+    pub memories: &'static [(usize, Ty)],
     pub tables: &'static [Table],
-    pub types: &'static [(usize, Signature)],
+    pub types: &'static [Layout],
     pub tags: &'static [(u32, Signature)],
 }
 
@@ -72,6 +151,7 @@ struct Label {
 }
 #[derive(Debug)]
 enum Op {
+    Gc(gc_ops::Action),
     Trap,
     Nop,
     Return,
@@ -80,7 +160,11 @@ enum Op {
     Branch(usize, bool),
     Switch(Vec<usize>),
     Call(usize, usize, bool),
-    Indirect(Table, usize, usize, bool),
+    Indirect(Option<Table>, usize, usize, bool),
+    NonNull,
+    NullBranch(usize, bool),
+    CastBranch(usize, Ty, bool, bool),
+    RefEq,
     Throw(u32, usize),
     ThrowRef,
     Pause,
@@ -208,7 +292,46 @@ impl Bytes<'_> {
     fn idx(&mut self) -> R<usize> {
         Ok(self.leb(32, false)? as usize)
     }
-    fn memarg(&mut self, site: &Site, max: u8, atomic: Option<u8>) -> R<(usize, u8, u64)> {
+    fn heap(&mut self, site: &Site) -> R<Ty> {
+        let flag = match self.0.first() {
+            Some(0x62) => {
+                self.byte()?;
+                EXACT
+            }
+            Some(0x65) => {
+                self.byte()?;
+                SHARED
+            }
+            _ => 0,
+        };
+        let id = self.leb(33, true)? as i64;
+        if id < 0 {
+            if !(-23..=-12).contains(&id) || flag == EXACT {
+                return Err(BAD);
+            }
+            Ok(flag | (id + 128) as Ty)
+        } else {
+            if flag == SHARED {
+                return Err(BAD);
+            }
+            Ok(flag | site.types.get(id as usize).ok_or(BAD)?.ty)
+        }
+    }
+    fn val(&mut self, site: &Site) -> R<Ty> {
+        let t = self.byte()?;
+        if matches!(t, 0x63 | 0x64) {
+            Ok(self.heap(site)? | if t == 0x64 { REQUIRED } else { 0 })
+        } else if t == 0x65 {
+            let abstract_type = self.byte()? as Ty;
+            if !reference(abstract_type) {
+                return Err(BAD);
+            }
+            Ok(abstract_type | SHARED)
+        } else {
+            value(t as Ty)
+        }
+    }
+    fn memarg(&mut self, site: &Site, max: u8, atomic: Option<u8>) -> R<(usize, Ty, u64)> {
         let flags = self.idx()?;
         let i = if flags & 64 != 0 { self.idx()? } else { 0 };
         if flags & 16 != 0 {
@@ -228,9 +351,10 @@ impl Bytes<'_> {
     }
 }
 
-fn value(t: u8) -> R<u8> {
+fn value(t: Ty) -> R<Ty> {
     match t {
-        I | L | FUNC | EXN => Ok(t),
+        I | L => Ok(t),
+        t if reference(t) => Ok(t),
         F | D if DYNAMIC_PROFILE != "deterministic" => Ok(t),
         V if DYNAMIC_PROFILE != "scalar" => Ok(t),
         _ => Err(BAD),
@@ -243,16 +367,16 @@ struct Block {
     label: usize,
     start: usize,
     base: usize,
-    params: &'static [u8],
-    result: &'static [u8],
+    params: &'static [Ty],
+    result: Cow<'static, [Ty]>,
     dead: bool,
 }
 struct Stack {
-    types: Vec<u8>,
+    types: Vec<Ty>,
     blocks: Vec<Block>,
 }
 impl Stack {
-    fn pop(&mut self, t: u8) -> R<u8> {
+    fn pop(&mut self, t: Ty) -> R<Ty> {
         let block = self.blocks.last().ok_or(BAD)?;
         if self.types.len() == block.base && block.dead {
             return Ok(t);
@@ -261,18 +385,18 @@ impl Stack {
             return Err(BAD);
         }
         let actual = self.types.pop().ok_or(BAD)?;
-        if actual != 0 && t != 0 && actual != t {
+        if actual != 0 && t != 0 && !subtype(actual, t) {
             return Err(BAD);
         }
-        Ok(t.max(actual))
+        Ok(if t == 0 { actual } else { t })
     }
-    fn consume(&mut self, args: &[u8]) -> R<()> {
+    fn consume(&mut self, args: &[Ty]) -> R<()> {
         for &t in args.iter().rev() {
             self.pop(value(t)?)?;
         }
         Ok(())
     }
-    fn push(&mut self, t: u8) -> R<()> {
+    fn push(&mut self, t: Ty) -> R<()> {
         self.types.push(value(t)?);
         Ok(())
     }
@@ -281,14 +405,14 @@ impl Stack {
         self.types.truncate(block.base);
         block.dead = true;
     }
-    fn target(&self, depth: usize) -> R<(usize, &[u8])> {
+    fn target(&self, depth: usize) -> R<(usize, &[Ty])> {
         let block = self.blocks.iter().rev().nth(depth).ok_or(BAD)?;
         Ok((
             block.label,
             if block.kind == 3 {
                 block.params
             } else {
-                block.result
+                &block.result
             },
         ))
     }
@@ -303,7 +427,10 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     let mut locals = sig.params.to_vec();
     for _ in 0..r.idx()? {
         let n = r.idx()?;
-        let ty = value(r.byte()?)?;
+        let ty = r.val(site)?;
+        if ty & REQUIRED != 0 {
+            return Err(BAD);
+        }
         let end = locals.len().checked_add(n).ok_or(BAD)?;
         if end > 50000 {
             return Err(BAD);
@@ -321,7 +448,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
             start: 0,
             base: 0,
             params: &[],
-            result: sig.results,
+            result: Cow::Borrowed(sig.results),
             dead: false,
         }],
     };
@@ -363,34 +490,22 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 if op == 4 {
                     s.pop(I)?;
                 }
-                let (params, result): (&'static [u8], &'static [u8]) =
+                let (params, result): (&'static [Ty], Cow<'static, [Ty]>) =
                     match r.0.first().copied().ok_or(BAD)? {
                         0x40 => {
                             r.byte()?;
-                            (&[], &[])
+                            (&[], Cow::Borrowed(&[]))
                         }
-                        I | L | F | D | V | FUNC | EXN => {
-                            let ty = value(r.byte()?)?;
-                            (
-                                &[],
-                                match ty {
-                                    I => &[I],
-                                    L => &[L],
-                                    F => &[F],
-                                    D => &[D],
-                                    V => &[V],
-                                    EXN => &[EXN],
-                                    _ => &[FUNC],
-                                },
-                            )
+                        0x63..=0x65 | 0x69..=0x74 | 0x7b..=0x7f => {
+                            (&[], Cow::Owned(vec![r.val(site)?]))
                         }
                         _ => {
-                            let i = usize::try_from(r.leb(33, true)?).map_err(|_| BAD)?;
-                            let (_, ty) = site.types.get(i).ok_or(BAD)?;
-                            for &t in ty.results {
+                            let id = usize::try_from(r.leb(33, true)?).map_err(|_| BAD)?;
+                            let sig = site.types.get(id).ok_or(BAD)?.function()?;
+                            for &t in sig.results {
                                 value(t)?;
                             }
-                            (ty.params, ty.results)
+                            (sig.params, Cow::Borrowed(sig.results))
                         }
                     };
                 s.consume(params)?;
@@ -403,7 +518,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         if kind > 3 {
                             return Err(BAD);
                         }
-                        let (tag, args): (_, &[u8]) = if kind < 2 {
+                        let (tag, args): (_, &[Ty]) = if kind < 2 {
                             let (tag, t) = site.tags.get(r.idx()?).ok_or(BAD)?;
                             (Some(*tag), t.params)
                         } else {
@@ -424,6 +539,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 } else {
                     outer
                 };
+                let count = if op == 3 { params.len() } else { result.len() };
                 s.blocks.push(Block {
                     scope,
                     kind: op,
@@ -437,13 +553,13 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 labels.push(Label {
                     dest: code.len() + 1,
                     base: base + local,
-                    count: if op == 3 { params.len() } else { result.len() },
+                    count,
                 });
                 if op == 4 { Op::If(0) } else { Op::Nop }
             }
             5 | 11 => {
-                let result = s.blocks.last().ok_or(BAD)?.result;
-                s.consume(result)?;
+                let result = s.blocks.last().ok_or(BAD)?.result.clone();
+                s.consume(&result)?;
                 let mut b = s.blocks.pop().ok_or(BAD)?;
                 if s.types.len() != b.base {
                     return Err(BAD);
@@ -471,7 +587,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     if b.kind != 3 {
                         labels[b.label].dest = code.len() + 1;
                     }
-                    s.types.extend(result);
+                    s.types.extend_from_slice(&result);
                     Op::Nop
                 }
             }
@@ -492,7 +608,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         r.idx()?
                     };
                     let (id, ts) = s.target(d)?;
-                    if types.is_some_and(|previous: &[u8]| previous != ts) {
+                    if types.is_some_and(|previous: &[Ty]| previous != ts) {
                         return Err(BAD);
                     }
                     types = Some(ts);
@@ -522,18 +638,26 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.unreachable();
                 Op::ThrowRef
             }
-            17 | 19 => {
-                let (sig_id, ty) = site.types.get(r.idx()?).ok_or(BAD)?;
-                let table = *site.tables.get(r.idx()?).ok_or(BAD)?;
-                if !table.callable {
-                    return Err(BAD);
-                }
-                s.pop(table.addr)?;
+            17 | 19 | 20 | 21 => {
+                let layout = site.types.get(r.idx()?).ok_or(BAD)?;
+                let ty = layout.function()?;
+                let sig_id = index(layout.ty).ok_or(BAD)?;
+                let table = if op < 20 {
+                    let table = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                    if !table.callable {
+                        return Err(BAD);
+                    }
+                    s.pop(table.addr)?;
+                    Some(table)
+                } else {
+                    s.pop(layout.ty)?;
+                    None
+                };
                 s.consume(ty.params)?;
                 for &t in ty.results {
                     value(t)?;
                 }
-                if op == 19 {
+                if matches!(op, 19 | 21) {
                     if ty.results != sig.results {
                         return Err(BAD);
                     }
@@ -541,10 +665,10 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 } else {
                     s.types.extend_from_slice(ty.results);
                 }
-                Op::Indirect(table, *sig_id, ty.params.len(), op == 19)
+                Op::Indirect(table, sig_id, ty.params.len(), matches!(op, 19 | 21))
             }
             16 | 18 => {
-                let (func, call) = site.functions.get(r.idx()?).ok_or(BAD)?;
+                let (func, _, call) = site.functions.get(r.idx()?).ok_or(BAD)?;
                 s.consume(call.params)?;
                 for &ty in call.results {
                     value(ty)?;
@@ -568,14 +692,14 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     if r.idx()? != 1 {
                         return Err(BAD);
                     }
-                    value(r.byte()?)?
+                    r.val(site)?
                 } else {
                     0
                 };
                 s.pop(I)?;
                 let a = s.pop(ty)?;
                 let b = s.pop(a)?;
-                if matches!(b, FUNC | EXN) && op == 27 {
+                if reference(b) && op == 27 {
                     return Err(BAD);
                 }
                 s.types.push(b);
@@ -619,13 +743,13 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 let t = *site.tables.get(r.idx()?).ok_or(BAD)?;
                 let kind = table.unwrap_or(op);
                 let mut source = None;
-                if kind != 16 && !t.plain {
+                if kind != 16 && !reference(t.element) {
                     return Err(BAD);
                 }
                 match kind {
                     14 => {
                         let u = *site.tables.get(r.idx()?).ok_or(BAD)?;
-                        if !u.plain {
+                        if !subtype(u.element, t.element) {
                             return Err(BAD);
                         }
                         s.consume(&[
@@ -636,40 +760,74 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         source = Some(u);
                     }
                     15 => {
-                        s.consume(&[FUNC, t.addr])?;
+                        s.consume(&[t.element, t.addr])?;
                         s.push(t.addr)?;
                     }
                     16 => s.push(t.addr)?,
-                    17 => s.consume(&[t.addr, FUNC, t.addr])?,
+                    17 => s.consume(&[t.addr, t.element, t.addr])?,
                     37 => {
                         s.pop(t.addr)?;
-                        s.push(FUNC)?;
+                        s.push(t.element)?;
                     }
-                    38 => s.consume(&[t.addr, FUNC])?,
+                    38 => s.consume(&[t.addr, t.element])?,
                     _ => return Err(BAD),
                 }
                 Op::Table(kind, t, source)
             }
-            0xd0 => {
-                let t = match r.leb(33, true)? as i64 {
-                    -16 => FUNC,
-                    -23 => EXN,
-                    _ => return Err(BAD),
+            0xd5 | 0xd6 => {
+                let (label, ts) = s.target(r.idx()?)?;
+                let mut args = ts.to_vec();
+                let expected = if op == 0xd6 {
+                    let ty = args.pop().ok_or(BAD)?;
+                    if !reference(ty) {
+                        return Err(BAD);
+                    }
+                    ty & !REQUIRED
+                } else {
+                    0
                 };
-                s.push(t)?;
+                let raw = s.pop(expected)?;
+                if raw != 0 && !reference(raw) {
+                    return Err(BAD);
+                }
+                s.consume(&args)?;
+                s.types.extend(args);
+                if op == 0xd5 {
+                    s.types.push(if raw == 0 { 0 } else { raw | REQUIRED })
+                }
+                Op::NullBranch(label, op == 0xd6)
+            }
+            0xd0 => {
+                s.push(r.heap(site)?)?;
                 Op::Const(u64::MAX as u128)
             }
-            0xd1 => {
-                if !matches!(s.pop(0)?, 0 | FUNC | EXN) {
+            0xd1 | 0xd4 => {
+                let t = s.pop(0)?;
+                if t != 0 && !reference(t) {
+                    return Err(BAD);
+                }
+                if op == 0xd1 {
+                    s.push(I)?;
+                    Op::IsNull
+                } else {
+                    s.types.push(if t == 0 { 0 } else { t | REQUIRED });
+                    Op::NonNull
+                }
+            }
+            0xd2 => {
+                let (func, ty, _) = site.functions.get(r.idx()?).ok_or(BAD)?;
+                s.push(*ty | REQUIRED)?;
+                Op::Const(*func as u128)
+            }
+            0xd3 => {
+                let b = s.pop(0)?;
+                let a = s.pop(0)?;
+                let eq = EQ | ((a | b) & SHARED);
+                if a != 0 && !subtype(a, eq) || b != 0 && !subtype(b, eq) {
                     return Err(BAD);
                 }
                 s.push(I)?;
-                Op::IsNull
-            }
-            0xd2 => {
-                let (func, _) = site.functions.get(r.idx()?).ok_or(BAD)?;
-                s.push(FUNC)?;
-                Op::Const(*func as u128)
+                Op::RefEq
             }
             0x28..=0x3e => {
                 let (t, align) = match op {
@@ -728,6 +886,42 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 Op::Const(n as u128)
             }
             0x45..=0xcc => numeric(op, &mut s)?,
+            0xfb => {
+                let n = u8::try_from(r.idx()?).map_err(|_| BAD)?;
+                if matches!(n, 24 | 25 | 37 | 38) {
+                    let flags = r.byte()?;
+                    if flags > 3 {
+                        return Err(BAD);
+                    }
+                    let (label, ts) = s.target(r.idx()?)?;
+                    let mut args = ts.to_vec();
+                    let from = r.heap(site)? | if flags & 1 == 0 { REQUIRED } else { 0 };
+                    let mut to = r.heap(site)? | if flags & 2 == 0 { REQUIRED } else { 0 };
+                    if family(from) != family(to) {
+                        return Err(BAD);
+                    }
+                    let described = n >= 37;
+                    if described {
+                        to = gc_ops::check_descriptor(site, &mut s, to)?;
+                    }
+                    let diff = if flags & 2 == 0 {
+                        from
+                    } else {
+                        from | REQUIRED
+                    };
+                    let fail = matches!(n, 25 | 38);
+                    if !subtype(if fail { diff } else { to }, args.pop().ok_or(BAD)?) {
+                        return Err(BAD);
+                    }
+                    s.pop(from)?;
+                    s.consume(&args)?;
+                    s.types.extend(args);
+                    s.push(if fail { to } else { diff })?;
+                    Op::CastBranch(label, to, fail, described)
+                } else {
+                    Op::Gc(gc_ops::decode(n, &mut r, &mut s, site)?)
+                }
+            }
             0xfd => vector(&mut r, &mut s, site)?,
             0xfe => atomic(&mut r, &mut s, site)?,
             _ => return Err(BAD),
@@ -752,7 +946,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
             .iter()
             .enumerate()
             .skip(sig.params.len())
-            .filter_map(|(i, &t)| matches!(t, FUNC | EXN).then_some(i))
+            .filter_map(|(i, &t)| reference(t).then_some(i))
             .collect(),
         code,
         labels,
@@ -1013,6 +1207,7 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
         let h = *height;
         let mut branch = None;
         match *op {
+            Op::Gc(ref action) => action.apply(rt, x, hi, h)?,
             Op::Trap => return Err(BAD),
             Op::Nop => {}
             Op::Return => {
@@ -1037,11 +1232,15 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
                 branch = Some((ids[i], h - 1))
             }
             Op::Indirect(table, sig, n, tail) => {
-                let read = |rt: &mut Runtime| rt.table_get_at(table.index, x[h - 1]);
-                let raw = if table.shared {
-                    rt.entities(false, read)?
+                let raw = if let Some(table) = table {
+                    let read = |rt: &mut Runtime| rt.table_get_at(table.index, x[h - 1]);
+                    if table.shared {
+                        rt.entities(false, read)?
+                    } else {
+                        read(rt)?
+                    }
                 } else {
-                    read(rt)?
+                    x[h - 1]
                 };
                 let f = super::indirect_at(raw, sig, rt)?;
                 return Ok(if tail {
@@ -1050,6 +1249,28 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
                     Step::Call(f, h - 1 - n, pc)
                 });
             }
+            Op::NullBranch(label, non_null) => {
+                if (x[h - 1] != u64::MAX) == non_null {
+                    branch = Some((label, if non_null { h } else { h - 1 }));
+                }
+            }
+            Op::CastBranch(label, to, fail, described) => {
+                let top = h - usize::from(described);
+                let matches = if described {
+                    gc_ops::same_descriptor(rt, x[top - 1], x[top], to)?
+                } else {
+                    gc_ops::accepts(rt, x[top - 1], to)?
+                };
+                if matches != fail {
+                    branch = Some((label, top));
+                }
+            }
+            Op::NonNull => {
+                if x[h - 1] == u64::MAX {
+                    return Err(Trap::UninitializedElement);
+                }
+            }
+            Op::RefEq => x[h - 2] = u64::from(x[h - 2] == x[h - 1]),
             Op::IsNull => x[h - 1] = u64::from(x[h - 1] == u64::MAX),
             Op::Throw(tag, n) => {
                 rt.pending = Some(rt.throw(tag, &x[h - n..h], &hi[h - n..h])?);

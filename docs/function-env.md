@@ -80,16 +80,29 @@ one function, two function types and one table. The first table,
 tag, function and function type each have environment index zero.
 
 The runtime uses type bindings for parameterized and multi-value blocks,
-loops, conditionals and indirect calls. An indirect call takes its table
+loops, conditionals, typed reference calls, aggregate layouts and indirect
+calls. An indirect call takes its table
 and type from the environment. It rechecks the selected function's
 signature at runtime. The interpreter also handles indirect tail calls,
-table size, ordinary funcref table reads, writes, growth, copy and fill.
+table size, typed reference table reads, writes, growth, copy and fill.
 A throw maps its tag back into the module, so an enclosing compiled
 handler sees the same payload as for a direct throw. The runtime supports
 `try_table`, tagged and catch-all handlers, exception references and
 `throw_ref`. Each call records the handler chain at its instruction
 index. A callee that throws can resume the matching handler in the parent,
 including when that callee uses static guest code.
+
+## Runtime heap values
+
+The [aggregate decoder](../src/dynamic_gc.in) uses the enclosing module's
+canonical identities and subtype graph. Type bindings can select guest
+functions, structs and arrays. The interpreter checks field mutability,
+packed widths, typed table access, signed and unsigned reads, and reference
+casts before execution. It supports nullable and exact concrete types,
+null and cast branches, i31 values, custom descriptors and descriptor
+identity tests. Allocations, including those in shared layouts, use the
+same heap as the translated functions. Automatic collections trace live
+registers in the current frame and suspended callers.
 
 ## Validation and limits
 
@@ -117,11 +130,14 @@ including when that callee uses static guest code.
 - The compiler specializes at most 64 site/body pairs with up to 4,096
   bytes per hint. It skips excess hints. Runtime bodies can use up to
   65,536 bytes. Runtime signatures and locals accept scalar and vector
-  types, nullable funcref and exnref. The runtime accepts up to 50,000
+  types and reference types. Additional reference locals must be nullable.
+  The runtime accepts up to 50,000
   parameters and locals combined. It supports wide arithmetic, memory
   discard, pause and explicit atomic ordering. The memory lock provides
-  stronger ordering for acquire and release operations. GC layouts and
-  data-segment instructions remain outside this subset.
+  stronger ordering for acquire and release operations. Continuation
+  declarations and nested function environments are outside the current
+  decoder. The draft defines no environment imports for data or element
+  segments, so segment-index instructions are rejected.
 - Runtime decoding charges one fuel unit per byte. Each executed instruction
   and the final return charge a unit. Live register and call frames obey
   normal limits. Retained decoded programs cost the input length plus one
@@ -176,3 +192,9 @@ environment index zero to nonzero outer indices and tests exception
 handling, typed blocks and table operations. The [shared memory driver](../tests/fixtures/environment_shared.in)
 changes two bytes under the memory lock while repeatedly creating
 functions and checking for torn snapshots.
+
+The [runtime heap test](../tests/fixtures/environment_gc.in) passes
+references across typed static and dynamic calls. It checks custom
+descriptor identity, both branch directions, packed arrays, shared
+layouts and wrong-type rejections, then forces 200 collections with
+a reference reachable from a global.

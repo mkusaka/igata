@@ -1,0 +1,132 @@
+use igata_guest::{Instance, Limits, Trap};
+fn load(vm: &mut Instance, b: &[u8]) -> i32 {
+    vm.rt.memory[..b.len()].copy_from_slice(b);
+    vm.rt.memory[b.len()] = 11;
+    b.len() as i32 + 1
+}
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    // Parameters and result types cross from dynamic frames to static code.
+    let n = load(&mut vm, &[0, 32, 0, 251, 0, 3]);
+    assert_eq!(vm.export_make(n, 42), Ok(42));
+    let mut run = |b: &[u8], v: i32| {
+        let n = load(&mut vm, b);
+        vm.export_install(n)?;
+        vm.export_run(v)
+    };
+    assert_eq!(run(&[0, 32, 0, 210, 0, 20, 0], 21), Ok(42));
+    assert_eq!(run(&[0, 32, 0, 210, 0, 21, 0], 21), Ok(42));
+    assert_eq!(run(&[0, 32, 0, 210, 1, 20, 6, 251, 2, 3, 0], 42), Ok(42));
+    assert_eq!(run(&[0, 32, 0, 251, 0, 3, 251, 2, 3, 0], 41), Ok(41));
+    assert_eq!(
+        run(&[0, 32, 0, 208, 3, 251, 0, 2, 251, 3, 2, 0], 65535),
+        Ok(-1)
+    );
+    assert_eq!(run(&[0, 32, 0, 251, 0, 3, 251, 20, 3], 1), Ok(1));
+    assert_eq!(run(&[0, 32, 0, 251, 0, 3, 251, 20, 7], 1), Ok(0));
+    assert_eq!(
+        run(&[0, 32, 0, 251, 0, 3, 251, 22, 7, 26, 65, 1], 1),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(run(&[0, 32, 0, 251, 28, 251, 29], -5), Ok(-5));
+    assert_eq!(run(&[0, 32, 0, 251, 28, 251, 30], -5), Ok(2147483643));
+    assert_eq!(
+        run(&[0, 32, 0, 65, 2, 251, 6, 1, 65, 1, 251, 12, 1], 255),
+        Ok(-1)
+    );
+    assert_eq!(
+        run(&[0, 32, 0, 65, 2, 251, 6, 1, 65, 1, 251, 13, 1], 255),
+        Ok(255)
+    );
+    assert_eq!(run(&[0, 65, 2, 251, 7, 1, 251, 15], 1), Ok(2));
+    assert_eq!(
+        run(&[0, 32, 0, 65, 5, 251, 8, 1, 2, 65, 2, 251, 13, 1], 1),
+        Err(Trap::ArrayOutOfBounds)
+    );
+    assert_eq!(run(&[0, 32, 0, 251, 0, 4, 251, 2, 4, 0], 39), Ok(39));
+    assert_eq!(
+        run(&[0, 32, 0, 65, 2, 251, 6, 5, 65, 0, 251, 12, 5], 254),
+        Ok(-2)
+    );
+    // Preserve a nullable reference local across array fill and copy.
+    assert_eq!(
+        run(
+            &[
+                1, 1, 99, 1, 65, 4, 251, 7, 1, 34, 1, 65, 0, 32, 0, 65, 2, 251, 16, 1, 32, 1, 65,
+                2, 32, 1, 65, 0, 65, 2, 251, 17, 1, 1, 32, 1, 65, 3, 251, 13, 1
+            ],
+            42
+        ),
+        Ok(42)
+    );
+    // Branch types are refined on either side of null and cast tests.
+    assert_eq!(run(&[0, 2, 127, 32, 0, 208, 3, 213, 0, 26, 11], 42), Ok(42));
+    assert_eq!(
+        run(
+            &[0, 2, 99, 3, 32, 0, 251, 0, 3, 214, 0, 0, 11, 251, 2, 3, 0],
+            42
+        ),
+        Ok(42)
+    );
+    assert_eq!(
+        run(
+            &[
+                0, 2, 99, 3, 32, 0, 251, 0, 3, 251, 24, 1, 0, 110, 3, 0, 11, 251, 2, 3, 0
+            ],
+            42
+        ),
+        Ok(42)
+    );
+    assert_eq!(
+        run(
+            &[
+                0, 2, 110, 32, 0, 251, 0, 3, 251, 25, 1, 0, 110, 7, 0, 11, 251, 22, 3, 251, 2, 3, 0
+            ],
+            42
+        ),
+        Ok(42)
+    );
+    // A descriptor belongs to the actual instance, not just its shape.
+    assert_eq!(
+        run(
+            &[
+                0, 65, 1, 32, 0, 251, 0, 9, 251, 32, 8, 251, 34, 8, 251, 2, 9, 0
+            ],
+            42
+        ),
+        Ok(42)
+    );
+    assert_eq!(
+        run(
+            &[
+                0, 65, 1, 32, 0, 251, 0, 9, 251, 32, 8, 32, 0, 251, 0, 9, 251, 35, 8, 26, 65, 0
+            ],
+            42
+        ),
+        Err(Trap::InvalidReference)
+    );
+    for bad in [
+        &[0, 32, 0, 251, 0, 8, 26, 65, 0][..],
+        &[0, 32, 0, 210, 1, 20, 0][..],
+        &[0, 32, 0, 251, 0, 1, 26, 65, 1],
+        &[0, 251, 1, 7, 32, 0, 251, 5, 7, 0, 65, 1],
+        &[0, 208, 1, 251, 2, 3, 0],
+        &[0, 208, 3, 251, 2, 3, 1],
+        &[0, 208, 1, 65, 0, 251, 11, 1],
+        &[0, 65, 10, 251, 7, 9, 251, 15],
+    ] {
+        assert_eq!(run(bad, 0), Err(Trap::Unreachable), "{bad:x?}");
+    }
+    let n = load(
+        &mut vm,
+        &[
+            0, 32, 0, 251, 0, 3, 36, 0, 35, 0, 32, 0, 251, 5, 3, 0, 35, 0, 251, 2, 3, 0,
+        ],
+    );
+    vm.export_install(n).unwrap();
+    for i in 1..=200 {
+        assert_eq!(vm.export_run(i), Ok(i));
+        vm.rt.collect(&[]).unwrap();
+        assert_eq!(vm.export_read(), Ok(i));
+    }
+}

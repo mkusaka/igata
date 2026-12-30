@@ -264,20 +264,63 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
     }
     Err("missing end".into())
 }
-fn value_type(t: ValType) -> u8 {
+// Runtime type words carry the original abstract heap kind, shared,
+// non-null and exact bits, then the canonical module type index plus one.
+fn concrete(m: &Module, t: u32) -> u64 {
+    let i = t as usize;
+    let kind = if m.arrays.contains_key(&i) {
+        0x6a
+    } else if m.object[i] {
+        0x6b
+    } else if m.continuations.contains_key(&t) {
+        0x68
+    } else {
+        0x70
+    };
+    ((1 + m.canonical(t) as u64) << 12) | kind | ((m.shared_types[i] as u64) << 8)
+}
+fn value_type(m: &Module, t: ValType) -> u64 {
     match t {
         ValType::I32 => 0x7f,
         ValType::I64 => 0x7e,
         ValType::F32 => 0x7d,
         ValType::F64 => 0x7c,
         ValType::V128 => 0x7b,
-        ValType::Ref(RefType::FUNCREF) => 0x70,
-        ValType::Ref(RefType::EXNREF) => 0x69,
-        ValType::Ref(_) => 0,
+        ValType::Ref(r) => {
+            let ty = match r.heap_type() {
+                HeapType::Abstract { shared, ty } => {
+                    use AbstractHeapType::*;
+                    let kind = match ty {
+                        Func => 0x70,
+                        Extern => 0x6f,
+                        Any => 0x6e,
+                        Eq => 0x6d,
+                        I31 => 0x6c,
+                        Struct => 0x6b,
+                        Array => 0x6a,
+                        Exn => 0x69,
+                        Cont => 0x68,
+                        None => 0x71,
+                        NoExtern => 0x72,
+                        NoFunc => 0x73,
+                        NoExn => 0x74,
+                        NoCont => 0x75,
+                    };
+                    kind | ((shared as u64) << 8)
+                }
+                HeapType::Concrete(i) | HeapType::Exact(i) => {
+                    let Some(t) = i.as_module_index() else {
+                        return 0;
+                    };
+                    concrete(m, t) | (u64::from(matches!(r.heap_type(), HeapType::Exact(_))) << 10)
+                }
+            };
+            ty | (u64::from(!r.is_nullable()) << 9)
+        }
     }
 }
-fn signature(sig: &FuncType) -> String {
-    let types = |vals: &[ValType]| vals.iter().copied().map(value_type).collect::<Vec<_>>();
+fn signature(m: &Module, sig: &FuncType) -> String {
+    let types = |vals: &[ValType]| vals.iter().map(|&v| value_type(m, v)).collect::<Vec<_>>();
     format!(
         "dynamic::Signature{{params:&{:?},results:&{:?}}}",
         types(sig.params()),
@@ -428,12 +471,28 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         }
     }
     let mut bindings = BTreeMap::new();
+    let mut descriptors = Vec::new();
     for item in Parser::new(0).parse_all(&bytes) {
-        if let Payload::ExportSection(exports) = item? {
-            for entry in exports {
-                let entry = entry?;
-                bindings.insert(entry.name, entry.index);
+        match item? {
+            Payload::TypeSection(types) => {
+                for group in types {
+                    for ty in group?.into_types() {
+                        descriptors.push(
+                            ty.composite_type
+                                .descriptor_idx
+                                .and_then(|i| i.as_module_index())
+                                .map(|i| concrete(&m, i)),
+                        );
+                    }
+                }
             }
+            Payload::ExportSection(exports) => {
+                for entry in exports {
+                    let entry = entry?;
+                    bindings.insert(entry.name, entry.index);
+                }
+            }
+            _ => {}
         }
     }
     let mut bound_types = Vec::new();
@@ -450,8 +509,8 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 return Err("missing type binding".into());
             };
             let id = idx.as_module_index().ok_or("invalid type binding")?;
-            if m.object[id as usize] || m.continuations.contains_key(&id) {
-                return Err("function type required for environment binding".into());
+            if m.continuations.contains_key(&id) {
+                return Err("continuation binding requires a continuation environment".into());
             }
             ids.push(id);
             refs.read()?;
@@ -546,7 +605,12 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         let mut calls = indices("func", env.funcs.len())?;
         let mut functions = String::new();
         for &f in &calls {
-            write!(functions, "({f},{}),", signature(m.sig(f)))?;
+            write!(
+                functions,
+                "({f},{},{}),",
+                concrete(&m, m.funcs[f as usize]),
+                signature(&m, m.sig(f))
+            )?;
         }
         let mut vars = String::new();
         for g in indices("global", env.globals.len())? {
@@ -554,7 +618,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             write!(
                 vars,
                 "({g},{},{},{}),",
-                value_type(v.content_type),
+                value_type(&m, v.content_type),
                 v.mutable,
                 v.shared
             )?;
@@ -564,16 +628,30 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             write!(
                 memories,
                 "({mem},{}),",
-                value_type(m.memories[mem as usize].index_type())
+                value_type(&m, m.memories[mem as usize].index_type())
             )?;
         }
         let mut types = String::new();
         for &t in &bound_types[k] {
+            let mut fields = String::new();
+            for field in &m.fields[t as usize] {
+                let (ty, bits) = match field.ty.element_type {
+                    StorageType::I8 => (0x7f, 8),
+                    StorageType::I16 => (0x7f, 16),
+                    StorageType::Val(v) => (value_type(&m, v), 0),
+                };
+                write!(
+                    fields,
+                    "dynamic::Field{{ty:{ty},bits:{bits},mutable:{}}},",
+                    field.ty.mutable
+                )?;
+            }
             write!(
                 types,
-                "({},{}),",
-                m.canonical(t),
-                signature(&m.types[t as usize])
+                "dynamic::Layout{{descriptor:{:?},ty:{},signature:{},fields:&[{fields}]}},",
+                descriptors[t as usize],
+                concrete(&m, t),
+                signature(&m, &m.types[t as usize])
             )?;
         }
         let mut tables = String::new();
@@ -590,15 +668,15 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                     .is_some_and(|id| !m.object[id as usize] && !m.continuations.contains_key(&id)),
                 _ => false,
             };
-            let plain = r == RefType::FUNCREF;
+            let element = value_type(&m, ValType::Ref(r));
             let addr = if m.table64[index] { 0x7e } else { 0x7f };
             write!(
                 tables,
-                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, callable:{callable}, plain:{plain}}},",
+                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, callable:{callable}, element:{element}}},",
                 m.shared_tables.contains(&index)
             )?;
         }
-        if !env.tables.is_empty() && !env.types.is_empty() {
+        if !env.types.is_empty() {
             // Like a static indirect call, a runtime target can name a
             // compatible table entry even without other static callers.
             for (index, &actual) in m.funcs.iter().enumerate().take(offset + m.imports.len()) {
@@ -622,7 +700,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 tags,
                 "({},{}),",
                 m.tag_ids[i],
-                signature(&m.types[m.tags[i] as usize])
+                signature(&m, &m.types[m.tags[i] as usize])
             )?;
         }
         let site_id = bodies[offset + i].0.index;
@@ -639,7 +717,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         let decl = format!(
             "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}],tables:&[{tables}],tags:&[{tags}],types:&[{types}]}}",
             m.canonical(t),
-            signature(&m.types[t as usize])
+            signature(&m, &m.types[t as usize])
         );
         dynamic.insert(
             (m.imports.len() + offset + sites.len() + i) as u32,
