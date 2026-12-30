@@ -313,3 +313,8 @@ fn gc_sum_cases_use_checked_recursion_groups() {
 fn gc_shared_arrays_and_nested_structs() {
     run_fixture("gc-shared", include_str!("fixtures/gc-shared.in"));
 }
+
+#[test]
+fn task_resolution_enforces_borrow_scope_immediately() {
+    run_fixture("borrow-scope", include_str!("fixtures/borrow-scope.in"));
+}

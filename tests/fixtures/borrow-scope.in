@@ -1,0 +1,24 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Borrow;
+impl Host for Borrow {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_cancel_requested(&mut self) -> bool {
+        true
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Borrow, Limits::default()).unwrap();
+    for (name, expected) in [("resolve", Ok(None)), ("cancel", Err(Trap::Cancelled))] {
+        let args = |early| [V::Handle(4), V::Bool(early)];
+        assert_eq!(
+            vm.invoke_component(name, &args(false)),
+            Err(Trap::InvalidReference)
+        );
+        let table = vm.rt.resources.as_ref().unwrap();
+        assert!(table.entries.is_empty());
+        assert_eq!(table.borrow_count, 0);
+        assert_eq!(vm.invoke_component(name, &args(true)), expected);
+    }
+}

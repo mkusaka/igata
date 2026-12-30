@@ -284,6 +284,12 @@ type the host receives a
 the representation as its argument. Embedders are trusted to provide
 valid representations and respect the lifetime of transferred owners.
 
+A task must drop every imported borrow before calling `task.return` or
+`task.cancel`. The [borrow scope guest](../tests/guests/borrow-scope.wat)
+checks both orders, including a cancellation delivered by a waitable-set
+poll. Dropping a borrow after either resolution operation is too late,
+even if the core function has not returned yet.
+
 ## Async component calls
 
 The compiler validates the async encodings understood by wasmparser 0.264.
@@ -453,7 +459,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 21
+With `wit` enabled, [the component suite](../tests/component.rs) runs 22
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -461,7 +467,7 @@ projects split across three Cargo code shards.
 |---|---|
 | 10 input and adapter tests | Scalar, reference, sum, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
-| 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
+| 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 4 async and threading tests | Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 

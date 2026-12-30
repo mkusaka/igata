@@ -111,16 +111,21 @@ impl<H: Host> Instance<H> {
         Ok(raw)
     }
 
-    fn return_task(&mut self, index: usize, sig: Sig, args: &[u64]) -> R<()> {
+    // Resolution ends the task's borrow scope immediately. Core code
+    // following task.return or task.cancel cannot release a borrow late.
+    fn check_resolution_scope(&mut self) -> R<()> {
         let nesting = self.task()?.nesting;
-        if self
-            .rt
-            .resources
-            .as_ref()
-            .is_some_and(|r| r.nesting != nesting)
-        {
+        let table = self.rt.resources.as_ref().ok_or(BAD)?;
+        if table.nesting != nesting {
             return Err(BAD);
         }
+        if table.borrow_count != 0 {
+            return Err(Trap::InvalidReference);
+        }
+        Ok(())
+    }
+    fn return_task(&mut self, index: usize, sig: Sig, args: &[u64]) -> R<()> {
+        self.check_resolution_scope()?;
         let lift_sig = self.task_sig()?;
         let task = self.task()?;
         if !lift_sig.async_
@@ -407,6 +412,7 @@ impl<H: Host> Instance<H> {
             }
             Return(sig) => self.return_task(index, sig, args)?,
             CancelTask => {
+                self.check_resolution_scope()?;
                 let t = self.task()?;
                 if !t.cancellation || t.cancelled || t.result.is_some() {
                     return Err(BAD);
