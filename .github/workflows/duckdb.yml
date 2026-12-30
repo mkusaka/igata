@@ -1,0 +1,32 @@
+name: DuckDB-Wasm ABI probe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/duckdb.yml
+      - scripts/duckdb-wasm-abi.sh
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold
+          rustup default stable
+          node --version
+          cargo build --locked --release --bin igata
+      - name: Verify the package and translate the feature flags export
+        env:
+          IGATA_BIN: target/release/igata
+        run: |
+          archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
+          curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
+          bash scripts/duckdb-wasm-abi.sh "$archive"
