@@ -174,7 +174,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     let staged = matches!(
         name,
-        "imports4"
+        "new-threaded" | "imports4"
             | "table_grow"
             | "proposals/threads/exports"
             | "load1"
@@ -248,6 +248,25 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         #[cfg(feature = "components")]
         if staged {
             let module = match &mut directive {
+                Thread(t) => {
+                    let [Register { name: alias, module: Some(shared), .. }, Module(module), Invoke(call)] = t.directives.as_mut_slice() else {
+                        panic!("unexpected thread body at {name}:{line}");
+                    };
+                    assert_eq!(Some(*shared), t.shared_module);
+                    let origin: usize = ids[&Some(shared.name())];
+                    assert_eq!(providers[origin].0, *alias);
+                    assert!(call.module.is_none() && call.args.is_empty());
+                    let i=providers.len();
+                    events.push((lines.len(), i, None, "invoke".into(),line));
+                    providers.push(("", module.encode().unwrap()));
+                    writeln!(lines,"spawn\t{}\t{i}/{}",t.name.name(),call.name).unwrap();
+                    invoked += 1;
+                    continue;
+                }
+                Wait { thread, .. } => {
+                    writeln!(lines,"wait\t{}",thread.name()).unwrap();
+                    continue;
+                }
                 Module(module) => {
                     let id = module.name().map(|id| id.name());
                     Some((id, module.encode().unwrap(), "invoke"))
