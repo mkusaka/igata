@@ -2,6 +2,19 @@ use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     let ok = |n| Ok(Some(N(n)));
+    let value = 0xfedcba9876543210;
+    assert_eq!(vm.invoke_component_parallel("direct-wide", &[N(value)], 2), ok(1));
+    assert_eq!(vm.invoke_component("wide", &[]), ok(value));
+    assert_eq!(vm.invoke_component_parallel("indirect-wide", &[N(0), N(!value)], 2), ok(1));
+    assert_eq!(vm.invoke_component("wide", &[]), ok(!value));
+    for (index, trap) in [
+        (1, Trap::IndirectCallTypeMismatch),
+        (2, Trap::UninitializedElement),
+        (1 << 32, Trap::TableOutOfBounds),
+    ] {
+        assert_eq!(vm.invoke_component_parallel("indirect-wide", &[N(index), N(23)], 2), Err(trap));
+        assert_eq!(vm.invoke_component("wide", &[]), ok(!value));
+    }
     assert_eq!(vm.invoke_component("count", &[]), ok(1));
     assert_eq!(vm.invoke_component("direct", &[N(21)]), ok(0));
     assert_eq!(vm.invoke_component_parallel("count", &[], 4), ok(4));
