@@ -8,6 +8,8 @@ mod reshape;
 pub(super) mod sample;
 #[path = "googlesql_template.rs"]
 mod template;
+#[path = "googlesql_map_literal.rs"]
+mod map_literal;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -83,6 +85,19 @@ fn catalog_type(vm: &mut Vm, factory: &Handle, kind: Type) -> ResultOf<Handle> {
     let mut request = encode(10, factory);
     match kind {
         Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
+        Type::Range(t) => {
+            let h = catalog_type(vm,factory,*t)?;
+            request.extend(encode(18,take_field(10,&h)?.0));
+            let reply = register(vm,"w_1561_31",&request)?;
+            Ok(encode(10,take_field(18,&reply)?.0))
+        }
+        Type::Map(k,v) => {
+            for (tag,ty) in [(18,k),(26,v)] {
+                let h = catalog_type(vm,factory,*ty)?;
+                request.extend(encode(tag,take_field(10,&h)?.0));
+            }
+            register(vm,"w_1561_24",&request)
+        }
         Type::Array(child) => {
             let ty = catalog_type(vm, factory, *child)?;
             request.extend(encode(18, take_field(10, &ty)?.0));
@@ -129,6 +144,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
+        74,120,14044,14127,14133,14115,50,72,106,13020,14105,
         14137, 14036, 73, 78, 14030, 14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050,
         14051, 13042, 13039, 14026, 14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27,
         14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090,
@@ -165,6 +181,7 @@ pub(super) struct Analyzer {
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
     handler_message: Option<String>,
+    value_proto: Handle,
     formula_columns: BTreeMap<String, Column>,
     inputs: Option<BTreeSet<Column>>,
 }
@@ -248,6 +265,7 @@ impl Analyzer {
             arguments: vec![],
             routine_owners: vec![],
             handler_message: None,
+            value_proto: vec![],
             formula_columns: BTreeMap::new(),
             inputs: None,
         })
@@ -319,6 +337,23 @@ impl Analyzer {
             Null
         } else {
             match self.num("w_1570_158", &v)? {
+                28 => {
+                    let data = self.read("w_1570_138",&v)?;
+                    if self.num("w_737_18",&data)? != 0 {
+                        return Err("submicrosecond interval unsupported".into());
+                    }
+                    Interval(SqlInterval::new(
+                        self.num("w_737_17",&data)? as i64,
+                        self.num("w_737_15",&data)? as i64,
+                        self.num("w_737_16",&data)? as i64,
+                    )?)
+                }
+                30 => {
+                    let a = self.read("w_1570_154",&v)?;
+                    let b = self.read("w_1570_127",&v)?;
+                    Range(Box::new(SqlRange::new(self.literal(a)?,self.literal(b)?)?))
+                }
+                32 => self.map_literal(&v)?,
                 3 => Int(self.num("w_1570_137", &v)? as i64),
                 6 => Bool(self.num("w_1570_118", &v)? != 0),
                 20 => Timestamp(SqlTimestamp::new(self.num("w_1570_113", &v)? as i64)?),
@@ -495,6 +530,16 @@ impl Analyzer {
                     self.num("w_1125_12", node)? as usize,
                 )
             }
+            324 => {
+                let mut args = vec![];
+                for e in self.list("w_1255_9",node)? {
+                    for method in ["w_1256_8","w_1256_16"] {
+                        let expr = self.read(method,&e)?;
+                        args.push(self.expr(&expr)?);
+                    }
+                }
+                Expr::Function("$make_map".into(),args)
+            }
             9 => {
                 let (name, args, safe) = self.function(node)?;
                 if let Some(body) = self.routines.get(&name.to_ascii_lowercase()) {
@@ -642,6 +687,8 @@ impl Analyzer {
                     11 => Type::Date,
                     6 => Type::Bool,
                     20 => Type::Timestamp,
+                    28 => Type::Interval,
+                    30 => self.declared_type(&ty)?,
                     21 => Type::Time,
                     22 => Type::DateTime,
                     27 => Type::Json,

@@ -2,9 +2,12 @@
 use super::*;
 #[path = "googlesql_vectors.rs"]
 mod vectors;
+#[path="googlesql_maps.rs"]
+mod maps;
+pub(super) use maps::make_map;
 
 pub(super) fn supports(name: &str) -> bool {
-    vectors::supports(name)
+    maps::supports(name) || vectors::supports(name)
         || matches!(
             name,
             "array_first"
@@ -48,6 +51,7 @@ impl Call {
             .iter()
             .map(|e| e.eval(row, tables))
             .collect::<ResultOf<Vec<_>>>()?;
+        if maps::supports(&self.name) {return self.map(&args,row,tables)}
         if args.contains(&Null) {
             return Ok(Null);
         }
@@ -61,7 +65,7 @@ impl Call {
                             | "INT64 arithmetic error"
                             | "STRICT requires equal array lengths"
                             | "negative array length"
-                            | "non-finite DOUBLE"
+                            | "interval out of range" | "decimal out of range" | "non-finite DOUBLE"
                             | "zero cosine vector"
                             | "invalid vector element"
                             | "duplicate sparse dimension"
@@ -163,6 +167,16 @@ impl Call {
             }
             ("array_min", _) => values.min().cloned().unwrap_or(Null),
             ("array_max", _) => values.max().cloned().unwrap_or(Null),
+            ("array_sum"|"array_avg",_) if matches!(values.clone().next(),Some(Interval(_))) => {
+                let mut total = temporal::IntervalTotal::default();
+                let mut n = 0;
+                for v in values {
+                    let Interval(i) = v else {return Err("expected interval array".into())};
+                    total.push(*i);
+                    n += 1;
+                }
+                total.divide(if name=="array_sum" {1} else {n})?
+            }
             ("array_sum" | "array_avg", _)
                 if matches!(values.clone().next(), Some(Value::Numeric(_))) =>
             {

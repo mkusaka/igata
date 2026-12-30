@@ -429,6 +429,11 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
             }
         }
         Time(t) => Str(t.to_string()),
+        Interval(v) => Str(v.to_string()),
+        Range(r) => Object(vec![("start".into(),child(r.start())?),("end".into(),child(r.end())?)]),
+        Map(entries) => List(entries.iter().map(|(k,v)|
+            Ok(Object(vec![("key".into(),child(k)?),("value".into(),child(v)?)]))
+        ).collect::<ResultOf<_>>()?),
         DateTime(dt) => Str(dt.to_string().replace(' ', "T")),
         Timestamp(t) => Str(t.to_string().replace(' ', "T").replace("+00", "Z")),
         Date(d) => Str(d.to_string()),

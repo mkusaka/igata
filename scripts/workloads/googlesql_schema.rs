@@ -76,6 +76,27 @@ impl Analyzer {
             10 => Type::Bytes,
             11 => Type::Date,
             20 => Type::Timestamp,
+            28 => Type::Interval,
+            30 => {
+                let range = self.read("w_1559_10",ty)?;
+                let element = self.read("w_780_7",&range)?;
+                match self.num("w_1559_96",&element)? {
+                    11 => Type::Range(&Type::Date),
+                    20 => Type::Range(&Type::Timestamp),
+                    22 => Type::Range(&Type::DateTime),
+                    _ => return Err("invalid temporal range type".into()),
+                }
+            }
+            32 => {
+                let map = self.read("w_1559_7",ty)?;
+                let k = self.read("w_746_12",&map)?;
+                let v = self.read("w_746_14",&map)?;
+                let pair = intern(vec![
+                    ("key".into(),self.catalog_field(&k,depth+1)?),
+                    ("value".into(),self.catalog_field(&v,depth+1)?)
+                ])?;
+                Type::Map(&pair[0].1,&pair[1].1)
+            }
             21 => Type::Time,
             22 => Type::DateTime,
             24 => Type::Numeric,

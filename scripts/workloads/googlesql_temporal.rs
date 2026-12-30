@@ -4,6 +4,13 @@ use std::{fmt, str::FromStr};
 
 #[path = "googlesql_format.rs"]
 mod formatting;
+#[path="googlesql_interval.rs"]
+mod interval;
+#[path="googlesql_range.rs"]
+mod ranges;
+pub use ranges::SqlRange;
+pub use interval::SqlInterval;
+pub(super) use interval::Total as IntervalTotal;
 const SECOND: i64 = 1_000_000;
 const MINUTE: i64 = 60 * SECOND;
 const HOUR: i64 = 60 * MINUTE;
@@ -366,6 +373,7 @@ fn truncate(v: &Value, id: i64, part: &str, z: Zone) -> ResultOf<Value> {
 }
 
 pub(super) fn supported(name: &str) -> bool {
+    ranges::supported(name) || interval::supported(name) ||
     matches!(
         name,
         "format_date"
@@ -408,7 +416,7 @@ pub(super) fn supported(name: &str) -> bool {
     )
 }
 pub(super) fn handles(name: &str, a: &[Value]) -> bool {
-    supported(name)
+    interval::handles(name,a) || supported(name)
         || matches!(
             name,
             "date"
@@ -431,6 +439,8 @@ fn factor(name: &str) -> i64 {
     }
 }
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
+    if ranges::supported(name) {return ranges::eval(name,args,db)}
+    if interval::handles(name,args) {return interval::eval(name,args)}
     Ok(match (name, args) {
         (
             "format_date" | "format_time" | "format_datetime" | "format_timestamp",
