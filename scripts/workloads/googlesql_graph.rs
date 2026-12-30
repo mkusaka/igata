@@ -266,6 +266,56 @@ impl Element {
     fn is_dynamic(&self, key: &str) -> bool {
         self.dynamic.is_some() && !self.properties.keys().any(|k| eq(k, key))
     }
+    fn label_expr(&self, var: &str, node: &Node) -> ResultOf<String> {
+        match node.kind.as_str() {
+            "GraphLabelFilter" => {
+                self.label_expr(var, node.children.first().ok_or("missing graph label")?)
+            }
+            "GraphElementLabel" => Ok(self.label_test(var, &node.key()?)),
+            "GraphLabelOperation" => {
+                let mut args = node.children.iter();
+                let first = args.next().ok_or("empty graph label operation")?;
+                let mut lhs = self.label_expr(var, first)?;
+                let Some(second) = args.next() else {
+                    if !node.span.contains('!') {
+                        return Ok(lhs);
+                    }
+                    return Ok(match lhs.as_str() {
+                        "TRUE" => "FALSE".into(),
+                        "FALSE" => "TRUE".into(),
+                        _ => format!("(NOT {lhs})"),
+                    });
+                };
+                let start =
+                    first.span.as_ptr() as usize + first.span.len() - node.span.as_ptr() as usize;
+                let end = second.span.as_ptr() as usize - node.span.as_ptr() as usize;
+                let op = node
+                    .span
+                    .get(start..end)
+                    .ok_or("invalid graph label span")?;
+                let (identity, absorbs, join) = if op.contains('&') {
+                    ("TRUE", "FALSE", "AND")
+                } else if op.contains('|') {
+                    ("FALSE", "TRUE", "OR")
+                } else {
+                    return Err("unsupported graph label operator".into());
+                };
+                for item in std::iter::once(second).chain(args) {
+                    let rhs = self.label_expr(var, item)?;
+                    if lhs == absorbs || rhs == absorbs {
+                        return Ok(absorbs.into());
+                    }
+                    if lhs == identity {
+                        lhs = rhs
+                    } else if rhs != identity {
+                        lhs = format!("({lhs} {join} {rhs})")
+                    }
+                }
+                Ok(lhs)
+            }
+            _ => Err("unknown graph label expression".into()),
+        }
+    }
     fn label_test(&self, var: &str, label: &str) -> String {
         if self.labels.iter().any(|x| eq(x, label)) {
             "TRUE".into()
@@ -281,16 +331,16 @@ pub(super) struct Graph {
 }
 struct Pattern<'a> {
     graph: &'a Graph,
+    selected: BTreeMap<String, String>,
     vars: BTreeMap<String, &'a Element>,
     paths: BTreeMap<String, Vec<String>>,
-    sources: Vec<String>,
+    groups: BTreeMap<String, Vec<String>>,
+    sources: Vec<(String, String)>,
+    joins: Vec<(String, String, String)>,
     conditions: Vec<String>,
 }
-fn key_alias(name: &str) -> String {
-    format!("__igata_graph_key_{name}")
-}
 fn key_field(var: &str, col: &str) -> String {
-    field(&key_alias(var), col)
+    quote(&format!("__igata_graph_key_{}_{}_{}", var.len(), var, col))
 }
 fn identity(name: &str, cols: &[String], var: &str) -> String {
     let fields = cols
@@ -302,33 +352,34 @@ fn identity(name: &str, cols: &[String], var: &str) -> String {
     format!("CONCAT({},TO_JSON_STRING(STRUCT({fields})))", literal(name))
 }
 impl<'a> Pattern<'a> {
-    fn bind(&mut self, node: &Node) -> ResultOf<String> {
+    fn bind(&mut self, node: &Node, generated: bool) -> ResultOf<String> {
         let edge = node.kind == "GraphEdgePattern";
-        let label = node
-            .all("GraphElementLabel")
-            .into_iter()
-            .next()
-            .map(Node::key)
-            .transpose()?;
+        let label = node.all("GraphLabelFilter").into_iter().next();
         let alias = node
             .find("GraphElementPatternFiller")
+            .filter(|_| !generated)
             .and_then(|n| n.find("Identifier"))
             .map(|n| n.id.to_ascii_lowercase())
             .unwrap_or_else(|| format!("_igata_graph_{}", self.vars.len()));
-        let mut matches = self.graph.elements.values().filter(|e| {
-            e.refs.is_empty() != edge
-                && label
-                    .as_ref()
-                    .is_none_or(|l| e.dynamic_label.is_some() || e.labels.iter().any(|x| eq(x, l)))
-        });
-        let element = matches.next().ok_or("no matching graph label")?;
-        if matches.next().is_some() {
-            return Err("ambiguous graph label".into());
-        }
-        if let Some(label) = label
-            && element.dynamic_label.is_some()
-        {
-            self.conditions.push(element.label_test(&alias, &label));
+        let element = if let Some(name) = self.selected.get(&binding_key(node)) {
+            self.graph.elements.get(name).ok_or("unknown graph table")?
+        } else {
+            let mut candidates = self
+                .graph
+                .elements
+                .values()
+                .filter(|e| e.refs.is_empty() != edge);
+            let element = candidates.next().ok_or("missing anonymous graph table")?;
+            if candidates.next().is_some() {
+                return Err("ambiguous intermediate graph node".into());
+            }
+            element
+        };
+        if let Some(label) = label {
+            let test = element.label_expr(&alias, label)?;
+            if test != "TRUE" {
+                self.conditions.push(test)
+            }
         }
         if let Some(old) = self.vars.insert(alias.clone(), element) {
             if old.alias != element.alias {
@@ -372,14 +423,16 @@ impl<'a> Pattern<'a> {
             keys.dedup_by(|a, b| eq(a, b));
             let keys = keys
                 .iter()
-                .map(|k| format!("{} AS {}", quote(k), quote(k)))
+                .map(|k| format!(",{} AS {}", quote(k), key_field(&alias, k)))
                 .collect::<Vec<_>>()
-                .join(",");
-            self.sources.push(format!(
-                "(SELECT STRUCT({props}) AS {},STRUCT({keys}) AS {}{extra} FROM {})",
-                quote(&alias),
-                quote(&key_alias(&alias)),
-                quote(&element.source)
+                .join("");
+            self.sources.push((
+                alias.clone(),
+                format!(
+                    "(SELECT STRUCT({props}) AS {}{keys}{extra} FROM {})",
+                    quote(&alias),
+                    quote(&element.source)
+                ),
             ));
         }
         for p in node.all("GraphPropertyNameAndValue") {
@@ -407,6 +460,34 @@ impl<'a> Pattern<'a> {
         } else {
             vec![(a, b), (b, a)]
         };
+        if orientations.len() == 1 {
+            let (src, dest) = orientations[0];
+            // Push each endpoint into the earliest JOIN that owns both scalar
+            // keys. The native equijoin index then avoids a Cartesian product.
+            for (var, link) in [src, dest].into_iter().zip(&self.vars[e].refs) {
+                let element = self.vars[var];
+                if !eq(&element.alias, &link.node) {
+                    self.conditions.push("FALSE".into());
+                    continue;
+                }
+                let keys = if link.keys.is_empty() {
+                    &element.keys
+                } else {
+                    &link.keys
+                };
+                if keys.len() != link.edge.len() {
+                    return Err("graph key mismatch".into());
+                }
+                for (l, r) in keys.iter().zip(&link.edge) {
+                    self.joins.push((
+                        var.into(),
+                        e.into(),
+                        format!("{}={}", key_field(var, l), key_field(e, r)),
+                    ));
+                }
+            }
+            return Ok(());
+        }
         let mut any = vec![];
         for (src, dest) in orientations {
             let mut tests = vec![];
@@ -439,24 +520,101 @@ impl<'a> Pattern<'a> {
         });
         Ok(())
     }
-    fn add(&mut self, path: &Node) -> ResultOf<()> {
-        let mut names = vec![];
-        let mut nodes = vec![];
+    fn from_clause(&self) -> String {
+        let mut sql = String::new();
+        let mut bound = BTreeSet::new();
+        for (name, source) in &self.sources {
+            let predicates = self
+                .joins
+                .iter()
+                .filter(|(l, r, _)| {
+                    (l == name && bound.contains(r)) || (r == name && bound.contains(l))
+                })
+                .map(|(_, _, p)| p.as_str())
+                .collect::<Vec<_>>();
+            if sql.is_empty() {
+                sql.push_str(source)
+            } else if predicates.is_empty() {
+                sql.push_str(" CROSS JOIN ");
+                sql.push_str(source)
+            } else {
+                sql.push_str(" JOIN ");
+                sql.push_str(source);
+                sql.push_str(" ON ");
+                sql.push_str(&predicates.join(" AND "))
+            }
+            bound.insert(name.clone());
+        }
+        sql
+    }
+    fn add(&mut self, path: &Node, lengths: &mut impl Iterator<Item = usize>) -> ResultOf<()> {
+        let mut names = Vec::<String>::new();
+        let mut edges = vec![];
+        let mut zero = false;
+        let anonymous = Node {
+            kind: "GraphNodePattern".into(),
+            span: "()",
+            id: String::new(),
+            children: vec![],
+        };
         for child in &path.children {
             match child.kind.as_str() {
                 "Identifier" => continue,
-                "GraphNodePattern" | "GraphEdgePattern" => {
-                    names.push(self.bind(child)?);
-                    nodes.push(child)
+                "GraphNodePattern" => {
+                    let name = self.bind(child, false)?;
+                    if zero {
+                        let left = names.last().ok_or("missing path start")?;
+                        if left != &name {
+                            let l = self.vars[left];
+                            if l.alias != self.vars[&name].alias {
+                                self.conditions.push("FALSE".into())
+                            }
+                            for k in &l.keys {
+                                self.joins.push((
+                                    left.clone(),
+                                    name.clone(),
+                                    format!("{}={}", key_field(left, k), key_field(&name, k)),
+                                ));
+                            }
+                        }
+                        zero = false;
+                    } else {
+                        names.push(name)
+                    }
+                }
+                "GraphEdgePattern" => {
+                    names.push(self.bind(child, false)?);
+                    edges.push(child);
+                }
+                "GraphPathPattern" => {
+                    let count = lengths.next().ok_or("missing graph quantifier")?;
+                    let edge = child.get("GraphEdgePattern")?;
+                    let mut group = vec![];
+                    for i in 0..count {
+                        if i > 0 {
+                            names.push(self.bind(&anonymous, true)?)
+                        }
+                        let name = self.bind(edge, true)?;
+                        group.push(name.clone());
+                        names.push(name);
+                        edges.push(edge);
+                    }
+                    if let Some(id) = edge
+                        .find("GraphElementPatternFiller")
+                        .and_then(|f| f.find("Identifier"))
+                    {
+                        self.groups.insert(id.id.to_ascii_lowercase(), group);
+                    }
+                    zero = count == 0;
                 }
                 _ => return Err(format!("unsupported path clause {}", child.kind)),
             }
         }
-        if names.is_empty() || names.len() % 2 == 0 {
+        if zero || names.is_empty() || names.len() % 2 == 0 || names.len() != edges.len() * 2 + 1 {
             return Err("invalid graph path".into());
         }
         for i in (1..names.len()).step_by(2) {
-            self.join(&names[i - 1], &names[i], &names[i + 1], nodes[i])?;
+            self.join(&names[i - 1], &names[i], &names[i + 1], edges[i / 2])?;
         }
         if let Some(id) = path.find("Identifier") {
             self.paths.insert(id.id.to_ascii_lowercase(), names);
@@ -585,6 +743,14 @@ impl<'a> Pattern<'a> {
     fn special(&self, n: &Node) -> ResultOf<Option<String>> {
         if n.kind == "PathExpression" {
             let ids = n.ids();
+            if let [name] = ids.as_slice()
+                && let Some(group) = self.groups.get(&name.to_ascii_lowercase())
+            {
+                return Ok(Some(format!(
+                    "[{}]",
+                    group.iter().map(|v| quote(v)).collect::<Vec<_>>().join(",")
+                )));
+            }
             if let [var, key] = ids.as_slice()
                 && self
                     .vars
@@ -608,9 +774,9 @@ impl<'a> Pattern<'a> {
         }
         if n.kind == "GraphIsLabeledPredicate" {
             let var = n.get("PathExpression")?.span.to_ascii_lowercase();
-            let label = n.get("GraphElementLabel")?.key()?;
+            let label = n.children.get(1).ok_or("missing label predicate")?;
             let e = self.vars.get(&var).ok_or("unknown labeled element")?;
-            let test = e.label_test(&var, &label);
+            let test = e.label_expr(&var, label)?;
             return Ok(Some(if n.span.split_whitespace().any(|x| eq(x, "not")) {
                 format!("NOT {test}")
             } else {
@@ -669,6 +835,11 @@ impl<'a> Pattern<'a> {
             return Ok(None);
         };
         let key = arg.span.to_ascii_lowercase();
+        if func == "array_length"
+            && let Some(group) = self.groups.get(&key)
+        {
+            return Ok(Some(group.len().to_string()));
+        }
         if func == "agg" {
             let ids = arg.ids();
             let [var, name] = ids.as_slice() else {
@@ -776,26 +947,146 @@ impl<'a> Pattern<'a> {
         Ok(out)
     }
 }
-impl Graph {
-    fn query(&self, n: &Node) -> ResultOf<String> {
-        let mut pattern = Pattern {
-            graph: self,
-            vars: BTreeMap::new(),
-            paths: BTreeMap::new(),
-            sources: vec![],
-            conditions: vec![],
+
+impl Pattern<'_> {
+    // Lift graph-specific expressions out of the outer SQL projection.
+    // Aggregates, DISTINCT and ORDER BY then see all lengths together.
+    fn projection(&self, select: &Node) -> ResultOf<(String, String)> {
+        let mut columns = vec!["1 AS __igata_graph_row".to_string()];
+        let mut result = select.span.to_owned();
+        let mut pending = vec![select];
+        while let Some(n) = pending.pop() {
+            let special = self.special(n)?;
+            let value = match special {
+                Some(value) => value,
+                None if n.kind == "PathExpression"
+                    && n.ids()
+                        .first()
+                        .is_some_and(|name| self.vars.contains_key(&name.to_ascii_lowercase())) =>
+                {
+                    n.span.to_owned()
+                }
+                None => {
+                    if n.kind == "FunctionCall" {
+                        pending.extend(n.children.iter().skip(1))
+                    } else {
+                        pending.extend(&n.children)
+                    }
+                    continue;
+                }
+            };
+            let start = n.span.as_ptr() as usize - select.span.as_ptr() as usize;
+            let name = format!("__igata_graph_projection_{}", columns.len());
+            if start + n.span.len() > result.len() {
+                return Err("invalid graph expression span".into());
+            }
+            result.replace_range(start..start + n.span.len(), &name);
+            columns.push(format!("({value}) AS {name}"));
+        }
+        Ok((result, columns.join(",")))
+    }
+}
+fn quantifier(node: &Node) -> ResultOf<std::ops::RangeInclusive<usize>> {
+    let number = |s: &str| {
+        s.trim()
+            .parse::<usize>()
+            .map_err(|_| "expected finite graph repetition bound")
+    };
+    let (min, max) = if let Some(n) = node.find("FixedQuantifier") {
+        let value = number(n.span)?;
+        (value, value)
+    } else if let Some(q) = node.find("BoundedQuantifier") {
+        let [a, b] = &q.children[..] else {
+            return Err("expected two graph repetition bounds".into());
         };
-        for path in n.all("GraphPathPattern") {
-            pattern.add(path)?
+        let min = if a.span.trim().is_empty() {
+            0
+        } else {
+            number(a.span)?
+        };
+        (min, number(b.span)?)
+    } else {
+        return Err("expected bounded edge quantifier".into());
+    };
+    if max > 12 || min > max {
+        return Err("invalid graph repetition bounds (maximum 12)".into());
+    }
+    Ok(min..=max)
+}
+fn binding_key(node: &Node) -> String {
+    node.find("GraphElementPatternFiller")
+        .and_then(|f| f.find("Identifier"))
+        .map(|v| v.id.to_ascii_lowercase())
+        .unwrap_or_else(|| format!("#{}", node.span.as_ptr() as usize))
+}
+impl Graph {
+    fn bindings(&self, root: &Node) -> ResultOf<Vec<BTreeMap<String, String>>> {
+        let mut sets = BTreeMap::<String, BTreeSet<String>>::new();
+        for node in root
+            .all("GraphNodePattern")
+            .into_iter()
+            .chain(root.all("GraphEdgePattern"))
+        {
+            let edge = node.kind == "GraphEdgePattern";
+            let label = node.all("GraphLabelFilter").into_iter().next();
+            let mut candidates = BTreeSet::new();
+            for (name, e) in &self.elements {
+                if e.refs.is_empty() == edge {
+                    continue;
+                }
+                if let Some(label) = label
+                    && e.label_expr("test", label)? == "FALSE"
+                {
+                    continue;
+                }
+                candidates.insert(name.clone());
+            }
+            let names = sets
+                .entry(binding_key(node))
+                .and_modify(|old| old.retain(|k| candidates.contains(k)))
+                .or_insert(candidates);
+            if names.is_empty() {
+                return Err("no matching graph label".into());
+            }
         }
-        if pattern.sources.is_empty() {
-            return Err("missing graph pattern".into());
+        let mut choices = vec![BTreeMap::new()];
+        for (key, names) in sets {
+            if names.len().saturating_mul(choices.len()) > 64 {
+                return Err("graph label expansion limit".into());
+            }
+            let mut next = vec![];
+            for binding in choices {
+                for name in &names {
+                    let mut binding = binding.clone();
+                    binding.insert(key.clone(), name.clone());
+                    next.push(binding);
+                }
+            }
+            choices = next;
         }
-        for clause in n.all("WhereClause") {
-            let condition = clause.children.first().ok_or("missing graph predicate")?;
-            pattern
-                .conditions
-                .push(format!("({})", pattern.rewrite(condition)?))
+        Ok(choices)
+    }
+    fn query(&self, n: &Node) -> ResultOf<String> {
+        let paths = n.all("GraphPathPattern");
+        let mut choices = vec![vec![]];
+        for segment in paths
+            .iter()
+            .flat_map(|p| &p.children)
+            .filter(|n| n.kind == "GraphPathPattern")
+        {
+            let bounds = quantifier(segment)?;
+            let mut expanded = vec![];
+            for old in choices {
+                for count in bounds.clone() {
+                    if expanded.len() >= 64 {
+                        return Err("graph path expansion limit".into());
+                    }
+                    let mut lengths = old.clone();
+                    lengths.push(count);
+                    expanded.push(lengths);
+                }
+            }
+            choices = expanded;
         }
         let columns = n.find("Select");
         let select = match columns {
@@ -806,18 +1097,70 @@ impl Graph {
                 .ok_or("missing graph result")?
                 .get("Select")?,
         };
-        let mut sql = format!(
-            "SELECT {} FROM {}",
-            pattern.rewrite(select)?,
-            pattern.sources.join(" CROSS JOIN ")
-        );
-        if !pattern.conditions.is_empty() {
-            sql.push_str(" WHERE ");
-            sql.push_str(&pattern.conditions.join(" AND "));
+        let bindings = self.bindings(n)?;
+        let variants = bindings.len().saturating_mul(choices.len());
+        if variants > 64 {
+            return Err("graph branch limit".into());
         }
+        let multiple = variants > 1;
+        let mut outer = String::new();
+        let mut branches = vec![];
+        let mut budget = 1usize << 20;
+        for (choice, selected) in choices
+            .iter()
+            .flat_map(|c| bindings.iter().map(move |b| (c, b)))
+        {
+            let mut lengths = choice.iter().copied();
+            let mut pattern = Pattern {
+                graph: self,
+                selected: selected.clone(),
+                vars: BTreeMap::new(),
+                paths: BTreeMap::new(),
+                groups: BTreeMap::new(),
+                sources: vec![],
+                joins: vec![],
+                conditions: vec![],
+            };
+            for path in &paths {
+                pattern.add(path, &mut lengths)?
+            }
+            if pattern.sources.is_empty() {
+                return Err("missing graph pattern".into());
+            }
+            for clause in n.all("WhereClause") {
+                let condition = clause.children.first().ok_or("missing graph predicate")?;
+                pattern
+                    .conditions
+                    .push(format!("({})", pattern.rewrite(condition)?));
+            }
+            let projection = if multiple {
+                let (result, inner) = pattern.projection(select)?;
+                if !outer.is_empty() && outer != result {
+                    return Err("inconsistent graph path projection".into());
+                }
+                outer = result;
+                inner
+            } else {
+                pattern.rewrite(select)?
+            };
+            let mut branch = format!("SELECT {projection} FROM {}", pattern.from_clause());
+            if !pattern.conditions.is_empty() {
+                branch.push_str(" WHERE ");
+                branch.push_str(&pattern.conditions.join(" AND "))
+            }
+            budget = budget
+                .checked_sub(branch.len())
+                .ok_or("graph SQL exceeds 1 MiB")?;
+            branches.push(branch)
+        }
+        let mut sql = if multiple {
+            format!("SELECT {outer} FROM ({})", branches.join(" UNION ALL "))
+        } else {
+            branches.remove(0)
+        };
         if let Some(tail) = n.all("GqlOrderByAndPage").first() {
             sql.push(' ');
-            sql.push_str(tail.span);
+            sql.push_str(tail.span)
         }
         Ok(if columns.is_some() {
             format!("({sql})")
@@ -964,5 +1307,59 @@ fn graph_aggregate_measure() -> ResultOf<()> {
         "GRAPH report MATCH (s:Sale) WHERE s.id>1 RETURN AGG(s.total) AS total,AGG(s.n) AS n",
     )?;
     assert_eq!(r.rows, [vec![Int(45), Int(2)]]);
+    Ok(())
+}
+
+#[test]
+fn graph_indexed_join_avoids_cartesian_product() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script("CREATE TABLE people(id INT64); INSERT people SELECT id FROM UNNEST(GENERATE_ARRAY(1,300)) id;
+        CREATE TABLE friends(src INT64,dst INT64); INSERT friends SELECT id,id+1 FROM people WHERE id<300;
+        CREATE PROPERTY GRAPH g NODE TABLES(people KEY(id) LABEL Person PROPERTIES(id)) EDGE TABLES(friends KEY(src,dst) SOURCE KEY(src) REFERENCES people(id) DESTINATION KEY(dst) REFERENCES people(id) LABEL Knows);")?;
+    let r = db.query("GRAPH g MATCH (a)-[e]->(b) RETURN COUNT(*) AS pairs")?;
+    assert_eq!(r.rows, [vec![Int(299)]]);
+    let r = db.query("SELECT COUNT(*) FROM people a JOIN people b ON a.id=b.id AND a.id<=100")?;
+    assert_eq!(r.rows, [vec![Int(100)]]);
+    Ok(())
+}
+
+#[test]
+fn graph_bounded_path_lengths() -> ResultOf<()> {
+    let mut db = graph_db()?;
+    let r=db.query("GRAPH social MATCH p=(a)-[e]->{1,3}(b) RETURN a.name AS src,b.name AS dst,PATH_LENGTH(p) AS hops,ARRAY_LENGTH(e) AS edges ORDER BY hops,src")?;
+    assert_eq!(
+        r.rows,
+        [
+            vec![Text("Ada".into()), Text("Bob".into()), Int(1), Int(1)],
+            vec![Text("Bob".into()), Text("Cy".into()), Int(1), Int(1)],
+            vec![Text("Ada".into()), Text("Cy".into()), Int(2), Int(2)]
+        ]
+    );
+    let r = db.query("GRAPH social MATCH p=(a)-[e]->{0,2}(b) RETURN COUNT(*) AS paths")?;
+    assert_eq!(r.rows, [vec![Int(6)]]);
+    let r = db.query("GRAPH social MATCH p=(a)-[e]->{2}(b) RETURN b.name AS target")?;
+    assert_eq!(r.rows, [vec![Text("Cy".into())]]);
+    assert!(
+        db.query("GRAPH social MATCH p=(a)-[e]->{1,90}(b) RETURN b.name")
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn graph_compound_label_filters() -> ResultOf<()> {
+    let mut db = graph_db()?;
+    db.script("CREATE TABLE places(id INT64,name STRING);INSERT places VALUES(4,'Kyoto');CREATE PROPERTY GRAPH mixed NODE TABLES (people KEY(id) LABEL Person PROPERTIES(id,name),places KEY(id) LABEL City PROPERTIES(id,name));")?;
+    let r = db.query(
+        "GRAPH mixed MATCH (n:Person|City) FILTER n.id>=3 RETURN n.name AS title ORDER BY title",
+    )?;
+    assert_eq!(
+        r.rows,
+        [vec![Text("Cy".into())], vec![Text("Kyoto".into())]]
+    );
+    let r = db.query("GRAPH mixed MATCH (n:!Person) RETURN n.name AS title")?;
+    assert_eq!(r.rows, [vec![Text("Kyoto".into())]]);
+    let r = db.query("GRAPH mixed MATCH (n) RETURN COUNT(*) AS total")?;
+    assert_eq!(r.rows, [vec![Int(4)]]);
     Ok(())
 }

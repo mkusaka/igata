@@ -216,7 +216,8 @@ for arbitrary PROTO types remain outside the scalar Type API.
 CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH
 MATCH and GRAPH_TABLE use the guest's query AST to turn directed paths
 into joins, then analyze those joins in the same catalog. The executor
-supports fixed-length patterns with unique labels, inline property
+supports fixed-length patterns, bounded edge repetition, compound labels,
+inline property
 filters, derived properties, scalar WHERE clauses, endpoint and label
 predicates, explicit PATH construction, concatenation, length and identity
 tests. Public projections exclude the internal endpoint key fields.
@@ -225,7 +226,18 @@ DYNAMIC LABEL and DYNAMIC PROPERTIES read labels and JSON objects from
 the source table. Graph property declarations can use MEASURE expressions.
 AGG evaluates the declared measure over matching rows. Dynamic equality
 filters compare the JSON representation of the property and operand.
-Ambiguous labels, unbounded paths and graph writes are outside this subset.
+Named nodes can match more than one source table. The executor expands
+finite label choices and bounded edge quantifiers into UNION ALL inputs
+before the final aggregate and ordering step. Each query permits up to 64
+branches and at most 12 repetitions per quantified edge. Intermediate
+anonymous nodes require one compatible table. Unbounded paths and graph
+writes are outside this subset.
+
+Directed path endpoints project scalar join keys into the innermost
+available JOIN. Equality conditions can use an ordered index even with
+residual predicates, which are checked against each surviving row.
+The indexed path test counts matches on a 300-node chain. Its unfiltered
+three-way Cartesian product would exceed the native row budget.
 
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
@@ -667,7 +679,7 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and unimplemented names. The pinned catalog exposes 577
+guest rewrites and graph-specific lowering. The pinned catalog exposes 577
 function entries and 1,118 signatures,
 including internal operations, aliases and types that the executor cannot
 yet run. There are 555 distinct names and 1,081 distinct name/signature
