@@ -118,6 +118,12 @@ types alone.
   When upgrading a baseline with such functions, review the new keys
   before refreshing `api.json` and the recipe lock. Ordinary C linkage
   retains the original keys.
+* For fixed enums, the snapshot records the underlying type reported by
+  Clang, resolving aliases when available. It also records scoped enums.
+  Anonymous types keep surrounding qualifiers and pointer syntax when
+  Clang's source location can be removed unambiguously. Other location
+  spellings remain opaque. Review these changes when updating an existing
+  baseline. Anonymous types require a named shim for generated calls.
 * Variadic calls, native C++ ABI methods and by-value aggregates require
   explicit C shims. Record and enum members are exposed as metadata, with
   no assumptions about guest layout.

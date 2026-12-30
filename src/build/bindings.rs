@@ -4,7 +4,7 @@
 use super::{Res, child, compiler, io, json_file};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, path::Path, process::Command};
+use std::{borrow::Cow, collections::BTreeMap, path::Path, process::Command};
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -30,14 +30,63 @@ fn matches(pattern: &str, value: &str) -> bool {
         .map_or(pattern == value, |prefix| value.starts_with(prefix))
 }
 
-fn type_name(node: &Value) -> &str {
-    let ty = node["type"]["qualType"].as_str().unwrap_or("");
-    // Clang spells anonymous record types with their absolute file location.
-    if ty.contains(" at ") || ty.contains(['/', '\\']) {
-        "<anonymous>"
-    } else {
-        ty
+fn looks_location_bearing(ty: &str) -> bool {
+    ty.contains(" at ")
+        || ty.contains(['/', '\\'])
+        || ty
+            .as_bytes()
+            .windows(2)
+            .any(|pair| pair[0] == b':' && pair[1].is_ascii_digit())
+}
+
+// Retain the shape surrounding Clang's "(unnamed at file:line:col)"
+// spelling. An unrecognized or partially redacted spelling stays opaque.
+fn redact_type(ty: &str) -> Cow<'_, str> {
+    if !looks_location_bearing(ty) {
+        return Cow::Borrowed(ty);
     }
+    let opaque = || Cow::Borrowed("<anonymous>");
+    let mut remaining = ty;
+    let mut redacted = String::new();
+    while let Some((prefix, location)) = remaining.split_once(" at ") {
+        let Some((before, description)) = prefix.rsplit_once('(') else {
+            return opaque();
+        };
+        let marker = match description {
+            "unnamed" | "anonymous" => "<anonymous>",
+            "unnamed struct" | "anonymous struct" => "<anonymous struct>",
+            "unnamed union" | "anonymous union" => "<anonymous union>",
+            "unnamed class" | "anonymous class" => "<anonymous class>",
+            "unnamed enum" | "anonymous enum" => "<anonymous enum>",
+            _ => return opaque(),
+        };
+        let Some((location, after)) = location.split_once(')') else {
+            return opaque();
+        };
+        let mut parts = location.rsplitn(3, ':');
+        let is_index = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        if !parts.next().is_some_and(is_index)
+            || !parts.next().is_some_and(is_index)
+            || !parts
+                .next()
+                .is_some_and(|path| !path.is_empty() && !path.contains('('))
+        {
+            return opaque();
+        }
+        redacted.push_str(before);
+        redacted.push_str(marker);
+        remaining = after;
+    }
+    redacted.push_str(remaining);
+    if looks_location_bearing(&redacted) {
+        opaque()
+    } else {
+        Cow::Owned(redacted)
+    }
+}
+
+fn type_name(node: &Value) -> Cow<'_, str> {
+    redact_type(node["type"]["qualType"].as_str().unwrap_or(""))
 }
 
 fn children(node: &Value) -> impl Iterator<Item = &Value> {
@@ -46,6 +95,9 @@ fn children(node: &Value) -> impl Iterator<Item = &Value> {
 
 fn ty(c: &str) -> Option<&'static str> {
     let c = c.trim().trim_start_matches("const ");
+    if c.contains("<anonymous") || c.contains("(anonymous namespace)") {
+        return None;
+    }
     if c.ends_with('*') || c.contains("(*)") {
         return Some("GuestPtr");
     }
@@ -104,14 +156,15 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
     {
         return;
     }
-    let mut item = json!({"kind": kind, "type": type_name(node)});
+    let declaration = type_name(node);
+    let mut item = json!({"kind": kind, "type": declaration});
     match kind {
         "FunctionDecl" => {
             let params: Vec<_> = children(node)
                 .filter(|x| x["kind"] == "ParmVarDecl")
                 .map(type_name)
                 .collect();
-            let ret = type_name(node)
+            let ret = declaration
                 .split_once('(')
                 .map(|(x, _)| x.trim())
                 .unwrap_or("");
@@ -121,6 +174,7 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
             item["return"] = json!(ret);
             item["callable"] = json!(
                 node["variadic"] != true
+                    && !declaration.contains("<anonymous")
                     && node["mangledName"]
                         .as_str()
                         .map_or(scope.is_empty(), |n| n == name)
@@ -129,6 +183,18 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
             );
         }
         "EnumDecl" | "RecordDecl" | "CXXRecordDecl" => {
+            if kind == "EnumDecl" {
+                let underlying = &node["fixedUnderlyingType"];
+                if let Some(ty) = underlying["desugaredQualType"]
+                    .as_str()
+                    .or_else(|| underlying["qualType"].as_str())
+                {
+                    item["underlying_type"] = json!(redact_type(ty));
+                }
+                if node["scopedEnumTag"].is_string() {
+                    item["scoped"] = json!(true);
+                }
+            }
             if kind == "CXXRecordDecl"
                 && node["completeDefinition"] != true
                 && api.contains_key(&format!("{kind}:{qualified}"))
@@ -170,7 +236,7 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
     let include_signature =
         kind == "FunctionDecl" && item["callable"] != true && (mangled || !scope.is_empty());
     let key = if include_signature {
-        format!("{kind}:{qualified}:{}", type_name(node))
+        format!("{kind}:{qualified}:{declaration}")
     } else {
         format!("{kind}:{qualified}")
     };
@@ -501,6 +567,96 @@ mod tests {
         extract(&reduced_ast, &cfg, &mut reduced_api);
         api.remove("FunctionDecl:api_calc:int (int)").unwrap();
         assert_eq!(reduced_api, api);
+    }
+
+    #[test]
+    fn preserves_anonymous_type_shape_and_rejects_wrappers() {
+        let cfg = Config {
+            include: vec!["api_*".into()],
+            ..Default::default()
+        };
+        let ast = json!({"kind":"TranslationUnitDecl","inner":[
+            {"kind":"RecordDecl","name":"api_container","tagUsed":"struct","inner":[
+                {"kind":"FieldDecl","name":"field","type":{"qualType":"union (unnamed at /fake/include/types.h:3:2)"}},
+                {"kind":"FieldDecl","name":"pointer","type":{"qualType":"struct (unnamed at C:\\fake\\types.h:4:2) *"}}
+            ]},
+            {"kind":"FunctionDecl","name":"api_read","mangledName":"api_read",
+                "type":{"qualType":"int (struct (unnamed at /fake/include/types.h:7:4) *)"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"struct (unnamed at /fake/include/types.h:7:4) *"}}
+            ]},
+            {"kind":"FunctionDecl","name":"api_pointer","mangledName":"api_pointer",
+                "type":{"qualType":"struct sample::(anonymous at fake.hh:12:1) *(void)"}}
+        ]});
+        let mut api = BTreeMap::new();
+        extract(&ast, &cfg, &mut api);
+        let fields = &api["RecordDecl:api_container"]["members"];
+        assert_eq!(fields[0]["type"], "union <anonymous>");
+        assert_eq!(fields[1]["type"], "struct <anonymous> *");
+        let read = &api["FunctionDecl:api_read"];
+        assert_eq!(read["type"], "int (struct <anonymous> *)");
+        assert_eq!(read["return"], "int");
+        assert_eq!(read["parameters"], json!(["struct <anonymous> *"]));
+        assert_eq!(read["callable"], false);
+        let pointer = &api["FunctionDecl:api_pointer"];
+        assert_eq!(pointer["return"], "struct sample::<anonymous> *");
+        assert_eq!(pointer["callable"], false);
+        assert!(!json!(api).to_string().contains("fake"));
+        assert!(!rust(&api, &cfg).unwrap().contains("pub fn call_api_"));
+    }
+
+    #[test]
+    fn ambiguous_location_spellings_stay_opaque() {
+        for ty in [
+            "int (Type at /fake/include/types.h:1:2)",
+            "struct (unnamed at /fake/(generated)/types.h:1:2) *",
+            "struct (unnamed at /fake/types.h) *",
+            "int (struct (unnamed at /fake/types.h:1:2) *, /fake/other.h)",
+            "int (struct (unnamed at /fake/types.h:1:2) *, other.h:2:3)",
+        ] {
+            assert_eq!(type_name(&json!({"type":{"qualType":ty}})), "<anonymous>");
+        }
+        assert_eq!(ty("struct <anonymous> *"), None);
+        assert_eq!(ty("struct (anonymous namespace)::Foo *"), None);
+    }
+
+    #[test]
+    fn records_fixed_enum_width_and_scoping() {
+        let cfg = Config {
+            include: vec!["api_state".into()],
+            ..Default::default()
+        };
+        let mut node = json!({
+            "kind":"EnumDecl","name":"api_state",
+            "fixedUnderlyingType":{"qualType":"Word","desugaredQualType":"unsigned short"},
+            "inner":[{"kind":"EnumConstantDecl","name":"ready","type":{"qualType":"api_state"}}]
+        });
+        let snapshot = |node: &Value| {
+            let mut api = BTreeMap::new();
+            extract(node, &cfg, &mut api);
+            api.remove("EnumDecl:api_state").unwrap()
+        };
+        let unscoped = snapshot(&node);
+        assert_eq!(unscoped["underlying_type"], "unsigned short");
+        assert!(unscoped.get("scoped").is_none());
+
+        node["fixedUnderlyingType"]["desugaredQualType"] = json!("unsigned long long");
+        let widened = snapshot(&node);
+        assert_eq!(widened["underlying_type"], "unsigned long long");
+        assert_eq!(widened["members"], unscoped["members"]);
+
+        node["scopedEnumTag"] = json!("class");
+        let scoped = snapshot(&node);
+        assert_eq!(scoped["scoped"], true);
+        assert_eq!(scoped["members"], widened["members"]);
+
+        node["scopedEnumTag"] = json!("struct");
+        assert_eq!(snapshot(&node), scoped);
+
+        node.as_object_mut().unwrap().remove("fixedUnderlyingType");
+        node.as_object_mut().unwrap().remove("scopedEnumTag");
+        let ordinary = snapshot(&node);
+        assert!(ordinary.get("underlying_type").is_none());
+        assert!(ordinary.get("scoped").is_none());
     }
 
     #[test]
