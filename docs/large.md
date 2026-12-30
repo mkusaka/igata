@@ -32,12 +32,15 @@ cache writes disabled. The guest sees a private read-only standard library
 subset with the encoding modules and the Python sources needed by json.
 The program verifies the interpreter identity and version, arbitrary precision
 factorial, generator expressions, exceptions from invalid JSON and iteration
-over a user-defined class. The harness checks the complete JSON output, exit
-status and empty stderr.
+over a user-defined class. It also evaluates the fixed expression
+`sum(range(1000))` and checks for `499500` in the JSON output. Run
+`bash scripts/cpython.sh` to exercise this in the translated sandbox.
+The harness checks the complete JSON output, exit status and empty stderr.
 
 The generated Rust interpreter [passed on InstaBox](https://github.com/mkusaka/igata/actions/runs/52591317105/job/162733477881).
 The 256 code groups and harness built in 3 minutes 25 seconds. The debug
 test took 25.51 seconds and produced the expected JSON with no stderr.
+This measurement predates the added expression check.
 
 The original guest ran under V8. A separate preflight ran it under Wasmtime
 with Igata's WASI host and produced the same result. This exposed a file

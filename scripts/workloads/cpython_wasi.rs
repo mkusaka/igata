@@ -68,7 +68,7 @@ fn run_cpython() {
     );
     assert_eq!(
         vm.host.stdout(),
-        b"{\"name\": \"cpython\", \"values\": [0, 1, 8, 27, 64]}\n",
+        b"{\"name\": \"cpython\", \"range_sum\": 499500, \"values\": [0, 1, 8, 27, 64]}\n",
         "{err}"
     );
     assert!(err.is_empty(), "{err}");
