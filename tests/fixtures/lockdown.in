@@ -40,6 +40,12 @@ fn main() {
     assert_eq!(vm.invoke_component("forward", &[V::Unsigned(7)]), Err(Trap::UnknownImport));
     assert!(vm.is_component_locked_down());
     let mut vm = fresh();
+    assert_eq!(vm.invoke_component_parallel("a#boom", &[], 1), Err(Trap::Unreachable));
+    assert!(vm.is_component_locked_down());
+    let (vm, outcome) = fresh().invoke_component_async("a#boom", vec![]).unwrap().wait();
+    assert_eq!(outcome, Err(Trap::Unreachable));
+    assert!(vm.is_component_locked_down());
+    let mut vm = fresh();
     vm.lock_component();
     assert_eq!(vm.invoke_component("a#next", &[]), Err(locked));
 }

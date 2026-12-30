@@ -29,6 +29,8 @@ impl Host for Fetch {
 }
 fn main() {
     let mut vm = Instance::new(Fetch, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert_eq!(vm.invoke_component("wake", &[]), Ok(Some(V::Unsigned(2))));
     assert_eq!(vm.invoke_component("bad", &[]), Err(Trap::NullReference));
     assert_eq!(

@@ -41,6 +41,8 @@ impl Host for Loans {
 fn main() {
     for trap in [true, false] {
         let mut vm = Instance::new(Loans(false, trap), Limits::default()).unwrap();
+        // Inspect cleanup and retry after intentional traps.
+        vm.set_legacy_trap_recovery(true).unwrap();
         assert_eq!(vm.invoke_component("premature", &[Handle(101)]), Err(Trap::InvalidReference));
         for _ in 0..32 {
             assert_eq!(vm.invoke_component("move-set", &[]), Ok(None));
@@ -62,6 +64,8 @@ fn main() {
         assert!(vm.host.0);
     }
     let mut vm = Instance::new(Loans(false, false), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(0))));
     let widget = vm
         .invoke_component("construct", &[Unsigned(601)])

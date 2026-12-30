@@ -51,6 +51,8 @@ fn main() {
         Deferred { polls: 0, cancelled: false, fail: 0 },
         Limits::default(),
     ).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     let limit = vm.rt.limits.max_stack_values;
     let value = V::String("queued 🦀".repeat(128));
     let depth = vm.rt.limits.max_call_depth;

@@ -11,6 +11,8 @@ impl Host for Echo {
 }
 fn main() {
     let mut vm = Instance::new(Echo, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     for (text, n) in [("", 8), ("a\0éÿ", 8), ("Ā", 16), ("水🌲", 16)] {
         let args = [V::String(text.into())];
         assert_eq!(

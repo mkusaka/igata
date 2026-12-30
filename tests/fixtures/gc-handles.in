@@ -7,6 +7,8 @@ impl Host for NoHost {
 }
 fn main() {
     let mut vm = Instance::new(NoHost, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     for i in [0, 1, 42, u32::MAX as u64] {
         let n = V::Unsigned(i);
         assert_eq!(

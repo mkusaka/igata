@@ -29,6 +29,8 @@ impl Host for Forward {
 }
 fn main() {
     let mut vm = Instance::new(Forward::default(), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert_eq!(
         vm.invoke_component("evaluate", &[V::Unsigned(256)]),
         Err(Trap::InvalidArguments)

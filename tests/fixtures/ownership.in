@@ -1,6 +1,8 @@
 use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     let ok = |n| Ok(Some(N(n)));
     for n in [0, 1, 99, u32::MAX as u64, 77, 42] {
         let expected = if n == 77 {

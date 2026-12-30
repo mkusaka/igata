@@ -1046,7 +1046,7 @@ impl<H: Host> Instance<H> {
     fn finish_lift(&mut self, sig: Sig, raw: R<Vec<u64>>) -> R<Option<V>> {
         // task.cancel resolves a call normally. A later cleanup trap still
         // locks the store, including an interrupted core execution.
-        let acknowledged = raw.is_ok() && self.task()?.cancelled;
+        let acknowledged = self.task()?.cancelled;
         let outcome = self.finish_lift_result(sig, raw);
         if acknowledged && matches!(outcome, Err(Trap::Cancelled)) {
             return outcome;

@@ -11,6 +11,8 @@ impl Host for Message {
 }
 fn main() {
     let mut vm = Instance::new(Message, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     let input = [V::String("hello".into())];
     for n in 1..=32 {
         assert_eq!(vm.invoke_component("bad-alloc", &input), Err(Trap::InvalidArguments));
