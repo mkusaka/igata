@@ -377,6 +377,13 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             // intentionally clone the same cell, even across instances.
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
             if p.count != 1 { return Err(Trap::UnknownImport); }
+            if p.high[0] != 0 {
+                let source = instance(p.high[0])?;
+                let vm = source.lock()?;
+                let index = usize::try_from(p.words[0]).map_err(|_| Trap::UnknownImport)?;
+                bindings.globals.push(linked_global(&vm.rt, index).ok_or(Trap::UnknownImport)?);
+                continue;
+            }
             let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
             let (cell,owner) = registry.globals.get_mut(&p.words[0]).ok_or(Trap::UnknownImport)?;
             if local && *owner != id {
@@ -565,6 +572,15 @@ pub extern "C" fn igata_abi_resource(id: u64, slot: usize, op: u32, a: u64, b: u
         let rt = &mut vm.rt;
         match *RESOURCES.get(slot).ok_or(Trap::UnknownExport)? {
             Resource::Global(index, mutable, shared) => {
+                if let Some(cell) = linked_global(rt, index) {
+                    let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+                    match op {
+                        0 => {}
+                        1 if mutable => *value = u128::from(a) | (u128::from(b) << 64),
+                        _ => return Err(Trap::InvalidArguments),
+                    }
+                    return Ok((*value as u64, (*value >> 64) as u64));
+                }
                 let access = |rt: &mut Runtime| {
                     match op {
                         0 => {}

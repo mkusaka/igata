@@ -52,6 +52,7 @@ struct Module {
     global_types: Vec<GlobalType>,
     capi_trace: bool,
     capi_globals: usize,
+    capi_global_exports: Vec<usize>,
     capi_memories: usize,
     capi_memory_exports: Vec<(usize, bool)>,
     capi_tables: usize,
@@ -88,6 +89,9 @@ struct Module {
     has_data: bool,
 }
 impl Module {
+    fn bound_global(&self, index: usize) -> bool {
+        index < self.capi_globals || self.capi_global_exports.binary_search(&index).is_ok()
+    }
     fn entities(&self) -> bool {
         self.has_entities
     }
@@ -785,7 +789,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
                 &dir.join("dynamic.rs"),
                 source.replace(
                     "// @bound-globals",
-                    "if let Some(cell) = rt.bound_globals.get(i) {
+                    "if let Some(cell) = rt.bound_global(i) {
                         let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
                         if store {
                             *value = u128::from(x[h-1]) | (u128::from(hi[h-1]) << 64);
@@ -1030,9 +1034,12 @@ native-simd=[]
         root.push_str("if rt.total_pages()>u64::from(limits.max_pages){return Err(Trap::ResourceLimitExceeded)}");
     }
     if m.capi_globals > 0 {
-        root.push_str("rt.bound_globals = host.bound_globals()?;");
+        root.push_str("rt.bound_globals = host.bound_globals()?.into_iter().map(Some).collect();");
     }
     root.push_str(&m.init);
+    if !m.capi_global_exports.is_empty() {
+        writeln!(root, "rt.bind_exports(&{:?});", m.capi_global_exports)?;
+    }
     if m.entities() {
         let globals = m
             .global_types
