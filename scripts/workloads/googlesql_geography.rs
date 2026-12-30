@@ -101,6 +101,41 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
     let p=||single(&g);
     let line=||if let G::LineString(l)=&g{Ok(l)}else{Err("expected linestring".to_owned())};
     match (name,rest){
+        ("st_area",[])|("st_area",[Bool(false)])=>{
+            let mut all=vec![];parts(&g,&mut all);
+            number(all.iter().map(|part|if let G::Polygon(p)=part{ring_area(p.exterior())-p.interiors().iter().map(ring_area).sum::<f64>()}else{0.}).sum())
+        }
+        ("st_dump",opts)=>{
+            let mut all=vec![];parts(&g,&mut all);let dim=match opts{[Int(d)]=>*d,_=>-1};
+            Ok(Array(all.into_iter().filter(|g|dim<0||dim==match g{G::Point(_)=>0,G::LineString(_)=>1,_=>2}).map(output).collect::<ResultOf<_>>()?))
+        }
+        ("st_dumppoints",[])=>Ok(Array(g.coords_iter().map(|c|output(P::from(c))).collect::<ResultOf<_>>()?)),
+        ("st_linelocatepoint",[v])=>number(nearest(line()?,single(&read(v)?)?)?.2),
+        ("st_closestpoint",[v,..])=>match g{
+            G::Point(p)=>output(p),G::LineString(l)=>output(nearest(&l,single(&read(v)?)?)?.1),_=>Err("expected point or line".into())
+        },
+        ("st_intersects"|"st_contains"|"st_within"|"st_covers"|"st_coveredby"|"st_equals"|"st_disjoint"|"st_touches"|"st_union"|"st_difference"|"st_intersection",[v])=>topology(name,&g,&read(v)?),
+        ("st_snaptogrid",[d])=>{
+            use geo::MapCoords;
+            let step=real(d)?.abs();if step==0.{return output(g)}
+            let unit=10f64.powf(step.log10().round().clamp(-10.,0.));
+            output(g.map_coords(|c|geo::Coord{x:(c.x/unit).round()*unit,y:(c.y/unit).round()*unit}))
+        }
+        ("st_buffer"|"st_bufferwithtolerance",[d,opts @ ..])=>{
+            let d=real(d)?;let o=p()?;
+            if d<0.{return output(geo::GeometryCollection::<f64>::default())}
+            if d==0.{return output(o)}
+            let n=match opts.first(){
+                Some(v) if name=="st_bufferwithtolerance"=>{
+                    let tol=real(v)?;if tol<=0.{return Err("expected a positive tolerance".into())}
+                    (std::f64::consts::PI/(1.-tol/d).clamp(-1.,1.).acos()).ceil().max(3.)
+                }
+                Some(v)=>(real(v)?*4.).ceil(),None=>32.
+            };
+            if !(3.0..=100000.).contains(&n){return Err("invalid buffer vertex count".into())}
+            let mut points=(0..n as usize).map(|i|along(o,-TAU*i as f64/n,d).map(|p|p.0)).collect::<ResultOf<Vec<_>>>()?;
+            points.push(points[0]);output(Polygon::new(LineString(points),vec![]))
+        }
         ("st_x",[])=>number(p()?.x()),("st_y",[])=>number(p()?.y()),
         ("st_astext",[])=>Ok(Text(g.wkt_string().replace("POINT(","POINT (").replace("LINESTRING(","LINESTRING (").replace("POLYGON(","POLYGON (").replace(',',", "))),
         ("st_asgeojson",[])=>Ok(Text(geojson::Geometry::new(geojson::Value::from(&g)).to_string())),
@@ -162,5 +197,111 @@ fn geographic_guest() -> ResultOf<()> {
     assert_eq!(r.rows,[vec![number(1.)?,number(-22.)?,Text("ezs42".into()),Text("POINT (1 2)".into()),Int(2)]]);
     let r=db.query("SELECT ST_DISTANCE(ST_GEOGPOINT(179,0),ST_GEOGPOINT(-179,0)),ST_AZIMUTH(ST_GEOGPOINT(0,0),ST_GEOGPOINT(1,0)),ST_X(ST_LINEINTERPOLATEPOINT(ST_GEOGFROMTEXT('LINESTRING(0 0,20 0)'),0.5))")?;
     for (v,want) in r.rows[0].iter().zip([222390.16,TAU/4.,10.]){assert!((real(v)?-want).abs()<0.01,"{v:?}")}
+    Ok(())
+}
+
+// Gnomonic projection maps every minor geodesic arc within the
+// selected open hemisphere to a straight segment. Longitude wrapping
+// at the antimeridian does not split polygons in this coordinate system.
+fn project(g:&G,origin:P,inverse:bool)->ResultOf<G>{
+    use geo::MapCoords;
+    let (sy,cy)=origin.y().to_radians().sin_cos();
+    g.try_map_coords(|c|{
+        if inverse{
+            let r=c.x.hypot(c.y);
+            if r==0.{return Ok(origin.0)}
+            return along(origin,c.x.atan2(c.y),r.atan()*R).map(|p|p.0)
+        }
+        let (s,cx)=(c.x-origin.x()).to_radians().sin_cos();
+        let (y,z)=c.y.to_radians().sin_cos();
+        let den=sy*y+cy*z*cx;
+        if den<=1e-10{return Err("geometry outside projection hemisphere".to_string())}
+        Ok(geo::Coord{x:z*s/den,y:(cy*y-sy*z*cx)/den})
+    })
+}
+fn origin_for(a:&G,b:&G)->ResultOf<P>{
+    let mut v=[0.;3];
+    for c in a.coords_iter().chain(b.coords_iter()){
+        let (s,x)=c.x.to_radians().sin_cos();let (y,z)=c.y.to_radians().sin_cos();
+        v[0]+=x*z;v[1]+=s*z;v[2]+=y;
+    }
+    point(v[1].atan2(v[0]).to_degrees(),v[2].atan2(v[0].hypot(v[1])).to_degrees())
+}
+fn topology(name:&str,a:&G,b:&G)->ResultOf<Value>{
+    use geo::{Relate,BooleanOps};
+    if let (G::Point(x),G::Point(y))=(a,b){
+        return match name{
+            "st_disjoint"=>Ok(Bool(x!=y)),
+            "st_touches"=>Ok(Bool(false)),
+            "st_union" if x!=y=>output(geo::MultiPoint(vec![*x,*y])),
+            "st_intersection" if x!=y=>output(geo::GeometryCollection::<f64>::default()),
+            "st_difference" if x==y=>output(geo::GeometryCollection::<f64>::default()),
+            "st_union"|"st_intersection"|"st_difference"=>output(*x),
+            _=>Ok(Bool(x==y))
+        }
+    }
+    let origin=origin_for(a,b)?;
+    let a=project(a,origin,false)?;let b=project(b,origin,false)?;
+    if matches!(name,"st_union"|"st_intersection"|"st_difference"){
+        let polys=|g|match g{G::Polygon(p)=>Ok(geo::MultiPolygon(vec![p])),G::MultiPolygon(p)=>Ok(p),_=>Err("expected polygon operands")};
+        let a=polys(a)?;let b=polys(b)?;
+        let mut out=match name{"st_union"=>a.union(&b),"st_difference"=>a.difference(&b),_=>a.intersection(&b)};
+        let g=if out.0.len()==1{G::Polygon(out.0.remove(0))}else{G::MultiPolygon(out)};
+        return output(project(&g,origin,true)?)
+    }
+    let m=a.relate(&b);
+    Ok(Bool(match name {
+        "st_equals"=>m.is_equal_topo(),"st_touches"=>m.is_touches(),
+        "st_contains"=>m.is_contains(),"st_within"=>m.is_within(),
+        "st_covers"=>m.is_covers(),"st_coveredby"=>m.is_coveredby(),
+        "st_disjoint"=>m.is_disjoint(),_=>m.is_intersects()
+    }))
+}
+fn ring_area(l:&LineString)->f64{
+    fn xyz(c:geo::Coord)->[f64;3]{
+        let (s,x)=c.x.to_radians().sin_cos();let (y,z)=c.y.to_radians().sin_cos();[x*z,s*z,y]
+    }
+    let dot=|a:[f64;3],b:[f64;3]|a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    let Some(&first)=l.0.first() else{return 0.};
+    let a=xyz(first);
+    l.lines().map(|edge|{
+        let b=xyz(edge.start);let c=xyz(edge.end);
+        let cross=[b[1]*c[2]-b[2]*c[1],b[2]*c[0]-b[0]*c[2],b[0]*c[1]-b[1]*c[0]];
+        2.*dot(a,cross).atan2(1.+dot(a,b)+dot(b,c)+dot(c,a))
+    }).sum::<f64>().abs()*R*R
+}
+fn nearest(line:&LineString,p:P)->ResultOf<(f64,P,f64)>{
+    let mut best=(f64::INFINITY,p,0.);
+    let mut offset=0.;
+    for edge in line.lines(){
+        let a=edge.start.into();let b=edge.end.into();
+        let n=dist(a,b);
+        let az=bearing(a,b).unwrap_or_default();
+        let d=dist(a,p)/R;
+        let x=(d.sin()*(bearing(a,p).unwrap_or_default()-az).cos()).atan2(d.cos())*R;
+        let x=if x<0. && dist(b,p)<dist(a,p){n}else{x.clamp(0.,n)};
+        let q=if x==0.{a}else if x==n{b}else{along(a,az,x)?};let distance=dist(p,q);
+        if distance<best.0{best=(distance,q,offset+x)}
+        offset+=n;
+    }
+    if offset==0.{return Err("empty or zero-length line".into())}
+    best.2/=offset;Ok(best)
+}
+fn parts(g:&G,out:&mut Vec<G>){
+    match g {
+        G::MultiPoint(v)=>out.extend(v.0.iter().copied().map(G::Point)),
+        G::MultiLineString(v)=>out.extend(v.0.iter().cloned().map(G::LineString)),
+        G::MultiPolygon(v)=>out.extend(v.0.iter().cloned().map(G::Polygon)),
+        G::GeometryCollection(v)=>for g in &v.0{parts(g,out)},
+        _ if g.coords_count()!=0=>out.push(g.clone()),
+        _=>{}
+    }
+}
+
+#[test]
+fn geographic_topology() -> ResultOf<()> {
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ST_CONTAINS(ST_GEOGFROMTEXT('POLYGON((179 -1,-179 -1,-179 1,179 1,179 -1))'),ST_GEOGPOINT(180,0)),ST_Numpoints(ST_BUFFER(ST_GEOGPOINT(0,0),100)), ST_ISCLOSED(ST_GEOGFROMTEXT('LINESTRING(0 0,1 1)'))")?;
+    assert_eq!(r.rows,[vec![Bool(true),Int(33),Bool(false)]]);
     Ok(())
 }

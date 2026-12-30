@@ -54,7 +54,7 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
             }
             s
         }
-        Text(s) | Enum { name: s, .. } => {
+        Geography(s) | Text(s) | Enum { name: s, .. } => {
             if typed {
                 quoted(s.as_bytes(), false)?
             } else {
