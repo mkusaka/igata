@@ -12,14 +12,17 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
         if [[ $name == desc-* ]]; then
             src="custom-descriptors/99291ab1628bac3eace36e086744b5ec0c9ebedf/test/core/custom-descriptors/${name#desc-}.wast"
         fi
+        if [[ $name == shared-* ]]; then
+            src="shared-everything-threads/de560922268ca89fd3303776c5c1b8f123da2aec/test/core/shared-everything-threads/shared-everything-threads/$name.wast"
+        fi
         if [[ $name == stack-* ]]; then
             src="stack-switching/f0b43efd4952e6520592e4d601f2c271ea6cd659/test/core/stack-switching/${name#stack-}.wast"
         fi
         if [[ $name == new-wide-arithmetic ]]; then
             src="wide-arithmetic/93d0a5a7f5a2e09671fd1a6f1320d6af97a10b0a/test/core/wide-arithmetic.wast"
         fi
-        if [[ $name == new-basic ]]; then
-            src="acquire-release-atomics/c232051c97a5fd463698fcfe82fb63ba6eed0eb0/test/core/acquire-release-atomics/basic.wast"
+        if [[ $name == new-basic || $name == new-threaded ]]; then
+            src="acquire-release-atomics/c232051c97a5fd463698fcfe82fb63ba6eed0eb0/test/core/acquire-release-atomics/${name#new-}.wast"
         fi
         if [[ $name == link-binary-compact-imports ]]; then
             src="compact-import-section/c968af8596355ad5ba4f78a1d2b291bd136ca249/test/core/compact-import-section/binary-compact-imports.wast"
