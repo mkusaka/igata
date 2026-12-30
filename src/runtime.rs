@@ -81,6 +81,12 @@ pub struct ComponentResources {
 
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
+    /// Supply the size of an instance-owned nullable imported table before
+    /// active element segments run. The table starts with null entries.
+    /// Return `None` to use the declared minimum.
+    fn imported_table_size(&self, _module: &str, _name: &str) -> Result<Option<u64>, Trap> {
+        Ok(None)
+    }
     /// Install a host-owned linear memory before active data segments run.
     /// Used by the C adapter for a module with imported memories.
     fn bind_memory(&self, _index: usize, _memory: &mut Runtime) -> Result<(), Trap> {

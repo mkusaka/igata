@@ -1,0 +1,73 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+
+struct Tables {
+    primary: Option<u64>,
+    extra: Option<u64>,
+    offset: u64,
+}
+
+impl Host for Tables {
+    fn imported_table_size(&self, module: &str, name: &str) -> Result<Option<u64>, Trap> {
+        match (module, name) {
+            ("env", "primary") => Ok(self.primary),
+            ("env", "extra") => Ok(self.extra),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+
+    fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+        match (module, name) {
+            ("env", "offset") => Ok(self.offset),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+}
+
+fn main() {
+    let limits = |max_table| Limits {
+        max_table,
+        ..Limits::default()
+    };
+    let mut minimum = Instance::new(
+        Tables {
+            primary: None,
+            extra: None,
+            offset: 0,
+        },
+        limits(5),
+    )
+    .unwrap();
+    assert_eq!(minimum.export_primary_size(), Ok(1));
+    assert_eq!(minimum.export_extra_size(), Ok(1));
+    assert_eq!(minimum.export_indirect(0), Ok(42));
+
+    let mut sized = Instance::new(
+        Tables {
+            primary: Some(2),
+            extra: Some(3),
+            offset: 2,
+        },
+        limits(5),
+    )
+    .unwrap();
+    assert_eq!(sized.export_primary_size(), Ok(2));
+    assert_eq!(sized.export_extra_size(), Ok(3));
+    assert_eq!(sized.export_indirect(0), Err(Trap::UninitializedElement));
+    assert_eq!(sized.export_indirect(2), Ok(42));
+
+    for (primary, extra, offset, max_table, trap) in [
+        (None, None, 2, 5, Trap::TableOutOfBounds),
+        (Some(0), None, 0, 5, Trap::InvalidArguments),
+        (None, Some(5), 0, 6, Trap::ResourceLimitExceeded),
+        (Some(3), Some(3), 0, 5, Trap::ResourceLimitExceeded),
+    ] {
+        assert!(matches!(
+            Instance::new(Tables { primary, extra, offset }, limits(max_table)),
+            Err(actual) if actual == trap
+        ));
+    }
+}

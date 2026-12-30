@@ -2,10 +2,22 @@ use std::{fs, path::Path, process::Command};
 
 #[test]
 fn generated_tables_preserve_state_across_indirect_calls_and_restores() {
-    let dir = std::env::temp_dir().join(format!("igata-tables-{}", std::process::id()));
+    run_fixture("tables", include_str!("fixtures/tables.in"));
+}
+
+#[test]
+fn host_sizes_nullable_imported_tables_before_active_elements() {
+    run_fixture(
+        "imported-tables",
+        include_str!("fixtures/imported-tables.in"),
+    );
+}
+
+fn run_fixture(name: &str, source: &str) {
+    let dir = std::env::temp_dir().join(format!("igata-{name}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     igata::generate(
-        Path::new("tests/guests/tables.wat"),
+        Path::new(&format!("tests/guests/{name}.wat")),
         &dir,
         &igata::Options {
             split_crates: 3,
@@ -13,7 +25,7 @@ fn generated_tables_preserve_state_across_indirect_calls_and_restores() {
         },
     )
     .unwrap();
-    fs::write(dir.join("src/main.rs"), include_str!("fixtures/tables.in")).unwrap();
+    fs::write(dir.join("src/main.rs"), source).unwrap();
     assert!(
         Command::new(env!("CARGO"))
             .args(["run", "--quiet", "--offline", "-j1", "--manifest-path"])

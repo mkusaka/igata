@@ -108,6 +108,39 @@ the entry-filtered compilations.
 | SQLite | 909,466 | 258,096 | 58.409 | 15.57 | 12,032 |
 | Lua | 520,025 | 222,616 | 20.595 | 25.25 | 11,648 |
 
+### Full-module generation
+
+The same release translator compiled each verified Wasm input with
+`igata compile INPUT.wasm -o OUTPUT` into a fresh output directory.
+This used the default profile and entry selection for the whole module.
+The translator still applies its normal reachability and emission passes.
+There was one run per workload. The timer covers the translator
+subprocess, with hashing and output sizing outside the timer. Generated
+crates were left unbuilt. The shared host exposed nine CPUs and reported
+1-, 5- and 15-minute load averages of 9.81 / 6.23 / 2.81 before all five
+commands.
+
+Peak RSS and generated Rust ratios divide bytes by the size of the
+pinned Wasm file. The goal rows show the §7.1 throughput floor and both
+size ceilings.
+
+| Workload | Generation ms | Wasm MB/s | Peak RSS KiB | Peak RSS / Wasm | Rust bytes | Rust / Wasm |
+|---|---:|---:|---:|---:|---:|---:|
+| MicroPython | 288.386 | 3.87 | 16,260 | 14.90× | 12,571,487 | 11.25× |
+| QuickJS | 209.451 | 5.50 | 19,916 | 17.70× | 12,543,825 | 10.89× |
+| Graphviz | 229.949 | 6.55 | 18,384 | 12.49× | 14,612,552 | 9.70× |
+| SQLite | 244.246 | 3.72 | 16,836 | 18.96× | 10,624,730 | 11.68× |
+| Lua | 164.991 | 3.15 | 16,260 | 32.02× | 4,990,720 | 9.60× |
+| Initial goal |  | ≥10 |  | ≤20× |  | ≤30× |
+| Long-term goal |  | ≥100 |  | ≤5× |  | ≤10× |
+
+In this run, throughput reached 31–66% of the initial goal. Four workloads
+met the initial peak RSS ceiling and all five met the initial Rust source
+ceiling. Graphviz and Lua also met the long-term Rust source ceiling.
+None met either the long-term throughput floor or the long-term peak RSS
+ceiling. These observations reflect shared-host load and the default
+compiler settings.
+
 ### Balanced instance initialization
 
 The 1,191-byte WAT fixture produced 178,357 bytes of Rust. Each series

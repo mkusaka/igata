@@ -1,0 +1,11 @@
+(module
+  (type $fn (func (result i32)))
+  (import "env" "primary" (table $primary 1 4 funcref))
+  (import "env" "extra" (table $extra 1 4 funcref))
+  (import "env" "offset" (global $offset i32))
+  (func $target (type $fn) i32.const 42)
+  (elem (table $extra) (global.get $offset) func $target)
+  (func (export "primary_size") (result i32) table.size $primary)
+  (func (export "extra_size") (result i32) table.size $extra)
+  (func (export "indirect") (param i32) (result i32)
+    local.get 0 call_indirect $extra (type $fn)))

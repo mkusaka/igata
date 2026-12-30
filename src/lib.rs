@@ -85,6 +85,7 @@ struct Module {
     memories: Vec<MemoryType>,
     has_table: bool,
     table_init: String,
+    imported_table_init: String,
     table_count: usize,
     table64: Vec<bool>,
     table_refs: Vec<RefType>,
@@ -331,7 +332,19 @@ fn parse_with_bindings<'a>(
                             m.funcs.push(t);
                         }
                         TypeRef::Memory(a) => m.memories.push(a),
-                        TypeRef::Table(a) => m.table(a)?,
+                        TypeRef::Table(a) => {
+                            if !positional && a.element_type.is_nullable() {
+                                writeln!(
+                                    m.imported_table_init,
+                                    "if let Some(size)=host.imported_table_size({:?},{:?})?{{\
+                                     let delta=size.checked_sub({}).ok_or(Trap::InvalidArguments)?;\
+                                     if delta!=0 && rt.table_grow_at({},u64::MAX,delta)==u64::from(u32::MAX){{\
+                                     return Err(Trap::ResourceLimitExceeded)}}}}",
+                                    i.module, i.name, a.initial, m.table_count
+                                )?;
+                            }
+                            m.table(a)?;
+                        }
                         TypeRef::Global(g) if g.content_type == ValType::V128 => {
                             m.wide = true;
                             writeln!(
@@ -1059,6 +1072,7 @@ native-simd=[]
         writeln!(root, "rt.function_counts.resize({},0);", m.funcs.len())?;
     }
     root.push_str(&m.table_init);
+    root.push_str(&m.imported_table_init);
     if m.init.contains("init_types[") {
         writeln!(root, "let init_types: &[u32]=&{:?};", m.signatures)?;
     }
