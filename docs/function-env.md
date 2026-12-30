@@ -63,7 +63,7 @@ in a host callback therefore has no effect on the suspended body.
 ### Bound control flow
 
 The [binding fixture](../tests/guests/environment_bindings.wat) exercises
-twenty candidate bodies with nonzero module indices. The translator
+twenty-five candidate bodies with nonzero module indices. The translator
 resolves indexed block signatures, reference locals, casts, indirect and
 typed tail calls, table access and bulk operations, exception tags and
 catch destinations before validation. The same assertions run again
@@ -226,7 +226,7 @@ invalid targets, nulls and reuse.
   include comparisons, arithmetic, rounding, trapping and saturating
   conversions, promotion, demotion and bit reinterpretation. Constants
   retain negative zero, subnormal values and NaN sign and payload bits.
-  Runtime bodies also accept all 60 directed rounding instructions, both
+  Both execution paths accept all 60 directed rounding instructions, both
   binary16 memory operations and the 35 packed binary16 instructions.
   The [binding driver](../tests/fixtures/environment_bindings.in) compares
   each result, including every output lane, with the arithmetic helpers
