@@ -28,6 +28,7 @@ igata_status_t igata_abi_memory(uint64_t, size_t, uint64_t, uint32_t, uint32_t, 
 typedef struct { uint64_t lo, hi; uint32_t error; } igata_words_t;
 igata_status_t igata_abi_memory_new(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 igata_status_t igata_abi_memory_control(uint64_t, uint32_t, uint32_t);
+igata_words_t igata_abi_table(uint64_t, uint32_t, uint32_t, uint64_t, uint64_t);
 igata_words_t igata_abi_global(uint64_t, uint32_t, uint64_t, uint64_t);
 igata_words_t igata_abi_resource(uint64_t, size_t, uint32_t, uint64_t, uint64_t);
 uint8_t *igata_abi_data(uint64_t, size_t);
@@ -204,6 +205,7 @@ static inline void wasm_extern_delete(wasm_extern_t *e) {
         if (e->native->finalize) e->native->finalize(e->native->env);
         if (e->native->type->kind == WASM_EXTERN_GLOBAL) (void)igata_abi_global(e->raw, 3, 0, 0);
         if (e->native->type->kind == WASM_EXTERN_MEMORY) (void)igata_abi_memory_control(e->raw, 2, 0);
+        if (e->native->type->kind == WASM_EXTERN_TABLE) (void)igata_abi_table(e->raw, 0, 0, 0, 0);
         free(e->native->type);
         free(e->native);
     }
@@ -368,6 +370,17 @@ static inline wasm_instance_t *igata_instance_with_imports(
                 if (trap) *trap = igata_trap(21);
                 return NULL;
             }
+        } else if (igata_imports[i].kind == WASM_EXTERN_TABLE) {
+            const wasm_table_t *t = (const wasm_table_t *)bindings[i].env;
+            const igata_import_t *decl = &igata_imports[i];
+            if (bindings[i].callback || !t || !t->native || t->native->type->kind != WASM_EXTERN_TABLE ||
+                    t->native->type->flags != decl->flags ||
+                    t->native->type->element.kind != (wasm_valkind_t)decl->signature.results[0] ||
+                    t->native->type->limits.max > decl->limits.max ||
+                    igata_abi_table(t->raw, 2, 0, 0, 0).lo < decl->limits.min) {
+                if (trap) *trap = igata_trap(21);
+                return NULL;
+            }
         } else if (igata_imports[i].kind == WASM_EXTERN_MEMORY) {
             const wasm_memory_t *m = (const wasm_memory_t *)bindings[i].env;
             const igata_import_t *decl = &igata_imports[i];
@@ -465,7 +478,7 @@ static inline void wasm_instance_exports(const wasm_instance_t *vm, wasm_extern_
     if (!out->data) return;
     for (size_t i = 0; i < IGATA_EXPORT_COUNT; ++i) {
         wasm_externkind_t kind = igata_entities[i].kind;
-        if (kind == WASM_EXTERN_GLOBAL || kind == WASM_EXTERN_MEMORY) {
+        if (kind == WASM_EXTERN_GLOBAL || kind == WASM_EXTERN_MEMORY || kind == WASM_EXTERN_TABLE) {
             size_t index = 0;
             const wasm_extern_t *bound = NULL;
             for (size_t j = 0; j < igata_import_count(); ++j) {

@@ -22,7 +22,7 @@ fn rejects_unsupported_abis_before_publication() {
     let input = tmp.0.join("guest.wat");
     let out = tmp.0.join("out");
     for module in [
-        r#"(module (import "env" "m" (table 1 funcref)) (func (export "foo")))"#,
+        r#"(module (import "env" "m" (table 1 anyref)) (func (export "foo")))"#,
         r#"(module (import "env" "f" (func (param anyref))) (func (export "foo")))"#,
         r#"(module (func (export "ref") (result structref) ref.null struct))"#,
         "(module (memory 1))",
@@ -77,6 +77,12 @@ fn global_imports_share_live_cells_across_instances_and_callbacks() {
 #[test]
 fn imported_memories_alias_before_data_segments_and_across_callbacks() {
     link("c_api_memories");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn imported_tables_alias_through_bulk_ops_and_indirect_calls() {
+    link("c_api_tables");
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

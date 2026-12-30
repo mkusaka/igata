@@ -78,6 +78,25 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+## Imported tables
+
+Pass a table from `wasm_table_new` as an external, or as the environment
+of a null callback in the low-level API. The type must match the imported
+private nullable funcref or externref element kind, table address width
+and limits. Initial entries are usually null. The instance applies active
+element segments directly to the host table. The table, its aliases and
+any re-exports observe the same mutations, including bulk operations,
+growth and host writes during callbacks. Each imported index counts
+toward the aggregate table limit.
+
+Function and external references identify entries in an instance's own
+index space. Consequently each table can bind to one live instance at
+a time. Repeated imports within that instance are permitted. To reuse
+a table with another instance, release the first instance and clear all
+entries to null. The [C test](../tests/fixtures/c_api_tables.c) exercises
+indirect calls, quota checks, callback writes, overlap and copies to and
+from an unexported guest table.
+
 ## Imported memory
 
 A `wasm_memory_new` handle owns a live host buffer. Pass it as an external
@@ -251,7 +270,7 @@ checks instance isolation.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Runtime compilation, table and tag imports, typed GC references
+Runtime compilation, tag imports, typed GC references
 and external object allocation are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension

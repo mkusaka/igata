@@ -52,6 +52,7 @@ struct Module {
     global_types: Vec<GlobalType>,
     capi_globals: usize,
     capi_memories: usize,
+    capi_tables: usize,
     shared_tables: Vec<usize>,
     wide: bool,
     continuations: std::collections::BTreeMap<u32, u32>,
@@ -949,6 +950,9 @@ native-simd=[]
     if m.entities() {
         root.push_str("rt.prepare_entities();");
     }
+    if m.capi_tables > 0 {
+        root.push_str("host.bind_tables(&mut rt)?;");
+    }
     if m.capi_memories > 0 {
         root.push_str("host.bind_memory(0,&mut rt)?;");
         for index in 1..m.capi_memories {
@@ -1242,6 +1246,13 @@ native-simd=[]
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
     let runtime = include_str!("runtime.rs");
+    let tables;
+    let runtime = if capi {
+        tables = c_api::with_tables(runtime);
+        tables.as_str()
+    } else {
+        runtime
+    };
     let bound;
     let runtime = if m.capi_globals > 0 {
         bound = c_api::with_globals(runtime);
