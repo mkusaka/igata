@@ -6,6 +6,11 @@ impl Host for Forward {
         Err(Trap::UnknownImport)
     }
     fn canonical(&mut self, i: &str, n: &str, v: &[V]) -> Result<Option<V>, Trap> {
+        if n == "probe" {
+            assert_eq!(i, "versioned-api#example:registry/store/reader@1.2.3");
+            assert!(v.is_empty());
+            return Ok(Some(V::Unsigned(91)));
+        }
         assert_eq!((i, n), ("", "calc"));
         assert_eq!(v, &[V::Unsigned(41)]);
         self.0 += 1;
@@ -48,6 +53,20 @@ fn main() {
         vm.invoke_component("service#later", &args),
         Ok(Some(V::String("answer".into())))
     );
+    assert_eq!(
+        vm.invoke_component("versioned-reader#probe", &[]),
+        Ok(Some(V::Unsigned(91)))
+    );
+    for path in [
+        "reader#later",
+        "example:registry/store/reader@1.2.3#later",
+        "catalog#example:registry/store/reader@1.2.3#later",
+    ] {
+        assert_eq!(
+            vm.invoke_component(path, &args),
+            Ok(Some(V::String("answer".into())))
+        );
+    }
     vm.rt.resources.as_mut().unwrap().scheduler.pressure = 1;
     let ComponentCall::Pending(a) = vm.component_start("service#later", &args).unwrap() else { panic!() };
     let ComponentCall::Pending(b) = vm.component_start("service#later", &args).unwrap() else { panic!() };

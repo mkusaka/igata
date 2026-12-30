@@ -24,6 +24,30 @@ impl Host for Backend {
     }
 }
 fn main() {
+    let mut child = Instance::new(Backend(true), Limits::default()).unwrap();
+    assert!(matches!(
+        child.component_start("child#cancel-now", &[]),
+        Ok(C::Cancelled)
+    ));
+    assert!(!child.is_component_locked_down());
+    for early in [true, false] {
+        let mut nested = Instance::new(Backend(early), Limits::default()).unwrap();
+        let start = nested.component_start("cancel-nested", &[]);
+        let outcome = if early {
+            start
+        } else {
+            let C::Pending(token) = start.unwrap() else {
+                panic!("nested callback did not yield during entry");
+            };
+            nested.host.0 = true;
+            nested.component_poll(token, false)
+        };
+        // A synchronous lower cannot deliver the child's acknowledgement
+        // as a cancellation of its parent.
+        assert!(matches!(outcome, Err(Trap::Cancelled)));
+        assert!(nested.is_component_locked_down());
+    }
+
     let mut vm = Instance::new(Backend(false), Limits::default()).unwrap();
     for explicit in [true, false] {
         let C::Pending(cancel) = vm.component_start("cancel-later", &[]).unwrap() else {

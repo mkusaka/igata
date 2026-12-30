@@ -4,11 +4,21 @@
   (component $child
     (core func $inc (canon backpressure.inc))
     (core func $dec (canon backpressure.dec))
+    (core func $cancel (canon task.cancel))
+    (core instance $ops (export "cancel" (func $cancel)))
     (func (export "block") (canon lift (core func $inc)))
     (func (export "unblock") (canon lift (core func $dec)))
     (core module $m
-      (func (export "next") (param i32) (result i32) local.get 0 i32.const 3 i32.add))
-    (core instance $i (instantiate $m))
+      (import "" "cancel" (func $cancel))
+      (func (export "next") (param i32) (result i32) local.get 0 i32.const 3 i32.add)
+      (func (export "yield") (result i32) i32.const 1)
+      (func (export "acknowledge") (param i32 i32 i32) (result i32)
+        local.get 0 i32.const 6 i32.ne if unreachable end
+        call $cancel i32.const 0))
+    (core instance $i (instantiate $m (with "" (instance $ops))))
+    (alias core export $i "acknowledge" (core func $acknowledge))
+    (func (export "cancel-now") async
+      (canon lift (core func $i "yield") async (callback $acknowledge)))
     (func (export "linear") async (param "n" u32) (result u32)
       (canon lift (core func $i "next")))
     (func (export "heap") async (param "n" u32) (result u32)
@@ -18,6 +28,7 @@
   (core module $data (memory (export "memory") 1))
   (core instance $data (instantiate $data))
   (alias core export $data "memory" (core memory $mem))
+  (core func $cancel-now (canon lower (func $c "cancel-now")))
   (core func $linear (canon lower (func $c "linear")))
   (core func $heap (canon lower (func $c "heap") gc))
   (core func $slow (canon lower (func $slow)))
@@ -27,6 +38,7 @@
   (core func $cancel (canon task.cancel))
   (core instance $ops
     (export "resolve" (func $resolve))
+    (export "cancel-now" (func $cancel-now))
     (export "cancel" (func $cancel))
     (export "linear" (func $linear)) (export "heap" (func $heap))
     (export "slow" (func $slow)) (export "gc" (func $gc)) (export "pair" (func $pair)))
@@ -38,6 +50,7 @@
     (import "" "heap" (func $heap (param i32) (result i32)))
     (import "" "pair" (func $pair (param i32 i32)))
     (import "" "resolve" (func $resolve (param i32)))
+    (import "" "cancel-now" (func $cancel-now))
     (import "" "cancel" (func $cancel))
     (func (export "quick") (result i32) i32.const 17)
     (func (export "yield") (result i32) i32.const 1)
@@ -53,6 +66,7 @@
         i32.const 0
       end)
     (func (export "free") i32.const 20 call $resolve)
+    (func (export "cancel-nested") call $cancel-now)
     (func (export "slow") (param i32) (result i32) local.get 0 return_call $slow)
     (func (export "gc") (param i32) (result i32) local.get 0 return_call $gc)
     (func (export "linear") (param i32) (result i32) local.get 0 call $linear)
@@ -68,6 +82,8 @@
   (func (export "cancel-later") async
     (canon lift (core func $i "yield") async (callback $cancel-later)))
   (func (export "free") async (result u32) (canon lift (core func $i "free") async))
+  (func (export "cancel-nested") async
+    (canon lift (core func $i "cancel-nested") async))
   (func (export "quick") async (result u32) (canon lift (core func $i "quick")))
   (func $simple (result u32) (canon lift (core func $i "quick")))
   (core func $reenter (canon lower (func $simple)))

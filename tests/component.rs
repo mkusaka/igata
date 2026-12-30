@@ -196,14 +196,22 @@ fn run_profile(name: &str, input: &std::path::Path, driver: &str, profile: &str)
     )
     .unwrap();
     fs::write(dir.join("src/main.rs"), driver).unwrap();
-    assert!(
-        Command::new(env!("CARGO"))
-            .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
-            .arg(dir.join("Cargo.toml"))
-            .status()
-            .unwrap()
-            .success()
-    );
+    let mut guest = Command::new(env!("CARGO"));
+    guest
+        .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
+        .arg(dir.join("Cargo.toml"));
+    assert!(guest.status().unwrap().success());
+    if name == "async" {
+        assert!(
+            guest
+                .env("CARGO_PROFILE_DEV_PANIC", "abort")
+                .args(["--", "cleanup-only"])
+                .status()
+                .unwrap()
+                .success(),
+            "async cleanup failed with panic=abort"
+        );
+    }
 }
 
 #[test]
@@ -236,6 +244,25 @@ fn reject_component_expansion_before_emitting_rust() {
         );
         assert!(!output.join("src/lib.rs").exists());
     }
+}
+
+#[test]
+fn reject_colliding_public_interface_versions() {
+    let tmp = Scratch::new("version-collision");
+    let input = tmp.0.join("collision.wat");
+    std::fs::write(
+        &input,
+        r#"(component
+          (import "first" (instance $a (export "left" (func))))
+          (import "second" (instance $b (export "right" (func))))
+          (export "demo:pkg/api@1" (version-suffix ".2.3") (instance $a))
+          (export "demo:pkg/api@1.2.3" (instance $b)))"#,
+    )
+    .unwrap();
+    let out = tmp.0.join("out");
+    let err = igata::generate(&input, &out, &Default::default()).unwrap_err();
+    assert!(err.to_string().contains("ambiguous public interface"), "{err}");
+    assert!(!out.join("src/lib.rs").exists());
 }
 
 #[test]

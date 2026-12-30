@@ -172,6 +172,7 @@ impl<H: Host> Instance<H> {
         let token = self.reserve_handles(1)? as u64;
         self.scoped_bridge(ordinal, token, false, |vm| {
             vm.begin_lift(ordinal, args, Some(token), reuse)
+                .map(ComponentCall::Ready)
         })
     }
     fn scoped_bridge(
@@ -179,7 +180,7 @@ impl<H: Host> Instance<H> {
         ordinal: usize,
         token: u64,
         resume: bool,
-        call: impl FnOnce(&mut Self) -> R<Option<V>>,
+        call: impl FnOnce(&mut Self) -> R<ComponentCall>,
     ) -> R<ComponentCall> {
         let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
         self.with_caller(owner, |vm| {
@@ -243,13 +244,13 @@ impl<H: Host> Instance<H> {
                 }
                 vm.scheduler().switching = false;
             }
-            let value = outcome?;
+            let outcome = outcome?;
             Ok(if let Some(result) = early {
                 result
             } else if pending {
                 ComponentCall::Pending(token)
             } else {
-                ComponentCall::Ready(value)
+                outcome
             })
         })
     }
@@ -266,8 +267,8 @@ impl<H: Host> Instance<H> {
             let pause = task.pause.take().ok_or(INVALID)?;
             let sig = LIFT[ordinal].2;
             let raw = vm.resume_bridge(sig, pause);
-            acknowledged = vm.task()?.cancelled;
-            vm.finish_lift(sig, raw)
+            acknowledged = vm.lift_acknowledged_cancellation(&raw)?;
+            vm.finish_lift(sig, raw).map(ComponentCall::Ready)
         });
         if acknowledged && matches!(outcome, Err(Trap::Cancelled)) {
             return Ok(ComponentCall::Cancelled);
@@ -429,7 +430,13 @@ impl<H: Host> Instance<H> {
             self.component_result(result)?
         } else {
             self.scoped_bridge(ordinal, token, false, |vm| {
-                vm.begin_lift(ordinal, args, Some(token), false)
+                let (core, sig, flat) = vm.prepare_lift(ordinal, args, Some(token), false)?;
+                let raw = vm.call_task(core, sig, &flat);
+                let acknowledged = vm.lift_acknowledged_cancellation(&raw)?;
+                match vm.finish_lift(sig, raw) {
+                    Err(Trap::Cancelled) if acknowledged => Ok(ComponentCall::Cancelled),
+                    result => result.map(ComponentCall::Ready),
+                }
             })?
         };
         self.root_outcome(ordinal, token, host.is_some(), false, outcome)

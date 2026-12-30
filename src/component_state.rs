@@ -249,6 +249,7 @@ pub struct Task {
     pub cancel_requested: bool,
     pub cancellation: bool,
     pub cancelled: bool,
+    pub direct_cancelled: bool,
     pub result: Option<Option<ComponentValue>>,
 }
 

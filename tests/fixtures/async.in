@@ -4,11 +4,19 @@ use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Tr
 struct Backend {
     polls: usize,
     cancel: bool,
+    interrupt: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
 impl Host for Backend {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
     }
+    fn canonical(&mut self, interface: &str, func: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!((interface, func), ("", "interrupt"));
+        assert!(args.is_empty());
+        self.interrupt.as_ref().unwrap().store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(None)
+    }
+
     fn canonical_start(
         &mut self,
         interface: &str,
@@ -122,7 +130,56 @@ fn main() {
     assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(35))));
     vm.host.cancel = false;
     vm.set_legacy_wait_cancellation(false);
+
+    // A host request can be delivered before the first cooperative poll.
+    vm.host.cancel = true;
+    assert!(matches!(
+        vm.component_start("pause", &[N(20)]),
+        Ok(ComponentCall::Cancelled)
+    ));
+    assert_eq!(vm.invoke_component("pause", &[N(20)]), Err(Trap::Cancelled));
+    assert!(matches!(
+        vm.component_start("cancel-cleanup", &[N(0)]),
+        Ok(ComponentCall::Cancelled)
+    ));
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(35))));
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(36))));
+    vm.host.cancel = false;
+
+    let mut interrupted = Instance::new(Backend::default(), Limits::default()).unwrap();
+    interrupted.rt.limits.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(matches!(
+        interrupted.component_start("pause", &[N(20)]),
+        Err(Trap::Cancelled)
+    ));
+
+    for early in [false, true] {
+        let limits = Limits::default();
+        let host = Backend {
+            cancel: early,
+            interrupt: Some(limits.cancel.clone()),
+            ..Backend::default()
+        };
+        let mut interrupted = Instance::new(host, limits).unwrap();
+        let start = interrupted.component_start("cancel-interrupt", &[N(0)]);
+        let outcome = if early {
+            start
+        } else {
+            let ComponentCall::Pending(token) = start.unwrap() else {
+                panic!("interrupt callback did not yield on entry");
+            };
+            interrupted.component_poll(token, true)
+        };
+        assert!(matches!(outcome, Err(Trap::Cancelled)));
+        assert!(interrupted.is_component_locked_down());
+    }
+
     assert_eq!(vm.rt.limits.max_stack_values, stack);
+    if std::env::args().nth(1).as_deref() == Some("cleanup-only") {
+        assert!(cfg!(panic = "abort"));
+        return;
+    }
     let mut pending = vec![];
     for n in 0..64 {
         let ComponentCall::Pending(token) = vm.component_start("pause", &[N(n)]).unwrap() else { panic!() };

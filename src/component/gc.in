@@ -752,7 +752,9 @@ impl<H: Host> Instance<H> {
             }
             ComponentCall::Cancelled => {
                 if *cancel {
-                    self.task()?.cancelled = true;
+                    let task = self.task()?;
+                    task.cancelled = true;
+                    task.direct_cancelled = true;
                 }
                 Err(Trap::Cancelled)
             }

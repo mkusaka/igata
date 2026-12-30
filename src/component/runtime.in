@@ -970,6 +970,18 @@ impl<H: Host> Instance<H> {
         bridge_token: Option<u64>,
         reuse: bool,
     ) -> R<Option<V>> {
+        let (core, sig, flat) = self.prepare_lift(ordinal, args, bridge_token, reuse)?;
+        let raw = self.call_task(core, sig, &flat);
+        self.finish_lift(sig, raw)
+    }
+
+    fn prepare_lift(
+        &mut self,
+        ordinal: usize,
+        args: &[V],
+        bridge_token: Option<u64>,
+        reuse: bool,
+    ) -> R<(&'static str, Sig, Vec<u64>)> {
         let (_, core, mut sig) = LIFT[ordinal];
         sig.reuse = reuse;
         if args.len() != sig.params.len() {
@@ -1040,13 +1052,17 @@ impl<H: Host> Instance<H> {
             nesting,
             ..Task::default()
         });
-        let raw = self.call_task(core, sig, &flat);
-        self.finish_lift(sig, raw)
+        Ok((core, sig, flat))
     }
+    fn lift_acknowledged_cancellation(&mut self, raw: &R<Vec<u64>>) -> R<bool> {
+        let task = self.task()?;
+        // Direct lowering unwinds with Trap::Cancelled after its callee
+        // acknowledges cancellation. Other raw traps interrupt the guest.
+        Ok(task.cancelled && (raw.is_ok() || task.direct_cancelled))
+    }
+
     fn finish_lift(&mut self, sig: Sig, raw: R<Vec<u64>>) -> R<Option<V>> {
-        // task.cancel resolves a call normally. A later cleanup trap still
-        // locks the store, including an interrupted core execution.
-        let acknowledged = self.task()?.cancelled;
+        let acknowledged = self.lift_acknowledged_cancellation(&raw)?;
         let outcome = self.finish_lift_result(sig, raw);
         if acknowledged && matches!(outcome, Err(Trap::Cancelled)) {
             return outcome;

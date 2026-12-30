@@ -213,6 +213,7 @@ impl<'a> Graph<'a> {
         }
         let mut fields = Fields::new();
         let types = schema.types;
+        let mut interfaces = BTreeSet::new();
         for (name, item) in &types[id].exports {
             schema.remaining = schema
                 .remaining
@@ -232,7 +233,11 @@ impl<'a> Graph<'a> {
                     LinkedItem::Value(slot)
                 }
                 ct::ComponentEntityType::Instance(child) => {
-                    let next = format!("{path}#{name}");
+                    let public = item.full_name(name);
+                    if !interfaces.insert(public.clone()) {
+                        return Err("ambiguous nested host interface".into());
+                    }
+                    let next = format!("{path}#{public}");
                     for (key, f) in self.import_members(schema, owner, child, &next, depth + 1)? {
                         fields.insert(format!("{name}#{key}").into(), f);
                     }
@@ -260,6 +265,47 @@ impl<'a> Graph<'a> {
             id = child;
         }
         false
+    }
+
+    // Validator maps and aliases use the original name. Expand version
+    // suffixes only when forming a public path or calling the host.
+    fn public_export(
+        &mut self,
+        types: &Types,
+        key: &str,
+        interfaces: &mut BTreeMap<String, String>,
+    ) -> Res<(String, ct::ComponentEntityType)> {
+        let mut segments = key.split('#');
+        let mut name = segments.next().ok_or("empty component export")?;
+        let mut item = types
+            .component_item_for_export(name)
+            .ok_or("missing linked export")?;
+        let mut path = String::new();
+        loop {
+            let public = item.full_name(name);
+            self.charge(public.len() - name.len())?;
+            path.push_str(&public);
+            let Some(next) = segments.next() else {
+                return Ok((path, item.ty));
+            };
+            let ct::ComponentEntityType::Instance(id) = item.ty else {
+                return Err("expected interface".into());
+            };
+            if let Some(previous) = interfaces.get(&path) {
+                if previous != name {
+                    return Err("ambiguous public interface".into());
+                }
+            } else {
+                self.charge(path.len() + name.len() + 64)?;
+                interfaces.insert(path.clone(), name.to_owned());
+            }
+            path.push('#');
+            name = next;
+            item = types[id]
+                .exports
+                .get(name)
+                .ok_or("unknown linked member")?;
+        }
     }
 
     fn instantiate<'t>(
@@ -301,6 +347,7 @@ impl<'a> Graph<'a> {
 
         let mut type_count = 0;
         let mut exports = BTreeMap::new();
+        let mut host_interfaces = BTreeSet::new();
         let mut depth = 0;
         use ComponentExternalKind as K;
         let f = ExternalKind::Func as usize;
@@ -394,6 +441,9 @@ impl<'a> Graph<'a> {
                             }
                             ComponentTypeRef::Instance(_) => {
                                 let path = imp.name.full_name();
+                                if !host_interfaces.insert(path.clone()) {
+                                    return Err("ambiguous host interface".into());
+                                }
                                 let id = schema.types.component_instance_at(instances.len() as u32);
                                 instances.push(
                                     if schema.types[id].exports.values().any(|item| {
@@ -466,7 +516,7 @@ impl<'a> Graph<'a> {
                                 for item in items.iter() {
                                     match item.kind {
                                         K::Instance => {
-                                            let name = item.name.full_name();
+                                            let name = item.name.name;
                                             let group = &instances[item.index as usize];
                                             let imported;
                                             let members = match group {
@@ -495,27 +545,27 @@ impl<'a> Graph<'a> {
                                         }
                                         K::Value => {
                                             fields.insert(
-                                                item.name.full_name(),
+                                                Cow::Borrowed(item.name.name),
                                                 LinkedItem::Value(values[item.index as usize]),
                                             );
                                         }
                                         K::Func => {
                                             fields.insert(
-                                                item.name.full_name(),
+                                                Cow::Borrowed(item.name.name),
                                                 funcs[item.index as usize].clone(),
                                             );
                                         }
                                         K::Type => {
                                             if let Some(id) = schema.resource_type(item.index) {
                                                 fields.insert(
-                                                    item.name.full_name(),
+                                                    Cow::Borrowed(item.name.name),
                                                     LinkedItem::Resource(id),
                                                 );
                                             }
                                         }
                                         K::Module => {
                                             fields.insert(
-                                                item.name.full_name(),
+                                                Cow::Borrowed(item.name.name),
                                                 LinkedItem::Module(
                                                     scope.modules[item.index as usize],
                                                 ),
@@ -524,7 +574,7 @@ impl<'a> Graph<'a> {
                                         K::Component => {
                                             let def = scope.components[item.index as usize].clone();
                                             fields.insert(
-                                                item.name.full_name(),
+                                                Cow::Borrowed(item.name.name),
                                                 LinkedItem::Component(def),
                                             );
                                         }
@@ -765,19 +815,22 @@ impl<'a> Graph<'a> {
                         match exp.kind {
                             K::Value => {
                                 let slot = values[exp.index as usize];
-                                exports.insert(exp.name.full_name(), LinkedItem::Value(slot));
+                                exports.insert(
+                                    Cow::Borrowed(exp.name.name),
+                                    LinkedItem::Value(slot),
+                                );
                                 values.push(slot);
                             }
                             K::Func => {
                                 let func = funcs[exp.index as usize].clone();
-                                exports.insert(exp.name.full_name(), func.clone());
+                                exports.insert(Cow::Borrowed(exp.name.name), func.clone());
                                 funcs.push(func);
                             }
                             K::Instance => {
-                                let name = exp.name.full_name();
+                                let name = exp.name.name;
                                 let entity = schema
                                     .types
-                                    .component_item_for_export(&name)
+                                    .component_item_for_export(name)
                                     .ok_or("missing linked instance export")?;
                                 let ct::ComponentEntityType::Instance(id) = entity.ty else {
                                     return Err("expected linked instance export".into());
@@ -815,13 +868,19 @@ impl<'a> Graph<'a> {
                             }
                             K::Type => {
                                 if let Some(id) = schema.resource_type(exp.index) {
-                                    exports.insert(exp.name.full_name(), LinkedItem::Resource(id));
+                                    exports.insert(
+                                        Cow::Borrowed(exp.name.name),
+                                        LinkedItem::Resource(id),
+                                    );
                                 }
                                 type_count += 1;
                             }
                             K::Module => {
                                 let module = scope.modules[exp.index as usize];
-                                exports.insert(exp.name.full_name(), LinkedItem::Module(module));
+                                exports.insert(
+                                    Cow::Borrowed(exp.name.name),
+                                    LinkedItem::Module(module),
+                                );
                                 scope.modules.push(module);
                             }
                             K::Component => {
@@ -829,7 +888,7 @@ impl<'a> Graph<'a> {
                                 // instantiation may use an outer alias into that scope.
                                 let def = scope.components[exp.index as usize].clone();
                                 exports.insert(
-                                    exp.name.full_name(),
+                                    Cow::Borrowed(exp.name.name),
                                     LinkedItem::Component(def.clone()),
                                 );
                                 scope.components.push(def);
@@ -868,26 +927,13 @@ impl<'a> Graph<'a> {
         // Keep host imports as imports until the root. A nested re-export
         // can still be lowered by its parent with different ABI options.
         if level == 0 {
-            for (key, entry) in &mut exports {
+            let mut interfaces = BTreeMap::new();
+            for (key, entry) in std::mem::take(&mut exports) {
+                let (path, entity) = self.public_export(schema.types, &key, &mut interfaces)?;
                 let LinkedItem::Imported(interface, name) = entry else {
+                    exports.insert(path.into(), entry);
                     continue;
                 };
-                let mut path = key.split('#');
-                let mut entity = schema
-                    .types
-                    .component_item_for_export(path.next().unwrap())
-                    .ok_or("missing forwarded export")?
-                    .ty;
-                for segment in path {
-                    let ct::ComponentEntityType::Instance(id) = entity else {
-                        return Err("expected interface".into());
-                    };
-                    entity = schema.types[id]
-                        .exports
-                        .get(segment)
-                        .ok_or("unknown forwarded member")?
-                        .ty;
-                }
                 let ct::ComponentEntityType::Func(id) = entity else {
                     return Err("expected forwarded function".into());
                 };
@@ -911,7 +957,7 @@ impl<'a> Graph<'a> {
                 self.forwards
                     .push((ordinal, interface.to_string(), name.to_string()));
                 self.lifts.push(format!("({owner},\"\",{sig})"));
-                *entry = LinkedItem::Lifted(ordinal);
+                exports.insert(path.into(), LinkedItem::Lifted(ordinal));
             }
         }
         self.linker

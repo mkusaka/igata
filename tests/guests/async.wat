@@ -4,6 +4,7 @@
   (type $map (map u32 u32))
   (import "total" (func $total async (param "values" $fixed) (result u32)))
   (import "fetch" (func $fetch async (result string)))
+  (import "interrupt" (func $interrupt))
   (type $stream (stream u32))
   (type $future (future u32))
   (core module $data
@@ -17,6 +18,7 @@
   (core func $fetch (canon lower (func $fetch) async (memory $mem) (realloc $realloc)))
   (core func $return-text (canon task.return (result string) (memory $mem)))
   (core func $compute (canon lower (func $compute) async (memory $mem)))
+  (core func $interrupt (canon lower (func $interrupt)))
   (core func $get (canon context.get i32 0))
   (core func $set (canon context.set i32 0))
   (core func $resolve (canon task.return (result u32)))
@@ -61,6 +63,7 @@
     (export "set" (func $set))
     (export "resolve" (func $resolve))
     (export "cancel" (func $cancel))
+    (export "interrupt" (func $interrupt))
     (export "yield" (func $yield))
     (export "inc" (func $inc))
     (export "dec" (func $dec))
@@ -101,6 +104,7 @@
     (import "ops" "set" (func $set (param i32)))
     (import "ops" "resolve" (func $resolve (param i32)))
     (import "ops" "cancel" (func $cancel))
+    (import "ops" "interrupt" (func $interrupt))
     (import "ops" "yield" (func $yield (result i32)))
     (import "ops" "inc" (func $inc))
     (import "ops" "dec" (func $dec))
@@ -183,6 +187,12 @@
       local.get 0 call $resolve i32.const 1)
     (func (export "after") (param i32 i32 i32) (result i32)
       global.get $done i32.const 1 i32.add global.set $done i32.const 0)
+    (func (export "cancel-interrupt") (param i32 i32 i32) (result i32)
+      local.get 0 i32.const 6 call $check
+      call $cancel
+      call $interrupt
+      loop br 0 end
+      unreachable)
     (func (export "cancel-cleanup") (param i32 i32 i32) (result i32)
       local.get 0 i32.const 6 i32.eq if call $cancel i32.const 1 return end
       local.get 0 i32.const 0 call $check
@@ -321,6 +331,9 @@
   (alias core export $a "pause" (core func $app-pause))
   (func (export "pause") async (param "n" u32) (result u32)
     (canon lift (core func $app-pause) async (callback $app-callback)))
+  (alias core export $a "cancel-interrupt" (core func $cancel-interrupt))
+  (func (export "cancel-interrupt") async (param "n" u32) (result u32)
+    (canon lift (core func $app-pause) async (callback $cancel-interrupt)))
   (alias core export $a "cancel-cleanup" (core func $cancel-cleanup))
   (func (export "cancel-cleanup") async (param "n" u32) (result u32)
     (canon lift (core func $app-pause) async (callback $cancel-cleanup)))

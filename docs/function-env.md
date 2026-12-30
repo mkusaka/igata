@@ -381,8 +381,10 @@ signatures and bit patterns, conversion traps, memory remapping, growth
 limits, invalid bindings, 64-bit displacements and out-of-bounds writes.
 Each of these two fixtures exercises 21 bodies across three sites.
 The [SIMD and threads fixture](../tests/guests/environment_simd.wat)
-adds 18 candidates at a separate site. Its [driver](../tests/fixtures/environment_simd.in)
+adds 19 candidates at a separate site. Its [driver](../tests/fixtures/environment_simd.in)
 checks vector lane access, a shuffle, relaxed swizzle and invalid lanes.
+It also checks global stores when a scalar producer reuses a V128 slot.
+The scalar global's upper half is zero, and the vector global keeps both halves.
 Four agents perform 1,024 atomic increments. The test verifies every
 returned old value and the final word, then checks timeout, wait and
 notification on the same bound memory. The binary draft tests separately

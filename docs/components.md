@@ -371,6 +371,11 @@ indices when following aliases across multiple nested components.
 | Instance members | Functions, types and values |
 | Public invocation | Lifted functions by name or `interface#function`, exported values via `take_component_value` |
 
+Aliases use the declared name of each interface. Host calls and public
+lookups include its version suffix. For example, the [re-export
+guest](../tests/guests/reexport.wat) aliases `example:registry/store/reader@1`
+and exposes `catalog#example:registry/store/reader@1.2.3#later`.
+
 An instance re-export exposes the members of its declared interface. A
 child can accept a narrower interface than the supplied instance, or an
 export can declare a narrower type. Re-exported members retain their original
