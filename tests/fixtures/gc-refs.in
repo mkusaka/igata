@@ -20,6 +20,8 @@ impl Host for Change {
 }
 fn main() {
     let mut vm = Instance::new(Change(String::new()), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert_eq!(vm.invoke_component("yield", &[]), Ok(Some(V::Unsigned(42))));
     let text = V::String("árbol 🌲".into());
     assert_eq!(

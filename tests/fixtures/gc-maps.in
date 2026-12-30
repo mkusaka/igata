@@ -31,6 +31,8 @@ impl Host for Change {
 }
 fn main() {
     let mut vm = Instance::new(Change::default(), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     let map = V::List(vec![V::Product(vec![V::Unsigned(42), V::Unsigned(255)])]);
     let empty = V::List(vec![]);
     for x in [map.clone(), empty.clone()] {

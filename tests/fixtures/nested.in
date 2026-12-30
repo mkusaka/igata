@@ -2,6 +2,8 @@ use V::Unsigned as N;
 use igata_guest::{ComponentValue as V, Instance, Limits, Trap, component};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     let value = |x| Ok(Some(N(x)));
     assert_eq!(component::exports().count(), 18);
     assert_eq!(vm.invoke_component("trigger", &[]), value(1));

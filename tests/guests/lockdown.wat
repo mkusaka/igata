@@ -1,0 +1,25 @@
+(component
+  (import "host" (func $host (param "n" u32)))
+  (export "forward" (func $host))
+  (component $child
+    (core func $cancel (canon task.cancel))
+    (core instance $api (export "cancel" (func $cancel)))
+    (core module $m
+      (import "" "cancel" (func $cancel))
+      (global $calls (mut i32) i32.const 0)
+      (func (export "next") (result i32)
+        global.get $calls i32.const 1 i32.add global.set $calls global.get $calls)
+      (func (export "boom") unreachable)
+      (func (export "start") (result i32) i32.const 1)
+      (func (export "callback") (param i32 i32 i32) (result i32)
+        local.get 0 i32.const 6 i32.eq if call $cancel i32.const 0 return end
+        unreachable))
+    (core instance $i (instantiate $m (with "" (instance $api))))
+    (alias core export $i "callback" (core func $cb))
+    (func (export "next") (result u32) (canon lift (core func $i "next")))
+    (func (export "boom") (canon lift (core func $i "boom")))
+    (func (export "wait") async (canon lift (core func $i "start") async (callback $cb))))
+  (instance $a (instantiate $child))
+  (instance $b (instantiate $child))
+  (export "a" (instance $a))
+  (export "b" (instance $b)))

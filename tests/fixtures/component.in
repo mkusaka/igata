@@ -13,6 +13,8 @@ impl Host for Double {
 }
 fn main() {
     let mut vm = Instance::new(Double, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert_eq!(
         vm.invoke_component("run", &[V::Unsigned(8)]),
         Ok(Some(V::Unsigned(17)))

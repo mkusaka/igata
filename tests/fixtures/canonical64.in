@@ -22,6 +22,8 @@ impl Host for Echo {
 }
 fn main() {
     let mut vm = Instance::new(Echo, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     for text in ["", "école", "山🌲"] {
         let value = S(text.into());
         for export in ["text", "asynchronous"] {

@@ -2,6 +2,8 @@ use V::Unsigned as N;
 use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert_eq!(vm.invoke_component("bulk", &[N(500_000)]), Ok(Some(N(217))));
     vm.rt.collect(&[]).unwrap();
     let msg = "hé🙂";

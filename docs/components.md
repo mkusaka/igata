@@ -730,3 +730,5 @@ deletion. To use another prebuilt copy of that same command set
 component support. The CLI compiles the generated project offline.
 
 See [static component linking](component-linking.md) for binding module and component imports.
+
+Execution traps now lock the store by default. See [store lockdown and migration](component-async-audit.md#store-lockdown).

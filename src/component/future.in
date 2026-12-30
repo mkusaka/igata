@@ -76,6 +76,7 @@ pub mod execution {
             name: &str,
             args: Vec<V>,
         ) -> Result<ComponentFuture<H>, Trap> {
+            self.component_check_entry()?;
             let name = name.to_owned();
             let data = Arc::new(Shared {
                 state: Mutex::new(State {

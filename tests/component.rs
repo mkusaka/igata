@@ -273,6 +273,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn component_traps_lock_the_store_until_reinstantiation() {
+    run_fixture("lockdown", include_str!("fixtures/lockdown.in"));
+}
+
+#[test]
 fn synchronous_abi_blocks_on_async_component_types() {
     run_fixture("mixed-async", include_str!("fixtures/mixed-async.in"));
 }

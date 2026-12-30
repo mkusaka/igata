@@ -643,6 +643,7 @@ impl<H: Host> Instance<H> {
         param: usize,
         path: &[usize],
     ) -> R<(u32, u32)> {
+        self.component_check_entry()?;
         let (owner, _, sig) = LIFT[exported(name)?];
         let mut ty = *sig.params.get(param).ok_or(BAD)?;
         for &step in path {
@@ -672,6 +673,7 @@ impl<H: Host> Instance<H> {
         id: u32,
         values: &[V],
     ) -> R<std::task::Poll<Option<usize>>> {
+        self.component_check_entry()?;
         use std::task::Poll::{Pending, Ready};
         self.select_host_end(id)?;
         let writer = self.endpoint(id)?;
@@ -729,6 +731,7 @@ impl<H: Host> Instance<H> {
     /// readiness probe from the writer. Ready(None) signals closure.
     /// Unit elements use empty products.
     pub fn component_read(&mut self, id: u32, limit: usize) -> R<std::task::Poll<Option<Vec<V>>>> {
+        self.component_check_entry()?;
         use std::task::Poll::{Pending, Ready};
         self.select_host_end(id)?;
         let end = self.endpoint(id)?;
@@ -844,6 +847,7 @@ impl<H: Host> Instance<H> {
     /// Relinquish a host endpoint and notify its peer. A live future
     /// writer must supply its value before closing while a reader exists.
     pub fn component_close(&mut self, id: u32) -> R<()> {
+        self.component_check_entry()?;
         self.select_host_end(id)?;
         let end = self.endpoint(id)?;
         if !end.host

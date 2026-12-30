@@ -50,6 +50,8 @@ pub struct Scheduler {
     pub pressure: u16,
     pub waiting_to_enter: usize,
     pub legacy_wait_cancellation: bool,
+    pub locked_down: bool,
+    pub legacy_trap_recovery: bool,
     pub adapter_context: Option<[u64; 2]>,
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,

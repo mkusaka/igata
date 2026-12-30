@@ -31,6 +31,8 @@ impl Host for Backend {
 }
 fn main() {
     let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     let ok = |v| Ok(Some(N(v)));
     let depth = vm.rt.limits.max_call_depth;
     let bound = vm.rt.limits.max_stack_values;

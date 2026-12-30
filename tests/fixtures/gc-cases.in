@@ -5,6 +5,8 @@ fn arm(index: u32, payload: V) -> V {
 }
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     for (name, value) in [
         ("maybe", Case(0, None)),
         ("tagged", Case(0, None)),

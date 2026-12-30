@@ -757,6 +757,16 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         )?;
     }
     let mut driver = std::borrow::Cow::Borrowed(include_str!("driver.in"));
+    if component_plan.is_some() {
+        driver = std::borrow::Cow::Owned(
+            driver
+                .replace("// @component-lock", "self.component_check_entry()?;")
+                .replace(
+                    "// @component-trap",
+                    "if result.is_err() { self.component_trap(); }",
+                ),
+        );
+    }
     let mut dispatch = std::borrow::Cow::Borrowed(include_str!("support.in"));
     if dynamic {
         dispatch = std::borrow::Cow::Owned(dispatch.replace(

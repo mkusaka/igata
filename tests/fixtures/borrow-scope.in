@@ -10,6 +10,8 @@ impl Host for Borrow {
 }
 fn main() {
     let mut vm = Instance::new(Borrow, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     // Polling an empty set returns NONE. Pending cancellation has not been
     // delivered to this task, so the following task.cancel must trap.
     assert_eq!(vm.invoke_component("pending", &[]), Err(Trap::InvalidArguments));

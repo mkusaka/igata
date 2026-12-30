@@ -12,6 +12,8 @@ impl Host for Echo {
 }
 fn main() {
     let mut vm = Instance::new(Echo, Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     for n in 0..16 {
         let value = V::List((0..n).map(|i| V::String(format!("item {i} 🌲"))).collect());
         let set = vm.invoke_component("new-set", &[]).unwrap().unwrap();

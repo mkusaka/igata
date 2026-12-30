@@ -4,6 +4,8 @@ use V::{Handle, Unsigned as N};
 
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    // Inspect cleanup and retry after intentional traps.
+    vm.set_legacy_trap_recovery(true).unwrap();
     assert!(matches!(vm.component_start("bad-callback", &[]), Err(Trap::InvalidReference)));
     for name in ["callback-wait", "stack-wait", "linear-wait"] {
         vm.set_legacy_wait_cancellation(name != "callback-wait");
