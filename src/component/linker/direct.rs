@@ -42,20 +42,13 @@ impl Linker<'_> {
     pub fn capture_direct(&mut self, functions: &[Symbol], types: &Types) -> Res<()> {
         let mut direct = Direct::default();
         let mut todo = Discover::default();
-        let missing = self
-            .exports
-            .values()
-            .filter_map(|symbol| match symbol {
-                Symbol::Import(i) if !self.imports.contains_key(i) => Some(*i),
-                _ => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-        if missing.is_empty() {
+        if self.exports.pending.is_empty() {
             return Ok(());
         }
         for (index, symbol) in functions.iter().enumerate() {
             if let Symbol::Import(i) = symbol
-                && missing.contains(i)
+                && self.exports.pending.remove(i)
+                && !self.imports.contains_key(i)
             {
                 let id = types.func(index as u32);
                 direct.roots.insert(*i, id);
