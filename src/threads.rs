@@ -23,6 +23,8 @@ struct ImportedBudget {
 
 #[derive(Debug, Default)]
 struct Shared {
+    #[cfg(target_has_atomic = "64")]
+    candidate: Option<(usize,usize)>,
     imports: Vec<ImportedBudget>,
     private: bool,
     bytes: Vec<u8>,
@@ -97,13 +99,126 @@ impl Shared {
     }
 }
 
+// Promote one repeatedly updated aligned word. It has a single concrete
+// width until the memory lock flushes it. No atomic aliases a byte slice
+// or another width, even when an agent switches between overlapping accesses.
+#[cfg(target_has_atomic = "64")]
+#[derive(Debug)]
+enum HotWord {
+    Byte(std::sync::atomic::AtomicU8),
+    Half(std::sync::atomic::AtomicU16),
+    Word(std::sync::atomic::AtomicU32),
+    Double(std::sync::atomic::AtomicU64),
+}
+
+#[cfg(target_has_atomic = "64")]
+impl HotWord {
+    fn new(width: usize, old: u64) -> Self {
+        match width {
+            1 => Self::Byte((old as u8).into()),
+            2 => Self::Half((old as u16).into()),
+            4 => Self::Word((old as u32).into()),
+            _ => Self::Double(old.into()),
+        }
+    }
+
+    fn width(&self) -> usize {
+        match self {
+            Self::Byte(_) => 1,
+            Self::Half(_) => 2,
+            Self::Word(_) => 4,
+            Self::Double(_) => 8,
+        }
+    }
+
+    fn update(&self, op: u8, arg: u64, replacement: u64) -> u64 {
+        use Ordering::SeqCst;
+        macro_rules! apply {
+            ($word:expr, $ty:ty) => {{
+                let v = arg as $ty;
+                let old = match op {
+                    0 => $word.load(SeqCst),
+                    2 => $word.fetch_add(v, SeqCst),
+                    3 => $word.fetch_sub(v, SeqCst),
+                    4 => $word.fetch_and(v, SeqCst),
+                    5 => $word.fetch_or(v, SeqCst),
+                    6 => $word.fetch_xor(v, SeqCst),
+                    1 | 7 => $word.swap(v, SeqCst),
+                    _ => $word
+                        .compare_exchange(v, replacement as $ty, SeqCst, SeqCst)
+                        .unwrap_or_else(|old| old),
+                };
+                old as u64
+            }};
+        }
+        match self {
+            Self::Byte(w) => apply!(w, u8),
+            Self::Half(w) => apply!(w, u16),
+            Self::Word(w) => apply!(w, u32),
+            Self::Double(w) => apply!(w, u64),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct SharedBacking {
+    state: Mutex<Shared>,
+    #[cfg(target_has_atomic = "64")]
+    hot: std::sync::RwLock<Option<(usize, HotWord)>>,
+    #[cfg(target_has_atomic = "64")]
+    live: AtomicBool,
+}
+
 #[derive(Debug, Clone)]
-pub struct SharedMemory(Arc<Mutex<Shared>>);
+pub struct SharedMemory(Arc<SharedBacking>);
 
 impl SharedMemory {
     fn lock(&self) -> MutexGuard<'_, Shared> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+        #[cfg(target_has_atomic = "64")]
+        if self.0.live.load(Ordering::Relaxed) {
+            // Only the memory-lock owner publishes or retires a word.
+            // Drain fast readers before allowing access to underlying bytes.
+            let mut hot = self.0.hot.write().unwrap_or_else(|e| e.into_inner());
+            if let Some((pos, value)) = hot.take() {
+                let bytes = value.update(0, 0, 0).to_le_bytes();
+                state.bytes[pos..pos + value.width()].copy_from_slice(&bytes[..value.width()]);
+            }
+            self.0.live.store(false, Ordering::Relaxed);
+        }
+        state
     }
+
+    #[cfg(target_has_atomic = "64")]
+    #[inline]
+    fn word(
+        &self,
+        pos: usize,
+        width: usize,
+        op: u8,
+        arg: u64,
+        replacement: u64,
+    ) -> Result<u64, Trap> {
+        if self.0.live.load(Ordering::Relaxed)
+            && let Some((address, word)) = &*self.0.hot.read().unwrap_or_else(|e| e.into_inner())
+            && *address == pos
+            && word.width() == width
+        {
+            return Ok(word.update(op, arg, replacement));
+        }
+        let mut state = self.lock();
+        let range = checked_span(pos as u64, width as u64, state.bytes.len(), Trap::MemoryOutOfBounds)?;
+        if op >= 2 && !state.private && state.candidate == Some((pos,width)) {
+            let word = HotWord::new(width,read_atomic(&state.bytes[range]));
+            let old = word.update(op,arg,replacement);
+            *self.0.hot.write().unwrap_or_else(|e| e.into_inner()) = Some((pos,word));
+            self.0.live.store(true,Ordering::Relaxed);
+            return Ok(old);
+        }
+        state.candidate = (op >= 2).then_some((pos,width));
+        Ok(update_word(&mut state.bytes[range], op,arg,replacement))
+    }
+
     /// The slice is exclusively borrowed for this callback. Do not block or
     /// reenter the memory from the callback.
     pub fn with_bytes<R>(&self, f: impl FnOnce(&mut [u8]) -> R) -> R {
@@ -126,6 +241,25 @@ fn read_atomic(bytes: &[u8]) -> u64 {
     let mut buf = [0u8; 8];
     buf[..bytes.len()].copy_from_slice(bytes);
     u64::from_le_bytes(buf)
+}
+
+#[inline]
+fn update_word(dst: &mut [u8], op: u8, operand: u64, replacement: u64) -> u64 {
+    let width = dst.len();
+    let old = read_atomic(dst);
+    let next = match op {
+        0 => return old,
+        1 | 7 => operand,
+        2 => old.wrapping_add(operand),
+        3 => old.wrapping_sub(operand),
+        4 => old & operand,
+        5 => old | operand,
+        6 => old ^ operand,
+        _ if old == (operand & (u64::MAX >> (64 - 8 * width))) => replacement,
+        _ => return old,
+    };
+    dst.copy_from_slice(&next.to_le_bytes()[..width]);
+    old
 }
 
 impl Runtime {
@@ -189,10 +323,13 @@ impl Runtime {
             if rt.shared.is_some() {
                 return Err(Trap::InvalidArguments);
             }
-            rt.shared = Some(SharedMemory(Arc::new(Mutex::new(Shared {
-                bytes: std::mem::take(&mut rt.memory),
+            rt.shared = Some(SharedMemory(Arc::new(SharedBacking {
+                state: Mutex::new(Shared {
+                    bytes: std::mem::take(&mut rt.memory),
+                    ..Default::default()
+                }),
                 ..Default::default()
-            }))));
+            })));
         }
         Ok(())
     }
@@ -273,25 +410,17 @@ impl Runtime {
         }
         let width = [4, 8, 1, 2, 1, 2, 4][usize::from((op - 0x10) % 7)];
         let pos = atomic_position(address, offset, width)?;
+        let action = (op - 0x10) / 7;
+        #[cfg(target_has_atomic = "64")]
+        if let Some(shared) = &self.shared {
+            return shared.word(pos, width, action, operand, replacement);
+        }
         self.with_memory_mut(|bytes| {
             let dst = bytes
                 .get_mut(pos..)
                 .and_then(|s| s.get_mut(..width))
                 .ok_or(Trap::MemoryOutOfBounds)?;
-            let old = read_atomic(dst);
-            let next = match (op - 0x10) / 7 {
-                0 => return Ok(old),
-                1 | 7 => operand,
-                2 => old.wrapping_add(operand),
-                3 => old.wrapping_sub(operand),
-                4 => old & operand,
-                5 => old | operand,
-                6 => old ^ operand,
-                _ if old == (operand & (u64::MAX >> (64 - 8 * width))) => replacement,
-                _ => return Ok(old),
-            };
-            dst.copy_from_slice(&next.to_le_bytes()[..width]);
-            Ok(old)
+            Ok(update_word(dst,action,operand,replacement))
         })
     }
 
