@@ -622,6 +622,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
                 match (sig.params(), sig.results()) {
                     ([ValType::I32], []) if m.shared_types[ty as usize] => 128 | 32,
                     ([ValType::I32], []) => 32,
+                    ([ValType::I64], []) if m.shared_types[ty as usize] => 128 | 64,
                     ([ValType::I64], []) => 64,
                     _ => 0,
                 }

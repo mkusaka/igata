@@ -104,6 +104,10 @@ pub(super) fn constructor<'a>(s: &ComponentAliasSectionReader<'a>) -> Option<&'a
     };
     name.strip_prefix("array-")
         .or_else(|| name.strip_prefix("handle-"))
+        .or_else(|| {
+            name.strip_prefix("spawn-")
+                .filter(|s| s.starts_with("table-"))
+        })
 }
 pub(super) fn wide(
     suffix: &str,
@@ -134,6 +138,13 @@ pub(super) fn wide(
             types.memory_at(scope.memory(src)).memory64
         }
         Some("69") if src < types.table_count() => types.table_at(src).table64,
+        Some("table") if src < types.table_count() => {
+            let table = types.table_at(src);
+            if !table.shared || Some(table.element_type) != wasmparser::RefType::FUNCREF.shared() {
+                return Err("spawn-indirect requires a shared function table".into());
+            }
+            table.table64
+        }
         _ => return Err("unknown constructor source".into()),
     };
     Ok(u8::from(wide))

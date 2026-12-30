@@ -111,10 +111,17 @@ impl Schema<'_> {
                 format!("Return({sig})")
             }
             TaskCancel => "CancelTask".into(),
-            ThreadSpawnRef { .. } => "Spawn(None)".into(),
-            ThreadSpawnIndirect { table_index, .. } => {
-                let table = core[ExternalKind::Table as usize][table_index as usize].defined()?;
-                format!("Spawn(Some({table}))")
+            ThreadSpawnRef { .. } | ThreadSpawnIndirect { .. } => {
+                let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
+                let params = self.types[self.types.func(idx)].unwrap_func().params();
+                let bits = if params[1] == ValType::I64 { 64 } else { 32 };
+                if let ThreadSpawnIndirect { table_index, .. } = op {
+                    let table =
+                        core[ExternalKind::Table as usize][table_index as usize].defined()?;
+                    format!("Spawn(Some({table}),{bits})")
+                } else {
+                    format!("Spawn(None,{bits})")
+                }
             }
             ThreadIndex => "ThreadIndex".into(),
             ThreadAvailableParallelism => "Parallelism".into(),
