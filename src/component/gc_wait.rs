@@ -101,7 +101,23 @@ fn resolve_spawns(bytes: &[u8], hints: &mut std::collections::VecDeque<Hint>) ->
     Ok(())
 }
 
+// Even when the legacy parser succeeds, unqualified closures can be
+// private. Reuse the parsed component when resolving their sharedness.
+pub(crate) fn parsed_wat(text: &str, bytes: Vec<u8>) -> Res<Vec<u8>> {
+    if Parser::is_component(&bytes)
+        && text.contains("thread.spawn-")
+        && let Some(adapted) = wat_impl(text, Some(&bytes))?
+    {
+        return Ok(adapted);
+    }
+    Ok(bytes)
+}
+
 pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
+    wat_impl(text, None)
+}
+
+fn wat_impl(text: &str, parsed: Option<&[u8]>) -> Res<Option<Vec<u8>>> {
     if !text.contains("waitable-set.")
         && !text.contains("array.new-")
         && !text.contains("resource.")
@@ -219,11 +235,17 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
     if count == 0 {
         return Ok(None);
     }
-    out.push_str(&text[at..]);
-    let bytes = wat::parse_str(out)?;
-    resolve_spawns(&bytes, &mut tables)?;
+    let lowered;
+    let bytes = if let Some(bytes) = parsed {
+        bytes
+    } else {
+        out.push_str(&text[at..]);
+        lowered = wat::parse_str(out)?;
+        &lowered
+    };
+    resolve_spawns(bytes, &mut tables)?;
     let mut converted = 0;
-    let bytes = rewrite(&bytes, 0, &mut Some(tables), &mut converted)?;
+    let bytes = rewrite(bytes, 0, &mut Some(tables), &mut converted)?;
     if count != converted {
         return Err("invalid canonical GC operation marker".into());
     }

@@ -1,0 +1,26 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Echo;
+impl Host for Echo {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(name, "echo");
+        assert_eq!(args.len(), 1);
+        Ok(Some(args[0].clone()))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Echo, Limits::default()).unwrap();
+    for n in 0..16 {
+        let value = V::List((0..n).map(|i| V::String(format!("item {i} 🌲"))).collect());
+        let set = vm.invoke_component("new-set", &[]).unwrap().unwrap();
+        assert_eq!(
+            vm.invoke_component("roundtrip", std::slice::from_ref(&value)),
+            Ok(Some(value))
+        );
+        vm.rt.collect(&[]).unwrap();
+        assert_eq!(vm.invoke_component("drop-set", std::slice::from_ref(&set)), Ok(None));
+        assert_eq!(vm.invoke_component("drop-set", &[set]), Err(Trap::InvalidReference));
+    }
+}
