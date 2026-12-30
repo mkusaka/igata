@@ -36,6 +36,23 @@ impl Host for Backend {
     }
 }
 fn main() {
+    let mut pair = Instance::new(Backend::default(), Limits::default()).unwrap();
+    let stack = pair.rt.limits.max_stack_values;
+    let n = 2048;
+    let ComponentCall::Pending(a) = pair.component_start("left", &[N(n)]).unwrap() else { panic!() };
+    assert!(matches!(pair.component_poll(a, false), Ok(ComponentCall::Pending(t)) if t == a));
+    let ComponentCall::Pending(b) = pair.component_start("right", &[N(n)]).unwrap() else { panic!() };
+    for i in 1..=n {
+        for (token, result) in [(a, 41), (b, 42)] {
+            match pair.component_poll(token, false).unwrap() {
+                ComponentCall::Pending(t) if i < n && t == token => {}
+                ComponentCall::Ready(Some(N(x))) if i == n && x == result => {}
+                other => panic!("unexpected turn {i}: {other:?}"),
+            }
+        }
+    }
+    assert_eq!(pair.rt.limits.max_stack_values, stack);
+    assert_eq!(pair.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     let mut backend = Instance::new(Backend::default(), Limits::default()).unwrap();
     assert_eq!(
         backend.invoke_component("interact", &[N(0)]),
