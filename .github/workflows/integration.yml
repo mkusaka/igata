@@ -1,0 +1,46 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-message-columns]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          rustfmt --edition 2024 --config skip_children=true scripts/workloads/googlesql_{plan,execute,dynamic,script,schema,routines,cli}.rs
+          echo IGATA_FMT_BEGIN
+          git diff --no-color -U0 -- scripts/workloads/googlesql_{plan,execute,dynamic,script,schema,routines,cli}.rs
+          echo IGATA_FMT_END
+          mkdir -p target/sql/src
+          work=target/sql
+          out=target/sql
+          curl -fsSL --retry 3 https://files.pythonhosted.org/packages/5c/23/c7abc0ca0a1526a0774eca151daeb8de62ec457e77262b66b359c3c7679e/tzdata-2025.2-py2.py3-none-any.whl -o "$work/tzdata.whl"
+          printf '%s  %s\n' 1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8 "$work/tzdata.whl" | sha256sum --check --status
+          python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
+          python3 scripts/workloads/googlesql_unicode.py "$out/src"
+          python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
+          cp scripts/workloads/googlesql_overloads.tsv target/sql/src/overloads.tsv
+          cp scripts/workloads/googlesql_*.rs target/sql/src/
+          cp scripts/workloads/googlesql_cli.rs target/sql/src/main.rs
+          python3 - <<'PY'
+          import pathlib
+          src=pathlib.Path("target/sql/src")
+          parser=(src/"googlesql_parser.rs").read_text()
+          body=parser[parser.index("mod googlesql_execute;"):parser.index("type Vm =")]
+          body+="struct Vm; fn instance()->ResultOf<Vm>{unreachable!()} fn invoke(_:&mut Vm,_:&str,_:&[u8])->ResultOf<Vec<u8>>{unreachable!()}"
+          body+=parser[parser.index("fn encode("):parser.index("fn instance(")]
+          (src/"lib.rs").write_text(body)
+          toml=pathlib.Path("scripts/googlesql.sh").read_text().split("<<'TOML'\n")[1].split("\nTOML")[0]
+          (src.parent/"Cargo.toml").write_text(toml.replace('igata-guest = { path = "guest" }',''))
+          PY
+          cp scripts/workloads/googlesql_deps.lock target/sql/Cargo.lock
+          export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
+          cargo check --locked --manifest-path target/sql/Cargo.toml --tests
