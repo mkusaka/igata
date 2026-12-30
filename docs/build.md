@@ -124,6 +124,15 @@ types alone.
   Clang's source location can be removed unambiguously. Other location
   spellings remain opaque. Review these changes when updating an existing
   baseline. Anonymous types require a named shim for generated calls.
+  For enumerators with an implicit cast around a constant expression,
+  `initializer_value` is the integer before conversion. The final value
+  can differ, for example when converting a negative number to unsigned.
+* Record snapshots include named and unnamed bit fields, explicit packing
+  attributes and numeric alignments available in Clang's JSON AST.
+  A null width or alignment means that Clang supplied no numeric constant.
+  The AST can indicate a maximum field alignment without giving its value,
+  so changing `#pragma pack(1)` to `#pragma pack(2)` can go undetected.
+  Use a target-specific layout test for offsets and sizes.
 * Variadic calls, native C++ ABI methods and by-value aggregates require
   explicit C shims. Record and enum members are exposed as metadata, with
   no assumptions about guest layout.

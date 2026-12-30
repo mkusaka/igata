@@ -93,6 +93,52 @@ fn children(node: &Value) -> impl Iterator<Item = &Value> {
     node["inner"].as_array().into_iter().flatten()
 }
 
+fn constant_u64(node: &Value) -> Option<u64> {
+    children(node)
+        .find(|child| child["kind"] == "ConstantExpr")?
+        .get("value")?
+        .as_str()?
+        .parse()
+        .ok()
+}
+
+fn record_layout_attributes(node: &Value, item: &mut Value) {
+    let mut alignments = Vec::new();
+    for attribute in children(node) {
+        match attribute["kind"].as_str() {
+            Some("PackedAttr") => item["packed"] = json!(true),
+            Some("AlignedAttr") => alignments.push(constant_u64(attribute)),
+            // Clang's JSON exposes the attribute but not the packing value.
+            Some("MaxFieldAlignmentAttr") => item["has_max_field_alignment"] = json!(true),
+            _ => {}
+        }
+    }
+    if !alignments.is_empty() {
+        item["alignment"] = json!(alignments);
+    }
+}
+
+// Clang reports this expression before its implicit conversion to the
+// enum's integer type. It need not equal the final enumerator value.
+fn cast_enum_initializer(field: &Value) -> Option<&str> {
+    let mut expression = children(field).next()?;
+    if expression["kind"] != "ImplicitCastExpr" {
+        return None;
+    }
+    while expression["kind"] == "ImplicitCastExpr" {
+        let [operand] = expression["inner"].as_array()?.as_slice() else {
+            return None;
+        };
+        expression = operand;
+    }
+    if expression["kind"] != "ConstantExpr" {
+        return None;
+    }
+    let value = expression["value"].as_str()?;
+    let digits = value.strip_prefix('-').unwrap_or(value);
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(value)
+}
+
 fn ty(c: &str) -> Option<&'static str> {
     let c = c.trim().trim_start_matches("const ");
     if c.contains("<anonymous") || c.contains("(anonymous namespace)") {
@@ -208,20 +254,33 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
                 "public"
             };
             item["tag"] = node["tagUsed"].clone();
+            if kind != "EnumDecl" {
+                record_layout_attributes(node, &mut item);
+            }
             for field in children(node) {
                 if field["kind"] == "AccessSpecDecl" {
                     access = field["access"].as_str().unwrap_or("private");
                     continue;
                 }
-                if field["isImplicit"] == true || !field["name"].is_string() {
+                let bit_field = field["kind"] == "FieldDecl" && field["isBitfield"] == true;
+                if field["isImplicit"] == true || (!bit_field && !field["name"].is_string()) {
                     continue;
                 }
                 let mut member = json!({"kind":field["kind"], "name":field["name"], "type":type_name(field), "access":access});
+                if field["kind"] == "FieldDecl" {
+                    if bit_field {
+                        member["bit_width"] = json!(constant_u64(field));
+                    }
+                    record_layout_attributes(field, &mut member);
+                }
                 if field["kind"] == "EnumConstantDecl" {
                     member["value"] = children(field)
                         .find_map(|x| x.get("value"))
                         .cloned()
                         .unwrap_or(Value::Null);
+                    if let Some(initializer) = cast_enum_initializer(field) {
+                        member["initializer_value"] = json!(initializer);
+                    }
                 }
                 fields.push(member);
             }
@@ -706,6 +765,80 @@ mod tests {
             expected
         );
         assert_eq!(snapshot(&[definitions, declarations].concat()), expected);
+    }
+
+    #[test]
+    fn records_clang_bit_widths_and_explicit_layout_attributes() {
+        let cfg = Config {
+            include: vec!["api_record".into()],
+            ..Default::default()
+        };
+        let mut ast = json!({"kind":"RecordDecl","name":"api_record","tagUsed":"struct",
+            "completeDefinition":true,"inner":[
+                {"kind":"PackedAttr","range":{"begin":{"file":"/fake/include/layout.h"}}},
+                {"kind":"AlignedAttr","inner":[{"kind":"ConstantExpr","value":"16"}]},
+                {"kind":"MaxFieldAlignmentAttr"},
+                {"kind":"FieldDecl","name":"state","isBitfield":true,"type":{"qualType":"unsigned int"},"inner":[
+                    {"kind":"ConstantExpr","value":"3"}
+                ]},
+                {"kind":"FieldDecl","isBitfield":true,"type":{"qualType":"unsigned int"},"inner":[
+                    {"kind":"ConstantExpr","value":"0"}
+                ]},
+                {"kind":"FieldDecl","name":"other","type":{"qualType":"int"},"inner":[
+                    {"kind":"AlignedAttr","inner":[{"kind":"ConstantExpr","value":"8"}]},
+                    {"kind":"AlignedAttr"}
+                ]}
+            ]
+        });
+        let snapshot = |node: &Value| {
+            let mut api = BTreeMap::new();
+            extract(node, &cfg, &mut api);
+            api.remove("RecordDecl:api_record").unwrap()
+        };
+        let original = snapshot(&ast);
+        assert_eq!(original["packed"], true);
+        assert_eq!(original["alignment"], json!([16]));
+        assert_eq!(original["has_max_field_alignment"], true);
+        assert_eq!(original["members"][0]["bit_width"], 3);
+        assert_eq!(original["members"][1]["name"], Value::Null);
+        assert_eq!(original["members"][1]["bit_width"], 0);
+        assert_eq!(original["members"][2]["alignment"], json!([8, null]));
+        assert!(!original.to_string().contains("/fake/include"));
+
+        ast["inner"][3]["inner"][0]["value"] = json!("4");
+        assert_ne!(snapshot(&ast), original);
+    }
+
+    #[test]
+    fn keeps_cast_enum_initializers_distinct_from_final_values() {
+        let cfg = Config {
+            include: vec!["api_state".into()],
+            ..Default::default()
+        };
+        let ast = json!({"kind":"EnumDecl","name":"api_state",
+            "fixedUnderlyingType":{"qualType":"unsigned int"},"inner":[
+                {"kind":"EnumConstantDecl","name":"converted","inner":[
+                    {"kind":"ImplicitCastExpr","inner":[{"kind":"ConstantExpr","value":"-1"}]}
+                ]},
+                {"kind":"EnumConstantDecl","name":"direct","inner":[
+                    {"kind":"ConstantExpr","value":"7"}
+                ]},
+                {"kind":"EnumConstantDecl","name":"implicit"},
+                {"kind":"EnumConstantDecl","name":"unchecked","inner":[
+                    {"kind":"ImplicitCastExpr","inner":[{"kind":"IntegerLiteral","value":"5"}]}
+                ]}
+            ]
+        });
+        let mut api = BTreeMap::new();
+        extract(&ast, &cfg, &mut api);
+        let members = api["EnumDecl:api_state"]["members"].as_array().unwrap();
+        assert_eq!(members[0]["initializer_value"], "-1");
+        assert_eq!(members[0]["value"], Value::Null);
+        assert_eq!(members[1]["value"], "7");
+        for member in &members[1..] {
+            assert!(member.get("initializer_value").is_none());
+        }
+        assert_eq!(members[2]["value"], Value::Null);
     }
 
     #[test]
