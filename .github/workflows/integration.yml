@@ -1,0 +1,28 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-gc-indexed-channels]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: check-gc-typed-channels
+          path: baseline
+      - run: |
+          rustfmt --edition 2024 --check scripts/workloads/component_channels.rs
+          cargo build --locked --features components --bin igata
+          cargo build --locked --features components --bin igata --manifest-path baseline/Cargo.toml --target-dir target/base
+          IGATA_BIN=target/debug/igata IGATA_BASE=target/base/debug/igata bash scripts/perf-component-gc.sh channels
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo test --locked --features wit --lib --test component --test gc
