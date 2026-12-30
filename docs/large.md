@@ -308,7 +308,7 @@ INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number 
 created. TRUNCATE reports the number removed. Other schema changes report
 zero. Use one unqualified table name. The lifetime of a TEMP table is the owning
 in-memory database, like any other table in this catalog. TEMP and
-ordinary tables share one namespace. Partitioned tables are unsupported.
+ordinary tables share one namespace. PARTITION BY and CLUSTER BY evaluate guest-resolved keys. Writes group rows by partition key and sort within each group. This in-memory layout does not perform partition pruning.
 
 [Nested DML](../scripts/workloads/googlesql_nested.rs) covers struct
 fields, array elements addressed by OFFSET, nested DELETE and UPDATE
@@ -456,7 +456,7 @@ catalog. Each scan executes the stored query on current table data. Views
 can refer to earlier views and functions. OR REPLACE and DROP VIEW rebuild
 the catalog in declaration order and preserve existing definitions if a
 dependency would become invalid. Transaction rollback restores the prior
-definitions. Regular views require column names. Recursive views are unsupported.
+definitions. Views accept explicit column lists. Recursive views use the same iteration and row limits as recursive common table expressions.
 
 ### SQL functions
 

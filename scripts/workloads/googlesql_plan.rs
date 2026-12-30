@@ -6,6 +6,8 @@ mod graph;
 mod map_literal;
 #[path = "googlesql_mutation.rs"]
 mod mutation;
+#[path = "googlesql_recognize.rs"]
+pub(super) mod recognize;
 #[path = "googlesql_reshape.rs"]
 mod reshape;
 #[path = "googlesql_sample.rs"]
@@ -146,24 +148,28 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
         // Integer and floating point bit casts to and from BYTES.
-        26, 13024, // GEOGRAPHY and extended parsers.
-        15, 16, 60, 14107,
+        15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
         181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
-        13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044,
-        14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029, 13021,
-        14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048,
-        14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029,
-        14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023,
-        116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007,
-        13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059,
-        14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2,
-        13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
+        // MATCH_RECOGNIZE and caller-provided session attributes.
+        14069, 168, 13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120,
+        14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029,
+        13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027,
+        14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009,
+        13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019,
+        13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025,
+        11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034,
+        14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011,
+        2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
         14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
+    let mut row_keyword = language.clone();
+    row_keyword.extend(encode(18, b"MATCH_RECOGNIZE"));
+    row_keyword.extend([24, 1]);
+    register(vm, "w_742_9", &row_keyword)?;
     let mut graph_keyword = language.clone();
     graph_keyword.extend(encode(18, b"GRAPH_TABLE"));
     graph_keyword.extend([24, 1]);
@@ -190,6 +196,7 @@ pub(super) struct Analyzer {
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     templates: BTreeMap<String, template::Template>,
     graphs: BTreeMap<String, graph::Graph>,
+    pub(super) session: Rc<Session>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
@@ -275,6 +282,7 @@ impl Analyzer {
             table_functions: BTreeMap::new(),
             templates: BTreeMap::new(),
             graphs: BTreeMap::new(),
+            session: Rc::default(),
             routines: BTreeMap::new(),
             arguments: vec![],
             routine_owners: vec![],
@@ -573,7 +581,16 @@ impl Analyzer {
                 Expr::Function("$make_map".into(), args)
             }
             9 => {
-                let (name, args, safe) = self.function(node)?;
+                let (name, mut args, safe) = self.function(node)?;
+                if name == "session_user" {
+                    return Ok(Expr::Literal(Text(self.session.user.clone())));
+                }
+                if name == "secure_context" {
+                    return Ok(Expr::Context(
+                        self.session.clone(),
+                        Box::new(args.pop().ok_or("missing context key")?),
+                    ));
+                }
                 if let Some(body) = self.routines.get(&name.to_ascii_lowercase()) {
                     return Ok(Expr::User(body.clone(), args, safe));
                 }
@@ -1021,6 +1038,7 @@ impl Analyzer {
     fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
+            266 => self.match_scan(node)?,
             20 => Op::Single,
             32 => self.sample(node)?,
             82 => self.tvf_call(node)?,
