@@ -59,6 +59,21 @@ fn main() {
     );
     vm.component_close(id).unwrap();
     assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(N(49))));
+    // A zero-length write reports readiness to the guest only. The host
+    // still has positive capacity and must not observe an empty data batch.
+    assert_eq!(
+        vm.invoke_component("post", &[V::Bytes(vec![]), N(0), N(0)]),
+        blocked
+    );
+    let Some(V::Handle(id)) = vm.invoke_component("take", &[]).unwrap() else {
+        panic!()
+    };
+    for _ in 0..2 {
+        assert_eq!(vm.component_read(id, 1), Ok(std::task::Poll::Pending));
+        vm.rt.collect(&[]).unwrap();
+    }
+    vm.component_close(id).unwrap();
+    assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(N(1))));
     assert_eq!(
         vm.invoke_component("send", &[V::String(msg.into())]),
         Ok(None)
