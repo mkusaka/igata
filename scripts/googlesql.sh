@@ -379,15 +379,16 @@ if [[ $(getconf LONG_BIT) == 64 ]]; then
     cmp "$work/expected.tsv" "$work/out.tsv"
 fi
 
+require_timing_line() {
+    local prefix=$1 pattern=$2
+    if [[ $(grep -Ec "$prefix" "$timing_log") != 1 || $(grep -Ec "$pattern" "$timing_log") != 1 ]]; then
+        printf 'Malformed or missing GoogleSQL timing output for %s (%s)\n' "$timing_test" "$prefix" >&2
+        return 1
+    fi
+}
+
 if [[ ${IGATA_SQL_TIMINGS:-0} == 1 ]]; then
     echo 'GoogleSQL timings using the same generated guest and test profile'
-    require_timing_line() {
-        local prefix=$1 pattern=$2
-        if [[ $(grep -Ec "$prefix" "$timing_log") != 1 || $(grep -Ec "$pattern" "$timing_log") != 1 ]]; then
-            printf 'Malformed or missing GoogleSQL timing output for %s (%s)\n' "$timing_test" "$prefix" >&2
-            return 1
-        fi
-    }
     for timing_test in time_prepared_plans time_native_projections; do
         timing_log="$work/$timing_test.log"
         cargo "${flags[@]}" test "${cargo_args[@]}" --lib "$timing_test" -- --ignored --nocapture --test-threads=1 | tee "$timing_log"
@@ -404,4 +405,29 @@ if [[ ${IGATA_SQL_TIMINGS:-0} == 1 ]]; then
             done
         fi
     done
+fi
+
+if [[ ${IGATA_SQL_PARSER_TIMINGS:-0} == 1 ]]; then
+    echo 'GoogleSQL raw parser timings using the same generated guest and test profile'
+    timing_test=time_raw_parser
+    timing_log="$work/$timing_test.log"
+    cargo "${flags[@]}" test "${cargo_args[@]}" --lib "$timing_test" -- --ignored --nocapture --test-threads=1 | tee "$timing_log"
+    require_timing_line '^test result:' '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured;'
+    for phase in initialization first_parse steady_parse; do
+        samples=101
+        if [[ $phase == steady_parse ]]; then
+            samples=201
+        fi
+        require_timing_line "raw_parser $phase " \
+            "(^|[[:space:]])raw_parser $phase samples $samples p50_ns [0-9]+ p95_ns [0-9]+ p99_ns [0-9]+$"
+    done
+    require_timing_line 'raw_parser steady_throughput ' \
+        '(^|[[:space:]])raw_parser steady_throughput parses_per_s [0-9]+\.[0-9]{3}$'
+    require_timing_line 'raw_parser steady_fuel ' \
+        '(^|[[:space:]])raw_parser steady_fuel before [0-9]+ after [0-9]+$'
+    read -r fuel_before fuel_after < <(sed -nE 's/.*raw_parser steady_fuel before ([0-9]+) after ([0-9]+)$/\1 \2/p' "$timing_log")
+    if (( fuel_after >= fuel_before )); then
+        printf 'Expected GoogleSQL fuel to decrease during the steady parser batch\n' >&2
+        exit 1
+    fi
 fi

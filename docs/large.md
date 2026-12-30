@@ -59,6 +59,22 @@ query in the middle must yield a syntax error from both interfaces.
 The subsequent valid statement tests recovery. The formatter output is
 compared byte for byte with the reference from V8.
 
+Set `IGATA_SQL_PARSER_TIMINGS=1` when running `scripts/googlesql.sh` to
+measure the translated parser on the same generated guest and Cargo profile.
+For a manual CI run, select **Measure GoogleSQL initialization and parser latency**.
+The ignored test runs after the CLI checks. It creates and drops 101 instances
+sequentially, and reports initialization time (including WASI setup) and
+elapsed time from the start of initialization to the first raw parse response.
+It also measures 201 raw parser calls after warming up one instance, using the
+same three valid SQL statements and reusing parser options. Warm latency
+includes the ABI request and response transfer. Steady throughput includes
+checking each AST kind and releasing its parser output. The timings exclude
+formatting. The report gives nearest-rank p50, p95 and p99 in nanoseconds
+and steady throughput in parses per second. It also reports remaining guest
+fuel immediately before and after the measured steady batch. The same
+budget covers initialization, warm-up and the measured calls. These are
+process-local timings.
+
 The binding handles the protobuf field tags used by the selected calls and
 variable-length payloads. Method numbers and AST kinds are specific to the
 pinned release.

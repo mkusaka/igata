@@ -223,6 +223,124 @@ fn parse_format_and_recover() {
 }
 
 #[test]
+#[ignore = "opt-in parser timing experiment"]
+fn time_raw_parser() {
+    use std::time::Instant;
+
+    const COLD_SAMPLES: usize = 101;
+    const STEADY_SAMPLES: usize = 201;
+    const SQL: [&str; 3] = [
+        "select 1",
+        "select a,b from t where a=42",
+        "select count(*) from t group by a",
+    ];
+
+    fn with_parser_options(
+        vm: &mut Vm,
+        run: impl FnOnce(&mut Vm, &[u8]) -> ResultOf<()>,
+    ) -> ResultOf<()> {
+        let options = invoke(vm, "w_765_0", &[])?;
+        let result = run(vm, &options);
+        let release = invoke(vm, "w_765_16", &encode(10, &options));
+        result?;
+        if !release?.is_empty() {
+            return Err("unexpected ParserOptions release response".into());
+        }
+        Ok(())
+    }
+
+    fn validate_and_release(vm: &mut Vm, response: &[u8]) -> ResultOf<()> {
+        let (output, _) = take_field(18, response).map_err(|err| {
+            if let Ok((message, _)) = take_field(122, response) {
+                format!("parse failed: {}", String::from_utf8_lossy(message))
+            } else {
+                err
+            }
+        })?;
+        let output = encode(10, output);
+        let kind = (|| {
+            let statement = invoke(vm, "w_766_6", &output)?;
+            let ast = encode(10, take_field(10, &statement)?.0);
+            invoke(vm, "w_380_31", &ast)
+        })();
+        let release = invoke(vm, "w_766_9", &output);
+        if kind? != [8, 2] {
+            return Err("expected AST_QUERY_STATEMENT".into());
+        }
+        if !release?.is_empty() {
+            return Err("unexpected ParserOutput release response".into());
+        }
+        Ok(())
+    }
+
+    fn report(phase: &str, samples: &mut [u128]) {
+        samples.sort_unstable();
+        let percentile = |p: usize| samples[(p * samples.len()).div_ceil(100) - 1];
+        println!(
+            "raw_parser {phase} samples {} p50_ns {} p95_ns {} p99_ns {}",
+            samples.len(),
+            percentile(50),
+            percentile(95),
+            percentile(99),
+        );
+    }
+
+    let mut initialization = Vec::with_capacity(COLD_SAMPLES);
+    let mut first_parse = Vec::with_capacity(COLD_SAMPLES);
+    for i in 0..COLD_SAMPLES {
+        let sql = SQL[i % SQL.len()];
+        let start = Instant::now();
+        let mut vm = instance().unwrap();
+        initialization.push(start.elapsed().as_nanos());
+        with_parser_options(&mut vm, |vm, options| {
+            let mut request = encode(10, sql.as_bytes());
+            request.extend(encode(18, options));
+            let response = invoke(vm, "w_0_11", &request)?;
+            first_parse.push(start.elapsed().as_nanos());
+            validate_and_release(vm, &response)
+        })
+        .unwrap();
+    }
+
+    let mut vm = instance().unwrap();
+    let mut steady_parse = Vec::with_capacity(STEADY_SAMPLES);
+    let mut throughput = 0.0;
+    let mut steady_fuel = (0, 0);
+    with_parser_options(&mut vm, |vm, options| {
+        let requests = SQL.map(|sql| {
+            let mut request = encode(10, sql.as_bytes());
+            request.extend(encode(18, options));
+            request
+        });
+        for request in &requests {
+            let response = invoke(vm, "w_0_11", request)?;
+            validate_and_release(vm, &response)?;
+        }
+        let fuel_before = vm.rt.limits.fuel;
+        let batch_start = Instant::now();
+        for i in 0..STEADY_SAMPLES {
+            let request = &requests[i % requests.len()];
+            let start = Instant::now();
+            let response = invoke(vm, "w_0_11", request)?;
+            steady_parse.push(start.elapsed().as_nanos());
+            validate_and_release(vm, &response)?;
+        }
+        let seconds = batch_start.elapsed().as_secs_f64();
+        steady_fuel = (fuel_before, vm.rt.limits.fuel);
+        assert!(seconds > 0.0);
+        throughput = STEADY_SAMPLES as f64 / seconds;
+        Ok(())
+    })
+    .unwrap();
+
+    report("initialization", &mut initialization);
+    report("first_parse", &mut first_parse);
+    report("steady_parse", &mut steady_parse);
+    println!("raw_parser steady_throughput parses_per_s {throughput:.3}");
+    println!("raw_parser steady_fuel before {} after {}", steady_fuel.0, steady_fuel.1);
+}
+
+#[test]
 fn analyze_literals_and_reject_unknown_table() {
     let mut vm = instance().unwrap();
     let options = call(&mut vm, "w_611_0", &[]);
