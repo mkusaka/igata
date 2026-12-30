@@ -209,7 +209,9 @@ fn json(v: &Value) -> String {
         Value::Bool(b) => b.to_string(),
         Value::Int(i) => i.to_string(),
         Value::Enum { name, .. } => json(&Value::Text(name.clone())),
-        Value::Double(n) => n.to_string(),
+        Value::Double(n) => n
+            .special()
+            .map_or_else(|| n.to_string(), |s| format!("\"{s}\"")),
         Value::Json(j) => j.to_string(),
         Value::Numeric(n) => n.to_string(),
         Value::Bytes(b) => json(&Value::Text(base64(b))),

@@ -183,7 +183,7 @@ printf 'x:INT64\tflag:BOOL\n1\n' > "$work/bad.tsv"
 expect_error --table "bad=$work/bad.tsv" 'SELECT * FROM bad'
 expect_error --table "x=$work/sales.tsv" --table "X=$work/sales.tsv" 'SELECT * FROM x'
 expect_error --param DATE=2025-02-29 --expr '?'
-expect_error --param DOUBLE=NaN --expr '?'
+expect_error --param DOUBLE=not-a-number --expr '?'
 expect_error --param id:INT64=not-a-number --expr '@id'
 expect_error --param INT64=1 --param id:INT64=2 --expr '@id'
 expect_error --expr '@missing'

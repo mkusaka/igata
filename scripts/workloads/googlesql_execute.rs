@@ -11,7 +11,7 @@ use plan::Analyzer;
 #[path = "googlesql_values.rs"]
 mod values;
 pub use values::{CivilDate, Float64};
-use values::{like, number, substring};
+use values::{arithmetic, ieee, like, nan, number, substring};
 
 #[path = "googlesql_bytes.rs"]
 mod binary;
@@ -578,6 +578,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
 // precedence over an unknown comparison from a NULL field.
 fn equal(a: &Value, b: &Value) -> Value {
     match (a, b) {
+        (Double(x), Double(y)) => Bool(x.get() == y.get()),
         (Null, _) | (_, Null) => Null,
         (Array(xs), Array(ys)) if xs.len() == ys.len() => {
             let mut result = Bool(true);
@@ -791,7 +792,9 @@ impl Expr {
             // BETWEEN is two comparisons joined by AND. A definite false
             // comparison still dominates an unknown bound.
             ("$between", [x, lo, hi])
-                if *x != Null && ((*lo != Null && x < lo) || (*hi != Null && x > hi)) =>
+                if *x != Null
+                    && ((*lo != Null && (nan(x) || nan(lo) || x < lo))
+                        || (*hi != Null && (nan(x) || nan(hi) || x > hi))) =>
             {
                 Bool(false)
             }
@@ -923,17 +926,20 @@ impl Expr {
                         .collect(),
                 )
             }
-            ("$add", [Double(a), Double(b)]) => number(a.get() + b.get())?,
-            ("$subtract", [Double(a), Double(b)]) => number(a.get() - b.get())?,
-            ("$multiply", [Double(a), Double(b)]) => number(a.get() * b.get())?,
-            ("$divide", [Double(a), Double(b)]) => number(a.get() / b.get())?,
-            ("$unary_minus", [Double(a)]) => number(-a.get())?,
-            ("sqrt", [Double(a)]) => number(a.get().sqrt())?,
-            ("pow", [Double(a), Double(b)]) => number(a.get().powf(b.get()))?,
-            ("round", [Double(a)]) => number(a.get().round())?,
-            ("floor", [Double(a)]) => number(a.get().floor())?,
-            ("ceil", [Double(a)]) => number(a.get().ceil())?,
-            ("abs", [Double(a)]) => number(a.get().abs())?,
+            ("$add", [Double(a), Double(b)]) => arithmetic(a.get() + b.get(), &args)?,
+            ("$subtract", [Double(a), Double(b)]) => arithmetic(a.get() - b.get(), &args)?,
+            ("$multiply", [Double(a), Double(b)]) => arithmetic(a.get() * b.get(), &args)?,
+            ("$divide", [Double(_), Double(b)]) if b.get() == 0.0 => {
+                return Err("division by zero".into());
+            }
+            ("$divide", [Double(a), Double(b)]) => arithmetic(a.get() / b.get(), &args)?,
+            ("$unary_minus", [Double(a)]) => arithmetic(-a.get(), &args)?,
+            ("sqrt", [Double(a)]) => arithmetic(a.get().sqrt(), &args)?,
+            ("pow", [Double(a), Double(b)]) => arithmetic(a.get().powf(b.get()), &args)?,
+            ("round", [Double(a)]) => arithmetic(a.get().round(), &args)?,
+            ("floor", [Double(a)]) => arithmetic(a.get().floor(), &args)?,
+            ("ceil", [Double(a)]) => arithmetic(a.get().ceil(), &args)?,
+            ("abs", [Double(a)]) => arithmetic(a.get().abs(), &args)?,
             ("$extract", [Date(d), Enum { number: part, .. }]) => d.extract(*part)?,
             ("date_from_unix_date", [Int(n)]) => Date(CivilDate::from_days(*n)?),
             ("unix_date", [Date(d)]) => Int(d.days().into()),
@@ -986,6 +992,11 @@ impl Expr {
                 Bool(v) => Bool(!v),
                 _ => Null,
             },
+            ("$less" | "$less_or_equal" | "$greater" | "$greater_or_equal", [a, b])
+                if nan(a) || nan(b) =>
+            {
+                Bool(false)
+            }
             ("$less", [a, b]) => Bool(a < b),
             ("$less_or_equal", [a, b]) => Bool(a <= b),
             ("$greater", [a, b]) => Bool(a > b),
@@ -1036,6 +1047,7 @@ struct Accumulator {
     count: i64,
     integer: i128,
     floating: Option<f64>,
+    special: bool,
     value: Value,
 }
 impl Accumulator {
@@ -1051,6 +1063,7 @@ impl Accumulator {
             count: 0,
             integer: 0,
             floating: None,
+            special: false,
             value: Null,
         }
     }
@@ -1246,14 +1259,18 @@ impl Accumulator {
                 self.decimal.get_or_insert_with(Default::default).push(&v)?
             }
             ("sum" | "avg", Int(n)) => self.integer += i128::from(*n),
-            ("sum" | "avg", Double(n)) => *self.floating.get_or_insert(0.0) += n.get(),
+            ("sum" | "avg", Double(n)) => {
+                self.special |= !n.get().is_finite();
+                *self.floating.get_or_insert(0.0) += n.get()
+            }
+            ("min" | "max", _) if nan(&v) => self.value = v,
             ("min" | "logical_and", _) => {
                 if self.value == Null || v < self.value {
                     self.value = v
                 }
             }
             ("max" | "logical_or", _) => {
-                if self.value == Null || v > self.value {
+                if self.value == Null || (!nan(&self.value) && v > self.value) {
                     self.value = v
                 }
             }
@@ -1364,6 +1381,14 @@ impl Accumulator {
             "sum" | "avg" if self.count == 0 => Ok(Null),
             "sum" | "avg" if self.decimal.is_some() => {
                 self.decimal.as_ref().unwrap().finish(&func.name)
+            }
+            "avg" | "sum" if self.special => {
+                let f = self.floating.ok_or("missing DOUBLE sum")?;
+                Ok(ieee(if func.name == "avg" {
+                    f / self.count as f64
+                } else {
+                    f
+                }))
             }
             "avg" => number(self.floating.unwrap_or(self.integer as f64) / self.count as f64),
             "sum" => match self.floating {
@@ -2168,7 +2193,7 @@ impl Scan {
                 let mut all = vec![];
                 if let Some((_, key)) = keys {
                     for (i, row) in rhs.iter().enumerate() {
-                        if row[&key] != Null {
+                        if row[&key] != Null && !nan(&row[&key]) {
                             index.entry(&row[&key]).or_default().push(i);
                         }
                     }

@@ -1,22 +1,34 @@
-//! Orderable keys for finite doubles and civil dates.
+//! Orderable keys for IEEE doubles and civil dates.
 use super::{ResultOf, Value, Value::*};
 use std::{cmp::Ordering, fmt, str::FromStr};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct Float64(f64);
 impl Float64 {
     pub fn new(n: f64) -> ResultOf<Self> {
-        if n.is_finite() {
-            Ok(Self(n))
+        Ok(Self(n))
+    }
+    pub fn special(self) -> Option<&'static str> {
+        if self.0.is_nan() {
+            Some("NaN")
+        } else if self.0 == f64::INFINITY {
+            Some("Infinity")
+        } else if self.0 == f64::NEG_INFINITY {
+            Some("-Infinity")
         } else {
-            Err("non-finite DOUBLE".into())
+            None
         }
     }
     pub fn get(self) -> f64 {
         self.0
     }
 }
-// Non-finite doubles are rejected at every construction boundary.
+// SQL predicates compare the raw numbers. Keys use grouping semantics.
+impl PartialEq for Float64 {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0 || (self.0.is_nan() && other.0.is_nan())
+    }
+}
 impl Eq for Float64 {}
 impl PartialOrd for Float64 {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
@@ -25,7 +37,9 @@ impl PartialOrd for Float64 {
 }
 impl Ord for Float64 {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.0.partial_cmp(&other.0).unwrap()
+        self.0
+            .partial_cmp(&other.0)
+            .unwrap_or_else(|| other.0.is_nan().cmp(&self.0.is_nan()))
     }
 }
 impl fmt::Display for Float64 {
@@ -36,11 +50,42 @@ impl fmt::Display for Float64 {
 impl FromStr for Float64 {
     type Err = String;
     fn from_str(s: &str) -> ResultOf<Self> {
-        Self::new(s.parse().map_err(|_| "invalid DOUBLE")?)
+        let n: f64 = s.parse().map_err(|_| "invalid DOUBLE")?;
+        if n.is_infinite()
+            && !matches!(
+                s.trim_start_matches(['+', '-'])
+                    .to_ascii_lowercase()
+                    .as_str(),
+                "inf" | "infinity"
+            )
+        {
+            return Err("DOUBLE overflow".into());
+        }
+        Self::new(n)
     }
 }
 pub(super) fn number(n: f64) -> ResultOf<Value> {
-    Float64::new(n).map(Double)
+    if n.is_finite() {
+        Ok(ieee(n))
+    } else {
+        Err("non-finite DOUBLE".into())
+    }
+}
+pub(super) fn ieee(n: f64) -> Value {
+    Double(Float64(n))
+}
+pub(super) fn nan(v: &Value) -> bool {
+    matches!(v, Double(f) if f.get().is_nan())
+}
+pub(super) fn arithmetic(n: f64, args: &[Value]) -> ResultOf<Value> {
+    if args
+        .iter()
+        .any(|v| matches!(v,Double(f) if !f.get().is_finite()))
+    {
+        Ok(ieee(n))
+    } else {
+        number(n)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

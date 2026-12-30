@@ -417,7 +417,9 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
         Bool(b) => Boolean(*b),
         Int(n) if as_string && n.unsigned_abs() > 1 << 53 => Str(n.to_string()),
         Int(n) => Number(n.to_string()),
-        Double(f) => Number(f.to_string()),
+        Double(f) => f
+            .special()
+            .map_or_else(|| Number(f.to_string()), |s| Str(s.to_string())),
         Value::Numeric(n) => {
             let s = n.to_string();
             match Json::parse(&s, false) {

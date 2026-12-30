@@ -30,6 +30,7 @@ pub(super) fn supported(name: &str) -> bool {
             | "asinh"
             | "acosh"
             | "atanh"
+            | "ieee_divide"
             | "is_inf"
             | "is_nan"
             | "range_bucket"
@@ -109,6 +110,9 @@ fn find(s: &str, pat: &str, pos: i64, n: i64, db: &Execution<'_>) -> ResultOf<Va
 }
 
 fn round(v: f64, p: i64, truncate: bool) -> ResultOf<Value> {
+    if !v.is_finite() {
+        return Ok(ieee(v));
+    }
     if p > 308 {
         return number(v);
     }
@@ -138,29 +142,36 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         ("safe_subtract", [Int(a), Int(b)]) => a.checked_sub(*b).map_or(Null, Int),
         ("safe_multiply", [Int(a), Int(b)]) => a.checked_mul(*b).map_or(Null, Int),
         ("safe_negate", [Int(a)]) => a.checked_neg().map_or(Null, Int),
-        ("safe_negate", [Double(a)]) => number(-a.get())?,
+        ("safe_negate", [Double(a)]) => ieee(-a.get()),
         (
             "safe_add" | "safe_subtract" | "safe_multiply" | "safe_divide",
             [Double(a), Double(b)],
         ) => {
             let (a, b) = (a.get(), b.get());
-            number(match name {
-                "safe_add" => a + b,
-                "safe_subtract" => a - b,
-                "safe_multiply" => a * b,
-                _ => a / b,
-            })
+            if name == "safe_divide" && b == 0.0 {
+                return Ok(Null);
+            }
+            arithmetic(
+                match name {
+                    "safe_add" => a + b,
+                    "safe_subtract" => a - b,
+                    "safe_multiply" => a * b,
+                    _ => a / b,
+                },
+                args,
+            )
             .unwrap_or(Null)
         }
         ("sign", [Int(v)]) => Int(v.signum()),
-        ("sign", [Double(v)]) => number(if v.get() == 0.0 {
+        ("sign", [Double(v)]) => ieee(if v.get() == 0.0 {
             0.0
         } else {
             v.get().signum()
-        })?,
+        }),
+        ("least" | "greatest", values) if values.iter().any(nan) => ieee(f64::NAN),
         ("least", values) => values.iter().min().cloned().unwrap_or(Null),
         ("greatest", values) => values.iter().max().cloned().unwrap_or(Null),
-        ("trunc", [Double(v)]) => number(v.get().trunc())?,
+        ("trunc", [Double(v)]) => ieee(v.get().trunc()),
         ("trunc" | "round", [Double(v), Int(p)]) => round(v.get(), *p, name == "trunc")?,
         ("log", [Double(x), Double(base)])
             if x.get() > 0.0 && base.get() > 0.0 && base.get() != 1.0 =>
@@ -169,7 +180,9 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         }
         ("log", [Double(_), Double(_)]) => return Err("invalid logarithm arguments".into()),
         ("atan2", [Double(y), Double(x)]) => number(y.get().atan2(x.get()))?,
-        ("is_inf" | "is_nan", [Double(_)]) => Bool(false),
+        ("ieee_divide", [Double(a), Double(b)]) => ieee(a.get() / b.get()),
+        ("is_inf", [Double(a)]) => Bool(a.get().is_infinite()),
+        ("is_nan", [Double(a)]) => Bool(a.get().is_nan()),
         ("bit_count", [Int(n)]) => Int(n.count_ones().into()),
         ("$bitwise_or", [Int(a), Int(b)]) => Int(a | b),
         ("$bitwise_and", [Int(a), Int(b)]) => Int(a & b),
@@ -186,7 +199,10 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         }),
         ("range_bucket", [x, Array(bounds)]) => {
             db.work(bounds.len())?;
-            if bounds.first() == Some(&Null) || !bounds.is_sorted() {
+            if nan(x) {
+                return Ok(Null);
+            }
+            if bounds.iter().any(nan) || bounds.first() == Some(&Null) || !bounds.is_sorted() {
                 return Err("invalid RANGE_BUCKET boundaries".into());
             }
             Int(bounds.partition_point(|v| v <= x) as i64)
@@ -344,24 +360,27 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         }
         (_, [Double(x)]) => {
             let x = x.get();
-            number(match name {
-                "log" | "ln" => x.ln(),
-                "log10" => x.log10(),
-                "exp" => x.exp(),
-                "sin" => x.sin(),
-                "cos" => x.cos(),
-                "tan" => x.tan(),
-                "asin" => x.asin(),
-                "acos" => x.acos(),
-                "atan" => x.atan(),
-                "sinh" => x.sinh(),
-                "cosh" => x.cosh(),
-                "tanh" => x.tanh(),
-                "asinh" => x.asinh(),
-                "acosh" => x.acosh(),
-                "atanh" => x.atanh(),
-                _ => return Err(format!("unsupported function {name}")),
-            })?
+            arithmetic(
+                match name {
+                    "log" | "ln" => x.ln(),
+                    "log10" => x.log10(),
+                    "exp" => x.exp(),
+                    "sin" => x.sin(),
+                    "cos" => x.cos(),
+                    "tan" => x.tan(),
+                    "asin" => x.asin(),
+                    "acos" => x.acos(),
+                    "atan" => x.atan(),
+                    "sinh" => x.sinh(),
+                    "cosh" => x.cosh(),
+                    "tanh" => x.tanh(),
+                    "asinh" => x.asinh(),
+                    "acosh" => x.acosh(),
+                    "atanh" => x.atanh(),
+                    _ => return Err(format!("unsupported function {name}")),
+                },
+                args,
+            )?
         }
         _ => return Err(format!("unsupported function {name}")),
     })
@@ -439,5 +458,52 @@ fn scalar_dates_and_iso_boundaries() -> ResultOf<()> {
             Int(5)
         ]]
     );
+    Ok(())
+}
+
+#[test]
+fn ieee_values_and_grouping() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let nan = ieee(f64::NAN);
+    let inf = ieee(f64::INFINITY);
+    let neg = ieee(f64::NEG_INFINITY);
+    let q = "SELECT IEEE_DIVIDE(1.,0.), IEEE_DIVIDE(-1.,0.), IEEE_DIVIDE(0.,0.), IS_NAN(IEEE_DIVIDE(0.,0.)), IS_INF(IEEE_DIVIDE(5.,0.)), SAFE_DIVIDE(1.,0.)";
+    assert_eq!(
+        db.query(q)?.rows,
+        [vec![
+            inf.clone(),
+            neg.clone(),
+            nan.clone(),
+            Bool(true),
+            Bool(true),
+            Null
+        ]]
+    );
+    let q = "SELECT x=x,x!=x,x<1,x>=1,x BETWEEN -1 AND 1,IS_NAN(x+x),TO_JSON_STRING(x) FROM (SELECT CAST('NaN' AS FLOAT64) x)";
+    assert_eq!(
+        db.query(q)?.rows,
+        [vec![
+            Bool(false),
+            Bool(true),
+            Bool(false),
+            Bool(false),
+            Bool(false),
+            Bool(true),
+            Text("\"NaN\"".into())
+        ]]
+    );
+    let q = "SELECT x, COUNT(*) FROM UNNEST([IEEE_DIVIDE(1.,0.),IEEE_DIVIDE(0.,0.),0.,IEEE_DIVIDE(-1.,0.),IEEE_DIVIDE(0.,0.),-0.]) x GROUP BY x ORDER BY x";
+    assert_eq!(
+        db.query(q)?.rows,
+        [
+            vec![nan.clone(), Int(2)],
+            vec![neg, Int(1)],
+            vec![number(0.)?, Int(2)],
+            vec![inf, Int(1)]
+        ]
+    );
+    let q = "SELECT MIN(x),MAX(x),SUM(x),AVG(x) FROM UNNEST([1.,IEEE_DIVIDE(0.,0.),2.]) x";
+    assert_eq!(db.query(q)?.rows, [vec![nan; 4]]);
+    assert!(db.query("SELECT 1e308*1e308").is_err());
     Ok(())
 }

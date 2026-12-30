@@ -422,7 +422,7 @@ catalog. Each scan executes the stored query on current table data. Views
 can refer to earlier views and functions. OR REPLACE and DROP VIEW rebuild
 the catalog in declaration order and preserve existing definitions if a
 dependency would become invalid. Transaction rollback restores the prior
-definitions. View columns must be named and recursive views are unsupported.
+definitions. Regular views require column names. Recursive views are unsupported.
 
 ### SQL functions
 
@@ -444,7 +444,17 @@ rebuild the catalog before committing the change, so unresolved dependencies
 leave the previous definitions in place. Transaction rollback restores
 functions alongside tables. The catalog supports up to 127 combined functions and views with
 a single signature per name and 48 nested expression evaluations.
-Remote and templated implementations are unsupported.
+[Templated scalar SQL functions](../scripts/workloads/googlesql_template.rs)
+accept ANY TYPE alongside declared types, including mixed positional and
+named arguments. For example, `CREATE TEMP FUNCTION twice(x ANY TYPE) AS
+(x+x)` resolves INT64 or DOUBLE according to its input. The guest exposes
+template declarations but lacks a scalar template constructor. The host
+uses guest AST spans to bind each argument once in a one-row subquery,
+then asks the guest to analyze the resulting SQL. Bound values stay in
+the parameter list. Each statement allows 16 expansion rounds and 1 MiB
+of expanded text. Fixed types use CAST. Template dependencies are checked
+at call time, and free names can resolve in caller scope. Remote functions
+and templated aggregates are unsupported.
 
 CREATE AGGREGATE FUNCTION accepts SQL aggregate expressions with
 typed arguments, including NOT AGGREGATE constants. The analyzer separates
@@ -566,7 +576,11 @@ include SAFE arithmetic, logarithms, trigonometric functions, shifts,
 RANGE_BUCKET, character-based padding and search, Unicode code point
 conversion and translation. SAFE. suppresses value-domain errors in
 the called scalar itself. Errors in arguments and work or allocation
-limits still propagate. DOUBLE remains restricted to finite values.
+limits still propagate. DOUBLE accepts NaN and infinities. IEEE_DIVIDE
+can produce them even for finite arguments. Ordinary division by zero and
+finite arithmetic overflow remain errors. Comparisons with NaN use IEEE
+predicates. ORDER BY groups NaNs before negative infinity, and grouping
+coalesces NaNs and signed zeroes. JSON represents non-finite values as strings.
 
 DATE arithmetic clips to the last valid day of the target month.
 DATE_DIFF counts boundaries, including custom week starts and ISO years.
