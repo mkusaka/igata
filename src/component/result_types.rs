@@ -44,26 +44,33 @@ impl<'a> Schema<'a> {
                 match &types[id] {
                     D::Primitive(p) => Node::Primitive(*p as u8),
                     D::Record(r) => Node::Record(
-                        r.fields.iter().map(|(k, v)| (k.as_str(), self.result_id(Some(*v)))).collect(),
+                        r.fields
+                            .iter()
+                            .map(|(k, v)| (k.as_str(), self.result_id(Some(*v))))
+                            .collect(),
                     ),
                     D::Variant(r) => Node::Variant(
-                        r.cases.iter().map(|(k, v)| (k.as_str(), self.result_id(v.ty))).collect(),
+                        r.cases
+                            .iter()
+                            .map(|(k, v)| (k.as_str(), self.result_id(v.ty)))
+                            .collect(),
                     ),
-                    D::Tuple(t) => Node::Tuple(
-                        t.types.iter().map(|v| self.result_id(Some(*v))).collect(),
-                    ),
+                    D::Tuple(t) => {
+                        Node::Tuple(t.types.iter().map(|v| self.result_id(Some(*v))).collect())
+                    }
                     D::Enum(names) => Node::Enum(names.iter().map(|n| n.as_str()).collect()),
                     D::Flags(names) => Node::Flags(names.iter().map(|n| n.as_str()).collect()),
                     D::List { element, .. } => Node::List(self.result_id(Some(*element))),
-                    D::FixedLengthList { element, length, .. } => {
-                        Node::FixedList(self.result_id(Some(*element)), *length)
+                    D::FixedLengthList {
+                        element, length, ..
+                    } => Node::FixedList(self.result_id(Some(*element)), *length),
+                    D::Map { key, value, .. } => {
+                        Node::Map(self.result_id(Some(*key)), self.result_id(Some(*value)))
                     }
-                    D::Map { key, value, .. } => Node::Map(
-                        self.result_id(Some(*key)),
-                        self.result_id(Some(*value)),
-                    ),
                     D::Option { ty, .. } => Node::Option(self.result_id(Some(*ty))),
-                    D::Result { ok, err, .. } => Node::Result(self.result_id(*ok), self.result_id(*err)),
+                    D::Result { ok, err, .. } => {
+                        Node::Result(self.result_id(*ok), self.result_id(*err))
+                    }
                     D::Stream { ty, .. } => Node::Stream(self.result_id(*ty)),
                     D::Future { ty, .. } => Node::Future(self.result_id(*ty)),
                     D::Own(r) => Node::Own(self.resource(*r)),

@@ -30,10 +30,10 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
 }
 
 mod asynchronous;
-mod result_types;
 mod core_link;
 pub(crate) mod draft;
 mod linker;
+mod result_types;
 pub use core_link::link_core;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
