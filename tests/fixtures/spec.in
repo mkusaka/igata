@@ -62,7 +62,7 @@ fn matches_value(expected: &str, actual: u128) -> bool {
 }
 fn main() {
     let mut limits = Limits::default();
-    if option_env!("IGATA_SPEC_CASE") == Some("link-custom-page-sizes") {
+    if matches!(option_env!("IGATA_SPEC_CASE"), Some("link-custom-page-sizes" | "proposals/custom-page-sizes/custom-page-sizes")) {
         limits.max_pages = 131072; // Two growths by 64 Ki one-byte pages.
     }
     let instance = Instance::new(Spectest(env!("IGATA_TAG_IMPORT").parse().ok()), limits);
@@ -108,7 +108,11 @@ fn main() {
             .map(|x| x.parse::<u128>().unwrap())
             .collect::<Vec<_>>();
         let expected = fields.next().unwrap();
-        let actual = guest.invoke128(name, &args);
+        let hex = name.strip_prefix("call:").unwrap();
+        let bytes = (0..hex.len()).step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i+2], 16).unwrap())
+            .collect::<Vec<_>>();
+        let actual = guest.invoke128(std::str::from_utf8(&bytes).unwrap(), &args);
         let ok = match expected {
             "integer divide by zero" => actual == Err(Trap::IntegerDivisionByZero),
             "integer overflow" => actual == Err(Trap::IntegerOverflow),

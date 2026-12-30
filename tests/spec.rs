@@ -98,7 +98,7 @@ fn link_script(name: &str) -> bool {
                 | "memory_size_import"
                 | "store2"
                 | "store1"
-                | "table64"
+                | "table_copy" | "table_copy64" | "table64"
                 | "table"
                 | "table_grow64"
                 | "table_grow"
@@ -115,7 +115,9 @@ fn link_script(name: &str) -> bool {
 
 fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     use WastDirective::*;
-    let buf = parser::ParseBuffer::new(source).unwrap();
+    let mut lexer = wast::lexer::Lexer::new(source);
+    lexer.allow_confusing_unicode(true);
+    let buf = parser::ParseBuffer::new_with_lexer(lexer).unwrap();
     let script = parser::parse::<Wast<'_>>(&buf).unwrap();
     let input = dir.join("input.wasm");
     let out = dir.join(name);
@@ -367,6 +369,10 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             Some(provider) if Some(provider) != current_id => format!("{provider}/{}", call.name),
             _ => call.name.to_owned(),
         };
+        let export = export.as_bytes().iter().fold(String::from("call:"), |mut out, byte| {
+            write!(out, "{byte:02x}").unwrap();
+            out
+        });
         writeln!(lines, "{export}\t{args}\t{result}\t{name}:{line}").unwrap();
     }
     println!(
