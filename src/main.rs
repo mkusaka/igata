@@ -7,6 +7,39 @@ fn main() {
         std::process::exit(1)
     }
 }
+#[cfg(feature = "components")]
+fn link_component(args: &[String]) -> Result<(), String> {
+    use std::collections::BTreeMap;
+    use std::fs;
+    let input = args.first().ok_or("expected component input")?;
+    let mut output = None;
+    let mut providers = BTreeMap::new();
+    let mut args = args[1..].iter();
+    while let Some(key) = args.next() {
+        let value = args
+            .next()
+            .ok_or_else(|| format!("missing value for {key}"))?;
+        match key.as_str() {
+            "-o" | "--output" if output.is_none() => output = Some(value),
+            "--import" => {
+                let (name, file) = value.split_once('=').ok_or("expected NAME=FILE")?;
+                let bytes = fs::read(file).map_err(|e| e.to_string())?;
+                if providers.insert(name.to_owned(), bytes).is_some() {
+                    return Err(format!("duplicate component import {name}"));
+                }
+            }
+            _ => return Err(format!("unexpected link-component option {key}")),
+        }
+    }
+    let output = output.ok_or("expected -o OUTPUT")?;
+    if providers.is_empty() {
+        return Err("expected --import NAME=FILE".into());
+    }
+    let bytes = fs::read(input).map_err(|e| e.to_string())?;
+    let bound = igata::component::bind_imports(&bytes, &providers)?;
+    fs::write(output, bound).map_err(|e| e.to_string())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -117,6 +150,8 @@ fn run() -> Result<(), String> {
         Some("inspect") => igata::inspect(Path::new(args.get(1).ok_or("expected module")?)),
         #[cfg(feature = "components")]
         Some("component") => runner::run(&args),
+        #[cfg(feature = "components")]
+        Some("link-component") => link_component(&args[1..]),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
             println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER] [--wasm-profile full|core3|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
@@ -124,6 +159,7 @@ igata capi INPUT [-o DIR]
 igata inspect INPUT
 igata reflect INPUT [--esm]
 igata wit INPUT (requires wit)
+igata link-component INPUT --import NAME=FILE... -o OUTPUT (requires components)
 igata component INPUT [EXPORT [VALUES...]] [--arg TEXT] [--env KEY=VALUE] [--stdin TEXT] (requires components)
 igata run|bench INPUT [EXPORT [ARGS...]] [--profile-funcs FILE] [--fuel N] [--timeout-ms N] [--hard-timeout-ms N] [--stdin-file FILE]
 igata init|fetch|build|generate|bindgen|test|package|update-check|api-diff [RECIPE]");

@@ -173,11 +173,16 @@ fn async_component_tasks_and_channels() {
 }
 
 fn run_fixture(name: &str, driver: &str) {
-    use std::{fs, path::Path, process::Command};
+    let path = format!("tests/guests/{name}.wat");
+    run_input(name, std::path::Path::new(&path), driver);
+}
+
+fn run_input(name: &str, input: &std::path::Path, driver: &str) {
+    use std::{fs, process::Command};
     let tmp = Scratch::new(name);
     let dir = &tmp.0;
     igata::generate(
-        Path::new(&format!("tests/guests/{name}.wat")),
+        input,
         dir,
         &igata::Options {
             split_crates: if name == "resource" { 1 } else { 3 },
@@ -265,6 +270,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
         let result = igata::generate(&src, &tmp.0.join(i.to_string()), &Default::default());
         assert_eq!(result.is_ok(), valid, "case {i}: {:?}", result.err());
     }
+}
+
+#[test]
+fn static_exports_keep_lexical_scopes_and_fresh_instances() {
+    run_fixture("static-exports", include_str!("fixtures/static-exports.in"));
 }
 
 #[test]
@@ -907,4 +917,71 @@ fn gc_future_writes_distinguish_packed_and_full_width_flags() {
 #[test]
 fn gc_infers_async_spills_and_compact_maps_across_parked_roots() {
     run_fixture("gc-async-map", include_str!("fixtures/gc-async-map.in"));
+}
+
+#[test]
+fn static_root_imports_validate_unused_contracts_and_execute() {
+    use igata::component::bind_imports;
+    use std::{collections::BTreeMap, fs, process::Command};
+    let input = include_bytes!("fixtures/link-consumer.wat");
+    let module = include_bytes!("fixtures/link-counter.wat");
+    let worker = wat::parse_str(include_str!("fixtures/link-worker.wat")).unwrap();
+    let modules = BTreeMap::from([("counter".to_string(), module.to_vec())]);
+    let children = BTreeMap::from([("worker".to_string(), worker.clone())]);
+    let partial = bind_imports(input, &modules).unwrap();
+    let bound = bind_imports(&partial, &children).unwrap();
+    assert!(bind_imports(input, &BTreeMap::from([("echo".into(), worker.clone())])).is_err());
+    assert!(bind_imports(input, &BTreeMap::from([("counter".into(), worker.clone())])).is_err());
+    assert!(bind_imports(input, &BTreeMap::from([("absent".into(), worker.clone())])).is_err());
+    let unused = br#"(component
+        (core type $mod (module (export "missing" (func))))
+        (import "counter" (core module (type $mod))))"#;
+    assert!(
+        bind_imports(unused, &modules)
+            .unwrap_err()
+            .contains("ascribed")
+    );
+    let unused = br#"(component
+        (type $child (component (export "missing" (func))))
+        (import "worker" (component (type $child))))"#;
+    assert!(
+        bind_imports(unused, &children)
+            .unwrap_err()
+            .contains("ascribed")
+    );
+    let scratch = Scratch::new("linked");
+    let dir = &scratch.0;
+    fs::write(dir.join("consumer.wat"), input).unwrap();
+    fs::write(dir.join("counter.wat"), module).unwrap();
+    fs::write(dir.join("worker.wasm"), worker).unwrap();
+    let status = Command::new(env!("CARGO_BIN_EXE_igata"))
+        .current_dir(dir)
+        .args([
+            "link-component",
+            "consumer.wat",
+            "--import",
+            "counter=counter.wat",
+            "--import",
+            "worker=worker.wasm",
+            "-o",
+            "bound.wasm",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let path = dir.join("bound.wasm");
+    assert_eq!(fs::read(&path).unwrap(), bound);
+    run_input(
+        "linked",
+        &path,
+        r#"
+        use igata_guest::{component::MODULE_EXPORTS, ComponentValue as V, Instance, Limits};
+        fn main() {
+            assert_eq!(MODULE_EXPORTS, &["binding0"]);
+            let mut vm = Instance::new((), Limits::default()).unwrap();
+            assert_eq!(vm.invoke_component("next", &[]), Ok(Some(V::Unsigned(71))));
+            assert_eq!(vm.invoke_component("job#step", &[]), Ok(Some(V::Unsigned(73))));
+        }
+    "#,
+    );
 }

@@ -728,3 +728,5 @@ standard streams, immutable mounts and private file creation, readback and
 deletion. To use another prebuilt copy of that same command set
 `IGATA_WASIP2_INPUT`. Set `IGATA_BIN` to an Igata compiler built with
 component support. The CLI compiles the generated project offline.
+
+See [static component linking](component-linking.md) for binding module and component imports.

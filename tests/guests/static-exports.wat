@@ -1,0 +1,33 @@
+(component
+  (component $factory
+    (core module $counter
+      (global $n (mut i32) i32.const 40)
+      (func (export "next") (result i32)
+        global.get $n i32.const 1 i32.add global.set $n global.get $n))
+    (component $worker
+      (alias outer 1 $counter (core module $captured))
+      (core instance $i (instantiate $captured))
+      (func (export "next") (result u32) (canon lift (core func $i "next"))))
+    (instance $bundle
+      (export "counter" (core module $counter))
+      (export "worker" (component $worker)))
+    (export "bundle" (instance $bundle))
+    (export "counter" (core module $counter))
+    (export "worker" (component $worker)))
+  (instance $f (instantiate $factory))
+  (alias export $f "bundle" (instance $b))
+  (alias export $b "counter" (core module $a))
+  (alias export $f "counter" (core module $bmod))
+  (alias export $b "worker" (component $x))
+  (alias export $f "worker" (component $y))
+  (core instance $ai (instantiate $a))
+  (core instance $bi (instantiate $bmod))
+  (func (export "a") (result u32) (canon lift (core func $ai "next")))
+  (func (export "b") (result u32) (canon lift (core func $bi "next")))
+  (instance $xi (instantiate $x))
+  (instance $yi (instantiate $y))
+  (export "x" (instance $xi))
+  (export "y" (instance $yi))
+  (export "bundle" (instance $b))
+  (export "direct" (core module $a))
+  (export "worker" (component $x)))
