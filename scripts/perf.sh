@@ -154,19 +154,21 @@ fn main() {
                 }
                 s
             };
+            let fuel_before = guest.rt.limits.fuel;
             let mut generated = || match name {
                 "mix"=>guest.export_mix(seed as i32,n as i32).unwrap() as u32,
                 "ring"=>guest.export_ring(seed as i32,n as i32).unwrap() as u32,
                 _=>guest.export_calls(seed as i32,n as i32).unwrap() as u32,
             };
-            let (native,guest) = if sample%2==0 {
+            let (native,translated) = if sample%2==0 {
                 (timed(&mut reference),timed(&mut generated))
             } else {
                 let g=timed(&mut generated);
                 (timed(&mut reference),g)
             };
-            assert_eq!(native.0,guest.0,"{name} sample {sample}");
-            println!("{name} {} {} {}",native.1,guest.1,native.0);
+            assert_eq!(native.0,translated.0,"{name} sample {sample}");
+            let fuel_used = fuel_before.checked_sub(guest.rt.limits.fuel).expect("guest fuel increased");
+            println!("{name} {} {} {} {fuel_used}",native.1,translated.1,native.0);
         }
     }
 @DUMP@    for (i,word) in ring.iter().enumerate() {
@@ -211,6 +213,7 @@ def percentiles(values):
 def distribution(values):
     return {name: round(value / n, 4) for name, value in percentiles(values).items()}
 
+fuel_per_sample = {}
 for profile in profiles:
     with tempfile.TemporaryDirectory(prefix="igata-perf-") as td:
         root = Path(td)
@@ -294,6 +297,12 @@ for profile in profiles:
             if len(rows) != samples+3:
                 sys.exit("incomplete timing series")
             expected[case] = [int(row[3]) for row in rows]
+            costs = {int(row[4]) for row in rows}
+            if len(costs) != 1 or 0 in costs:
+                sys.exit(f"{profile} {case} did not consistently consume fuel")
+            cost, = costs
+            if fuel_per_sample.setdefault(case, cost) != cost:
+                sys.exit(f"{profile} {case} consumed different fuel than the first profile")
             rows = rows[3:]
             reference = distribution([int(row[1]) for row in rows])
             generated_elapsed = [int(row[2]) for row in rows]
@@ -303,6 +312,7 @@ for profile in profiles:
             stats["ns_per_iteration"][case] = dict(
                 native=reference, generated=generated,
                 median_ratio=round(generated["p50"]/reference["p50"], 3) if reference["p50"] else None)
+        stats["fuel_per_sample"] = fuel_per_sample
         if guided:
             optimized, report = pgo.train(out / "Cargo.toml", root / "pgo", ["train"])
             lines = subprocess.check_output([optimized], text=True).splitlines()
@@ -312,6 +322,8 @@ for profile in profiles:
                 rows = [line.split() for line in lines[1:] if line.startswith(case+" ")]
                 if [int(r[3]) for r in rows] != values:
                     raise ValueError(f"PGO output disagrees on {case}")
+                if {int(r[4]) for r in rows} != {fuel_per_sample[case]}:
+                    raise ValueError(f"PGO fuel consumption disagrees on {case}")
                 report["ns_per_iteration"][case] = distribution([int(r[2]) for r in rows[3:]])
             stats["pgo"] = report
         if compare:

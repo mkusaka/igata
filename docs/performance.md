@@ -22,7 +22,16 @@ The report contains one JSON object per profile. Record its Git revision separat
 | ring | Indexed reads and writes to 4,096 words in linear memory | Native ring, plus every final word |
 | calls | One tiny Wasm function call per loop iteration | Equivalent arithmetic in a native loop, subject to inlining |
 
-Every warm-up and timed result must equal the native reference. Nearest-rank p50, p95 and p99 are calculated independently. The median ratio is generated divided by native. The comparison includes export entry overhead and fuel accounting for the generated loop. Native Rust shares the guest's release profile. Compare absolute times too, as the native reference changes with the optimization level.
+Every warm-up and timed result must equal the native reference.
+The harness calculates nearest-rank p50, p95 and p99 independently.
+The median ratio divides generated time by native time. Native Rust
+shares the guest's release profile, so compare absolute times as well.
+
+The report includes `fuel_per_sample` for each kernel. Warm-ups and timed
+samples must consume the same positive amount of fuel for that kernel
+across the selected profiles. The harness reads fuel outside the timed
+region. The generated time includes export entry, dispatch, safety checks
+and fuel accounting, so this ratio cannot isolate fuel overhead.
 
 The harness compares generated file paths, contents and modification times
 before and after regeneration. It fails if any differ, before measuring
