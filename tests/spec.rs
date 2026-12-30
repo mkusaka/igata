@@ -205,6 +205,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             | "imports2"
             | "imports4"
             | "data"
+            | "data1"
             | "elem"
             | "table"
             | "table64"
