@@ -1,4 +1,4 @@
-#include <wasm.h>
+#include "c_api_surface.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -13,6 +13,7 @@ static wasm_trap_t *plus(void *ctx, const wasm_val_vec_t *args, wasm_val_vec_t *
 static void finish(void *ctx) { ++*(int *)ctx; }
 
 int main(int argc, char **argv) {
+    check_c_api();
     assert(argc == 2);
     FILE *f = fopen(argv[1], "rb");
     assert(f && !fseek(f, 0, SEEK_END));

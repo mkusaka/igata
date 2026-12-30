@@ -1,9 +1,10 @@
-#include <wasm.h>
+#include "c_api_surface.h"
 #include <cassert>
 
 static wasm_trap_t *noop(const wasm_val_vec_t *, wasm_val_vec_t *) { return nullptr; }
 
 int main() {
+    check_c_api();
     auto *engine = wasm_engine_new();
     auto *store = wasm_store_new(engine);
     auto *module = igata_module_new(store);
