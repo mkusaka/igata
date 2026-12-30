@@ -211,7 +211,18 @@ impl Host for Bindings {
     }
     fn bound_tags(&self) -> Vec<u64> { self.tags.clone() }
     fn bind_tables(&self, rt: &mut Runtime) -> Result<(), Trap> {
-        rt.bind_tables(self.id, &self.tables)
+        let (callback,context,id) = (self.callback,self.context,self.id);
+        rt.bind_tables(id, &self.tables, move |rt,raw| {
+            let mut p = Packet { count: 1, error: 0, tag: 0, tag_index: 0, words: [0; ABI_SLOTS], high: [0; ABI_SLOTS] };
+            p.words[0] = raw;
+            if raw >= igata_guest::SIGNATURES.len() as u64 {
+                p.high[0] = dynamic_type(rt,raw)?.1 as u64;
+            }
+            let call = callback.ok_or(Trap::UnknownImport)?;
+            let result = call(context,0,id,usize::MAX,p);
+            if result.error != 0 || result.words[0] >> 59 != 7 { return Err(Trap::InvalidReference); }
+            Ok(result.words[0])
+        })
     }
     fn bind_memory(&self, index: usize, target: &mut Runtime) -> Result<(), Trap> {
         match self.memories.get(index).ok_or(Trap::UnknownImport)? {
@@ -412,8 +423,14 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         for slot in TABLE_SLOTS {
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
             if p.count != 1 { return Err(Trap::UnknownImport); }
-            let table = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
-                .tables.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
+            let table = if p.high[0] != 0 {
+                let provider = instance(p.high[0])?;
+                let vm = provider.lock()?;
+                vm.rt.link_table(usize::try_from(p.words[0]).map_err(|_| Trap::UnknownImport)?)?
+            } else {
+                LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
+                    .tables.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?
+            };
             bindings.tables.push(table);
         }
         for slot in TAG_SLOTS {
@@ -470,6 +487,12 @@ fn dynamic_type(rt: &Runtime, raw: u64) -> Result<(usize,usize), Trap> {
 #[unsafe(no_mangle)]
 pub extern "C" fn igata_abi_dynamic_type(id:u64, raw:u64) -> Status {
     status(|| {
+        // A private static function with an unrepresentable signature
+        // can reach this lookup during table publication. The caller
+        // already owns the provider lock in that case.
+        if raw < igata_guest::SIGNATURES.len() as u64 || raw >> 59 != 0 {
+            return Err(Trap::InvalidReference);
+        }
         let guest = instance(id)?;
         let vm = guest.lock()?;
         Ok(dynamic_type(&vm.rt,raw)?.1 as u64)
