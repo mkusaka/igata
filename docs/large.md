@@ -1114,8 +1114,9 @@ the projection center. Negative distances erode polygons. KML input accepts
 nested MultiGeometry collections with a depth limit of 32. Planar WKT and GeoJSON edges use adaptive
 subdivision with a nine-metre midpoint criterion and bounded recursion.
 The make_valid option polygonizes crossing rings with an even-odd fill.
-Full KML documents,
-large oriented polygon interiors and some mixed-dimension overlays remain
+The same options apply to binary and hexadecimal WKB inputs. Mixed overlays
+handle point membership and clip lines against polygons in the local projection.
+Full KML documents, large oriented polygon interiors and general curve overlays remain
 outside the tested subset. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
 

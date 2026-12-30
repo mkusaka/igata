@@ -495,8 +495,7 @@ valid representations and respect the lifetime of transferred owners.
 
 A task must drop every imported borrow before calling `task.return` or
 `task.cancel`. The [borrow scope guest](../tests/guests/borrow-scope.wat)
-checks both orders, including a cancellation delivered by a waitable-set
-poll. Dropping a borrow after either resolution operation is too late,
+checks both orders and covers [standard and opt-in legacy cancellation delivery](component-async-audit.md#migrating-cancellation-delivery). Dropping a borrow after either resolution operation is too late,
 even if the core function has not returned yet.
 
 For numeric list and stream representations, see the
