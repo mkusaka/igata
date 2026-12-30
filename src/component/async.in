@@ -371,8 +371,7 @@ impl<H: Host> Instance<H> {
                             .scheduler()
                             .parked
                             .get(&owner)
-                            .and_then(|r| r.scheduler.task.as_ref())
-                            .is_some_and(|t| t.bridge_token == Some(task.token));
+                            .is_some_and(|r| r.scheduler.suspended.contains_key(&task.token));
                         if !pending {
                             self.discard_subtask(id)?;
                         }

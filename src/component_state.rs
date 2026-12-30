@@ -20,6 +20,8 @@ pub struct Scheduler {
     pub parked_errors: usize,
     pub parked: BTreeMap<u32, Box<super::ComponentResources>>,
     pub task: Option<Task>,
+    pub suspended: BTreeMap<u64, Task>,
+    pub suspended_handles: usize,
     pub pressure: u16,
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,
@@ -64,11 +66,12 @@ impl Scheduler {
             }
         }
         roots.extend(self.ends.values().filter_map(|e| e.buffer?.gc));
-        if let Some(task) = &self.task
-            && task.reuse
-            && let Some(Some(value)) = &task.result
-        {
-            value.source_roots(roots);
+        for task in self.task.iter().chain(self.suspended.values()) {
+            if task.reuse
+                && let Some(Some(value)) = &task.result
+            {
+                value.source_roots(roots);
+            }
         }
         for table in self.parked.values() {
             table.scheduler.gc_roots(roots);
@@ -94,6 +97,7 @@ impl Scheduler {
     }
     pub fn count(&self) -> usize {
         self.parked_handles
+            + self.suspended_handles
             + self.sets.len()
             + self.tasks.len()
             + self
@@ -114,12 +118,51 @@ pub struct Task {
     pub context: [u64; 2],
     pub threads: Option<Box<ThreadGroup>>,
     pub bridge_token: Option<u64>,
+    pub borrowed: BTreeMap<u32, (u32, u64, bool)>,
     pub pause: Option<Box<Pause>>,
     pub request: Option<(usize, ThreadWait)>,
     pub cancel_requested: bool,
     pub cancellation: bool,
     pub cancelled: bool,
     pub result: Option<Option<ComponentValue>>,
+}
+
+impl Task {
+    fn parked_handles(&self) -> usize {
+        self.borrowed.len() + self.threads.as_ref().map_or(0, |g| 1 + g.parked.len())
+    }
+}
+impl super::ComponentResources {
+    // Move non-owning entries out of the visible handle table. Other
+    // invocations may use the instance while this task is suspended.
+    pub fn park_task(&mut self, token: u64) {
+        let mut task = self.scheduler.task.take().unwrap();
+        if self.borrow_count != 0 {
+            self.entries.retain(|&id, entry| {
+                if !entry.2 {
+                    task.borrowed.insert(id, *entry);
+                }
+                entry.2
+            });
+            self.borrow_count = 0;
+        }
+        self.scheduler.suspended_handles += task.parked_handles();
+        self.scheduler.suspended.insert(token, task);
+    }
+    pub fn unpark_task(&mut self, token: u64) -> Result<(), super::Trap> {
+        let mut task = self
+            .scheduler
+            .suspended
+            .remove(&token)
+            .ok_or(super::Trap::InvalidReference)?;
+        self.scheduler.suspended_handles -= task.parked_handles();
+        self.borrow_count = task.borrowed.len();
+        if self.borrow_count != 0 {
+            self.entries.append(&mut task.borrowed);
+        }
+        self.scheduler.task = Some(task);
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug)]

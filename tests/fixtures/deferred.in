@@ -38,6 +38,22 @@ fn main() {
     assert_eq!(vm.invoke_component("progress", &[]), ok(1));
     assert_eq!(vm.invoke_component("finish", &[N(1)]), ok(45));
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    let mut jobs = Vec::new();
+    for i in 0..32 {
+        let p = 64 + 4 * i;
+        let id = vm
+            .invoke_component("submit", &[N(i), N(p)])
+            .unwrap()
+            .unwrap();
+        jobs.push((id, p, i));
+    }
+    vm.rt.collect(&[]).unwrap();
+    for (id, p, i) in jobs.into_iter().rev() {
+        assert_eq!(vm.invoke_component("collect", &[id, N(p)]), ok(i * 3));
+    }
+    assert_eq!(vm.rt.limits.max_stack_values, bound);
+    assert_eq!(vm.rt.limits.max_call_depth, depth);
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     for input in 1..21 {
         assert_eq!(vm.invoke_component("deliver", &[N(input)]), Ok(None));
         assert_eq!(vm.invoke_component("finish", &[N(0)]), ok(input));

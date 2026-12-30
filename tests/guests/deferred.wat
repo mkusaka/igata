@@ -87,6 +87,7 @@
       (func $worker (param i32)
         local.get 0 call $pause call $pause global.set $state
         global.get $parent call $later)
+      (func (export "single") (param i32) local.get 0 call $pause call $resolve)
       (func (export "stack") (param i32)
         call $index global.set $parent
         i32.const 0 local.get 0 call $create call $later
@@ -117,6 +118,8 @@
     (func (export "open") (canon lift (core func $i "open")))
     (func (export "receive") async (param "message" $data-in) (result u32)
       (canon lift (core func $i "receive") async))
+    (func (export "single") async (param "arg" u32) (result u32)
+      (canon lift (core func $i "single") async))
     (func (export "stack") async (param "arg" u32) (result u32)
       (canon lift (core func $i "stack") async))
     (func (export "callback") async (param "arg" u32) (result u32)
@@ -140,6 +143,7 @@
   (core func $write (canon future.write $data-out (memory $m)))
   (core func $release (canon future.drop-writable $data-out))
   (core func $receive (canon lower (func $receive) async (memory $m)))
+  (core func $single (canon lower (func $s "single") async (memory $m)))
   (core func $stack (canon lower (func $stack) async (memory $m)))
   (core func $callback (canon lower (func $callback) async (memory $m)))
   (core func $io (canon lower (func $io) async (memory $m)))
@@ -153,6 +157,7 @@
   (core instance $api
     (export "make" (func $make)) (export "write" (func $write))
     (export "release" (func $release)) (export "receive" (func $receive))
+    (export "single" (func $single))
     (export "stack" (func $stack)) (export "callback" (func $callback)) (export "io" (func $io))
     (export "new" (func $new)) (export "join" (func $join)) (export "cancel" (func $cancel))
     (export "wait" (func $wait)) (export "poll" (func $poll)) (export "drop" (func $drop))
@@ -163,6 +168,7 @@
     (import "api" "write" (func $write (param i32 i32) (result i32)))
     (import "api" "release" (func $release (param i32)))
     (import "api" "receive" (func $receive (param i32 i32) (result i32)))
+    (import "api" "single" (func $single (param i32 i32) (result i32)))
     (import "api" "stack" (func $stack (param i32 i32) (result i32)))
     (import "api" "callback" (func $callback (param i32 i32) (result i32)))
     (import "api" "io" (func $io (param i32 i32) (result i32)))
@@ -194,6 +200,12 @@
       local.get $status i32.const 15 i32.and)
     (func (export "cancel") (result i32)
       global.get $pending call $cancel global.get $pending call $finish)
+    (func (export "submit") (param i32 i32) (result i32)
+      local.get 0 local.get 1 call $single i32.const 4 i32.shr_u)
+    (func (export "collect") (param i32 i32) (result i32) (local $set i32)
+      local.get 0 call $new local.tee $set call $join
+      local.get $set i32.const 0 call $wait i32.const 1 i32.ne if unreachable end
+      local.get 0 call $finish local.get $set call $drop local.get 1 i32.load)
     (func (export "progress") (result i32) (local $set i32) (local $event i32)
       global.get $pending call $new local.tee $set call $join
       local.get $set i32.const 0 call $poll local.set $event
@@ -208,6 +220,8 @@
       global.get $pending call $finish local.get $set call $drop
       i32.const 32 i32.load))
   (core instance $c (instantiate $caller (with "data" (instance $d)) (with "api" (instance $api))))
+  (func (export "submit") (param "n" u32) (param "dst" u32) (result u32) (canon lift (core func $c "submit")))
+  (func (export "collect") (param "task" u32) (param "dst" u32) (result u32) (canon lift (core func $c "collect")))
   (func (export "deliver") (param "n" u32) (canon lift (core func $c "deliver")))
   (func (export "start") (param "mode" u32) (param "arg" u32) (result u32) (canon lift (core func $c "start")))
   (func (export "progress") (result u32) (canon lift (core func $c "progress")))

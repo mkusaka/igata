@@ -123,13 +123,20 @@ impl<H: Host> Instance<H> {
     ) -> R<ComponentCall> {
         let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
         self.with_suspended(false, |vm| {
-            let caller = vm.select_component(owner, !resume)?;
+            let caller = vm.select_component(owner, true)?;
+            if resume && let Err(error) = vm.rt.resources.as_mut().ok_or(BAD)?.unpark_task(token) {
+                vm.select_component(caller, false)?;
+                return Err(error);
+            }
             let outcome = call(vm);
             let pending = vm
                 .scheduler()
                 .task
                 .as_ref()
                 .is_some_and(|task| task.pause.is_some() && task.bridge_token == Some(token));
+            if pending {
+                vm.rt.resources.as_mut().ok_or(BAD)?.park_task(token);
+            }
             vm.select_component(caller, false)?;
             let value = outcome?;
             Ok(if pending {

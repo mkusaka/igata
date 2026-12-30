@@ -204,9 +204,15 @@ impl<H: Host> Instance<H> {
         self.rt
             .resources
             .as_ref()
-            .and_then(|r| r.scheduler.task.as_ref())
-            .and_then(|t| t.threads.as_ref())
-            .is_some_and(|g| {
+            .into_iter()
+            .flat_map(|r| {
+                r.scheduler
+                    .task
+                    .iter()
+                    .chain(r.scheduler.suspended.values())
+            })
+            .filter_map(|t| t.threads.as_ref())
+            .any(|g| {
                 g.waiting.values().any(|(_, wait)| match *wait {
                     ThreadWait::Yield => false,
                     ThreadWait::GcSet(x)

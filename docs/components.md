@@ -361,9 +361,13 @@ through delivery. Parked registers count against the stack budget and
 suspended GC references remain pinned. The runtime keeps the origin of a
 subtask so a stale token cannot resume a different child.
 
-Each component instance admits one active task, including a suspended task.
-A second entry into that instance traps. Other instances in the same graph
-can run. A stackful child schedules runnable siblings before
+An instance executes one task at a time. It can retain multiple suspended
+tasks, each selected by a distinct bridge token. Borrowed handles leave the
+visible table during suspension and return only when their task resumes.
+The [driver](../tests/fixtures/deferred.in) starts 32 calls into one
+instance, collects garbage and finishes in reverse order. It checks every
+destination and the restored stack and handle limits. Reentering an
+actively executing task still traps. A stackful child schedules runnable siblings before
 deferring to the parent. A worker can yield across parent calls while
 its implicit thread is parked. The deferred guest checks this from
 inside two nested core continuations. The stackful
