@@ -185,3 +185,25 @@ combinations in [the proposal inventory](proposals.md), canonical shapes
 in [component support](components.md) and query operations in
 [the workload guide](large.md). A successful run verifies the tested
 cases and leaves untested combinations open.
+
+## Cooperative polling and proposal verification
+
+- Generated instances expose `component_start(name, args)` and
+  `component_poll(token, cancel)`. Keep each pending token with its instance.
+  Polling consumes the token on completion. Cancellation remains requested
+  if a host operation returns pending. The blocking invocation API remains
+  available. Queued argument copies share a bounded byte budget.
+- The [async fixture](../tests/fixtures/async.in) starts 64 callbacks and
+  polls them in reverse order with selective cancellation. The
+  [cooperative fixture](../tests/fixtures/cooperative.in) exchanges control
+  between tasks 2,048 times and verifies stack and handle accounting.
+- [Instabox component checks](https://github.com/mkusaka/igata/actions/runs/52718602075)
+  exercised 43 cases, including async compact GC maps. An independent
+  [proposal run](https://github.com/mkusaka/igata/actions/runs/52718202691)
+  covered SIMD, private types, binary decoding and dynamic bindings.
+  These checks precede integration. The combined revision still requires
+  the ordinary main-branch suite.
+- The development executor disconnected during publication. Reassembled
+  changes are tested on isolated branches before integration. Continue
+  auditing cross-task switching, draft encodings, SQL operator coverage
+  and performance on larger workloads independently of CI status.
