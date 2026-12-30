@@ -15,6 +15,9 @@ use values::{arithmetic, ieee, like, nan, number, substring};
 
 #[path = "googlesql_bytes.rs"]
 mod binary;
+#[path="googlesql_proto.rs"]
+mod proto;
+pub use proto::SqlUuid;
 #[path = "googlesql_regex.rs"]
 mod pattern;
 #[path = "googlesql_strings.rs"]
@@ -97,6 +100,7 @@ impl<'a> Execution<'a> {
     fn payload(&self, v: &Value) -> ResultOf<()> {
         match v {
             Value::Json(j) => self.bytes(j.bytes()?),
+            Proto(v) => self.payload(v),
             Bytes(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
@@ -132,6 +136,7 @@ type Handle = Vec<u8>;
 /// Supported catalog column types. Every column accepts NULL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
+    Uuid,
     Int64,
     Array(&'static Type),
     Struct(&'static [(&'static str, Type)]),
@@ -157,6 +162,8 @@ pub enum Value {
     Bool(bool),
     Int(i64),
     Enum { number: i64, name: String },
+    Uuid(SqlUuid),
+    Proto(Box<Value>),
     Array(Vec<Value>),
     Struct(Vec<(String, Value)>),
     Double(Float64),
@@ -192,7 +199,6 @@ impl Type {
             return Err("schema nesting exceeds 32 levels".into());
         }
         match self {
-            Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
             Type::Range(t) if !matches!(t, Type::Date | Type::DateTime | Type::Timestamp) => {
                 Err("invalid temporal range type".into())
             }
@@ -241,6 +247,7 @@ impl Type {
                 | (Type::Interval, Interval(_))
                 | (Type::Date, Date(_))
                 | (Type::Json, Value::Json(_))
+                | (Type::Uuid, Uuid(_))
                 | (Type::Bytes, Bytes(_))
                 | (Type::String, Text(_))
         )
@@ -255,6 +262,7 @@ impl Type {
             Type::Json => 27,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
+            Type::Uuid => 33,
             Type::Bytes => 10,
             Type::String => 9,
             Type::Timestamp => 20,
@@ -533,6 +541,7 @@ enum Expr {
     Literal(Value),
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
+    ProtoField(Box<Expr>, String, bool),
     Ref(Column),
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
@@ -543,6 +552,12 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Proto(v), Type::Bytes) => proto::wire(&v).map(Bytes),
+        (Uuid(id), Type::String) => Ok(Text(id.to_string())),
+        (Uuid(id), Type::Bytes) => Ok(Bytes(id.0.to_vec())),
+        (Bytes(b), Type::Uuid) => Ok(Uuid(SqlUuid(b.try_into().map_err(|_| "UUID requires 16 bytes")?))),
+        (Text(t), Type::Uuid) => t.parse().map(Uuid),
+        (x @ Uuid(_), Type::Uuid) => Ok(x),
         (Range(v), Type::String) => Ok(Text(v.to_string())),
         (Text(v), Type::Range(t)) => SqlRange::parse(&v, *t).map(|r| Range(Box::new(r))),
         (v @ Range(_), Type::Range(_)) => Ok(v),
@@ -686,6 +701,9 @@ impl Expr {
                         .map(|(n, e)| Ok((n.clone(), e.eval(row, tables)?)))
                         .collect::<ResultOf<_>>()?,
                 ));
+            }
+            Self::ProtoField(expr, name, has) => {
+                return proto::field(expr.eval(row,tables)?,name,*has)
             }
             Self::Field(expr, index) => {
                 return match expr.eval(row, tables)? {
@@ -870,6 +888,14 @@ impl Expr {
             }
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,
+            ("to_proto" | "from_proto", [v]) => return proto::convert(name, v),
+            ("new_uuid", []) => {
+                let mut b = [0;16];
+                getrandom::fill(&mut b).map_err(|_| "entropy source unavailable")?;
+                b[6] = b[6] & 15 | 64;
+                b[8] = b[8] & 63 | 128;
+                Uuid(SqlUuid(b))
+            }
             (_, a) if pattern::supported(name) => return pattern::eval(name, a, tables),
             (_, a) if strings::supported(name) => return strings::eval(name, a, tables),
             (_, a)

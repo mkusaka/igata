@@ -54,6 +54,8 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
             }
             s
         }
+        Proto(inner) => describe(inner,typed)?,
+        Uuid(id) => tagged("UUID",id.to_string()),
         Text(s) | Enum { name: s, .. } => {
             if typed {
                 quoted(s.as_bytes(), false)?

@@ -69,6 +69,12 @@ impl Analyzer {
             Type::Date => Date(CivilDate::from_days(
                 self.num("w_1572_48", p)? as i32 as i64
             )?),
+            Type::Uuid => {
+                let data=self.read("w_1572_182",p)?;
+                let mut bytes:[u8;16]=take_field(10,&data)?.0.try_into().map_err(|_|"invalid UUID literal")?;
+                bytes.reverse();
+                Uuid(SqlUuid(bytes))
+            }
             Type::String => Text(string(&self.read("w_1572_158", p)?)?),
             Type::Bytes => {
                 let bytes = self.read("w_1572_14", p)?;
