@@ -1,0 +1,57 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-final17]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          mkdir -p target/wast
+          export IGATA_SPEC_DIR="$PWD/target/wast"
+          cat >tests/fixtures/spec-files.txt <<'EOF'
+          custom/branch_hint
+          custom/custom_annot
+          custom/name_annot
+          imports
+          legacy/no_standard_eh
+          legacy/rethrow
+          legacy/throw
+          legacy/try_catch
+          legacy/try_delegate
+          proposals/compact-import-section/legacy/no_compact_imports
+          proposals/extended-name-section/custom/name
+          proposals/extended-name-section/custom/name_annot
+          proposals/threads/exports
+          proposals/threads/imports
+          proposals/threads/memory
+          proposals/wide-arithmetic/legacy/no_wide_arithmetic
+          utf8-invalid-encoding
+          EOF
+          sed -i 's/s.starts_with(&prefix)/*s == prefix/' tests/spec.rs
+          cargo fmt --all
+          git diff --no-color -- tests/spec.rs
+          cargo test --features components --locked --test spec --no-run
+          export TEST=$(find target/debug -type f -executable -name 'spec-*' | head -1)
+          cat >target/wast/run <<'EOF'
+          set -eu
+          name=$1
+          cd "$IGATA_SPEC_DIR"
+          mkdir -p "$(dirname "$name")"
+          curl --retry 3 -fsSL "https://raw.githubusercontent.com/WebAssembly/testsuite/8e2554a5363cfc97c12b99604cde12bd04c4e11c/$name.wast" -o "$name.wast"
+          cd - >/dev/null
+          if IGATA_SPEC_PREFIX="$name" timeout 170 "$TEST" --ignored --nocapture > "$IGATA_SPEC_DIR/$name.log" 2>&1; then
+          echo "PASS $name $(grep 'Passed ' "$IGATA_SPEC_DIR/$name.log")"
+          else
+          echo "FAIL $name $(grep -A2 -E 'panicked|unsupported directives|error:|invalid WAT|unrecognized' "$IGATA_SPEC_DIR/$name.log" | cut -c1-145 | head -6 | tr '\n' ' ')"
+          fi
+          EOF
+          xargs -P 2 -n1 bash target/wast/run < tests/fixtures/spec-files.txt
