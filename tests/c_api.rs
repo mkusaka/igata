@@ -56,6 +56,12 @@ fn global_table_tag_and_memory_exports_share_guest_state() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn standard_c_api_aot_lifecycle_and_callback_ownership() {
+    link("c_api_module");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");
@@ -104,7 +110,9 @@ fn link(name: &str) {
                 .unwrap()
                 .success()
         );
-        assert!(Command::new(exe).status().unwrap().success());
+        let binary = tmp.0.join("original.wasm");
+        fs::write(&binary, wat::parse_file(input).unwrap()).unwrap();
+        assert!(Command::new(exe).arg(binary).status().unwrap().success());
     }
     let header = fs::read(dir.join("igata.h")).unwrap();
     igata::c_api::generate(input, &out).unwrap();
