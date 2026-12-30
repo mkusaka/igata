@@ -1,0 +1,50 @@
+use igata_guest::{Instance, Limits};
+use std::sync::{Arc, Barrier};
+use std::time::{Duration, Instant};
+
+fn run(agents: usize, method: &'static str) -> Duration {
+    const N: usize = 1 << 20;
+    let instance = Instance::new((), Limits::default()).unwrap();
+    let gate = Arc::new(Barrier::new(agents + 1));
+    let elapsed = std::thread::scope(|scope| {
+        for _ in 0..agents {
+            let mut agent = Instance::new((), Limits::default()).unwrap();
+            agent.rt = instance.rt.clone();
+            agent.rt.limits.fuel = u64::MAX;
+            let gate = gate.clone();
+            scope.spawn(move || {
+                gate.wait();
+                gate.wait();
+                let outcome = agent.invoke(method, &[(N / agents) as u64, 1]);
+                gate.wait();
+                outcome.unwrap();
+            });
+        }
+        gate.wait();
+        let start = Instant::now();
+        gate.wait();
+        gate.wait();
+        start.elapsed()
+    });
+    assert_eq!(instance.rt.load(0x28, 0, 0), Ok(N as u64));
+    elapsed
+}
+
+fn main() {
+    for agents in [1, 2, 4, 8] {
+        let mut scalar = Vec::new();
+        let mut fast = Vec::new();
+        for i in 0..7 {
+            if i % 2 == 0 {
+                scalar.push(run(agents, "scalar"));
+                fast.push(run(agents, "fast"));
+            } else {
+                fast.push(run(agents, "fast"));
+                scalar.push(run(agents, "scalar"));
+            }
+        }
+        scalar.sort();
+        fast.sort();
+        println!("guest RMW {agents} agents scalar {:?} fetch {:?}", scalar[3], fast[3]);
+    }
+}
