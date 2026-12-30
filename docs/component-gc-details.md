@@ -75,3 +75,63 @@ first completion to check cursor wraparound.
 See the [paired benchmark report](component-gc-performance.md) for the
 numeric list and string boundary measurements. It measures identity calls
 separately from the stream correctness tests.
+
+## Supplying live input from the host
+
+Use `component_channel(export, parameter_index)` when the data may arrive
+after a guest starts. The parameter index is zero-based. The generated
+instance returns a readable handle for the guest and a writable handle that
+stays with the host. Existing calls that supply a finite list or one future
+value still work.
+
+For example, the [live input guest](../tests/guests/live-input.wat)
+has a `sum` export that reads up to three unsigned integers into linear
+memory. The following sequence fills that pending read in two writes.
+
+```rust
+use igata_guest::{ComponentCall, ComponentValue as V, Instance, Limits};
+use std::task::Poll;
+
+let mut vm = Instance::new((), Limits::default()).unwrap();
+let (reader, writer) = vm.component_channel("sum", 0).unwrap();
+let ComponentCall::Pending(token) =
+    vm.component_start("sum", &[V::Handle(reader)]).unwrap()
+else {
+    panic!("expected the guest to wait for input")
+};
+let send = |n| V::Unsigned(n);
+assert_eq!(vm.component_write(writer, &[send(1)]), Ok(Poll::Ready(Some(1))));
+assert_eq!(vm.component_write(writer, &[send(2), send(39)]), Ok(Poll::Ready(Some(2))));
+assert!(matches!(
+    vm.component_poll(token, false).unwrap(),
+    ComponentCall::Ready(Some(V::Unsigned(42)))
+));
+vm.component_close(writer).unwrap();
+```
+
+A write never queues an unaccepted suffix. Keep that suffix and retry it
+after driving the guest.
+
+| Result | Host action |
+| --- | --- |
+| `Poll::Pending` | Keep all items. Drive the guest until a positive-capacity read is waiting. A zero-length readiness probe can also return this result. |
+| `Poll::Ready(Some(n))` | Advance by exactly `n` items. The pending guest read may have more room before the guest takes its completion event. |
+| `Poll::Ready(None)` | The reader has closed. Release the writer with `component_close`. |
+
+Supply a nonempty slice for a stream. A future accepts a single value
+once. While its reader exists, a future writer must deliver that value
+before being closed. A stream writer can close with a pending read. The
+completion then reports both the transferred element count and closure.
+Passing a readable end into the guest moves ownership. Its old host ID
+becomes invalid, while the writer remains usable across component scopes.
+
+For nested channels, `component_channel_at(export, parameter_index, path)`
+selects a type inside the parameter. Index a record, tuple or variant by
+its zero-based field or case number. Step `0` enters the element type of
+a list, stream or future. For `future<stream<u32>>`, create the future with
+`component_channel("pipe", 0)` and the inner stream with
+`component_channel_at("pipe", 0, &[0])`. Write the inner readable handle
+to the outer future, poll the guest, then supply items to the inner writer.
+The [driver](../tests/fixtures/live-input.in) exercises this sequence,
+cross-component delivery, invalid writes, close events, and 32 concurrent
+future reads using GC result cells with collections between deliveries.
