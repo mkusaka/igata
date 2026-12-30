@@ -465,9 +465,11 @@ slot value even if the worker wrote a different value to the same slot.
 At most 4,096 threads can belong to a single group. Guest threads run
 cooperatively within one invocation on the same native thread. A task must
 drain its group before returning control to its caller or a callback.
-Both context slots use the same integer width, i32 or i64. Resuming a
-thread owned by another task and mixing cooperative threads with core
-continuation instructions are unsupported.
+Both context slots use the same integer width, i32 or i64. Each thread owns its
+active core continuation chain. Switching away retains the caller roots
+and stack reservations. The cooperative and deferred guests exercise
+8,192 yields, nested resumes, tail calls to yield, traps and recovery.
+A thread owned by another task cannot be resumed.
 
 ### Shared component threads
 

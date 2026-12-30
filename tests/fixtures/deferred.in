@@ -25,6 +25,7 @@ impl Host for Backend {
 fn main() {
     let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
     let ok = |v| Ok(Some(N(v)));
+    let depth = vm.rt.limits.max_call_depth;
     let bound = vm.rt.limits.max_stack_values;
     for input in 1..21 {
         assert_eq!(vm.invoke_component("deliver", &[N(input)]), Ok(None));
@@ -39,6 +40,7 @@ fn main() {
                 ok(expected)
             );
             assert_eq!(vm.rt.limits.max_stack_values, bound);
+            assert_eq!(vm.rt.limits.max_call_depth, depth);
             assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
         }
         assert_eq!(vm.invoke_component("start", &[N(1), N(input)]), ok(1));
@@ -50,6 +52,7 @@ fn main() {
         Err(Trap::Unreachable)
     );
     assert_eq!(vm.rt.limits.max_stack_values, bound);
+    assert_eq!(vm.rt.limits.max_call_depth, depth);
     assert_eq!(vm.invoke_component("start", &[N(0), N(3)]), ok(1));
     assert_eq!(vm.invoke_component("finish", &[N(1)]), ok(27));
 }

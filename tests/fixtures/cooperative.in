@@ -52,6 +52,7 @@ fn main() {
         assert_eq!(guest.invoke_component("run", &[N(6)]), Ok(Some(N(7))));
     }
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    let depth = vm.rt.limits.max_call_depth;
     let bound = vm.rt.limits.max_stack_values;
     assert_eq!(vm.invoke_component("context", &[]), Ok(Some(N(37))));
     for mode in 0..32 {
@@ -78,6 +79,7 @@ fn main() {
     ] {
         assert_eq!(vm.invoke_component("invalid", &[N(i)]), Err(trap));
         assert_eq!(vm.rt.limits.max_stack_values, bound);
+        assert_eq!(vm.rt.limits.max_call_depth, depth);
         assert_eq!(vm.invoke_component("run", &[N(i)]), Ok(Some(N(i + 1))));
     }
     assert_eq!(
@@ -89,6 +91,7 @@ fn main() {
         Err(Trap::InvalidArguments)
     );
     assert_eq!(vm.rt.limits.max_stack_values, bound);
+    assert_eq!(vm.rt.limits.max_call_depth, depth);
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     vm.rt.limits.max_stack_values = 2;
     assert_eq!(

@@ -92,20 +92,19 @@ fn exported(name: &str) -> R<usize> {
 use component_state::Pause;
 impl<H: Host> Instance<H> {
     fn can_defer(&self) -> bool {
-        !CAN_SWITCH
-            && self.rt.resources.as_ref().is_some_and(|r| {
-                r.scheduler.task.as_ref().is_some_and(|task| {
-                    task.bridge_token.is_some()
-                        && task.nesting == r.nesting
-                        && task.threads.as_ref().is_none_or(|group| {
-                            group.active == group.implicit && group.parked.is_empty()
-                        })
-                        && task.result.is_none()
-                        && LIFT
-                            .get(task.lift)
-                            .is_some_and(|t| t.2.async_ && t.2.callback.is_none())
-                })
+        self.rt.resources.as_ref().is_some_and(|r| {
+            r.scheduler.task.as_ref().is_some_and(|task| {
+                task.bridge_token.is_some()
+                    && task.nesting == r.nesting
+                    && task.threads.as_ref().is_none_or(|group| {
+                        group.active == group.implicit && group.parked.is_empty()
+                    })
+                    && task.result.is_none()
+                    && LIFT
+                        .get(task.lift)
+                        .is_some_and(|t| t.2.async_ && t.2.callback.is_none())
             })
+        })
     }
     fn start_bridge(&mut self, ordinal: usize, args: &[V]) -> R<ComponentCall> {
         let token = self.reserve_handles(1)? as u64;
@@ -193,6 +192,9 @@ impl<H: Host> Instance<H> {
                 self.values = thread.values;
                 self.high = thread.high;
                 self.frames = thread.frames;
+                if CAN_SWITCH {
+                    self.rt.restore_chain(thread.chain)?;
+                }
                 for r in thread.pins {
                     self.rt.heap.unpin(r)?;
                 }
@@ -207,7 +209,11 @@ impl<H: Host> Instance<H> {
                         .get_mut(slot..slot + n)
                         .ok_or(BAD)?
                         .copy_from_slice(&event.map(u64::from)[..n]);
-                    let (id, base, pc) = thread.resume.ok_or(BAD)?;
+                    let (id, base, pc) = match thread.resume {
+                        Some(location) => location,
+                        None if CAN_SWITCH && self.rt.fibers.depth() != 0 => self.return_fiber(n)?,
+                        None => return Ok(event[..n].iter().copied().map(u64::from).collect()),
+                    };
                     self.dispatch_at(id, base, pc)
                 })();
                 self.finish_execution(raw)

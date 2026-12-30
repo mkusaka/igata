@@ -48,9 +48,18 @@
         local.get 0 i32.const 48 call $read if unreachable end
         local.get 0 call $release
         i32.const 48 i32.load call $resolve)
-      (func $pause (param i32) (result i32) (local i32)
+      (type $work (func (param i32) (result i32)))
+      (type $cont (cont $work))
+      (elem declare func $inside)
+      (func $pause (type $work)
+        local.get 0 ref.func $inside cont.new $cont resume $cont)
+      (type $wait-fn (func (result i32)))
+      (type $wait-chain (cont $wait-fn))
+      (elem declare func $tail)
+      (func $tail (type $wait-fn) return_call $yield)
+      (func $inside (type $work) (local i32)
         call $index local.set 1
-        call $yield drop
+        ref.func $tail cont.new $wait-chain resume $wait-chain drop
         call $index local.get 1 i32.ne if unreachable end
         local.get 0 i32.const 77 i32.eq if unreachable end
         local.get 0 i32.const 3 i32.mul)

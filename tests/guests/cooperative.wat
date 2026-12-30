@@ -119,7 +119,12 @@
       local.get 0 call $later
       call $suspend drop
       i32.const 413 global.set $sum)
+    (type $body (func (param i32)))
+    (type $chain (cont $body))
+    (elem declare func $count)
     (func $loop (param i32)
+      local.get 0 ref.func $count cont.new $chain resume $chain)
+    (func $count (type $body)
       i64.const 99 call $set64
       loop
         global.get $sum i32.const 1 i32.add global.set $sum

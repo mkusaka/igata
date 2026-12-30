@@ -5,7 +5,7 @@ impl<H: Host> Instance<H> {
     fn thread_group(&mut self) -> R<&mut ThreadGroup> {
         let nesting = self.rt.resources.as_ref().ok_or(BAD)?.nesting;
         let task = self.task()?;
-        if task.nesting != nesting || task.lift == usize::MAX || CAN_SWITCH {
+        if task.nesting != nesting || task.lift == usize::MAX {
             return Err(BAD);
         }
         if task.threads.is_none() {
@@ -95,8 +95,13 @@ impl<H: Host> Instance<H> {
         }
         for thread in group.parked.into_values() {
             self.rt.limits.max_stack_values += thread.values.len();
-            for _ in thread.frames {
-                self.rt.leave();
+            if CAN_SWITCH {
+                self.rt.limits.max_call_depth += thread.chain.1;
+                self.rt.fibers.discard(thread.chain.0)?;
+            } else {
+                for _ in thread.frames {
+                    self.rt.leave();
+                }
             }
             for r in thread.pins {
                 self.rt.heap.unpin(r)?;
@@ -122,7 +127,9 @@ impl<H: Host> Instance<H> {
         }
         if task.nesting != table.nesting
             || task.threads.as_ref().is_none_or(|g| {
-                g.request.is_none() && g.waiting.is_empty() && !self.frames.is_empty()
+                g.request.is_none()
+                    && g.waiting.is_empty()
+                    && (!self.frames.is_empty() || self.rt.fibers.depth() != 0)
             })
         {
             return Ok(ThreadReturn::Continue);
@@ -135,7 +142,7 @@ impl<H: Host> Instance<H> {
     fn dispatch_threads(&mut self, g: &mut ThreadGroup, mut results: usize) -> R<ThreadReturn> {
         if !g.waiting.is_empty() {
             self.wake_threads(g)?;
-            if g.request.is_none() && !self.frames.is_empty() {
+            if g.request.is_none() && (!self.frames.is_empty() || self.rt.fibers.depth() != 0) {
                 return Ok(ThreadReturn::Continue);
             }
         }
@@ -166,6 +173,9 @@ impl<H: Host> Instance<H> {
             self.values = thread.values;
             self.high = thread.high;
             self.frames = thread.frames;
+            if CAN_SWITCH {
+                self.rt.restore_chain(thread.chain)?;
+            }
             self.task()?.context = thread.context;
             g.active = id;
             if HAS_HEAP {
@@ -175,6 +185,10 @@ impl<H: Host> Instance<H> {
                 }
             }
             if let Some((id, base, pc)) = thread.resume {
+                return Ok(ThreadReturn::Resume(id, base, pc));
+            }
+            if CAN_SWITCH && self.rt.fibers.depth() != 0 {
+                let (id, base, pc) = self.return_fiber(1)?;
                 return Ok(ThreadReturn::Resume(id, base, pc));
             }
             // A tail call of a switching intrinsic resumes by returning 0.
@@ -285,7 +299,11 @@ impl<H: Host> Instance<H> {
                 g.waiting.remove(&id);
                 g.ready.push_back(id);
             }
-            if !pending || !g.ready.is_empty() || g.request.is_some() || !self.frames.is_empty() {
+            if !pending
+                || !g.ready.is_empty()
+                || g.request.is_some()
+                || (!self.frames.is_empty() || self.rt.fibers.depth() != 0)
+            {
                 return Ok(());
             }
             std::thread::yield_now();
@@ -321,6 +339,11 @@ impl<H: Host> Instance<H> {
             self.rt.leave();
         }
         Ok(GuestThread {
+            chain: if CAN_SWITCH {
+                self.rt.park_chain()
+            } else {
+                (None, 0)
+            },
             values: std::mem::take(&mut self.values),
             high: std::mem::take(&mut self.high),
             frames: std::mem::take(&mut self.frames),

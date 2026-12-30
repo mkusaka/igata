@@ -381,6 +381,7 @@ impl<H: Host> Instance<H> {
             }
         }
         self.rt.limits.max_stack_values = remaining;
+        let chain = CAN_SWITCH.then(|| self.rt.park_chain());
         let saved = (
             std::mem::take(&mut self.values),
             std::mem::take(&mut self.high),
@@ -399,6 +400,9 @@ impl<H: Host> Instance<H> {
         // previous reservation. Only restore the caller's own register file.
         self.rt.limits.max_stack_values += suspended;
         (self.values, self.high, self.frames, self.rt.pending) = saved;
+        if let Some(chain) = chain {
+            self.rt.restore_chain(chain)?;
+        }
         self.rt.leave();
         for r in pinned {
             self.rt.heap.unpin(r)?;
