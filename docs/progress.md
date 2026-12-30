@@ -227,3 +227,20 @@ The SQL workload now has its own locked dependencies. Its expanded
 operator inventory, geography semantics and graph support remain under
 test. The [optimization audit](optimization-audit.md) distinguishes
 measured kernels from broader throughput claims.
+
+## Independent integration results
+
+- [Reverse memory loops](https://github.com/mkusaka/igata/actions/runs/52742463371)
+  compared 2,268 combinations of offsets, bounds, overlap and fuel against
+  scalar loops. [Async dispatch](component-async-audit.md) has a separate
+  paired measurement. Neither measurement estimates complete application speed.
+- [C imports](https://github.com/mkusaka/igata/actions/runs/52744546109)
+  ran alongside component, GC, proposal and optimizer tests. The C adapter
+  exercises shared memory, typed globals, traps and C++ callers.
+- [SQL integration](https://github.com/mkusaka/igata/actions/runs/52742755450)
+  ran the pinned analyzer on V8 for 192 tests including inventory.
+  [Generated columns](https://github.com/mkusaka/igata/actions/runs/52745665022)
+  and [spatial operations](https://github.com/mkusaka/igata/actions/runs/52744753978)
+  have additional focused checks. The translated Rust guest runs separately
+  in the large workload job. Function registration, signature checks and
+  result correctness are separate criteria.

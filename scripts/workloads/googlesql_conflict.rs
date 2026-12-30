@@ -191,7 +191,11 @@ impl Conflict {
                 out
             }
         };
-        rules.generate(&mut output, db)?;
+        match &self.action {
+            Action::Update { assignments, .. } => rules.updated(&mut output, db, assignments)?,
+            Action::Replace => {}
+            _ => rules.generate(&mut output, db)?,
+        }
         let next_key = self.tuple(&output, db)?;
         if key != next_key {
             self.index.remove(&key);
