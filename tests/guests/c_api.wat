@@ -17,4 +17,6 @@
     local.get 0 local.get 1 i32.store)
   (func (export "trap") unreachable)
   (func (export "x\00z\22\5c") (result i32) i32.const 777)
-  (func (export "spin") loop br 0 end))
+  (func (export "spin") loop br 0 end)
+  (func (export "mix") (param v128 i32 v128) (result i32 v128 v128)
+    local.get 1 local.get 2 local.get 0 local.get 2 v128.xor))

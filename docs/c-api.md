@@ -42,6 +42,25 @@ cumulative fuel limit, defaulting to 100,000,000. A missing name raises
 `std::invalid_argument`. A guest trap raises `std::runtime_error`.
 Use `vm.get()` for direct access to the C functions.
 
+## Execution controls
+
+Start with `igata_limits_default()`. Adjust `fuel`, `max_pages`,
+`max_table`, `max_call_depth`, `max_stack_values` or `timeout_ms` before
+`igata_instance_with_limits(limits, &trap)`. A timeout in milliseconds
+starts during construction. Zero expires immediately. `UINT64_MAX` disables
+the deadline. `igata_set_timeout` starts a fresh interval. `igata_fuel`
+reports the remaining budget and `igata_set_fuel` replaces it.
+
+`igata_cancel` can interrupt an infinite guest loop from a second thread
+without waiting for the instance mutex. Like Rust execution, interruption
+is cooperative. Wait for the first call to finish before invoking
+`igata_reset_cancel` to reuse the instance. Keep the instance alive while
+either thread uses it. The [C++ driver](../tests/fixtures/c_api.cpp)
+checks cancellation, recovery and concurrent calls to a single instance.
+
+The C++ wrapper also accepts `igata_limits_t` and exposes `fuel`,
+`set_fuel`, `set_timeout`, `cancel` and `reset_cancel`.
+
 ## C ownership and errors
 
 - `igata_instance_new(fuel, &trap)` runs guest initialization, including
@@ -75,11 +94,14 @@ Use `vm.get()` for direct access to the C functions.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `igata.h` or `igata.hpp` by itself. The archive embeds one closed module.
-Dynamic loading, engine and store management, host imports, reference and
-vector parameters, and non-function export enumeration are outside this
+Dynamic loading, engine and store management, host imports, reference
+parameters, and non-function export enumeration are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
-results of types i32, i64, f32 or f64. Internal guest code may use other
+results of types i32, i64, f32, f64 or v128. The Igata extension
+`igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in
+low-to-high lane order. Mixed vector and scalar results retain their
+declaration order. Internal guest code may use other
 supported features. Low-level calls exchange fixed-layout integer packets
-by value. Rust never dereferences a host pointer. The adapter's four
+by value. Rust never dereferences a host pointer. The adapter's
 Rust 2024 `unsafe(no_mangle)` annotations reserve the ABI symbol names.
 There are no unsafe blocks in the adapter, compiler or default guest.

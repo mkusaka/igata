@@ -1,4 +1,4 @@
-/* AOT-specific scalar subset of the WebAssembly C API. Include this header
+/* AOT-specific numeric subset of the WebAssembly C API. Include this header
  * with the matching static library, without another wasm.h implementation. */
 #ifndef IGATA_AOT_H
 #define IGATA_AOT_H
@@ -11,17 +11,25 @@ extern "C" {
 #endif
 
 typedef struct { uint64_t value; uint32_t error; } igata_status_t;
-typedef struct { uint32_t count, error; uint64_t words[64]; } igata_packet_t;
-igata_status_t igata_abi_new(uint64_t);
+typedef struct { uint32_t count, error; uint64_t words[64], high[64]; } igata_packet_t;
+typedef struct {
+    uint64_t fuel, timeout_ms;
+    size_t max_stack_values;
+    uint32_t max_pages, max_table, max_call_depth;
+} igata_limits_t;
+igata_limits_t igata_abi_defaults(void);
+igata_status_t igata_abi_new(igata_limits_t);
+igata_status_t igata_abi_control(uint64_t, uint32_t, uint64_t);
 void igata_abi_drop(uint64_t);
 igata_packet_t igata_abi_call(uint64_t, size_t, igata_packet_t);
 igata_status_t igata_abi_memory(uint64_t, uint64_t, uint32_t, uint32_t, uint64_t);
 
 typedef uint8_t wasm_valkind_t;
-enum { WASM_I32, WASM_I64, WASM_F32, WASM_F64 };
+enum { WASM_I32, WASM_I64, WASM_F32, WASM_F64, IGATA_V128 };
+typedef struct { uint64_t lo, hi; } igata_v128_t;
 typedef struct {
     wasm_valkind_t kind;
-    union { int32_t i32; int64_t i64; float f32; double f64; } of;
+    union { int32_t i32; int64_t i64; float f32; double f64; igata_v128_t v128; } of;
 } wasm_val_t;
 typedef struct { size_t size; wasm_val_t *data; } wasm_val_vec_t;
 typedef struct { wasm_valkind_t kind; } wasm_valtype_t;
@@ -60,6 +68,10 @@ IGATA_VAL(int64_t, i64, WASM_I64)
 IGATA_VAL(float, f32, WASM_F32)
 IGATA_VAL(double, f64, WASM_F64)
 #undef IGATA_VAL
+static inline wasm_val_t igata_v128(uint64_t lo, uint64_t hi) {
+    wasm_val_t v; v.kind = IGATA_V128; v.of.v128.lo = lo; v.of.v128.hi = hi;
+    return v;
+}
 #define WASM_I32_VAL(x) igata_i32(x)
 #define WASM_I64_VAL(x) igata_i64(x)
 #define WASM_F32_VAL(x) igata_f32(x)
@@ -70,7 +82,11 @@ static inline const char *igata_error(uint32_t code) {
         "OK", "InvalidArguments", "InvalidReference", "UnknownExport",
         "Unreachable", "IntegerDivisionByZero", "IntegerOverflow",
         "MemoryOutOfBounds", "FuelExhausted", "StackOverflow",
-        "ResourceLimitExceeded", "InvalidConversionToInteger", "TableOutOfBounds"
+        "ResourceLimitExceeded", "InvalidConversionToInteger", "TableOutOfBounds",
+        "DeadlineExceeded", "Cancelled", "NullReference", "ArrayOutOfBounds",
+        "UnalignedAtomic", "WaitOnUnsharedMemory", "IndirectCallTypeMismatch",
+        "UninitializedElement", "UnknownImport", "UncaughtException",
+        "InvalidException", "HostException", "Exit"
     };
     return code < sizeof names / sizeof names[0] ? names[code] : "GuestTrap";
 }
@@ -93,14 +109,35 @@ static inline void wasm_byte_vec_delete(wasm_message_t *v) {
     free(v->data); v->data = NULL; v->size = 0;
 }
 
-static inline wasm_instance_t *igata_instance_new(uint64_t fuel, wasm_trap_t **trap) {
+static inline igata_limits_t igata_limits_default(void) { return igata_abi_defaults(); }
+static inline wasm_instance_t *igata_instance_with_limits(igata_limits_t limits, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
-    igata_status_t s = igata_abi_new(fuel);
+    igata_status_t s = igata_abi_new(limits);
     if (s.error) { if (trap) *trap = igata_trap(s.error); return NULL; }
     wasm_instance_t *vm = (wasm_instance_t *)malloc(sizeof *vm);
     if (!vm) { igata_abi_drop(s.value); if (trap) *trap = igata_trap(10); return NULL; }
     vm->id = s.value;
     return vm;
+}
+static inline wasm_instance_t *igata_instance_new(uint64_t fuel, wasm_trap_t **trap) {
+    igata_limits_t limits = igata_limits_default();
+    limits.fuel = fuel;
+    return igata_instance_with_limits(limits, trap);
+}
+static inline igata_status_t igata_fuel(const wasm_instance_t *vm) {
+    return igata_abi_control(vm->id, 0, 0);
+}
+static inline igata_status_t igata_set_fuel(const wasm_instance_t *vm, uint64_t fuel) {
+    return igata_abi_control(vm->id, 1, fuel);
+}
+static inline igata_status_t igata_set_timeout(const wasm_instance_t *vm, uint64_t ms) {
+    return igata_abi_control(vm->id, 2, ms);
+}
+static inline igata_status_t igata_cancel(const wasm_instance_t *vm) {
+    return igata_abi_control(vm->id, 3, 0);
+}
+static inline igata_status_t igata_reset_cancel(const wasm_instance_t *vm) {
+    return igata_abi_control(vm->id, 4, 0);
 }
 static inline void wasm_instance_delete(wasm_instance_t *vm) {
     if (vm) { igata_abi_drop(vm->id); free(vm); }
@@ -177,6 +214,7 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
             case WASM_I64: p.words[i] = (uint64_t)v->of.i64; break;
             case WASM_F32: { uint32_t bits; memcpy(&bits, &v->of.f32, 4); p.words[i] = bits; break; }
             case WASM_F64: memcpy(&p.words[i], &v->of.f64, 8); break;
+            case IGATA_V128: p.words[i] = v->of.v128.lo; p.high[i] = v->of.v128.hi; break;
         }
     }
     p = igata_abi_call(f->id, f->index, p);
@@ -191,6 +229,7 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
             case WASM_I64: memcpy(&v->of.i64, &p.words[i], 8); break;
             case WASM_F32: memcpy(&v->of.f32, &low, 4); break;
             case WASM_F64: memcpy(&v->of.f64, &p.words[i], 8); break;
+            case IGATA_V128: v->of.v128.lo = p.words[i]; v->of.v128.hi = p.high[i]; break;
         }
     }
     return NULL;
