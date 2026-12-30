@@ -132,6 +132,7 @@ impl<H: Host> Instance<H> {
                         sched.error_bytes -= msg.len();
                     }
                     for (id, mut end) in sched.ends.split_off(&(before + 1)) {
+                        sched.end_owners.remove(&id);
                         let old = end.host_id;
                         if old == 0 {
                             sched.inputs.remove(&id);
@@ -144,7 +145,7 @@ impl<H: Host> Instance<H> {
                         if let Some(peer) = sched.peer_mut(end.peer) {
                             peer.peer = old;
                         }
-                        sched.ends.insert(old, end);
+                        sched.insert_end(old, end);
                     }
                 }
             }

@@ -66,6 +66,9 @@ pub struct Scheduler {
     pub lent: BTreeMap<u32, u32>,
     pub outstanding: usize,
     pub ends: BTreeMap<u32, Endpoint>,
+    // Shared by all siblings and carried by the active table. Single-instance
+    // stores leave this empty and access their local table directly.
+    pub end_owners: BTreeMap<u32, u32>,
     pub inputs: BTreeMap<u32, std::collections::VecDeque<ComponentValue>>,
     pub errors: BTreeMap<u32, String>,
     pub error_bytes: usize,
@@ -145,23 +148,31 @@ impl Scheduler {
             table.scheduler.gc_roots(roots);
         }
     }
+    pub fn insert_end(&mut self, id: u32, end: Endpoint) {
+        if !self.parked.is_empty() {
+            self.end_owners.insert(id, self.owner);
+        }
+        self.ends.insert(id, end);
+    }
+    pub fn remove_end(&mut self, id: u32) -> Option<Endpoint> {
+        let end = self.ends.remove(&id)?;
+        self.end_owners.remove(&id);
+        Some(end)
+    }
     // Only follow a peer identifier obtained from a checked local endpoint.
     // Guest-supplied identifiers must always be looked up in the active table.
     pub fn peer_mut(&mut self, id: u32) -> Option<&mut Endpoint> {
         if let Some(endpoint) = self.ends.get_mut(&id) {
             return Some(endpoint);
         }
-        self.parked
-            .values_mut()
-            .find_map(|table| table.scheduler.ends.get_mut(&id))
+        let owner = self.end_owners.get(&id)?;
+        self.parked.get_mut(owner)?.scheduler.ends.get_mut(&id)
     }
     pub fn endpoint_owner(&self, id: u32) -> Option<u32> {
         if self.ends.contains_key(&id) {
             return Some(self.owner);
         }
-        self.parked
-            .iter()
-            .find_map(|(&owner, t)| t.scheduler.ends.contains_key(&id).then_some(owner))
+        self.end_owners.get(&id).copied()
     }
     pub fn count(&self) -> usize {
         self.parked_handles

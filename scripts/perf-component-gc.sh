@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${1:-gc} in
-    gc|async|wait|channels|roots) workload="scripts/workloads/component_${1:-gc}" ;;
-    *) echo "expected gc, async, wait, channels or roots" >&2; exit 2 ;;
+    gc|async|wait|channels|roots|endpoints) workload="scripts/workloads/component_${1:-gc}" ;;
+    *) echo "expected gc, async, wait, channels, roots or endpoints" >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -25,14 +25,20 @@ if [[ ${1:-gc} == channels ]]; then
         echo '  (core func $drop (canon stream.drop-readable $t))'
         echo '  (func (export "take") (param "input" $t) (canon lift (core func $drop))))'
     } > "$source_file"
-elif [[ ${1:-gc} == roots ]]; then
-    source_file="$work/roots.wat"
+elif [[ ${1:-gc} == roots || ${1:-gc} == endpoints ]]; then
+    source_file="$work/$1.wat"
     {
         echo '(component (component $node'
-        echo '  (core func $inc (canon backpressure.inc))'
-        echo '  (core func $dec (canon backpressure.dec))'
-        echo '  (func (export "hold") (canon lift (core func $inc)))'
-        echo '  (func (export "resume") async (canon lift (core func $dec))))'
+        if [[ $1 == endpoints ]]; then
+            echo '  (type $t (stream u32))'
+            echo '  (core func $drop (canon stream.drop-readable $t))'
+            echo '  (func (export "take") (param "input" $t) (canon lift (core func $drop))))'
+        else
+            echo '  (core func $inc (canon backpressure.inc))'
+            echo '  (core func $dec (canon backpressure.dec))'
+            echo '  (func (export "hold") (canon lift (core func $inc)))'
+            echo '  (func (export "resume") async (canon lift (core func $dec))))'
+        fi
         for ((i=0; i<512; i++)); do
             printf '  (instance $n%d (instantiate $node))\n' "$i"
             printf '  (export "node%d" (instance $n%d))\n' "$i" "$i"

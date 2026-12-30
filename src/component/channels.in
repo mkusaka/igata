@@ -57,8 +57,8 @@ fn copy_pending(end: Endpoint, finite: bool) -> bool {
 impl<H: Host> Instance<H> {
     fn new_pair(&mut self, binding: usize) -> R<u64> {
         let id = self.reserve_handles(2)?;
-        let ends = &mut self.scheduler().ends;
-        ends.insert(
+        let s = self.scheduler();
+        s.insert_end(
             id,
             Endpoint {
                 binding,
@@ -66,7 +66,7 @@ impl<H: Host> Instance<H> {
                 ..Default::default()
             },
         );
-        ends.insert(
+        s.insert_end(
             id + 1,
             Endpoint {
                 binding,
@@ -105,12 +105,9 @@ impl<H: Host> Instance<H> {
         let new_id = table.next;
         let s = &mut table.scheduler;
         if !s.ends.contains_key(&id) {
-            let source = s
-                .parked
-                .values_mut()
-                .find(|t| t.scheduler.ends.contains_key(&id))
-                .ok_or(INVALID)?;
-            source.scheduler.ends.remove(&id);
+            let owner = s.end_owners.remove(&id).ok_or(INVALID)?;
+            let source = s.parked.get_mut(&owner).ok_or(INVALID)?;
+            source.scheduler.ends.remove(&id).ok_or(INVALID)?;
             if let Some(input) = source.scheduler.inputs.remove(&id) {
                 s.inputs.insert(id, input);
             }
@@ -121,11 +118,11 @@ impl<H: Host> Instance<H> {
             self.end_mut(e.peer)?.peer = new_id;
         }
         let s = self.scheduler();
-        s.ends.remove(&id);
+        s.remove_end(id);
         if let Some(input) = s.inputs.remove(&id) {
             s.inputs.insert(new_id, input);
         }
-        s.ends.insert(new_id, e);
+        s.insert_end(new_id, e);
         Ok(new_id)
     }
     // A finite host input supports compound values, including strings and lists.
@@ -143,7 +140,7 @@ impl<H: Host> Instance<H> {
         let binding = host_channel(t)?;
         let id = self.reserve_handles(1)?;
         let s = self.scheduler();
-        s.ends.insert(
+        s.insert_end(
             id,
             Endpoint {
                 binding,
@@ -546,7 +543,7 @@ impl<H: Host> Instance<H> {
     }
     fn detach_end(&mut self, id: u32) -> R<()> {
         let s = self.scheduler();
-        let e = s.ends.remove(&id).ok_or(INVALID)?;
+        let e = s.remove_end(id).ok_or(INVALID)?;
         s.leave_waitable(id);
         s.inputs.remove(&id);
         if e.peer != 0 {
@@ -610,8 +607,8 @@ impl<H: Host> Instance<H> {
             self.detach_end(reader)?;
             return self.detach_end(writer);
         }
-        self.scheduler().ends.remove(&reader);
-        self.scheduler().ends.remove(&writer);
+        self.scheduler().remove_end(reader);
+        self.scheduler().remove_end(writer);
         self.end_mut(r.peer)?.peer = w.peer;
         self.end_mut(w.peer)?.peer = r.peer;
         let a = self.endpoint(r.peer)?.buffer;

@@ -29,6 +29,15 @@ fn main() {
         panic!()
     };
     assert_ne!(old, renewed);
+    let scheduler = &vm.rt.resources.as_ref().unwrap().scheduler;
+    assert!(!scheduler.end_owners.contains_key(&old));
+    assert_eq!(scheduler.end_owners.get(&renewed), Some(&scheduler.owner));
+    let mut copy = vm.fork();
+    assert_eq!(copy.component_read(renewed, 1), Ok(Ready(Some(vec![text.clone()]))));
+    assert_eq!(copy.invoke_component("source#finish", &[]), value(16));
+    // Closing from the writer's namespace must route to the parked reader.
+    copy.component_close(renewed).unwrap();
+    assert!(copy.rt.resources.as_ref().unwrap().scheduler.end_owners.is_empty());
     assert_eq!(vm.component_read(old, 1), Err(Trap::InvalidReference));
     assert_eq!(
         vm.component_read(renewed, 1),
@@ -46,4 +55,5 @@ fn main() {
     assert_eq!(vm.component_read(finite, 1), Ok(Ready(Some(vec![text]))));
     vm.component_close(finite).unwrap();
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    assert!(vm.rt.resources.as_ref().unwrap().scheduler.end_owners.is_empty());
 }
