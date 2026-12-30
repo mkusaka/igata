@@ -212,6 +212,9 @@ impl<'a> Linker<'a> {
         let mut imports = enc::ImportSection::new();
         let mut functions = enc::FunctionSection::new();
         let mut tables = enc::TableSection::new();
+        // The table section precedes defined globals. A formerly imported
+        // immutable function reference can now refer to a later global.
+        let mut constant_functions = BTreeMap::new();
         let mut memories = enc::MemorySection::new();
         let mut tags = enc::TagSection::new();
         let mut globals = enc::GlobalSection::new();
@@ -285,10 +288,36 @@ impl<'a> Linker<'a> {
                         }
                     }
                     Payload::FunctionSection(s) => map.parse_function_section(&mut functions, s)?,
-                    Payload::TableSection(s) => map.parse_table_section(&mut tables, s)?,
+                    Payload::TableSection(s) => {
+                        for table in s {
+                            let table = table?;
+                            if let wasmparser::TableInit::Expr(expr) = &table.init {
+                                let mut ops = expr.get_operators_reader();
+                                if let wasmparser::Operator::GlobalGet { global_index } = ops.read()?
+                                    && matches!(ops.read()?, wasmparser::Operator::End)
+                                    && let Some(&func) = constant_functions.get(&map.global_index(global_index)?)
+                                {
+                                    tables.table_with_init(map.table_type(table.ty)?, &enc::ConstExpr::ref_func(func));
+                                    continue;
+                                }
+                            }
+                            map.parse_table(&mut tables, table)?;
+                        }
+                    }
                     Payload::MemorySection(s) => map.parse_memory_section(&mut memories, s)?,
                     Payload::TagSection(s) => map.parse_tag_section(&mut tags, s)?,
-                    Payload::GlobalSection(s) => map.parse_global_section(&mut globals, s)?,
+                    Payload::GlobalSection(s) => {
+                        for g in s {
+                            let g = g?;
+                            let mut ops = g.init_expr.get_operators_reader();
+                            if !g.ty.mutable && let wasmparser::Operator::RefFunc { function_index } = ops.read()?
+                                && matches!(ops.read()?, wasmparser::Operator::End)
+                            {
+                                constant_functions.insert(globals.len(), map.function_index(function_index)?);
+                            }
+                            map.parse_global(&mut globals, g)?;
+                        }
+                    }
                     Payload::ElementSection(s) if part.barrier => {
                         for entry in s {
                             let seg = entry?;

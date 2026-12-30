@@ -116,7 +116,7 @@ fn main() {
             "exception" => matches!(actual, Err(Trap::UncaughtException(_))),
             "invoke" => actual.is_ok(),
             "out of bounds array access" => actual == Err(Trap::ArrayOutOfBounds),
-            "null reference" if option_env!("IGATA_SPEC_CASE") == Some("link-ref_get_desc") => {
+            "null reference" if matches!(option_env!("IGATA_SPEC_CASE"), Some("link-ref_get_desc" | "proposals/custom-descriptors/ref_get_desc")) => {
                 actual == Err(Trap::NullReference)
             }
             "null array reference" | "null structure reference" | "null i31 reference" => {

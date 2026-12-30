@@ -77,7 +77,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
 }
 
 fn link_script(name: &str) -> bool {
-    name.starts_with("link-")
+    name.starts_with("link-") || matches!(name, "proposals/compact-import-section/imports-compact" | "proposals/compact-import-section/binary-compact-imports" | "proposals/custom-descriptors/ref_get_desc" | "proposals/custom-descriptors/struct_new_desc" | "proposals/custom-descriptors/exact-func-import") || name.starts_with("proposals/custom-page-sizes/")
         || matches!(
             name,
             "data1"
@@ -277,6 +277,10 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 continue;
             }
             Module(mut module) => {
+                #[cfg(feature = "components")]
+                if name == "elem" && let Some(id) = current_id && !providers.iter().any(|p| p.0 == id) {
+                    providers.push((id, current.clone()));
+                }
                 current_id = module.name().map(|id| id.name());
                 if out.exists() {
                     execute_module(&out, name, &lines, imported, registration);
@@ -291,7 +295,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                         .iter()
                         .map(|(n, b)| (*n, b.as_slice()))
                         .collect::<Vec<_>>();
-                    igata::component::link_core_named(&inputs, &current, matches!(name, "load1" | "store1" | "linking2"))
+                    igata::component::link_core_named(&inputs, &current, matches!(name, "load1" | "store1" | "linking2" | "elem"))
                         .unwrap_or_else(|e| panic!("{name}:{line}: {e}"))
                 } else {
                     bytes
