@@ -270,6 +270,40 @@ fn type_providers_compose_with_component_drafts() {
 }
 
 #[test]
+fn compact_provider_aliases_work_through_nested_binary_imports() {
+    let temp = Temp::new("compact-aliases");
+    let mut opts = igata::Options {
+        binary_draft: "type-imports".into(),
+        ..Default::default()
+    };
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module (type $r (export "r") (struct (field i32))))"#.into(),
+    );
+    let forward = igata::type_provider(&{
+        let mut m = b"\0asm\x01\0\0\0".to_vec();
+        m.extend([2, 11, 1, 1, b'p', 0, 0x7f, 1, 1, b'r', 5, 0, 0x6b]);
+        m.extend([7, 9, 2, 1, b'a', 5, 0, 1, b'b', 5, 0]);
+        m
+    })
+    .unwrap();
+    opts.type_providers.insert("q".into(), forward);
+    // Skip a compact group with no items when finding the first descriptor.
+    let imports = [
+        2, 1, b'p', 0, 0x7f, 0, 1, b'q', 0, 0x7e, 5, 0, 0x6b, 2, 1, b'a', 1, b'b',
+    ];
+    let bytes = component_bytes(&[
+        (2, &imports),
+        (1, FUNC),
+        (3, &[1, 2]),
+        (7, EXPORT),
+        (10, &code(&[0x41, 42, 0xfb, 0, 0, 0xfb, 2, 1, 0])),
+    ]);
+    temp.generate(bytes, &opts).unwrap();
+    temp.run(&result(42));
+}
+
+#[test]
 fn nested_clients_share_the_provider_declaration_across_aliases() {
     let temp = Temp::new("opaque-origin");
     let mut opts = igata::Options::default();

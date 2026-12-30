@@ -428,6 +428,56 @@ impl Draft<'_> {
         Ok(())
     }
 
+    fn import_type(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        match r.clone().read_u8()? {
+            1 => {
+                out.push(r.read_u8()?);
+                self.table(r, out)?;
+            }
+            3 => {
+                out.push(r.read_u8()?);
+                self.val(r, out)?;
+                out.push(r.read_u8()?);
+            }
+            _ => {
+                let mut start = r.clone();
+                r.read::<TypeRef>()?;
+                out.extend_from_slice(
+                    start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn imports(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        bytes(out, r.read_string()?.as_bytes())?;
+        match import_form(r)? {
+            ImportForm::Single(name) => {
+                bytes(out, name.as_bytes())?;
+                self.import_type(r, out)?;
+            }
+            ImportForm::Items(count) => {
+                out.extend([0, 0x7f]);
+                leb(out, count);
+                for _ in 0..count {
+                    bytes(out, r.read_string()?.as_bytes())?;
+                    self.import_type(r, out)?;
+                }
+            }
+            ImportForm::Shared => {
+                out.extend([0, 0x7e]);
+                self.import_type(r, out)?;
+                let count = r.read_var_u32()?;
+                leb(out, count);
+                for _ in 0..count {
+                    bytes(out, r.read_string()?.as_bytes())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn rewrite(&mut self, id: u8, raw: &[u8]) -> Res<Vec<u8>> {
         let mut r = BinaryReader::new(raw, 0);
         let mut out = vec![];
@@ -436,30 +486,7 @@ impl Draft<'_> {
         for ordinal in 0..n {
             match id {
                 1 => self.types(&mut r, &mut out)?,
-                2 => {
-                    let mut start = r.clone();
-                    r.read_string()?;
-                    r.read_string()?;
-                    let kind = r.read_u8()?;
-                    if kind == 1 {
-                        out.extend_from_slice(
-                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
-                        );
-                        self.table(&mut r, &mut out)?;
-                    } else if kind == 3 {
-                        out.extend_from_slice(
-                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
-                        );
-                        self.val(&mut r, &mut out)?;
-                        out.push(r.read_u8()?);
-                    } else {
-                        r = start.clone();
-                        r.read::<Imports>()?;
-                        out.extend_from_slice(
-                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
-                        );
-                    }
-                }
+                2 => self.imports(&mut r, &mut out)?,
                 4 => {
                     let expr = r.clone().read_u8()? == 0x40;
                     if expr {
@@ -811,26 +838,101 @@ impl wasm_encoder::reencode::Reencode for Relocate {
     }
 }
 
+enum ImportForm<'a> {
+    Single(&'a str),
+    Items(u32),
+    Shared,
+}
+
+// The compact discriminators only apply to an empty field name. Leave a
+// regular import descriptor unread so the selected dialect can decode it.
+fn import_form<'a>(r: &mut BinaryReader<'a>) -> Res<ImportForm<'a>> {
+    let name = r.read_string()?;
+    match (name, r.clone().read_u8()?) {
+        ("", 0x7f) => {
+            r.read_u8()?;
+            Ok(ImportForm::Items(r.read_var_u32()?))
+        }
+        ("", 0x7e) => {
+            r.read_u8()?;
+            Ok(ImportForm::Shared)
+        }
+        _ => Ok(ImportForm::Single(name)),
+    }
+}
+
+pub(super) fn starts_type_imports(mut s: BinaryReader) -> Res<bool> {
+    for _ in 0..s.read_var_u32()? {
+        s.read_string()?;
+        match import_form(&mut s)? {
+            ImportForm::Items(0) => continue,
+            ImportForm::Items(_) => {
+                s.read_string()?;
+            }
+            _ => {}
+        }
+        return Ok(s.read_u8()? == 5);
+    }
+    Ok(false)
+}
+
+fn type_bound(s: &mut BinaryReader) -> Res<type_link::Abstract> {
+    if s.read_u8()? != 5 || s.read_u8()? != 0 {
+        return Err("invalid binary type import".into());
+    }
+    let HeapType::Abstract { shared, ty } = s.read()? else {
+        return Err("unsupported type import bound".into());
+    };
+    Ok(type_link::Abstract { shared, ty })
+}
+
 fn read_type_imports(raw: &[u8], imports: &mut String, prefix: &str) -> Res<u32> {
     let mut s = BinaryReader::new(raw, 0);
-    let total = s.read_var_u32()?;
-    for i in 0..total {
+    let mut index = 0u32;
+    let mut expanded = 0usize;
+    for _ in 0..s.read_var_u32()? {
         let module = quoted(s.read_string()?.as_bytes());
-        let name = quoted(s.read_string()?.as_bytes());
-        if s.read_u8()? != 5 || s.read_u8()? != 0 {
-            return Err("invalid binary type import".into());
-        }
-        let HeapType::Abstract { shared, ty } = s.read()? else {
-            return Err("unsupported type import bound".into());
+        let mut item = |name: &str, bound: type_link::Abstract| -> Res<()> {
+            let name = quoted(name.as_bytes());
+            write!(
+                imports,
+                "(import {module} {name} (type ${prefix}{index} (sub {bound})))"
+            )?;
+            index = index.checked_add(1).ok_or("too many type imports")?;
+            Ok(())
         };
-        let ty = type_link::Abstract { shared, ty };
-        write!(
-            imports,
-            "(import {module} {name} (type ${prefix}{i} (sub {ty})))"
-        )?;
+        let (count, shared) = match import_form(&mut s)? {
+            ImportForm::Single(name) => {
+                item(name, type_bound(&mut s)?)?;
+                continue;
+            }
+            ImportForm::Items(n) => (n, None),
+            ImportForm::Shared => {
+                let bound = type_bound(&mut s)?;
+                (s.read_var_u32()?, Some(bound))
+            }
+        };
+        // Compact groups can repeat a large module name for every byte of
+        // input. Bound the repeated text before expanding any group.
+        expanded = expanded.saturating_add(
+            module
+                .len()
+                .saturating_mul(count.saturating_sub(1) as usize),
+        );
+        if expanded > 32 << 20 {
+            return Err("expanded type import names exceed 32 MiB".into());
+        }
+        for _ in 0..count {
+            let name = s.read_string()?;
+            let bound = match shared {
+                Some(ty) => ty,
+                None => type_bound(&mut s)?,
+            };
+            item(name, bound)?;
+        }
     }
     done(&s)?;
-    Ok(total)
+    Ok(index)
 }
 
 fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
@@ -969,13 +1071,8 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
         if first && id == 2 {
             // Regular value imports can occur without a preceding type
             // section. Only kind 5 in the initial section names a type.
-            let mut probe = BinaryReader::new(raw, 0);
-            if probe.read_var_u32()? != 0 {
-                probe.read_string()?;
-                probe.read_string()?;
-                if probe.read_u8()? == 5 {
-                    imported = read_type_imports(raw, &mut result, "provider_")? as usize;
-                }
+            if starts_type_imports(BinaryReader::new(raw, 0))? {
+                imported = read_type_imports(raw, &mut result, "provider_")? as usize;
             }
         }
         first = false;

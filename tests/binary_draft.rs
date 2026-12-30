@@ -28,6 +28,10 @@ fn code(ops: &[u8]) -> Vec<u8> {
 }
 
 fn run(mode: &str, b: &[u8], expected: i32) {
+    run_with(mode, b, expected, "()");
+}
+
+fn run_with(mode: &str, b: &[u8], expected: i32, host: &str) {
     let dir = std::env::temp_dir().join(format!(
         "igata-binary-{mode}-{expected}-{}",
         std::process::id()
@@ -70,7 +74,7 @@ fn run(mode: &str, b: &[u8], expected: i32) {
         out.join("src/main.rs"),
         format!(
             r#"use igata_guest::{{Instance,Limits}};
-fn main(){{let mut vm=Instance::new((),Limits::default()).unwrap();
+fn main(){{let mut vm=Instance::new({host},Limits::default()).unwrap();
 assert_eq!(vm.export_run(),Ok({expected}));}}"#
         ),
     )
@@ -84,6 +88,64 @@ assert_eq!(vm.export_run(),Ok({expected}));}}"#
             .success()
     );
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn compact_groups_preserve_draft_table_types_and_names() {
+    let imports = [
+        2, 1, b'p', 0, 0x7f, 2, 1, b'a', 1, 0x64, 0, 1, 1, b'm', 2, 0, 1, 1, b'q', 0, 0x7e, 1,
+        0x63, 0, 2, 2, 1, b'b', 1, b'c',
+    ];
+    let ops = [0xfc, 16, 0, 0xfc, 16, 1, 0x6a, 0xfc, 16, 2, 0x6a];
+    let b = module(&[
+        (1, FUNC),
+        (2, &imports),
+        (3, &[1, 0]),
+        (7, EXPORT),
+        (10, &code(&ops)),
+    ]);
+    run("stringref", &b, 5);
+}
+
+#[test]
+fn compact_groups_bind_vector_globals_in_order() {
+    let imports = [
+        2, 1, b'p', 0, 0x7f, 2, 1, b'a', 3, 0x7a, 0, 1, b'b', 3, 0x78, 0, 1, b'q', 0, 0x7e, 3,
+        0x7a, 0, 2, 1, b'c', 1, b'd',
+    ];
+    let ops = [0x23, 0, 0x7a, 0x11, 15, 0x23, 3, 0x7a, 0x11, 15, 0x6a];
+    let b = module(&[
+        (1, FUNC),
+        (2, &imports),
+        (3, &[1, 0]),
+        (7, EXPORT),
+        (10, &code(&ops)),
+    ]);
+    run_with(
+        "flexible-vectors",
+        &b,
+        42,
+        r#"{
+        use igata_guest::{Host, Trap};
+        struct Globals;
+        impl Host for Globals {
+            fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>,Trap> {
+                Err(Trap::UnknownImport)
+            }
+            fn global128(&mut self, module: &str, name: &str) -> Result<u128, Trap> {
+                let value = match (module, name) {
+                    ("p", "a") => 11,
+                    ("p", "b") => 13,
+                    ("q", "c") => 19,
+                    ("q", "d") => 31,
+                    _ => return Err(Trap::UnknownImport),
+                };
+                Ok((value as u128) << 120)
+            }
+        }
+        Globals
+    }"#,
+    );
 }
 
 #[test]
@@ -196,8 +258,23 @@ fn reject_truncated_sections_and_ambiguous_or_unassigned_operands() {
     reject("stringref", guest(&[0x10, 0xff, 0xff, 0xff, 0xff, 0x0f]));
     reject("jit-interface", guest(&[0xfb, 39, 1, 0, 0, 0]));
     reject("jit-interface", guest(&[0xfb, 39, 0, 0, 0, 0]));
+    for imports in [
+        &[1, 1, b'p', 0, 0x7f, 1, 1, b'a', 3, 0x7f, 0][..],
+        &[1, 1, b'p', 0, 0x7e, 5, 0, 0x6a, 2, 1, b'a'],
+        &[1, 1, b'p', 0, 0x7e, 5, 1, 0x6a, 0],
+    ] {
+        reject("type-imports", module(&[(2, imports)]));
+    }
     reject("type-imports", guest(&[0x41, 1]));
     reject("unknown", guest(&[0x41, 1]));
+    for imports in [
+        &[1, 1, b'p', 0, 0x7f, 1, 1, b'a', 3, 0x64][..],
+        &[1, 1, b'p', 0, 0x7e, 3, 0x64, 0, 2, 1, b'a'],
+        &[1, 1, b'p', 1, b'x', 0x7f, 0],
+        &[1, 1, b'p', 0, 0x7e, 0x7f, 0, 0],
+    ] {
+        reject("stringref", module(&[(2, imports)]));
+    }
     reject("stringref", b"(module)".to_vec());
     assert!(igata::type_provider(&module(&[(7, &[1, 1, b'x', 5, 0])])).is_err());
     fs::remove_dir_all(dir).unwrap();
@@ -353,6 +430,33 @@ fn active_and_passive_string_segments_keep_their_declared_table() {
         ),
     ]);
     run("stringref", &b, 2);
+}
+
+#[test]
+fn compact_type_imports_keep_group_order_and_recursive_layouts() {
+    let imports = [
+        2, 1, b'p', 0, 0x7f, 2, 1, b's', 5, 0, 0x6b, 1, b'a', 5, 0, 0x6a, 1, b'p', 0, 0x7e, 5, 0,
+        0x6b, 2, 1, b'r', 1, b'r',
+    ];
+    let b = module(&[
+        (2, &imports),
+        (1, FUNC),
+        (3, &[1, 4]),
+        (7, EXPORT),
+        (
+            10,
+            &code(&[
+                0x41, 13, 0xfb, 7, 1, 0xfb, 0, 0, 0xfb, 2, 0, 0, 0xd4, 0xfb, 15, 0xfb, 0, 2, 0xfb,
+                2, 3, 0,
+            ]),
+        ),
+    ]);
+    run("type-imports", &b, 13);
+    // Forward all four imports using the original expanded type indices.
+    let forwarding = module(&[(2, &imports), (7, &[2, 1, b'a', 5, 1, 1, b'r', 5, 3])]);
+    let text = igata::type_provider(&forwarding).unwrap();
+    assert!(text.contains("(type $provider_1)"));
+    assert!(text.contains("(type $provider_3)"));
 }
 
 #[test]

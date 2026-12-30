@@ -86,6 +86,15 @@ offsets or source names. Do not reuse offset-based profiles across dialects.
 | [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function, table, memory, global, tag and type imports and subopcode 39. Data segments can supply AOT hints. Runtime bodies use the same checked decoder as text input. |
 | [type-imports](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md) | An initial kind-5 import section precedes defined types. Each external provider may be WAT or a binary with kind-5 type exports. Client indices place imports before local types. The linker relocates recursive definitions, shared layouts and abstract heap references. |
 
+Both compact import forms work with the draft reader. Mixed groups carry
+a descriptor per name. Shared groups reuse a single descriptor, including
+for vector globals and string-view tables. In type-import mode, group
+members consume individual type indices before alias resolution. Binary
+providers and nested component cores follow the same rule. Expansion of
+repeated module names in compact type groups is capped at 32 MiB.
+The [component tests](../tests/component_drafts.rs) follow aliases through
+a binary provider and a nested core with both group formats.
+
 The [binary execution suite](../tests/binary_draft.rs) assembles inputs
 from bytes and executes the resulting Rust. The [vector matrix](../tests/flex.rs)
 runs the same scalar oracle against text and binary forms. Separate tests
