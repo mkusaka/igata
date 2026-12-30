@@ -244,3 +244,14 @@ measured kernels from broader throughput claims.
   have additional focused checks. The translated Rust guest runs separately
   in the large workload job. Function registration, signature checks and
   result correctness are separate criteria.
+
+## Translated guest export selection
+
+[The isolated translated run](https://github.com/mkusaka/igata/actions/runs/52748382898)
+failed five identity and clone tests. V8 had access to every export.
+The Rust generator retained only methods in a hand-written list.
+[Comparing method sets](https://github.com/mkusaka/igata/actions/runs/52751631941)
+found seven missing entries and one unused entry. The build now gathers
+quoted wasmify method names directly from the Rust workload before
+reachability analysis. Keep method names as complete string literals.
+The guest tests must run through both paths to verify export selection.

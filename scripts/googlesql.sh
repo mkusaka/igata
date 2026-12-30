@@ -29,128 +29,16 @@ printf '%s  %s\n' 200d05754f6d83a371cf408d7085125797657b3b0bebeba1e508cffe86a3e5
 if [[ -z ${IGATA_BIN:-} ]]; then
     cargo build --locked --bin igata
 fi
+# Keep the translated guest in sync with all host-side method references.
+# Emit one binding per line so the compiler receives no shell-expanded text.
+python3 scripts/workloads/googlesql_entries.py > "$work/entries"
+entries=()
+while IFS= read -r method; do
+    entries+=(--entry "$method")
+done < "$work/entries"
 "${IGATA_BIN:-target/debug/igata}" compile "$work/googlesql.wasm" -o "$out/guest" --split-crates 256 --split 24 --jobs 2 \
     --entry _initialize --entry wasm_init --entry wasm_alloc --entry wasm_free \
-    --entry w_0_0 --entry w_615_7 --entry w_1247_17 --entry w_1570_158 --entry w_1570_140 \
-    --entry w_1570_137 --entry w_1570_155 --entry w_1570_121 --entry w_1570_118 \
-    --entry w_0_2 --entry w_611_0 --entry w_611_87 --entry w_615_9 --entry w_615_12 --entry w_1293_23 \
-    --entry w_1482_0 --entry w_1482_129 --entry w_1561_0 --entry w_1561_69 \
-    --entry w_1482_3 --entry w_1482_79 --entry w_1561_34 --entry w_1485_0 --entry w_1520_0 --entry w_1520_4 --entry w_1520_30 \
-    --entry w_1335_13 --entry w_1335_17 --entry w_1307_8 --entry w_1307_6 --entry w_915_8 --entry w_1375_13 \
-    --entry w_1421_12 --entry w_1421_40 --entry w_1333_9 --entry w_1333_13 --entry w_929_8 --entry w_929_10 \
-    --entry w_1087_8 --entry w_1087_10 --entry w_925_6 --entry w_1102_22 --entry w_1102_12 --entry w_700_31 \
-    --entry w_802_22 --entry w_802_14 --entry w_802_34 --entry w_1295_8 --entry w_797_28 --entry w_797_30 --entry w_797_34 \
-    --entry w_1245_8 --entry w_1245_10 --entry w_1245_14 --entry w_1305_9 --entry w_1305_13 \
-    --entry w_1303_12 --entry w_1303_14 --entry w_1303_18 --entry w_1243_13 --entry w_1243_15 --entry w_1243_17 --entry w_1243_29 \
-    --entry w_1075_10 --entry w_1102_20 --entry w_1295_16 --entry w_1385_12 --entry w_1385_18 --entry w_1387_13 \
-    --entry w_1387_19 --entry w_1413_16 --entry w_1413_34 --entry w_1413_35 --entry w_1457_13 --entry w_1457_15 \
-    --entry w_1463_8 --entry w_1465_11 --entry w_1465_20 --entry w_1559_96 --entry w_797_22 \
-    --entry w_802_30 --entry w_905_20 --entry w_905_8 \
-    --entry w_1449_11 --entry w_1449_20 --entry w_1449_9 --entry w_1450_9 --entry w_1453_16 --entry w_1455_22 \
-    --entry w_1570_123 --entry w_1570_128 --entry w_611_47 --entry w_742_6 --entry w_865_12 --entry w_867_15 \
-    --entry w_867_17 --entry w_867_9 --entry w_869_13 --entry w_869_9 \
-    --entry w_1311_11 --entry w_1311_7 --entry w_611_21 --entry w_611_22 --entry w_611_3 --entry w_611_4 \
-    --entry w_611_77 \
-    --entry w_1561_12 --entry w_1570_124 --entry w_1570_147 --entry w_885_11 --entry w_885_15 --entry w_885_20 \
-    --entry w_885_24 --entry w_885_26 --entry w_885_28 --entry w_922_6 \
-    --entry w_1125_12 --entry w_1125_8 --entry w_1263_9 --entry w_1343_10 --entry w_1343_12 --entry w_1343_14 \
-    --entry w_1343_16 --entry w_1528_17 --entry w_1559_13 --entry w_1561_35 --entry w_1570_130 --entry w_1570_157 \
-    --entry w_611_31 --entry w_885_17 \
-    --entry w_1450_11 --entry w_1559_89 \
-    --entry w_1215_12 --entry w_1215_8 --entry w_1217_9 --entry w_802_26 \
-    --entry w_1295_10 --entry w_1570_67 \
-    --entry w_1001_10 --entry w_1001_12 --entry w_1001_16 --entry w_1001_20 --entry w_1002_13 --entry w_1002_17 \
-    --entry w_1002_19 --entry w_1002_23 --entry w_1002_24 --entry w_1002_26 --entry w_1002_30 --entry w_1002_32 \
-    --entry w_1002_35 --entry w_1002_39 --entry w_1015_12 --entry w_1023_11 --entry w_1023_28 --entry w_1023_38 \
-    --entry w_1023_42 --entry w_1023_44 --entry w_1051_11 --entry w_1051_17 --entry w_1051_6 --entry w_1051_8 \
-    --entry w_1237_13 --entry w_1241_100 --entry w_1241_102 --entry w_1241_18 --entry w_1241_28 --entry w_1241_32 \
-    --entry w_1241_36 --entry w_1241_49 --entry w_1241_51 --entry w_1241_52 --entry w_1241_77 --entry w_1241_79 \
-    --entry w_1425_14 --entry w_1425_16 --entry w_1441_38 --entry w_1441_40 --entry w_1447_14 --entry w_1447_20 \
-    --entry w_1447_42 --entry w_1447_56 --entry w_1447_58 --entry w_1447_66 --entry w_1447_70 --entry w_1559_1 \
-    --entry w_651_14 --entry w_742_20 --entry w_915_9 --entry w_920_13 --entry w_920_15 --entry w_920_17 \
-    --entry w_920_19 --entry w_920_33 --entry w_920_9 --entry w_993_11 --entry w_993_6 --entry w_993_8 \
-    --entry w_996_11 --entry w_996_15 --entry w_996_19 --entry w_996_23 \
-    --entry w_1033_5 --entry w_1033_7 --entry w_1283_14 --entry w_1283_16 --entry w_1283_31 --entry w_1283_33 \
-    --entry w_1285_12 --entry w_1285_16 --entry w_1285_18 --entry w_1285_20 --entry w_1285_35 --entry w_1285_8 \
-    --entry w_1349_5 --entry w_1349_7 --entry w_1349_9 --entry w_1353_7 --entry w_785_10 --entry w_785_8 \
-    --entry w_815_5 --entry w_815_7 --entry w_825_14 --entry w_825_16 --entry w_825_17 --entry w_847_10 \
-    --entry w_847_14 --entry w_847_17 \
-    --entry w_1566_6 \
-    --entry w_827_8 --entry w_916_11 --entry w_916_15 --entry w_916_19 --entry w_916_21 --entry w_916_33 \
-    --entry w_918_8 \
-    --entry w_1361_12 --entry w_1361_18 --entry w_1361_8 \
-    --entry w_1035_5 --entry w_1035_7 --entry w_1043_5 --entry w_1097_12 --entry w_1097_14 --entry w_1097_16 \
-    --entry w_1097_18 --entry w_1097_25 --entry w_1097_29 --entry w_1097_33 --entry w_1097_35 --entry w_1097_57 \
-    --entry w_1329_11 --entry w_1329_19 --entry w_1329_25 --entry w_1329_37 --entry w_789_10 --entry w_789_8 \
-    --entry w_909_11 --entry w_909_13 --entry w_909_17 --entry w_909_9 --entry w_920_11 \
-    --entry w_1115_10 --entry w_1115_12 --entry w_1115_22 --entry w_1115_8 \
-    --entry w_0_10 --entry w_1482_8 --entry w_1489_0 --entry w_1570_22 --entry w_188_0 --entry w_188_1 \
-    --entry w_323_1 --entry w_330_0 --entry w_330_1 --entry w_330_2 --entry w_330_3 --entry w_363_1 \
-    --entry w_363_2 --entry w_380_19 --entry w_380_26 --entry w_380_32 --entry w_380_7 --entry w_380_8 \
-    --entry w_492_0 --entry w_514_0 --entry w_514_1 --entry w_529_2 --entry w_562_0 --entry w_585_0 \
-    --entry w_585_1 --entry w_585_2 --entry w_589_0 --entry w_663_5 --entry w_68_0 --entry w_68_1 \
-    --entry w_74_0 --entry w_74_2 --entry w_74_3 --entry w_758_4 --entry w_759_13 --entry w_759_8 \
-    --entry w_75_0 --entry w_765_11 --entry w_766_5 --entry w_88_2 --entry w_941_5 \
-    --entry w_1023_9 --entry w_1441_12 --entry w_1441_16 --entry w_1441_18 --entry w_1441_42 --entry w_1441_46 \
-    --entry w_1442_15 --entry w_1442_17 --entry w_1442_18 --entry w_1447_12 \
-    --entry w_887_11 \
-    --entry w_1415_7 --entry w_192_0 --entry w_194_0 --entry w_194_1 --entry w_194_2 --entry w_195_0 \
-    --entry w_196_0 --entry w_196_1 --entry w_20_1 --entry w_460_1 --entry w_470_0 --entry w_578_0 \
-    --entry w_586_0 --entry w_586_2 --entry w_611_5 --entry w_69_0 --entry w_69_1 --entry w_94_0 \
-    --entry w_94_1 --entry w_94_2 \
-    --entry w_212_0 --entry w_212_1 --entry w_915_13 \
-    --entry w_354_0 \
-    --entry w_1339_12 --entry w_1339_20 --entry w_1339_8 --entry w_799_11 --entry w_799_9 \
-    --entry w_1037_11 --entry w_1037_14 --entry w_1037_27 --entry w_1037_9 --entry w_1482_12 --entry w_700_1 \
-    --entry w_881_7 --entry w_961_11 --entry w_961_15 --entry w_961_26 --entry w_961_30 --entry w_961_32 \
-    --entry w_961_34 --entry w_961_39 --entry w_961_64 \
-    --entry w_1325_10 --entry w_1325_12 --entry w_1325_6 --entry w_1327_12 --entry w_1327_14 --entry w_1327_18 \
-    --entry w_1327_22 --entry w_1327_26 --entry w_1327_32 --entry w_1431_9 --entry w_1433_12 --entry w_1433_14 \
-    --entry w_1433_16 --entry w_1433_18 --entry w_1433_25 --entry w_1433_41 --entry w_1433_45 --entry w_742_9 \
-    --entry w_797_14 \
-    --entry w_1099_11 --entry w_1099_22 --entry w_1099_28 --entry w_1102_24 --entry w_1233_10 --entry w_1233_14 \
-    --entry w_1570_119 \
-    --entry w_1570_117 --entry w_1570_150 --entry w_653_37 --entry w_756_36 \
-    --entry w_1117_10 --entry w_1117_8 --entry w_1570_144 \
-    --entry w_1570_108 --entry w_1570_109 --entry w_1570_113 \
-    --entry w_137_11 --entry w_137_3 --entry w_137_6 --entry w_137_7 --entry w_137_8 --entry w_137_9 \
-    --entry w_146_3 --entry w_146_4 --entry w_181_3 --entry w_181_4 --entry w_181_5 --entry w_223_12 \
-    --entry w_223_4 --entry w_223_6 --entry w_223_7 --entry w_92_1 \
-    --entry w_1057_6 --entry w_1057_9 --entry w_1099_13 --entry w_1099_54 --entry w_1345_7 --entry w_1417_12 \
-    --entry w_1417_16 --entry w_1417_35 --entry w_1476_0 --entry w_1482_84 --entry w_1551_15 --entry w_999_11 \
-    --entry w_999_17 --entry w_999_24 --entry w_999_29 --entry w_999_33 --entry w_999_37 \
-    --entry w_701_48 --entry w_702_16 --entry w_708_38 \
-    --entry w_1005_17 --entry w_1005_19 --entry w_1005_23 --entry w_1005_27 --entry w_1005_29 \
-    --entry w_1243_11 \
-    --entry w_1299_11 --entry w_1299_13 --entry w_1299_17 --entry w_1299_32 --entry w_1299_34 --entry w_1299_38 \
-    --entry w_1373_11 --entry w_1373_15 --entry w_1373_24 --entry w_1373_33 --entry w_1373_35 --entry w_1373_37 \
-    --entry w_1373_9 \
-    --entry w_1566_16 \
-    --entry w_1520_29 \
-    --entry w_221_0 --entry w_221_7 --entry w_377_0 --entry w_377_1 --entry w_399_3 \
-    --entry w_399_6 --entry w_701_39 --entry w_701_54 --entry w_961_19 --entry w_961_28 --entry w_961_48 \
-    --entry w_1482_115 --entry w_700_57 --entry w_708_8 \
-    --entry w_1255_9 --entry w_1256_16 --entry w_1256_8 --entry w_1559_10 --entry w_1559_7 --entry w_1561_24 \
-    --entry w_1561_31 --entry w_1570_102 --entry w_1570_127 --entry w_1570_138 --entry w_1570_154 --entry w_1572_0 \
-    --entry w_1572_108 --entry w_1572_109 --entry w_1572_11 --entry w_1572_12 --entry w_1572_13 --entry w_1572_14 \
-    --entry w_1572_158 --entry w_1572_159 --entry w_1572_160 --entry w_1572_183 --entry w_1572_2 --entry w_1572_48 \
-    --entry w_1572_49 --entry w_1572_50 --entry w_1572_86 --entry w_1572_87 --entry w_1572_88 --entry w_1572_89 \
-    --entry w_1573_12 --entry w_1573_13 --entry w_1575_10 --entry w_1575_15 --entry w_1576_12 --entry w_1576_13 \
-    --entry w_1577_14 --entry w_1577_25 --entry w_1578_12 --entry w_1578_21 --entry w_1579_12 --entry w_1579_13 \
-    --entry w_737_15 --entry w_737_16 --entry w_737_17 --entry w_737_18 --entry w_746_12 --entry w_746_14 \
-    --entry w_780_7 \
-    --entry w_1119_10 --entry w_1119_12 --entry w_1119_14 --entry w_1569_7 --entry w_1570_161 --entry w_1572_182 \
-    --entry w_5_38 \
-    --entry w_1570_132 --entry w_1570_136 --entry w_1570_159 --entry w_1570_160 --entry w_1572_164 --entry w_1572_165 \
-    --entry w_1572_52 --entry w_1572_85 \
-    --entry w_1265_5 --entry w_1271_11 --entry w_1271_13 --entry w_1273_10 --entry w_1273_14 --entry w_1273_23 \
-    --entry w_1273_8 --entry w_1275_5 --entry w_1277_12 --entry w_1277_14 --entry w_1277_18 --entry w_1277_20 \
-    --entry w_1277_22 --entry w_1277_24 --entry w_1277_26 --entry w_1277_32 --entry w_1277_36 --entry w_1277_37 \
-    --entry w_1277_38 --entry w_1277_40 --entry w_1279_12 --entry w_1279_8 --entry w_1281_15 --entry w_1281_9 \
-    --entry w_1301_10 --entry w_1301_21 \
-    --entry w_10_16 --entry w_1259_9 --entry w_1260_10 --entry w_1260_8 --entry w_1482_101 --entry w_1559_9 \
-    --entry w_1_24 --entry w_2_0 --entry w_2_4 --entry w_5_22 --entry w_778_20 --entry w_7_0 \
-    --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
+    "${entries[@]}"
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
 python3 scripts/workloads/googlesql_unicode.py "$out/src"

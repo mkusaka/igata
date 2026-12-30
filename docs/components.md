@@ -180,8 +180,10 @@ object, waits for a host result with 17 fields and returns it through
 calls in reverse order and collects before each poll.
 
 The direct-result `async gc` signature from wasmparser 0.264 remains
-available. Without a packed status slot, it polls a pending host import
-inside the core call, charging fuel and checking cancellation on each poll.
+available. Without a packed status slot, cooperative callers park the core
+register range until the host or nested component replies. See the
+[direct GC tests](../tests/guests/gc-direct-poll.wat) for tail calls,
+cancellation, backpressure and result validation.
 A GC `task.return` can infer its core type from its result declaration. The runtime lifts
 the value immediately, including reference payloads. GC callbacks require
 a single core `i32` control result and must finish via `task.return` or
