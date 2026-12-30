@@ -1037,3 +1037,12 @@ fn stream_round_trip_between_memory32_and_memory64() {
         include_str!("fixtures/memory-stream.in"),
     );
 }
+
+#[test]
+fn canonical_strings_encode_directly_in_both_memory_widths() {
+    run_input(
+        "direct-strings",
+        std::path::Path::new("scripts/workloads/component_text.wat"),
+        include_str!("fixtures/direct-strings.in"),
+    );
+}

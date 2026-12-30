@@ -5,6 +5,38 @@ const OOB: Trap = Trap::MemoryOutOfBounds;
 const LIMIT: Trap = Trap::ResourceLimitExceeded;
 const MAX_BYTES: usize = 16 << 20;
 
+// Work in byte lanes. Continuation bytes contribute zero code units,
+// 4-byte leaders contribute two and the remaining leaders contribute one.
+// Every lane contains 0..=2, so summing eight lanes cannot overflow a byte.
+fn utf16_units(text: &str) -> usize {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    let (groups, tail) = text.as_bytes().as_chunks::<8>();
+    let whole: usize = groups.iter().map(|&bytes| {
+        let x = u64::from_ne_bytes(bytes);
+        let high = x >> 7;
+        let second = x >> 6;
+        let cont = high & !second & ONES;
+        let pair = high & second & (x >> 5) & (x >> 4) & ONES;
+        let lanes = ONES - cont + pair;
+        (lanes.wrapping_mul(ONES) >> 56) as usize
+    }).sum();
+    whole + tail.iter().map(|&b| {
+        usize::from(b & 0xc0 != 0x80) + usize::from(b >= 0xf0)
+    }).sum::<usize>()
+}
+
+fn latin1_text(text: &str) -> bool {
+    // Every byte in valid UTF-8 for Latin-1 is below 0xc4. Check for a
+    // 11xxxxxx prefix with a nonzero bit among positions 2 through 5.
+    const MASK: u64 = 0x3c3c_3c3c_3c3c_3c3c;
+    const HIGH: u64 = 0x4040_4040_4040_4040;
+    let (groups, tail) = text.as_bytes().as_chunks::<8>();
+    groups.iter().all(|&bytes| {
+        let x = u64::from_ne_bytes(bytes);
+        x & (x >> 1) & ((x & MASK) + MASK) & HIGH == 0
+    }) && tail.iter().all(|&b| b <= 0xc3)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum T {
     Unit,
@@ -662,40 +694,92 @@ impl<H: Host> Instance<H> {
                 if text.len() > MAX_BYTES {
                     return Err(LIMIT);
                 }
-                use std::borrow::Cow;
-                let (bytes, len) = match sig.encoding {
-                    0 => (Cow::Borrowed(text.as_bytes()), text.len() as u64),
-                    2 if text.is_ascii() => (Cow::Borrowed(text.as_bytes()), text.len() as u64),
-                    2 if text.chars().all(|c| c as u32 <= 255) => {
-                        let bytes = text.chars().map(|c| c as u8).collect::<Vec<_>>();
-                        let len = bytes.len() as u64;
-                        (Cow::Owned(bytes), len)
-                    }
+                let bytes = text.as_bytes();
+                let compact = sig.encoding == 2;
+                let ascii = sig.encoding != 0 && text.is_ascii();
+                // In valid UTF-8 all Latin-1 scalars begin with ASCII,
+                // 0xc2 or 0xc3, and continuation bytes are below 0xc0.
+                let latin = compact && (ascii || latin1_text(text));
+                let wide = sig.encoding != 0 && !latin;
+                // A uniform UTF-8 width gives the exact allocation size
+                // immediately and permits independent, vectorizable writes.
+                // Mixed strings are faster with one streaming encode pass.
+                let width = if !wide || ascii {
+                    1
+                } else if bytes.len().is_multiple_of(2)
+                    && bytes.as_chunks::<2>().0.iter().all(|b| b[0] & 0xe0 == 0xc0)
+                {
+                    2
+                } else if bytes.len().is_multiple_of(3)
+                    && bytes.as_chunks::<3>().0.iter().all(|b| b[0] & 0xf0 == 0xe0)
+                {
+                    3
+                } else if bytes.len().is_multiple_of(4)
+                    && bytes.as_chunks::<4>().0.iter().all(|b| b[0] >= 0xf0)
+                {
+                    4
+                } else {
+                    0
+                };
+                let mut encoded = Vec::new();
+                let units = match width {
+                    1 if latin && !ascii => text.chars().count(),
+                    1 => bytes.len(),
+                    2 | 4 => bytes.len() / 2,
+                    3 => bytes.len() / 3,
                     _ => {
-                        let mut bytes = Vec::with_capacity((text.len() * 2).min(MAX_BYTES));
-                        for u in text.encode_utf16() {
-                            if bytes.len() == MAX_BYTES {
+                        encoded.reserve_exact((text.len() * 2).min(MAX_BYTES));
+                        for unit in text.encode_utf16() {
+                            if encoded.len() == MAX_BYTES {
                                 return Err(LIMIT);
                             }
-                            bytes.extend_from_slice(&u.to_le_bytes());
+                            encoded.extend_from_slice(&unit.to_le_bytes());
                         }
-                        let len = (bytes.len() / 2) as u64
-                            | if sig.encoding == 2 {
-                                sig.utf16_tag()
-                            } else {
-                                0
-                            };
-                        (Cow::Owned(bytes), len)
+                        encoded.len() / 2
                     }
                 };
-                let p = self.realloc_canonical(
-                    sig,
-                    bytes.len(),
-                    if sig.encoding == 0 { 1 } else { 2 },
-                )?;
-                if !bytes.is_empty() {
-                    self.mem_mut(sig)?[p..p + bytes.len()].copy_from_slice(&bytes);
+                let size = if wide { units * 2 } else { units };
+                let p = self.realloc_canonical(sig, size, if sig.encoding == 0 { 1 } else { 2 })?;
+                if size != 0 {
+                    let dst = &mut self.mem_mut(sig)?[p..p + size];
+                    if !wide && bytes.len() == units {
+                        dst.copy_from_slice(bytes);
+                    } else if latin && bytes.len() == 2 * units {
+                        for (slot, &[hi, lo]) in dst.iter_mut().zip(bytes.as_chunks::<2>().0) {
+                            *slot = (hi << 6) | (lo & 63);
+                        }
+                    } else if latin {
+                        for (slot, c) in dst.iter_mut().zip(text.chars()) {
+                            *slot = c as u8;
+                        }
+                    } else if ascii {
+                        for (slot, &b) in dst.as_chunks_mut::<2>().0.iter_mut().zip(bytes) {
+                            *slot = [b, 0];
+                        }
+                    } else if width == 2 {
+                        for (slot, &[a, b]) in dst.as_chunks_mut::<2>().0.iter_mut().zip(bytes.as_chunks::<2>().0) {
+                            *slot = [(a << 6) | (b & 63), (a & 31) >> 2];
+                        }
+                    } else if width == 3 {
+                        for (slot, &[a, b, c]) in dst.as_chunks_mut::<2>().0.iter_mut().zip(bytes.as_chunks::<3>().0) {
+                            *slot = [(b << 6) | (c & 63), (a << 4) | ((b & 63) >> 2)];
+                        }
+                    } else if width == 4 {
+                        for (slot, &[a, b, c, d]) in dst.as_chunks_mut::<4>().0.iter_mut().zip(bytes.as_chunks::<4>().0) {
+                            let scalar = (u32::from(a & 7) << 18)
+                                | (u32::from(b & 63) << 12)
+                                | (u32::from(c & 63) << 6)
+                                | u32::from(d & 63);
+                            let x = scalar - 0x10000;
+                            let hi = 0xd800 | (x >> 10) as u16;
+                            let lo = 0xdc00 | (x as u16 & 1023);
+                            *slot = [hi as u8, (hi >> 8) as u8, lo as u8, (lo >> 8) as u8];
+                        }
+                    } else {
+                        dst.copy_from_slice(&encoded);
+                    }
                 }
+                let len = units as u64 | if compact && wide { sig.utf16_tag() } else { 0 };
                 out.extend([p as u64, len]);
                 return Ok(());
             }
