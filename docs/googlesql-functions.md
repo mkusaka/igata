@@ -106,7 +106,7 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `$not_like_all_array`, `$not_like_any`, `$not_like_any_array`, `grouping`,
 `typeof`.
 
-## Geography and S2 operations awaiting execution (74)
+## Geography and S2 dispatch (74)\n\nSee the [geographic query notes](large.md#geographic-queries) for shape and overload limits.
 
 `s2_cellidfrompoint`, `s2_coveringcellids`, `st_angle`, `st_area`, `st_asbinary`,
 `st_asgeojson`, `st_askml`, `st_astext`, `st_azimuth`, `st_boundary`,

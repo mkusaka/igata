@@ -968,6 +968,27 @@ These are source sizes, not measurements of peak process memory.
 `cargo test --test sharding` exercises a single guest body across two
 crates, direct calls, signed arithmetic, branches and a fuel trap.
 
+### Geographic queries
+
+The generated library and CLI accept GEOGRAPHY columns as WKT. The guest
+analyzer resolves the function signatures. The [geographic evaluator](../scripts/workloads/googlesql_geography.rs)
+covers 74 distinct names. The [eleven guest tests](https://github.com/mkusaka/igata/actions/runs/52733428857)
+use the same pinned analyzer in V8 and include at least one call to each
+name. The [translated guest run](https://github.com/mkusaka/igata/actions/runs/52732150550)
+covers the initial seven cases. Tests include antimeridian topology,
+binary round trips, centroid identity, group reductions, density clusters
+and nearest neighbors.
+
+Name coverage does not certify every overload. Coordinates are longitude
+and latitude in degrees. Distances use meters and default to a sphere.
+The spheroidal distance option operates on points. Topology uses a
+gnomonic projection and requires a common open hemisphere. The covering
+uses a bounding cap. It can include excess cells. Buffers currently start
+from points. Non-default repair, planar edge interpretation, complex KML,
+large oriented polygon interiors and some mixed-dimension overlays remain
+outside the tested subset. Serialized MAP values require ordinary geography
+constructors. Spatial workloads retain the query work and memory limits.
+
 ### Sliding frames
 
 Bounded MIN, MAX, BIT_AND, BIT_OR, BIT_XOR, LOGICAL_AND and LOGICAL_OR
