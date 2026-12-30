@@ -1,0 +1,94 @@
+use igata_guest::{Instance, Limits, Trap::*};
+
+fn main() {
+    let mut g = Instance::new((), Limits::default()).unwrap();
+    let mut run = |launch: bool, b: &[u8]| {
+        g.rt.memory[..b.len()].copy_from_slice(b);
+        g.rt.memory[b.len()] = 11;
+        let n = b.len() as i32 + 1;
+        if launch {
+            g.export_launch(n)
+        } else {
+            g.export_run(n)
+        }
+    };
+    // Dynamic handler, translated producer. The block gets a payload and a fresh continuation.
+    let mut code = vec![0, 2, 2, 210, 0, 224, 0, 227, 0, 1, 0, 0, 0, 15, 11];
+    let base = code.len();
+    code.extend([227, 1, 0]);
+    assert_eq!(run(false, &code), Ok(14));
+    code.truncate(base);
+    code.extend([228, 1, 1, 0]);
+    assert_eq!(run(false, &code), Ok(8));
+    let mut byref = vec![1, 1, 100, 1];
+    byref.extend_from_slice(&code[1..base]);
+    byref.extend([
+        33, 0, 26, 2, 105, 31, 64, 1, 3, 0, 65, 40, 8, 1, 11, 0, 11, 32, 0, 229, 1, 0,
+    ]);
+    assert_eq!(run(false, &byref), Ok(41));
+    assert_eq!(
+        run(false, &[0, 65, 42, 210, 1, 224, 1, 225, 1, 0, 227, 0, 0]),
+        Ok(42)
+    );
+    assert_eq!(run(false, &[0, 208, 0, 227, 0, 0]), Err(NullReference));
+    assert_eq!(
+        run(false, &[0, 210, 0, 224, 0, 227, 0, 0]),
+        Err(UncaughtException(0))
+    );
+    assert_eq!(
+        run(
+            false,
+            &[
+                1, 1, 99, 1, 65, 1, 210, 1, 224, 1, 34, 0, 227, 1, 0, 32, 0, 227, 1, 0
+            ]
+        ),
+        Err(InvalidReference)
+    );
+    // Static handler, dynamic producer. Resume after suspend and switch.
+    assert_eq!(run(true, &[0, 65, 7, 226, 0, 65, 2, 108]), Ok(20));
+    assert_eq!(
+        run(true, &[0, 65, 13, 210, 2, 224, 3, 230, 3, 2, 65, 4, 106]),
+        Ok(17)
+    );
+    for bad in [
+        &[0, 210, 1, 224, 0, 227, 0, 0][..],
+        &[0, 210, 0, 224, 0, 227, 0, 1, 1, 0],
+        &[0, 210, 0, 224, 0, 227, 0, 1, 0, 0, 0],
+        &[0, 210, 0, 224, 0, 225, 0, 1, 227, 1, 0],
+        &[0, 210, 0, 224, 0, 228, 0, 0, 0],
+        &[0, 210, 0, 224, 0, 230, 0, 2],
+        &[0, 65, 0, 8, 0],
+        &[0, 208, 0, 251, 20, 0],
+        &[1, 1, 100, 0, 32, 0, 227, 0, 0],
+        &[
+            1, 1, 100, 0, 2, 64, 210, 0, 224, 0, 33, 0, 11, 32, 0, 227, 0, 0,
+        ],
+        &[
+            1, 1, 100, 0, 65, 1, 4, 64, 210, 0, 224, 0, 33, 0, 5, 32, 0, 26, 11, 65, 0,
+        ],
+    ] {
+        assert_eq!(run(false, bad), Err(Unreachable), "{bad:x?}");
+    }
+
+    // Both handler and suspended function are runtime definitions.
+    for (producer, handler, expected) in [
+        (
+            &[0, 65, 7, 226, 0, 65, 2, 108, 11][..],
+            &[
+                0, 2, 2, 35, 0, 224, 0, 227, 0, 1, 0, 0, 0, 15, 11, 227, 1, 0,
+            ][..],
+            14,
+        ),
+        (
+            &[0, 65, 13, 210, 2, 224, 3, 230, 3, 2, 65, 4, 106, 11],
+            &[0, 35, 0, 224, 0, 227, 0, 1, 1, 2],
+            17,
+        ),
+    ] {
+        g.rt.memory[..producer.len()].copy_from_slice(producer);
+        g.export_install(producer.len() as i32).unwrap();
+        g.rt.memory[..handler.len()].copy_from_slice(handler);
+        g.rt.memory[handler.len()] = 11;
+        assert_eq!(g.export_run(handler.len() as i32 + 1), Ok(expected));
+    }
+}

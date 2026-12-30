@@ -1,7 +1,9 @@
 //! Checked runtime fallback for guest-provided func.new bodies.
 //! Generated only in modules using the function environment extension.
 use super::{DYNAMIC_PROFILE, Runtime, SIGNATURES, Step, Trap, binary, simd, unary, vector_memory};
+mod continuation;
 mod gc_ops;
+pub use continuation::Event;
 use std::borrow::Cow;
 use std::sync::Arc;
 type Ty = u64;
@@ -15,6 +17,7 @@ const F: Ty = 0x7d;
 const D: Ty = 0x7c;
 const V: Ty = 0x7b;
 const FUNC: Ty = 0x70;
+const CONT: Ty = 0x68;
 const EXN: Ty = 0x69;
 
 const ARRAY: Ty = 0x6a;
@@ -31,7 +34,7 @@ fn kind(t: Ty) -> Ty {
     t & 255
 }
 fn reference(t: Ty) -> bool {
-    (EXN..=0x74).contains(&kind(t))
+    (CONT..=0x75).contains(&kind(t))
 }
 fn index(t: Ty) -> Option<usize> {
     (t >> 12).checked_sub(1).map(|x| x as usize)
@@ -41,6 +44,7 @@ fn family(t: Ty) -> Ty {
         FUNC | 0x73 => FUNC,
         EXTERN | 0x72 => EXTERN,
         EXN | 0x74 => EXN,
+        CONT | 0x75 => CONT,
         _ => ANY,
     };
     top | (t & SHARED)
@@ -56,7 +60,7 @@ fn subtype(actual: Ty, expected: Ty) -> bool {
     {
         return false;
     }
-    if matches!(kind(actual), 0x71..=0x74) {
+    if matches!(kind(actual), 0x71..=0x75) {
         return true;
     }
     if let Some(target) = index(expected) {
@@ -80,6 +84,7 @@ pub struct Field {
 }
 #[derive(Debug)]
 pub struct Layout {
+    pub continuation: Option<Ty>,
     pub descriptor: Option<Ty>,
     pub ty: Ty,
     pub fields: &'static [Field],
@@ -151,6 +156,9 @@ struct Label {
 }
 #[derive(Debug)]
 enum Op {
+    New(usize),
+    Bind(usize),
+    Event(Arc<Event>),
     Gc(gc_ops::Action),
     Trap,
     Nop,
@@ -306,7 +314,7 @@ impl Bytes<'_> {
         };
         let id = self.leb(33, true)? as i64;
         if id < 0 {
-            if !(-23..=-12).contains(&id) || flag == EXACT {
+            if !(-24..=-11).contains(&id) || flag == EXACT {
                 return Err(BAD);
             }
             Ok(flag | (id + 128) as Ty)
@@ -362,6 +370,7 @@ fn value(t: Ty) -> R<Ty> {
 }
 
 struct Block {
+    init_height: usize,
     scope: Option<usize>,
     kind: u8,
     label: usize,
@@ -428,20 +437,26 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     for _ in 0..r.idx()? {
         let n = r.idx()?;
         let ty = r.val(site)?;
-        if ty & REQUIRED != 0 {
-            return Err(BAD);
-        }
         let end = locals.len().checked_add(n).ok_or(BAD)?;
         if end > 50000 {
             return Err(BAD);
         }
         locals.resize(end, ty);
     }
+    // Definite initialization is scoped to each control arm. Keep a log
+    // of first writes so an end/else can roll back without a bitmap copy.
+    let mut initialized: Vec<bool> = locals
+        .iter()
+        .enumerate()
+        .map(|(i, t)| i < sig.params.len() || t & REQUIRED == 0)
+        .collect();
+    let mut writes = Vec::new();
     let local = locals.len();
     let mut slots = local.max(sig.results.len());
     let mut s = Stack {
         types: vec![],
         blocks: vec![Block {
+            init_height: 0,
             scope: None,
             kind: 0,
             label: 0,
@@ -496,7 +511,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                             r.byte()?;
                             (&[], Cow::Borrowed(&[]))
                         }
-                        0x63..=0x65 | 0x69..=0x74 | 0x7b..=0x7f => {
+                        0x63..=0x65 | 0x68..=0x75 | 0x7b..=0x7f => {
                             (&[], Cow::Owned(vec![r.val(site)?]))
                         }
                         _ => {
@@ -520,6 +535,9 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         }
                         let (tag, args): (_, &[Ty]) = if kind < 2 {
                             let (tag, t) = site.tags.get(r.idx()?).ok_or(BAD)?;
+                            if !t.results.is_empty() {
+                                return Err(BAD);
+                            }
                             (Some(*tag), t.params)
                         } else {
                             (None, &[])
@@ -541,6 +559,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 };
                 let count = if op == 3 { params.len() } else { result.len() };
                 s.blocks.push(Block {
+                    init_height: writes.len(),
                     scope,
                     kind: op,
                     label: labels.len(),
@@ -561,6 +580,9 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 let result = s.blocks.last().ok_or(BAD)?.result.clone();
                 s.consume(&result)?;
                 let mut b = s.blocks.pop().ok_or(BAD)?;
+                for i in writes.drain(b.init_height..) {
+                    initialized[i] = false;
+                }
                 if s.types.len() != b.base {
                     return Err(BAD);
                 }
@@ -629,6 +651,9 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
             }
             8 => {
                 let (tag, ty) = site.tags.get(r.idx()?).ok_or(BAD)?;
+                if !ty.results.is_empty() {
+                    return Err(BAD);
+                }
                 s.consume(ty.params)?;
                 s.unreachable();
                 Op::Throw(*tag, ty.params.len())
@@ -710,6 +735,12 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 let t = *locals.get(i).ok_or(BAD)?;
                 if op != 32 {
                     s.pop(t)?;
+                    if !initialized[i] {
+                        writes.push(i);
+                        initialized[i] = true;
+                    }
+                } else if !initialized[i] {
+                    return Err(BAD);
                 }
                 if op != 33 {
                     s.push(t)?;
@@ -897,7 +928,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     let mut args = ts.to_vec();
                     let from = r.heap(site)? | if flags & 1 == 0 { REQUIRED } else { 0 };
                     let mut to = r.heap(site)? | if flags & 2 == 0 { REQUIRED } else { 0 };
-                    if family(from) != family(to) {
+                    if kind(family(to)) == CONT || family(from) != family(to) {
                         return Err(BAD);
                     }
                     let described = n >= 37;
@@ -922,6 +953,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     Op::Gc(gc_ops::decode(n, &mut r, &mut s, site)?)
                 }
             }
+            0xe0..=0xe6 => continuation::decode(op, &mut r, &mut s, site, h, code.len() + 1)?,
             0xfd => vector(&mut r, &mut s, site)?,
             0xfe => atomic(&mut r, &mut s, site)?,
             _ => return Err(BAD),
@@ -936,6 +968,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
         return Err(BAD);
     }
     code.push((local, Op::Return));
+    continuation::resolve(&mut code, &labels)?;
     Ok(Program {
         handlers,
         scopes,
@@ -1177,7 +1210,14 @@ fn catch(
     Ok(None)
 }
 
-pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: usize) -> R<Step> {
+pub fn run(
+    rt: &mut Runtime,
+    x: &mut [u64],
+    hi: &mut [u64],
+    mut pc: usize,
+    id: usize,
+    base: usize,
+) -> R<Step> {
     let p = Arc::clone(program(rt, id)?);
     if pc == 0 {
         for &i in &p.nullable {
@@ -1210,6 +1250,28 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
         let h = *height;
         let mut branch = None;
         match *op {
+            Op::Event(ref ev) => return Ok(Step::RuntimeTransfer(ev.clone())),
+            Op::New(sig) => {
+                let raw = x[h - 1];
+                if raw == u64::MAX {
+                    return Err(Trap::NullReference);
+                }
+                x[h - 1] = rt.fibers.new_func(
+                    super::indirect_at(raw, sig, rt)?,
+                    rt.limits.max_stack_values.saturating_sub(base + x.len()),
+                )?;
+            }
+            Op::Bind(n) => {
+                let a = h - 1;
+                let lo = a - n;
+                x[lo] = rt.fibers.bind(
+                    x[a],
+                    &x[lo..a],
+                    &hi[lo..a],
+                    true,
+                    rt.limits.max_stack_values.saturating_sub(base + x.len()),
+                )?;
+            }
             Op::Gc(ref action) => action.apply(rt, x, hi, h)?,
             Op::Trap => return Err(BAD),
             Op::Nop => {}

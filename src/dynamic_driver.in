@@ -28,5 +28,5 @@ fn dispatch_code(
     if id < FUNCS.len() {
         return code.ok_or(Trap::UnknownImport)?(rt, x, hi, pc, base);
     }
-    dynamic::run(rt, x, hi, pc, id)
+    dynamic::run(rt, x, hi, pc, id, base)
 }

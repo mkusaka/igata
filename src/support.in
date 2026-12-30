@@ -1,4 +1,5 @@
 pub enum Step {
+    // @runtime-transfer
     Transfer(&'static fibers::Transfer),
     Return,
     Throw(u64, usize),

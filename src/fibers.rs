@@ -34,6 +34,25 @@ pub enum Transfer {
     },
 }
 
+#[derive(Clone, Debug)]
+pub enum Handlers {
+    Static(&'static [Handler]),
+    Owned(std::sync::Arc<[Handler]>),
+}
+impl Default for Handlers {
+    fn default() -> Self {
+        Self::Static(&[])
+    }
+}
+impl Handlers {
+    fn get(&self) -> &[Handler] {
+        match self {
+            Self::Static(h) => h,
+            Self::Owned(h) => h,
+        }
+    }
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct Context {
     pub at: Location,
@@ -41,7 +60,7 @@ pub struct Context {
     pub low: Vec<u64>,
     pub high: Vec<u64>,
     pub dst: usize,
-    pub handlers: &'static [Handler],
+    pub handlers: Handlers,
 }
 
 impl Context {
@@ -168,7 +187,7 @@ impl Store {
     }
     pub fn find(&self, tag: u32, switch: bool) -> Result<(usize, Handler), Trap> {
         for (i, parent) in self.active.iter().enumerate().rev() {
-            for &h in parent.handlers {
+            for &h in parent.handlers.get() {
                 match h {
                     Handler::Label(t, ..) if !switch && t == tag => return Ok((i, h)),
                     Handler::Switch(t) if switch && t == tag => return Ok((i, h)),

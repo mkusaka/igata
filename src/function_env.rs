@@ -509,9 +509,6 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 return Err("missing type binding".into());
             };
             let id = idx.as_module_index().ok_or("invalid type binding")?;
-            if m.continuations.contains_key(&id) {
-                return Err("continuation binding requires a continuation environment".into());
-            }
             ids.push(id);
             refs.read()?;
         }
@@ -646,12 +643,14 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                     field.ty.mutable
                 )?;
             }
+            let target = m.continuations.get(&t).copied();
             write!(
                 types,
-                "dynamic::Layout{{descriptor:{:?},ty:{},signature:{},fields:&[{fields}]}},",
+                "dynamic::Layout{{continuation:{:?},descriptor:{:?},ty:{},signature:{},fields:&[{fields}]}},",
+                target.map(|f| concrete(&m, f)),
                 descriptors[t as usize],
                 concrete(&m, t),
-                signature(&m, &m.types[t as usize])
+                signature(&m, &m.types[target.unwrap_or(t) as usize])
             )?;
         }
         let mut tables = String::new();
@@ -682,10 +681,10 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             for (index, &actual) in m.funcs.iter().enumerate().take(offset + m.imports.len()) {
                 let mut at = Some(actual);
                 while let Some(t) = at {
-                    if bound_types[k]
-                        .iter()
-                        .any(|&wanted| m.canonical(wanted) == m.canonical(t))
-                    {
+                    if bound_types[k].iter().any(|&wanted| {
+                        m.canonical(*m.continuations.get(&wanted).unwrap_or(&wanted))
+                            == m.canonical(t)
+                    }) {
                         calls.push(index as u32);
                         break;
                     }

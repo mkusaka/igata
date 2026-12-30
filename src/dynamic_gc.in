@@ -63,7 +63,9 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
         20..=23 => {
             let target = r.heap(site)? | if n & 1 == 0 { REQUIRED } else { 0 };
             let src = s.pop(0)?;
-            if src != 0 && (!reference(src) || family(src) != family(target)) {
+            if kind(family(target)) == CONT
+                || src != 0 && (!reference(src) || family(src) != family(target))
+            {
                 return Err(BAD);
             }
             s.push(if n < 22 { I } else { target })?;

@@ -3,7 +3,7 @@ impl<H: Host> Instance<H> {
         &mut self,
         at: fibers::Location,
         dst: usize,
-        handlers: &'static [fibers::Handler],
+        handlers: fibers::Handlers,
     ) -> fibers::Context {
         // A completed call can leave a larger scratch buffer behind. Park
         // only live registers, and avoid retaining a large allocation for
@@ -51,6 +51,7 @@ impl<H: Host> Instance<H> {
         id: usize,
         base: usize,
         event: &fibers::Transfer,
+        owned: Option<std::sync::Arc<[fibers::Handler]>>,
     ) -> Result<fibers::Location, Trap> {
         use fibers::{Handler, Transfer::*};
         let limit = self.rt.limits.max_stack_values;
@@ -75,7 +76,11 @@ impl<H: Host> Instance<H> {
                 ..
             } => {
                 let mut stack = self.rt.fibers.take(self.values[dst + n])?;
-                let parent = self.save_fiber(at, dst, handlers);
+                let parent = self.save_fiber(
+                    at,
+                    dst,
+                    owned.map_or(fibers::Handlers::Static(handlers), fibers::Handlers::Owned),
+                );
                 self.rt.fibers.push(parent);
                 if reference || throw.is_some() {
                     self.rt.pending = Some(match throw {
@@ -106,7 +111,7 @@ impl<H: Host> Instance<H> {
                     None
                 };
                 let mut chain = self.rt.fibers.split_off(index + 1);
-                chain.push(self.save_fiber(at, dst, &[]));
+                chain.push(self.save_fiber(at, dst, fibers::Handlers::default()));
                 low.push(self.rt.fibers.store(chain, limit)?);
                 if WIDE {
                     high.push(0);

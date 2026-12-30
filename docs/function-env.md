@@ -96,13 +96,25 @@ including when that callee uses static guest code.
 
 The [aggregate decoder](../src/dynamic_gc.in) uses the enclosing module's
 canonical identities and subtype graph. Type bindings can select guest
-functions, structs and arrays. The interpreter checks field mutability,
+functions, continuations, structs and arrays. The interpreter checks field mutability,
 packed widths, typed table access, signed and unsigned reads, and reference
 casts before execution. It supports nullable and exact concrete types,
 null and cast branches, i31 values, custom descriptors and descriptor
 identity tests. Allocations, including those in shared layouts, use the
 same heap as the translated functions. Automatic collections trace live
 registers in the current frame and suspended callers.
+
+## Stack switching
+
+The [continuation decoder](../src/dynamic_cont.in) validates bound function
+types, partial application, tag payloads and handler destinations when a
+function is created. It resolves resume tables into immutable arrays that
+suspended frames and snapshots can share. Dynamic and translated functions
+use the same one-shot continuation store, stack quotas and exception path.
+The [stack switching test](../tests/fixtures/environment_cont.in) runs
+each combination of dynamic and translated producers and handlers. It
+covers suspension, switching, resumption with a tag or exception reference,
+invalid targets, nulls and reuse.
 
 ## Validation and limits
 
@@ -132,13 +144,14 @@ registers in the current frame and suspended callers.
 - The compiler specializes at most 64 site/body pairs with up to 4,096
   bytes per hint. It skips excess hints. Runtime bodies can use up to
   65,536 bytes. Runtime signatures and locals accept scalar and vector
-  types and reference types. Additional reference locals must be nullable.
+  types and reference types. Non-nullable locals require
+  definite initialization before they can be read, with writes scoped
+  to the current block or conditional arm.
   The runtime accepts up to 50,000
   parameters and locals combined. It supports wide arithmetic, memory
   discard, pause and explicit atomic ordering. The memory lock provides
-  stronger ordering for acquire and release operations. Continuation
-  declarations and nested function environments are outside the current
-  decoder. The draft defines no environment imports for data or element
+  stronger ordering for acquire and release operations. Nested function
+  environments are outside the current decoder. The draft defines no environment imports for data or element
   segments, so segment-index instructions are rejected.
 - Runtime decoding charges one fuel unit per byte. Each executed instruction
   and the final return charge a unit. Live register and call frames obey

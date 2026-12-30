@@ -1,0 +1,168 @@
+//! Resolve continuation operations at installation. The runtime shares
+//! immutable handler lists with suspended contexts and their snapshots.
+use super::*;
+use crate::fibers::{Handler, Transfer};
+
+#[derive(Debug)]
+pub struct Event {
+    pub transfer: Transfer,
+    pub handlers: Arc<[Handler]>,
+}
+
+fn cont(site: &Site, i: usize) -> R<&Layout> {
+    site.types
+        .get(i)
+        .filter(|l| l.continuation.is_some())
+        .ok_or(BAD)
+}
+
+fn signature(site: &Site, t: Ty) -> R<&Signature> {
+    site.types
+        .iter()
+        .find(|l| l.ty == t & !(REQUIRED | EXACT) && l.continuation.is_some())
+        .map(|l| &l.signature)
+        .ok_or(BAD)
+}
+fn compatible(src: &[Ty], dst: &[Ty]) -> bool {
+    src.len() == dst.len() && src.iter().zip(dst).all(|(&a, &b)| subtype(a, b))
+}
+
+pub(super) fn decode(
+    op: u8,
+    r: &mut Bytes,
+    s: &mut Stack,
+    site: &Site,
+    h: usize,
+    pc: usize,
+) -> R<Op> {
+    let mut handlers = Vec::new();
+    let tag = |r: &mut Bytes| site.tags.get(r.idx()?).ok_or(BAD);
+    let transfer = if op == 0xe2 {
+        let &(id, ref sig) = tag(r)?;
+        s.consume(sig.params)?;
+        s.types.extend_from_slice(sig.results);
+        let count = sig.params.len();
+        Transfer::Suspend {
+            lo: h.saturating_sub(count),
+            count,
+            pc,
+            tag: id,
+        }
+    } else {
+        let t = cont(site, r.idx()?)?;
+        let sig = &t.signature;
+        if op == 0xe0 {
+            let f = t.continuation.ok_or(BAD)?;
+            s.pop(f)?;
+            s.push(t.ty | REQUIRED)?;
+            return Ok(Op::New(index(f).ok_or(BAD)?));
+        }
+        s.pop(t.ty)?;
+        if op == 0xe1 {
+            let next = cont(site, r.idx()?)?;
+            let target = &next.signature;
+            let count = sig
+                .params
+                .len()
+                .checked_sub(target.params.len())
+                .ok_or(BAD)?;
+            if !compatible(target.params, &sig.params[count..])
+                || !compatible(sig.results, target.results)
+            {
+                return Err(BAD);
+            }
+            s.consume(&sig.params[..count])?;
+            s.push(next.ty | REQUIRED)?;
+            return Ok(Op::Bind(count));
+        }
+        if op == 0xe6 {
+            let &(id, ref ts) = tag(r)?;
+            let (&last, args) = sig.params.split_last().ok_or(BAD)?;
+            let next = signature(site, last)?;
+            if !ts.params.is_empty()
+                || !compatible(sig.results, ts.results)
+                || !compatible(ts.results, next.results)
+            {
+                return Err(BAD);
+            }
+            s.consume(args)?;
+            s.types.extend_from_slice(next.params);
+            let count = args.len();
+            Transfer::Switch {
+                lo: h.saturating_sub(count + 1),
+                count,
+                pc,
+                tag: id,
+            }
+        } else {
+            let (args, throw) = match op {
+                0xe3 => (sig.params, None),
+                0xe4 => {
+                    let &(id, ref ts) = tag(r)?;
+                    if !ts.results.is_empty() {
+                        return Err(BAD);
+                    }
+                    (ts.params, Some(id))
+                }
+                0xe5 => (&[EXN][..], None),
+                _ => return Err(BAD),
+            };
+            s.consume(args)?;
+            for _ in 0..r.idx()? {
+                let kind = r.byte()?;
+                let &(id, ref ts) = tag(r)?;
+                handlers.push(match kind {
+                    0 => {
+                        let (label, types) = s.target(r.idx()?)?;
+                        let (&last, payload) = types.split_last().ok_or(BAD)?;
+                        let next = signature(site, last)?;
+                        if !compatible(ts.params, payload)
+                            || !compatible(next.params, ts.results)
+                            || !compatible(sig.results, next.results)
+                        {
+                            return Err(BAD);
+                        }
+                        Handler::Label(id, 0, label)
+                    }
+                    1 if ts.params.is_empty()
+                        && compatible(sig.results, ts.results)
+                        && compatible(ts.results, sig.results) =>
+                    {
+                        Handler::Switch(id)
+                    }
+                    _ => return Err(BAD),
+                })
+            }
+            s.types.extend_from_slice(sig.results);
+            let count = args.len();
+            Transfer::Resume {
+                lo: h.saturating_sub(count + 1),
+                count,
+                pc,
+                handlers: &[],
+                throw,
+                reference: op == 0xe5,
+            }
+        }
+    };
+    Ok(Op::Event(Arc::new(Event {
+        transfer,
+        handlers: handlers.into(),
+    })))
+}
+
+pub(super) fn resolve(code: &mut [(usize, Op)], labels: &[Label]) -> R<()> {
+    for (_, op) in code {
+        if let Op::Event(ev) = op {
+            let ev = Arc::get_mut(ev).ok_or(BAD)?;
+            for handler in Arc::get_mut(&mut ev.handlers).ok_or(BAD)? {
+                if let Handler::Label(_, slot, jump) = handler {
+                    let label = labels.get(*jump).ok_or(BAD)?;
+                    *slot = label.base;
+                    *jump = label.dest;
+                }
+            }
+        }
+    }
+    Ok(())
+}

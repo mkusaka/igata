@@ -679,9 +679,22 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     let signatures = m.funcs.iter().map(|&t| m.canonical(t)).collect::<Vec<_>>();
     writeln!(support, "pub static SIGNATURES:&[usize]=&{signatures:?};")?;
     objects::emit_subtyping(&m, &mut support)?;
-    support.push_str(include_str!("support.in"));
+    let mut driver = std::borrow::Cow::Borrowed(include_str!("driver.in"));
+    let mut dispatch = std::borrow::Cow::Borrowed(include_str!("support.in"));
+    if dynamic {
+        dispatch = std::borrow::Cow::Owned(dispatch.replace(
+            "// @runtime-transfer",
+            "RuntimeTransfer(std::sync::Arc<dynamic::Event>),",
+        ));
+        driver = std::borrow::Cow::Owned(driver.replace("// @runtime-transfer","Step::RuntimeTransfer(ev) => { (id, base, pc) = self.transfer(id, base, &ev.transfer, Some(ev.handlers.clone()))?; }"));
+    }
+    support.push_str(&dispatch);
     if dynamic {
         output.put(&dir.join("dynamic.rs"), include_str!("dynamic.in"))?;
+        output.put(
+            &dir.join("dynamic/continuation.rs"),
+            include_str!("dynamic_cont.in"),
+        )?;
         output.put(
             &dir.join("dynamic/gc_ops.rs"),
             include_str!("dynamic_gc.in"),
@@ -755,7 +768,7 @@ native-simd=[]
         "const CAN_SWITCH:bool={};",
         !m.continuations.is_empty()
     )?;
-    root.push_str(include_str!("driver.in"));
+    root.push_str(&driver);
     root.push_str(include_str!("switch.in"));
     root.push_str(include_str!("snapshot.in"));
     root.push_str(include_str!("worker.in"));
