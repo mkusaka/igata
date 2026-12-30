@@ -134,3 +134,47 @@ The [mixed guest](../tests/guests/mixed-async.wat) exercises linear and inferred
 [Component invariant 2](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/Text.md#component-invariants) permits synchronous function types to reenter an instance. The [nested fixture](../tests/guests/nested.wat) previously expected every local lift followed by a lower to trap. It now verifies successful ordinary reentry and a trapped attempt to leave the instance during post-return. The caller keeps its task, loans and local storage across reentry.
 
 Async-typed synchronous and callback lifts require exclusive execution. Callback YIELD and WAIT release the lock. A callback cannot resume while another exclusive implicit thread is parked inside a synchronous call. Stackful async lifts and synchronous function types remain eligible. The mixed-ABI driver exercises this ordering alongside cancellation and queued admission.
+
+## Store lockdown
+
+[Component invariant 1](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/Text.md#component-invariants)
+and the [canonical ABI store](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/CanonicalABI.md)
+require lockdown after a trap. Generated components now enforce this by default.
+The first failing execution returns its original trap. Later calls, polls, channel
+operations and attempts to restore the same instance return `Trap::ComponentLocked`.
+The lock covers all siblings, including calls parked before the failure. The host can
+inspect `vm.is_component_locked_down()` or explicitly call `vm.lock_component()`.
+Missing exports, rejected arguments before guest entry, stale poll tokens and
+acknowledged task cancellation do not by themselves lock the store.
+
+To migrate, discard the failed instance. Create a fresh one or construct an
+independent branch with `Instance::from_snapshot(&clean)` from a pre-trap snapshot.
+A fork of the failed state remains locked. A trap does not undo guest writes or
+external host effects. Trusted diagnostics that intentionally inspect cleanup and
+retry on a damaged instance can call `vm.set_legacy_trap_recovery(true)?` before
+execution. This opt-in cannot unlock a failed instance. Call
+`vm.set_legacy_trap_recovery(false)?` to restore strict enforcement for future calls.
+The [lockdown driver](../tests/fixtures/lockdown.in) exercises both policies,
+including a host re-export, parallel invocation and a parked sibling.
+
+## Polling parked siblings
+
+The active scheduler maintains a token-to-call index across the entire instance.
+A poll resolves its owner before switching to the component. The index moves with
+the active scheduler so switching does not clone queued arguments.
+
+The [roots workload](../scripts/workloads/component_roots.rs) alternates 1,024
+blocked polls on the last two siblings under backpressure. Each cell reports
+two medians in microseconds for that batch, with five warmups and 31 timed samples per run.
+The [Instabox comparison](https://github.com/mkusaka/igata/actions/runs/52767142475)
+used release guests in baseline, indexed, indexed, baseline order.
+
+| Siblings | Scan | Indexed |
+| ---: | ---: | ---: |
+| 2 | 69.97 / 70.59 | 38.67 / 39.07 |
+| 64 | 149.40 / 146.92 | 56.20 / 54.52 |
+| 512 | 832.69 / 805.87 | 71.74 / 72.15 |
+
+Run `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh roots`
+with both compiler binaries on the search path. The measurement excludes setup,
+compilation, cancellation and guest execution.
