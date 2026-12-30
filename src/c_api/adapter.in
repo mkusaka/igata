@@ -62,10 +62,11 @@ fn deadline(ms: u64) -> Result<Option<Instant>, Trap> {
     }
 }
 
-pub type Callback = extern "C" fn(usize, usize, Packet) -> Packet;
+pub type Callback = extern "C" fn(usize, u64, usize, Packet) -> Packet;
 
 #[derive(Clone)]
 struct Bindings {
+    id: u64,
     context: usize,
     callback: Option<Callback>,
 }
@@ -87,7 +88,7 @@ impl Bindings {
             packet.high[i] = (arg >> 64) as u64;
         }
         let nested = IN_CALLBACK.replace(true);
-        let result = callback(self.context, index, packet);
+        let result = callback(self.context, self.id, index, packet);
         IN_CALLBACK.set(nested);
         match result.error {
             0 if result.count <= 64 => Ok(result),
@@ -231,13 +232,17 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             ..Limits::default()
         };
         let cancel = limits.cancel.clone();
-        let vm = Instance::new(Bindings { context, callback }, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         let id = registry
             .last
             .checked_add(1)
             .ok_or(Trap::ResourceLimitExceeded)?;
         registry.last = id;
+        // Reserve the identity before start invokes a host callback. The VM
+        // becomes callable only after initialization has succeeded.
+        drop(registry);
+        let vm = Instance::new(Bindings { id, context, callback }, limits)?;
+        let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         registry.handles.insert(id, Guest { vm: Arc::new(Mutex::new(vm)), cancel });
         Ok(id)
     })

@@ -35,14 +35,16 @@ fn literal(bytes: &[u8]) -> String {
     s
 }
 
-fn numeric(ty: ValType) -> Res<u8> {
+fn value_kind(ty: ValType) -> Res<u8> {
     match ty {
         ValType::I32 => Ok(0),
         ValType::I64 => Ok(1),
         ValType::F32 => Ok(2),
         ValType::F64 => Ok(3),
         ValType::V128 => Ok(4),
-        _ => Err("C adapter requires numeric value types".into()),
+        ValType::Ref(RefType::EXTERNREF) => Ok(128),
+        ValType::Ref(RefType::FUNCREF) => Ok(129),
+        _ => Err("C adapter requires numbers, vectors, funcref or externref".into()),
     }
 }
 
@@ -52,7 +54,7 @@ fn types(values: &[ValType]) -> Res<String> {
     }
     let mut codes = vec![];
     for ty in values {
-        codes.push(numeric(*ty)?);
+        codes.push(value_kind(*ty)?);
     }
     Ok(literal(&codes))
 }
@@ -133,7 +135,7 @@ impl Adapter {
                 ExternalKind::Func => (0, "Function".into(), Some(m.sig(export.index))),
                 ExternalKind::Global => {
                     let ty = m.global_types[index];
-                    value = numeric(ty.content_type)?;
+                    value = value_kind(ty.content_type)?;
                     mutable = ty.mutable;
                     shared = ty.shared;
                     (1, format!("Global({index},{mutable},{shared})"), None)

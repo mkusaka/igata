@@ -19,7 +19,7 @@ typedef struct {
     uint32_t max_pages, max_table, max_call_depth;
 } igata_limits_t;
 igata_limits_t igata_abi_defaults(void);
-typedef igata_packet_t (*igata_dispatch_t)(uintptr_t, size_t, igata_packet_t);
+typedef igata_packet_t (*igata_dispatch_t)(uintptr_t, uint64_t, size_t, igata_packet_t);
 igata_status_t igata_abi_new(igata_limits_t, uintptr_t, igata_dispatch_t);
 igata_status_t igata_abi_control(uint64_t, uint32_t, uint64_t);
 void igata_abi_drop(uint64_t);
@@ -37,10 +37,11 @@ typedef uint8_t wasm_mutability_t;
 enum { WASM_CONST, WASM_VAR };
 typedef struct { uint32_t min, max; } wasm_limits_t;
 static const uint32_t wasm_limits_max_default = UINT32_MAX;
+typedef struct igata_handle wasm_ref_t;
 typedef struct { uint64_t lo, hi; } igata_v128_t;
 typedef struct {
     wasm_valkind_t kind;
-    union { int32_t i32; int64_t i64; float f32; double f64; igata_v128_t v128; } of;
+    union { int32_t i32; int64_t i64; float f32; double f64; igata_v128_t v128; wasm_ref_t *ref; } of;
 } wasm_val_t;
 typedef struct { size_t size; wasm_val_t *data; } wasm_val_vec_t;
 typedef struct { wasm_valkind_t kind; } wasm_valtype_t;
@@ -58,7 +59,7 @@ typedef struct igata_type {
 typedef wasm_externtype_t wasm_functype_t;
 typedef struct igata_host_func igata_host_func_t;
 typedef struct igata_native igata_native_t;
-typedef struct {
+typedef struct igata_handle {
     uint64_t id;
     size_t index;
     uint64_t raw;
@@ -71,7 +72,6 @@ typedef struct {
     wasm_func_t **retained;
     size_t count;
 } wasm_instance_t;
-typedef wasm_func_t wasm_ref_t;
 typedef wasm_func_t wasm_global_t;
 typedef wasm_func_t wasm_table_t;
 typedef wasm_func_t wasm_memory_t;
@@ -137,6 +137,11 @@ static inline wasm_val_t igata_v128(uint64_t lo, uint64_t hi) {
     wasm_val_t v; v.kind = IGATA_V128; v.of.v128.lo = lo; v.of.v128.hi = hi;
     return v;
 }
+static inline wasm_val_t igata_ref_value(wasm_valkind_t kind, wasm_ref_t *ref) {
+    wasm_val_t v; v.kind = kind; v.of.ref = ref; return v;
+}
+#define WASM_REF_VAL(x) igata_ref_value(WASM_EXTERNREF, (x))
+#define WASM_INIT_VAL WASM_REF_VAL(NULL)
 #define WASM_I32_VAL(x) igata_i32(x)
 #define WASM_I64_VAL(x) igata_i64(x)
 #define WASM_F32_VAL(x) igata_f32(x)
@@ -196,16 +201,87 @@ static inline void wasm_extern_delete(wasm_extern_t *e) {
 }
 
 static inline igata_limits_t igata_limits_default(void) { return igata_abi_defaults(); }
-static inline void igata_pack(igata_packet_t *packet, size_t i, const wasm_val_t *v) {
+static inline wasm_extern_t *wasm_extern_copy(const wasm_extern_t *e) {
+    if (!e) return NULL;
+    wasm_extern_t *out = (wasm_extern_t *)malloc(sizeof *out);
+    if (out) {
+        *out = *e;
+        if (out->native) ++out->native->refs;
+    }
+    return out;
+}
+static inline wasm_ref_t *igata_reference(uint64_t id, wasm_valkind_t kind, uint64_t raw) {
+    if (raw == UINT64_MAX) return NULL;
+    wasm_ref_t *r = (wasm_ref_t *)malloc(sizeof *r);
+    if (!r) return NULL;
+    r->native = NULL; r->id = id; r->raw = raw; r->kind = kind;
+    r->index = SIZE_MAX;
+    if (r->kind == WASM_FUNCREF) {
+        for (size_t slot = 0; slot < IGATA_EXPORT_COUNT; ++slot) {
+            if (igata_entities[slot].kind == WASM_EXTERN_FUNC && igata_entities[slot].index == r->raw) {
+                r->index = slot;
+                break;
+            }
+        }
+    }
+    return r;
+}
+static inline bool igata_ref_valid(uint64_t id, wasm_valkind_t kind, const wasm_ref_t *r) {
+    if (!r) return true;
+    if (r->native || r->id != id || r->kind != kind) return false;
+    return r->index == SIZE_MAX || kind == WASM_FUNCREF;
+}
+static inline bool igata_ref_kind(wasm_valkind_t k) { return k == WASM_FUNCREF || k == WASM_EXTERNREF; }
+static inline void wasm_val_delete(wasm_val_t *v) {
+    if (igata_ref_kind(v->kind)) { wasm_extern_delete(v->of.ref); v->of.ref = NULL; }
+}
+static inline void wasm_val_copy(wasm_val_t *out, const wasm_val_t *v) {
+    *out = *v;
+    if (igata_ref_kind(v->kind)) out->of.ref = wasm_extern_copy(v->of.ref);
+}
+static inline void wasm_val_vec_new_empty(wasm_val_vec_t *v) { v->size = 0; v->data = NULL; }
+static inline void wasm_val_vec_new_uninitialized(wasm_val_vec_t *v, size_t n) {
+    v->data = n ? (wasm_val_t *)calloc(n, sizeof *v->data) : NULL;
+    v->size = v->data ? n : 0;
+}
+static inline void wasm_val_vec_new(wasm_val_vec_t *v, size_t n, const wasm_val_t data[]) {
+    wasm_val_vec_new_uninitialized(v, n);
+    if (v->size) memcpy(v->data, data, n * sizeof *data);
+}
+static inline void igata_delete_values(wasm_val_t *data, size_t n) {
+    for (size_t i = 0; i < n; ++i) wasm_val_delete(&data[i]);
+}
+static inline void wasm_val_vec_delete(wasm_val_vec_t *v) {
+    igata_delete_values(v->data, v->size);
+    free(v->data); wasm_val_vec_new_empty(v);
+}
+static inline void wasm_val_vec_copy(wasm_val_vec_t *v, const wasm_val_vec_t *src) {
+    wasm_val_vec_new_uninitialized(v, src->size);
+    for (size_t i = 0; i < v->size; ++i) {
+        const wasm_val_t *item = &src->data[i];
+        wasm_val_copy(&v->data[i], item);
+        if (igata_ref_kind(item->kind) && item->of.ref && !v->data[i].of.ref) {
+            wasm_val_vec_delete(v);
+            return;
+        }
+    }
+}
+static inline bool igata_pack(uint64_t id, igata_packet_t *packet, size_t i, const wasm_val_t *v) {
     switch (v->kind) {
         case WASM_I32: packet->words[i] = (uint32_t)v->of.i32; break;
         case WASM_I64: packet->words[i] = (uint64_t)v->of.i64; break;
         case WASM_F32: { uint32_t bits; memcpy(&bits, &v->of.f32, 4); packet->words[i] = bits; break; }
         case WASM_F64: memcpy(&packet->words[i], &v->of.f64, 8); break;
         case IGATA_V128: packet->words[i] = v->of.v128.lo; packet->high[i] = v->of.v128.hi; break;
+        case WASM_FUNCREF:
+        case WASM_EXTERNREF:
+            if (!igata_ref_valid(id, v->kind, v->of.ref)) return false;
+            packet->words[i] = v->of.ref ? v->of.ref->raw : UINT64_MAX;
+            break;
     }
+    return true;
 }
-static inline void igata_unpack(const igata_packet_t *packet, size_t i, wasm_val_t *v) {
+static inline bool igata_unpack(uint64_t id, const igata_packet_t *packet, size_t i, wasm_val_t *v) {
     uint32_t low = (uint32_t)packet->words[i];
     switch (v->kind) {
         case WASM_I32: memcpy(&v->of.i32, &low, 4); break;
@@ -213,10 +289,15 @@ static inline void igata_unpack(const igata_packet_t *packet, size_t i, wasm_val
         case WASM_F32: memcpy(&v->of.f32, &low, 4); break;
         case WASM_F64: memcpy(&v->of.f64, &packet->words[i], 8); break;
         case IGATA_V128: v->of.v128.lo = packet->words[i]; v->of.v128.hi = packet->high[i]; break;
+        case WASM_FUNCREF:
+        case WASM_EXTERNREF:
+            v->of.ref = igata_reference(id, v->kind, packet->words[i]);
+            return v->of.ref || packet->words[i] == UINT64_MAX;
     }
+    return true;
 }
 
-static inline igata_packet_t igata_dispatch(uintptr_t context, size_t index, igata_packet_t p) {
+static inline igata_packet_t igata_dispatch(uintptr_t context, uint64_t id, size_t index, igata_packet_t p) {
     p.error = 1;
     if (!context || index >= igata_import_count()) return p;
     const igata_signature_t *sig = &igata_imports[index].signature;
@@ -225,7 +306,11 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, size_t index, iga
     wasm_val_t in[64], out[64];
     for (size_t i = 0; i < sig->inputs; ++i) {
         in[i].kind = (wasm_valkind_t)sig->params[i];
-        igata_unpack(&p, i, &in[i]);
+        if (!igata_unpack(id, &p, i, &in[i])) {
+            igata_delete_values(in, i);
+            p.error = 10;
+            return p;
+        }
     }
     for (size_t i = 0; i < sig->outputs; ++i) out[i].kind = UINT8_MAX;
     wasm_val_vec_t args = {sig->inputs, in}, results = {sig->outputs, out};
@@ -233,15 +318,16 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, size_t index, iga
     if (trap) {
         p.error = trap->code ? trap->code : 1;
         wasm_trap_delete(trap);
-        return p;
+    } else if (results.size == sig->outputs && results.data == out) {
+        p.count = (uint32_t)sig->outputs;
+        p.error = 0;
+        for (size_t i = 0; i < results.size; ++i) {
+            if (out[i].kind != (wasm_valkind_t)sig->results[i]) { p.error = 1; break; }
+            if (!igata_pack(id, &p, i, &out[i])) { p.error = 2; break; }
+        }
     }
-    if (results.size != sig->outputs || results.data != out) return p;
-    for (size_t i = 0; i < results.size; ++i) {
-        if (out[i].kind != (wasm_valkind_t)sig->results[i]) return p;
-        igata_pack(&p, i, &out[i]);
-    }
-    p.count = (uint32_t)sig->outputs;
-    p.error = 0;
+    igata_delete_values(in, sig->inputs);
+    igata_delete_values(out, sig->outputs);
     return p;
 }
 
@@ -390,7 +476,7 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
     for (size_t i = 0; i < args->size; ++i) {
         const wasm_val_t *v = &args->data[i];
         if (v->kind != (wasm_valkind_t)s->params[i]) return igata_trap(1);
-        igata_pack(&p, i, v);
+        if (!igata_pack(f->id, &p, i, v)) return igata_trap(2);
     }
     p = igata_abi_call(f->id, f->index, p);
     if (p.error) return igata_trap(p.error);
@@ -398,7 +484,10 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
     for (size_t i = 0; i < results->size; ++i) {
         wasm_val_t *v = &results->data[i];
         v->kind = (wasm_valkind_t)s->results[i];
-        igata_unpack(&p, i, v);
+        if (!igata_unpack(f->id, &p, i, v)) {
+            igata_delete_values(results->data, i);
+            return igata_trap(10);
+        }
     }
     return NULL;
 }
