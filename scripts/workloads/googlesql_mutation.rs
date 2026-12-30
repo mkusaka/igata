@@ -157,7 +157,7 @@ impl Analyzer {
         }
         string(&path)
     }
-    fn declared_type(&mut self, ty: &[u8]) -> ResultOf<Type> {
+    pub(super) fn declared_type(&mut self, ty: &[u8]) -> ResultOf<Type> {
         let kind = self.num("w_1559_96", ty)?;
         let array = kind == 17;
         let scalar = if array {

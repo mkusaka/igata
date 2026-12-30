@@ -93,6 +93,12 @@ fi
     --entry w_1023_9 --entry w_1441_12 --entry w_1441_16 --entry w_1441_18 --entry w_1441_42 --entry w_1441_46 \
     --entry w_1442_15 --entry w_1442_17 --entry w_1442_18 --entry w_1447_12 \
     --entry w_887_11 \
+    --entry w_1415_7 --entry w_192_0 --entry w_194_0 --entry w_194_1 --entry w_194_2 --entry w_195_0 \
+    --entry w_196_0 --entry w_196_1 --entry w_20_1 --entry w_460_1 --entry w_470_0 --entry w_578_0 \
+    --entry w_586_0 --entry w_586_2 --entry w_611_5 --entry w_69_0 --entry w_69_1 --entry w_94_0 \
+    --entry w_94_1 --entry w_94_2 \
+    --entry w_212_0 --entry w_212_1 --entry w_915_13 \
+    --entry w_354_0 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested}.rs "$out/src/"
@@ -273,3 +279,8 @@ printf 'a\n[4,7,9]\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --script 'CREATE TEMP TABLE t(x INT64); INSERT t VALUES(1) ASSERT_ROWS_MODIFIED 2;'
 grep -Fq 'ASSERT_ROWS_MODIFIED failed' "$work/err"
+"$cli" --script "DECLARE n INT64; EXECUTE IMMEDIATE 'SELECT @a+2' INTO n USING 4 AS a; BEGIN ASSERT n=5 AS 'caught'; EXCEPTION WHEN ERROR THEN SELECT @@error.message AS reason,n; END;" > "$work/out.tsv"
+printf 'reason\tn\ncaught\t6\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --script "EXECUTE IMMEDIATE 'SELECT 1; SELECT 2';"
+grep -Fq 'requires one SQL statement' "$work/err"

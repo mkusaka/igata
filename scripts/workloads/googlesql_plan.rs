@@ -84,7 +84,7 @@ fn argument(mut req: Handle, mut i: u64) -> Handle {
 
 fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     register(vm, "w_742_20", &language)?;
-    // Pinned wasmify enum values for nested DML correlation, array updates, offsets, analytics, recursive WITH,
+    // Pinned wasmify enum values for REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
     // multiway UNNEST, implicit INSERT columns, type changes, renaming,
     // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
     // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
@@ -92,8 +92,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // and combined grouping sets. The final four features enable
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
-        12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41,
-        12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036,
+        7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -110,6 +110,7 @@ pub(super) struct Analyzer {
     depth: usize,
     named: BTreeMap<String, usize>,
     variables: BTreeMap<String, Value>,
+    handler_message: Option<String>,
     inputs: Option<BTreeSet<Column>>,
 }
 
@@ -171,6 +172,7 @@ impl Analyzer {
             depth: 0,
             named: BTreeMap::new(),
             variables: BTreeMap::new(),
+            handler_message: None,
             inputs: None,
         })
     }
@@ -298,6 +300,23 @@ impl Analyzer {
             4 => {
                 let v = self.read("w_1247_17", node)?;
                 Expr::Literal(self.literal(v)?)
+            }
+            140 => {
+                let path = handles(&self.read("w_1415_7", node)?)?
+                    .iter()
+                    .map(|name| string(name))
+                    .collect::<ResultOf<Vec<_>>>()?
+                    .join(".")
+                    .to_ascii_lowercase();
+                if path != "error.message" {
+                    return Err("unknown system variable".into());
+                }
+                Expr::Literal(
+                    self.handler_message
+                        .clone()
+                        .map(Text)
+                        .ok_or("outside exception handler")?,
+                )
             }
             104 => {
                 let constant = self.read("w_941_5", node)?;
@@ -928,6 +947,15 @@ impl Analyzer {
         tables: &[Table],
         parameters: &[Parameter],
     ) -> ResultOf<Query> {
+        self.prepare_query(sql, tables, parameters, None)
+    }
+    fn prepare_query(
+        &mut self,
+        sql: &str,
+        tables: &[Table],
+        parameters: &[Parameter],
+        mut fields: Option<&mut Vec<(String, Type)>>,
+    ) -> ResultOf<Query> {
         let owner = self.analyze("w_0_2", sql, parameters)?;
         let query = (|| {
             let stmt = self.read("w_615_9", &owner)?;
@@ -938,10 +966,13 @@ impl Analyzer {
                 .list("w_1335_13", &stmt)?
                 .iter()
                 .map(|col| {
-                    Ok((
-                        string(&self.read("w_1307_8", col)?)?,
-                        self.column("w_1307_6", col)?,
-                    ))
+                    let name = string(&self.read("w_1307_8", col)?)?;
+                    let column = self.read("w_1307_6", col)?;
+                    if let Some(schema) = &mut fields {
+                        let ty = self.read("w_915_13", &column)?;
+                        schema.push((name.clone(), self.declared_type(&ty)?));
+                    }
+                    Ok((name, self.num("w_915_8", &column)?))
                 })
                 .collect::<ResultOf<_>>()?;
             let input = *self.input("w_1335_17", &stmt)?;

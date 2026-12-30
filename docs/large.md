@@ -347,16 +347,26 @@ and comments, even when a schema change replaces the guest. It resolves
 each executed statement with the current catalog. Typed catalog constants
 provide block-local variables, so a column shadows a variable of the same
 name. DECLARE supports explicit types and inferred defaults. SET requires a
-compatible value. Control flow includes BEGIN … END, IF / ELSEIF / ELSE,
-WHILE, LOOP, BREAK, CONTINUE, RETURN and ASSERT.
-The interpreter allows 32 levels of blocks, 127 variables and 10,000
-execution steps including loop iterations. Labels and exception handlers
-are rejected.
+compatible value. Tuple assignment checks all targets before changing any.
+Control flow includes BEGIN … END, IF / ELSEIF / ELSE, both forms of CASE,
+WHILE, LOOP, REPEAT, FOR IN, BREAK, CONTINUE, RETURN and ASSERT. FOR IN
+reads its input once and exposes each result as a read-only record.
+Label targets are checked before execution. EXCEPTION WHEN ERROR handlers
+receive `@@error.message`. RAISE propagates the current error or a string
+supplied with USING MESSAGE. The interpreter allows 32 levels of blocks,
+127 variables and 10,000 execution steps including loop iterations.
+
+EXECUTE IMMEDIATE parses and analyzes one SQL statement without access
+to script-local variables. Pass data with positional or named USING
+arguments. INTO assigns at most one result row to declared variables.
+An empty result sets all targets to NULL. Nested dynamic commands and
+multi-statement strings are rejected. Dynamic SQL can write to the same
+catalog, subject to the current transaction's access mode.
 
 Parsing precedes all writes. Once execution starts, earlier autocommitted
 statements and explicit commits survive a later error. BEGIN TRANSACTION
 accepts READ ONLY or READ WRITE, with writes allowed by default. ROLLBACK,
-a failure during a transaction or a missing COMMIT restores the saved
+an uncaught failure during a transaction or a missing COMMIT restores the saved
 catalog and rows. Nesting SQL transactions is an error. For all-or-nothing
 execution of the entire script, call `script` inside `Database::transaction`
 and propagate the result.
@@ -442,14 +452,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 37 invalid inputs. These include
+status, empty stdout and a diagnostic for 38 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Thirteen
+invalid parameter declarations, malformed arrays and malformed SQL. Fourteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
-failures, failed assertions, row count mismatches and negative aggregate limits.
-Twenty-two valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+failures, failed assertions, row count mismatches, dynamic script rejection and negative aggregate limits.
+Twenty-three valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -495,8 +505,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 22 successful CLI invocations and
-37 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 23 successful CLI invocations and
+38 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 
