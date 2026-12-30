@@ -1779,6 +1779,7 @@ pub fn run(
                 g.check(rt)?;
                 let (i, shared) = (g.index, g.shared);
                 let mut access = |rt: &mut Runtime| -> R<()> {
+                    // @bound-globals
                     if store {
                         rt.globals[i] = x[h - 1];
                         rt.high_globals[i] = hi[h - 1];

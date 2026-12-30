@@ -59,7 +59,28 @@ fn types(values: &[ValType]) -> Res<String> {
     Ok(literal(&codes))
 }
 
+// Keep the ordinary guest runtime free of embedding storage. This method
+// supplies one cell per imported global in the core global index space.
+pub(super) fn with_globals(runtime: &str) -> String {
+    runtime
+        .replace(
+            "pub trait Host {",
+            "pub type GlobalCell = std::sync::Arc<std::sync::Mutex<u128>>;
+             pub trait Host {
+             fn bound_globals(&self) -> Result<Vec<GlobalCell>,Trap> { Err(Trap::UnknownImport) }",
+        )
+        .replace(
+            "// @dynamic-field",
+            "pub bound_globals: Vec<GlobalCell>,\n    // @dynamic-field",
+        )
+        .replace(
+            "// @dynamic-init",
+            "bound_globals: Vec::new(),\n            // @dynamic-init",
+        )
+}
+
 pub(super) struct Adapter {
+    globals: bool,
     module: Vec<u8>,
     descriptors: String,
     entities: String,
@@ -71,13 +92,43 @@ impl Adapter {
     pub(super) fn new(m: &mut super::Module, bytes: &[u8], module: Vec<u8>) -> Res<Self> {
         let mut exports = Vec::new();
         let mut tables = Vec::new();
+        let mut imports = String::new();
+        let mut global_slots = Vec::new();
+        let mut slot = 0;
+        let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
             match payload? {
                 Payload::ImportSection(section) => {
                     for import in section.into_imports() {
-                        if !matches!(import?.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
-                            return Err("C adapter requires function imports".into());
-                        }
+                        let import = import?;
+                        let (kind, writable, params, results) = match import.ty {
+                            TypeRef::Func(_) | TypeRef::FuncExact(_) => {
+                                let ty = m.sig(function);
+                                let params = ty.params().to_vec();
+                                let results = ty.results().to_vec();
+                                m.imports[function as usize] = ("igata.capi".into(), slot.to_string());
+                                function += 1;
+                                (0, 0, params, results)
+                            }
+                            TypeRef::Global(g) if !g.shared && !g.content_type.is_ref() => {
+                                global_slots.push(slot);
+                                (1, u8::from(g.mutable), vec![], vec![g.content_type])
+                            }
+                            _ => return Err("C imports require functions or private numeric globals".into()),
+                        };
+                        writeln!(
+                            imports,
+                            "    {{{}, {}, {{{}, {}, {}, {}, {}, {}}}, {kind}, {writable}}},",
+                            literal(import.module.as_bytes()),
+                            import.module.len(),
+                            literal(import.name.as_bytes()),
+                            import.name.len(),
+                            types(&params)?,
+                            params.len(),
+                            types(&results)?,
+                            results.len()
+                        )?;
+                        slot += 1;
                     }
                 }
                 Payload::TableSection(section) => {
@@ -93,27 +144,7 @@ impl Adapter {
                 _ => {}
             }
         }
-        let mut imports = String::new();
-        for (i, (module, name)) in m.imports.iter().enumerate() {
-            let ty = m.sig(i as u32);
-            writeln!(
-                imports,
-                "    {{{}, {}, {{{}, {}, {}, {}, {}, {}}}}},",
-                literal(module.as_bytes()),
-                module.len(),
-                literal(name.as_bytes()),
-                name.len(),
-                types(ty.params())?,
-                ty.params().len(),
-                types(ty.results())?,
-                ty.results().len()
-            )?;
-        }
-        // Only the C adapter's private guest sees ordinal slots. Original
-        // names stay in the header, even for duplicate imports and NULs.
-        for (i, slot) in m.imports.iter_mut().enumerate() {
-            *slot = ("igata.capi".into(), i.to_string());
-        }
+        m.capi_globals = global_slots.len();
         if exports.is_empty() {
             return Err("expected a core export".into());
         }
@@ -192,9 +223,11 @@ impl Adapter {
             )?;
         }
         functions.push_str("];\n");
+        writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
         functions.push_str(&resources);
         functions.push_str("];\n");
         Ok(Self {
+            globals: m.capi_globals > 0,
             module,
             descriptors,
             entities,
@@ -204,6 +237,7 @@ impl Adapter {
     }
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
+            globals,
             module,
             descriptors,
             entities,
@@ -231,7 +265,14 @@ igata-guest = { path = ".." }
         )?;
         files.put(
             &dir.join("src/lib.rs"),
-            format!("{}\n{functions}", include_str!("c_api/adapter.in")),
+            format!("{}\n{functions}", include_str!("c_api/adapter.in")).replace(
+                "/* global cells */",
+                if globals {
+                    "fn bound_globals(&self) -> Result<Vec<CellHandle>, Trap> { Ok(self.globals.clone()) }"
+                } else {
+                    ""
+                },
+            ),
         )?;
         files.put(
             &dir.join("igata.h"),

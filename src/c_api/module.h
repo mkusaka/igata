@@ -283,10 +283,32 @@ static inline wasm_functype_t *wasm_functype_new_3_2(wasm_valtype_t *a0, wasm_va
     return igata_functype_take(3, 2, items);
 }
 
+static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_globaltype_t *type, const wasm_val_t *value) {
+    if (!store || !type || type->kind != WASM_EXTERN_GLOBAL || !value ||
+            type->value.kind != value->kind || value->kind > IGATA_V128) return NULL;
+    wasm_global_t *g = (wasm_global_t *)calloc(1, sizeof *g);
+    if (!g) return NULL;
+    g->native = (igata_native_t *)calloc(1, sizeof *g->native);
+    if (!g->native) { free(g); return NULL; }
+    g->native->type = wasm_functype_copy(type);
+    if (!g->native->type) { free(g->native); free(g); return NULL; }
+    igata_packet_t p;
+    p.words[0] = 0; p.high[0] = 0;
+    (void)igata_pack(0, &p, 0, value);
+    igata_words_t id = igata_abi_global(0, 0, p.words[0], p.high[0]);
+    if (id.error) { free(g->native->type); free(g->native); free(g); return NULL; }
+    g->raw = id.lo;
+    g->index = SIZE_MAX;
+    g->kind = WASM_EXTERNREF;
+    g->native->refs = 1;
+    g->native->store = store;
+    return g;
+}
+
 static inline wasm_func_t *igata_native_new(wasm_store_t *store, const wasm_functype_t *type,
         wasm_func_callback_t plain, wasm_func_callback_with_env_t callback, void *env,
         void (*finalize)(void *)) {
-    if (!store || !type || (!plain && !callback)) return NULL;
+    if (!store || !type || type->kind != WASM_EXTERN_FUNC || (!plain && !callback)) return NULL;
     wasm_func_t *f = (wasm_func_t *)calloc(1, sizeof *f);
     if (!f) return NULL;
     f->native = (igata_native_t *)malloc(sizeof *f->native);
@@ -349,8 +371,9 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
     if (!imports->size) return igata_instance_with_limits(s->limits, trap);
     for (size_t i = 0; i < imports->size; ++i) {
         const wasm_extern_t *e = imports->data[i];
-        if (!e || !e->native || e->native->store != s ||
-                !igata_signature_matches(&igata_imports[i].signature, e->native->type)) {
+        const igata_import_t *item = &igata_imports[i];
+        if (!e || !e->native || e->native->store != s || wasm_extern_kind(e) != item->kind ||
+                (item->kind == WASM_EXTERN_FUNC && !igata_signature_matches(&item->signature, e->native->type))) {
             if (trap) *trap = igata_trap(21);
             return NULL;
         }
@@ -365,8 +388,12 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
         return NULL;
     }
     for (size_t i = 0; i < imports->size; ++i) {
-        slots[i].callback = igata_native_dispatch;
-        slots[i].env = retained.data[i]->native;
+        if (igata_imports[i].kind == WASM_EXTERN_GLOBAL) {
+            slots[i].env = retained.data[i];
+        } else {
+            slots[i].callback = igata_native_dispatch;
+            slots[i].env = retained.data[i]->native;
+        }
     }
     wasm_instance_t *vm = igata_instance_with_imports(s->limits, slots, imports->size, trap);
     free(slots);

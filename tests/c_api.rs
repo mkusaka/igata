@@ -68,6 +68,12 @@ fn references_round_trip_through_start_callbacks_globals_and_tables() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn global_imports_share_live_cells_across_instances_and_callbacks() {
+    link("c_api_globals");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");
