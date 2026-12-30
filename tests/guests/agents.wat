@@ -18,6 +18,7 @@
   (core func $indirect64 (canon thread.spawn-indirect shared $entry64 $wide))
   (core func $spawn (canon thread.spawn-ref shared $entry))
   (core func $indirect (canon thread.spawn-indirect shared $entry $agents))
+  (core func $legacy-count (canon thread.available_parallelism))
   (core func $count (canon thread.available-parallelism shared))
   (core instance $bindings (export "spawn" (func $spawn))
     (export "local" (func $direct-local))
