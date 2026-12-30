@@ -64,7 +64,7 @@ static inline wasm_trap_t *wasm_trap_new(wasm_store_t *store, const wasm_message
 static inline wasm_trap_t *wasm_trap_copy(const wasm_trap_t *src) {
     if (!src) return NULL;
     wasm_trap_t *t = igata_trap(src->code);
-    if (t->owned) wasm_byte_vec_copy(&t->text, &src->text);
+    if (t->owned) { t->tag = src->tag; wasm_byte_vec_copy(&t->text, &src->text); }
     return t;
 }
 static inline wasm_module_t *igata_module_new(wasm_store_t *store) {
@@ -303,6 +303,32 @@ static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_glo
     g->native->refs = 1;
     g->native->store = store;
     return g;
+}
+
+static inline wasm_tag_t *igata_tag_new(wasm_store_t *store, const wasm_tagtype_t *type) {
+    if (!store || !type || type->kind != WASM_EXTERN_TAG) return NULL;
+    igata_status_t id = igata_abi_tag_new();
+    if (id.error) return NULL;
+    wasm_tag_t *t = (wasm_tag_t *)calloc(1, sizeof *t);
+    if (!t) return NULL;
+    t->native = (igata_native_t *)calloc(1, sizeof *t->native);
+    if (!t->native) { free(t); return NULL; }
+    t->native->type = wasm_functype_copy(type);
+    if (!t->native->type) { free(t->native); free(t); return NULL; }
+    t->raw = id.value;
+    t->index = SIZE_MAX;
+    t->kind = WASM_EXTERNREF;
+    t->native->refs = 1;
+    t->native->store = store;
+    return t;
+}
+static inline wasm_trap_t *igata_throw(const wasm_tag_t *tag) {
+    if (!tag || !tag->native || wasm_extern_kind(tag) != WASM_EXTERN_TAG ||
+            tag->native->type->tag_signature->params.size ||
+            tag->native->type->tag_signature->results.size) return igata_trap(23);
+    wasm_trap_t *trap = igata_trap(24);
+    if (trap->owned) trap->tag = tag->raw;
+    return trap;
 }
 
 static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_tabletype_t *type, wasm_ref_t *init) {

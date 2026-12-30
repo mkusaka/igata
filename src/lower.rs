@@ -434,7 +434,7 @@ pub(super) fn lower(
                     let target = dest.target;
                     let copy = dest.count - usize::from(reference);
                     let test =
-                        tag.map_or_else(|| "true".to_owned(), |tag| format!("ex.tag=={tag}"));
+                        tag.map_or_else(|| "true".to_owned(), |tag| format!("rt.same_tag(ex.tag,{tag})"));
                     write!(cases, "if {test}{{")?;
                     if copy > 0 {
                         write!(
@@ -1361,7 +1361,7 @@ impl Legacy {
             for &(at, tag) in &self.catches {
                 if let Some(t) = tag {
                     let count = m.types[m.tags[t as usize] as usize].params().len();
-                    write!(text, "if ex.tag=={}{{", m.tag_ids[t as usize])?;
+                    write!(text, "if rt.same_tag(ex.tag,{}){{", m.tag_ids[t as usize])?;
                     if count != 0 {
                         let to = base + count;
                         write!(

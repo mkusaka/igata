@@ -145,6 +145,14 @@ fn parse_profile<'a>(
     profile: &str,
     literals: &string_text::Globals,
 ) -> Res<(Module, Vec<Body<'a>>)> {
+    parse_with_bindings(bytes, profile, literals, false)
+}
+fn parse_with_bindings<'a>(
+    bytes: &'a [u8],
+    profile: &str,
+    literals: &string_text::Globals,
+    positional: bool,
+) -> Res<(Module, Vec<Body<'a>>)> {
     let mut features = core_features();
     match profile {
         "" | "full" => {}
@@ -294,9 +302,13 @@ fn parse_profile<'a>(
                         )?,
                         TypeRef::Tag(t) => {
                             m.exceptions = true;
-                            let id = *tag_names
-                                .entry((i.module, i.name))
-                                .or_insert(m.tags.len() as u32);
+                            let id = if positional {
+                                m.tags.len() as u32
+                            } else {
+                                *tag_names
+                                    .entry((i.module, i.name))
+                                    .or_insert(m.tags.len() as u32)
+                            };
                             if let Some(old) = m.tags.get(id as usize)
                                 && m.types[*old as usize] != m.types[t.func_type_idx as usize]
                             {
@@ -603,7 +615,8 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     // Record the input code before applying validation-only substitutions.
     let capi_module = capi.then(|| c_api::core_sections(&bytes)).transpose()?;
     let mut half = half_lower::decode(&mut bytes)?;
-    let (mut m, mut bodies) = parse_profile(&bytes, &o.wasm_profile, &literals)?;
+    let (mut m, mut bodies) =
+        parse_with_bindings(&bytes, &o.wasm_profile, &literals, capi)?;
     if matches!(o.wasm_profile.as_str(), "scalar" | "deterministic") {
         function_env::restrict_hints(
             &m,
@@ -948,6 +961,9 @@ native-simd=[]
     }
     if m.entities() {
         root.push_str("rt.prepare_entities();");
+    }
+    if capi && !m.tags.is_empty() {
+        root.push_str("rt.bound_tags=host.bound_tags();");
     }
     if m.capi_tables > 0 {
         root.push_str("host.bind_tables(&mut rt)?;");

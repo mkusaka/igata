@@ -221,11 +221,19 @@ impl Store {
         self.store(stack, limit)
     }
     pub fn find(&self, tag: u32, switch: bool) -> Result<(usize, Handler), Trap> {
+        self.find_by(tag, switch, |a, b| a == b)
+    }
+    pub fn find_by(
+        &self,
+        tag: u32,
+        switch: bool,
+        same: impl Fn(u32, u32) -> bool,
+    ) -> Result<(usize, Handler), Trap> {
         for (i, parent) in self.active.iter().enumerate().rev() {
             for &h in parent.handlers.get() {
                 match h {
-                    Handler::Label(t, ..) if !switch && t == tag => return Ok((i, h)),
-                    Handler::Switch(t) if switch && t == tag => return Ok((i, h)),
+                    Handler::Label(t, ..) if !switch && same(t, tag) => return Ok((i, h)),
+                    Handler::Switch(t) if switch && same(t, tag) => return Ok((i, h)),
                     _ => {}
                 }
             }

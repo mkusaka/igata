@@ -54,6 +54,7 @@ static inline wasm_tagtype_t *wasm_tagtype_new(wasm_functype_t *signature) {
     return t;
 }
 static inline wasm_tagtype_t *wasm_tag_type(const wasm_tag_t *f) {
+    if (f && f->native && wasm_extern_kind(f) == WASM_EXTERN_TAG) return wasm_functype_copy(f->native->type);
     return wasm_extern_kind(f) == WASM_EXTERN_TAG ? wasm_tagtype_new(igata_signature_type(&igata_exports[f->index])) : NULL;
 }
 static inline const wasm_functype_t *wasm_tagtype_functype(const wasm_tagtype_t *t) { return t->tag_signature; }

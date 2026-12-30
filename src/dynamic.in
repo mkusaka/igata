@@ -1546,7 +1546,7 @@ fn catch(
         let handler = &p.handlers[index];
         scope = handler.outer;
         for &(tag, by_ref, label) in &handler.arms {
-            if tag.is_some_and(|id| id != exception.tag) {
+            if tag.is_some_and(|id| !rt.same_tag(id, exception.tag)) {
                 continue;
             }
             let label = &p.labels[label];
