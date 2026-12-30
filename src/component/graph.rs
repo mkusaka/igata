@@ -196,6 +196,54 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
+    // Keep each imported value in a single initialization slot. Aliasing
+    // an interface or forwarding it through a child must not call the host
+    // again. Functions keep their original host path across these aliases.
+    fn import_members(
+        &mut self,
+        schema: &mut Schema<'_>,
+        owner: u32,
+        id: ct::ComponentInstanceTypeId,
+        path: &str,
+        depth: usize,
+    ) -> Res<Fields<'a>> {
+        if depth >= 24 {
+            return Err("nested component graph exceeds limits".into());
+        }
+        let mut fields = Fields::new();
+        let types = schema.types;
+        for (name, item) in &types[id].exports {
+            schema.remaining = schema
+                .remaining
+                .checked_sub(1)
+                .ok_or("interface expansion exceeds limits")?;
+            self.charge(path.len() + name.len() + 64)?;
+            let member = match item.ty {
+                ct::ComponentEntityType::Func(_) => {
+                    Func::Imported(Cow::Owned(path.to_string()), Cow::Owned(name.clone()))
+                }
+                ct::ComponentEntityType::Value(ty) => {
+                    let slot = self.starts.len();
+                    let ty = schema.ty(ty, 0)?;
+                    let full = format!("{path}#{name}");
+                    self.starts
+                        .push(format!("Init::Value({owner},{full:?},{ty})"));
+                    Func::Value(slot)
+                }
+                ct::ComponentEntityType::Instance(child) => {
+                    let next = format!("{path}#{name}");
+                    for (key, f) in self.import_members(schema, owner, child, &next, depth + 1)? {
+                        fields.insert(format!("{name}#{key}").into(), f);
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+            fields.insert(Cow::Owned(name.clone()), member);
+        }
+        Ok(fields)
+    }
+
     fn instantiate(
         &mut self,
         types: &BTreeMap<u64, Types>,
@@ -325,7 +373,27 @@ impl<'a> Graph<'a> {
                                 funcs.push(Func::Imported("".into(), imp.name.full_name()))
                             }
                             ComponentTypeRef::Instance(_) => {
-                                instances.push(Interface::Imported(imp.name.full_name()))
+                                let path = imp.name.full_name();
+                                let id = schema.types.component_instance_at(instances.len() as u32);
+                                instances.push(
+                                    if schema.types[id].exports.values().any(|item| {
+                                        matches!(
+                                            item.ty,
+                                            ct::ComponentEntityType::Value(_)
+                                                | ct::ComponentEntityType::Instance(_)
+                                        )
+                                    }) {
+                                        Interface::Local(self.import_members(
+                                            &mut schema,
+                                            owner,
+                                            id,
+                                            &path,
+                                            0,
+                                        )?)
+                                    } else {
+                                        Interface::Imported(path)
+                                    },
+                                );
                             }
                             ComponentTypeRef::Value(_) => {
                                 let ty =
@@ -371,6 +439,34 @@ impl<'a> Graph<'a> {
                                 let mut fields = BTreeMap::new();
                                 for item in items.iter() {
                                     match item.kind {
+                                        K::Instance => {
+                                            let name = item.name.full_name();
+                                            let group = &instances[item.index as usize];
+                                            let imported;
+                                            let members = match group {
+                                                Interface::Local(m) => m,
+                                                Interface::Imported(path) => {
+                                                    let id = schema
+                                                        .types
+                                                        .component_instance_at(item.index);
+                                                    imported = self.import_members(
+                                                        &mut schema,
+                                                        owner,
+                                                        id,
+                                                        path,
+                                                        0,
+                                                    )?;
+                                                    &imported
+                                                }
+                                            };
+                                            for (key, f) in members {
+                                                self.charge(name.len() + key.len() + 64)?;
+                                                fields.insert(
+                                                    format!("{name}#{key}").into(),
+                                                    f.clone(),
+                                                );
+                                            }
+                                        }
                                         K::Value => {
                                             fields.insert(
                                                 item.name.full_name(),
@@ -443,6 +539,25 @@ impl<'a> Graph<'a> {
                                     .get(name)
                                     .ok_or("missing linked export")?,
                             ),
+                            ComponentAlias::InstanceExport {
+                                kind: K::Instance,
+                                instance_index,
+                                name,
+                            } => {
+                                let Interface::Local(fields) = &instances[instance_index as usize]
+                                else {
+                                    return Err("missing nested interface".into());
+                                };
+                                let prefix = format!("{name}#");
+                                let mut members = Fields::new();
+                                for (key, f) in fields {
+                                    if let Some(tail) = key.strip_prefix(&prefix) {
+                                        self.charge(tail.len() + 64)?;
+                                        members.insert(Cow::Owned(tail.to_string()), f.clone());
+                                    }
+                                }
+                                instances.push(Interface::Local(members));
+                            }
                             ComponentAlias::InstanceExport {
                                 kind: K::Value,
                                 instance_index,

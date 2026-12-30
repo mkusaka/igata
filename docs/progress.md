@@ -163,3 +163,25 @@ implementation work against the individual proposal and workload records.
   covers six kernels. The [installation measurements](function-env.md)
   separate repeated dynamic bodies and cache misses. Neither benchmark
   measures execution of an arbitrary SQL workload.
+
+### Integration checks
+
+- [Run 52709671763](https://github.com/mkusaka/igata/actions/runs/52709671763)
+  passed nine jobs. The generated GoogleSQL crate ran 86 tests with the
+  timing test excluded. An earlier run expected CURRENT_TIMESTAMP to fail.
+  The corrected regression checks its resolved type and uses a nonexistent
+  function to test errors. The later IEEE changes passed 97 local tests
+  against the Wasm analyzer and the prepared-query timing test separately.
+- The [component driver](../tests/fixtures/deferred.in) exercises two
+  concurrent wait sets and 32 suspended calls to one instance. Task
+  admission reserves space before starting host work. A separate test
+  exhausts the identifier space and checks that host state never changes.
+- The [optimization trial](performance.md#uninterrupted-countdowns-and-contiguous-spans)
+  measures six kernels and records variation in unchanged controls. The
+  loop and optimizer tests compare results, traps and fuel with scalar paths.
+
+These checks cover specific revisions and fixtures. Track remaining proposal
+combinations in [the proposal inventory](proposals.md), canonical shapes
+in [component support](components.md) and query operations in
+[the workload guide](large.md). A successful run verifies the tested
+cases and leaves untested combinations open.

@@ -305,6 +305,9 @@ result out of the instance once. Unknown and already-consumed names return
 side effects before that trap are visible.
 
 Root value imports call `Host::component_value(name)` once at construction.
+Nested host members use the same separator as function exports, for example
+`settings#group#inner`. An alias keeps the original slot even when another
+interface exports it under a new path.
 The runtime checks the complete shape and integer range of each value and
 host start result, even if no core function consumes it. The default host
 reports a missing import. [Root value tests](../tests/fixtures/root-values.in)
@@ -382,7 +385,9 @@ destination and the restored stack and handle limits. Reentering an
 actively executing task still traps. A stackful child schedules runnable siblings before
 deferring to the parent. A worker can yield across parent calls while
 its implicit thread is parked. The deferred guest checks this from
-inside two nested core continuations. The stackful
+inside two nested core continuations. If all runnable siblings block, the
+group returns to the parent. Each poll checks the waiters, allowing a later
+wait on a memory-backed set to finish before an earlier GC set. The stackful
 bridge parks the entire core continuation chain on a deferred wait. Callback waits are handled at the
 callback boundary. Backpressure queues nested asynchronous lowerings in STARTING.
 The caller retains indirect argument storage until the next progress event.
