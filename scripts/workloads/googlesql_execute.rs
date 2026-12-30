@@ -4211,6 +4211,6 @@ fn deferred_group_errors()->ResultOf<()>{
     let r=db.query("SELECT IF(TRUE,SUM(x) OVER(),0) FROM UNNEST([2]) x")?;
     assert_eq!(r.rows,[vec![Int(2)]]);
     let r=db.query("SELECT IF(x=0,0,SUM(10/x)) FROM UNNEST([0,1,2]) x GROUP BY x ORDER BY x")?;
-    assert_eq!(r.rows,[vec![number(0.0)?,number(10.0)?,number(5.0)?]]);
+    assert_eq!(r.rows,[vec![number(0.0)?],vec![number(10.0)?],vec![number(5.0)?]]);
     Ok(())
 }
