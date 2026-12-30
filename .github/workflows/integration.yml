@@ -1,0 +1,165 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-more-core]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          mkdir -p target/wast
+          export IGATA_SPEC_DIR="$PWD/target/wast"
+          cat >tests/fixtures/spec-files.txt <<'EOF'
+          address
+          address0
+          address1
+          address64
+          align
+          align0
+          align64
+          annotations
+          binary-gc
+          binary-leb128
+          binary
+          binary0
+          binary_leb128_64
+          bulk
+          bulk64
+          cast
+          comments
+          const
+          custom
+          data
+          data0
+          data1
+          data_drop0
+          elem
+          endianness
+          endianness64
+          exports
+          exports0
+          extern
+          f32_bitwise
+          f64_bitwise
+          float_exprs0
+          float_exprs1
+          float_literals
+          float_memory
+          float_memory0
+          float_memory64
+          float_misc
+          forward
+          func
+          func_ptrs
+          global
+          id
+          imports
+          imports0
+          imports1
+          imports2
+          imports3
+          imports4
+          instance
+          int_exprs
+          labels
+          left-to-right
+          linking
+          linking0
+          linking1
+          linking2
+          linking3
+          load
+          load0
+          load1
+          load2
+          load64
+          local_init
+          memory-multi
+          memory
+          memory64-imports
+          memory64
+          memory_copy0
+          memory_copy1
+          memory_copy_mixed
+          memory_fill
+          memory_fill0
+          memory_fill64
+          memory_grow
+          memory_grow64
+          memory_init
+          memory_init0
+          memory_init64
+          memory_size
+          memory_size0
+          memory_size1
+          memory_size2
+          memory_size3
+          memory_size_import
+          memory_trap
+          memory_trap0
+          memory_trap1
+          memory_trap64
+          names
+          obsolete-keywords
+          ref
+          ref_func
+          return_call
+          select
+          stack
+          start
+          start0
+          store
+          store0
+          store1
+          store2
+          switch
+          table-sub
+          table
+          table64
+          table_copy_mixed
+          table_grow
+          table_grow64
+          table_init
+          table_init64
+          tag
+          token
+          traps
+          traps0
+          type-canon
+          type-equivalence
+          type-rec
+          type-subtyping
+          type
+          unreached-invalid
+          unreached-valid
+          unwind
+          utf8-custom-section-id
+          utf8-import-field
+          utf8-import-module
+          utf8-invalid-encoding
+          EOF
+          sed -i 's/s.starts_with(&prefix)/*s == prefix/' tests/spec.rs
+          cargo test --features components --locked --test spec --no-run
+          export TEST=$(find target/debug/deps -type f -executable -name 'spec-*' | head -1)
+          cat >target/wast/run <<'EOF'
+          set -eu
+          name=$1
+          cd "$IGATA_SPEC_DIR"
+          mkdir -p "$(dirname "$name")"
+          curl --retry 3 -fsSL "https://raw.githubusercontent.com/WebAssembly/testsuite/8e2554a5363cfc97c12b99604cde12bd04c4e11c/$name.wast" -o "$name.wast"
+          cd - >/dev/null
+          if IGATA_SPEC_PREFIX="$name" timeout 170 "$TEST" --ignored --nocapture > "$IGATA_SPEC_DIR/$name.log" 2>&1; then
+          echo "PASS $name $(grep 'Passed ' "$IGATA_SPEC_DIR/$name.log")"
+          else
+          echo "FAIL $name $(grep -A2 -E 'panicked|unsupported directives|error:|invalid WAT|unrecognized' "$IGATA_SPEC_DIR/$name.log" | cut -c1-145 | head -6 | tr '\n' ' ')"
+          fi
+          EOF
+          xargs -P 2 -n1 bash target/wast/run < tests/fixtures/spec-files.txt
