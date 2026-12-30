@@ -42,6 +42,30 @@ cumulative fuel limit, defaulting to 100,000,000. A missing name raises
 `std::invalid_argument`. A guest trap raises `std::runtime_error`.
 Use `vm.get()` for direct access to the C functions.
 
+## Imported functions
+
+Bind one `igata_host_func_t` per function import in declaration order using
+`igata_instance_with_imports(limits, bindings, count, &trap)`. The generated
+`igata_imports` table contains module and field byte lengths plus input and
+result kinds. Duplicate module and field names remain independent. The
+C++ constructor accepts a limits value and a vector of bindings.
+
+Every slot needs a callback before the start function runs. The instance
+copies the binding records, and the caller keeps each environment pointer
+valid until all calls and the instance have finished. A callback writes
+all its results, including their kinds, to the supplied vector and returns
+null. Returning an owned trap transfers it to the adapter. Returning the
+wrong vector size, buffer or result kinds causes `InvalidArguments`.
+Never let exceptions cross the callback boundary.
+
+A callback can call another available instance. Synchronous reentry into
+its own instance returns `InvalidArguments` instead of waiting on the
+execution lock. Cancellation remains available. Do not wait inside a
+callback on a thread blocked by that same instance. Only the C adapter's
+private guest rewrites imported function names to ordinal slots.
+The [C](../tests/fixtures/c_api_imports.c) and
+[C++](../tests/fixtures/c_api_imports.cpp) fixtures exercise these rules.
+
 ## Execution controls
 
 Start with `igata_limits_default()`. Adjust `fuel`, `max_pages`,
@@ -93,8 +117,8 @@ The C++ wrapper also accepts `igata_limits_t` and exposes `fuel`,
 
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
-`igata.h` or `igata.hpp` by itself. The archive embeds one closed module.
-Dynamic loading, engine and store management, host imports, reference
+`igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
+Dynamic loading, engine and store management, non-function imports, reference
 parameters, and non-function export enumeration are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64 or v128. The Igata extension

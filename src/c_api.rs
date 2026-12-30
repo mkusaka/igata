@@ -1,8 +1,8 @@
-//! Generate a separate static library adapter for a closed core module.
+//! Generate a separate static library adapter for a core module.
 //! The compiler and guest never receive pointers into a native caller.
 use super::{Res, output::Output};
 use std::{fmt::Write, path::Path};
-use wasmparser::{Parser, Payload, ValType};
+use wasmparser::{Parser, Payload, TypeRef, ValType};
 
 pub fn generate(input: &Path, out: &Path) -> Result<(), String> {
     super::emit_inner(input, out, &super::Options::default(), true)
@@ -39,19 +39,42 @@ fn types(values: &[ValType]) -> Res<String> {
 
 pub(super) struct Adapter {
     descriptors: String,
+    imports: String,
     functions: String,
 }
 
 impl Adapter {
-    pub(super) fn new(m: &super::Module, bytes: &[u8]) -> Res<Self> {
+    pub(super) fn new(m: &mut super::Module, bytes: &[u8]) -> Res<Self> {
         for payload in Parser::new(0).parse_all(bytes) {
-            if let Payload::ImportSection(section) = payload?
-                && section.count() != 0
-            {
-                return Err("C adapter requires a module without imports".into());
+            if let Payload::ImportSection(section) = payload? {
+                for import in section.into_imports() {
+                    if !matches!(import?.ty, TypeRef::Func(_) | TypeRef::FuncExact(_)) {
+                        return Err("C adapter requires function imports".into());
+                    }
+                }
             }
         }
-
+        let mut imports = String::new();
+        for (i, (module, name)) in m.imports.iter().enumerate() {
+            let ty = m.sig(i as u32);
+            writeln!(
+                imports,
+                "    {{{}, {}, {{{}, {}, {}, {}, {}, {}}}}},",
+                literal(module.as_bytes()),
+                module.len(),
+                literal(name.as_bytes()),
+                name.len(),
+                types(ty.params())?,
+                ty.params().len(),
+                types(ty.results())?,
+                ty.results().len()
+            )?;
+        }
+        // Only the C adapter's private guest sees ordinal slots. Original
+        // names stay in the header, even for duplicate imports and NULs.
+        for (i, slot) in m.imports.iter_mut().enumerate() {
+            *slot = ("igata.capi".into(), i.to_string());
+        }
         if m.exports.is_empty() {
             return Err("expected an exported function".into());
         }
@@ -78,12 +101,14 @@ impl Adapter {
         functions.push_str("];\n");
         Ok(Self {
             descriptors,
+            imports,
             functions,
         })
     }
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
             descriptors,
+            imports,
             functions,
         } = self;
         let dir = out.join("capi");
@@ -109,7 +134,9 @@ igata-guest = { path = ".." }
         )?;
         files.put(
             &dir.join("igata.h"),
-            include_str!("c_api/igata.h").replace("/* signatures */", &descriptors),
+            include_str!("c_api/igata.h")
+                .replace("/* signatures */", &descriptors)
+                .replace("/* imports */", &imports),
         )?;
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())
