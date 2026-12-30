@@ -741,6 +741,8 @@ fn integer_identities_preserve_traps_and_word_width() {
                 (None, Some(1)),
                 (None, Some(-1)),
                 (None, Some(width)),
+                (None, Some(i32::MAX)),
+                (Some(i32::MIN), None),
             ] {
                 let arg = |n: Option<i32>| match n {
                     None => "local.get 0".into(),
@@ -754,6 +756,15 @@ fn integer_identities_preserve_traps_and_word_width() {
     }
     module.push_str(r#"(func (export "trap") (param i64) (result i64)
       i64.const 3 local.get 0 i64.div_u i64.const 0 i64.mul)
+    (func (export "choose") (param i32 i32 i32) (result i32)
+      local.get 0 local.get 1 local.get 2 select i32.const 0 i32.add)
+    (func (export "teed") (param i64 i64) (result i64)
+      local.get 0 local.get 1 local.tee 0 i64.sub local.get 0 i64.add)
+    (func (export "trapping-select") (param i64) (result i64)
+      i64.const 4 i64.const 3 local.get 0 i64.div_u i32.const 1 select)
+    (func (export "limit") (param i64) (result i32)
+      local.get 0 i64.const -9223372036854775808 i64.ge_s
+      i64.const 9223372036854775807 local.get 0 i64.ge_s i32.and)
     (func (export "chain") (param i32) (result i32)
       local.get 0 i32.const 0 i32.add i32.const -1 i32.and i32.const 1 i32.mul i32.const 64 i32.rotl))"#);
     let driver = r#"use igata_guest::{binary,Instance,Limits,Trap};
@@ -766,6 +777,15 @@ fn integer_identities_preserve_traps_and_word_width() {
           let expected=binary(op,arg(l),arg(r)).map(|n|vec![n]);
           assert_eq!(vm.invoke(name,&[n]),expected,"{name} {n}");
         }
+      }
+      assert_eq!(vm.invoke("trapping-select",&[0]),Err(Trap::IntegerDivisionByZero));
+      for x in [0,1,u64::MAX,1<<63,1<<32] {
+          assert_eq!(vm.invoke("limit",&[x]),Ok(vec![1]));
+          assert_eq!(vm.invoke("teed",&[x,19]),Ok(vec![x]));
+          for c in [0,1,1<<32,u64::MAX] {
+              let expected=if c as u32==0 { 19 } else { x as u32 as u64 };
+              assert_eq!(vm.invoke("choose",&[x,19,c]),Ok(vec![expected]));
+          }
       }
       assert_eq!(vm.invoke("trap",&[0]),Err(Trap::IntegerDivisionByZero));
       assert_eq!(vm.invoke("chain",&[u64::MAX]),Ok(vec![u32::MAX as u64]));

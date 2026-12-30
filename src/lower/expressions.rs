@@ -9,6 +9,7 @@ enum Value {
     Word(usize),
     Bits(u64),
     Term(String),
+    Choice(String),
 }
 
 impl Display for Value {
@@ -17,7 +18,7 @@ impl Display for Value {
             Self::Slot(i) => write!(f, "x[{i}]"),
             Self::Word(i) => write!(f, "(x[{i}] as u32 as u64)"),
             Self::Bits(bits) => write!(f, "{bits}u64"),
-            Self::Term(text) => f.write_str(text),
+            Self::Term(text) | Self::Choice(text) => f.write_str(text),
         }
     }
 }
@@ -83,6 +84,28 @@ impl Expressions {
             }
             Drop if !self.pending.is_empty() => {
                 self.take(h - 1);
+            }
+            Select | TypedSelect { .. } if !wide => {
+                let condition = self.take(h - 1);
+                let otherwise = self.take(h - 2);
+                let then = self.take(h - 3);
+                let value = match condition {
+                    Value::Bits(n) if n as u32 == 0 => otherwise,
+                    Value::Bits(_) => then,
+                    _ if matches!((&then, &otherwise), (Value::Slot(a), Value::Slot(b)) if a == b) => then,
+                    _ => Value::Choice(format!(
+                        "(if {condition} as u32 != 0 {{{then}}} else {{{otherwise}}})"
+                    )),
+                };
+                self.pending.push((h - 3, value));
+            }
+            LocalTee { local_index } if !wide => {
+                let value = self.take(h - 1);
+                self.flush(out)?;
+                value.assign(out, local_index as usize)?;
+                // The local now holds precisely the tee result. A subsequent
+                // mutation flushes this alias before overwriting the local.
+                self.pending.push((h - 1, Value::Slot(local_index as usize)));
             }
             LocalSet { local_index } if !wide => {
                 let value = self.take(h - 1);
@@ -161,6 +184,7 @@ impl Reduction {
                 // Terms producing i32 already truncate to the low word.
                 match v {
                     Value::Slot(i) if word => Value::Word(i),
+                    Value::Choice(s) if word => Value::Term(format!("({s} as u32 as u64)")),
                     Value::Bits(n) if word => Value::Bits(n as u32 as u64),
                     _ => v,
                 }
@@ -177,7 +201,27 @@ fn reduce(tag: u8, lhs: &Value, rhs: &Value) -> Option<Reduction> {
     let same =
         matches!((lhs,rhs),(Value::Slot(a),Value::Slot(b))|(Value::Word(a),Value::Word(b)) if a==b);
     if tag <= 0x5a {
-        return same.then(|| Constant(u64::from(matches!(tag,0x46|0x4c..=0x4f|0x51|0x57..=0x5a))));
+        let op = tag - if tag < 0x51 { 0x46 } else { 0x51 };
+        if same {
+            return Some(Constant(u64::from(matches!(op, 0 | 6..=9))));
+        }
+        // Compare variable against the minimum or maximum representable
+        // value. Mirror the comparison when the literal is on the left.
+        let (n, op) = match (lhs, rhs) {
+            (_, Value::Bits(n)) => (*n, op),
+            (Value::Bits(n), _) => (*n, [0, 1, 4, 5, 2, 3, 8, 9, 6, 7][op as usize]),
+            _ => return None,
+        };
+        let mask = if tag < 0x51 { u32::MAX as u64 } else { u64::MAX };
+        let min = if op.is_multiple_of(2) { (mask >> 1) + 1 } else { 0 };
+        let max = min ^ mask;
+        return match op {
+            2 | 3 if n & mask == min => Some(Constant(0)),
+            4 | 5 if n & mask == max => Some(Constant(0)),
+            6 | 7 if n & mask == max => Some(Constant(1)),
+            8 | 9 if n & mask == min => Some(Constant(1)),
+            _ => None,
+        };
     }
     let word = tag < 0x7c;
     let op = tag - if word { 0x6a } else { 0x7c };
