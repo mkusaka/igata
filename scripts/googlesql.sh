@@ -118,6 +118,7 @@ fi
     --entry w_1057_6 --entry w_1057_9 --entry w_1099_13 --entry w_1099_54 --entry w_1345_7 --entry w_1417_12 \
     --entry w_1417_16 --entry w_1417_35 --entry w_1476_0 --entry w_1482_84 --entry w_1551_15 --entry w_999_11 \
     --entry w_999_17 --entry w_999_24 --entry w_999_29 --entry w_999_33 --entry w_999_37 \
+    --entry w_701_48 --entry w_702_16 --entry w_708_38 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
@@ -348,3 +349,7 @@ expect_error --script 'CREATE PROCEDURE p(OUT x INT64) BEGIN SET x=1; END; CALL 
 printf 'id\n7\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE TEMP TABLE FUNCTION t(x INT64) AS (SELECT x AS n)' "SELECT * FROM t('abc')"
+"$cli" --execute 'CREATE TEMP AGGREGATE FUNCTION span(x INT64) AS (MAX(x)-MIN(x))' 'SELECT span(x) AS width FROM UNNEST([1,4,6]) x' > "$work/out.tsv"
+printf 'width\n5\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TEMP AGGREGATE FUNCTION invalid(x INT64) AS (x+COUNT(*))'

@@ -984,7 +984,14 @@ struct GroupLevel {
     keys: Vec<(Column, Expr)>,
     inner: Vec<(Column, Aggregate)>,
 }
+struct UserAggregate {
+    constants: Vec<usize>,
+    expression: Expr,
+    inner: Vec<(Column, Aggregate)>,
+    depth: usize,
+}
 struct Aggregate {
+    user: Option<Rc<UserAggregate>>,
     level: Option<Box<GroupLevel>>,
     filter: Option<Box<Expr>>,
     pivot: Option<(Rc<Expr>, Rc<Expr>)>,
@@ -1002,6 +1009,7 @@ struct Aggregate {
 #[path = "googlesql_statistics.rs"]
 mod statistics;
 struct Accumulator {
+    inner: Vec<Accumulator>,
     groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
     best: Option<Box<Value>>,
     decimal: Option<Box<decimal::Total>>,
@@ -1016,6 +1024,7 @@ struct Accumulator {
 impl Accumulator {
     fn new() -> Self {
         Self {
+            inner: vec![],
             groups: None,
             best: None,
             decimal: None,
@@ -1122,12 +1131,13 @@ impl Accumulator {
         func: &Aggregate,
         tables: &Execution<'_>,
         limit: usize,
+        outer: &Row,
     ) -> ResultOf<Value> {
         if let Some(groups) = self.groups.take() {
             let level = func.level.as_ref().ok_or("missing grouping level")?;
             for (mut key, states) in groups {
                 for ((id, agg), state) in level.inner.iter().zip(states) {
-                    let value = state.finish_group(agg, tables, agg.limit(&key, tables)?)?;
+                    let value = state.finish_group(agg, tables, agg.limit(&key, tables)?, &key)?;
                     key.insert(*id, value);
                 }
                 self.push_selected(func, &key, tables, limit)?;
@@ -1143,6 +1153,21 @@ impl Accumulator {
                 self.consume(func, &row, tables)?;
             }
         }
+        if let Some(user) = &func.user {
+            let mut scope = Row::default();
+            for &i in &user.constants {
+                let arg = func.args.get(i).ok_or("missing constant argument")?;
+                scope.insert(slot(i), arg.eval(outer, tables)?);
+            }
+            tables.work(user.inner.len().max(1))?;
+            let mut states = self.inner.into_iter();
+            for (id, agg) in &user.inner {
+                let state = states.next().unwrap_or_else(Self::new);
+                let result = state.finish_group(agg, tables, agg.limit(&scope, tables)?, &scope)?;
+                scope.insert(*id, result);
+            }
+            return user.expression.eval(&scope, tables);
+        }
         self.finish(func)
     }
     fn push(&mut self, func: &Aggregate, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
@@ -1154,6 +1179,36 @@ impl Accumulator {
         self.consume(func, row, tables)
     }
     fn consume(&mut self, func: &Aggregate, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
+        if let Some(user) = &func.user {
+            tables.work(user.inner.len().max(1))?;
+            let mut scope = Row::default();
+            for (i, arg) in func.args.iter().enumerate() {
+                scope.insert(slot(i), arg.eval(row, tables)?);
+            }
+            if func.distinct {
+                let tuple = Array(
+                    (0..func.args.len())
+                        .map(|i| scope[&slot(i)].clone())
+                        .collect(),
+                );
+                if !self.seen.insert(tuple) {
+                    return Ok(());
+                }
+            }
+            if self.inner.is_empty() {
+                tables.bytes(
+                    user.inner
+                        .len()
+                        .saturating_mul(std::mem::size_of::<Accumulator>()),
+                )?;
+                self.inner.resize_with(user.inner.len(), Self::new);
+            }
+            for (state, (_, agg)) in self.inner.iter_mut().zip(&user.inner) {
+                state.push_group(agg, &scope, tables, agg.limit(&scope, tables)?)?;
+            }
+            self.count += 1;
+            return Ok(());
+        }
         if func.name == "$count_star" {
             self.count += 1;
             return Ok(());
@@ -2236,7 +2291,7 @@ impl Scan {
                         for (((id, agg), state), &limit) in
                             aggregates.iter().zip(states).zip(&limits)
                         {
-                            key.insert(*id, state.finish_group(agg, tables, limit)?);
+                            key.insert(*id, state.finish_group(agg, tables, limit, &key)?);
                         }
                         out.push(key);
                     }

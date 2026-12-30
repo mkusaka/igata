@@ -20,26 +20,59 @@ impl Analyzer {
             }
             if a.num("w_1293_23", &stmt)? != 77
                 || !matches!(a.num("w_993_8", &stmt)?, 1 | 4)
-                || a.num("w_961_30", &stmt)? != 0
                 || a.num("w_961_32", &stmt)? != 0
                 || string(&a.read("w_961_34", &stmt)?)? != "SQL"
             {
-                return Err("expected a scalar SQL function".into());
+                return Err("expected a SQL function".into());
             }
-            a.reject_clauses(&stmt, &["w_961_11", "w_961_39"])?;
+            a.reject_clauses(&stmt, &["w_961_39"])?;
+            let aggregate = a.num("w_961_30", &stmt)? != 0;
             let body = a.read("w_961_26", &stmt)?;
             a.arguments = a
                 .list("w_961_15", &stmt)?
                 .iter()
                 .map(|h| string(h))
                 .collect::<ResultOf<_>>()?;
+            let signature = a.read("w_961_64", &stmt)?;
+            if body.is_empty() {
+                return Err("expected non-templated SQL function body".into());
+            }
             let expression = a.expr(&body)?;
+            if aggregate {
+                let inner = a.aggregates("w_961_11", &stmt, 0)?;
+                let mut constants = vec![];
+                for (i, arg) in a.list("w_708_38", &signature)?.iter().enumerate() {
+                    let options = a.read("w_701_48", arg)?;
+                    if a.num("w_702_16", &options)? != 0 {
+                        constants.push(i)
+                    }
+                }
+                let depth = 1 + inner
+                    .iter()
+                    .filter_map(|(_, agg)| agg.user.as_ref().map(|u| u.depth))
+                    .max()
+                    .unwrap_or(0);
+                if depth > 16 {
+                    return Err("aggregate dependency depth exceeds 16".into());
+                }
+                a.user_aggregates.insert(
+                    name.to_ascii_lowercase(),
+                    Rc::new(UserAggregate {
+                        inner,
+                        expression,
+                        constants,
+                        depth,
+                    }),
+                );
+            } else {
+                a.routines
+                    .insert(name.to_ascii_lowercase(), Rc::new(expression));
+            }
             a.arguments.clear();
             a.ctes.clear();
-            let signature = a.read("w_961_64", &stmt)?;
             let mut req = encode(10, name.as_bytes());
             req.extend(encode(18, b"igata"));
-            req.extend([24, 2]); // FunctionEnums_ModeScalar
+            req.extend([24, if aggregate { 3 } else { 2 }]);
             req.extend(encode(34, take_field(10, &signature)?.0));
             let function = register(&mut a.vm, "w_700_1", &req)?;
             let mut req = encode(10, &a.catalog);
@@ -47,8 +80,6 @@ impl Analyzer {
             if a.num("w_1482_12", &req)? != 1 {
                 return Err(format!("function {name} already exists"));
             }
-            a.routines
-                .insert(name.to_ascii_lowercase(), Rc::new(expression));
         }
         Ok(a)
     }
@@ -235,5 +266,35 @@ fn table_function_relations_and_arguments() -> ResultOf<()> {
         db.query("SELECT * FROM bump((SELECT 'abc' AS id),1)")
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn aggregate_routine_grouping_and_parameters() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TEMP AGGREGATE FUNCTION span(x INT64) AS (MAX(x)-MIN(x))")?;
+    db.execute(
+        "CREATE AGGREGATE FUNCTION scale(x INT64,k INT64 NOT AGGREGATE) AS (COALESCE(SUM(x),0)*k)",
+    )?;
+    let r = db.query(
+        "SELECT MOD(x,2) AS k,span(x),scale(x,3) FROM UNNEST([1,2,3,3,4]) x GROUP BY k ORDER BY k",
+    )?;
+    assert_eq!(
+        r.rows,
+        [vec![Int(0), Int(2), Int(18)], vec![Int(1), Int(2), Int(21)]]
+    );
+    assert_eq!(
+        db.query("SELECT span(x),scale(x,2) FROM UNNEST(ARRAY<INT64>[]) x")?
+            .rows,
+        [vec![Null, Int(0)]]
+    );
+    Ok(())
+}
+#[test]
+fn aggregate_routine_dependencies_and_nulls() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.script("CREATE TEMP AGGREGATE FUNCTION null_count(x INT64) AS(COUNTIF(x IS NULL)); CREATE TEMP AGGREGATE FUNCTION double_null_count(x INT64) AS(null_count(x)*2);SELECT double_null_count(x) FROM UNNEST([1,NULL,NULL,4]) x;")?;
+    assert_eq!(r.rows, [vec![Int(4)]]);
+    assert!(db.execute("DROP FUNCTION null_count").is_err());
     Ok(())
 }
