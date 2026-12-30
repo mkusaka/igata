@@ -86,6 +86,24 @@ storage. Copies of an instance refer to the same mutable guest. Release
 all owned handles, including copied references and trap payloads, before
 deleting the store.
 
+## Trap frames
+
+For an exported call, `wasm_trap_origin` returns an owned copy of the
+innermost available Wasm frame. `wasm_trap_trace` copies all captured
+frames in caller order, starting at the trap. Delete them with
+`wasm_frame_delete` and `wasm_frame_vec_delete` respectively. Each frame
+retains its instance. `wasm_frame_instance` borrows it from the frame.
+
+Function indices and byte offsets refer to the original compiled input,
+including custom sections for module offsets. Function offsets start at
+the local declaration vector. Callers point to the call instruction.
+Tail calls replace the current frame. Native callbacks, dynamic bodies
+and suspended stacks have no static positions. Argument errors and
+instantiation failures have no active exported call. Fuel exhaustion
+identifies the entry of the charged block.
+The [trace test](../tests/fixtures/c_api_trace.c) checks the instruction
+bytes, deduplicated bodies, tail calls, exception unwinding and ownership.
+
 ## Imported tags
 
 The Igata extension `igata_tag_new(store, type)` creates a fresh tag.

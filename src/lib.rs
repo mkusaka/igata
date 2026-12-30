@@ -50,6 +50,7 @@ struct Module {
     shared_types: Vec<bool>,
     has_entities: bool,
     global_types: Vec<GlobalType>,
+    capi_trace: bool,
     capi_globals: usize,
     capi_memories: usize,
     capi_tables: usize,
@@ -873,6 +874,11 @@ native-simd=[]
         root.push_str(include_str!("c_api/invoke.in"));
         driver = std::borrow::Cow::Owned(
             driver
+                .replace(
+                    "// @trace-head",
+                    "self.rt.trace_id=id;self.rt.trace_pc=pc;",
+                )
+                .replace("// @trace-throw", "self.record_throw(ex);")
                 .replace(
                     "// @register-import",
                     "let regs=&mut self.values[base..base+f.slots];

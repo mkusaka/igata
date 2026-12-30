@@ -135,6 +135,7 @@ impl<H: Host> Instance<H> {
         mut pc: usize,
     ) -> Result<Vec<u64>, Trap> {
         loop {
+            // @trace-head
             let f = dispatch_target(&self.rt, id)?;
             if PROFILE_FUNCS && pc == 0 && id < FUNCS.len() {
                 self.rt.function_counts[id] = self.rt.function_counts[id].saturating_add(1);
@@ -205,10 +206,12 @@ impl<H: Host> Instance<H> {
                 }
                 // @runtime-transfer
                 Step::Throw(ex, resume) => {
+                    // @trace-throw
                     self.rt.pending = Some(ex);
                     pc = resume;
                 }
                 Step::Unwind(ex) => {
+                    // @trace-throw
                     if let Some(frame) = self.frames.pop() {
                         self.rt.leave();
                         (id, base, pc) = frame;

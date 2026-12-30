@@ -98,6 +98,12 @@ fn foreign_references_keep_store_metadata_across_guest_roots_and_callbacks() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn trap_trace_retains_instances_and_identifies_original_wasm_instructions() {
+    link("c_api_trace");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");

@@ -400,6 +400,9 @@ pub(super) fn lower(
                 write!(code, "{start}=>{{")?;
             }
             let charge = batch_first_cost.take().unwrap_or(cost);
+            if m.capi_trace {
+                write!(code, "rt.trace_pc={start};")?;
+            }
             writeln!(code, "rt.tick({charge})?;{batch}{block}")?;
             if !fallthrough {
                 code.push_str("},");
@@ -502,6 +505,9 @@ pub(super) fn lower(
         }
         if expressions.emit(out, &op, tag, h, m.wide)? {
             continue;
+        }
+        if m.capi_trace && !leaf {
+            write!(out, "rt.trace_pc={i};")?;
         }
         if !m.half.is_empty()
             && let Some(&(op, lane)) = m.half.get(&pos)
@@ -1104,7 +1110,11 @@ pub(super) fn lower(
         }
         s.push_str("return Ok(Step::Unwind(handle));}}");
     }
-    writeln!(code, "{start}=>{{rt.tick({cost})?;{block}}},")?;
+    write!(code, "{start}=>{{")?;
+    if m.capi_trace {
+        write!(code, "rt.trace_pc={start};")?;
+    }
+    writeln!(code, "rt.tick({cost})?;{block}}},")?;
     let mut groups = Vec::new();
     if split {
         fragments.push((first, start, code));

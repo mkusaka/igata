@@ -393,8 +393,11 @@ pub extern "C" fn igata_abi_drop(id: u64) {
     }
 }
 
+type Trace = extern "C" fn(usize, usize, u32, usize, usize);
+static TRACE_OFFSETS: &[u8] = include_bytes!("../offsets.bin");
+
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot: usize) -> Packet {
+pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot: usize, trace: usize, report: Option<Trace>) -> Packet {
     let _scope = TrapSlot::enter(slot);
     let mut invoke = || {
         let Some(&Resource::Function(target)) = RESOURCES.get(index) else {
@@ -403,7 +406,16 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot
         let guest = instance(id)?;
         let mut vm = guest.lock()?;
         vm.host.escaped = None;
-        match vm.invoke_capi(target, packet.count as usize, &mut packet.words, &mut packet.high) {
+        let context = vm.host.context;
+        let frame = |id:usize, pc:usize| {
+            let Some(report) = report else { return; };
+            let Some(index) = id.checked_sub(TRACE_FIRST) else { return; };
+            let Some(&(base,start,end)) = TRACE_BODIES.get(index) else { return; };
+            let Some(bytes) = TRACE_OFFSETS[start..end].chunks_exact(4).nth(pc) else { return; };
+            let pos = u32::from_le_bytes(bytes.try_into().unwrap());
+            report(trace,context,id as u32,(pos-base) as usize,pos as usize);
+        };
+        match vm.invoke_capi(target, packet.count as usize, &mut packet.words, &mut packet.high, frame) {
             Ok(n) => packet.count = n,
             Err(e) => {
                 if let Some(p) = vm.host.escaped.take() { packet = *p; }
