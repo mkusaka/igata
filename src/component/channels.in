@@ -533,7 +533,7 @@ impl<H: Host> Instance<H> {
     fn detach_end(&mut self, id: u32) -> R<()> {
         let s = self.scheduler();
         let e = s.ends.remove(&id).ok_or(INVALID)?;
-        s.membership.remove(&id);
+        s.leave_waitable(id);
         s.inputs.remove(&id);
         if e.peer != 0 {
             let peer = self.end_mut(e.peer)?;

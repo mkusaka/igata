@@ -390,9 +390,9 @@ impl<H: Host> Instance<H> {
                         object.holder = None;
                     }
                     if let Some(end) = table.scheduler.ends.get_mut(&id) {
-                        table.scheduler.membership.remove(&id);
                         end.host = true;
                         end.host_id = id;
+                        table.scheduler.leave_waitable(id);
                     }
                     if let Some(msg) = table.scheduler.errors.remove(&id) {
                         table.scheduler.error_bytes -= msg.len();

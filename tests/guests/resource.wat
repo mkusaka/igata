@@ -50,6 +50,14 @@
      call $new-set global.set $set
      global.get $pending global.get $set call $join
      local.get 0 call $release)
+   (func (export "move-set") (local $old i32)
+     global.get $set local.set $old
+     call $new-set global.set $set
+     global.get $pending global.get $set call $join
+     global.get $pending global.get $set call $join
+     local.get $old call $drop-set)
+   (func (export "invalid-set")
+     global.get $pending i32.const -1 call $join)
    (func (export "recover")
      global.get $set call $drop-set
      global.get $saved call $release)
@@ -89,6 +97,8 @@
    (canon lift (core func $poll)))
  (func (export "current-set") (result u32) (canon lift (core func $app "current-set")))
  (func (export "recover") (canon lift (core func $app "recover")))
+ (func (export "move-set") (canon lift (core func $app "move-set")))
+ (func (export "invalid-set") (canon lift (core func $app "invalid-set")))
  (alias core export $app "mix" (core func $mix))
  (alias core export $app "twice" (core func $twice))
  (alias core export $app "leak" (core func $leak))

@@ -42,6 +42,13 @@ fn main() {
     for trap in [true, false] {
         let mut vm = Instance::new(Loans(false, trap), Limits::default()).unwrap();
         assert_eq!(vm.invoke_component("premature", &[Handle(101)]), Err(Trap::InvalidReference));
+        for _ in 0..32 {
+            assert_eq!(vm.invoke_component("move-set", &[]), Ok(None));
+            assert_eq!(vm.invoke_component("invalid-set", &[]), Err(Trap::InvalidReference));
+            let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+            let (&id, &set) = s.membership.first_key_value().unwrap();
+            assert_eq!(s.waitables(set).collect::<Vec<_>>(), [id]);
+        }
         if trap {
             assert_eq!(vm.invoke_component("revoke", &[]), Err(Trap::Unreachable));
         } else {

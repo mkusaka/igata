@@ -434,7 +434,7 @@ impl<H: Host> Instance<H> {
         let s = self.scheduler();
         s.tasks.remove(&id);
         s.starting.remove(&id);
-        s.membership.remove(&id);
+        s.leave_waitable(id);
         self.release_loans(id)
     }
     fn retain_loans(&mut self, id: u32, loans: Vec<u32>) {
@@ -479,23 +479,22 @@ impl<H: Host> Instance<H> {
             // Snapshot membership before polling can reenter another
             // component. Small sets stay on the stack, regardless of how
             // many other waitable sets belong to this instance.
-            let mut members = sched
-                .membership
-                .iter()
-                .filter_map(|(&id, &s)| (s == set).then_some(id));
             let mut inline = [0; 16];
-            let mut n = 0;
-            for item in &mut inline {
-                let Some(id) = members.next() else { break };
-                *item = id;
-                n += 1;
-            }
             let spill: Vec<_>;
-            let ids = if let Some(next) = members.next() {
-                spill = inline.into_iter().chain([next]).chain(members).collect();
-                spill.as_slice()
-            } else {
-                &inline[..n]
+            let ids = {
+                let mut members = sched.waitables(set);
+                let mut n = 0;
+                for item in &mut inline {
+                    let Some(id) = members.next() else { break };
+                    *item = id;
+                    n += 1;
+                }
+                if let Some(next) = members.next() {
+                    spill = inline.into_iter().chain([next]).chain(members).collect();
+                    spill.as_slice()
+                } else {
+                    &inline[..n]
+                }
             };
             let (prefix, suffix) = ids.split_at(ids.partition_point(|&i| i <= sched.cursor));
             let mut pending = false;
@@ -625,7 +624,8 @@ impl<H: Host> Instance<H> {
                     return Err(INVALID);
                 }
                 let s = self.scheduler();
-                if s.membership.values().any(|&set| set == id) || !s.sets.remove(&id) {
+                let occupied = s.waitables(id).next().is_some();
+                if occupied || !s.sets.remove(&id) {
                     return Err(INVALID);
                 }
             }
@@ -639,9 +639,9 @@ impl<H: Host> Instance<H> {
                     return Err(INVALID);
                 }
                 if set == 0 {
-                    s.membership.remove(&id);
+                    s.leave_waitable(id);
                 } else if s.sets.contains(&set) {
-                    s.membership.insert(id, set);
+                    s.join_waitable(id, set);
                 } else {
                     return Err(INVALID);
                 }
@@ -697,7 +697,7 @@ impl<H: Host> Instance<H> {
                 }
                 s.tasks.remove(&id);
                 s.starting.remove(&id);
-                s.membership.remove(&id);
+                s.leave_waitable(id);
             }
             CancelSubtask(asynchronous) => {
                 let s = self.scheduler();
