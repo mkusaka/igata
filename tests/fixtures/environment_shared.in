@@ -1,0 +1,36 @@
+use igata_guest::{Instance, Limits};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let memory = vm.rt.shared_memory(0).unwrap();
+    vm.export_save().unwrap();
+    memory.with_bytes(|m| {
+        m[2] = 2;
+        m[9] = 18;
+    });
+    assert_eq!(vm.export_run(), Ok(10));
+    vm.export_save().unwrap();
+    assert_eq!(vm.export_run(), Ok(20));
+    let done = Arc::new(AtomicBool::new(false));
+    let stop = done.clone();
+    let writer = std::thread::spawn(move || {
+        let mut i = 1;
+        while !stop.load(Ordering::Relaxed) {
+            memory.with_bytes(|m| {
+                m[2] = i;
+                m[9] = i * 9;
+            });
+            i = 3 - i;
+            std::thread::yield_now();
+        }
+    });
+    for _ in 0..500 {
+        vm.export_save().unwrap();
+        assert!(matches!(vm.export_run(), Ok(10 | 20)));
+    }
+    done.store(true, Ordering::Relaxed);
+    writer.join().unwrap();
+}

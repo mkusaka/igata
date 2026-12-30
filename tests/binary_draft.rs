@@ -391,3 +391,32 @@ fn code_environment_reads_the_bound_memory_not_the_code_bytes() {
     ]);
     run("jit-interface", &b, 49);
 }
+
+#[test]
+fn environment_binary_table_tag_and_type_bindings() {
+    let b = module(&[
+        (
+            1,
+            &[3, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0],
+        ),
+        (3, &[2, 0, 1]),
+        (4, &[1, 0x70, 0, 1]),
+        (5, &[1, 0, 1]),
+        (13, &[1, 0, 2]),
+        (14, &[0, 3, 1, 0, 4, 0, 5, 1]),
+        (7, EXPORT),
+        (9, &[1, 0, 0x41, 0, 11, 1, 1]),
+        (
+            10,
+            &[
+                2, 16, 0, 0x41, 27, 0x41, 0, 0x41, 9, 0xfb, 39, 0, 0, 1, 0, 0x14, 1, 11, 7, 0,
+                0x20, 0, 0x41, 2, 0x6c, 11,
+            ],
+        ),
+        (
+            11,
+            &[1, 0, 0x41, 0, 11, 9, 0, 0x20, 0, 0x41, 0, 0x11, 0, 0, 11],
+        ),
+    ]);
+    run("jit-interface", &b, 54);
+}

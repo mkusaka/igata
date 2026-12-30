@@ -11,11 +11,20 @@ const L: u8 = 0x7e;
 const F: u8 = 0x7d;
 const D: u8 = 0x7c;
 const V: u8 = 0x7b;
+const FUNC: u8 = 0x70;
 
 #[derive(Debug)]
 pub struct Signature {
     pub params: &'static [u8],
     pub results: &'static [u8],
+}
+#[derive(Debug, Clone, Copy)]
+pub struct Table {
+    pub index: usize,
+    pub addr: u8,
+    pub shared: bool,
+    pub callable: bool,
+    pub plain: bool,
 }
 #[derive(Debug)]
 pub struct Site {
@@ -26,6 +35,9 @@ pub struct Site {
     pub functions: &'static [(usize, Signature)],
     pub globals: &'static [(usize, u8, bool, bool)],
     pub memories: &'static [(usize, u8)],
+    pub tables: &'static [Table],
+    pub types: &'static [(usize, Signature)],
+    pub tags: &'static [(u32, Signature)],
 }
 
 #[derive(Clone, Debug, Default)]
@@ -38,6 +50,7 @@ struct Program {
     site: &'static Site,
     slots: usize,
     locals: usize,
+    nullable: Vec<usize>,
     code: Vec<(usize, Op)>,
     labels: Vec<Label>,
 }
@@ -57,6 +70,10 @@ enum Op {
     Branch(usize, bool),
     Switch(Vec<usize>),
     Call(usize, usize, bool),
+    Indirect(Table, usize, usize, bool),
+    Throw(u32, usize),
+    Table(u8, Table, Option<Table>),
+    IsNull,
     Local(u8, usize),
     Global(bool, usize, bool),
     Select,
@@ -101,13 +118,25 @@ pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64
     let a = usize::try_from(addr).map_err(|_| err)?;
     let b = usize::try_from(addr.checked_add(n).ok_or(err)?).map_err(|_| err)?;
     rt.tick(n)?;
-    let bytes = rt
-        .memory_at(site.code)
-        .and_then(|m| m.get(a..b))
-        .ok_or(err)?;
-    // Charge retained programs before parsing or publishing a handle.
-    let units = rt.dynamic.units.checked_add(bytes.len() + 1).ok_or(LIMIT)?;
-    if units > rt.limits.max_stack_values || bytes.len() > 65536 {
+    let len = b - a;
+    if len > 65536 {
+        return Err(LIMIT);
+    }
+    // Hold the shared lock only while snapshotting the bytes. Release it
+    // before validation, charging retained state or entering any guest.
+    let owned;
+    let bytes = if let Some(shared) = rt.shared_memory(site.code) {
+        owned = shared
+            .with_bytes(|m| m.get(a..b).map(<[u8]>::to_vec))
+            .ok_or(err)?;
+        owned.as_slice()
+    } else {
+        rt.memory_at(site.code)
+            .and_then(|m| m.get(a..b))
+            .ok_or(err)?
+    };
+    let units = rt.dynamic.units.checked_add(len + 1).ok_or(LIMIT)?;
+    if units > rt.limits.max_stack_values {
         return Err(LIMIT);
     }
     let p = decode(bytes, site, rt.limits.max_stack_values)?;
@@ -176,7 +205,7 @@ impl Bytes<'_> {
 
 fn value(t: u8) -> R<u8> {
     match t {
-        I | L => Ok(t),
+        I | L | FUNC => Ok(t),
         F | D if DYNAMIC_PROFILE != "deterministic" => Ok(t),
         V if DYNAMIC_PROFILE != "scalar" => Ok(t),
         _ => Err(BAD),
@@ -188,7 +217,8 @@ struct Block {
     label: usize,
     start: usize,
     base: usize,
-    result: Vec<u8>,
+    params: &'static [u8],
+    result: &'static [u8],
     dead: bool,
 }
 struct Stack {
@@ -229,7 +259,11 @@ impl Stack {
         let block = self.blocks.iter().rev().nth(depth).ok_or(BAD)?;
         Ok((
             block.label,
-            if block.kind == 3 { &[] } else { &block.result },
+            if block.kind == 3 {
+                block.params
+            } else {
+                block.result
+            },
         ))
     }
 }
@@ -259,7 +293,8 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
             label: 0,
             start: 0,
             base: 0,
-            result: sig.results.to_vec(),
+            params: &[],
+            result: sig.results,
             dead: false,
         }],
     };
@@ -272,14 +307,19 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     while !s.blocks.is_empty() {
         let h = local + s.types.len();
         let mut op = r.byte()?;
+        let mut table = None;
         if op == 0xfc {
             op = match r.idx()? {
                 n @ 0..=7 => 0xc5 + n as u8,
                 10 => 0xcd,
                 11 => 0xce,
+                sub @ 14..=17 => {
+                    table = Some(sub as u8);
+                    0xcf
+                }
                 _ => return Err(BAD),
             };
-        } else if (0xc5..=0xce).contains(&op) {
+        } else if (0xc5..=0xcf).contains(&op) {
             return Err(BAD);
         }
         let ins = match op {
@@ -292,35 +332,63 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 if op == 4 {
                     s.pop(I)?;
                 }
-                let result = match r.byte()? {
-                    0x40 => vec![],
-                    t => vec![value(t)?],
-                };
+                let (params, result): (&'static [u8], &'static [u8]) =
+                    match r.0.first().copied().ok_or(BAD)? {
+                        0x40 => {
+                            r.byte()?;
+                            (&[], &[])
+                        }
+                        I | L | F | D | V | FUNC => {
+                            let ty = value(r.byte()?)?;
+                            (
+                                &[],
+                                match ty {
+                                    I => &[I],
+                                    L => &[L],
+                                    F => &[F],
+                                    D => &[D],
+                                    V => &[V],
+                                    _ => &[FUNC],
+                                },
+                            )
+                        }
+                        _ => {
+                            let i = usize::try_from(r.leb(33, true)?).map_err(|_| BAD)?;
+                            let (_, ty) = site.types.get(i).ok_or(BAD)?;
+                            for &t in ty.results {
+                                value(t)?;
+                            }
+                            (ty.params, ty.results)
+                        }
+                    };
+                s.consume(params)?;
                 let base = s.types.len();
+                s.types.extend_from_slice(params);
                 s.blocks.push(Block {
                     kind: op,
                     label: labels.len(),
                     start: code.len(),
                     base,
-                    result: result.clone(),
+                    params,
+                    result,
                     dead: false,
                 });
                 labels.push(Label {
                     dest: code.len() + 1,
                     base: base + local,
-                    count: if op == 3 { 0 } else { result.len() },
+                    count: if op == 3 { params.len() } else { result.len() },
                 });
                 if op == 4 { Op::If(0) } else { Op::Nop }
             }
             5 | 11 => {
-                let result = s.blocks.last().ok_or(BAD)?.result.clone();
-                s.consume(&result)?;
+                let result = s.blocks.last().ok_or(BAD)?.result;
+                s.consume(result)?;
                 let mut b = s.blocks.pop().ok_or(BAD)?;
                 if s.types.len() != b.base {
                     return Err(BAD);
                 }
                 if b.kind == 4 {
-                    if op == 11 && !result.is_empty() {
+                    if op == 11 && result != b.params {
                         return Err(BAD);
                     }
                     code[b.start].1 = Op::If(code.len() + 1);
@@ -331,6 +399,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     }
                     b.start = code.len();
                     b.kind = 5;
+                    s.types.extend_from_slice(b.params);
                     b.dead = false;
                     s.blocks.push(b);
                     Op::Jump(0)
@@ -381,6 +450,33 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     Op::Branch(ids[0], op == 13)
                 }
             }
+            8 => {
+                let (tag, ty) = site.tags.get(r.idx()?).ok_or(BAD)?;
+                s.consume(ty.params)?;
+                s.unreachable();
+                Op::Throw(*tag, ty.params.len())
+            }
+            17 | 19 => {
+                let (sig_id, ty) = site.types.get(r.idx()?).ok_or(BAD)?;
+                let table = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                if !table.callable {
+                    return Err(BAD);
+                }
+                s.pop(table.addr)?;
+                s.consume(ty.params)?;
+                for &t in ty.results {
+                    value(t)?;
+                }
+                if op == 19 {
+                    if ty.results != sig.results {
+                        return Err(BAD);
+                    }
+                    s.unreachable();
+                } else {
+                    s.types.extend_from_slice(ty.results);
+                }
+                Op::Indirect(table, *sig_id, ty.params.len(), op == 19)
+            }
             16 | 18 => {
                 let (func, call) = site.functions.get(r.idx()?).ok_or(BAD)?;
                 s.consume(call.params)?;
@@ -413,6 +509,9 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.pop(I)?;
                 let a = s.pop(ty)?;
                 let b = s.pop(a)?;
+                if b == FUNC && op == 27 {
+                    return Err(BAD);
+                }
                 s.types.push(b);
                 Op::Select
             }
@@ -438,6 +537,58 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     s.push(t)?
                 }
                 Op::Global(op == 36, i, shared)
+            }
+            37 | 38 | 0xcf => {
+                let t = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                let kind = table.unwrap_or(op);
+                let mut source = None;
+                if kind != 16 && !t.plain {
+                    return Err(BAD);
+                }
+                match kind {
+                    14 => {
+                        let u = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                        if !u.plain {
+                            return Err(BAD);
+                        }
+                        s.consume(&[
+                            t.addr,
+                            u.addr,
+                            if t.addr == I || u.addr == I { I } else { L },
+                        ])?;
+                        source = Some(u);
+                    }
+                    15 => {
+                        s.consume(&[FUNC, t.addr])?;
+                        s.push(t.addr)?;
+                    }
+                    16 => s.push(t.addr)?,
+                    17 => s.consume(&[t.addr, FUNC, t.addr])?,
+                    37 => {
+                        s.pop(t.addr)?;
+                        s.push(FUNC)?;
+                    }
+                    38 => s.consume(&[t.addr, FUNC])?,
+                    _ => return Err(BAD),
+                }
+                Op::Table(kind, t, source)
+            }
+            0xd0 => {
+                if r.leb(33, true)? as i64 != -16 {
+                    return Err(BAD);
+                }
+                s.push(FUNC)?;
+                Op::Const(u64::MAX as u128)
+            }
+            0xd1 => {
+                s.pop(FUNC)?;
+                s.push(I)?;
+                Op::IsNull
+            }
+            0xd2 => {
+                let (func, _) = site.functions.get(r.idx()?).ok_or(BAD)?;
+                s.push(FUNC)?;
+                Op::Const(*func as u128)
             }
             0x28..=0x3e => {
                 let (t, align) = match op {
@@ -514,6 +665,12 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
         site,
         slots,
         locals: local,
+        nullable: locals
+            .iter()
+            .enumerate()
+            .skip(sig.params.len())
+            .filter_map(|(i, &t)| (t == FUNC).then_some(i))
+            .collect(),
         code,
         labels,
     })
@@ -691,6 +848,11 @@ fn memory(rt: &mut Runtime, index: usize) -> R<&mut Runtime> {
 
 pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: usize) -> R<Step> {
     let p = Arc::clone(program(rt, id)?);
+    if pc == 0 {
+        for &i in &p.nullable {
+            x[i] = u64::MAX;
+        }
+    }
     if let Some(ex) = rt.pending.take() {
         return Ok(Step::Unwind(ex));
     }
@@ -735,6 +897,56 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
             Op::Switch(ref ids) => {
                 let i = (x[h - 1] as u32 as usize).min(ids.len() - 1);
                 branch = Some((ids[i], h - 1))
+            }
+            Op::Indirect(table, sig, n, tail) => {
+                let read = |rt: &mut Runtime| rt.table_get_at(table.index, x[h - 1]);
+                let raw = if table.shared {
+                    rt.entities(false, read)?
+                } else {
+                    read(rt)?
+                };
+                let f = super::indirect_at(raw, sig, rt)?;
+                return Ok(if tail {
+                    Step::Tail(f, h - 1 - n)
+                } else {
+                    Step::Call(f, h - 1 - n, pc)
+                });
+            }
+            Op::IsNull => x[h - 1] = u64::from(x[h - 1] == u64::MAX),
+            Op::Throw(tag, n) => {
+                return Ok(Step::Unwind(rt.throw(tag, &x[h - n..h], &hi[h - n..h])?));
+            }
+            Op::Table(kind, t, source) => {
+                let mut access = |rt: &mut Runtime| -> R<()> {
+                    match kind {
+                        14 => rt.table_copy_between(
+                            t.index,
+                            source.ok_or(BAD)?.index,
+                            x[h - 3],
+                            x[h - 2],
+                            x[h - 1],
+                        )?,
+                        15 => {
+                            let old = rt.table_grow_at(t.index, x[h - 2], x[h - 1]);
+                            x[h - 2] = if t.addr == L && old == u64::from(u32::MAX) {
+                                u64::MAX
+                            } else {
+                                old
+                            }
+                        }
+                        16 => x[h] = rt.table_size_at(t.index),
+                        17 => rt.table_fill_at(t.index, x[h - 3], x[h - 2], x[h - 1])?,
+                        37 => x[h - 1] = rt.table_get_at(t.index, x[h - 1])?,
+                        38 => rt.table_set_at(t.index, x[h - 2], x[h - 1])?,
+                        _ => return Err(BAD),
+                    }
+                    Ok(())
+                };
+                if t.shared || source.is_some_and(|u| u.shared) {
+                    rt.entities(false, access)?
+                } else {
+                    access(rt)?
+                }
             }
             Op::Call(f, n, tail) => {
                 return Ok(if tail {

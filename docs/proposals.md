@@ -81,7 +81,7 @@ offsets or source names. Do not reuse offset-based profiles across dialects.
 |---|---|
 | [flexible-vectors](https://github.com/WebAssembly/flexible-vectors/blob/5761d26589e0cc130634ff3b9f94d772a746f9b4/proposals/flexible-vectors/BinaryFlexibleVectors.md) | The 311 first-tier assignments use six lane prefixes and unsigned LEB opcodes. Lane immediates are bounds checked. All six types currently target v128. |
 | [stringref](https://github.com/WebAssembly/stringref/blob/a64917cd5346f8704e614c4825ebf05737ac5e64/proposals/stringref/Overview.md) | String section 14, all 39 instruction assignments (executed in [binary E2E tests](../tests/binary_draft.rs) including GC arrays and views), function signatures, global literals, active and passive null element segments, locals and views. Decode and check WTF-8 even for unused literals. Expanded literals have a 32 MiB ceiling. |
-| [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function, memory and global imports and subopcode 39. Data segments can supply AOT hints. Runtime bodies use the same checked decoder as text input. |
+| [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function, table, memory, global, tag and type imports and subopcode 39. Data segments can supply AOT hints. Runtime bodies use the same checked decoder as text input. |
 | [type-imports](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md) | An initial kind-5 import section precedes defined types. Each external provider may be WAT or a binary with kind-5 type exports. Imported layouts occupy the first type indices, including mutually recursive arrays and structs. |
 
 The [binary execution suite](../tests/binary_draft.rs) assembles inputs
@@ -159,8 +159,8 @@ draft binary encodings are outside these tests.
   The implicit bound is `(sub any)`. Use `(sub func)` for function layouts. It exposes concrete layouts after linking. It does not
   implement dynamic type identity or implicit imports of private definitions.
 - [JIT interface](../tests/guests/environment_live.wat) supports runtime
-  `func.new` bodies in private memory. Named environments bind functions,
-  memories and globals. A matching `$code_` data segment lets the translator
+  `func.new` bodies in private and shared memory. Named environments bind
+  functions, memories, globals, tables, tags and function types. A matching `$code_` data segment lets the translator
   specialize a body ahead of time. Other bytes go through a generated Rust
   validator and register interpreter. Saved functions retain their decoded
   instructions across memory writes and snapshots. See the [function

@@ -632,8 +632,11 @@ pub(super) fn lower(
                 for _ in 0..n {
                     let kind = match s.read_u8()? {
                         0 => "func",
+                        1 => "table",
                         2 => "memory",
                         3 => "global",
+                        4 => "tag",
+                        5 => "type",
                         _ => return Err("unsupported AOT environment binding".into()),
                     };
                     write!(env, " ({kind} {})", s.read_var_u32()?)?;

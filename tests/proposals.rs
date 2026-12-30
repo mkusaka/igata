@@ -363,3 +363,19 @@ fn function_environments_validate_snapshot_and_resume_new_bodies() {
         include_str!("fixtures/environment_live.in"),
     );
 }
+
+#[test]
+fn function_environments_rebind_types_tables_and_tags() {
+    check(
+        "environment_bindings",
+        include_str!("fixtures/environment_bindings.in"),
+    );
+}
+
+#[test]
+fn function_environments_snapshot_shared_code_before_validation() {
+    check(
+        "environment_shared",
+        include_str!("fixtures/environment_shared.in"),
+    );
+}

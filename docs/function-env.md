@@ -37,8 +37,10 @@ The runtime compares the requested length and memory contents against
 eligible bodies for that site. It compares eight bytes per unaligned
 little-endian load, then any remaining bytes individually. All reads
 use checked Wasm displacements. An out-of-bounds read traps. If no
-candidate matches, the decoder reads the complete byte range from private
-guest memory before publishing a reference. It checks integer encodings,
+candidate matches, the decoder reads the complete byte range from
+guest memory before publishing a reference. Shared code memory always
+uses this second path. One lock covers the entire copy. Validation and
+guest execution hold no such lock. It checks integer encodings,
 types, control flow, branch destinations, immediate values and binding
 indices. Invalid code traps with `Unreachable` even when the caller
 would only save the reference. Memory changes cannot alter a previously
@@ -69,6 +71,22 @@ both operands of `memory.copy` independently. Address types, alignment
 limits and offset widths are checked before a candidate becomes eligible.
 The usual runtime bounds checks and growth limits apply when executing it.
 
+## Types, tables and tags
+
+The six [environment import kinds](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md#environment-section)
+have independent index spaces. For example, `(env $e (tag $problem)
+(func $inc) (type $word $pair) (table $bound))` binds one tag,
+one function, two function types and one table. The first table,
+tag, function and function type each have environment index zero.
+
+The runtime uses type bindings for parameterized and multi-value blocks,
+loops, conditionals and indirect calls. An indirect call takes its table
+and type from the environment. It rechecks the selected function's
+signature at runtime. The interpreter also handles indirect tail calls,
+table size, ordinary funcref table reads, writes, growth, copy and fill.
+A throw maps its tag back into the module, so an enclosing compiled
+handler sees the same payload as for a direct throw.
+
 ## Validation and limits
 
 - Bindings may use names or indices. The translator checks bindings
@@ -86,17 +104,17 @@ The usual runtime bounds checks and growth limits apply when executing it.
   Lane immediates, constants and shuffle masks survive remapping. Atomic
   operations use the ordinary threads implementation, including fences,
   read-modify-write operations and wait/notify on shared data memory.
-  Only the private code memory supplies the candidate bytes.
+  Shared code memory uses a single coherent snapshot.
 - Control includes empty and single scalar or vector result blocks, loops,
   conditionals, branches, branch tables, select, return and direct tail
   calls. Direct calls, global accesses, scalar memory loads and stores,
   memory size, growth, copy and fill use the declared environment.
   The translator validates each body under the site's requested signature.
-- Specialization currently accepts up to 64 sites and 64 site/body pairs
-  with at most 4,096 bytes per hint. Runtime bodies can use up to 65,536
-  bytes. Code memory must be private. Runtime signatures and locals accept
-  scalar and vector types. Explicit atomic ordering, indirect calls from
-  the decoded body and data-segment instructions remain outside this subset.
+- The compiler specializes at most 64 site/body pairs with up to 4,096
+  bytes per hint. It skips excess hints. Runtime bodies can use up to
+  65,536 bytes. Runtime signatures and locals accept scalar and vector
+  types and nullable funcref. Explicit atomic ordering, GC layouts and
+  data-segment instructions remain outside this subset.
 - Runtime decoding charges one fuel unit per byte. Each executed instruction
   and the final return charge a unit. Live register and call frames obey
   normal limits. Retained decoded programs cost the input length plus one
@@ -144,3 +162,9 @@ code memory in an import, forks and restores snapshots, rejects malformed
 bodies at installation and interrupts a runtime loop. The other three
 drivers also run with all candidate names removed in sharded builds,
 forcing the runtime path on identical inputs.
+
+The [binding guest](../tests/guests/environment_bindings.wat) maps
+environment index zero to nonzero outer indices and tests exception
+handling, typed blocks and table operations. The [shared memory driver](../tests/fixtures/environment_shared.in)
+changes two bytes under the memory lock while repeatedly creating
+functions and checking for torn snapshots.

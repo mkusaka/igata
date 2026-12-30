@@ -1,0 +1,10 @@
+(module
+  (type $t (func (result i32)))
+  (memory $code 1 1 shared)
+  (table 1 (ref null $t))
+  (env $none)
+  (data $code_hint (i32.const 0) "\00\41\01\01\01\01\01\01\41\09\6a\0b")
+  (func (export "save")
+    i32.const 0 i32.const 0 i32.const 12 func.new $code $t $none table.set 0)
+  (func (export "run") (result i32)
+    i32.const 0 table.get 0 call_ref $t))

@@ -8,6 +8,9 @@ struct Env<'a> {
     funcs: Vec<&'a str>,
     globals: Vec<&'a str>,
     memories: Vec<&'a str>,
+    types: Vec<&'a str>,
+    tables: Vec<&'a str>,
+    tags: Vec<&'a str>,
 }
 
 impl Env<'_> {
@@ -268,6 +271,7 @@ fn value_type(t: ValType) -> u8 {
         ValType::F32 => 0x7d,
         ValType::F64 => 0x7c,
         ValType::V128 => 0x7b,
+        ValType::Ref(RefType::FUNCREF) => 0x70,
         ValType::Ref(_) => 0,
     }
 }
@@ -316,6 +320,9 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                     "func" => &mut env.funcs,
                     "global" => &mut env.globals,
                     "memory" => &mut env.memories,
+                    "type" => &mut env.types,
+                    "table" => &mut env.tables,
+                    "tag" => &mut env.tags,
                     _ => return Err("unsupported AOT environment kind".into()),
                 };
                 i += 2;
@@ -353,22 +360,20 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                     _ => {}
                 }
             }
-            if bytes.len() > 4096 {
-                return Err("AOT code candidate exceeds 4096 bytes".into());
+            if bytes.len() <= 4096 && candidates.len() < 64 {
+                candidates.push(bytes);
             }
-            candidates.push(bytes);
         }
         s.push_str(word(i));
         s.push(' ');
         i += 1;
     }
-    if tokens.last().is_none_or(|t| t.kind != RParen)
-        || sites.is_empty()
-        || sites.len() > 64
-        || sites.len().saturating_mul(candidates.len()) > 64
-    {
-        return Err("invalid AOT environment or too many specializations".into());
+    if tokens.last().is_none_or(|t| t.kind != RParen) || sites.is_empty() {
+        return Err("invalid function environment".into());
     }
+    // Candidate segments are optional hints. Bound compile-time work
+    // without rejecting modules that can use the generated decoder.
+    candidates.truncate(64 / sites.len());
     let mut probe = s.clone();
     // Resolve every binding even if no valid candidate happens to use it.
     // Probe exports are never present in the generated guest.
@@ -377,6 +382,8 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             ("func", &env.funcs),
             ("global", &env.globals),
             ("memory", &env.memories),
+            ("tag", &env.tags),
+            ("table", &env.tables),
         ] {
             for (j, id) in names.iter().enumerate() {
                 write!(probe, r#"(export "{prefix}_{kind}_{i}_{j}" ({kind} {id}))"#)?;
@@ -386,8 +393,18 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     for (i, (mem, ty, _)) in sites.iter().enumerate() {
         write!(
             probe,
-            "(func {prefix}{i} (param i32 i32) (result (ref {ty})) memory.size {mem} drop unreachable)"
+            "(func {prefix}{i} (param i32 i32) (result (ref {ty})) memory.size {mem} drop "
         )?;
+        if i == 0 {
+            // Core WAT cannot export types. Let its name resolver resolve
+            // references in the body of a throwaway probe instead.
+            for env in envs.values() {
+                for name in &env.types {
+                    write!(probe, "ref.null {name} drop ")?;
+                }
+            }
+        }
+        probe.push_str("unreachable)");
     }
     probe.push(')');
     let (mut bytes, nested) = freeze::encode(&probe, &mut Default::default())?;
@@ -418,6 +435,28 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             }
         }
     }
+    let mut bound_types = Vec::new();
+    let mut refs = bodies[offset].1.get_operators_reader()?;
+    refs.read()?;
+    refs.read()?;
+    for env in envs.values() {
+        let mut ids = Vec::new();
+        for _ in &env.types {
+            let Operator::RefNull {
+                hty: HeapType::Concrete(idx),
+            } = refs.read()?
+            else {
+                return Err("missing type binding".into());
+            };
+            let id = idx.as_module_index().ok_or("invalid type binding")?;
+            if m.object[id as usize] || m.continuations.contains_key(&id) {
+                return Err("function type required for environment binding".into());
+            }
+            ids.push(id);
+            refs.read()?;
+        }
+        bound_types.push(ids);
+    }
     let mut dynamic = constructors::Map::new();
     let mut funcs = String::new();
     let mut stubs = String::new();
@@ -429,15 +468,19 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             return Err("invalid code memory".into());
         };
         let memory = m.memories.get(index as usize).ok_or("unknown memory")?;
-        if memory.shared {
-            return Err("shared code memory is not supported".into());
-        }
         let at = memory.index_type();
         write!(
             s,
             "(func {prefix}{i} (param {at} {at}) (result (ref {ty})) "
         )?;
-        for (j, data) in candidates.iter().enumerate() {
+        // Independent loads cannot establish a consistent snapshot of
+        // shared code. The runtime takes a single lock for such sites.
+        let hints = if memory.shared {
+            &[][..]
+        } else {
+            &candidates[..]
+        };
+        for (j, data) in hints.iter().enumerate() {
             let Ok(code) = body(data, env) else { continue };
             let label = format!("{prefix}{i}_{j}");
             // Validate each generated body as a separate, unexported function.
@@ -499,7 +542,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 })
                 .collect()
         };
-        let calls = indices("func", env.funcs.len())?;
+        let mut calls = indices("func", env.funcs.len())?;
         let mut functions = String::new();
         for &f in &calls {
             write!(functions, "({f},{}),", signature(m.sig(f)))?;
@@ -523,6 +566,64 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 value_type(m.memories[mem as usize].index_type())
             )?;
         }
+        let mut types = String::new();
+        for &t in &bound_types[k] {
+            write!(
+                types,
+                "({},{}),",
+                m.canonical(t),
+                signature(&m.types[t as usize])
+            )?;
+        }
+        let mut tables = String::new();
+        for table in indices("table", env.tables.len())? {
+            let index = table as usize;
+            let r = m.table_refs[index];
+            let callable = match r.heap_type() {
+                HeapType::Abstract {
+                    ty: AbstractHeapType::Func | AbstractHeapType::NoFunc,
+                    ..
+                } => true,
+                HeapType::Concrete(idx) | HeapType::Exact(idx) => idx
+                    .as_module_index()
+                    .is_some_and(|id| !m.object[id as usize] && !m.continuations.contains_key(&id)),
+                _ => false,
+            };
+            let plain = r == RefType::FUNCREF;
+            let addr = if m.table64[index] { 0x7e } else { 0x7f };
+            write!(
+                tables,
+                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, callable:{callable}, plain:{plain}}},",
+                m.shared_tables.contains(&index)
+            )?;
+        }
+        if !env.tables.is_empty() && !env.types.is_empty() {
+            // Like a static indirect call, a runtime target can name a
+            // compatible table entry even without other static callers.
+            for (index, &actual) in m.funcs.iter().enumerate().take(offset + m.imports.len()) {
+                let mut at = Some(actual);
+                while let Some(t) = at {
+                    if bound_types[k]
+                        .iter()
+                        .any(|&wanted| m.canonical(wanted) == m.canonical(t))
+                    {
+                        calls.push(index as u32);
+                        break;
+                    }
+                    at = m.parents[t as usize];
+                }
+            }
+        }
+        let mut tags = String::new();
+        for tag in indices("tag", env.tags.len())? {
+            let i = tag as usize;
+            write!(
+                tags,
+                "({},{}),",
+                m.tag_ids[i],
+                signature(&m.types[m.tags[i] as usize])
+            )?;
+        }
         let site_id = bodies[offset + i].0.index;
         let [ValType::Ref(r)] = m.sig(site_id).results() else {
             return Err("invalid dynamic function type".into());
@@ -535,7 +636,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             return Err("func.new requires a function type".into());
         }
         let decl = format!(
-            "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}]}}",
+            "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}],tables:&[{tables}],tags:&[{tags}],types:&[{types}]}}",
             m.canonical(t),
             signature(&m.types[t as usize])
         );
@@ -583,7 +684,7 @@ mod tests {
             ));
         }
         assert!(!validate(&module.replace("(global $g)", "(global 1)")));
-        assert!(!validate(
+        assert!(validate(
             &module.replace("(memory 1)", "(memory 1 1 shared)")
         ));
     }

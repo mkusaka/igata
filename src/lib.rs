@@ -71,6 +71,7 @@ struct Module {
     table_init: String,
     table_count: usize,
     table64: Vec<bool>,
+    table_refs: Vec<RefType>,
     table: (u64, u64),
     data: Vec<u8>,
     has_data: bool,
@@ -84,6 +85,7 @@ impl Module {
             self.shared_tables.push(self.table_count);
         }
         self.table64.push(a.table64);
+        self.table_refs.push(a.element_type);
         let max = a
             .maximum
             .unwrap_or(u64::from(u32::MAX))
