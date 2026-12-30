@@ -419,6 +419,15 @@ static inline bool igata_raw_ref(wasm_store_t *store, uint64_t id, wasm_valkind_
     *out = r ? r->raw : UINT64_MAX;
     return true;
 }
+static inline bool igata_store_ref(wasm_store_t *store, wasm_valkind_t kind,
+        const wasm_ref_t *ref, uint64_t *raw) {
+    if (!ref) { *raw = UINT64_MAX; return true; }
+    if (!store || ref->store != store || ref->kind != kind) return false;
+    if (igata_is_foreign(ref)) { *raw = ref->raw; return true; }
+    if (kind == WASM_EXTERNREF && (!ref->instance || ref->index != SIZE_MAX)) return false;
+    if (!ref->native && !ref->instance) return false;
+    return igata_register_callback(store, ref, raw);
+}
 static inline bool igata_ref_kind(wasm_valkind_t k) { return k == WASM_FUNCREF || k == WASM_EXTERNREF; }
 static inline void wasm_val_delete(wasm_val_t *v) {
     if (igata_ref_kind(v->kind)) { wasm_extern_delete(v->of.ref); v->of.ref = NULL; }
@@ -523,6 +532,14 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     p.error = 1;
     if (!context) return p;
     wasm_instance_t *vm = (wasm_instance_t *)context;
+    if (index == SIZE_MAX - 1) {
+        const wasm_ref_t *ref = igata_callback_at(vm->store, p.words[0]);
+        if (ref && !ref->native && ref->id == id) {
+            p.words[0] = ref->raw;
+            p.error = 0;
+        }
+        return p;
+    }
     if (index == SIZE_MAX) {
         /* Canonicalize a reference stored into a cross-instance table.
          * The provider owns its execution lock, so dynamic signatures

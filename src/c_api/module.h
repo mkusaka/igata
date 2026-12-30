@@ -313,7 +313,9 @@ static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_glo
             (value->kind > IGATA_V128 && !igata_ref_kind(value->kind))) return NULL;
     igata_packet_t p;
     p.words[0] = 0; p.high[0] = 0;
-    if (!igata_pack(store, 0, &p, 0, value)) return NULL;
+    if (igata_ref_kind(value->kind)) {
+        if (!igata_store_ref(store, value->kind, value->of.ref, &p.words[0])) return NULL;
+    } else if (!igata_pack(store, 0, &p, 0, value)) return NULL;
     wasm_global_t *g = (wasm_global_t *)calloc(1, sizeof *g);
     if (!g) return NULL;
     g->native = (igata_native_t *)calloc(1, sizeof *g->native);
@@ -352,7 +354,7 @@ static inline wasm_tag_t *igata_tag_new(wasm_store_t *store, const wasm_tagtype_
 static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_tabletype_t *type, wasm_ref_t *init) {
     uint64_t raw;
     if (!store || !type || type->kind != WASM_EXTERN_TABLE ||
-            !igata_raw_ref(store, init ? init->id : 0, type->element.kind, init, &raw)) return NULL;
+            !igata_store_ref(store, type->element.kind, init, &raw)) return NULL;
     wasm_table_t *t = (wasm_table_t *)calloc(1, sizeof *t);
     if (!t) return NULL;
     t->native = (igata_native_t *)calloc(1, sizeof *t->native);
@@ -362,7 +364,7 @@ static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_table
     uint32_t max = type->limits.max;
     if (max > store->limits.max_table) max = store->limits.max_table;
     igata_words_t id = igata_abi_table(max, 1, type->limits.min,
-        raw, init ? init->id : 0);
+        raw, type->element.kind);
     if (id.error) { free(t->native->type); free(t->native); free(t); return NULL; }
     t->raw = id.lo;
     t->index = SIZE_MAX;
