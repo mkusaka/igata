@@ -5,6 +5,38 @@ const OOB: Trap = Trap::MemoryOutOfBounds;
 const LIMIT: Trap = Trap::ResourceLimitExceeded;
 const MAX_BYTES: usize = 16 << 20;
 
+// Work in byte lanes. Continuation bytes contribute zero code units,
+// 4-byte leaders contribute two and the remaining leaders contribute one.
+// Every lane contains 0..=2, so summing eight lanes cannot overflow a byte.
+fn utf16_units(text: &str) -> usize {
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    let (groups, tail) = text.as_bytes().as_chunks::<8>();
+    let whole: usize = groups.iter().map(|&bytes| {
+        let x = u64::from_ne_bytes(bytes);
+        let high = x >> 7;
+        let second = x >> 6;
+        let cont = high & !second & ONES;
+        let pair = high & second & (x >> 5) & (x >> 4) & ONES;
+        let lanes = ONES - cont + pair;
+        (lanes.wrapping_mul(ONES) >> 56) as usize
+    }).sum();
+    whole + tail.iter().map(|&b| {
+        usize::from(b & 0xc0 != 0x80) + usize::from(b >= 0xf0)
+    }).sum::<usize>()
+}
+
+fn latin1_text(text: &str) -> bool {
+    // Every byte in valid UTF-8 for Latin-1 is below 0xc4. Check for a
+    // 11xxxxxx prefix with a nonzero bit among positions 2 through 5.
+    const MASK: u64 = 0x3c3c_3c3c_3c3c_3c3c;
+    const HIGH: u64 = 0x4040_4040_4040_4040;
+    let (groups, tail) = text.as_bytes().as_chunks::<8>();
+    groups.iter().all(|&bytes| {
+        let x = u64::from_ne_bytes(bytes);
+        x & (x >> 1) & ((x & MASK) + MASK) & HIGH == 0
+    }) && tail.iter().all(|&b| b <= 0xc3)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum T {
     Unit,
@@ -667,18 +699,14 @@ impl<H: Host> Instance<H> {
                 let ascii = sig.encoding != 0 && text.is_ascii();
                 // In valid UTF-8 all Latin-1 scalars begin with ASCII,
                 // 0xc2 or 0xc3, and continuation bytes are below 0xc0.
-                let latin = compact && (ascii || bytes.iter().all(|&b| b <= 0xc3));
+                let latin = compact && (ascii || latin1_text(text));
                 let wide = sig.encoding != 0 && !latin;
                 let units = if sig.encoding == 0 || ascii {
                     bytes.len()
                 } else if latin {
                     text.chars().count()
                 } else {
-                    // Every leading byte contributes one UTF-16 code unit,
-                    // and a four-byte scalar contributes a second one.
-                    bytes.iter().map(|&b| {
-                        usize::from(b & 0xc0 != 0x80) + usize::from(b >= 0xf0)
-                    }).sum()
+                    utf16_units(text)
                 };
                 let size = if wide { units * 2 } else { units };
                 let p = self.realloc_canonical(sig, size, if sig.encoding == 0 { 1 } else { 2 })?;
@@ -686,6 +714,10 @@ impl<H: Host> Instance<H> {
                     let dst = &mut self.mem_mut(sig)?[p..p + size];
                     if !wide && bytes.len() == units {
                         dst.copy_from_slice(bytes);
+                    } else if latin && bytes.len() == 2 * units {
+                        for (slot, &[hi, lo]) in dst.iter_mut().zip(bytes.as_chunks::<2>().0) {
+                            *slot = (hi << 6) | (lo & 63);
+                        }
                     } else if latin {
                         for (slot, c) in dst.iter_mut().zip(text.chars()) {
                             *slot = c as u8;
@@ -694,9 +726,23 @@ impl<H: Host> Instance<H> {
                         for (slot, &b) in dst.as_chunks_mut::<2>().0.iter_mut().zip(bytes) {
                             *slot = [b, 0];
                         }
+                    } else if bytes.len() == 3 * units {
+                        // Only BMP scalars encoded with three bytes reach
+                        // the maximum of three UTF-8 bytes per UTF-16 unit.
+                        for (slot, &[a, b, c]) in dst.as_chunks_mut::<2>().0.iter_mut().zip(bytes.as_chunks::<3>().0) {
+                            *slot = [(b << 6) | (c & 63), (a << 4) | ((b & 63) >> 2)];
+                        }
                     } else {
-                        for (slot, u) in dst.as_chunks_mut::<2>().0.iter_mut().zip(text.encode_utf16()) {
-                            *slot = u.to_le_bytes();
+                        let mut slots = dst.as_chunks_mut::<2>().0.iter_mut();
+                        for c in text.chars() {
+                            let scalar = c as u32;
+                            if scalar <= 0xffff {
+                                *slots.next().ok_or(BAD)? = (scalar as u16).to_le_bytes();
+                            } else {
+                                let x = scalar - 0x10000;
+                                *slots.next().ok_or(BAD)? = (0xd800 | (x >> 10) as u16).to_le_bytes();
+                                *slots.next().ok_or(BAD)? = (0xdc00 | (x as u16 & 1023)).to_le_bytes();
+                            }
                         }
                     }
                 }

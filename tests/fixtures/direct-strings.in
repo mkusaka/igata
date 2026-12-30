@@ -22,6 +22,29 @@ fn main() {
             }
         }
     }
+    // Compare every Unicode scalar with the standard encoder. Chunk
+    // boundaries cross all eight positions of the word-counting loop.
+    for start in (0..=0x10ffff).step_by(65533) {
+        let text: String = (start..start + 65533).filter_map(char::from_u32).collect();
+        let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let n = (bytes.len() / 2) as u64;
+        assert_eq!(vm.invoke_component("utf16-m32", &[V::String(text)]), Ok(Some(V::Unsigned(n))));
+        assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+    }
+    for pad in 0..16 {
+        for scalar in ['ÿ', 'Ā', '⚙', '🦀'] {
+            let text = format!("{}{scalar}{}", "é".repeat(12), "a".repeat(pad));
+            let text = format!("{}{}", "x".repeat(pad), text);
+            let bytes: Vec<_> = if scalar == 'ÿ' {
+                text.chars().map(|c| c as u8).collect()
+            } else {
+                text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+            };
+            let len = if scalar == 'ÿ' { bytes.len() as u64 } else { (1 << 31) | (bytes.len() / 2) as u64 };
+            assert_eq!(vm.invoke_component("compact-m32", &[V::String(text)]), Ok(Some(V::Unsigned(len))));
+            assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+        }
+    }
     let large = V::String("a".repeat((8 << 20) + 1));
     assert_eq!(vm.invoke_component("utf16-m32", &[large]), Err(Trap::ResourceLimitExceeded));
 }
