@@ -116,6 +116,12 @@ fn shared_globals_serialize_atomic_updates_across_instances_and_dynamic_bodies()
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn standalone_native_functions_cross_tables_globals_and_typed_calls() {
+    link("c_api_callbacks");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");
