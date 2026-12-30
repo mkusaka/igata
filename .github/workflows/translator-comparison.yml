@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/translator-comparison.yml
       - scripts/perf-translators.sh
+      - scripts/perf.sh
+      - tests/fixtures/mix.wat
       - tests/integer_kernel.rs
       - tests/fixtures/arith_countdown_bench.in
       - tests/fixtures/passes.in
@@ -45,3 +47,8 @@ jobs:
           IGATA_BIN: target/debug/igata
           WASM2RS: ${{ runner.temp }}/wasm2rs-0.8.1/target/debug/wasm2rs
         run: bash scripts/perf-translators.sh
+      - name: Measure binary input generation and guest startup
+        env:
+          IGATA_BINARY_INPUT: "1"
+          IGATA_SAMPLES: "11"
+        run: bash scripts/perf.sh balanced

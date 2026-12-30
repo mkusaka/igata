@@ -24,6 +24,25 @@ The report contains one JSON object per profile. Record its Git revision separat
 
 Every warm-up and timed result must equal the native reference. Nearest-rank p50, p95 and p99 are calculated independently. The median ratio is generated divided by native. The comparison includes export entry overhead and fuel accounting for the generated loop. Native Rust shares the guest's release profile. Compare absolute times too, as the native reference changes with the optimization level.
 
+The harness compares generated file paths, contents and modification times
+before and after regeneration. It fails if any differ, before measuring
+the unchanged Cargo build. The comparison is outside the recorded command
+times.
+
+Set `IGATA_BINARY_INPUT=1` with WABT's `wat2wasm` on PATH to translate
+a binary instead of WAT. Binary runs record the exact input length and
+SHA-256. Generation and regeneration report decimal MB/s and the ratio
+of process peak RSS bytes to Wasm bytes. `rust_bytes_per_wasm_byte` uses
+the emitted Rust source before adding the benchmark driver. Encoding
+the WAT is outside the measured command. On this small fixture, process
+startup and the fixed runtime dominate these ratios.
+
+`first_launch` measures the first process launch through initialization,
+destruction and exit. It does not flush filesystem caches.
+`first_launch.init_ns` measures instance construction inside this first
+process. The top-level `init_ns` records the same operation inside the
+subsequent benchmark process.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

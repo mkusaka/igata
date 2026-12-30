@@ -23,13 +23,14 @@ import time
 compare = os.environ.get("IGATA_COMPARE") == "1"
 guided = os.environ.get("IGATA_PGO") == "1"
 aot = os.environ.get("IGATA_WASM2C") == "1"
-if compare or guided or aot:
+binary_input = os.environ.get("IGATA_BINARY_INPUT") == "1"
+if compare or guided or aot or binary_input:
     sys.path.insert(0, str(Path("scripts").resolve()))
 if compare:
     import compare as external
 if guided:
     import pgo
-if aot:
+if aot or binary_input:
     import wasm2c_bench
 
 profiles = sys.argv[1:] or ["balanced", "speed", "size", "fast-build"]
@@ -46,16 +47,29 @@ tool = Path(os.environ["IGATA_BIN"]).resolve(strict=True)
 rust = subprocess.check_output(["rustc", "--version"], text=True).strip()
 cargo = subprocess.check_output(["cargo", "--version"], text=True).strip()
 
-def measure(command):
+def measure(command, input_bytes=None, *, stdout=subprocess.DEVNULL):
     start = time.monotonic_ns()
-    with subprocess.Popen(command, stdout=subprocess.DEVNULL) as child:
+    with subprocess.Popen(command, stdout=stdout) as child:
         _, status, usage = os.wait4(child.pid, 0)
         child.returncode = os.waitstatus_to_exitcode(status)
     if child.returncode:
         sys.exit("benchmark subprocess failed")
     peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
-    return {"ms": round((time.monotonic_ns() - start) / 1e6, 3),
-            "peak_kib": peak_kib}
+    elapsed = time.monotonic_ns() - start
+    result = {"ms": round(elapsed / 1e6, 3), "peak_kib": peak_kib}
+    if input_bytes is not None:
+        result["wasm_mb_per_s"] = round(input_bytes * 1000 / elapsed, 6)
+        result["peak_rss_per_wasm_byte"] = round(peak_kib * 1024 / input_bytes, 3)
+    return result
+
+def generated_state(root):
+    return {
+        path.relative_to(root).as_posix(): (
+            path.stat().st_mtime_ns,
+            hashlib.sha256(path.read_bytes()).digest(),
+        )
+        for path in root.rglob("*") if path.is_file()
+    }
 
 # Share the original mix kernel with the single-case throughput test.
 wat = Path("tests/fixtures/mix.wat").read_text().rstrip()
@@ -95,10 +109,15 @@ fn timed(f: impl FnOnce()->u32) -> (u32, u128) {
     (result, start.elapsed().as_nanos())
 }
 fn main() {
-    let seed_offset = if std::env::args().nth(1).as_deref() == Some("train") {0x80000000} else {0};
+    let mode = std::env::args().nth(1);
+    let seed_offset = if mode.as_deref() == Some("train") {0x80000000} else {0};
     let start = Instant::now();
     let mut guest = Instance::new((), Limits {fuel:u64::MAX,..Limits::default()}).unwrap();
     println!("init {}",start.elapsed().as_nanos());
+    if mode.as_deref() == Some("init-only") {
+        black_box(&guest);
+        return;
+    }
     let mut ring = vec![0u32;4096];
     for name in ["mix", "ring", "calls"] {
         for sample in 0..SAMPLES+3 {
@@ -154,7 +173,7 @@ for profile in profiles:
         root = Path(td)
         if compare:
             source = external.binary(root, wat)
-        elif aot:
+        elif aot or binary_input:
             source = wasm2c_bench.binary(root, wat)
         else:
             source = root / "input.wat"
@@ -167,10 +186,26 @@ for profile in profiles:
         if split_crates:
             command.extend(["--split-crates", str(split_crates)])
             stats["split_crates"] = split_crates
-        stats["generate"] = measure(command)
-        stats["regenerate"] = measure(command)
+        wasm_bytes = None
+        if source.suffix == ".wasm":
+            data = source.read_bytes()
+            if not data.startswith(b"\0asm\x01\0\0\0"):
+                sys.exit("expected a core Wasm binary")
+            wasm_bytes = len(data)
+            stats["input_wasm_bytes"] = wasm_bytes
+            stats["input_wasm_sha256"] = hashlib.sha256(data).hexdigest()
+        stats["generate"] = measure(command, wasm_bytes)
+        before = generated_state(out)
+        stats["regenerate"] = measure(command, wasm_bytes)
+        after = generated_state(out)
+        changed = sorted(name for name in before.keys() | after.keys()
+                         if before.get(name) != after.get(name))
+        if changed:
+            sys.exit(f"regeneration changed generated artifacts or timestamps: {', '.join(changed)}")
         emitted = sorted(out.rglob("*.rs"))
         stats["generated_rs_bytes"] = sum(f.stat().st_size for f in emitted)
+        if wasm_bytes is not None:
+            stats["rust_bytes_per_wasm_byte"] = round(stats["generated_rs_bytes"] / wasm_bytes, 3)
         digest = hashlib.sha256()
         for f in emitted:
             digest.update(f.relative_to(out).as_posix().encode() + b"\0")
@@ -184,6 +219,14 @@ for profile in profiles:
         stats["unchanged_build"] = measure(build)
         binary = target / "release/igata-guest"
         stats["binary_bytes"] = binary.stat().st_size
+        with tempfile.TemporaryFile() as startup:
+            launch = measure([binary, "init-only"], stdout=startup)
+            startup.seek(0)
+            line = startup.read()
+            if not (line.startswith(b"init ") and line.endswith(b"\n") and line[5:-1].isdigit()):
+                sys.exit("expected one initialization measurement on first launch")
+            launch["init_ns"] = int(line[5:-1])
+            stats["first_launch"] = launch
         dump = ["dump", root / "igata.ring"] if aot else []
         result = subprocess.check_output([binary, *dump], text=True).splitlines()
         stats["init_ns"] = int(result[0].split()[1])
