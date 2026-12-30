@@ -148,7 +148,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
         // Integer and floating point bit casts to and from BYTES.
-        15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
+        61, 62, 67, 110, 15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
         181,   // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
@@ -256,7 +256,7 @@ impl Analyzer {
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
                 req.extend(encode(26, take_field(10, &ty)?.0));
-                req.extend([40, u8::from(rule.generated.is_none())]); // SimpleColumn.is_writable_column
+                req.extend([40, u8::from(rule.writable())]); // SimpleColumn.is_writable_column
                 let col = register(&mut vm, "w_1485_0", &req)?;
                 let mut req = encode(10, &t);
                 req.extend(encode(18, &col));

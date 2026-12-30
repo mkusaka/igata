@@ -38,6 +38,9 @@ fn enforce(table: &Table, rules: &[ColumnRule]) -> ResultOf<()> {
 
 impl ColumnRule {
     fn value(&self, db: &Execution<'_>) -> ResultOf<Value> {
+        if let Some(id) = &self.identity {
+            return id.issue();
+        }
         if let Some(value) = &self.default {
             db.payload(value)?;
             Ok(value.as_ref().clone())
@@ -133,6 +136,7 @@ impl Database {
                 validate(std::slice::from_ref(&table))?;
                 check_catalog(&self.tables, &rules, Some((i, &table)))?;
                 self.tables[i] = table;
+                self.rules = rules;
                 Ok((count, returned))
             }
         }
@@ -228,7 +232,6 @@ impl Analyzer {
         let keys = if ctas {
             ["w_996_19", "w_996_11"]
         } else {
-            self.reject_clauses(s, &["w_1001_10", "w_1001_16"])?;
             ["w_1001_20", "w_1001_12"]
         };
         let mut layout = vec![];
@@ -256,6 +259,7 @@ impl Analyzer {
             columns.push(field);
             checks.push(rule);
         }
+        let mut inherited=None;
         let rows = if ctas {
             let src = self.read("w_996_23", s)?;
             let ids = self
@@ -265,7 +269,28 @@ impl Analyzer {
                 .collect::<ResultOf<Vec<_>>>()?;
             self.select_rows(&src, &ids, db, outer)?
         } else {
-            vec![]
+            let mut rows = vec![];
+            for method in ["w_1001_10", "w_1001_16"] {
+                let scan = self.read(method, s)?;
+                if scan.is_empty() {
+                    continue;
+                }
+                let source = self.scan(&scan)?;
+                let mut input = &source;
+                while let Op::Filter(child, _) = &input.op {
+                    input = child;
+                }
+                let Op::Table(index, _) = &input.op else {
+                    return Err("expected a base table for CLONE or COPY".into());
+                };
+                if columns.is_empty() {
+                    columns = db.tables[*index].columns.clone();
+                    inherited=Some(rules[*index].clone());
+                }
+                let ids = self.ids("w_1375_13", &scan)?;
+                rows = self.select_rows(&scan, &ids, db, outer)?;
+            }
+            rows
         };
         let count = rows.len();
         let mut tables = db.tables.to_vec();
@@ -274,14 +299,21 @@ impl Analyzer {
             columns,
             rows,
         };
-        let mut checks = TableRules {
+        let copy=inherited.is_some();
+        let mut checks = inherited.unwrap_or(TableRules {
             layout,
             value_table: self.num("w_1002_30", s)? != 0,
             columns: checks,
             ..Default::default()
-        };
+        });
         checks.plan()?;
         for row in &mut t.rows {
+            if copy {break;}
+            for (rule, value) in checks.columns.iter().zip(row.iter_mut()) {
+                if let Some(id) = &rule.identity {
+                    *value = id.issue()?
+                }
+            }
             checks.generate(row, db)?;
         }
         let pk = self.read("w_1002_39", s)?;
@@ -358,6 +390,7 @@ impl Analyzer {
     ) -> ResultOf<Change> {
         let kind = self.num("w_1293_23", s)?;
         let getter = match kind {
+            178 => "w_911_16",
             176 => {
                 return Ok(Change::Routine(
                     self.single_name("w_1057_9", s)?,
@@ -434,7 +467,7 @@ impl Analyzer {
                 self.reject_clauses(s, &["w_1425_16"])?;
                 "w_1425_14"
             }
-            _ => return Err("expected supported DDL or DML statement".into()),
+            _ => return Err(format!("expected supported DDL or DML statement, got {kind}")),
         };
         let scan = self.input(getter, s)?;
         let Op::Table(i, ref cols) = scan.op else {
@@ -446,6 +479,18 @@ impl Analyzer {
             columns: original.columns.clone(),
             rows: vec![],
         };
+        if kind == 178 {
+            let source = self.read("w_911_8", s)?;
+            let ids = self.ids("w_1375_13", &source)?;
+            let mut rows = self.select_rows(&source, &ids, db, outer)?;
+            let n = rows.len();
+            for row in &mut rows {
+                rules[i].generate(row, db)?;
+            }
+            table.rows = original.rows.clone();
+            table.rows.extend(rows);
+            return Ok(Change::Data(i, table, n));
+        }
         if kind == 134 {
             return Ok(Change::Data(i, table, original.rows.len()));
         }
@@ -693,14 +738,43 @@ impl Analyzer {
         let mut rule = ColumnRule::default();
         let generated = self.read("w_920_15", c)?;
         if !generated.is_empty() {
-            if self.num("w_1115_10", &generated)? != 1
-                || !matches!(self.num("w_1115_22", &generated)?, 1 | 2)
-                || !self.read("w_1115_12", &generated)?.is_empty()
-            {
-                return Err("expected a deterministic GENERATED ALWAYS expression".into());
+            let id = self.read("w_1115_12", &generated)?;
+            if !id.is_empty() {
+                let mut number = |method: &str| -> ResultOf<i128> {
+                    let h = self.read(method, &id)?;
+                    Ok(match self.literal(h)? {
+                        Int(n) => n.into(),
+                        Int32(n) => n.into(),
+                        Uint64(n) => n.into(),
+                        Uint32(n) => n.into(),
+                        _ => return Err("expected integer identity bound".into()),
+                    })
+                };
+                let start = number("w_1227_20")?;
+                let min = number("w_1227_11")?;
+                let max = number("w_1227_9")?;
+                let step = number("w_1227_7")?;
+                if step == 0 || !(min..=max).contains(&start) {
+                    return Err("invalid identity sequence".into());
+                }
+                let cycle = self.num("w_1227_5", &id)? != 0;
+                rule.identity = Some(Box::new(Identity {
+                    next: Cell::new(Some(start)),
+                    step,
+                    min,
+                    max,
+                    cycle,
+                    ty,
+                }));
+            } else {
+                if self.num("w_1115_10", &generated)? != 1
+                    || !matches!(self.num("w_1115_22", &generated)?, 1 | 2)
+                {
+                    return Err("expected a deterministic GENERATED ALWAYS expression".into());
+                }
+                let expr = self.read("w_1115_8", &generated)?;
+                rule.generated = Some(self.formula(&expr)?);
             }
-            let expr = self.read("w_1115_8", &generated)?;
-            rule.generated = Some(self.formula(&expr)?);
         }
         let annotations = self.read("w_920_9", c)?;
         if !annotations.is_empty() {
@@ -799,11 +873,13 @@ impl Analyzer {
                         return Err("column used by a CHECK or generated expression".into());
                     }
                     let checks = &mut rules[i].columns;
-                    if matches!(kind, 182 | 199 | 200) && checks[pos].generated.is_some() {
+                    if matches!(kind, 182 | 199 | 200) && !checks[pos].writable() {
                         return Err("cannot set the type or default of a generated column".into());
                     }
                     if kind == 244 {
-                        if checks[pos].generated.take().is_none() {
+                        if checks[pos].generated.take().is_none()
+                            && checks[pos].identity.take().is_none()
+                        {
                             return Err("column is not generated".into());
                         }
                     } else if kind == 179 {
