@@ -67,6 +67,7 @@ pub type Callback = extern "C" fn(usize, usize, u64, usize, Packet) -> Packet;
 #[derive(Clone)]
 struct Bindings {
     globals: Vec<CellHandle>,
+    memories: Vec<MemoryHandle>,
     next_global: usize,
     id: u64,
     context: usize,
@@ -134,6 +135,11 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
+    fn bind_memory(&self, index: usize, memory: &mut Runtime) -> Result<(), Trap> {
+        let handle = self.memories.get(index).ok_or(Trap::UnknownImport)?;
+        let host = handle.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        memory.bind_import(&host)
+    }
     fn global128(&mut self, _: &str, _: &str) -> Result<u128, Trap> {
         let cell = self.globals.get(self.next_global).ok_or(Trap::UnknownImport)?;
         self.next_global += 1;
@@ -173,14 +179,17 @@ impl Guest {
 }
 
 type CellHandle = Arc<Mutex<u128>>;
+type MemoryHandle = Arc<Mutex<Runtime>>;
 struct Registry {
     globals: BTreeMap<u64, CellHandle>,
+    memories: BTreeMap<u64, MemoryHandle>,
     last: u64,
     handles: BTreeMap<u64, Guest>,
 }
 static LIVE: Mutex<Registry> = Mutex::new(Registry {
     last: 0,
     globals: BTreeMap::new(),
+    memories: BTreeMap::new(),
     handles: BTreeMap::new(),
 });
 
@@ -269,7 +278,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), next_global: 0 };
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), next_global: 0 };
         for slot in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
@@ -278,6 +287,11 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             let cell = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
                 .globals.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
             bindings.globals.push(cell);
+        }
+        for slot in MEMORY_SLOTS {
+            let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
+            if p.count != 1 { return Err(Trap::UnknownImport); }
+            bindings.memories.push(host_memory(p.words[0])?);
         }
         let vm = Instance::new(bindings, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
@@ -471,11 +485,52 @@ fn memory(rt: &mut Runtime, index: usize) -> Result<&mut Runtime, Trap> {
     }
 }
 
+fn host_memory(id: u64) -> Result<MemoryHandle, Trap> {
+    LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
+        .memories.get(&id).cloned().ok_or(Trap::InvalidReference)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_memory_new(min: u32, max: u32, flags: u32, shift: u32, cap: u32) -> Status {
+    status(|| {
+        let limits = Limits { max_pages: cap, ..Limits::default() };
+        let mut memory = Runtime::with_layout(limits, (u64::from(min), u64::from(max)),
+            (0, 0), flags & 2 != 0, shift)?;
+        memory.publish_import(flags & 1 != 0)?;
+        let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let id = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
+        registry.last = id;
+        registry.memories.insert(id, Arc::new(Mutex::new(memory)));
+        Ok(id)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_memory_control(id: u64, op: u32, delta: u32) -> Status {
+    status(|| {
+        if op == 2 {
+            LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?.memories.remove(&id);
+            return Ok(0);
+        }
+        let handle = host_memory(id)?;
+        let mut mem = handle.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        if op == 0 { return Ok(mem.size()); }
+        let old = mem.grow_at(0, u64::from(delta));
+        if old >= u64::from(u32::MAX) { return Err(Trap::ResourceLimitExceeded); }
+        Ok(old)
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn igata_abi_data(id: u64, slot: usize) -> *mut u8 {
     // Shared memory requires its lock for every access. Only a private
     // memory can be borrowed until the next operation on this instance.
     let borrow = || {
+        if slot == usize::MAX {
+            let handle = host_memory(id).ok()?;
+            let mut mem = handle.lock().ok()?;
+            return mem.with_memory_mut(|buf| (!buf.is_empty()).then(|| buf.as_mut_ptr()));
+        }
         let Resource::Memory(index, _) = *RESOURCES.get(slot)? else { return None; };
         let guest = instance(id).ok()?;
         let mut vm = guest.lock().ok()?;
@@ -500,16 +555,23 @@ pub extern "C" fn igata_abi_memory(
     value: u64,
 ) -> Status {
     status(|| {
-        let guest = instance(id)?;
-        let mut vm = guest.lock()?;
-        let index = if slot == usize::MAX {
-            0
-        } else if let Some(Resource::Memory(i, _)) = RESOURCES.get(slot) {
-            *i
+        let (guest, mut vm, handle, mut bound);
+        let mem = if slot == usize::MAX - 1 {
+            handle = host_memory(id)?;
+            bound = handle.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+            &mut *bound
         } else {
-            return Err(Trap::InvalidArguments);
+            guest = instance(id)?;
+            vm = guest.lock()?;
+            let index = if slot == usize::MAX {
+                0
+            } else if let Some(Resource::Memory(i, _)) = RESOURCES.get(slot) {
+                *i
+            } else {
+                return Err(Trap::InvalidArguments);
+            };
+            memory(&mut vm.rt, index)?
         };
-        let mem = memory(&mut vm.rt, index)?;
         if size == 0 && write == 2 {
             return Ok(mem.with_memory(|buf| buf.len() as u64));
         }

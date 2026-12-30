@@ -51,6 +51,7 @@ struct Module {
     has_entities: bool,
     global_types: Vec<GlobalType>,
     capi_globals: usize,
+    capi_memories: usize,
     shared_tables: Vec<usize>,
     wide: bool,
     continuations: std::collections::BTreeMap<u32, u32>,
@@ -853,6 +854,7 @@ native-simd=[]
         "const CAN_SWITCH:bool={};",
         !m.continuations.is_empty()
     )?;
+    writeln!(root, "const HOST_NEEDS_MEMORY:bool={};", !capi)?;
     root.push_str(&driver);
     root.push_str(include_str!("switch.in"));
     root.push_str(include_str!("snapshot.in"));
@@ -946,6 +948,17 @@ native-simd=[]
     if m.entities() {
         root.push_str("rt.prepare_entities();");
     }
+    if m.capi_memories > 0 {
+        root.push_str("host.bind_memory(0,&mut rt)?;");
+        for index in 1..m.capi_memories {
+            writeln!(
+                root,
+                "host.bind_memory({index},&mut rt.extra[{}])?;",
+                index - 1
+            )?;
+        }
+        root.push_str("if rt.total_pages()>u64::from(limits.max_pages){return Err(Trap::ResourceLimitExceeded)}");
+    }
     if m.capi_globals > 0 {
         root.push_str("rt.bound_globals = host.bound_globals()?;");
     }
@@ -967,9 +980,10 @@ native-simd=[]
         .memories
         .iter()
         .enumerate()
+        .skip(m.capi_memories)
         .filter_map(|(i, m)| m.shared.then_some(i))
         .collect::<Vec<_>>();
-    if !shared.is_empty() {
+    if m.capi_memories > 0 || !shared.is_empty() {
         writeln!(root, "rt.share_memories(&{shared:?})?;")?;
     }
 

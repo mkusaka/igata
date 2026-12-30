@@ -80,6 +80,11 @@ pub struct ComponentResources {
 
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
+    /// Install a host-owned linear memory before active data segments run.
+    /// Used by the C adapter for a module with imported memories.
+    fn bind_memory(&self, _index: usize, _memory: &mut Runtime) -> Result<(), Trap> {
+        Err(Trap::UnknownImport)
+    }
     /// Supply a root component value once, during instantiation.
     fn component_value(&mut self, _name: &str) -> Result<ComponentValue, Trap> {
         Err(Trap::UnknownImport)
@@ -630,13 +635,18 @@ impl Runtime {
                 .map_err(|_| err)?;
             (&mut d.memory, &d.shared, &s.memory, &s.shared)
         };
-        // Acquire locks by memory index even when agents copy in opposite directions.
+        // The same memory can be imported at different indices by different
+        // instances. Use the allocation order consistently in all instances.
         if let (Some(d), Some(s)) = (ds, ss)
             && Arc::ptr_eq(&d.0, &s.0)
         {
             return d.with_bytes(|bytes| copy_within(bytes, dst, src, len));
         }
-        let (mut d, s) = if di < si {
+        let destination_first = match (ds, ss) {
+            (Some(d), Some(s)) => Arc::as_ptr(&d.0) < Arc::as_ptr(&s.0),
+            _ => true,
+        };
+        let (mut d, s) = if destination_first {
             (
                 ds.as_ref().map(SharedMemory::lock),
                 ss.as_ref().map(SharedMemory::lock),

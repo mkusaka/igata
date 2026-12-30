@@ -16,6 +16,7 @@ struct Waiter {
 
 #[derive(Debug, Default)]
 struct Shared {
+    private: bool,
     bytes: Vec<u8>,
     waiting: BTreeMap<usize, VecDeque<Arc<Waiter>>>,
 }
@@ -52,6 +53,27 @@ fn read_atomic(bytes: &[u8]) -> u64 {
 }
 
 impl Runtime {
+    /// Host-owned buffers use the same lock as shared memory, even for a
+    /// private memory. Preserve the guest's declared wait semantics.
+    #[doc(hidden)]
+    pub fn publish_import(&mut self, shared: bool) -> Result<(), Trap> {
+        self.share_memories(&[0])?;
+        self.shared.as_ref().ok_or(Trap::InvalidArguments)?.lock().private = !shared;
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn bind_import(&mut self, host: &Self) -> Result<(), Trap> {
+        let memory = host.shared.as_ref().ok_or(Trap::UnknownImport)?;
+        if self.page_size != host.page_size || self.grow_failed != host.grow_failed {
+            return Err(Trap::UnknownImport);
+        }
+        self.memory = Vec::new();
+        self.shared = Some(memory.clone());
+        self.page_cap = self.page_cap.min(host.page_cap);
+        Ok(())
+    }
+
     /// Publish all shared memories together before any guest invocation.
     #[doc(hidden)]
     pub fn share_memories(&mut self, indices: &[usize]) -> Result<(), Trap> {
@@ -231,6 +253,9 @@ impl Runtime {
             .get(pos..)
             .and_then(|s| s.get(..width))
             .ok_or(Trap::MemoryOutOfBounds)?;
+        if state.private {
+            return Err(Trap::WaitOnUnsharedMemory);
+        }
         if bytes != &expected.to_le_bytes()[..width] {
             return Ok(1);
         }

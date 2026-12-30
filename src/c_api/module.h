@@ -305,6 +305,27 @@ static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_glo
     return g;
 }
 
+static inline wasm_memory_t *wasm_memory_new(wasm_store_t *store, const wasm_memorytype_t *type) {
+    if (!store || !type || type->kind != WASM_EXTERN_MEMORY) return NULL;
+    wasm_memory_t *m = (wasm_memory_t *)calloc(1, sizeof *m);
+    if (!m) return NULL;
+    m->native = (igata_native_t *)calloc(1, sizeof *m->native);
+    if (!m->native) { free(m); return NULL; }
+    m->native->type = wasm_functype_copy(type);
+    if (!m->native->type) { free(m->native); free(m); return NULL; }
+    uint32_t max = type->limits.max;
+    if (!(type->flags & 2) && type->page_log2 == 16 && max > 65536u) max = 65536u;
+    igata_status_t id = igata_abi_memory_new(type->limits.min, max, type->flags,
+        type->page_log2, store->limits.max_pages);
+    if (id.error) { free(m->native->type); free(m->native); free(m); return NULL; }
+    m->id = m->raw = id.value;
+    m->index = SIZE_MAX - 1;
+    m->kind = WASM_EXTERNREF;
+    m->native->refs = 1;
+    m->native->store = store;
+    return m;
+}
+
 static inline wasm_func_t *igata_native_new(wasm_store_t *store, const wasm_functype_t *type,
         wasm_func_callback_t plain, wasm_func_callback_with_env_t callback, void *env,
         void (*finalize)(void *)) {
@@ -388,7 +409,7 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
         return NULL;
     }
     for (size_t i = 0; i < imports->size; ++i) {
-        if (igata_imports[i].kind == WASM_EXTERN_GLOBAL) {
+        if (igata_imports[i].kind != WASM_EXTERN_FUNC) {
             slots[i].env = retained.data[i];
         } else {
             slots[i].callback = igata_native_dispatch;

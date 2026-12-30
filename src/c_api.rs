@@ -94,6 +94,7 @@ impl Adapter {
         let mut tables = Vec::new();
         let mut imports = String::new();
         let mut global_slots = Vec::new();
+        let mut memory_slots = Vec::new();
         let mut slot = 0;
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
@@ -101,6 +102,7 @@ impl Adapter {
                 Payload::ImportSection(section) => {
                     for import in section.into_imports() {
                         let import = import?;
+                        let (mut min, mut max, mut flags, mut page) = (0, u32::MAX, 0, 0);
                         let (kind, writable, params, results) = match import.ty {
                             TypeRef::Func(_) | TypeRef::FuncExact(_) => {
                                 let ty = m.sig(function);
@@ -117,15 +119,21 @@ impl Adapter {
                                 global_slots.push(slot);
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
                             }
-                            _ => {
-                                return Err(
-                                    "C imports require functions or private numeric globals".into(),
-                                );
+                            TypeRef::Memory(memory) => {
+                                min = u32::try_from(memory.initial)?;
+                                if let Some(limit) = memory.maximum {
+                                    max = u32::try_from(limit)?;
+                                }
+                                flags = u8::from(memory.shared) | (u8::from(memory.memory64) << 1);
+                                page = memory.page_size_log2();
+                                memory_slots.push(slot);
+                                (3, 0, vec![], vec![])
                             }
+                            _ => return Err("unsupported C import kind".into()),
                         };
                         writeln!(
                             imports,
-                            "    {{{}, {}, {{{}, {}, {}, {}, {}, {}}}, {kind}, {writable}}},",
+                            "    {{{}, {}, {{{}, {}, {}, {}, {}, {}}}, {kind}, {writable}, {{{min}u, {max}u}}, {flags}, {page}}},",
                             literal(import.module.as_bytes()),
                             import.module.len(),
                             literal(import.name.as_bytes()),
@@ -152,6 +160,7 @@ impl Adapter {
             }
         }
         m.capi_globals = global_slots.len();
+        m.capi_memories = memory_slots.len();
         if exports.is_empty() {
             return Err("expected a core export".into());
         }
@@ -231,6 +240,12 @@ impl Adapter {
         }
         functions.push_str("];\n");
         writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
+        writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
+        // The host backing is lock-protected even for ordinary private
+        // memories. Keep the original declaration in the C descriptors.
+        for mem in &mut m.memories[..m.capi_memories] {
+            mem.shared = true;
+        }
         functions.push_str(&resources);
         functions.push_str("];\n");
         Ok(Self {

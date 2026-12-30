@@ -140,9 +140,12 @@ impl<H: Host> Instance<H> {
                     for &i in f.vector_params {
                         args[i] |= (self.high[base + i] as u128) << 64;
                     }
-                    self.rt
-                        .with_memory_mut(|mem| self.host.call128(m, n, &args, mem))
-                        .and_then(|v| {
+                    let called = if HOST_NEEDS_MEMORY {
+                        self.rt.with_memory_mut(|mem| self.host.call128(m, n, &args, mem))
+                    } else {
+                        self.host.call128(m, n, &args, &mut [])
+                    };
+                    called.and_then(|v| {
                             if v.len() != f.results {
                                 return Err(Trap::InvalidArguments);
                             }
