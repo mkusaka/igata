@@ -911,7 +911,11 @@ impl<'a> Graph<'a> {
                             } else {
                                 "T::Unit".into()
                             };
-                            format!("Init::Host({owner},{interface:?},{name:?},&{args:?},{ty})")
+                            let signature = schema.types.component_function_at(start.func_index);
+                            let asynchronous = schema.types[signature].async_;
+                            format!(
+                                "Init::Host({owner},{interface:?},{name:?},&{args:?},{ty},{asynchronous})"
+                            )
                         }
                         _ => return Err("expected a component start function".into()),
                     };

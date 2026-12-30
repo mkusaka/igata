@@ -306,6 +306,7 @@ fn component_start_order_and_traps() {
     run_fixture("reexport", include_str!("fixtures/reexport.in"));
     run_fixture("root-values", include_str!("fixtures/root-values.in"));
     run_fixture("start", include_str!("fixtures/start.in"));
+    run_fixture("async-start", include_str!("fixtures/async-start.in"));
 }
 
 #[test]

@@ -324,14 +324,20 @@ The configured page limit and host address space still bound allocations.
 ## Initialization
 
 The generated constructor runs core and component starts in instantiation
-order. A start can call a lifted function or an imported `Host::canonical`
-handler. Nested components can use an earlier start result as a typed value
-argument. The generated `take_component_value(name)` method moves an exported
-result out of the instance once. Unknown and already-consumed names return
+order. A start can call a lifted function or a host import. Synchronous host
+starts call `Host::canonical`. Async host starts use `canonical_start` and
+poll pending tokens to completion. Each host start and poll consumes fuel,
+and runtime cancellation or a deadline can interrupt construction. Host
+implementations own any pending external work after a runtime interruption.
+Nested components can use an earlier start result as a typed value argument.
+The generated `take_component_value(name)` method moves an exported result
+out of the instance once. Unknown and already-consumed names return
 `Trap::UnknownExport`. A trap in any initializer aborts construction. Host
 side effects before that trap are visible.
 
 Root value imports call `Host::component_value(name)` once at construction.
+Each call consumes one unit of fuel. The runtime checks cancellation and
+deadlines before the callback and before accepting its value.
 Nested host members use `#` between segments. For the versioned group in the
 root value fixture, the host receives `settings#example:catalog/group@1.2.3#inner`.
 An alias preserves the original slot and host import path when another

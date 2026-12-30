@@ -1,0 +1,169 @@
+use igata_guest::{ComponentCall as C, ComponentValue as V, Host, Instance, Limits, Trap};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
+};
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Ready,
+    Wide,
+    Trap,
+    Cancel,
+    CancelValue,
+}
+
+#[derive(Debug, PartialEq)]
+enum Event {
+    Value(&'static str),
+    Start,
+    Poll(u64, bool),
+    After(u64),
+    DropPending(u64),
+}
+
+type Trace = Rc<RefCell<Vec<Event>>>;
+
+struct Backend {
+    trace: Trace,
+    mode: Mode,
+    pending: Option<u64>,
+    cancel: Arc<AtomicBool>,
+}
+
+impl Host for Backend {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+
+    fn component_value(&mut self, name: &str) -> Result<V, Trap> {
+        let (name, value) = match name {
+            "first" => ("first", 5),
+            "second" => ("second", 6),
+            _ => return Err(Trap::UnknownImport),
+        };
+        self.trace.borrow_mut().push(Event::Value(name));
+        if matches!(self.mode, Mode::CancelValue) {
+            self.cancel.store(true, Ordering::Relaxed);
+        }
+        Ok(V::Unsigned(value))
+    }
+
+    fn canonical(&mut self, interface: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!((interface, name), ("", "after"));
+        let [V::Unsigned(value)] = args else { panic!("expected an initializer value") };
+        self.trace.borrow_mut().push(Event::After(*value));
+        Ok(Some(V::Unsigned(value + 1)))
+    }
+
+    fn canonical_start(&mut self, interface: &str, name: &str, args: &[V]) -> Result<C, Trap> {
+        assert_eq!((interface, name), ("", "initialize"));
+        assert!(args.is_empty());
+        self.trace.borrow_mut().push(Event::Start);
+        self.pending = Some(17);
+        Ok(C::Pending(17))
+    }
+
+    fn canonical_cancel_requested(&mut self) -> bool {
+        matches!(self.mode, Mode::Cancel) && self.pending == Some(17)
+    }
+
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<C, Trap> {
+        assert_eq!(self.pending.take(), Some(token));
+        self.trace.borrow_mut().push(Event::Poll(token, cancel));
+        if token == 17 {
+            self.pending = Some(18);
+            return Ok(C::Pending(18));
+        }
+        assert_eq!(token, 18);
+        match self.mode {
+            Mode::Ready => Ok(C::Ready(Some(V::Unsigned(29)))),
+            Mode::Wide => Ok(C::Ready(Some(V::Unsigned(1 << 16)))),
+            Mode::Trap => Err(Trap::Unreachable),
+            Mode::Cancel => Ok(C::Cancelled),
+            Mode::CancelValue => panic!("unexpected poll after value import cancellation"),
+        }
+    }
+}
+
+impl Drop for Backend {
+    fn drop(&mut self) {
+        if let Some(token) = self.pending.take() {
+            self.trace.borrow_mut().push(Event::DropPending(token));
+        }
+    }
+}
+
+fn run(mode: Mode, limits: Limits) -> (Result<Instance<Backend>, Trap>, Trace) {
+    let trace = Trace::default();
+    let host = Backend {
+        trace: trace.clone(),
+        mode,
+        pending: None,
+        cancel: limits.cancel.clone(),
+    };
+    (Instance::new(host, limits), trace)
+}
+
+fn main() {
+    use Event::{After, DropPending, Poll, Start, Value};
+
+    let (result, trace) = run(Mode::Ready, Limits { fuel: 6, ..Limits::default() });
+    let mut vm = result.unwrap();
+    assert_eq!(
+        *trace.borrow(),
+        [Value("first"), Value("second"), Start, Poll(17, false), Poll(18, false), After(29)]
+    );
+    assert_eq!(vm.rt.limits.fuel, 0);
+    assert_eq!(vm.take_component_value("first-value"), Ok(V::Unsigned(5)));
+    assert_eq!(vm.take_component_value("second-value"), Ok(V::Unsigned(6)));
+    assert_eq!(vm.take_component_value("worker#ready"), Ok(V::Unsigned(30)));
+    assert_eq!(vm.take_component_value("worker#ready"), Err(Trap::UnknownExport));
+
+    for (mode, expected, cancel) in [
+        (Mode::Wide, Trap::InvalidArguments, false),
+        (Mode::Trap, Trap::Unreachable, false),
+        (Mode::Cancel, Trap::Cancelled, true),
+    ] {
+        let (result, trace) = run(mode, Limits::default());
+        assert!(matches!(result, Err(err) if err == expected));
+        assert_eq!(
+            *trace.borrow(),
+            [Value("first"), Value("second"), Start, Poll(17, cancel), Poll(18, cancel)]
+        );
+    }
+
+    let (result, trace) = run(Mode::Ready, Limits { fuel: 4, ..Limits::default() });
+    assert!(matches!(result, Err(Trap::FuelExhausted)));
+    assert_eq!(
+        *trace.borrow(),
+        [Value("first"), Value("second"), Start, Poll(17, false), DropPending(18)]
+    );
+
+    let (result, trace) = run(Mode::Ready, Limits { fuel: 1, ..Limits::default() });
+    assert!(matches!(result, Err(Trap::FuelExhausted)));
+    assert_eq!(*trace.borrow(), [Value("first")]);
+
+    let (result, trace) = run(Mode::CancelValue, Limits::default());
+    assert!(matches!(result, Err(Trap::Cancelled)));
+    assert_eq!(*trace.borrow(), [Value("first")]);
+
+    let cancelled = Limits::default();
+    cancelled.cancel.store(true, Ordering::Relaxed);
+    let expired = Limits { deadline: Some(Instant::now()), ..Limits::default() };
+    let exhausted = Limits { fuel: 0, ..Limits::default() };
+    for (limits, expected) in [
+        (cancelled, Trap::Cancelled),
+        (expired, Trap::DeadlineExceeded),
+        (exhausted, Trap::FuelExhausted),
+    ] {
+        let (result, trace) = run(Mode::Ready, limits);
+        assert!(matches!(result, Err(err) if err == expected));
+        assert!(trace.borrow().is_empty());
+    }
+}

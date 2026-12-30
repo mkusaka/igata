@@ -5,7 +5,7 @@ enum Init {
     Value(u32, &'static str, T),
     Core(u32, &'static str),
     Lift(usize, &'static [usize], bool),
-    Host(u32, &'static str, &'static str, &'static [usize], T),
+    Host(u32, &'static str, &'static str, &'static [usize], T, bool),
 }
 
 impl<H: Host> Instance<H> {
@@ -18,7 +18,9 @@ impl<H: Host> Instance<H> {
             let (owner, ids, expected) = match action {
                 Init::Value(owner, name, ty) => {
                     self.select_component(owner, true)?;
+                    self.rt.tick(1)?;
                     let v = self.host.component_value(name)?;
+                    self.rt.tick(0)?;
                     let mut budget = MAX_BYTES;
                     ty.check_value(&v, &mut budget)?;
                     slots.push(Some(v));
@@ -31,7 +33,7 @@ impl<H: Host> Instance<H> {
                     continue;
                 }
                 Init::Lift(i, args, has_result) => (LIFT[i].0, args, has_result),
-                Init::Host(owner, _, _, args, ty) => (owner, args, ty != T::Unit),
+                Init::Host(owner, _, _, args, ty, _) => (owner, args, ty != T::Unit),
             };
             self.select_component(owner, true)?;
             let args = ids
@@ -40,8 +42,14 @@ impl<H: Host> Instance<H> {
                 .collect::<R<Vec<_>>>()?;
             let result = match action {
                 Init::Lift(i, ..) => self.invoke_lift(i, &args)?,
-                Init::Host(_, interface, name, _, ty) => {
-                    let result = self.host.canonical(interface, name, &args)?;
+                Init::Host(_, interface, name, _, ty, asynchronous) => {
+                    self.rt.tick(1)?;
+                    let result = if asynchronous {
+                        self.wait_host_async(interface, name, &args)?
+                    } else {
+                        self.host.canonical(interface, name, &args)?
+                    };
+                    self.rt.tick(0)?;
                     if let Some(v) = &result {
                         let mut budget = MAX_BYTES;
                         ty.check_value(v, &mut budget)?;
@@ -136,6 +144,27 @@ impl T {
 }
 
 impl<H: Host> Instance<H> {
+    fn wait_host_async(&mut self, interface: &str, name: &str, args: &[V]) -> R<Option<V>> {
+        let started = self.host.canonical_start(interface, name, args);
+        let mut outcome = self.component_result(started)?;
+        let mut cancel = false;
+        loop {
+            match outcome {
+                ComponentCall::Ready(v) => return Ok(v),
+                ComponentCall::Cancelled => return Err(Trap::Cancelled),
+                ComponentCall::Pending(token) => {
+                    self.rt.tick(1)?;
+                    cancel |= self.host.canonical_cancel_requested();
+                    let next = self.host.canonical_poll(token, cancel);
+                    outcome = self.component_result(next)?;
+                    if matches!(outcome, ComponentCall::Pending(_)) {
+                        std::thread::yield_now();
+                    }
+                }
+            }
+        }
+    }
+
     fn forward_host(&mut self, interface: &str, name: &str, sig: Sig, args: &[V]) -> R<Option<V>> {
         if sig.params.len() != args.len() {
             return Err(BAD);
@@ -149,24 +178,7 @@ impl<H: Host> Instance<H> {
             if sig.blocked(self.scheduler(), true) {
                 return Err(LIMIT);
             }
-            let started = self.host.canonical_start(interface, name, args);
-            let mut outcome = self.component_result(started)?;
-            let mut cancel = false;
-            loop {
-                match outcome {
-                    ComponentCall::Ready(v) => break v,
-                    ComponentCall::Cancelled => return Err(Trap::Cancelled),
-                    ComponentCall::Pending(token) => {
-                        self.rt.tick(1)?;
-                        cancel |= self.host.canonical_cancel_requested();
-                        let next = self.host.canonical_poll(token, cancel);
-                        outcome = self.component_result(next)?;
-                        if matches!(outcome, ComponentCall::Pending(_)) {
-                            std::thread::yield_now();
-                        }
-                    }
-                }
-            }
+            self.wait_host_async(interface, name, args)?
         } else {
             let call = self.host.canonical(interface, name, args);
             self.component_result(call)?
