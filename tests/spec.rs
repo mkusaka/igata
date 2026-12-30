@@ -677,14 +677,16 @@ fn mixed_reference_results() {
         (module
           (type $s (struct))
           (global (export "n") i32 (i32.const 42))
+          (global (export "lanes") v128 (v128.const i64x2 7 -2))
           (func (export "mixed") (result i32 i31ref structref)
             i32.const 7
             i32.const 3 ref.i31
             struct.new $s))
         (assert_return (get "n") (i32.const 42))
+        (assert_return (get "lanes") (v128.const i64x2 7 -2))
         (assert_return (invoke "mixed") (i32.const 7) (ref.i31) (ref.struct))
     "#;
-    assert_eq!(script(&dir, "mixed", source), (2, 0));
+    assert_eq!(script(&dir, "mixed", source), (3, 0));
     fs::remove_dir_all(dir).unwrap();
 }
 

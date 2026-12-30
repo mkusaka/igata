@@ -115,7 +115,10 @@ fn main() {
             .collect::<Vec<_>>();
         let expected = fields.next().unwrap();
         if name == "get-value" {
-            assert!(matches_result(expected, guest.rt.globals[args[0] as usize] as u128, &guest));
+            let i = args[0] as usize;
+            let low = u128::from(guest.rt.globals[i]);
+            let high = u128::from(guest.rt.high_globals.get(i).copied().unwrap_or_default());
+            assert!(matches_result(expected, low | (high << 64), &guest), "{line}");
             continue;
         }
         let hex = name.strip_prefix("call:").unwrap_or_default();

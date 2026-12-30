@@ -269,7 +269,7 @@ impl<H: Host> Instance<H> {
             acknowledged = vm.task()?.cancelled;
             vm.finish_lift(sig, raw)
         });
-        if acknowledged && cancelling && matches!(outcome, Err(Trap::Cancelled)) {
+        if acknowledged && matches!(outcome, Err(Trap::Cancelled)) {
             return Ok(ComponentCall::Cancelled);
         }
         outcome

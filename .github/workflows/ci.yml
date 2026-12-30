@@ -36,6 +36,7 @@ jobs:
       - run: bash scripts/spec.sh
       - run: cargo test --locked --test native_simd -- --ignored --nocapture
       - run: cargo test --locked --test throughput -- --ignored --nocapture
+      - run: cargo test --locked --test wide_fill -- --ignored --nocapture --test-threads=1
       - run: IGATA_BIN=target/debug/igata IGATA_PGO=1 IGATA_SAMPLES=5 IGATA_ITERATIONS=10000 bash scripts/perf.sh balanced
       - run: cargo test --locked --test run -- --ignored
   workloads:

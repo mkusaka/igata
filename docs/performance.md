@@ -737,3 +737,9 @@ measurements. The benchmark repeats the comparison with a cloned but unset
 cancellation token. This keeps the 64-element polling path active without
 interrupting the guest. The 4,000-element count covers complete polling
 chunks and a final partial chunk.
+
+For the comparison with memory64 addresses and i64 trip counters, run
+`cargo test --locked --test wide_fill wide_counter_fill_cost -- --ignored --nocapture`.
+The i64 loop tests its post-decrement counter with `i64.eqz; i32.eqz`.
+Both variants execute the same number of Wasm instructions, and the scalar
+variant takes its decrement from a parameter.

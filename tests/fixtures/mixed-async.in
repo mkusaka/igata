@@ -1,6 +1,6 @@
 use igata_guest::{ComponentCall as C, ComponentValue as V, Host, Instance, Limits, Trap};
 use V::Unsigned as N;
-struct Backend;
+struct Backend(bool);
 impl Host for Backend {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
@@ -9,6 +9,10 @@ impl Host for Backend {
         let [N(n)] = args else { panic!() };
         Ok(C::Pending(n * 4 + if name == "pair" { 2 } else { 0 }))
     }
+    fn canonical_cancel_requested(&mut self) -> bool {
+        self.0
+    }
+
     fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<C, Trap> {
         assert!(!cancel, "a synchronous lower cannot be cancelled");
         let n = token / 4;
@@ -20,7 +24,23 @@ impl Host for Backend {
     }
 }
 fn main() {
-    let mut vm = Instance::new(Backend, Limits::default()).unwrap();
+    let mut vm = Instance::new(Backend(false), Limits::default()).unwrap();
+    for explicit in [true, false] {
+        let C::Pending(cancel) = vm.component_start("cancel-later", &[]).unwrap() else {
+            panic!("cancellation callback did not yield on entry");
+        };
+        vm.host.0 = !explicit;
+        assert!(matches!(
+            vm.component_poll(cancel, explicit),
+            Ok(C::Pending(t)) if t == cancel
+        ));
+        assert!(matches!(vm.component_poll(cancel, false), Ok(C::Cancelled)));
+        vm.host.0 = false;
+        assert!(matches!(
+            vm.component_poll(cancel, false),
+            Err(Trap::InvalidReference)
+        ));
+    }
     for n in 1..=32 {
         let args = [N(n)];
         // Callback YIELD releases the exclusive lock. A synchronous ABI

@@ -24,8 +24,10 @@
   (core func $gc (canon lower (func $slow) gc))
   (core func $pair (canon lower (func $pair) (memory $mem)))
   (core func $resolve (canon task.return (result u32)))
+  (core func $cancel (canon task.cancel))
   (core instance $ops
     (export "resolve" (func $resolve))
+    (export "cancel" (func $cancel))
     (export "linear" (func $linear)) (export "heap" (func $heap))
     (export "slow" (func $slow)) (export "gc" (func $gc)) (export "pair" (func $pair)))
   (core module $m
@@ -36,10 +38,20 @@
     (import "" "heap" (func $heap (param i32) (result i32)))
     (import "" "pair" (func $pair (param i32 i32)))
     (import "" "resolve" (func $resolve (param i32)))
+    (import "" "cancel" (func $cancel))
     (func (export "quick") (result i32) i32.const 17)
     (func (export "yield") (result i32) i32.const 1)
     (func (export "callback") (param i32 i32 i32) (result i32)
       local.get 0 if unreachable end i32.const 19 call $resolve i32.const 0)
+    (func (export "cancel-later") (param i32 i32 i32) (result i32)
+      local.get 0 i32.const 6 i32.eq
+      if (result i32)
+        i32.const 1
+      else
+        local.get 0 if unreachable end
+        call $cancel
+        i32.const 0
+      end)
     (func (export "free") i32.const 20 call $resolve)
     (func (export "slow") (param i32) (result i32) local.get 0 return_call $slow)
     (func (export "gc") (param i32) (result i32) local.get 0 return_call $gc)
@@ -50,8 +62,11 @@
       i32.const 8 i32.load i32.const 12 i32.load i32.add))
   (core instance $i (instantiate $m (with "data" (instance $data)) (with "" (instance $ops))))
   (alias core export $i "callback" (core func $callback))
+  (alias core export $i "cancel-later" (core func $cancel-later))
   (func (export "callback") async (result u32)
     (canon lift (core func $i "yield") async (callback $callback)))
+  (func (export "cancel-later") async
+    (canon lift (core func $i "yield") async (callback $cancel-later)))
   (func (export "free") async (result u32) (canon lift (core func $i "free") async))
   (func (export "quick") async (result u32) (canon lift (core func $i "quick")))
   (func $simple (result u32) (canon lift (core func $i "quick")))

@@ -334,7 +334,8 @@ side effects before that trap are visible.
 Root value imports call `Host::component_value(name)` once at construction.
 Nested host members use the same separator as function exports, for example
 `settings#group#inner`. An alias keeps the original slot even when another
-interface exports it under a new path.
+interface exports it under a new path. The host receives the original
+import path when the value is fetched.
 The runtime checks the complete shape and integer range of each value and
 host start result, even if no core function consumes it. The default host
 reports a missing import. [Root value tests](../tests/fixtures/root-values.in)
@@ -369,6 +370,12 @@ indices when following aliases across multiple nested components.
 | Outer aliases | Core modules, component definitions and types |
 | Instance members | Functions, types and values |
 | Public invocation | Lifted functions by name or `interface#function`, exported values via `take_component_value` |
+
+An instance re-export exposes the members of its declared interface. A
+child can accept a narrower interface than the supplied instance, or an
+export can declare a narrower type. Re-exported members retain their original
+bindings. Members outside the declared interface are unavailable at the
+new path.
 
 A core module or component definition can be passed to a nested
 instantiation. It cannot be exported as a runtime object. [Re-exported functions](../tests/guests/reexport.wat)
@@ -439,8 +446,11 @@ allocators and destructors.
 
 Each generated instance owns a lazy table of up to 65,536 live handles.
 A guest handle tracks its resource type, representation and ownership.
-Aliased types share identity. An aggregate transfer validates every handle
-before consuming an owner. Duplicate moves, wrong types and stale guest
+Aliases of the same resource type share its identity. Distinct resource
+types remain distinct even when their representations are equal. Cancelling
+a call that borrows one resource leaves another resource with the same
+representation available to its owner. An aggregate transfer validates every
+handle before consuming an owner. Duplicate moves, wrong types and stale guest
 handles trap. A borrowed handle must be released before the export returns.
 Handles from failed argument lowering are discarded. Leaked borrowed handles
 are revoked on return or trap. For a borrow of a locally defined type the
@@ -513,6 +523,13 @@ cancellation. Multiple calls may be outstanding. A poll consumes a completed
 token. Hosts keep their own token namespace, and forwarding preserves
 the public token even when the host changes its internal token. Cancellation
 remains requested over successive polls.
+
+When the guest acknowledges a cancellation with `task.cancel`,
+`component_poll` returns `Ok(ComponentCall::Cancelled)`. This applies to
+requests made through the poll argument or `Host::canonical_cancel_requested`.
+The completed token can no longer be polled. Blocking `invoke_component`
+and worker-based `invoke_component_async` report acknowledged cancellation
+as `Err(Trap::Cancelled)` in the invocation result.
 
 An export can publish its result with `task.return` and then suspend.
 The caller receives the result once. Call `component_drive()` to advance

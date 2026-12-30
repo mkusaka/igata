@@ -282,7 +282,8 @@ fn memory64_fill_preserves_wide_countdown() {
         "wide-counter-fill",
         &wat,
         r#"
-        use igata_guest::{Instance, Limits};
+        use igata_guest::{Instance, Limits, Trap};
+        use std::sync::atomic::Ordering;
 
         fn main() {
             let mut batch = Instance::new((), Limits::default()).unwrap();
@@ -314,6 +315,15 @@ fn memory64_fill_preserves_wide_countdown() {
                     }
                 }
                 drop(token);
+            }
+            let token = batch.rt.limits.cancel.clone();
+            token.store(true, Ordering::Relaxed);
+            for name in ["batch_byte", "batch_word"] {
+                batch.rt.memory.fill(0x55);
+                batch.rt.limits.fuel = 4096;
+                assert_eq!(batch.invoke(name, &[5, 128, 0, 1]), Err(Trap::Cancelled));
+                assert!(batch.rt.memory.iter().all(|&byte| byte == 0x55));
+                assert_eq!(batch.rt.limits.fuel, 4096);
             }
         }
         "#,

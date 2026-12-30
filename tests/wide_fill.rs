@@ -3,11 +3,28 @@ use std::{fs, process::Command};
 #[test]
 #[ignore = "paired release measurements"]
 fn wide_fill_cost() {
-    let root = std::env::temp_dir().join(format!("igata-wide-fill-{}", std::process::id()));
+    measure_fills(false);
+}
+
+#[test]
+#[ignore = "paired release measurements"]
+fn wide_counter_fill_cost() {
+    measure_fills(true);
+}
+
+fn measure_fills(wide_counter: bool) {
+    let (index, memory, nonzero, cost) = if wide_counter {
+        ("i64", "(memory i64 1)", "i64.eqz i32.eqz", 14)
+    } else {
+        ("i32", "(memory 1)", "", 12)
+    };
+    let temp_name = format!("igata-wide-fill-{index}-{}", std::process::id());
+    let root = std::env::temp_dir().join(temp_name);
     fs::create_dir(&root).unwrap();
     let input = root.join("fill.wat");
     let out = root.join("guest");
-    let mut wat = String::from("(module (memory 1)");
+    let mut wat = format!("(module {memory}");
+    let unit = format!("{index}.const 1");
     for (pattern, value) in [
         ("repeated", "0xabababababababab"),
         ("patterned", "0x0123456789abcdef"),
@@ -15,14 +32,14 @@ fn wide_fill_cost() {
         for (width, store) in [(2, "i64.store16"), (4, "i64.store32"), (8, "i64.store")] {
             // The parameter keeps the scalar control's decrement out of the
             // batch matcher while preserving the instruction count.
-            for (kind, decrement) in [("batch", "i32.const 1"), ("scalar", "local.get 2")] {
+            for (kind, decrement) in [("batch", unit.as_str()), ("scalar", "local.get 2")] {
                 wat.push_str(&format!(
                     r#"
-                    (func (export "{kind}_{pattern}_{width}") (param i32 i32 i32) (result i32)
+                    (func (export "{kind}_{pattern}_{width}") (param {index} {index} {index}) (result {index})
                         loop
                             local.get 0 i64.const {value} {store} offset=3
-                            local.get 0 i32.const {width} i32.add local.set 0
-                            local.get 1 {decrement} i32.sub local.tee 1 br_if 0
+                            local.get 0 {index}.const {width} {index}.add local.set 0
+                            local.get 1 {decrement} {index}.sub local.tee 1 {nonzero} br_if 0
                         end local.get 0)"#
                 ));
             }
@@ -52,13 +69,16 @@ fn wide_fill_cost() {
     }
     // Each batched export contains a one-span path and a polling path.
     assert_eq!(source.matches(".fill(byte as u8)").count(), 6);
+    let poll = format!("rt.tick(64*{cost})");
+    assert_eq!(source.matches(poll.as_str()).count(), 6);
     fs::write(
         out.join("src/main.rs"),
-        include_str!("fixtures/wide_fill_bench.in"),
+        include_str!("fixtures/wide_fill_bench.in").replace("@INDEX@", index),
     )
     .unwrap();
     let status = Command::new(env!("CARGO"))
-        .args(["run", "--release", "--offline", "--quiet", "--manifest-path"])
+        .arg("run")
+        .args(["--release", "--offline", "--quiet", "--manifest-path"])
         .arg(out.join("Cargo.toml"))
         .status()
         .unwrap();

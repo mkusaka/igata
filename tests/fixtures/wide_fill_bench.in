@@ -7,6 +7,7 @@ const WARMUP: usize = 3;
 const DST: usize = 2;
 const OFFSET: usize = 3;
 const INITIAL_BYTE: u8 = 0x55;
+const INDEX: &str = "@INDEX@";
 
 fn main() {
     for polling in [false, true] {
@@ -60,7 +61,7 @@ fn measure(polling: bool) {
             }
             let batch = times[0][SAMPLES / 2] as f64 / COUNT as f64;
             let scalar = times[1][SAMPLES / 2] as f64 / COUNT as f64;
-            println!("{mode} {pattern} {width} bytes: batch {batch:.4}, scalar {scalar:.4} ns/element");
+            println!("{INDEX} {mode} {pattern} {width} bytes: batch {batch:.4}, scalar {scalar:.4} ns/element");
         }
     }
     drop(token);
