@@ -1,6 +1,7 @@
 #include "igata.hpp"
 #include <cassert>
 #include <thread>
+#include <chrono>
 
 int main() {
     igata::instance a, b;
@@ -28,6 +29,25 @@ int main() {
     x.join();
     y.join();
     assert(a.call("count")[0].of.i32 == 1003);
+    auto limits = igata_limits_default();
+    limits.timeout_ms = 5000;
+    limits.fuel = UINT64_MAX;
+    igata::instance busy(limits);
+    std::thread interrupt([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        busy.cancel();
+    });
+    try {
+        busy.call("spin");
+        assert(false);
+    } catch (const std::runtime_error& e) {
+        assert(std::string_view(e.what()) == "Cancelled");
+    }
+    interrupt.join();
+    busy.reset_cancel();
+    busy.set_timeout(UINT64_MAX);
+    busy.set_fuel(100);
+    assert(busy.call("count")[0].of.i32 == 1 && busy.fuel() < 100);
     igata::instance limited(50);
     try {
         limited.call("spin");

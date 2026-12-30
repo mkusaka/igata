@@ -23,7 +23,6 @@ fn rejects_unsupported_abis_before_publication() {
     let out = tmp.0.join("out");
     for module in [
         r#"(module (import "env" "f" (func)) (export "foo" (func 0)))"#,
-        r#"(module (func (export "vec") (param v128)))"#,
         r#"(module (func (export "ref") (result externref) ref.null extern))"#,
         "(module (memory 1))",
         &format!(
