@@ -75,12 +75,12 @@ pub(super) fn ieee(n: f64) -> Value {
     Double(Float64(n))
 }
 pub(super) fn nan(v: &Value) -> bool {
-    matches!(v, Double(f) if f.get().is_nan())
+    matches!(v, Double(f)|Float32(f) if f.get().is_nan())
 }
 pub(super) fn arithmetic(n: f64, args: &[Value]) -> ResultOf<Value> {
     if args
         .iter()
-        .any(|v| matches!(v,Double(f) if !f.get().is_finite()))
+        .any(|v| matches!(v,Double(f)|Float32(f) if !f.get().is_finite()))
     {
         Ok(ieee(n))
     } else {

@@ -229,11 +229,17 @@ impl Call {
                 let mut n = 0;
                 let mut total = 0i128;
                 let mut sum = None;
+                let mut unsigned = false;
                 for v in values {
                     n += 1;
                     match v {
                         Int(i) => total += i128::from(*i),
-                        Double(f) => *sum.get_or_insert(0.0) += f.get(),
+                        Int32(i) => total += i128::from(*i),
+                        Uint32(_) | Uint64(_) => {
+                            unsigned = true;
+                            total += widths::integer(v).unwrap()
+                        }
+                        Double(f) | Float32(f) => *sum.get_or_insert(0.0) += f.get(),
                         _ => return Err("unsupported array reduction".into()),
                     }
                 }
@@ -243,6 +249,8 @@ impl Call {
                     values::arithmetic(sum.unwrap_or(total as f64) / f64::from(n), items)?
                 } else if let Some(f) = sum {
                     values::arithmetic(f, items)?
+                } else if unsigned {
+                    Uint64(total.try_into().map_err(|_| "UINT64 arithmetic error")?)
                 } else {
                     Int(total.try_into().map_err(|_| "INT64 arithmetic error")?)
                 }
@@ -430,5 +438,107 @@ fn guest_scalar_apply() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     let r = db.query("SELECT APPLY(3, x -> x*x), APPLY(CAST(NULL AS INT64), x -> IFNULL(x,5))")?;
     assert_eq!(r.rows, [vec![Int(9), Int(5)]]);
+    Ok(())
+}
+
+// Preserve integer and decimal widths. A step that overflows the value
+// domain after the final in-range element terminates the series.
+pub(super) fn generate(args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
+    const LIMIT: usize = 1_000_000;
+    let limit = "GENERATE_ARRAY exceeds the element limit";
+    let mut out = vec![];
+    match args {
+        [Uint64(start), Uint64(end), rest @ ..] => {
+            let step = match rest {
+                [] => 1,
+                [Uint64(n)] if *n != 0 => *n,
+                _ => return Err("expected nonzero UINT64 step".into()),
+            };
+            if start <= end {
+                let count = (end - start) / step;
+                if count >= LIMIT as u64 {
+                    return Err(limit.into());
+                }
+                db.work(count as usize + 1)?;
+                out.extend((0..=count).map(|i| Uint64(start + i * step)));
+            }
+        }
+        [Double(start), Double(end), rest @ ..] => {
+            let (start, end) = (start.get(), end.get());
+            let step = match rest {
+                [] => 1.0,
+                [Double(s)] => s.get(),
+                _ => return Err("expected DOUBLE step".into()),
+            };
+            if step == 0.0 || step.is_nan() || start.is_nan() || end.is_nan() {
+                return Err("invalid floating series".into());
+            }
+            let mut v = start;
+            while if step > 0.0 { v <= end } else { v >= end } {
+                if out.len() >= LIMIT {
+                    return Err(limit.into());
+                }
+                out.push(ieee(v));
+                if v == end {
+                    break;
+                }
+                let next = start + step * out.len() as f64;
+                if next == v || next.is_nan() {
+                    return Err("floating series cannot advance".into());
+                }
+                v = next;
+            }
+            db.work(out.len())?;
+        }
+        [
+            first @ Value::Numeric(n),
+            last @ Value::Numeric(_),
+            rest @ ..,
+        ] => {
+            let step = match rest {
+                [] => Value::Numeric(Numeric::parse("1", n.big())?),
+                [s @ Value::Numeric(_)] => s.clone(),
+                _ => return Err("expected decimal step".into()),
+            };
+            let zero = Value::Numeric(Numeric::parse("0", n.big())?);
+            if step == zero {
+                return Err("expected nonzero decimal step".into());
+            }
+            let mut v = first.clone();
+            while if step > zero { v <= *last } else { v >= *last } {
+                if out.len() >= LIMIT {
+                    return Err(limit.into());
+                }
+                db.work(1)?;
+                out.push(v.clone());
+                if v == *last {
+                    break;
+                }
+                v = decimal::eval("safe_add", &[v, step.clone()])?;
+                if v == Null {
+                    break;
+                }
+            }
+        }
+        _ => return Err("unsupported GENERATE_ARRAY input types".into()),
+    }
+    Ok(Array(out))
+}
+#[test]
+fn generated_widths_and_bounds() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT GENERATE_ARRAY(CAST(2 AS UINT64),CAST(4 AS UINT64)),GENERATE_ARRAY(0.5,1.5,0.5),GENERATE_ARRAY(NUMERIC '1.0',NUMERIC '0.0',NUMERIC '-0.5'),GENERATE_ARRAY(BIGNUMERIC '5',BIGNUMERIC '6')")?;
+    let num = |x: &str| Value::Numeric(Numeric::parse(x, false).unwrap());
+    let big = |x: &str| Value::Numeric(Numeric::parse(x, true).unwrap());
+    assert_eq!(
+        r.rows,
+        [vec![
+            Array(vec![Uint64(2), Uint64(3), Uint64(4)]),
+            Array(vec![ieee(0.5), ieee(1.0), ieee(1.5)]),
+            Array(vec![num("1"), num("0.5"), num("0")]),
+            Array(vec![big("5"), big("6")])
+        ]]
+    );
+    assert!(db.query("SELECT GENERATE_ARRAY(1.0,5.0,0.0)").is_err());
     Ok(())
 }

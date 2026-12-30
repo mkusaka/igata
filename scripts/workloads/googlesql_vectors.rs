@@ -18,7 +18,7 @@ pub(super) fn supports(name: &str) -> bool {
 fn component(v: &Value) -> ResultOf<f64> {
     match v {
         Int(n) => Ok(*n as f64),
-        Double(d) => Ok(d.get()),
+        Double(d) | Float32(d) => Ok(d.get()),
         _ => Err("invalid vector element".into()),
     }
 }

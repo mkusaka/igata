@@ -136,6 +136,8 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         ("safe_convert_bytes_to_string", [Bytes(b)]) => {
             Text(String::from_utf8_lossy(b).into_owned())
         }
+        ("lower", [Bytes(b)]) => Bytes(b.to_ascii_lowercase()),
+        ("upper", [Bytes(b)]) => Bytes(b.to_ascii_uppercase()),
         ("ascii", [Bytes(b)]) => Int(i64::from(b.first().copied().unwrap_or(0))),
         ("length" | "byte_length", [Bytes(b)]) => Int(b.len() as i64),
         ("bit_count", [Bytes(b)]) => Int(b.iter().map(|x| i64::from(x.count_ones())).sum()),

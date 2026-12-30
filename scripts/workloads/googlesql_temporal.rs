@@ -458,6 +458,19 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             "format_date" | "format_time" | "format_datetime" | "format_timestamp",
             [Text(fmt), v, rest @ ..],
         ) => formatting::format(fmt, v, rest, db)?,
+        ("parse_timestamp", [Text(fmt), Text(s), Int(precision), rest @ ..]) => {
+            if !(0..=6).contains(precision) {
+                return Err("timestamp precision exceeds microseconds".into());
+            }
+            let Timestamp(t) = formatting::parse(name, fmt, s, rest, db)? else {
+                return Err("invalid timestamp".into());
+            };
+            let unit = 10_i64.pow((6 - *precision) as u32);
+            if t.micros().rem_euclid(unit) != 0 {
+                return Err("timestamp exceeds requested precision".into());
+            }
+            Timestamp(t)
+        }
         (
             "parse_date" | "parse_time" | "parse_datetime" | "parse_timestamp",
             [Text(fmt), Text(s), rest @ ..],
@@ -478,6 +491,17 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
                 "current_time" => Time(local.time()),
                 _ => DateTime(local),
             }
+        }
+        (
+            "timestamp_from_unix_micros"
+            | "timestamp_from_unix_millis"
+            | "timestamp_from_unix_seconds",
+            [Uint64(n)],
+        ) => {
+            let n = i64::try_from(*n).map_err(|_| RANGE)?;
+            Timestamp(SqlTimestamp::new(
+                n.checked_mul(factor(name)).ok_or(RANGE)?,
+            )?)
         }
         (
             "timestamp_from_unix_micros"
