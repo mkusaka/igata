@@ -1718,12 +1718,16 @@ impl Position<'_> {
         start: &Boundary,
         end: &Boundary,
         range: bool,
-        prefix: &[Totals],
+        reduction: (&[Totals], &mut Sliding),
         non_null: Option<&[usize]>,
     ) -> ResultOf<Value> {
         let a = self.index(start, range, false)?;
         let b = self.index(end, range, true)?;
         let a = a.min(b);
+        let (prefix, sliding) = reduction;
+        if let Some(value) = sliding.reduce(func, self.rows, self.tables, a, b)? {
+            return Ok(value);
+        }
         if !prefix.is_empty() {
             let mut result = Accumulator::new();
             result.count = prefix[b].count - prefix[a].count;
@@ -1827,6 +1831,119 @@ fn prefix_totals(
     Ok(prefix)
 }
 
+// A sliding frame is a FIFO of associative reductions. A back entry
+// contains its input and the aggregate since the last transfer. Front
+// entries contain suffix reductions, so dropping the oldest is O(1).
+// Over a partition each input moves to the front at most once.
+#[derive(Default)]
+struct Sliding {
+    start: usize,
+    end: usize,
+    front: Vec<Value>,
+    back: Vec<(Value, Value)>,
+}
+
+impl Sliding {
+    fn combine(name: &str, a: &Value, b: &Value) -> Value {
+        match (a, b) {
+            (Null, _) => b.clone(),
+            (_, Null) => a.clone(),
+            (Int(x), Int(y)) if name == "bit_and" => Int(x & y),
+            (Int(x), Int(y)) if name == "bit_or" => Int(x | y),
+            (Int(x), Int(y)) if name == "bit_xor" => Int(x ^ y),
+            _ if nan(a) => a.clone(),
+            _ if nan(b) => b.clone(),
+            _ if matches!(name, "min" | "logical_and") => a.min(b).clone(),
+            _ => a.max(b).clone(),
+        }
+    }
+
+    fn reduce(
+        &mut self,
+        func: &Aggregate,
+        rows: &[Row],
+        tables: &Execution<'_>,
+        a: usize,
+        b: usize,
+    ) -> ResultOf<Option<Value>> {
+        let name = func.name.as_str();
+        if !matches!(
+            name,
+            "min" | "max" | "bit_and" | "bit_xor" | "bit_or" | "logical_and" | "logical_or"
+        ) || func.distinct || func.user.is_some() || func.filter.is_some()
+            || !matches!(func.args.as_slice(), [Expr::Literal(_) | Expr::Ref(_)])
+        {
+            return Ok(None);
+        }
+        if a < self.start || b < self.end || a >= self.end {
+            self.front.clear();
+            self.back.clear();
+            self.start = a;
+            self.end = a;
+        }
+        while self.start < a {
+            if self.front.is_empty() {
+                for (v, _) in self.back.drain(..).rev() {
+                    let next = Self::combine(name, &v, self.front.last().unwrap_or(&Null));
+                    tables.payload(&next)?;
+                    self.front.push(next);
+                }
+            }
+            self.front.pop();
+            self.start += 1;
+        }
+        tables.work(b - self.end)?;
+        tables.bytes((b - self.end).saturating_mul(3 * std::mem::size_of::<Value>()))?;
+        for row in &rows[self.end..b] {
+            let v = func.args[0].eval(row, tables)?;
+            let total = Self::combine(name, self.back.last().map_or(&Null, |p| &p.1), &v);
+            tables.payload(&v)?;
+            tables.payload(&total)?;
+            self.back.push((v, total));
+        }
+        self.end = b;
+        Ok(Some(Self::combine(
+            name,
+            self.front.last().unwrap_or(&Null),
+            self.back.last().map_or(&Null, |p| &p.1),
+        )))
+    }
+}
+
+#[test]
+fn moving_reductions_match_scalar_windows() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let output = db.query(
+        "SELECT i, MIN(i) OVER w, MAX(i) OVER w, BIT_XOR(i) OVER w,
+                BIT_AND(i) OVER w, BIT_OR(i) OVER w
+         FROM UNNEST(GENERATE_ARRAY(1,10000)) i
+         WINDOW w AS (ORDER BY i ROWS BETWEEN 2010 PRECEDING AND 2010 FOLLOWING)
+         ORDER BY i",
+    )?;
+    assert_eq!(output.rows.len(), 10000);
+    for i in [1_i64, 2, 2011, 2012, 4022, 6000, 7990, 9999, 10000] {
+        let lo = (i - 2010).max(1);
+        let hi = (i + 2010).min(10000);
+        assert_eq!(output.rows[i as usize - 1], vec![
+            Int(i), Int(lo), Int(hi),
+            Int((lo..=hi).fold(0, |a, b| a ^ b)),
+            Int((lo..=hi).fold(-1, |a, b| a & b)),
+            Int((lo..=hi).fold(0, |a, b| a | b)),
+        ]);
+    }
+    let flags = db.query(
+        "SELECT LOGICAL_AND(v) OVER w, LOGICAL_OR(v) OVER w
+         FROM UNNEST([TRUE,NULL,FALSE,TRUE]) v WITH OFFSET i
+         WINDOW w AS (ORDER BY i ROWS BETWEEN 2 PRECEDING AND 1 PRECEDING)
+         ORDER BY i",
+    )?;
+    assert_eq!(flags.rows, [
+        vec![Null, Null], vec![Bool(true), Bool(true)],
+        vec![Bool(true), Bool(true)], vec![Bool(false), Bool(false)],
+    ]);
+    Ok(())
+}
+
 enum Frame {
     Bounded {
         start: Boundary,
@@ -1868,6 +1985,7 @@ impl Window {
                     Ok((
                         Accumulator::new(),
                         prefix_totals(func, frame, &rows, tables)?,
+                        Sliding::default(),
                         non_null_positions(func, &rows, tables)?,
                     ))
                 })
@@ -1879,7 +1997,7 @@ impl Window {
                     end += 1
                 }
                 // RANGE ends at the last peer. ROWS ends at the physical row.
-                for ((col, func, frame), (state, prefix, non_null)) in
+                for ((col, func, frame), (state, prefix, sliding, non_null)) in
                     self.calls.iter().zip(&mut states)
                 {
                     match frame {
@@ -1926,7 +2044,7 @@ impl Window {
                                         start,
                                         end,
                                         *range,
-                                        prefix,
+                                        (prefix, sliding),
                                         non_null.as_deref(),
                                     )?
                                 } else {
