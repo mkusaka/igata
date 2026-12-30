@@ -270,6 +270,14 @@ invalid targets, nulls and reuse.
 
 ## Validation and limits
 
+The `--relaxed-dead-code` option also applies to newly supplied bodies.
+A dead arm can discard its operand types before each instruction, even in a
+nested block. A sibling `else` or exception handler resumes its own checks.
+Invalid local, function, tag and branch indices still reject installation.
+The default remains strict. [Both configurations](../tests/proposals.rs)
+execute the same runtime input bytes.
+
+
 - Bindings may use names or indices. The translator checks bindings
   even when no instruction uses their environment. An unused environment
   requires no code memory and leaves no generated functions. Numeric function bindings may
