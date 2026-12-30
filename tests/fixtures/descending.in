@@ -1,0 +1,57 @@
+use igata_guest::{Instance, Limits};
+use std::{hint::black_box, time::Instant};
+
+fn main() {
+    let mut vm = Instance::new(
+        (),
+        Limits {
+            fuel: u64::MAX,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    for name in ["copy", "scalar-copy", "fill", "scalar-fill", "sum", "scalar-sum"] {
+        let mut times = Vec::new();
+        let mut checksum = 0u32;
+        for trial in 0..104u32 {
+            let n = 8000u32;
+            let seed = trial.wrapping_mul(2654435761);
+            for (i, byte) in vm.rt.memory.iter_mut().enumerate() {
+                *byte = seed.wrapping_add(i as u32).rotate_right((i % 29) as u32) as u8;
+            }
+            let mut expected = vm.rt.memory.clone();
+            let (args, result) = match name.trim_start_matches("scalar-") {
+                "copy" => {
+                    expected.copy_within(1..1 + n as usize * 4, 32770);
+                    ([32768 + 4 * (n as u64 - 1), 4 * (n as u64 - 1), n as u64, 1], 32764)
+                }
+                "fill" => {
+                    expected[3..3 + n as usize].fill(seed as u8);
+                    ([2 + n as u64, seed as u64, n as u64, 1], 2)
+                }
+                _ => {
+                    let sum = expected[1..1 + n as usize * 4]
+                        .chunks_exact(4)
+                        .fold(seed, |a, b| {
+                            a.wrapping_add(u32::from_le_bytes(b.try_into().unwrap()))
+                        });
+                    ([seed as u64, 1 + 4 * (n as u64 - 1), n as u64, 1], sum)
+                }
+            };
+            let start = Instant::now();
+            let actual = black_box(&mut vm).invoke(name, black_box(&args)).unwrap();
+            let elapsed = start.elapsed().as_nanos();
+            assert_eq!(actual, [result as u64]);
+            assert_eq!(vm.rt.memory, expected);
+            checksum = checksum.rotate_left(5) ^ result;
+            if trial >= 3 {
+                times.push(elapsed);
+            }
+        }
+        times.sort_unstable();
+        println!(
+            "{name} median {:.4} ns/iteration checksum {checksum:#010x}",
+            times[50] as f64 / 8000.0
+        );
+    }
+}
