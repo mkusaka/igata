@@ -36,14 +36,13 @@ returns 42.
 The translator deduplicates byte sequences and validates candidates in
 one module parse. Each function has its own validator, so malformed hints
 do not affect their neighbors. Sites using the same environment and
-signature share the translated implementation. Runtime selection groups
-eligible bodies by length and compares the input bytes with unaligned
-little-endian loads of eight bytes, then four, two and one as needed.
-All reads use checked Wasm displacements. An out-of-bounds read traps. If no
-candidate matches, the decoder reads the complete byte range from
-guest memory before publishing a reference. Shared code memory always
-uses this second path. One lock covers the entire copy. Validation and
-guest execution hold no such lock. It checks integer encodings,
+signature share the translated implementation. Runtime selection searches a static
+table sorted first by body length and then by exact bytes. Private code
+memory is borrowed through a single checked slice. Shared code is copied
+under one lock before matching and validation. Both paths charge one
+fuel unit per byte at installation. An out-of-bounds range traps.
+When no candidate matches, the decoder validates the complete byte
+range before publishing a reference. It checks integer encodings,
 types, control flow, branch destinations, immediate values and binding
 indices. Invalid code traps with `Unreachable` even when the caller
 would only save the reference. Memory changes cannot alter a previously
