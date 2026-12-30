@@ -6,6 +6,8 @@ pub mod c_api;
 #[cfg(feature = "components")]
 pub mod component;
 mod constructors;
+#[cfg(feature = "components")]
+pub mod dylink;
 mod custom_metadata;
 mod flex;
 mod fold;
