@@ -363,3 +363,33 @@ fn gc_compact_string_uses_concrete_width_at_runtime() {
 fn gc_outer_map_alias_uses_compact_text_without_concrete_array_declarations() {
     run_fixture("gc-map-compact", include_str!("fixtures/gc-map-compact.in"));
 }
+
+#[test]
+fn gc_channel_buffers_survive_collection() {
+    run_fixture("gc-channel", include_str!("fixtures/gc-channel.in"));
+}
+
+#[test]
+fn gc_channel_rejects_invalid_builtin_types_and_options() {
+    let tmp = Scratch::new("gc-channel-invalid");
+    let input = tmp.0.join("bad.wat");
+    let output = tmp.0.join("bad");
+    let module = include_str!("guests/gc-channel.wat");
+    for (from, to) in [
+        ("(array (mut i8))", "(array i8)"),
+        ("(field (mut (ref null $wide)))", "(field (ref null $wide))"),
+        ("(stream u8)", "(stream u16)"),
+        ("(future string)", "(future f64)"),
+        ("error-context.new gc", "error-context.new async gc"),
+        (
+            "stream.write $st async gc",
+            "stream.write $st async async gc",
+        ),
+        ("stream.read $st async gc", "stream.read $ft async gc"),
+    ] {
+        std::fs::write(&input, module.replace(from, to)).unwrap();
+        let result = igata::generate(&input, &output, &igata::Options::default());
+        assert!(result.is_err(), "accepted {to}");
+        assert!(!output.join("src/lib.rs").exists());
+    }
+}

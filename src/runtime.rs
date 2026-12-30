@@ -497,6 +497,9 @@ impl Runtime {
     pub fn collect(&mut self, host_roots: &[u64]) -> Result<usize, Trap> {
         let mut roots = host_roots.to_vec();
         self.fibers.roots(&mut roots);
+        if let Some(table) = &self.resources {
+            table.scheduler.gc_roots(&mut roots);
+        }
         roots.extend_from_slice(&self.globals);
         roots.extend_from_slice(&self.table);
         for t in &self.extra_tables {

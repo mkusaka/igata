@@ -1,0 +1,240 @@
+//! Older component validators always require a linear memory for channel and
+//! error builtins. In a validation-only view, replace each draft binding with
+//! an alias of the very same declared core type. No extra function indices
+//! are introduced. Check the operation-specific contracts in gc_validate.
+use super::*;
+use wasm_encoder::{
+    self as e,
+    reencode::{Error, Reencode, ReencodeComponent, RoundtripReencoder, component_utils},
+};
+type E = Error<std::io::Error>;
+
+pub(super) fn options(op: &CanonicalFunction) -> Option<&[CanonicalOption]> {
+    use CanonicalFunction::*;
+    let options = match op {
+        StreamRead { options, .. }
+        | StreamWrite { options, .. }
+        | FutureRead { options, .. }
+        | FutureWrite { options, .. }
+        | ErrorContextNew { options }
+        | ErrorContextDebugMessage { options } => options,
+        _ => return None,
+    };
+    (options.contains(&CanonicalOption::Gc)
+        && !options
+            .iter()
+            .any(|o| matches!(o, CanonicalOption::Memory(_))))
+    .then_some(options)
+}
+fn declaration(op: &CanonicalFunction) -> Res<Option<u32>> {
+    let Some(options) = options(op) else {
+        return Ok(None);
+    };
+    use CanonicalOption::*;
+    let mut index = None;
+    let mut flags = 0;
+    for &option in options {
+        let flag = match option {
+            UTF8 | UTF16 | CompactUTF16 => 1,
+            Gc => 2,
+            Async
+                if !matches!(
+                    op,
+                    CanonicalFunction::ErrorContextNew { .. }
+                        | CanonicalFunction::ErrorContextDebugMessage { .. }
+                ) =>
+            {
+                4
+            }
+            CoreType(i) => {
+                index = Some(i);
+                8
+            }
+            _ => return Err("invalid GC builtin option".into()),
+        };
+        if flags & flag != 0 {
+            return Err("duplicate GC builtin option".into());
+        }
+        flags |= flag;
+    }
+    Ok(Some(
+        index.ok_or("GC builtin requires an explicit core-type")?,
+    ))
+}
+
+#[derive(Default)]
+struct Scope {
+    types: e::TypeSection,
+    count: u32,
+    exports: BTreeSet<u32>,
+}
+impl Scope {
+    fn insert(self, dst: &mut e::Component) {
+        let mut module = e::Module::new();
+        let mut funcs = e::FunctionSection::new();
+        let mut exports = e::ExportSection::new();
+        let mut code = e::CodeSection::new();
+        for i in self.exports {
+            exports.export(&i.to_string(), e::ExportKind::Func, funcs.len());
+            funcs.function(i);
+            let mut f = e::Function::new([]);
+            f.instruction(&e::Instruction::Unreachable)
+                .instruction(&e::Instruction::End);
+            code.function(&f);
+        }
+        module
+            .section(&self.types)
+            .section(&funcs)
+            .section(&exports)
+            .section(&code);
+        let mut instances = e::InstanceSection::new();
+        instances.instantiate(0, [] as [(&str, e::ModuleArg); 0]);
+        dst.section(&e::ModuleSection(&module)).section(&instances);
+    }
+}
+
+#[derive(Default)]
+struct Projection {
+    scopes: BTreeMap<u64, Scope>,
+}
+impl Reencode for Projection {
+    type Error = std::io::Error;
+}
+impl ReencodeComponent for Projection {
+    fn module_index(&mut self, i: u32) -> u32 {
+        i.saturating_add(1)
+    }
+    fn instance_index(&mut self, i: u32) -> u32 {
+        i.saturating_add(1)
+    }
+    fn parse_component_submodule(
+        &mut self,
+        dst: &mut e::Component,
+        _: Parser,
+        module: &[u8],
+    ) -> Result<(), E> {
+        dst.section(&e::RawSection {
+            id: e::ComponentSectionId::CoreModule.into(),
+            data: module,
+        });
+        Ok(())
+    }
+    fn parse_component_payload(
+        &mut self,
+        dst: &mut e::Component,
+        p: Payload<'_>,
+        whole: &[u8],
+    ) -> Result<(), E> {
+        match p {
+            Payload::Version {
+                encoding: Encoding::Component,
+                range,
+                ..
+            } => {
+                self.scopes
+                    .remove(&range.start)
+                    .ok_or_else(|| {
+                        Error::UserError(std::io::Error::other("missing component scope"))
+                    })?
+                    .insert(dst);
+            }
+            Payload::ComponentCanonicalSection(s) => {
+                for op in s {
+                    let op = op?;
+                    if let Some(i) = declaration(&op)
+                        .map_err(|err| Error::UserError(std::io::Error::other(err)))?
+                    {
+                        let mut aliases = e::ComponentAliasSection::new();
+                        aliases.alias(e::Alias::CoreInstanceExport {
+                            instance: 0,
+                            kind: e::ExportKind::Func,
+                            name: &i.to_string(),
+                        });
+                        dst.section(&aliases);
+                    } else {
+                        let mut section = e::CanonicalFunctionSection::new();
+                        self.parse_component_canonical(&mut section, op)?;
+                        dst.section(&section);
+                    }
+                }
+            }
+            p => component_utils::parse_component_payload(self, dst, p, whole)?,
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
+    let mut view = Projection::default();
+    let mut parser = Parser::new(0);
+    parser.set_features(features());
+    let mut stack = vec![];
+    let mut scope = Scope::default();
+    let mut found = false;
+    for part in parser.parse_all(bytes) {
+        match part? {
+            Payload::Version {
+                encoding: Encoding::Component,
+                range,
+                ..
+            } => stack.push((Some(range.start), std::mem::take(&mut scope))),
+            Payload::Version { .. } => stack.push((None, Scope::default())),
+            Payload::End(_) => {
+                let (start, prev) = stack.pop().ok_or("invalid component scope")?;
+                if let Some(start) = start {
+                    view.scopes.insert(start, scope);
+                    scope = prev;
+                }
+            }
+            Payload::CoreTypeSection(s) => {
+                for t in s {
+                    match t? {
+                        CoreType::Rec(g) => {
+                            scope.count += g.types().len() as u32;
+                            RoundtripReencoder.parse_recursive_type_group(scope.types.ty(), g)?;
+                        }
+                        CoreType::Module(_) => {
+                            scope.count += 1;
+                            scope.types.ty().struct_([]);
+                        }
+                    }
+                }
+            }
+            Payload::ComponentAliasSection(s) => {
+                for a in s {
+                    if matches!(
+                        a?,
+                        ComponentAlias::Outer {
+                            kind: ComponentOuterAliasKind::CoreType,
+                            ..
+                        }
+                    ) {
+                        scope.count += 1;
+                        scope.types.ty().struct_([]);
+                    }
+                }
+            }
+            Payload::ComponentCanonicalSection(s) => {
+                for op in s {
+                    if let Some(i) = declaration(&op?)? {
+                        if i >= scope.count {
+                            return Err("GC builtin core-type index out of bounds".into());
+                        }
+                        scope.exports.insert(i);
+                        found = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !found {
+        return Ok(None);
+    }
+    let offsets = view.scopes.keys().copied().collect();
+    let mut dst = e::Component::new();
+    let mut parser = Parser::new(0);
+    parser.set_features(features());
+    view.parse_component(&mut dst, parser, bytes)?;
+    Ok(Some((dst.finish(), offsets)))
+}

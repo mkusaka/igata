@@ -296,3 +296,49 @@ impl<H: Host> Instance<H> {
         }
     }
 }
+
+impl<H: Host> Instance<H> {
+    fn gc_buffer_lift(&mut self, b: Buffer, sig: Sig, i: usize, budget: &mut usize) -> R<V> {
+        let raw = b.gc.ok_or(BAD)?;
+        let (_, slots) = gc_shape(GC_LOWERS[b.binding])?;
+        let (slot, word) = match sig.result {
+            T::Future(_) => (slots[1], raw),
+            T::Stream(_) => {
+                let (_, fields) = gc_shape(slots[1])?;
+                (
+                    fields[0],
+                    self.rt.heap.array_get(raw, (b.ptr + i) as u64)? as u64,
+                )
+            }
+            _ => return Err(BAD),
+        };
+        self.gc_lift(sig, element(sig.result)?, slot, word, budget)
+    }
+
+    fn gc_buffer_store(&mut self, b: Buffer, sig: Sig, values: &[V]) -> R<()> {
+        let t = element(sig.result)?;
+        if t == T::Unit {
+            return Ok(());
+        }
+        let obj = b.gc.ok_or(BAD)?;
+        let (_, slots) = gc_shape(GC_LOWERS[b.binding])?;
+        let (array, fields) = gc_shape(slots[1])?;
+        let mut roots = vec![obj];
+        let mut budget = MAX_BYTES;
+        let mut words = Vec::with_capacity(values.len());
+        for value in values {
+            let word = self.gc_lower(sig, t, fields[0], value, &mut budget, &mut roots)?;
+            words.push(word);
+        }
+        for (i, word) in words.into_iter().enumerate() {
+            if array {
+                self.rt
+                    .heap
+                    .array_set(obj, (b.ptr + i) as u64, word as u128)?;
+            } else {
+                self.rt.heap.struct_set(obj, 0, word as u128)?;
+            }
+        }
+        Ok(())
+    }
+}

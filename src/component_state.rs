@@ -35,6 +35,12 @@ pub struct Scheduler {
 }
 
 impl Scheduler {
+    pub fn gc_roots(&self, roots: &mut Vec<u64>) {
+        roots.extend(self.ends.values().filter_map(|e| e.buffer?.gc));
+        for table in self.parked.values() {
+            table.scheduler.gc_roots(roots);
+        }
+    }
     // Only follow a peer identifier obtained from a checked local endpoint.
     // Guest-supplied identifiers must always be looked up in the active table.
     pub fn peer_mut(&mut self, id: u32) -> Option<&mut Endpoint> {
@@ -95,6 +101,7 @@ pub struct Subtask {
 pub struct Buffer {
     pub binding: usize,
     pub ptr: usize,
+    pub gc: Option<u64>,
     pub len: usize,
     pub progress: usize,
 }

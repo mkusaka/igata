@@ -492,14 +492,31 @@ impl<H: Host> Instance<H> {
             }
             ErrorNew(sig) => {
                 let mut budget = MAX_BYTES;
-                let V::String(msg) = lift(T::String, args, self.mem(sig)?, sig, &mut budget)?
-                else {
+                let value = if sig.gc {
+                    let (_, slots) = gc_shape(GC_LOWERS[index])?;
+                    self.gc_lift(sig, T::String, slots[0], args[0], &mut budget)?
+                } else {
+                    lift(T::String, args, self.mem(sig)?, sig, &mut budget)?
+                };
+                let V::String(msg) = value else {
                     return Err(BAD);
                 };
                 return one(self.new_error(msg)?);
             }
             ErrorMessage(sig) => {
                 let msg = self.scheduler().errors.get(&id).ok_or(INVALID)?.clone();
+                if sig.gc {
+                    let (_, slots) = gc_shape(GC_LOWERS[index])?;
+                    let mut budget = MAX_BYTES;
+                    return Ok(vec![self.gc_lower(
+                        sig,
+                        T::String,
+                        slots[1],
+                        &V::String(msg),
+                        &mut budget,
+                        &mut vec![],
+                    )?]);
+                }
                 self.store_async(
                     sig,
                     sig.index(*args.get(1).ok_or(BAD)?)?,
@@ -513,19 +530,30 @@ impl<H: Host> Instance<H> {
             }
             Pair(_) => return Ok(vec![self.new_pair(index)?]),
             Copy(sig, write) => {
-                let count = if matches!(sig.result, T::Future(_)) {
-                    1
+                let (ptr, len, gc) = if sig.gc {
+                    let unit = element(sig.result)? == T::Unit;
+                    match sig.result {
+                        T::Future(_) => (0, 1, if unit { None } else { Some(args[1]) }),
+                        T::Stream(_) if unit => (0, arg(1)? as usize, None),
+                        T::Stream(_) => (arg(2)? as usize, arg(3)? as usize, Some(args[1])),
+                        _ => return Err(BAD),
+                    }
                 } else {
-                    sig.index(*args.get(2).ok_or(BAD)?)?
+                    let len = if matches!(sig.result, T::Future(_)) {
+                        1
+                    } else {
+                        sig.index(*args.get(2).ok_or(BAD)?)?
+                    };
+                    (sig.index(*args.get(1).ok_or(BAD)?)?, len, None)
                 };
-                let result = self.copy_end(
-                    index,
-                    sig,
-                    id,
-                    write,
-                    sig.index(*args.get(1).ok_or(BAD)?)?,
-                    count,
-                )?;
+                let buffer = Buffer {
+                    binding: index,
+                    ptr,
+                    gc,
+                    len,
+                    progress: 0,
+                };
+                let result = self.copy_end(sig, id, write, buffer)?;
                 if !sig.async_ && result == BLOCKED {
                     self.park_wait(base, ThreadWait::Copy(id))?;
                     return one(0);

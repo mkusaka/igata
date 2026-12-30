@@ -1,0 +1,44 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let msg = "hé🙂";
+    assert_eq!(
+        vm.invoke_component("error", &[V::Bytes(msg.as_bytes().into())]),
+        Ok(Some(V::String(msg.into())))
+    );
+    assert_eq!(
+        vm.invoke_component("error", &[V::Bytes(vec![255])]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component("post", &[V::Bytes(vec![1]), N(u32::MAX as u64), N(2)]),
+        Err(Trap::ArrayOutOfBounds)
+    );
+    let blocked = Ok(Some(N(u32::MAX as u64)));
+    assert_eq!(
+        vm.invoke_component("post", &[V::Bytes(vec![1, 2, 3, 4, 5]), N(1), N(4)]),
+        blocked
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("read", &[]),
+        Ok(Some(V::Bytes(vec![0, 2, 3, 0])))
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("read", &[]),
+        Ok(Some(V::Bytes(vec![0, 4, 5, 0])))
+    );
+    assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(N(66))));
+    assert_eq!(
+        vm.invoke_component("send", &[V::String(msg.into())]),
+        blocked
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("get", &[]),
+        Ok(Some(V::String(msg.into())))
+    );
+    vm.rt.collect(&[]).unwrap();
+}

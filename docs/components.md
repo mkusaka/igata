@@ -119,8 +119,23 @@ a single core `i32` control result and must finish via `task.return` or
 cancellation. The [reference guest](../tests/guests/gc-refs.wat) yields to
 a callback before completing and also explicitly returns a string. The
 [async guest](../tests/guests/async.wat) uses explicit GC core signatures
-on error-context and channel operations. Those builtins retain their
-memory buffers and integer handles under the pinned validator.
+on error-context and channel operations. Specifying a memory retains the
+pinned validator's linear buffers.
+
+[Memory-free GC builtins](../tests/guests/gc-channel.wat) use string arrays
+for error messages, immutable arrays for stream writes, mutable arrays for
+stream reads, a direct future value for writes and a single mutable field
+for future reads. Each stream request includes an element offset and
+length. The runtime checks both before queuing the request. Queued buffers
+remain collector roots, including while their owner is parked. A
+[regression test](../tests/fixtures/gc-channel.in) collects between partial
+reads and transfers a string from a UTF-8 writer to a UTF-16 reader.
+
+The pinned validator always requires linear memory for those builtins.
+A [validation-only module](../src/component/gc_builtins.rs) supplies
+function types to validate the surrounding imports, aliases and instances.
+The compiler separately checks each builtin's core type, storage width,
+mutability, channel type and options. The module is never emitted or run.
 
 The [draft GC ABI](https://github.com/WebAssembly/component-model/pull/773)
 passes compact Latin-1/UTF-16 strings through a private `(ref array)` or
@@ -477,7 +492,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 25
+With `wit` enabled, [the component suite](../tests/component.rs) runs 27
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -486,7 +501,7 @@ projects split across three Cargo code shards.
 | 13 input and adapter tests | Scalar, reference, sum, map, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
-| 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
+| 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 4 async and threading tests | Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.

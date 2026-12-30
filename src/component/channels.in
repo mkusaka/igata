@@ -121,7 +121,8 @@ impl<H: Host> Instance<H> {
         Ok(id)
     }
 
-    fn read_input(&mut self, id: u32, sig: Sig, ptr: usize, count: usize) -> R<u32> {
+    fn read_input(&mut self, id: u32, sig: Sig, buffer: Buffer) -> R<u32> {
+        let (ptr, count) = (buffer.ptr, buffer.len);
         let ty = element(sig.result)?;
         let layout = ty.layout(sig.word);
         let values = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?;
@@ -133,6 +134,9 @@ impl<H: Host> Instance<H> {
         let values: Vec<_> = values.drain(..n).collect();
         self.rt.tick(n as u64)?;
         self.lower_checked(|vm| {
+            if sig.gc {
+                return vm.gc_buffer_store(buffer, sig, &values);
+            }
             let mut flat = vec![];
             for (i, v) in values.iter().enumerate() {
                 if ty == T::Unit {
@@ -174,15 +178,8 @@ impl<H: Host> Instance<H> {
         ]))
     }
 
-    fn copy_end(
-        &mut self,
-        binding: usize,
-        sig: Sig,
-        id: u32,
-        write: bool,
-        ptr: usize,
-        len: usize,
-    ) -> R<u32> {
+    fn copy_end(&mut self, sig: Sig, id: u32, write: bool, buffer: Buffer) -> R<u32> {
+        let Buffer { ptr, len, .. } = buffer;
         let ty = sig.result;
         let e = self.guest_end(id, ty, write)?;
         if e.done
@@ -195,7 +192,16 @@ impl<H: Host> Instance<H> {
             return Err(LIMIT);
         }
         let t = element(ty)?;
-        if t != T::Unit {
+        if let Some(raw) = buffer.gc {
+            if matches!(ty, T::Stream(_)) {
+                let size = self.rt.heap.array_len(raw)?;
+                if (ptr as u64) + (len as u64) > size {
+                    return Err(Trap::ArrayOutOfBounds);
+                }
+            } else if !write {
+                self.rt.heap.struct_get(raw, 0)?;
+            }
+        } else if t != T::Unit {
             let l = t.layout(sig.word);
             span(
                 self.mem(sig)?.len(),
@@ -205,18 +211,13 @@ impl<H: Host> Instance<H> {
             )?;
         }
         if self.scheduler().inputs.contains_key(&id) {
-            return self.read_input(id, sig, ptr, len);
+            return self.read_input(id, sig, buffer);
         }
         if e.peer == 0 {
             self.end_mut(id)?.done = true;
             return Ok(1);
         }
-        self.end_mut(id)?.buffer = Some(Buffer {
-            binding,
-            ptr,
-            len,
-            progress: 0,
-        });
+        self.end_mut(id)?.buffer = Some(buffer);
         if let Err(err) = self.rendezvous(id, e.peer, ty) {
             self.end_mut(id)?.buffer = None;
             return Err(err);
@@ -254,8 +255,12 @@ impl<H: Host> Instance<H> {
         let mut budget = MAX_BYTES;
         let mut tmp = Vec::new();
         let mut values = Vec::with_capacity(n);
-        let mem = self.mem(from)?;
         for i in 0..n {
+            if from.gc {
+                values.push(self.gc_buffer_lift(src, from, i, &mut budget)?);
+                continue;
+            }
+            let mem = self.mem(from)?;
             let p = src.ptr + i * l.size;
             tmp.clear();
             load(
@@ -276,6 +281,9 @@ impl<H: Host> Instance<H> {
             };
             let l = t.layout(to.word);
             self.lower_checked(|vm| {
+                if to.gc {
+                    return vm.gc_buffer_store(dst, to, &values);
+                }
                 for (i, v) in values.iter().enumerate() {
                     vm.rt.tick(1)?;
                     let p = dst.ptr + i * l.size;
@@ -335,14 +343,14 @@ impl<H: Host> Instance<H> {
             .checked_mul(t.layout(copy_sig(src)?.word).size)
             .ok_or(OOB)?;
         self.rt.tick(1 + (size as u64 / 64))?;
-        if !numeric {
+        if !numeric || (t != T::Unit && (src.gc.is_some() || dst.gc.is_some())) {
             let (src_id, dst_id) = if e.write { (id, peer) } else { (peer, id) };
             let scheduler = self.scheduler();
             let owners = (
                 scheduler.endpoint_owner(src_id).ok_or(INVALID)?,
                 scheduler.endpoint_owner(dst_id).ok_or(INVALID)?,
             );
-            if owners.0 == owners.1 {
+            if owners.0 == owners.1 && src.gc.is_none() && dst.gc.is_none() {
                 return Err(BAD);
             }
             self.copy_values(ty, src, dst, n, owners)?;
@@ -363,7 +371,11 @@ impl<H: Host> Instance<H> {
         for (index, buffer) in [(id, &mut a), (peer, &mut b)] {
             buffer.len -= n;
             buffer.progress += n;
-            let stride = t.layout(copy_sig(*buffer)?.word).size;
+            let stride = if buffer.gc.is_some() {
+                1
+            } else {
+                t.layout(copy_sig(*buffer)?.word).size
+            };
             buffer.ptr = buffer
                 .ptr
                 .checked_add(n.checked_mul(stride).ok_or(OOB)?)
@@ -499,12 +511,16 @@ impl<H: Host> Instance<H> {
         let mut budget = MAX_BYTES;
         let mut out = Vec::with_capacity(count);
         let mut tmp = Vec::new();
-        let mem = self.mem(sig)?;
         for i in 0..count {
             if elem == T::Unit {
                 out.push(V::Product(vec![]));
                 continue;
             }
+            if sig.gc {
+                out.push(self.gc_buffer_lift(buffer, sig, i, &mut budget)?);
+                continue;
+            }
+            let mem = self.mem(sig)?;
             tmp.clear();
             let p = buffer.ptr + i * layout.size;
             load(
@@ -526,7 +542,7 @@ impl<H: Host> Instance<H> {
         moved?;
         buffer.len -= count;
         buffer.progress += count;
-        buffer.ptr += count * layout.size;
+        buffer.ptr += count * if sig.gc { 1 } else { layout.size };
         let writer = self.end_mut(end.peer)?;
         writer.buffer = (buffer.len > 0).then_some(buffer);
         writer.event = Some(copy_result(ty, buffer.progress));

@@ -94,13 +94,22 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
 
 impl<'a> Graph<'a> {
     pub fn build(&mut self, bytes: &'a [u8]) -> Res<Fields<'a>> {
-        let types = match validate(bytes) {
+        let (first, offsets) = match validate(bytes) {
+            Err(err) if err.downcast_ref::<BinaryReaderError>().is_some() => {
+                match gc_builtins::project(bytes)? {
+                    Some((view, offsets)) => (Cow::Owned(view), Some(offsets)),
+                    None => (Cow::Borrowed(bytes), None),
+                }
+            }
+            result => return self.use_types(bytes, result?),
+        };
+        let types = match validate(&first) {
             Err(err)
                 if err
                     .downcast_ref::<BinaryReaderError>()
                     .is_some_and(gc_compact::mismatch) =>
             {
-                let view = gc_compact::project(bytes)?;
+                let view = gc_compact::project(&first)?;
                 self.witness = view.arity;
                 let projected = validate(&view.bytes)?;
                 if projected.len() != view.components.len() {
@@ -113,6 +122,17 @@ impl<'a> Graph<'a> {
             }
             result => result?,
         };
+        let types = if let Some(offsets) = offsets {
+            if offsets.len() != types.len() {
+                return Err("builtin validation scope mismatch".into());
+            }
+            offsets.into_iter().zip(types.into_values()).collect()
+        } else {
+            types
+        };
+        self.use_types(bytes, types)
+    }
+    fn use_types(&mut self, bytes: &'a [u8], types: BTreeMap<u64, Types>) -> Res<Fields<'a>> {
         self.instantiate(
             &types,
             Definition {

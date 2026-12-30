@@ -149,15 +149,8 @@ impl Check<'_> {
 }
 
 impl Schema<'_> {
-    pub(super) fn check_gc(
-        &self,
-        args: impl Iterator<Item = C>,
-        core_index: u32,
-        options: &[CanonicalOption],
-    ) -> Res<()> {
-        let id = self.types.as_ref().core_function_at(core_index);
-        let core = self.types[id].unwrap_func();
-        let mut check = Check {
+    fn gc_check(&self, options: &[CanonicalOption]) -> Check<'_> {
+        Check {
             types: self.types,
             remaining: self.remaining,
             witness: self.witness,
@@ -166,7 +159,18 @@ impl Schema<'_> {
                 .copied()
                 .find(|o| matches!(o, CanonicalOption::UTF16 | CanonicalOption::CompactUTF16))
                 .unwrap_or(CanonicalOption::UTF8),
-        };
+        }
+    }
+
+    pub(super) fn check_gc(
+        &self,
+        args: impl Iterator<Item = C>,
+        core_index: u32,
+        options: &[CanonicalOption],
+    ) -> Res<()> {
+        let id = self.types.as_ref().core_function_at(core_index);
+        let core = self.types[id].unwrap_func();
+        let mut check = self.gc_check(options);
         if options
             .iter()
             .any(|o| matches!(o, CanonicalOption::Callback(_)))
@@ -179,6 +183,119 @@ impl Schema<'_> {
             .all(|(ty, &val)| check.value(ty, StorageType::Val(val), 0))
         {
             return Err("unsupported GC canonical layout".into());
+        }
+        Ok(())
+    }
+}
+
+impl Check<'_> {
+    // Data flows into a mutable array for stream.read or a one-field
+    // struct for future.read. The guest can supply a nullable reference,
+    // but a null value traps before registering the pending operation.
+    fn buffer(&mut self, ty: C, t: ValType, array: bool, read: bool) -> bool {
+        let ValType::Ref(r) = t else { return false };
+        let HeapType::Concrete(i) = r.heap_type() else {
+            return false;
+        };
+        let Some(id) = i.as_core_type_id() else {
+            return false;
+        };
+        let core = &self.types[id];
+        let types = self.types.as_ref();
+        if core.composite_type.shared
+            || !core.is_final
+            || !core.supertype_idxs.is_empty()
+            || types.rec_group_elements(types.rec_group_id_of(id)).len() != 1
+        {
+            return false;
+        }
+        let field = match &core.composite_type.inner {
+            CompositeInnerType::Array(a) if array => a.0,
+            CompositeInnerType::Struct(s) if !array && s.fields.len() == 1 => s.fields[0],
+            _ => return false,
+        };
+        if field.mutable != read
+            || (read
+                && matches!(field.element_type,StorageType::Val(ValType::Ref(r)) if !r.is_nullable()))
+        {
+            return false;
+        }
+        self.value(ty, field.element_type, 1)
+    }
+}
+
+impl Schema<'_> {
+    pub(super) fn check_builtin(
+        &self,
+        op: &CanonicalFunction,
+        options: &[CanonicalOption],
+        index: u32,
+    ) -> Res<()> {
+        use CanonicalFunction::*;
+        use ValType::I32;
+        let types = self.types.as_ref();
+        let core = types.core_function_at(index);
+        let declared = options.iter().find_map(|o| {
+            if let CanonicalOption::CoreType(t) = o {
+                Some(*t)
+            } else {
+                None
+            }
+        });
+        let Some(i) = declared else {
+            return Err("missing GC builtin core type".into());
+        };
+        if i >= types.core_type_count_in_component()
+            || types.core_type_at_in_component(i) != ct::ComponentCoreTypeId::Sub(core)
+        {
+            return Err("GC builtin core type mismatch".into());
+        }
+        let sig = self.types[core].unwrap_func();
+        let mut check = self.gc_check(options);
+        let msg = C::Primitive(P::String);
+        let ok = match (op, sig.params(), sig.results()) {
+            (ErrorContextNew { .. }, [v], [I32])
+            | (ErrorContextDebugMessage { .. }, [I32], [v]) => {
+                check.value(msg, StorageType::Val(*v), 0)
+            }
+            (
+                StreamRead { ty, .. }
+                | StreamWrite { ty, .. }
+                | FutureRead { ty, .. }
+                | FutureWrite { ty, .. },
+                args,
+                [I32],
+            ) if *ty < types.component_type_count() => {
+                let ct::ComponentAnyTypeId::Defined(d) = types.component_any_type_at(*ty) else {
+                    return Err("invalid GC channel type".into());
+                };
+                match (op, &self.types[d], args) {
+                    (
+                        StreamRead { .. } | StreamWrite { .. },
+                        D::Stream { ty: None, .. },
+                        [I32, I32],
+                    )
+                    | (FutureRead { .. } | FutureWrite { .. }, D::Future { ty: None, .. }, [I32]) => {
+                        true
+                    }
+                    (
+                        StreamRead { .. } | StreamWrite { .. },
+                        D::Stream { ty: Some(t), .. },
+                        [I32, v, I32, I32],
+                    ) => check.buffer(*t, *v, true, matches!(op, StreamRead { .. })),
+                    (FutureRead { .. }, D::Future { ty: Some(t), .. }, [I32, v]) => {
+                        check.buffer(*t, *v, false, true)
+                    }
+                    (FutureWrite { .. }, D::Future { ty: Some(t), .. }, [I32, v]) => {
+                        check.value(*t, StorageType::Val(*v), 0)
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if !ok {
+            return Err("invalid GC builtin storage type or signature".into());
         }
         Ok(())
     }

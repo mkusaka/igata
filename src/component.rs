@@ -6,7 +6,10 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
         return Err("expected a WebAssembly component".into());
     }
     if let Err(err) = Validator::new_with_features(features()).validate_all(bytes) {
-        if !gc_extension(&err) && !gc_compact::mismatch(&err) {
+        if !gc_extension(&err)
+            && !gc_compact::mismatch(&err)
+            && gc_builtins::project(bytes)?.is_none()
+        {
             return Err(err.into());
         }
         link(bytes)?;
@@ -313,6 +316,7 @@ impl Schema<'_> {
     }
 }
 
+mod gc_builtins;
 mod gc_compact;
 mod gc_maps;
 mod gc_shapes;
