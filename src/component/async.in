@@ -613,6 +613,10 @@ impl<H: Host> Instance<H> {
                 .ok_or(BAD)?;
             }
             ThreadIndex => return one(self.thread_group()?.active),
+            Parallelism if CM_DETERMINISTIC => return one(1),
+            // The deterministic profile declines both spawn forms before
+            // resolving a funcref or reading the indirect table.
+            Cooperative(..) | Spawn(..) if CM_DETERMINISTIC => return one(0),
             Parallelism => {
                 let s = self.scheduler();
                 let width = s.agents.as_ref().map_or(1, |group| group.limit);

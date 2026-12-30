@@ -1,6 +1,9 @@
 use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    let mut probe = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(probe.invoke_component_parallel("available", &[], 4), Ok(Some(V::Unsigned(4))));
+    assert_eq!(probe.invoke_component("spawn", &[V::Unsigned(2), V::Unsigned(0)]), Err(Trap::TableOutOfBounds));
     let valid = [V::Unsigned(0), V::Unsigned(3)];
     let bad = [V::Unsigned(3), V::Unsigned(1)];
     assert_eq!(vm.invoke_component("message", &valid), Ok(Some(V::String("abc".into()))));

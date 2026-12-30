@@ -1,9 +1,17 @@
 (component
+  (core type $entry (func (param i32)))
   (core module $data
+    (table (export "calls") 1 funcref)
     (memory (export "mem") 1)
     (data (i32.const 0) "abc\ff"))
   (core instance $d (instantiate $data))
   (alias core export $d "mem" (core memory $mem))
+  (alias core export $d "calls" (core table $calls))
+  (core func $spawn (canon thread.spawn-indirect $entry $calls))
+  (core func $parallel (canon thread.available-parallelism))
+  (func (export "spawn") (param "index" u32) (param "capture" u32) (result u32)
+    (canon lift (core func $spawn)))
+  (func (export "available") (result u32) (canon lift (core func $parallel)))
   (core func $new (canon error-context.new (memory $mem)))
   (func (export "message") (param "start" u32) (param "size" u32) (result error-context)
     (canon lift (core func $new))))
