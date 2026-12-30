@@ -193,7 +193,13 @@ reference from the same guest. To bind it to a new instance, release
 the previous instance and clear guest-local entries to null. A foreign
 object from the same store may remain in the cell. See the
 [reference example](../tests/fixtures/c_api_ref_globals.c).
-Shared global imports are outside this binding.
+Use `igata_globaltype_is_shared` on a module import descriptor to
+distinguish shared globals. Pass the descriptor to `wasm_global_new`.
+Each read-modify-write operation holds the cell lock across the entire
+update. The [threaded fixture](../tests/fixtures/c_api_shared_globals.c)
+uses two live instances, aliased imports and a runtime-defined body.
+A C import named `strings` uses ordinary positional binding, including
+immutable externref globals.
 
 ## Imported functions
 
