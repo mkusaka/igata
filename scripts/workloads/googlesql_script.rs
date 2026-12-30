@@ -178,7 +178,16 @@ impl Analyzer {
                 "CreateProcedureStatement" => Define(self.procedure_definition(sql, n)?),
                 "DropStatement" if self.num("w_181_5", n)? == 11 => Define(self.procedure_drop(n)?),
                 "CallStatement" => self.procedure_call(sql, n)?,
-                "QueryStatement" => Query(self.span(sql, n)?),
+                "QueryStatement" => {
+                    let text = self.span(sql, n)?;
+                    if text.to_ascii_lowercase().contains("graph")
+                        && self.graph_node(sql, n, 0)?.has_graph_write()
+                    {
+                        Write(text)
+                    } else {
+                        Query(text)
+                    }
+                }
                 "BeginStatement" => {
                     let modes = self.read("w_75_0", n)?;
                     let modes = self.ast_children(&modes)?;

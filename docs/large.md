@@ -252,8 +252,18 @@ Named nodes can match more than one source table. The executor expands
 finite label choices and bounded edge quantifiers into UNION ALL inputs
 before the final aggregate and ordering step. Each query permits up to 64
 branches and at most 12 repetitions per quantified edge. Intermediate
-anonymous nodes require one compatible table. Unbounded paths and graph
-writes are outside this subset.
+anonymous nodes require one compatible table. A repeated edge on a single
+node table can use recursive TRAIL, SIMPLE and ACYCLIC frontiers. ANY
+SHORTEST, ALL SHORTEST, ANY CHEAPEST, ALL CHEAPEST and counted searches
+rank paths within each endpoint pair. Nonnegative finite edge costs are
+required. Unbounded walks without a search prefix or uniqueness constraint
+are rejected. Normal recursion and row budgets bound path enumeration.
+
+A non-returning graph INSERT, SET, REMOVE or DELETE lowers to a SQL write
+against a single source table. Insert a node by label or a directed edge
+between matched endpoints. Writable properties map directly to columns.
+Derived properties and multi-table DETACH DELETE are excluded. These
+writes share the SQL transaction, constraint and rollback machinery.
 
 Directed path endpoints project scalar join keys into the innermost
 available JOIN. Equality conditions can use an ordered index even with
