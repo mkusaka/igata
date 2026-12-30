@@ -6,6 +6,7 @@ use wasmparser::Operator::{self, *};
 
 enum Value {
     Slot(usize),
+    Word(usize),
     Bits(u64),
     Term(String),
 }
@@ -14,6 +15,7 @@ impl Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Slot(i) => write!(f, "x[{i}]"),
+            Self::Word(i) => write!(f, "(x[{i}] as u32 as u64)"),
             Self::Bits(bits) => write!(f, "{bits}u64"),
             Self::Term(text) => f.write_str(text),
         }
@@ -22,6 +24,9 @@ impl Display for Value {
 
 impl Value {
     fn assign(&self, out: &mut String, dst: usize) -> fmt::Result {
+        if let Self::Word(src) = self {
+            return writeln!(out, "x[{dst}]=x[{src}] as u32 as u64;");
+        }
         if !matches!(self, Self::Slot(src) if *src == dst) {
             writeln!(out, "x[{dst}]={self};")?;
         }
@@ -96,6 +101,10 @@ impl Expressions {
             {
                 let rhs = self.take(h - 1);
                 let lhs = self.take(h - 2);
+                if let Some(value) = reduce(tag, &lhs, &rhs) {
+                    self.pending.push((h - 2, value.resolve(lhs, rhs)));
+                    return Ok(true);
+                }
                 let kind = if tag <= 0x70 { "u32" } else { "u64" };
                 let ty = if tag.is_multiple_of(2) {
                     kind
@@ -120,8 +129,11 @@ impl Expressions {
             {
                 let rhs = self.take(h - 1);
                 let lhs = self.take(h - 2);
-                let text = binary(tag, lhs, rhs);
-                self.pending.push((h - 2, Value::Term(text)));
+                let value = match reduce(tag, &lhs, &rhs) {
+                    Some(rule) => rule.resolve(lhs, rhs),
+                    None => Value::Term(binary(tag, lhs, rhs)),
+                };
+                self.pending.push((h - 2, value));
             }
             _ => {
                 self.flush(out)?;
@@ -129,6 +141,72 @@ impl Expressions {
             }
         }
         Ok(true)
+    }
+}
+
+// Only total expressions are pending. A discarded operand may have been
+// computed by a trapping instruction, but that instruction is already
+// materialized. Keep the original slot and charge for every guest op.
+enum Reduction {
+    Constant(u64),
+    Pass { right: bool, word: bool },
+}
+impl Reduction {
+    fn resolve(self, lhs: Value, rhs: Value) -> Value {
+        match self {
+            Self::Constant(n) => Value::Bits(n),
+            Self::Pass { right, word } => {
+                let v = if right { rhs } else { lhs };
+                // Untyped invoke callers can supply nonzero upper bits.
+                // Terms producing i32 already truncate to the low word.
+                match v {
+                    Value::Slot(i) if word => Value::Word(i),
+                    Value::Bits(n) if word => Value::Bits(n as u32 as u64),
+                    _ => v,
+                }
+            }
+        }
+    }
+}
+
+fn reduce(tag: u8, lhs: &Value, rhs: &Value) -> Option<Reduction> {
+    use Reduction::*;
+    if let (Value::Bits(a), Value::Bits(b)) = (lhs, rhs) {
+        return crate::binary(tag, *a, *b).ok().map(Constant);
+    }
+    let same =
+        matches!((lhs,rhs),(Value::Slot(a),Value::Slot(b))|(Value::Word(a),Value::Word(b)) if a==b);
+    if tag <= 0x5a {
+        return same.then(|| Constant(u64::from(matches!(tag,0x46|0x4c..=0x4f|0x51|0x57..=0x5a))));
+    }
+    let word = tag < 0x7c;
+    let op = tag - if word { 0x6a } else { 0x7c };
+    let mask = if word { u32::MAX as u64 } else { u64::MAX };
+    let pass = |right| Some(Pass { right, word });
+    if same {
+        return match op {
+            1 | 9 => Some(Constant(0)),
+            7 | 8 => pass(false),
+            _ => None,
+        };
+    }
+    let (n, left) = match (lhs, rhs) {
+        (_, Value::Bits(n)) => (*n & mask, false),
+        (Value::Bits(n), _) => (*n & mask, true),
+        _ => return None,
+    };
+    match op {
+        0 | 8 | 9 if n == 0 => pass(left),
+        1 if !left && n == 0 => pass(false),
+        2 | 7 if n == 0 => Some(Constant(0)),
+        2 if n == 1 => pass(left),
+        3 | 4 if !left && n == 1 => pass(false),
+        5 | 6 if !left && (n == 1 || op == 5 && n == mask) => Some(Constant(0)),
+        7 if n == mask => pass(left),
+        8 if n == mask => Some(Constant(mask)),
+        10..=14 if !left && n & (if word { 31 } else { 63 }) == 0 => pass(false),
+        10..=14 if left && n == 0 => Some(Constant(0)),
+        _ => None,
     }
 }
 

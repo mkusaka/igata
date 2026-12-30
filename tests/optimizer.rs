@@ -687,3 +687,68 @@ fn rotation_groups_keep_scalar_fuel_counts_and_width() {
         true,
     );
 }
+
+#[test]
+fn integer_identities_preserve_traps_and_word_width() {
+    use std::fmt::Write;
+    let mut module = String::from("(module\n");
+    let mut calls = String::new();
+    let mut i = 0;
+    for (word, width) in [(true, 32), (false, 64)] {
+        for (k, op) in [
+            "eq", "ne", "lt_s", "lt_u", "gt_s", "gt_u", "le_s", "le_u", "ge_s", "ge_u", "add",
+            "sub", "mul", "div_s", "div_u", "rem_s", "rem_u", "and", "or", "xor", "shl", "shr_s",
+            "shr_u", "rotl", "rotr",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let tag = if k < 10 {
+                if word { 0x46 } else { 0x51 }
+            } else if word {
+                0x6a - 10
+            } else {
+                0x7c - 10
+            };
+            let result = if k < 10 { 32 } else { width };
+            for (left, right) in [
+                (None, None),
+                (Some(0), None),
+                (Some(-1), None),
+                (Some(1), None),
+                (None, Some(0)),
+                (None, Some(1)),
+                (None, Some(-1)),
+                (None, Some(width)),
+            ] {
+                let arg = |n: Option<i32>| match n {
+                    None => "local.get 0".into(),
+                    Some(n) => format!("i{width}.const {n}"),
+                };
+                writeln!(module,r#"(func (export "op{i}") (param i{width}) (result i{result}) {} {} i{width}.{op})"#,arg(left),arg(right)).unwrap();
+                writeln!(calls, r#"("op{i}",{},{left:?},{right:?}),"#, tag + k).unwrap();
+                i += 1;
+            }
+        }
+    }
+    module.push_str(r#"(func (export "trap") (param i64) (result i64)
+      i64.const 3 local.get 0 i64.div_u i64.const 0 i64.mul)
+    (func (export "chain") (param i32) (result i32)
+      local.get 0 i32.const 0 i32.add i32.const -1 i32.and i32.const 1 i32.mul i32.const 64 i32.rotl))"#);
+    let driver = r#"use igata_guest::{binary,Instance,Limits,Trap};
+    fn main(){
+      let mut vm=Instance::new((),Limits::default()).unwrap();
+      let cases:&[(&str,u8,Option<i32>,Option<i32>)]=&[CASES];
+      for &(name,op,l,r) in cases{
+        for n in [0,1,2,3,0x8000_0000,0xffff_ffff,1<<32,1<<63,u64::MAX-1,u64::MAX]{
+          let arg=|v:Option<i32>|v.map_or(n,|x|x as u64);
+          let expected=binary(op,arg(l),arg(r)).map(|n|vec![n]);
+          assert_eq!(vm.invoke(name,&[n]),expected,"{name} {n}");
+        }
+      }
+      assert_eq!(vm.invoke("trap",&[0]),Err(Trap::IntegerDivisionByZero));
+      assert_eq!(vm.invoke("chain",&[u64::MAX]),Ok(vec![u32::MAX as u64]));
+    }"#
+    .replace("CASES", &calls);
+    guest("identities", &module, &driver, false);
+}

@@ -635,3 +635,22 @@ speedups.
 | Copy | 0.1815 | 1.0052 |
 | Fill | 0.0250 | 0.0437 |
 | Sum | 0.1790 | 0.5884 |
+
+### Integer identities in generated Rust
+
+The expression builder now eliminates identities, constant results and
+same-slot comparisons inside a single total expression. It preserves the
+low-word conversion when the caller supplied high bits to an i32 argument.
+Potentially trapping instructions have already executed before the builder
+can discard their results. The [optimizer test](../tests/optimizer.rs)
+compares 400 forms against the scalar runtime, with ten inputs each, plus
+a division trap and a chain of masked shifts and arithmetic.
+
+A synthetic input with 1,500 exported i32 functions starts each with
+`local.get 0 i32.const N i32.add` for distinct N from 0 through 1499.
+Each then repeats add zero, AND minus one, multiply by one and arithmetic
+shift by 32 ten times. The sum of generated part file lengths fell from
+3,248,670 to 1,073,644 bytes. Seven debug translator runs per binary
+gave medians of 1,033 and 683 ms respectively. A separate baseline was
+709 ms and the ranges overlapped. The size reduction is reproducible.
+The timings do not establish a general translation speedup.
