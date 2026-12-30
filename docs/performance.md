@@ -81,6 +81,84 @@ This mode skips the kernel timing runs and does not combine with the engine,
 wasm2c or PGO modes. Use a quiet host and enough samples when interpreting
 the high percentiles.
 
+## Local release measurements on 2026-12-30 UTC
+
+These single runs used release Igata from `5b395fac` and the measurement
+harness from `0240377c`. The shared Linux x86-64 host used Rust and Cargo
+1.101.0 and exposed nine CPUs to the benchmark process.
+Linux load averages (1, 5 and 15 minutes) before the snapshot test and
+engine comparison were 8.04 / 4.90 / 2.06 and 7.55 / 4.85 / 2.06,
+respectively. Load was unrecorded for the earlier workload generation
+and initialization runs. Scheduling, allocator reuse and cache state can
+affect these measurements, especially the tails.
+
+### Generation from pinned Wasm inputs
+
+Each run used the `large` suite's existing `--entry` filters. The input
+byte count covers the complete pinned Wasm file and the emitted Rust byte
+count covers the selected entry points and retained code. Throughput uses
+the complete input size divided by generation time. These measurements apply to
+the entry-filtered compilations.
+
+| Workload | Wasm bytes | Rust bytes | Generation ms | Wasm MB/s | Peak RSS KiB |
+|---|---:|---:|---:|---:|---:|
+| MicroPython | 1,117,330 | 223,616 | 41.627 | 26.84 | 12,160 |
+| QuickJS | 1,151,919 | 221,449 | 32.968 | 34.94 | 12,288 |
+| Graphviz | 1,507,296 | 338,011 | 49.982 | 30.16 | 12,544 |
+| SQLite | 909,466 | 258,096 | 58.409 | 15.57 | 12,032 |
+| Lua | 520,025 | 222,616 | 20.595 | 25.25 | 11,648 |
+
+### Balanced instance initialization
+
+The 1,191-byte WAT fixture produced 178,357 bytes of Rust. Each series
+retained 101 samples. The warm-process series discarded three warm-ups.
+The first process took 1.975 ms through exit, with 25,016 ns inside the
+initialization timer.
+
+| Instance series | p50 / p95 / p99 (ns) |
+|---|---:|
+| Fresh process | 27,067 / 39,512 / 56,597 |
+| Warm process | 1,651 / 1,768 / 1,933 |
+
+### Private linear memory checkpoint cost
+
+`cargo test --release --test snapshot_cost -- --ignored --nocapture`
+timed 101 trials per operation and memory size after three warm-ups. The
+test rotates operation order and uses a unit host. The first write times
+mutable access to the cloned checkpoint and a one-byte store. Setup,
+validation and destruction are outside the timers.
+
+| Private memory | Operation | p50 / p95 / p99 (ns) |
+|---|---|---:|
+| 64 KiB | Deep fork | 1,813 / 1,974 / 3,390 |
+| 64 KiB | Checkpoint clone | 29 / 38 / 41 |
+| 64 KiB | First write with detach | 1,820 / 1,858 / 1,889 |
+| 4 MiB | Deep fork | 335,730 / 396,842 / 472,863 |
+| 4 MiB | Checkpoint clone | 67 / 136 / 155 |
+| 4 MiB | First write with detach | 336,150 / 428,877 / 495,567 |
+
+### Balanced engine comparison
+
+The comparison used the 259-byte assembled Wasm, GCC 14.2.0, V8
+13.6.233.17-node.66 and Wasmtime 51.0.0 via Python. Each kernel used 101
+measured samples of 50,000 iterations. All correctness checks passed.
+Each cell lists p50 / p95 / p99 in nanoseconds per iteration.
+
+| Kernel | Igata balanced | Native Rust | Native C | V8 | Wasmtime |
+|---|---:|---:|---:|---:|---:|
+| Mix | 1.6754 / 2.2789 / 3.3224 | 1.6707 / 2.2615 / 2.7877 | 1.6706 / 2.7791 / 19.7949 | 1.6950 / 3.7951 / 6.0365 | 2.2231 / 3.0624 / 4.8371 |
+| Ring | 3.0325 / 4.2197 / 4.6858 | 2.6914 / 3.8355 / 4.1526 | 3.0333 / 5.4565 / 11.5453 | 3.2755 / 5.9026 / 8.7393 | 3.6205 / 5.2139 / 5.6753 |
+| Calls | 0.6734 / 1.0056 / 1.5027 | 0.6687 / 1.0361 / 1.6320 | 0.6685 / 1.1634 / 1.8746 | 0.6923 / 2.6280 / 5.1630 | 2.1978 / 5.3651 / 7.0085 |
+
+Generation and regeneration took 2.383 ms and 2.392 ms. The fresh Cargo
+guest build took 12.034 s and peaked at 303,396 KiB. The unchanged build
+took 19.621 ms. The C reference built in 98.503 ms, peaking at 25,144 KiB.
+The resulting Rust guest executable and C reference were 697,112 and
+16,280 bytes, respectively. The build measurements include separate
+harnesses and toolchains. The loop timings reflect successive runs under
+different engine optimization and metering policies, plus one binding
+call per Wasmtime sample.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

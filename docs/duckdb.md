@@ -84,3 +84,19 @@ five signatures and one memory. The module has a core start function and
 a dynamic linking section. Its imports include 285 globals across
 `env`, `GOT.func` and `GOT.mem`. Executing this reference exercises the
 upstream loader. Executing SQL in a translated Rust guest remains open.
+
+Use the optional import trace to see what the official loader supplies when
+WebAssembly reads an import and what the binding holds after initialization.
+The reference still checks the SQL result and Arrow file signature.
+
+```sh
+node scripts/workloads/duckdb-reference.cjs --trace-imports duckdb-wasm-1.32.0.tgz
+```
+
+The pinned worker supplied a 256-page memory and a table that grew from
+42,171 to 69,632 entries during initialization. All 279 `GOT.func` globals
+changed, and `GOT.mem.__heap_base` changed from zero to 3,570,224. The dynamic
+linking metadata describes how much memory and table space to reserve and
+their required alignment. The loader chooses the actual offsets and
+resolves the symbols. See the
+[WebAssembly dynamic linking conventions](https://github.com/WebAssembly/tool-conventions/blob/main/DynamicLinking.md).
