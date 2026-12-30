@@ -328,10 +328,9 @@ impl Analyzer {
     fn register_view(&mut self, name: &str, stmt: &[u8]) -> ResultOf<()> {
         if self.num("w_1293_23", stmt)? != 42
             || !matches!(self.num("w_993_8", stmt)?, 1 | 4)
-            || self.num("w_1005_17", stmt)? != 0
             || self.num("w_1005_29", stmt)? != 0
         {
-            return Err("expected a non-recursive view with named columns".into());
+            return Err("expected a non-recursive view".into());
         }
         self.reject_clauses(stmt, &["w_1005_19"])?;
         let input = *self.input("w_1005_27", stmt)?;
@@ -340,6 +339,9 @@ impl Analyzer {
         let req = argument(encode(10, name.as_bytes()), (index + 1) as u64);
         let table = register(&mut self.vm, "w_1520_0", &req)?;
         self.tables.push(table.clone());
+        if self.num("w_1005_17", stmt)? != 0 {
+            register(&mut self.vm, "w_1520_29", &argument(encode(10, &table), 1))?;
+        }
         let mut columns = vec![];
         for output in self.list("w_1005_23", stmt)? {
             let field = string(&self.read("w_1307_8", &output)?)?;

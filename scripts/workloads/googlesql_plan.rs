@@ -204,6 +204,12 @@ impl Analyzer {
             let id = i32::try_from(index + 1).map_err(|_| "table id overflow")?;
             let req = argument(encode(10, table.name.as_bytes()), id as u64);
             let t = register(&mut vm, "w_1520_0", &req)?;
+            if rules[index].value_table {
+                if table.columns.len() != 1 {
+                    return Err("expected one value table column".into());
+                }
+                register(&mut vm, "w_1520_29", &argument(encode(10, &t), 1))?;
+            }
             for ((name, kind), rule) in table.columns.iter().zip(&rules[index].columns) {
                 let ty = catalog_type(&mut vm, &factory, *kind)?;
                 let mut req = encode(10, table.name.as_bytes());

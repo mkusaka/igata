@@ -114,7 +114,7 @@ impl<'a> Execution<'a> {
 type Handle = Vec<u8>;
 
 /// Supported catalog column types. Every column accepts NULL.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
     Int64,
     Array(&'static Type),
@@ -330,6 +330,7 @@ enum ConstraintKind {
 
 #[derive(Clone, Default)]
 struct TableRules {
+    value_table: bool,
     columns: Vec<ColumnRule>,
     constraints: Vec<Constraint>,
     order: Vec<usize>,

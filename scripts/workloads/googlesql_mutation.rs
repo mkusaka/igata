@@ -10,6 +10,8 @@ mod constraints;
 mod nested;
 #[path = "googlesql_routines.rs"]
 mod routines;
+#[path = "googlesql_schema.rs"]
+mod schema;
 #[path = "googlesql_script.rs"]
 mod script;
 use constraints::*;
@@ -174,31 +176,7 @@ impl Analyzer {
         string(&path)
     }
     pub(super) fn declared_type(&mut self, ty: &[u8]) -> ResultOf<Type> {
-        let kind = self.num("w_1559_96", ty)?;
-        let array = kind == 17;
-        let scalar = if array {
-            let a = self.read("w_1559_1", ty)?;
-            let element = self.read("w_651_14", &a)?;
-            self.num("w_1559_96", &element)?
-        } else {
-            kind
-        };
-        let ty = match scalar {
-            3 => &Type::Int64,
-            6 => &Type::Bool,
-            8 => &Type::Double,
-            20 => &Type::Timestamp,
-            21 => &Type::Time,
-            22 => &Type::DateTime,
-            27 => &Type::Json,
-            24 => &Type::Numeric,
-            25 => &Type::BigNumeric,
-            10 => &Type::Bytes,
-            9 => &Type::String,
-            11 => &Type::Date,
-            _ => return Err("unsupported table column type".into()),
-        };
-        Ok(if array { Type::Array(ty) } else { *ty })
+        self.catalog_field(ty, 0)
     }
     fn select_rows(
         &mut self,
@@ -229,8 +207,8 @@ impl Analyzer {
         db: &Execution<'_>,
         outer: &Row,
     ) -> ResultOf<Change> {
-        if !matches!(self.num("w_993_8", s)?, 1 | 4) || self.num("w_1002_30", s)? != 0 {
-            return Err("unsupported table scope or value table".into());
+        if !matches!(self.num("w_993_8", s)?, 1 | 4) {
+            return Err("unsupported table scope".into());
         }
         self.reject_clauses(
             s,
@@ -285,6 +263,7 @@ impl Analyzer {
             rows,
         };
         let mut checks = TableRules {
+            value_table: self.num("w_1002_30", s)? != 0,
             columns: checks,
             ..Default::default()
         };

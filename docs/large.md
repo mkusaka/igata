@@ -253,6 +253,13 @@ statement resolves through the translated guest. The [mutation executor](../scri
 evaluates target column IDs, predicates and expressions against the old
 rows, then validates and replaces the result. This permits self-inserts
 and simultaneous assignments. A failed statement changes no rows.
+CREATE TABLE AS SELECT and views preserve SELECT AS VALUE and SELECT AS
+STRUCT column lookup. Declared STRUCT fields may contain arrays of structs.
+The borrowed Type API shares unique runtime field lists across sessions.
+The process keeps up to 4,096 shapes and 8 MiB of field descriptors and
+names, with a nesting depth limit of 32. New shapes exceeding these limits
+fail before publication. The schema cache contains no rows or query text.
+
 DDL rebuilds the analyzer catalog. A transaction clones the in-memory
 database and commits only if its closure returns `Ok`. Propagate errors
 with `?` to roll back the entire transaction. Copies can temporarily
