@@ -290,3 +290,50 @@ baseline results differ substantially, so use the range for that size.
 | 262,144 | 2278.69 / 1151.99 | 580.38 / 590.69 |
 
 Reproduce with `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh memory`.
+
+## Canonical string storage
+
+The linear adapters lower UTF-8 directly and use a one-byte copy for the ASCII
+arm of compact strings. A compact string can be stored in Latin-1 exactly when
+all its UTF-8 bytes are below 0xc4. A uniform UTF-8 width determines the
+destination size before calling realloc. The adapter can then fill that
+allocation directly. Four-byte scalars expand to a UTF-16 surrogate pair.
+
+Two earlier approaches explain the separate mixed-width path. The [first
+direct implementation](https://github.com/mkusaka/igata/actions/runs/52779709499)
+reduced the UTF-16 ASCII batch from 4.69 ms to 0.20 ms but increased the
+mixed batch from 3.76–3.79 ms to 8.22 ms. A [word-at-a-time size
+pass](https://github.com/mkusaka/igata/actions/runs/52780750505) improved
+the fixed-width cases but mixed input still took 4.40–4.45 ms versus
+2.28–2.34 ms in that run. Mixed UTF-16 therefore retains a single streaming
+encode pass and a bounded scratch buffer. The [direct string
+driver](../tests/fixtures/direct-strings.in) compares all Unicode scalars
+against the standard encoder and checks compact tags for both pointer widths.
+
+GC arrays store one internal field per packed element. A heap now rejects
+objects that would exceed its limit even after collection before reserving
+the field vector. UTF-16 and compact Latin-1 arrays reserve the exact number
+of code units, avoiding a later shrink. The [compact
+driver](../tests/fixtures/gc-compact.in) checks four fields plus a header
+against a five-slot heap, including non-BMP text. The [GC
+comparison](https://github.com/mkusaka/igata/actions/runs/52781119706)
+recorded 81.1–83.7 µs versus 78.4–78.6 µs for wide text, while UTF-8 went
+from 48.0–49.9 µs to 51.5–51.7 µs. The main benefit of preflight is limiting
+temporary storage for rejected inputs.
+
+The [final paired lowering run](https://github.com/mkusaka/igata/actions/runs/52781554755)
+used 64 calls per sample with approximately 64 KiB of UTF-8 input per call.
+Each value is a median in microseconds over 31 samples after five warmups.
+The runs used baseline, candidate, candidate, baseline order. UTF-8 and
+mixed-width input still showed some overhead on this runner.
+
+| Encoding and input | Baseline | Specialized |
+| --- | ---: | ---: |
+| UTF-8 ASCII | 44.29 / 44.13 | 45.02 / 44.88 |
+| Compact Latin-1 | 2730.02 / 2705.30 | 1351.72 / 1345.46 |
+| UTF-16 ASCII | 3047.42 / 3031.93 | 142.44 / 136.78 |
+| UTF-16 three-byte scalars | 1676.52 / 1658.72 | 862.07 / 866.91 |
+| Compact four-byte scalars | 2244.95 / 2268.23 | 1687.31 / 1662.78 |
+| Compact mixed widths | 2258.03 / 2403.91 | 2574.85 / 2420.99 |
+
+Reproduce with `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh text`.
