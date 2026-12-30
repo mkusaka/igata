@@ -516,6 +516,16 @@ impl Bytes<'_> {
             _ => value(t as Ty),
         }
     }
+    // The binary format uses u64 LEBs for offsets even when the
+    // addressed memory or array has i32 indices. Check the value after
+    // decoding so padded LEBs behave exactly like the AOT reader.
+    fn offset(&mut self, ty: Ty) -> R<u64> {
+        let offset = self.leb(64, false)?;
+        if ty == I && offset > u64::from(u32::MAX) {
+            return Err(BAD);
+        }
+        Ok(offset)
+    }
     fn memarg(
         &mut self,
         site: &Site,
@@ -544,7 +554,7 @@ impl Bytes<'_> {
                 (V, 0) => 16,
                 _ => return Err(BAD),
             };
-            return Ok((Address::Array(t.ty, width), self.leb(32, false)?));
+            return Ok((Address::Array(t.ty, width), self.offset(I)?));
         }
         let i = if flags & 64 != 0 { self.idx()? } else { 0 };
         if flags & 16 != 0 {
@@ -559,7 +569,7 @@ impl Bytes<'_> {
             return Err(BAD);
         }
         let &(mem, t) = site.memories.get(i).ok_or(BAD)?;
-        let off = self.leb(if t == I { 32 } else { 64 }, false)?;
+        let off = self.offset(t)?;
         Ok((Address::Memory(mem, t), off))
     }
 }
