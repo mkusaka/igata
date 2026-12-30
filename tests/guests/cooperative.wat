@@ -218,10 +218,31 @@
     (func (export "invalid") (param i32)
       local.get 0 i32.const 0 call $new call $yr drop)
     (func (export "self") call $index call $later)
+    (global $left (mut i32) (i32.const 0))
+    (global $right (mut i32) (i32.const 0))
+    (func (export "left") (param i32)
+      call $index global.set $left
+      loop
+        call $suspend drop
+        global.get $right call $later
+        local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0
+      end
+      i32.const 41 call $resolve)
+    (func (export "right") (param i32)
+      call $index global.set $right
+      loop
+        global.get $left call $sr drop
+        local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0
+      end
+      i32.const 42 call $resolve)
     (func (export "blocked") call $suspend drop))
   (core instance $a (instantiate $app (with "s" (instance $s)) (with "a" (instance $api))))
   (func (export "run") (param "n" u32) (result u32) (canon lift (core func $a "run")))
   (alias core export $a "callback" (core func $callback))
+  (func (export "left") async (param "n" u32) (result u32)
+    (canon lift (core func $a "left") async))
+  (func (export "right") async (param "n" u32) (result u32)
+    (canon lift (core func $a "right") async))
   (func (export "context") async (result u32)
     (canon lift (core func $a "begin") async (callback $callback)))
   (func (export "interact") (param "mode" u32) (result u32) (canon lift (core func $a "interact")))

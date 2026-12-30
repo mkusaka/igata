@@ -49,6 +49,9 @@ impl<H: Host> Instance<H> {
         Ok(id)
     }
     fn resume_later(&mut self, id: u32) -> R<()> {
+        if !self.thread_group()?.parked.contains_key(&id) {
+            return self.wake_suspended_thread(id, false, false);
+        }
         let g = self.thread_group()?;
         if !g.parked.contains_key(&id) || g.ready.contains(&id) || g.waiting.contains_key(&id) {
             return Err(INVALID);
@@ -56,7 +59,45 @@ impl<H: Host> Instance<H> {
         g.ready.push_back(id);
         Ok(())
     }
+    // A canonical thread index belongs to its instance, not to the task
+    // that happened to allocate it. Do not resume another task on this
+    // Rust stack. Its next poll installs the selected register stack.
+    fn wake_suspended_thread(&mut self, id: u32, promote: bool, first: bool) -> R<()> {
+        let group = self.scheduler().suspended.values_mut()
+            .filter_map(|task| task.threads.as_deref_mut())
+            .find(|g| g.parked.contains_key(&id))
+            .ok_or(INVALID)?;
+        if let Some(i) = group.ready.iter().position(|&x| x == id) {
+            if !promote {
+                return Err(INVALID);
+            }
+            group.ready.remove(i);
+        } else if promote {
+            return Ok(());
+        } else if group.waiting.contains_key(&id) {
+            return Err(INVALID);
+        }
+        if first {
+            group.ready.push_front(id);
+        } else {
+            group.ready.push_back(id);
+        }
+        Ok(())
+    }
     fn switch_thread(&mut self, ready: bool, target: Option<u32>, promote: bool) -> R<()> {
+        let defer = self.can_defer();
+        if let Some(id) = target
+            && !self.thread_group()?.parked.contains_key(&id)
+        {
+            if !ready && !defer {
+                return Err(BAD);
+            }
+            self.wake_suspended_thread(id, promote, true)?;
+            if defer {
+                self.thread_group()?.request = Some((0, ready));
+            }
+            return Ok(());
+        }
         let g = self.thread_group()?;
         let selected = if let Some(id) = target {
             if !g.parked.contains_key(&id) {
@@ -75,6 +116,10 @@ impl<H: Host> Instance<H> {
             g.ready.pop_front()
         };
         let Some(id) = selected else {
+            if !ready && defer {
+                g.request = Some((0, false));
+                return Ok(());
+            }
             if !ready {
                 return Err(BAD);
             }
@@ -161,13 +206,18 @@ impl<H: Host> Instance<H> {
                 if ready {
                     g.ready.push_back(g.active);
                 }
+                if next == 0 {
+                    g.active = 0;
+                    self.task()?.pause = Some(Box::new(Pause::Threads));
+                    return Ok(ThreadReturn::Finish(Vec::new()));
+                }
                 next
             } else {
                 if g.active == g.implicit {
                     g.output = Some((self.values[..results].to_vec(), self.task()?.context));
                 }
                 let Some(next) = g.ready.pop_front() else {
-                    if !g.waiting.is_empty() && self.can_defer() {
+                    if !g.parked.is_empty() && self.can_defer() {
                         g.active = 0;
                         self.task()?.pause = Some(Box::new(Pause::Threads));
                         return Ok(ThreadReturn::Finish(Vec::new()));
