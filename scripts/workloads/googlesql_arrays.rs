@@ -552,3 +552,29 @@ fn native_with_let_bindings_and_flattened_fields()->ResultOf<()>{
     assert_eq!(r.rows,[vec![Array(vec![Int(1),Int(2),Int(3)]),Array(vec![Int(1),Int(2)]),Array(vec![Int(1),Int(2),Int(3)])]]);
     Ok(())
 }
+
+#[test]
+#[ignore = "time prepared array and WITH projections"]
+fn time_native_projections()->ResultOf<()>{
+    let table=Table{name:"items".into(),columns:vec![("k".into(),Type::Int64)],rows:(0..800).map(|i|vec![Int(i)]).collect()};
+    let mut db=Database::new(vec![table.clone()])?;
+    for (label,expr,expected) in [
+        ("bind","WITH(d AS k+3,d*d-d)",642402),
+        ("filter","ARRAY_LENGTH(ARRAY_FILTER([k,k+1,k+2],x->x>k))",2),
+        ("includes","IF(ARRAY_INCLUDES([k,k+1,k+2],x->x>k),1,0)",1),
+        ("flatten","ARRAY_LENGTH(FLATTEN([STRUCT([k,k+1] AS vals),STRUCT([k+2] AS vals)].vals))",3)
+    ]{
+        let plan=db.prepare(&format!("SELECT {expr} FROM items"))?;
+        let mut times=vec![];
+        for i in 0..10{
+            let started=std::time::Instant::now();
+            let result=plan.execute(std::slice::from_ref(&table))?;
+            if i!=0{times.push(started.elapsed().as_nanos())}
+            assert_eq!(result.rows.len(),800);
+            assert_eq!(result.rows[799],[Int(expected)]);
+        }
+        times.sort_unstable();
+        println!("projection {label} median_ns {} range_ns {}..{}",times[4],times[0],times[8]);
+    }
+    Ok(())
+}
