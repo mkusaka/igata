@@ -52,17 +52,28 @@ def report(directory, lookup):
         except (ValueError, OSError):
             rows.append((name, "-", "-", "-", "invalid manifest"))
             continue
-        if not source:
+        if not isinstance(source, dict) or source.keys() - {"git", "rev", "sha256"}:
+            rows.append((name, "-", "-", "-", "invalid manifest"))
             continue
-        match = REPO.fullmatch(str(source.get("git", ""))) if isinstance(source, dict) else None
+        digests = source.get("sha256", {})
+        if not isinstance(digests, dict) or not all(
+            isinstance(digest, str) for digest in digests.values()
+        ):
+            rows.append((name, "-", "-", "-", "invalid manifest"))
+            continue
+        url = source.get("git")
+        rev = source.get("rev")
+        if url is None and rev is None:
+            continue
+        match = REPO.fullmatch(url) if isinstance(url, str) else None
         if not match:
             rows.append((name, "-", "-", "-", "unsupported source"))
             continue
         repo = match[1]
-        pin = str(source.get("rev", "")).lower()
-        if not SHA.fullmatch(pin):
+        if not isinstance(rev, str) or not SHA.fullmatch(rev):
             rows.append((name, repo, "-", "-", "invalid pin"))
             continue
+        pin = rev.lower()
         if repo not in heads:
             value = lookup(repo)
             heads[repo] = value.lower() if isinstance(value, str) and SHA.fullmatch(value) else None

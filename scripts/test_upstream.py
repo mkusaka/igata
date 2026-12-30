@@ -36,6 +36,40 @@ class Report(unittest.TestCase):
             for leak in ("untrusted", "::warning", "../", "local", temp):
                 self.assertNotIn(leak, lines)
 
+    def test_source_metadata_types(self):
+        digits = "1234567890123456789012345678901234567890"
+        digest = "c" * 64
+        pin = "A" * 40
+        cases = {
+            "numeric-pin": f'[source]\ngit = "https://github.com/owner/numeric"\nrev = {digits}\n',
+            "empty-array": "source = []\n",
+            "invalid-digest": "[source.sha256]\nfile = 123\n",
+            "unknown-key": '[source]\nrevision = "main"\n',
+            "local-digests": f'[source.sha256]\nfile = "{digest}"\n',
+            "empty-table": "[source]\n",
+            "valid-pin": f'[source]\ngit = "https://github.com/owner/valid.git"\nrev = "{pin}"\n',
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for name, content in cases.items():
+                recipe = directory / name
+                recipe.mkdir()
+                (recipe / "igata.toml").write_text(content, encoding="utf-8")
+
+            lookup = Mock(return_value=pin.lower())
+            lines = list(upstream.report(directory, lookup))
+            lookup.assert_called_once_with("owner/valid")
+            self.assertEqual(
+                [line for line in lines if line.startswith("| `")],
+                [
+                    "| `empty-array` | `-` | `-` | `-` | invalid manifest |",
+                    "| `invalid-digest` | `-` | `-` | `-` | invalid manifest |",
+                    "| `numeric-pin` | `owner/numeric` | `-` | `-` | invalid pin |",
+                    "| `unknown-key` | `-` | `-` | `-` | invalid manifest |",
+                    f"| `valid-pin` | `owner/valid` | `{pin.lower()}` | `{pin.lower()}` | matches |",
+                ],
+            )
+
     @patch("upstream.urllib.request.build_opener")
     def test_http_errors_and_timeouts_do_not_abort_other_recipes(self, connection):
         client = connection.return_value
