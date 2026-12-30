@@ -159,9 +159,13 @@ draft binary encodings are outside these tests.
   `"records"` against named type exports. The linker accepts function, continuation,
   struct and array layouts, including self references and references to other
   imported types from the same provider. Explicitly import referenced public layouts.
+  Shared imports require matching shared bounds such as `(sub (shared struct))`.
+  The linker preserves descriptor pairs and orders supertypes before
+  subtypes even for private supertypes or a different client import order.
   The linker includes [reachable private layouts](../tests/private_types.rs)
   from the same provider without exporting them. It relocates numeric
-  consumer types, including recursion groups and GC instruction operands.
+  consumer types, including recursion groups, continuation signatures and
+  GC instruction operands.
   The binary pass uses wasm-encoder in the compiler only.
   Contiguous imports with forward references form recursion groups. The
   linker renames references, preserves field names, checks abstract bounds

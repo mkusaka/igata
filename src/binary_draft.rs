@@ -749,13 +749,12 @@ pub(super) fn lower(
     Ok(text)
 }
 
-// The inserted private declarations follow the public imports. Only the
+// Provider types may move to satisfy supertype ordering. Only the
 // consumer's type-index space needs relocation, including block signatures,
 // GC instruction operands and recursive references within local definitions.
 struct Relocate {
-    public: u32,
+    indices: type_link::Relocation,
     groups: u32,
-    added: u32,
 }
 impl wasm_encoder::reencode::Reencode for Relocate {
     type Error = std::io::Error;
@@ -763,10 +762,7 @@ impl wasm_encoder::reencode::Reencode for Relocate {
         &mut self,
         index: u32,
     ) -> Result<u32, wasm_encoder::reencode::Error<Self::Error>> {
-        if index < self.public {
-            return Ok(index);
-        }
-        index.checked_add(self.added).ok_or_else(|| {
+        self.indices.index(index).ok_or_else(|| {
             wasm_encoder::reencode::Error::UserError(std::io::Error::other("type index overflow"))
         })
     }
@@ -778,9 +774,8 @@ impl wasm_encoder::reencode::Reencode for Relocate {
         for (i, group) in section.into_iter().enumerate() {
             if i < self.groups as usize {
                 let mut original = Relocate {
-                    public: 0,
+                    indices: Default::default(),
                     groups: 0,
-                    added: 0,
                 };
                 original.parse_recursive_type_group(to.ty(), group?)?;
             } else {
@@ -816,7 +811,9 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
                 if s.read_u8()? != 5 || s.read_u8()? != 0 {
                     return Err("invalid binary type import".into());
                 }
-                let ty = match s.read_var_s33()? {
+                let bound = s.read_var_s33()?;
+                let shared = bound == -27;
+                let ty = match if shared { s.read_var_s33()? } else { bound } {
                     -18 => "any",
                     -19 => "eq",
                     -21 => "struct",
@@ -825,11 +822,16 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
                     -24 => "cont",
                     _ => return Err("unsupported type import bound".into()),
                 };
+                let ty = if shared {
+                    format!("(shared {ty})")
+                } else {
+                    ty.to_owned()
+                };
                 write!(imports, "(import {module} {name} (type $t{i} (sub {ty})))")?;
             }
             done(&s)?;
             imports.push(')');
-            let (text, added) = type_link::expand(&imports, providers)?;
+            let (text, indices) = type_link::expand(&imports, providers)?;
             let linked = wat::parse_str(text)?;
             let mut section = BinaryReader::new(&linked[8..], 8);
             if section.read_u8()? != 1 {
@@ -837,13 +839,11 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
             }
             let mut group = section.read_reader()?;
             // The local section counts recursion groups, not individual imports.
-            let public = total;
             total = group.read_var_u32()?;
-            if added != 0 {
+            if !indices.identity() {
                 relocate = Some(Relocate {
-                    public,
+                    indices,
                     groups: total,
-                    added,
                 });
             }
             types.extend_from_slice(group.read_bytes(group.bytes_remaining())?);

@@ -165,3 +165,140 @@ fn private_continuation_relocates_local_types() {
     .unwrap();
     execute(&root, &opts, false);
 }
+
+#[test]
+fn shared_heap_bounds_do_not_match_private_layouts() {
+    let root = Temp::new("type-shared");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+      (type $record (shared (struct (field i32))))
+      (export "s" (type $record)))"#
+            .into(),
+    );
+    let path = root.0.join("in.wasm");
+    let client = r#"(module (import "p" "s" (type $s (sub (shared struct))))
+      (func (export "run") (result i32)
+          i32.const 42 struct.new $s struct.get $s 0))"#;
+    for bound in ["any", "struct", "(shared array)"] {
+        fs::write(&path, client.replace("(shared struct)", bound)).unwrap();
+        let e = igata::generate(&path, &root.0.join("bad"), &opts).unwrap_err();
+        assert!(e.contains("import bound"), "{e}");
+    }
+    fs::write(&path, client).unwrap();
+    execute(&root, &opts, false);
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    for (id, part) in [
+        (2, &[1, 1, b'p', 1, b's', 5, 0, 0x65, 0x6b][..]),
+        (1, &[1, 0x60, 0, 1, 0x7f]),
+        (3, &[1, 1]),
+        (7, &[1, 3, b'r', b'u', b'n', 0, 0]),
+        (10, &[1, 11, 0, 0x41, 42, 0xfb, 0, 0, 0xfb, 2, 0, 0, 0xb]),
+    ] {
+        bytes.extend([id, part.len() as u8]);
+        bytes.extend(part);
+    }
+    opts.binary_draft = "type-imports".into();
+    fs::write(&path, bytes).unwrap();
+    execute(&root, &opts, true);
+}
+
+#[test]
+fn descriptor_imports_keep_names_and_recursive_edges() {
+    let root = Temp::new("type-descriptor");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+      (rec (type $row (descriptor $meta) (struct (field i32)))
+           (type $meta (describes $row) (struct (field i32))))
+      (export "row" (type $row)) (export "meta" (type $meta)))"#
+            .into(),
+    );
+    fs::write(
+        root.0.join("in.wasm"),
+        r#"(module
+      (import "p" "row" (type $data (sub struct)))
+      (import "p" "meta" (type $info (sub eq)))
+      (func (export "run") (result i32)
+         i32.const 7 i32.const 42 struct.new $info struct.new_desc $data
+         ref.get_desc $data struct.get $info 0))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn hidden_supertypes_precede_the_imported_subtype() {
+    let root = Temp::new("type-super");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+       (type $base (sub (struct)))
+       (type $mid (sub $base (struct (field i32))))
+       (type $child (sub final $mid (struct (field i32) (field i32))))
+       (export "c" (type $child)))"#
+            .into(),
+    );
+    let path = root.0.join("in.wasm");
+    fs::write(
+        &path,
+        r#"(module (import "p" "c" (type $child (sub struct)))
+      (type (func (result i32)))
+      (func (export "run") (type 1)
+          i32.const 7 i32.const 42 struct.new 0 struct.get 0 1))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    for (id, part) in [
+        (2, &[1, 1, b'p', 1, b'c', 5, 0, 0x6b][..]),
+        (1, &[1, 0x60, 0, 1, 0x7f]),
+        (3, &[1, 1]),
+        (7, &[1, 3, b'r', b'u', b'n', 0, 0]),
+        (
+            10,
+            &[1, 13, 0, 0x41, 7, 0x41, 42, 0xfb, 0, 0, 0xfb, 2, 0, 1, 0xb],
+        ),
+    ] {
+        bytes.extend([id, part.len() as u8]);
+        bytes.extend(part);
+    }
+    opts.binary_draft = "type-imports".into();
+    fs::write(&path, bytes).unwrap();
+    execute(&root, &opts, true);
+}
+
+#[test]
+fn public_supertypes_can_follow_their_subtype_in_the_client() {
+    let root = Temp::new("type-public-super");
+    let mut opts = igata::Options::default();
+    let path = root.0.join("in.wasm");
+    fs::write(
+        &path,
+        r#"(module (import "p" "c" (type $child (sub struct)))
+      (import "p" "b" (type $base (sub struct)))
+      (func (export "run") (result i32)
+          i32.const 42 i32.const 7 struct.new 0 struct.get 1 0))"#,
+    )
+    .unwrap();
+    for (base, valid) in [("$child", false), ("", true)] {
+        opts.type_providers.insert(
+            "p".into(),
+            format!(
+                r#"(module
+           (type $base (sub {base} (struct (field i32))))
+           (type $child (sub final $base (struct (field i32) (field i32))))
+           (export "c" (type $child)) (export "b" (type $base)))"#
+            ),
+        );
+        if valid {
+            execute(&root, &opts, false);
+        } else {
+            let e = igata::generate(&path, &root.0.join("bad"), &opts).unwrap_err();
+            assert!(e.contains("cyclic provider supertype"), "{e}");
+        }
+    }
+}
