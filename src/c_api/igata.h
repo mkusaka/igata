@@ -349,7 +349,7 @@ static inline const wasm_func_t *igata_bound_function(const wasm_instance_t *vm,
 /* callbacks */
 static inline wasm_ref_t *igata_reference(wasm_store_t *store, uint64_t id, wasm_valkind_t kind, uint64_t raw) {
     if (raw == UINT64_MAX) return NULL;
-    if (kind == WASM_FUNCREF && raw >> 59 == 7)
+    if ((kind == WASM_FUNCREF && raw >> 59 == 7) || (kind == WASM_EXTERNREF && raw >> 58 == 13))
         return wasm_extern_copy(igata_callback_at(store, raw));
     wasm_ref_t *r = (wasm_ref_t *)malloc(sizeof *r);
     if (!r) return NULL;
@@ -393,6 +393,9 @@ static inline bool igata_ref_valid(wasm_store_t *store, uint64_t id, wasm_valkin
 }
 static inline bool igata_raw_ref(wasm_store_t *store, uint64_t id, wasm_valkind_t kind,
         const wasm_ref_t *r, uint64_t *out) {
+    if (kind == WASM_EXTERNREF && r && r->kind == WASM_EXTERNREF &&
+            r->instance && r->index == SIZE_MAX && r->id != id && id)
+        return igata_register_callback(store, r, out);
     if (kind == WASM_FUNCREF && r && r->kind == WASM_FUNCREF && store && id && r->id != id) {
         wasm_instance_t *vm = store->instances;
         while (vm && vm->id != id) vm = vm->next;
@@ -520,6 +523,29 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     p.error = 1;
     if (!context) return p;
     wasm_instance_t *vm = (wasm_instance_t *)context;
+    if (index == SIZE_MAX) {
+        /* Canonicalize a reference stored into a cross-instance table.
+         * The provider owns its execution lock, so dynamic signatures
+         * arrive with the request instead of requiring a nested call. */
+        wasm_func_t *ref;
+        if (p.tag_index == WASM_EXTERNREF) {
+            ref = igata_reference(vm->store, id, WASM_EXTERNREF, p.words[0]);
+        } else if (p.high[0]) {
+            ref = (wasm_func_t *)calloc(1, sizeof *ref);
+            if (!ref) return p;
+            ref->store = vm->store;
+            ref->instance = igata_retain_guest(vm->store, id);
+            ref->id = id;
+            ref->kind = WASM_FUNCREF;
+            ref->index = (size_t)p.high[0];
+            ref->raw = p.words[0];
+        } else {
+            ref = igata_reference(vm->store, id, WASM_FUNCREF, p.words[0]);
+        }
+        if (ref && igata_register_callback(vm->store, ref, &p.words[0])) p.error = 0;
+        wasm_extern_delete(ref);
+        return p;
+    }
     igata_host_func_t dynamic;
     igata_host_func_t *f;
     const igata_signature_t *sig;
@@ -620,6 +646,25 @@ static inline bool igata_global_matches(const igata_import_t *decl, const wasm_g
         info->shared == decl->flags && info->writable == decl->writable && info->value == kind;
 }
 
+static inline bool igata_table_matches(const igata_import_t *decl, const wasm_table_t *t) {
+    if (!t) return false;
+    wasm_valkind_t kind = (wasm_valkind_t)decl->signature.results[0];
+    if (t->native) {
+        const wasm_externtype_t *type = t->native->type;
+        if (type->kind != WASM_EXTERN_TABLE || type->flags != decl->flags ||
+            type->element.kind != kind || type->limits.max > decl->limits.max) return false;
+        igata_words_t size = igata_abi_table(t->raw, 2, 0, 0, 0);
+        return !size.error && size.lo >= decl->limits.min;
+    }
+    if (!t->instance || t->index >= IGATA_EXPORT_COUNT) return false;
+    const igata_entity_t *info = &igata_entities[t->index];
+    if (info->kind != WASM_EXTERN_TABLE || info->index != t->raw || info->value != kind ||
+        (info->shared | (info->wide << 1)) != decl->flags ||
+        (decl->limits.max != UINT32_MAX && info->max > decl->limits.max)) return false;
+    igata_words_t size = igata_abi_resource(t->id, t->index, 0, 0, 0);
+    return !size.error && size.lo >= decl->limits.min;
+}
+
 static inline bool igata_memory_matches(const igata_import_t *decl, const wasm_memory_t *m) {
     if (!m) return false;
     if (m->native) {
@@ -662,11 +707,7 @@ static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         } else if (igata_imports[i].kind == WASM_EXTERN_TABLE) {
             const wasm_table_t *t = (const wasm_table_t *)bindings[i].env;
             const igata_import_t *decl = &igata_imports[i];
-            if (bindings[i].callback || !t || !t->native || t->native->type->kind != WASM_EXTERN_TABLE ||
-                    t->native->type->flags != decl->flags ||
-                    t->native->type->element.kind != (wasm_valkind_t)decl->signature.results[0] ||
-                    t->native->type->limits.max > decl->limits.max ||
-                    igata_abi_table(t->raw, 2, 0, 0, 0).lo < decl->limits.min) {
+            if (bindings[i].callback || !igata_table_matches(decl, t)) {
                 if (trap) *trap = igata_trap(21);
                 return NULL;
             }
@@ -724,6 +765,13 @@ static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         vm->linked = true;
         vm->next = store->instances;
         store->instances = vm;
+        /* An active element or start function may have published a
+         * function before the instance became callable. */
+        for (size_t i = 0; i < store->count; ++i) {
+            wasm_func_t *entry = store->callbacks[i].ref;
+            if (!entry->native && !entry->instance && entry->id == vm->id)
+                entry->instance = wasm_instance_copy(vm);
+        }
     }
     return vm;
 }

@@ -155,13 +155,30 @@ growth and host writes during callbacks. Each imported index counts
 toward the aggregate table limit.
 
 Function and guest-created external references identify entries in an
-instance's own index space. Consequently each table can bind to one live instance at
+instance's own index space. A host-created table can bind to one live instance at
 a time. Repeated imports within that instance are permitted. To reuse
 a table with another instance, release the first instance and clear all
 guest-local entries to null. Store-owned foreign references may remain.
 The [C test](../tests/fixtures/c_api_tables.c) exercises
 indirect calls, quota checks, callback writes, overlap and copies to and
 from an unexported guest table.
+
+A guest-defined private table exported by a live instance in the same
+store can supply multiple other instances. Each alias counts toward its
+instance's table limit. Growth checks all live quotas in a stable lock
+order before changing any entry. On the first link, function references
+receive store tokens. Within the defining instance, reads recover the
+original local function IDs. Other instances call the retained provider,
+including for a runtime-defined function. The first publication of a new
+function into a linked table requires the same serialization as other
+callback registrations. Cross-instance externref entries support null,
+store-owned foreign objects and opaque guest objects. Each guest object
+token identifies its source instance and local object, including when two
+instances allocate objects with the same local index.
+
+The [linked table test](../tests/fixtures/c_api_table_links.c) exercises
+active and passive elements, dynamic functions, overlapping copies,
+bulk fills, mixed private and linked tables, object identity and growth.
 
 ## Imported memory
 
@@ -289,8 +306,9 @@ for function references and `WASM_REF_VAL(ref)` for external references.
 The incoming reference is borrowed for a function call or a global write.
 Callbacks receive borrowed arguments and transfer ownership of their results.
 Use `wasm_val_copy` when returning an input reference from a callback. Each
-instance has its own identity before start runs. An external reference to a guest-local
-object remains tied to that instance.
+instance has its own identity before start runs. A guest's external
+object references travel through other instances as opaque store tokens.
+Returning a reference to the source instance restores the original handle.
 The adapter never passes a host address to guest code.
 
 On 64-bit hosts, a same-store native or guest function can also enter the guest
