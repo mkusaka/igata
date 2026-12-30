@@ -30,6 +30,8 @@ fn run_fixture(name: &str, source: &str) {
         Command::new(env!("CARGO"))
             .args(["run", "--quiet", "--offline", "-j1", "--manifest-path"])
             .arg(dir.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(dir.join("target"))
             .env("CARGO_PROFILE_DEV_PANIC", "abort")
             .status()
             .unwrap()

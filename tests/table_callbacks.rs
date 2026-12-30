@@ -23,6 +23,8 @@ fn generated_callback_slots_are_typed_metered_and_checkpointed() {
         Command::new(env!("CARGO"))
             .args(["run", "--quiet", "--offline", "-j1", "--manifest-path"])
             .arg(dir.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(dir.join("target"))
             .status()
             .unwrap()
             .success()
