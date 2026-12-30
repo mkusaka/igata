@@ -95,6 +95,7 @@ impl Context {
 pub struct Store {
     active: Vec<Context>,
     active_depth: usize,
+    parked: BTreeMap<u64, Vec<Context>>,
     saved: BTreeMap<u64, Vec<Context>>,
     next: u64,
     // Both suspended callers and parked continuations count against the
@@ -103,9 +104,43 @@ pub struct Store {
 }
 impl Store {
     pub fn roots(&self, out: &mut Vec<u64>) {
-        for ctx in self.active.iter().chain(self.saved.values().flatten()) {
+        for ctx in self
+            .active
+            .iter()
+            .chain(self.saved.values().flatten())
+            .chain(self.parked.values().flatten())
+        {
             out.extend_from_slice(&ctx.low);
         }
+    }
+    // Canonical threads isolate their resume chains but share the same
+    // guest continuation namespace. Keep parked parents rooted and charged.
+    pub fn park(&mut self) -> Option<u64> {
+        if self.active.is_empty() {
+            return None;
+        }
+        let id = self.next;
+        self.next += 1;
+        self.active_depth = 0;
+        self.parked.insert(id, std::mem::take(&mut self.active));
+        Some(id)
+    }
+    pub fn restore(&mut self, id: Option<u64>) -> Result<(), Trap> {
+        if !self.active.is_empty() {
+            return Err(Trap::InvalidReference);
+        }
+        if let Some(id) = id {
+            self.active = self.parked.remove(&id).ok_or(Trap::InvalidReference)?;
+            self.active_depth = self.active.iter().map(|c| c.frames.len() + 1).sum();
+        }
+        Ok(())
+    }
+    pub fn discard(&mut self, id: Option<u64>) -> Result<(), Trap> {
+        if let Some(id) = id {
+            let chain = self.parked.remove(&id).ok_or(Trap::InvalidReference)?;
+            self.used -= chain.iter().map(Context::size).sum::<usize>();
+        }
+        Ok(())
     }
     pub fn remaining(&self, max: usize) -> Result<usize, Trap> {
         max.checked_sub(self.used).ok_or(Trap::StackOverflow)

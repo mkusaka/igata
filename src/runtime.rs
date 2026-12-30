@@ -1189,6 +1189,18 @@ pub mod fibers {
 }
 impl Runtime {
     #[doc(hidden)]
+    pub fn park_chain(&mut self) -> (Option<u64>, u32) {
+        let depth = std::mem::take(&mut self.depth);
+        self.limits.max_call_depth -= depth;
+        (self.fibers.park(), depth)
+    }
+    #[doc(hidden)]
+    pub fn restore_chain(&mut self, (id, depth): (Option<u64>, u32)) -> Result<(), Trap> {
+        self.limits.max_call_depth += depth;
+        self.depth = depth;
+        self.fibers.restore(id)
+    }
+    #[doc(hidden)]
     pub fn fiber_depth(&mut self, n: usize) -> Result<(), Trap> {
         if n > self.limits.max_call_depth as usize {
             return Err(Trap::StackOverflow);

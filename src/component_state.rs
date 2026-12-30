@@ -139,6 +139,7 @@ pub struct ThreadGroup {
 
 #[derive(Clone, Debug, Default)]
 pub struct GuestThread {
+    pub chain: (Option<u64>, u32),
     pub values: Vec<u64>,
     pub high: Vec<u64>,
     pub frames: Vec<(usize, usize, usize)>,
