@@ -99,7 +99,7 @@ impl<H: Host> Instance<H> {
                     && self.task()?.bridge_token.is_some()
                     && self.task()?.result.is_none()
                 {
-                    self.task()?.pause = Some(Box::new(Pause::Callback(packed)));
+                    self.task()?.pause = Some(Pause::Callback(packed));
                     return Ok(Vec::new());
                 }
                 let event = match packed & 15 {
