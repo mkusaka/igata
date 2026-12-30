@@ -25,7 +25,12 @@ impl Scope {
         adjust(i, &self.memories)
     }
 
-    pub fn record_reps(&mut self, t: TypesRef<'_>, s: &ComponentTypeSectionReader<'_>) -> Res<()> {
+    pub fn record_reps(
+        &mut self,
+        t: TypesRef<'_>,
+        s: &ComponentTypeSectionReader<'_>,
+        reps: &mut impl Iterator<Item = ValType>,
+    ) -> Res<()> {
         let base = t
             .component_type_count()
             .checked_sub(s.count())
@@ -35,7 +40,7 @@ impl Scope {
                 && let ct::ComponentAnyTypeId::Resource(id) =
                     t.component_any_type_at(base + index as u32)
             {
-                self.reps.insert(id.resource(), rep);
+                self.reps.insert(id.resource(), reps.next().unwrap_or(rep));
             }
         }
         Ok(())
@@ -312,25 +317,27 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<View>> {
     if !found {
         return Ok(None);
     }
-    walk(parser, bytes, None)
+    walk(parser, bytes, None, &[])
 }
 
 // A GC lift may precede a constructor or resource builtin whose signature
 // depends on a 64-bit alias. Resolve widths in the same projected environment.
-pub(super) fn widths(bytes: &[u8], count: usize) -> Res<Vec<bool>> {
+pub(super) fn widths(bytes: &[u8], count: usize, reps: &[ValType]) -> Res<Vec<u8>> {
     let mut parser = Parser::new(0);
     parser.set_features(features());
     let mut widths = Vec::with_capacity(count);
-    walk(parser, bytes, Some((&mut widths, count)))?;
+    walk(parser, bytes, Some((&mut widths, count)), reps)?;
     Ok(widths)
 }
 
 fn walk(
     parser: Parser,
     bytes: &[u8],
-    mut widths: Option<(&mut Vec<bool>, usize)>,
+    mut widths: Option<(&mut Vec<u8>, usize)>,
+    reps: &[ValType],
 ) -> Res<Option<View>> {
     let mut v = Validator::new_with_features(features());
+    let mut reps = reps.iter().copied();
     let mut keep = BTreeMap::new();
     let mut remap = Remap::default();
     let mut output = vec![];
@@ -405,7 +412,7 @@ fn walk(
             | Payload::ComponentInstanceSection(_)
             | Payload::ComponentExportSection(_) => {
                 let mut temp = e::Component::new();
-                let mut wide = false;
+                let mut wide = 0;
                 if let Some((out, _)) = &mut widths
                     && let Payload::ComponentAliasSection(items) = &p
                     && let Some(suffix) = gc_array::constructor(items)
@@ -423,16 +430,16 @@ fn walk(
                 };
                 remap.parse_component_payload(&mut temp, p, bytes)?;
                 let mut buf = temp.finish();
-                if wide {
-                    *buf.last_mut().ok_or("empty constructor alias")? = b'1';
+                if wide != 0 {
+                    *buf.last_mut().ok_or("empty constructor alias")? = b'0' + wide;
                 }
                 feed(&mut v, &buf)?;
                 if let Some(s) = decls {
-                    remap
-                        .0
-                        .last_mut()
-                        .ok_or("unknown component")?
-                        .record_reps(v.types(0).ok_or("missing component types")?, &s)?;
+                    remap.0.last_mut().ok_or("unknown component")?.record_reps(
+                        v.types(0).ok_or("missing component types")?,
+                        &s,
+                        &mut reps,
+                    )?;
                 }
                 output.extend_from_slice(&buf[8..]);
             }

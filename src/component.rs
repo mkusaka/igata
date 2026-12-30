@@ -203,6 +203,11 @@ impl Schema<'_> {
             ),
             D::Own(id) => format!("T::Own({})", self.resource(id)),
             D::Borrow(id) => {
+                if self.lift_borrows
+                    && self.types.shifts.reps.get(&id.resource()) == Some(&gc_handles::ANY)
+                {
+                    return Err("a local reference borrow requires a GC lift".into());
+                }
                 let kind = self.resource(id);
                 let wide = self.lift_borrows && self.wide_resources.contains(&kind);
                 format!("T::Borrow(({kind},{wide}))")
@@ -377,6 +382,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     let graph::Graph {
         linker,
         resource_types,
+        object_types,
         forwards,
         starts,
         threads,
@@ -408,6 +414,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     bindings.push_str(include_str!("component/channels.in"));
     bindings.push_str(include_str!("component/preview.in"));
     bindings.push_str(include_str!("component/resources.in"));
+    writeln!(bindings, "static OBJECT_TYPES:&[u32]=&{object_types:?};")?;
     writeln!(
         bindings,
         "static LOCAL_RESOURCES:&[(u32,bool,Option<&str>)]=&{resource_types:?};"

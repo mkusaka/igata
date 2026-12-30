@@ -24,6 +24,84 @@ fn wide_resource(ty: u32) -> bool {
         .any(|&(id, wide, _)| id == ty && wide)
 }
 
+fn object_table(table: &mut ComponentResources, kind: u32) -> R<&mut Scheduler> {
+    let sched = &mut table.scheduler;
+    let owner = kind >> 20;
+    if owner == sched.owner {
+        Ok(sched)
+    } else {
+        Ok(&mut sched.parked.get_mut(&owner).ok_or(INVALID)?.scheduler)
+    }
+}
+
+fn object_rep(
+    table: &mut ComponentResources,
+    kind: u32,
+    token: u64,
+) -> R<&mut component_state::ObjectResource> {
+    object_table(table, kind)?
+        .objects
+        .get_mut(&u32::try_from(token).map_err(|_| INVALID)?)
+        .filter(|obj| obj.kind == kind)
+        .ok_or(INVALID)
+}
+
+fn object_lent(table: &ComponentResources, token: u32) -> bool {
+    let sched = &table.scheduler;
+    std::iter::once(sched)
+        .chain(sched.parked.values().map(|t| &t.scheduler))
+        .any(|s| {
+            s.task
+                .iter()
+                .chain(s.suspended.values())
+                .any(|t| t.object_borrows.contains(&token))
+        })
+}
+
+// Direct representation arguments have no guest handle entry. Keep their
+// loans on the task itself, including while a different invocation runs.
+fn object_borrows(sig: Sig, args: &[V]) -> R<std::collections::BTreeSet<u32>> {
+    use std::collections::BTreeSet;
+    fn visit(t: T, value: &V, loans: &mut BTreeSet<u32>, owners: &mut BTreeSet<u32>) -> R<()> {
+        match (t, value) {
+            (T::Borrow((ty, _)), V::Handle(id)) if OBJECT_TYPES.contains(&ty) => {
+                loans.insert(*id);
+            }
+            (T::Own(ty), V::Handle(id)) if OBJECT_TYPES.contains(&ty) => {
+                if !owners.insert(*id) {
+                    return Err(INVALID);
+                }
+            }
+            (T::Product(ts), V::Product(vs)) => {
+                for (&t, v) in ts.iter().zip(vs) {
+                    visit(t, v, loans, owners)?;
+                }
+            }
+            (T::List(t), V::List(vs)) => {
+                for v in vs {
+                    visit(*t, v, loans, owners)?;
+                }
+            }
+            (T::Sum(ts), V::Case(id, Some(v))) => {
+                visit(*ts.get(*id as usize).ok_or(BAD)?, v, loans, owners)?
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    let mut loans = BTreeSet::new();
+    if !OBJECT_TYPES.is_empty() {
+        let mut owners = BTreeSet::new();
+        for (&t, v) in sig.params.iter().zip(args) {
+            visit(t, v, &mut loans, &mut owners)?;
+        }
+        if !loans.is_disjoint(&owners) {
+            return Err(INVALID);
+        }
+    }
+    Ok(loans)
+}
+
 impl<H: Host> Instance<H> {
     // A later field in an aggregate may fail to lower. The allocator cannot
     // call imports, so handles created since this checkpoint have not escaped.
@@ -35,6 +113,14 @@ impl<H: Host> Instance<H> {
                 if table.next > before {
                     let removed = table.entries.split_off(&(before + 1));
                     table.borrow_count -= removed.values().filter(|entry| !entry.2).count();
+                    for (&id, &(ty, rep, owned)) in &removed {
+                        if owned && OBJECT_TYPES.contains(&ty) {
+                            let object = object_rep(table, ty, rep)?;
+                            if object.holder == Some(id) {
+                                object.holder = None;
+                            }
+                        }
+                    }
                     let sched = &mut table.scheduler;
                     for (_, msg) in sched.errors.split_off(&(before + 1)) {
                         sched.error_bytes -= msg.len();
@@ -66,6 +152,18 @@ impl<H: Host> Instance<H> {
             return Err(LIMIT);
         }
         let id = table.next.checked_add(1).ok_or(LIMIT)?;
+        if OBJECT_TYPES.contains(&ty) {
+            if owned && object_lent(table, rep as u32) {
+                return Err(INVALID);
+            }
+            let object = object_rep(table, ty, rep)?;
+            if owned {
+                if object.holder.is_some() {
+                    return Err(INVALID);
+                }
+                object.holder = Some(id);
+            }
+        }
         table.next = id;
         table.entries.insert(id, (ty, rep, owned));
         if !owned {
@@ -92,7 +190,26 @@ impl<H: Host> Instance<H> {
             } else {
                 0
             };
-            return Ok(vec![tag | self.insert_handle(ty, raw, true)? as u64]);
+            let rep = if OBJECT_TYPES.contains(&ty) {
+                let token = self.reserve_handles(1)?;
+                self.scheduler().objects.insert(
+                    token,
+                    component_state::ObjectResource {
+                        kind: ty,
+                        raw,
+                        holder: None,
+                    },
+                );
+                token as u64
+            } else {
+                raw
+            };
+            let handle = self.insert_handle(ty, rep, true).inspect_err(|_| {
+                if OBJECT_TYPES.contains(&ty) {
+                    self.scheduler().objects.remove(&(rep as u32));
+                }
+            })?;
+            return Ok(vec![tag | u64::from(handle)]);
         }
         let table = self.rt.resources.as_mut().ok_or(Trap::InvalidReference)?;
         let &(ty, rep, owned) = table.entries.get(&id).ok_or(Trap::InvalidReference)?;
@@ -100,11 +217,33 @@ impl<H: Host> Instance<H> {
             Lower::Rep(expected)
                 if expected == ty && local(ty).is_some() && table.scheduler.owner == ty >> 20 =>
             {
-                Ok(vec![rep])
+                Ok(vec![if OBJECT_TYPES.contains(&ty) {
+                    object_rep(table, ty, rep)?.raw
+                } else {
+                    rep
+                }])
             }
             Lower::Drop(expected) if expected == ty && !table.scheduler.lent.contains_key(&id) => {
                 // Remove before calling untrusted code. Even a trapping destructor
                 // may have performed effects, so the handle must stay consumed.
+                let rep = if owned && OBJECT_TYPES.contains(&ty) {
+                    if object_lent(table, rep as u32)
+                        || object_rep(table, ty, rep)?.holder != Some(id)
+                    {
+                        return Err(INVALID);
+                    }
+                    if table.scheduler.owner != ty >> 20 {
+                        table.scheduler.parked_handles =
+                            table.scheduler.parked_handles.checked_sub(1).ok_or(BAD)?;
+                    }
+                    object_table(table, ty)?
+                        .objects
+                        .remove(&(rep as u32))
+                        .ok_or(INVALID)?
+                        .raw
+                } else {
+                    rep
+                };
                 table.entries.remove(&id);
                 if !owned {
                     table.borrow_count = table.borrow_count.checked_sub(1).ok_or(BAD)?;
@@ -165,6 +304,12 @@ impl<H: Host> Instance<H> {
                         .and_then(|t| t.entries.get(&id))
                         .ok_or(Trap::InvalidReference)?;
                     let moving = matches!(ty, T::Own(_));
+                    if moving
+                        && OBJECT_TYPES.contains(&kind)
+                        && table.is_some_and(|t| object_lent(t, rep as u32))
+                    {
+                        return Err(INVALID);
+                    }
                     if kind != actual
                         || moving
                             && (!owned || table.is_some_and(|t| t.scheduler.lent.contains_key(&id)))
@@ -227,7 +372,15 @@ impl<H: Host> Instance<H> {
                     loans.push(id);
                 }
                 if moving {
-                    table.entries.remove(&id);
+                    if let Some((ty, rep, _)) = table.entries.remove(&id)
+                        && OBJECT_TYPES.contains(&ty)
+                    {
+                        let object = object_rep(table, ty, rep)?;
+                        if object.holder != Some(id) {
+                            return Err(INVALID);
+                        }
+                        object.holder = None;
+                    }
                     if let Some(end) = table.scheduler.ends.get_mut(&id) {
                         table.scheduler.membership.remove(&id);
                         end.host = true;

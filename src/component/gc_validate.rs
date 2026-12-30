@@ -131,6 +131,12 @@ impl Check<'_> {
                 _ => false,
             };
         };
+        if ValType::Ref(r) == gc_handles::ANY
+            && self.lift_params
+            && let D::Borrow(id) = def
+        {
+            return self.types.shifts.reps.get(&id.resource()) == Some(&gc_handles::ANY);
+        }
         let id = match r.heap_type() {
             HeapType::Concrete(i) | HeapType::Exact(i) => i.as_core_type_id(),
             HeapType::Abstract {

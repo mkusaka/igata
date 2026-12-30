@@ -94,7 +94,7 @@ instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
 Adapters require private memory. Core code can also use separate shared
-memories. Resource representations can be i32 or i64.
+memories. Resource representations can be i32, i64 or a non-null GC (ref any).
 
 ### GC canonical ABI
 
@@ -419,6 +419,17 @@ in a temporary handle, which the guest must drop before returning.
 The validator resolves representation and address widths in declaration
 order, including constructors that follow a stackful GC lift.
 
+[GC-backed resources](../tests/guests/gc-object.wat) use `(rep (ref any))`.
+The defining component keeps a rooted reference and passes an opaque
+`ComponentValue::Handle` token across component or host boundaries.
+A GC lift can borrow the actual object directly. Task-local loans protect
+it during suspension. Both i32 and external-reference handle conventions
+can create an object, recover its representation or drop it. The compiler
+checks that the destructor takes one non-null `(ref any)` argument. The
+[driver](../tests/fixtures/gc-object.in) collects while the host holds the
+token and verifies that dropping it in another component runs the original
+destructor, invalidates stale tokens and releases the object.
+
 Local i32 and i64 resources support `resource.new`, `resource.rep` and `resource.drop`.
 Dropping an owner removes the entry before invoking the optional guest
 destructor, even when that call traps. Nested calls reuse the original
@@ -611,7 +622,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 37
+With `wit` enabled, [the component suite](../tests/component.rs) runs 38
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -619,7 +630,7 @@ projects split across three Cargo code shards.
 |---|---|
 | 17 input and adapter tests | Scalar, reference, flat multi-value records, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
-| 5 resource tests | 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
+| 6 resource tests | GC reference and 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 8 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 

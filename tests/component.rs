@@ -609,6 +609,28 @@ fn gc_resource_and_error_context_refs() {
 }
 
 #[test]
+fn gc_reference_resource_representations_survive_collection() {
+    run_fixture("gc-object", include_str!("fixtures/gc-object.in"));
+    let tmp = Scratch::new("gc-object-invalid");
+    let input = tmp.0.join("invalid.wat");
+    for (from, to) in [
+        ("(rep (ref any))", "(rep (ref null any))"),
+        ("(rep (ref any))", "(rep (ref eq))"),
+        (
+            "(param (ref any))\n      local.get 0 ref.cast",
+            "(param (ref eq))\n      local.get 0 ref.cast",
+        ),
+        ("(dtor (core func $destroy))", "(dtor (core func 100))"),
+    ] {
+        let original = include_str!("guests/gc-object.wat");
+        let bad = original.replacen(from, to, 1);
+        assert_ne!(bad, original);
+        std::fs::write(&input, bad).unwrap();
+        assert!(igata::generate(&input, &tmp.0.join("bad"), &Default::default()).is_err());
+    }
+}
+
+#[test]
 fn resource64_preserves_destructor_and_host_representations() {
     run_fixture("resource64", include_str!("fixtures/resource64.in"));
     let tmp = Scratch::new("gc-borrow-width");

@@ -11,8 +11,18 @@ pub enum ComponentCall {
     Cancelled,
 }
 
+/// A reference representation is rooted in its defining component even when
+/// its owning handle is held by the host, a child or a suspended task.
+#[derive(Clone, Debug)]
+pub struct ObjectResource {
+    pub kind: u32,
+    pub raw: u64,
+    pub holder: Option<u32>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Scheduler {
+    pub objects: BTreeMap<u32, ObjectResource>,
     pub owner: u32,
     pub agents: Option<std::sync::Arc<AgentGroup>>,
     pub values: BTreeMap<&'static str, ComponentValue>,
@@ -54,6 +64,7 @@ impl ComponentValue {
 }
 impl Scheduler {
     pub fn gc_roots(&self, roots: &mut Vec<u64>) {
+        roots.extend(self.objects.values().map(|r| r.raw));
         roots.extend(
             self.tasks
                 .values()
@@ -97,6 +108,7 @@ impl Scheduler {
     }
     pub fn count(&self) -> usize {
         self.parked_handles
+            + self.objects.len()
             + self.suspended_handles
             + self.sets.len()
             + self.tasks.len()
@@ -119,6 +131,7 @@ pub struct Task {
     pub threads: Option<Box<ThreadGroup>>,
     pub bridge_token: Option<u64>,
     pub borrowed: BTreeMap<u32, (u32, u64, bool)>,
+    pub object_borrows: BTreeSet<u32>,
     pub pause: Option<Box<Pause>>,
     pub request: Option<(usize, ThreadWait)>,
     pub cancel_requested: bool,

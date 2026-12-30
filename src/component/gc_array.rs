@@ -49,7 +49,7 @@ impl Array {
 // The core instance aliases and memory/table widths are known at the alias
 // site. Resolve them in scope order, including aliases of imported modules.
 // Both function witnesses are present in the synthetic validation module.
-pub(super) fn address_widths(bytes: &mut [u8]) -> Res<()> {
+pub(super) fn address_widths(bytes: &mut [u8], reps: &[ValType]) -> Res<()> {
     let mut positions = Vec::new();
     for p in Parser::new(0).parse_all(bytes) {
         if let Payload::ComponentAliasSection(s) = p?
@@ -62,7 +62,7 @@ pub(super) fn address_widths(bytes: &mut [u8]) -> Res<()> {
     let mut compact = false;
     let mut view = Cow::Borrowed(&*bytes);
     let patch = loop {
-        match gc_lift::widths(&view, positions.len()) {
+        match gc_lift::widths(&view, positions.len(), reps) {
             Err(e)
                 if !normalized
                     && e.downcast_ref::<BinaryReaderError>()
@@ -86,9 +86,7 @@ pub(super) fn address_widths(bytes: &mut [u8]) -> Res<()> {
         return Err("constructor resolution mismatch".into());
     }
     for (i, wide) in positions.into_iter().zip(patch) {
-        if wide {
-            bytes[i] = b'1';
-        }
+        bytes[i] = b'0' + wide;
     }
     Ok(())
 }
@@ -111,7 +109,7 @@ pub(super) fn wide(
     suffix: &str,
     types: wasmparser::types::TypesRef<'_>,
     scope: &gc_lift::Scope,
-) -> Res<bool> {
+) -> Res<u8> {
     let mut parts = suffix.split('-');
     let tag = parts.next();
     let src = parts
@@ -120,11 +118,16 @@ pub(super) fn wide(
         .parse::<u32>()?;
 
     let wide = match tag {
-        Some("2" | "4") if src < types.component_type_count() => {
+        Some("2" | "4" | "50" | "52") if src < types.component_type_count() => {
             let ct::ComponentAnyTypeId::Resource(id) = types.component_any_type_at(src) else {
                 return Err("expected a resource type".into());
             };
-            scope.reps.get(&id.resource()) == Some(&ValType::I64)
+            match scope.reps.get(&id.resource()) {
+                Some(&gc_handles::ANY) => return Ok(2),
+                Some(ValType::I64) => true,
+                Some(ValType::I32) => false,
+                _ => return Err("expected local GC resource".into()),
+            }
         }
         Some("3" | "30" | "67") => false,
         Some("68") if scope.memory(src) < types.memory_count() => {
@@ -133,7 +136,7 @@ pub(super) fn wide(
         Some("69") if src < types.table_count() => types.table_at(src).table64,
         _ => return Err("unknown constructor source".into()),
     };
-    Ok(wide)
+    Ok(u8::from(wide))
 }
 impl Array {
     pub fn check(self, types: &Types, witness: usize) -> Res<(usize, bool)> {

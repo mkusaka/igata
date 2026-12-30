@@ -346,7 +346,15 @@ impl<H: Host> Instance<H> {
                     && local(kind).is_some()
                     && self.scheduler().owner == kind >> 20
                 {
-                    return Ok(GC_TOKEN | self.insert_handle(kind, *raw, false)? as u64);
+                    let rep = if OBJECT_TYPES.contains(&kind) {
+                        let V::Handle(token) = v else {
+                            return Err(BAD);
+                        };
+                        u64::from(*token)
+                    } else {
+                        *raw
+                    };
+                    return Ok(GC_TOKEN | self.insert_handle(kind, rep, false)? as u64);
                 }
                 return Ok(GC_TOKEN | *raw);
             }

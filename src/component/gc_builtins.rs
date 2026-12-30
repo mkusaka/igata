@@ -95,8 +95,8 @@ impl Scope {
             code.function(&f);
         };
         for handle in self.handles {
-            for wide in [false, true] {
-                if wide && !matches!(handle.tag, 2 | 4) {
+            for wide in 0..=2 {
+                if wide > 0 && !matches!(handle.tag, 2 | 4 | 50 | 52) {
                     break;
                 }
                 handle.signature(&mut self.types, wide);
@@ -182,6 +182,24 @@ impl ReencodeComponent for Projection {
                     })?
                     .insert(dst);
             }
+            Payload::ComponentTypeSection(s) => {
+                let mut types = e::ComponentTypeSection::new();
+                for ty in s {
+                    match ty? {
+                        // The projected resource is opaque to the component.
+                        // Restore its actual rep and validate its original
+                        // destructor separately before linking any instance.
+                        ComponentType::Resource {
+                            rep: gc_handles::ANY,
+                            ..
+                        } => {
+                            types.ty().resource(e::ValType::I32, None);
+                        }
+                        ty => self.parse_component_type(types.ty(), ty)?,
+                    }
+                }
+                dst.section(&types);
+            }
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
                     let op = op?;
@@ -193,7 +211,7 @@ impl ReencodeComponent for Projection {
                     };
                     let name = gc_array::Array::from(&op)
                         .map(|a| a.name(false))
-                        .or_else(|| gc_handles::Handle::from(&op).map(|h| h.name(false)))
+                        .or_else(|| gc_handles::Handle::projected(&op).map(|h| h.name(0)))
                         .or_else(|| index.map(|i| i.to_string()));
                     if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
@@ -224,6 +242,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     let mut scope = Scope::default();
     let mut found = false;
     let mut variable_width = false;
+    let mut reps = Vec::new();
     for part in parser.parse_all(bytes) {
         match part? {
             Payload::Version {
@@ -237,6 +256,14 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                 if let Some(start) = start {
                     view.scopes.insert(start, scope);
                     scope = prev;
+                }
+            }
+            Payload::ComponentTypeSection(s) => {
+                for ty in s {
+                    if let ComponentType::Resource { rep, .. } = ty? {
+                        found |= rep == gc_handles::ANY;
+                        reps.push(rep);
+                    }
                 }
             }
             Payload::CoreTypeSection(s) => {
@@ -270,9 +297,9 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
                     let op = op?;
-                    if let Some(handle) = gc_handles::Handle::from(&op) {
+                    if let Some(handle) = gc_handles::Handle::projected(&op) {
                         scope.handles.insert(handle);
-                        variable_width |= matches!(handle.tag, 2 | 4);
+                        variable_width |= matches!(handle.tag, 2 | 4 | 50 | 52);
                         found = true;
                     }
                     if let Some(array) = gc_array::Array::from(&op) {
@@ -310,7 +337,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     view.parse_component(&mut dst, parser, bytes)?;
     let mut bytes = dst.finish();
     if variable_width {
-        gc_array::address_widths(&mut bytes)?;
+        gc_array::address_widths(&mut bytes, &reps)?;
     }
     Ok(Some((bytes, offsets)))
 }
@@ -319,7 +346,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
 // instantiates. Count the original names at each call, not later definitions.
 pub(super) fn validate_scopes(
     bytes: &[u8],
-    types: &BTreeMap<u64, Types>,
+    types: &mut BTreeMap<u64, Types>,
     witness: usize,
 ) -> Res<()> {
     use CanonicalFunction as F;
@@ -383,12 +410,24 @@ pub(super) fn validate_scopes(
             }
             Payload::ComponentTypeSection(items) => {
                 for ty in items {
-                    if let ComponentType::Resource { .. } = ty? {
-                        let t = types.get(&s.start).ok_or("missing resource scope")?;
+                    if let ComponentType::Resource { rep, dtor } = ty? {
+                        let t = types.get_mut(&s.start).ok_or("missing resource scope")?;
+                        if rep == gc_handles::ANY
+                            && let Some(dtor) = dtor
+                        {
+                            if dtor >= s.core || dtor >= t.funcs() {
+                                return Err("unknown GC resource destructor".into());
+                            }
+                            let f = t[t.func(dtor)].unwrap_func();
+                            if f.params() != [rep] || !f.results().is_empty() {
+                                return Err("invalid GC resource destructor signature".into());
+                            }
+                        }
                         if let ct::ComponentAnyTypeId::Resource(resource) =
                             t.component_any_type_at(s.types)
                         {
                             s.resources.insert(resource.resource());
+                            t.shifts.reps.insert(resource.resource(), rep);
                         }
                     }
                     s.types += 1;
@@ -416,7 +455,7 @@ pub(super) fn validate_scopes(
                         };
                         schema.check_gc_call(s.funcs, core_func_index, options, false, s.core)?;
                     }
-                    if let Some(handle) = gc_handles::Handle::from(&item) {
+                    if let Some(handle) = gc_handles::Handle::projected(&item) {
                         handle.check(
                             types.get(&s.start).ok_or("unknown GC handle scope")?,
                             s.types,

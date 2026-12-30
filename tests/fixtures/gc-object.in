@@ -1,0 +1,66 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let token = vm
+        .invoke_component("create", &[V::Unsigned(701)])
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        vm.invoke_component("park", std::slice::from_ref(&token)),
+        Ok(None)
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("early", &[]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(
+        vm.invoke_component("consume", &[token]),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(vm.invoke_component("resume", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("last", &[]), Ok(Some(V::Unsigned(701))));
+    for n in [0, 1, 421, u32::MAX as u64] {
+        let value = V::Unsigned(n);
+        let Some(V::Handle(id)) = vm
+            .invoke_component("create", std::slice::from_ref(&value))
+            .unwrap()
+        else {
+            panic!("expected an opaque object handle");
+        };
+        vm.rt.collect(&[]).unwrap();
+        let ok = Ok(Some(value.clone()));
+        assert_eq!(
+            vm.invoke_component("alias", &[V::Handle(id), V::Handle(id)]),
+            Err(Trap::InvalidReference)
+        );
+        assert_eq!(vm.invoke_component("read", &[V::Handle(id)]), ok);
+        assert_eq!(
+            vm.invoke_component("twice", &[V::Handle(id), V::Handle(id)]),
+            Err(Trap::InvalidReference)
+        );
+        vm.rt.collect(&[]).unwrap();
+        assert_eq!(vm.invoke_component("consume", &[V::Handle(id)]), ok);
+        assert_eq!(vm.invoke_component("last", &[]), ok);
+        assert_eq!(
+            vm.invoke_component("read", &[V::Handle(id)]),
+            Err(Trap::InvalidReference)
+        );
+        assert_eq!(
+            vm.invoke_component("consume", &[V::Handle(id)]),
+            Err(Trap::InvalidReference)
+        );
+        assert_eq!(vm.invoke_component("linear", &[value]), ok);
+        let other = V::Unsigned(n ^ 42);
+        let token = vm
+            .invoke_component("create", std::slice::from_ref(&other))
+            .unwrap()
+            .unwrap();
+        assert_eq!(vm.invoke_component("remove", &[token]), Ok(None));
+        assert_eq!(vm.invoke_component("last", &[]), Ok(Some(other)));
+        vm.rt.collect(&[]).unwrap();
+        assert_eq!(vm.rt.heap.used_values(), 0);
+        assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    }
+}

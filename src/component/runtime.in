@@ -463,7 +463,11 @@ impl<H: Host> Instance<H> {
                     _ => return Err(BAD),
                 };
                 if local(ty).is_some() && self.scheduler().owner == ty >> 20 {
-                    rep
+                    if OBJECT_TYPES.contains(&ty) {
+                        object_rep(self.rt.resources.as_mut().ok_or(INVALID)?, ty, rep)?.raw
+                    } else {
+                        rep
+                    }
                 } else {
                     self.insert_handle(ty, rep, false)? as u64
                 }
@@ -737,6 +741,7 @@ impl<H: Host> Instance<H> {
         if sig.async_ && self.scheduler().pressure != 0 {
             return Err(LIMIT);
         }
+        let object_borrows = object_borrows(sig, args)?;
         self.values.clear();
         self.high.clear();
         let flat = self.lower_checked(|vm| {
@@ -792,6 +797,7 @@ impl<H: Host> Instance<H> {
         let nesting = self.rt.resources.as_ref().map_or(0, |t| t.nesting);
         self.scheduler().task = Some(Task {
             lift: ordinal,
+            object_borrows,
             reuse,
             bridge_token,
             nesting,

@@ -16,6 +16,7 @@ pub(super) struct Graph<'a> {
     pub forwards: Vec<(usize, String, String)>,
     pub channels: BTreeSet<String>,
     pub resource_types: Vec<(u32, bool, Option<String>)>,
+    pub object_types: Vec<u32>,
     next_instance: u32,
     expanded: usize,
     schema_cost: usize,
@@ -94,7 +95,11 @@ fn validate_raw(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
                 if let Payload::ComponentTypeSection(s) = &item
                     && let Some(Some((_, scope))) = scopes.last_mut()
                 {
-                    scope.record_reps(validator.types(0).ok_or("unknown component types")?, s)?;
+                    scope.record_reps(
+                        validator.types(0).ok_or("unknown component types")?,
+                        s,
+                        &mut std::iter::empty(),
+                    )?;
                 }
             }
         }
@@ -157,7 +162,7 @@ impl<'a> Graph<'a> {
             }
             result => result?,
         };
-        let types = if let Some(offsets) = offsets {
+        let mut types = if let Some(offsets) = offsets {
             if offsets.len() != types.len() {
                 return Err("builtin validation scope mismatch".into());
             }
@@ -165,7 +170,7 @@ impl<'a> Graph<'a> {
         } else {
             types
         };
-        gc_builtins::validate_scopes(bytes, &types, self.witness)?;
+        gc_builtins::validate_scopes(bytes, &mut types, self.witness)?;
         self.use_types(bytes, types)
     }
     fn use_types(&mut self, bytes: &'a [u8], types: BTreeMap<u64, Types>) -> Res<Fields<'a>> {
@@ -248,6 +253,9 @@ impl<'a> Graph<'a> {
                         if let ComponentType::Resource { rep, dtor } = ty? {
                             let id = schema.resource_at(type_count)?;
                             let wide = rep == ValType::I64;
+                            if rep == gc_handles::ANY {
+                                self.object_types.push(id);
+                            }
                             if wide {
                                 schema.wide_resources.insert(id);
                             }
