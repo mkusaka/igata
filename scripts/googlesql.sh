@@ -11,6 +11,7 @@ else
     echo "usage: $0 [--output NEW_DIRECTORY]" >&2
     exit 2
 fi
+mkdir -p -- "$(dirname -- "$out")"
 mkdir -- "$out"
 out=$(cd -- "$out" && pwd)
 cd "$(dirname "$0")/.."
