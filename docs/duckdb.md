@@ -1,8 +1,9 @@
 # DuckDB-Wasm ABI probe
 
-This exploratory probe checks the official DuckDB-Wasm 1.32.0 npm MVP module
-and exercises its feature flags export in generated Rust. Compatibility
-with this package has yet to be verified end to end.
+The default probe checks the official DuckDB-Wasm 1.32.0 npm MVP module
+and generates Rust for the feature flags export. Use `--run-feature` to
+execute the export or `--run-relocations` to also compare linear memory
+with the official worker. SQL execution in generated Rust is still open.
 
 The [ABI workflow](../.github/workflows/duckdb.yml) checks this probe on
 changes to its script or on manual dispatch. It runs separately from the
@@ -55,8 +56,9 @@ Unrecognized imports trap if used. Imported tags are rejected.
 The core start runs in the generated guest. The initial table has 42,171
 slots, one more than the declared minimum, so the active element segment
 fits at offset one. The feature probe does not reproduce later Emscripten
-relocations or run its exported constructors. The SQL comparison in this
-mode still runs in the official worker.
+relocations or run its exported constructors. Binding capture runs the
+SQL assertion and Arrow file signature check in the official worker.
+This mode has no translated SQL result to compare.
 
 On Linux x86-64 with Rust 1.101.0 and the compiler at `eb1ecb82`,
 the generated guest passed both callback cases. With only this export
@@ -139,6 +141,9 @@ resolves the symbols. See the
 [WebAssembly dynamic linking conventions](https://github.com/WebAssembly/tool-conventions/blob/main/DynamicLinking.md).
 
 ## Checking the query entry points
+
+The ABI workflow runs the query signature check. The two Cargo checks
+below are separate local commands.
 
 Run `bash scripts/duckdb-wasm-abi.sh --check-query duckdb-wasm-1.32.0.tgz`
 to verify the query ABI, translate nine entry points and run an offline

@@ -344,3 +344,46 @@ state. It does not roll back host I/O.
 
 All 21 enabled C API tests passed with the mold linker installed. The
 callback timing measurement is opt-in and was skipped in that run.
+
+### DuckDB initialization and callback coverage
+
+At `58606565`, the [DuckDB-Wasm MVP probe](duckdb.md#data-relocations)
+ran core start and verified both feature flag responses in generated Rust.
+A fresh guest matched the official worker's entire 16 MiB linear memory
+before and after `__wasm_apply_data_relocs`. The relocation changed
+57,730 bytes. The reference SQL assertion ran in the official worker.
+Guest constructor execution, connection and SQL results still need
+independent verification.
+
+At `95962cc7`, 19 tests passed across the invoke, legalized invoke,
+relocation, snapshot, table callback and table suites. The
+[callback test](../tests/table_callbacks.rs) used a small split guest.
+It checked indirect call signatures, fuel exhaustion, and the identity
+of callbacks across snapshot branches. The later memory64 and shared
+global regression cases at `5ae85b91` and the declared-only callback
+case at `11dfa311` require a fresh test run.
+
+### GoogleSQL build and focused checks
+
+At `5b395fac`, all 256 GoogleSQL group crates compiled. The root Rust
+compiler process received SIGKILL before the library and CLI tests ran.
+Separate host checks passed 35 floating-point formatting cases and nine
+regular expression extraction cases, plus checks of NaN equality, ordering
+and extrema. The extraction checks used a small harness with stand-ins for
+SQL plumbing and quotas. These checks leave the integrated run open.
+
+At `95962cc7`, the generated root source measured about 6.37 MB, of
+which the static function table occupied 5.26 MB. Measuring peak compiler
+memory for the same input and profile is necessary to evaluate changes
+to that table.
+
+### Measuring generation against the performance goals
+
+The [full-module measurements](performance.md#full-module-generation)
+with `5b395fac` ranged from 3.48 to 4.82 MB/s across five workloads,
+below the initial 10 MB/s goal. Lua reached 28.77 times its Wasm size
+in peak RSS against a target of at most 20 times. At `fdd00692` the
+[paired mode](performance.md#pinned-workload-generation) added separate
+filtered and full-module reports. The report checker accepted the five
+pinned argument lists in a synthetic run. Updated compiler measurements
+are still needed.
