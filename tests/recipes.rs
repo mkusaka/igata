@@ -226,3 +226,65 @@ fn pinned_checkout_detects_ignored_and_untracked_inputs_offline() {
         fs::remove_file(f.0.join(input)).unwrap();
     }
 }
+
+#[test]
+fn init_from_bundles_pinned_recipes_offline() {
+    let f = Fixture::new("templates");
+    f.run(
+        &["init", "--from", "https://github.com/sqlite/sqlite"],
+        true,
+    );
+    for file in ["igata.toml", "adapter.c", "adapter.h", "api.rs", "smoke.rs"] {
+        assert_eq!(
+            f.get(file),
+            fs::read_to_string(format!("recipes/sqlite-memory/{file}")).unwrap()
+        );
+    }
+    for (source, recipe) in [
+        ("https://github.com/lua/lua.git", "lua"),
+        ("https://github.com/madler/zlib", "zlib"),
+    ] {
+        f.run(&["init", recipe, "--from", source], true);
+        for file in ["igata.toml", "smoke.rs"] {
+            let name = format!("{recipe}/{file}");
+            assert_eq!(
+                f.get(&name),
+                fs::read_to_string(format!("recipes/{name}")).unwrap()
+            );
+        }
+    }
+    assert!(!f.0.join("target").exists());
+    assert!(!f.0.join("guest.c").exists());
+}
+
+#[test]
+fn init_rejects_unknown_sources_and_preflights_all_files() {
+    let f = Fixture::new("templates-conflict");
+    let url = "https://github.com/sqlite/sqlite";
+    for args in [
+        vec!["init", "--from"],
+        vec!["init", "--from", "https://github.com/sqlite/sqlite/other"],
+        vec!["init", "--from", url, "--from", url],
+        vec!["init", "one", "two"],
+    ] {
+        f.run(&args, false);
+    }
+    assert_eq!(fs::read_dir(&f.0).unwrap().count(), 0);
+    f.put("smoke.rs", "keep");
+    f.run(&["init", "--from", url], false);
+    assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
+    assert_eq!(f.get("smoke.rs"), "keep");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_preflights_dangling_links_before_writing_support_files() {
+    let f = Fixture::new("templates-link");
+    std::os::unix::fs::symlink("absent", f.0.join("igata.toml")).unwrap();
+    f.run(
+        &["init", "--from", "https://github.com/sqlite/sqlite"],
+        false,
+    );
+    assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
+    assert!(f.0.join("igata.toml").is_symlink());
+}

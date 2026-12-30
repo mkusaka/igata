@@ -343,17 +343,44 @@ impl Build {
     }
 }
 
-fn init(base: &Path) -> Res<()> {
-    fs::create_dir_all(base).map_err(io)?;
-    let file = base.join("igata.toml");
-    let guest = base.join("guest.c");
-    if file.exists() || guest.exists() {
-        return Err("refusing to overwrite an existing recipe or guest.c".into());
+fn init(args: &[String]) -> Res<()> {
+    let mut directory = None;
+    let mut source = None;
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        match arg {
+            "--from" if source.is_none() => {
+                source = Some(args.next().ok_or("missing repository after --from")?);
+            }
+            path if !path.starts_with('-') && directory.is_none() => directory = Some(path),
+            _ => return Err("usage: igata init [--from URL] [DIRECTORY]".into()),
+        }
     }
-    for (path, body) in [
-        (
-            file,
-            r#"[package]
+
+    // Keep the reviewed inputs in the compiler package. Initialization is offline.
+    macro_rules! template {
+        ($recipe:literal, $($file:literal),+) => {
+            &[$(($file, include_str!(concat!("../recipes/", $recipe, "/", $file)))),+]
+        };
+    }
+    let files: &[(&str, &str)] = match source.map(|url| url.strip_suffix(".git").unwrap_or(url)) {
+        Some("https://github.com/sqlite/sqlite") => template!(
+            "sqlite-memory",
+            "adapter.c",
+            "adapter.h",
+            "api.rs",
+            "smoke.rs",
+            "igata.toml"
+        ),
+        Some("https://github.com/lua/lua") => template!("lua", "smoke.rs", "igata.toml"),
+        Some("https://github.com/madler/zlib") => template!("zlib", "smoke.rs", "igata.toml"),
+        Some(_) => {
+            return Err("no bundled recipe for this URL (supported: SQLite, Lua, zlib)".into());
+        }
+        None => &[
+            (
+                "igata.toml",
+                r#"[package]
 name = "igata-example"
 version = "0.1.0"
 license = "MIT"
@@ -368,12 +395,24 @@ exports = ["add"]
 headers = ["guest.c"]
 include = ["add"]
 "#,
-        ),
-        (
-            guest,
-            "unsigned add(unsigned a, unsigned b) { return a + b; }\n",
-        ),
-    ] {
+            ),
+            (
+                "guest.c",
+                "unsigned add(unsigned a, unsigned b) { return a + b; }\n",
+            ),
+        ],
+    };
+    let base = Path::new(directory.unwrap_or("."));
+    fs::create_dir_all(base).map_err(io)?;
+    for (name, _) in files {
+        match base.join(name).symlink_metadata() {
+            Ok(_) => return Err(format!("refusing to overwrite {name}")),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
+            Err(err) => return Err(io(err)),
+        }
+    }
+    for (name, body) in files {
+        let path = base.join(name);
         OpenOptions::new()
             .create_new(true)
             .write(true)
@@ -571,11 +610,11 @@ pub fn run(args: &[String]) -> Res<()> {
     let Some(cmd) = args.first().map(String::as_str) else {
         return Err("missing recipe command".into());
     };
+    if cmd == "init" {
+        return init(&args[1..]);
+    }
     let locked = args.iter().any(|s| s == "--locked");
     let mut rest = args[1..].iter().filter(|s| s.as_str() != "--locked");
-    if cmd == "init" {
-        return init(Path::new(rest.next().map(String::as_str).unwrap_or(".")));
-    }
     if !matches!(
         cmd,
         "fetch"

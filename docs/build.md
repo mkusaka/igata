@@ -25,6 +25,28 @@ when invoking the generated WASM exports. Arbitrary tests and build scripts
 are outside those limits. Review licensing and generated files before
 distributing a package.
 
+## Initializing from an upstream URL
+
+In an empty directory, select the bundled in-memory SQLite recipe.
+
+```sh
+igata init --from https://github.com/sqlite/sqlite
+igata build
+igata test --locked
+igata package --locked
+```
+
+Initialization writes the recipe, adapter, Rust API and smoke test offline.
+Review the files before building. The build fetches the pinned revision
+and requires a host C compiler, Make, the SQLite build prerequisites
+and a WASI SDK.
+For a separate destination, append a directory name to `init`.
+
+The other supported URLs are `https://github.com/lua/lua` for selected
+object helpers and `https://github.com/madler/zlib` for Adler-32. Each URL
+also accepts a trailing `.git`. Unknown URLs fail before creating files.
+Use a custom recipe for other projects.
+
 ## Recipe format
 
 Every command except `init` accepts a recipe path (default `igata.toml`).
