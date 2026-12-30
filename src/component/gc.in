@@ -557,8 +557,9 @@ impl<H: Host> Instance<H> {
         let result = match LOWER[index] {
             Lower::Guest(ordinal, _) => self.bridge(ordinal, &args, reuse)?,
             Lower::Host(interface, name, _) if sig.async_ => {
-                // The GC core signature has a direct result, with no status
-                // slot. Drive pending host work before resuming the caller.
+                // Legacy explicit types return a value, with no status
+                // slot. Suspend the call and write the eventual result
+                // directly into its original register range.
                 let mut call = self.host.canonical_start(interface, name, &args)?;
                 let mut cancel = false;
                 loop {
@@ -566,6 +567,15 @@ impl<H: Host> Instance<H> {
                         ComponentCall::Ready(result) => break result,
                         ComponentCall::Cancelled => return Err(Trap::Cancelled),
                         ComponentCall::Pending(token) => {
+                            if self.has_ready_thread() || self.can_defer() {
+                                self.park_wait(base, ThreadWait::HostGc {
+                                    binding: index,
+                                    count,
+                                    token,
+                                    cancel,
+                                })?;
+                                return Ok(vec![0; slots.len() - count]);
+                            }
                             self.rt.tick(1)?;
                             cancel |= self.host.canonical_cancel_requested();
                             call = self.host.canonical_poll(token, cancel)?;
@@ -577,13 +587,44 @@ impl<H: Host> Instance<H> {
             Lower::Host(interface, name, _) => self.host.canonical(interface, name, &args)?,
             _ => return Err(BAD),
         };
+        self.gc_direct_result(sig, &slots[count..], result)
+    }
+
+    fn poll_direct_gc(&mut self, wait: &mut ThreadWait) -> R<Option<Vec<u64>>> {
+        let ThreadWait::HostGc { binding, count, token, cancel } = wait else {
+            return Err(BAD);
+        };
+        let Lower::Host(_, _, sig) = LOWER[*binding] else {
+            return Err(BAD);
+        };
+        self.rt.tick(1)?;
+        *cancel |= self.task()?.cancel_requested || self.host.canonical_cancel_requested();
+        match self.host.canonical_poll(*token, *cancel)? {
+            ComponentCall::Pending(next) => {
+                *token = next;
+                Ok(None)
+            }
+            ComponentCall::Cancelled => {
+                if *cancel {
+                    self.task()?.cancelled = true;
+                }
+                Err(Trap::Cancelled)
+            }
+            ComponentCall::Ready(result) => {
+                let (_, slots) = gc_shape(GC_LOWERS[*binding])?;
+                self.gc_direct_result(sig, &slots[*count..], result).map(Some)
+            }
+        }
+    }
+
+    fn gc_direct_result(&mut self, sig: Sig, slots: &[u32], result: Option<V>) -> R<Vec<u64>> {
         match (sig.result, result) {
             (T::Unit, None) => Ok(Vec::new()),
             (T::Unit, _) | (_, None) => Err(BAD),
             (ty, Some(v)) => self.lower_checked(|vm| {
                 let mut budget = MAX_BYTES;
                 let mut roots = Vec::new();
-                if reuse {
+                if sig.reuse {
                     v.source_roots(&mut roots);
                 }
                 let mut words = Vec::new();
@@ -592,7 +633,7 @@ impl<H: Host> Instance<H> {
                     ty,
                     sig.output,
                     &v,
-                    &slots[count..],
+                    slots,
                     &mut words,
                     &mut budget,
                     &mut roots,

@@ -1,5 +1,9 @@
 use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
-struct Change;
+#[derive(Default)]
+struct Change {
+    result: Option<V>,
+    polls: u32,
+}
 impl Host for Change {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
@@ -9,11 +13,24 @@ impl Host for Change {
         let [V::List(rows)] = args else { panic!() };
         let mut rows = rows.clone();
         rows.reverse();
-        Ok(ComponentCall::Ready(Some(V::List(rows))))
+        assert!(self.result.replace(V::List(rows)).is_none());
+        Ok(ComponentCall::Pending(71))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        self.polls += 1;
+        if cancel {
+            self.result.take().unwrap();
+            return Ok(ComponentCall::Cancelled);
+        }
+        match token {
+            71 => Ok(ComponentCall::Pending(99)),
+            99 => Ok(ComponentCall::Ready(self.result.take())),
+            _ => panic!("stale token"),
+        }
     }
 }
 fn main() {
-    let mut vm = Instance::new(Change, Limits::default()).unwrap();
+    let mut vm = Instance::new(Change::default(), Limits::default()).unwrap();
     let map = V::List(vec![V::Product(vec![V::Unsigned(42), V::Unsigned(255)])]);
     let empty = V::List(vec![]);
     for x in [map.clone(), empty.clone()] {
@@ -24,6 +41,22 @@ fn main() {
     }
     let a = V::Product(vec![V::String("猫".into()), map]);
     let b = V::Product(vec![V::String("空".into()), empty]);
+    let arg = V::List(vec![a.clone(), b.clone()]);
+    for cancel in [true, false] {
+        vm.host.polls = 0;
+        let ComponentCall::Pending(token) = vm.component_start("change", std::slice::from_ref(&arg)).unwrap() else { panic!() };
+        assert_eq!(vm.host.polls, 0);
+        vm.rt.collect(&[]).unwrap();
+        assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+        assert_eq!(vm.host.polls, 1);
+        vm.rt.collect(&[]).unwrap();
+        match vm.component_poll(token, cancel).unwrap() {
+            ComponentCall::Cancelled if cancel => {}
+            ComponentCall::Ready(Some(value)) if !cancel => assert_eq!(value, V::List(vec![b.clone(), a.clone()])),
+            _ => panic!("unexpected completion"),
+        }
+        assert_eq!(vm.host.polls, 2);
+    }
     assert_eq!(
         vm.invoke_component("change", &[V::List(vec![a.clone(), b.clone()])]),
         Ok(Some(V::List(vec![b, a])))
