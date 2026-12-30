@@ -272,3 +272,91 @@ fn invalid_body_leaves_header_and_guest_together() {
     assert!(igata::c_api::generate(&input, &out).is_err());
     assert_eq!(read(), before);
 }
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+#[ignore = "paired release-build callback microbenchmark"]
+fn callback_slot_dispatch_cost() {
+    let tmp = Temp::new("dispatch");
+    let input = tmp.0.join("bench.wat");
+    let out = tmp.0.join("out");
+    let mut module = String::from("(module");
+    for slot in 0..=127 {
+        module.push_str(&format!(
+            r#"(import "bench" "f{slot}" (func (param i32) (result i32)))"#
+        ));
+    }
+    for slot in [0, 127] {
+        module.push_str(&format!(
+            r#"(func (export "run{slot}") (param i32) (result i32) (local i32)
+                 loop
+                   local.get 1 call {slot} local.set 1
+                   local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0
+                 end
+                 local.get 1)"#
+        ));
+    }
+    module.push(')');
+    fs::write(&input, module).unwrap();
+    igata::c_api::generate(&input, &out).unwrap();
+    let dir = out.join("capi");
+    let src = dir.join("src/lib.rs");
+    let generated = fs::read_to_string(&src).unwrap();
+    let baseline = generated.replace(
+        "let slot = FUNCTION_SLOTS.get(id).map_or(id, |&i| i as usize);",
+        "let slot = if _name.is_empty() { id } else { _name.parse::<usize>().unwrap() };",
+    );
+    assert_ne!(baseline, generated);
+    for (name, source) in [("decimal", baseline), ("indexed", generated)] {
+        fs::write(&src, source).unwrap();
+        assert!(
+            Command::new(env!("CARGO"))
+                .args([
+                    "build",
+                    "--quiet",
+                    "--offline",
+                    "--release",
+                    "--manifest-path"
+                ])
+                .arg(dir.join("Cargo.toml"))
+                .env("CARGO_TARGET_DIR", dir.join("target"))
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(
+            Command::new("cc")
+                .args(["-O3", "-std=c11", "-fuse-ld=mold", "-I"])
+                .arg(&dir)
+                .arg("tests/fixtures/c_api_dispatch.c")
+                .arg(dir.join("target/release/libigata_c_api.a"))
+                .args(["-lm", "-lpthread", "-ldl", "-o"])
+                .arg(tmp.0.join(name))
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    let mut samples = [[Vec::new(), Vec::new()], [Vec::new(), Vec::new()]];
+    for run in 0..9 {
+        for i in [run % 2, 1 - run % 2] {
+            let name = ["decimal", "indexed"][i];
+            let result = Command::new(tmp.0.join(name)).output().unwrap();
+            assert!(result.status.success());
+            let values = String::from_utf8(result.stdout).unwrap();
+            let mut lines = values.lines();
+            for sample in &mut samples[i] {
+                sample.push(lines.next().unwrap().parse::<f64>().unwrap());
+            }
+        }
+    }
+    for (name, pair) in ["decimal", "indexed"].into_iter().zip(samples) {
+        for (slot, mut sample) in [0, 127].into_iter().zip(pair) {
+            sample.sort_by(f64::total_cmp);
+            println!(
+                "callback {name} slot {slot} median {} ns {sample:?}",
+                sample[4]
+            );
+        }
+    }
+}
