@@ -13,6 +13,8 @@
   ;; Only the installed callback implements $zero.
   (func $guest (type $one) i32.const 7)
   (func (export "started") (param i32) (result i32) global.get $started)
+  (func (export "clear") (param i32)
+    local.get 0 ref.null func table.set)
   (func (export "indirect_zero") (param i32) (result i32)
     local.get 0 call_indirect (type $zero))
   (func (export "indirect_one") (param i32 i32) (result i32)

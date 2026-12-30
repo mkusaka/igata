@@ -119,4 +119,31 @@ fn main() {
         guest.export_indirect_zero(0),
         Err(Trap::UninitializedElement)
     );
+
+    // The saved table still has three slots, but two replacements retain
+    // four callback definitions in total.
+    let mut larger = Instance::from_snapshot(&installed);
+    for _ in 0..2 {
+        larger.export_clear(1).unwrap();
+        larger
+            .install_table_callback(1, "test", "one", I32ToI32)
+            .unwrap();
+        assert_eq!(larger.export_forward_one(1, 41), Ok(42));
+    }
+    assert_eq!(larger.rt.total_table_entries(), 3);
+    assert_eq!(larger.export_forward_one(1, 9), Ok(10));
+    let too_many_callbacks = larger.snapshot();
+    let table = guest.rt.table.clone();
+    let calls = guest.host.calls;
+    assert_ne!(larger.rt.table, table);
+    assert_ne!(larger.host.calls, calls);
+    assert_eq!(
+        guest.restore(&too_many_callbacks),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    assert_eq!(guest.rt.limits.max_table, 3);
+    assert_eq!(guest.rt.table, table);
+    assert_eq!(guest.host.calls, calls);
+    assert_eq!(guest.export_forward_zero(1), Ok(41));
+    assert_eq!(guest.host.calls, calls + 1);
 }
