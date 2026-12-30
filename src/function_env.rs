@@ -64,7 +64,11 @@ impl Bindings {
         }
         Ok(())
     }
-    pub(super) fn declaration(&self, m: &Module) -> Res<String> {
+    pub(super) fn name(&self) -> String {
+        format!("IGATA_DYNAMIC_SITE_{}", self.id)
+    }
+
+    pub(super) fn declare(&self, m: &Module, out: &mut String) -> Res<()> {
         let mut functions = String::new();
         for &f in &self.functions {
             write!(
@@ -169,7 +173,8 @@ impl Bindings {
             m.canonical(t),
             signature(m, &m.types[t as usize])
         );
-        Ok(decl)
+        writeln!(out, "pub static {}:&dynamic::Site={decl};", self.name())?;
+        Ok(())
     }
 }
 
@@ -847,6 +852,7 @@ pub(super) fn encode_with_phase(
     let mut s = String::new();
     let mut envs = BTreeMap::new();
     let mut sites = vec![];
+    let mut site_ids = BTreeMap::new();
     let mut call_ranges = Vec::new();
     let mut candidates = vec![];
     while i + 1 < tokens.len() {
@@ -878,10 +884,16 @@ pub(super) fn encode_with_phase(
             continue;
         }
         if word(i) == "func.new" {
+            // Reuse only within a single module. Code memory, expected
+            // signature and environment all contribute to cache identity.
+            let key = (name(i + 1)?, name(i + 2)?, name(i + 3)?);
+            let id = site_ids.entry(key).or_insert_with(|| {
+                sites.push(key);
+                sites.len() - 1
+            });
             let begin = s.len();
-            write!(s, "call {prefix}{} ", sites.len())?;
+            write!(s, "call {prefix}{id} ")?;
             call_ranges.push(begin..s.len());
-            sites.push((name(i + 1)?, name(i + 2)?, name(i + 3)?));
             i += 4;
             continue;
         }
@@ -1264,12 +1276,13 @@ mod tests {
     fn identical_hints_share_one_specialization_and_bad_neighbors_are_skipped() {
         let text = r#"(module
             (type $t (func (result i32)))
-            (memory 1) (env $e)
+            (memory 1) (memory 1) (env $e)
             (data $code_bad "\00\42\00\0b")
             (data $code_a "\00\41\2a\0b")
             (data $code_b "\00\41\2a\0b")
             (func i32.const 0 i32.const 4 func.new 0 $t $e drop
-                  i32.const 4 i32.const 4 func.new 0 $t $e drop))"#;
+                  i32.const 4 i32.const 4 func.new 0 $t $e drop
+                  i32.const 4 i32.const 4 func.new 1 $t $e drop))"#;
         let (bytes, map) = encode(text, &mut Default::default()).unwrap();
         assert_eq!(map.len(), 2);
         // One caller, two runtime sites and one shared candidate body.
