@@ -35,3 +35,16 @@ The live-input, resource, borrow-scope, gc-queued and gc-mixed-stream guests cov
 ## Verification
 
 Run the component, collector and parser tests with `cargo test --locked --features wit --lib --test component --test gc`. Generated guests execute the linked code in fresh packages. Validation-only tests reject mismatched closure sharedness, invalid capture types and extra results.
+
+## Dispatch costs
+
+The [paired run](https://github.com/mkusaka/igata/actions/runs/52742577332) compared the compiler at cfdb76bb with 7287a728. The generated guest used the speed profile and the Rust release build on one Instabox medium runner. Each process discarded five warm-ups and took the median of 31 exports, each performing 50,000 iterations. Both workloads checked the final context value after every timed call.
+
+| Loop | Baseline medians (ns) | Candidate medians (ns) |
+| --- | ---: | ---: |
+| context.set | 1,040,210 and 1,060,200 | 869,100 and 855,540 |
+| context.get followed by context.set | 2,051,240 and 2,035,250 | 1,891,610 and 1,905,270 |
+
+An intrinsic that switches stacks needs its arguments to outlive the register borrow. At most four words fit in the new local array. Larger calls retain the owned-vector path. The write loop avoids 50,000 input vector allocations per invocation. Output vectors still cost allocations on reads. The mean of the two medians decreased by 17.9% for writes and 7.1% for increments in this run. These are local dispatch measurements.
+
+Run `bash scripts/perf-component-gc.sh async` with `IGATA_BASE` and `IGATA_BIN` set to baseline and candidate executables. Both must enable components. Execution order is baseline, candidate, candidate, baseline.
