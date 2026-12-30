@@ -317,3 +317,27 @@ expect_error --table "sales=$work/sales.tsv" 'SELECT * FROM sales TABLESAMPLE BE
 printf 'a\tb\n1.24\t2.48\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --script "CREATE TABLE t(a STRING(2)); INSERT t VALUES('abc');"
+
+printf 'g:GEOGRAPHY\nMULTIPOINT((5 0),(2 0))\nGEOMETRYCOLLECTION EMPTY\n' > "$work/places.tsv"
+"$cli" --table "places=$work/places.tsv" '
+    SELECT ST_X(ST_CLOSESTPOINT(g, ST_GEOGPOINT(0,0))) AS nearest_x,
+        ST_DISTANCE(g, ST_GEOGPOINT(0,0)) BETWEEN 222000 AND 223000 AS expected_distance
+    FROM places ORDER BY ST_ISEMPTY(g)' > "$work/out.tsv"
+printf 'nearest_x\texpected_distance\n2\ttrue\n\\N\t\\N\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+
+"$cli" 'WITH t AS (SELECT [1.0,1.0,3.0] AS v)
+    SELECT COSINE_DISTANCE(v,v) BETWEEN 0.0 AND 2.0 AS in_range FROM t' > "$work/out.tsv"
+printf 'in_range\ntrue\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+
+# This index fits the path parser's usize only on a 64-bit host.
+if [[ $(getconf LONG_BIT) == 64 ]]; then
+    "$cli" --param low:INT64=-9223372036854775808 --param high:INT64=9223372036854775807 '
+        WITH t AS (SELECT CAST(MAP{@low:7,@high:8} AS VARIANT) AS v)
+        SELECT CAST(VARIANT_QUERY(v,"$[9223372036854775807]") AS INT64) AS last_key,
+            VARIANT_QUERY(v,"$[9223372036854775808]") IS NULL AS missing_key
+        FROM t' > "$work/out.tsv"
+    printf 'last_key\tmissing_key\n8\ttrue\n' > "$work/expected.tsv"
+    cmp "$work/expected.tsv" "$work/out.tsv"
+fi
