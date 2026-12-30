@@ -268,6 +268,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn direct_gc_tail_calls_resume_with_all_results() {
+    run_fixture("gc-direct-poll", include_str!("fixtures/gc-direct-poll.in"));
+}
+
+#[test]
 fn direct_lifts_without_a_core_module() {
     run_fixture("direct-lifts", include_str!("fixtures/direct-lifts.in"));
 }

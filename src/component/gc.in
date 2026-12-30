@@ -550,15 +550,35 @@ impl<H: Host> Instance<H> {
         if sig.packed {
             return self.start_subtask(index, sig, destination, values, queued);
         }
-        self.transfer_handles(T::Product(sig.params), &mut values)?;
+        let defer = sig.async_ && (self.has_ready_thread() || self.can_defer());
+        let loans = self.take_handles(T::Product(sig.params), &mut values, defer)?;
         let V::Product(args) = values else {
             return Err(BAD);
         };
+        // Legacy explicit types return a value, with no status slot.
+        // Keep the borrow until the result reaches the caller's registers.
+        if defer {
+            let loan = if loans.is_empty() { 0 } else { self.reserve_handles(1)? };
+            let call = match LOWER[index] {
+                Lower::Guest(ordinal, _) => self.start_bridge(ordinal, &args, reuse)?,
+                Lower::Host(interface, name, _) => self.host.canonical_start(interface, name, &args)?,
+                _ => return Err(BAD),
+            };
+            match call {
+                ComponentCall::Ready(value) => return self.gc_direct_result(sig, &slots[count..], value),
+                ComponentCall::Cancelled => return Err(Trap::Cancelled),
+                ComponentCall::Pending(token) => {
+                    self.park_wait(base, ThreadWait::DirectGc {
+                        binding: index, count, token, cancel: false, loan,
+                    })?;
+                    self.retain_loans(loan, loans);
+                    return Ok(vec![0; slots.len() - count]);
+                }
+            }
+        }
         let result = match LOWER[index] {
             Lower::Guest(ordinal, _) => self.bridge(ordinal, &args, reuse)?,
             Lower::Host(interface, name, _) if sig.async_ => {
-                // The GC core signature has a direct result, with no status
-                // slot. Drive pending host work before resuming the caller.
                 let mut call = self.host.canonical_start(interface, name, &args)?;
                 let mut cancel = false;
                 loop {
@@ -577,13 +597,55 @@ impl<H: Host> Instance<H> {
             Lower::Host(interface, name, _) => self.host.canonical(interface, name, &args)?,
             _ => return Err(BAD),
         };
+        self.gc_direct_result(sig, &slots[count..], result)
+    }
+
+    fn poll_direct_gc(&mut self, wait: &mut ThreadWait) -> R<Option<Vec<u64>>> {
+        let ThreadWait::DirectGc { binding, count, token, cancel, loan } = wait else {
+            return Err(BAD);
+        };
+        let reply = (|| {
+            self.rt.tick(1)?;
+            *cancel |= self.task()?.cancel_requested || self.host.canonical_cancel_requested();
+            match LOWER[*binding] {
+                Lower::Host(_, _, sig) => Ok((sig, self.host.canonical_poll(*token, *cancel)?)),
+                Lower::Guest(ordinal, sig) => {
+                    let reuse = LIFT[ordinal].2.gc;
+                    Ok((Sig { reuse, ..sig }, self.poll_bridge(ordinal, *token, *cancel)?))
+                }
+                _ => Err(BAD),
+            }
+        })();
+        if !matches!(reply, Ok((_, ComponentCall::Pending(_)))) {
+            self.release_loans(*loan)?;
+        }
+        let (sig, call) = reply?;
+        match call {
+            ComponentCall::Pending(next) => {
+                *token = next;
+                Ok(None)
+            }
+            ComponentCall::Cancelled => {
+                if *cancel {
+                    self.task()?.cancelled = true;
+                }
+                Err(Trap::Cancelled)
+            }
+            ComponentCall::Ready(result) => {
+                let (_, slots) = gc_shape(GC_LOWERS[*binding])?;
+                self.gc_direct_result(sig, &slots[*count..], result).map(Some)
+            }
+        }
+    }
+
+    fn gc_direct_result(&mut self, sig: Sig, slots: &[u32], result: Option<V>) -> R<Vec<u64>> {
         match (sig.result, result) {
             (T::Unit, None) => Ok(Vec::new()),
             (T::Unit, _) | (_, None) => Err(BAD),
             (ty, Some(v)) => self.lower_checked(|vm| {
                 let mut budget = MAX_BYTES;
                 let mut roots = Vec::new();
-                if reuse {
+                if sig.reuse {
                     v.source_roots(&mut roots);
                 }
                 let mut words = Vec::new();
@@ -592,7 +654,7 @@ impl<H: Host> Instance<H> {
                     ty,
                     sig.output,
                     &v,
-                    &slots[count..],
+                    slots,
                     &mut words,
                     &mut budget,
                     &mut roots,

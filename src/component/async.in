@@ -99,7 +99,7 @@ impl<H: Host> Instance<H> {
                     && self.task()?.bridge_token.is_some()
                     && !self.task()?.cancelled
                 {
-                    self.task()?.pause = Some(Box::new(Pause::Callback(packed)));
+                    self.task()?.pause = Some(Pause::Callback(packed));
                     return Ok(Vec::new());
                 }
                 let event = match packed & 15 {
@@ -346,15 +346,8 @@ impl<H: Host> Instance<H> {
                 SUBTASK_RETURNED
             }
             Ok(ComponentCall::Pending(token)) => {
-                let s = self.scheduler();
-                if !loans.is_empty() {
-                    s.outstanding += loans.len();
-                    for &loan in &loans {
-                        *s.lent.entry(loan).or_default() += 1;
-                    }
-                    s.loans.insert(id, loans);
-                }
-                s.tasks.get_mut(&id).ok_or(BAD)?.token = token;
+                self.retain_loans(id, loans);
+                self.scheduler().tasks.get_mut(&id).ok_or(BAD)?.token = token;
                 (id << 4) | 1
             }
             other => {
@@ -435,6 +428,16 @@ impl<H: Host> Instance<H> {
         s.starting.remove(&id);
         s.membership.remove(&id);
         self.release_loans(id)
+    }
+    fn retain_loans(&mut self, id: u32, loans: Vec<u32>) {
+        if !loans.is_empty() {
+            let s = self.scheduler();
+            s.outstanding += loans.len();
+            for &loan in &loans {
+                *s.lent.entry(loan).or_default() += 1;
+            }
+            s.loans.insert(id, loans);
+        }
     }
     fn release_loans(&mut self, id: u32) -> R<()> {
         let s = self.scheduler();
