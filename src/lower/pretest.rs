@@ -25,17 +25,110 @@ fn decrement(test: &Operator<'_>, literal: &Operator<'_>, step: &Operator<'_>) -
     )
 }
 
-fn header(counter: u32, cost: usize, test: &Operator<'_>) -> String {
+// Rotation distributes over a bitwise reduction. Four updates of
+// a = rot(a) OP n are equivalent to rot^4(a) OP rot^3(n) OP
+// rot^2(n-1) OP rot(n-2) OP (n-3). The rotated terms no longer
+// depend on a. Always retain a scalar suffix, including the last
+// trip, for scratch slots, locals and ordinary dispatch accounting.
+fn rotated(body: &[Instruction<'_>], counter: u32, tail: bool) -> Option<String> {
+    let (body, dest) = if tail {
+        if counter != 1 {
+            return None;
+        }
+        let mut rest = body;
+        // Constants written only to fresh locals cannot affect the
+        // parameters. Self-tail dispatch resets them before each trip.
+        while let [
+            (I32Const { .. } | I64Const { .. }, ..),
+            (LocalSet { local_index }, ..),
+            more @ ..,
+        ] = rest
+        {
+            if *local_index <= counter {
+                return None;
+            }
+            rest = more;
+        }
+        (rest, 0)
+    } else {
+        let [ops @ .., (LocalSet { local_index }, ..)] = body else {
+            return None;
+        };
+        (ops, *local_index)
+    };
+    let [
+        (LocalGet { local_index: acc }, ..),
+        (amount, ..),
+        (rotation, ..),
+        (
+            LocalGet {
+                local_index: source,
+            },
+            ..,
+        ),
+        (op, ..),
+    ] = body
+    else {
+        return None;
+    };
+    if *acc != dest || *source != counter || dest == counter {
+        return None;
+    }
+    let (ty, k) = match amount {
+        I32Const { value } => ("u32", *value as u32 & 31),
+        I64Const { value } => ("u64", *value as u32 & 63),
+        _ => return None,
+    };
+    let rot = match rotation {
+        I32Rotl | I64Rotl => "rotate_left",
+        I32Rotr | I64Rotr => "rotate_right",
+        _ => return None,
+    };
+    let combine = match op {
+        I32Xor | I64Xor => "^",
+        I32Or | I64Or => "|",
+        I32And | I64And => "&",
+        _ => return None,
+    };
+    Some(format!(
+        "let prefix=extra&!3;
+         let mut a=x[{dest}] as {ty};
+         let mut n=x[{counter}] as {ty};
+         for _ in 0..prefix/4{{
+             a=a.{rot}({r4}){combine}n.{rot}({r3})
+               {combine}n.wrapping_sub(1).{rot}({r2})
+               {combine}n.wrapping_sub(2).{rot}({k})
+               {combine}n.wrapping_sub(3);
+             n=n.wrapping_sub(4);
+         }}
+         x[{dest}]=a as u64;
+         x[{counter}]=n as u64;
+         for _ in prefix..=extra{{",
+        r4 = k * 4,
+        r3 = k * 3,
+        r2 = k * 2
+    ))
+}
+
+fn header(
+    counter: u32,
+    cost: usize,
+    test: &Operator<'_>,
+    body: &[Instruction<'_>],
+    tail: bool,
+) -> String {
     let mask = if matches!(test, I32Eqz) {
         " as u32 as u64"
     } else {
         ""
     };
     let cap = (1024 / cost - 1).min(63);
+    let opening = rotated(body, counter, tail);
+    let opening = opening.as_deref().unwrap_or("for _ in 0..=extra{");
     format!(
         "let extra=(x[{counter}]{mask}).wrapping_sub(1).min({cap}).min(rt.limits.fuel/{cost});
         rt.limits.fuel-=extra*{cost};
-        for _ in 0..=extra{{"
+        {opening}"
     )
 }
 
@@ -96,7 +189,7 @@ pub(super) fn loops(
                 .is_none()
             && pure(raw, body, *counter)
         {
-            batches.insert(start, header(*counter, end + 1 + 3, test));
+            batches.insert(start, header(*counter, end + 1 + 3, test, body, false));
         }
     }
 }
@@ -186,5 +279,8 @@ pub(super) fn tail(
     {
         return None;
     }
-    Some((start, header(*counter, checks + body.len() + 4, test)))
+    Some((
+        start,
+        header(*counter, checks + body.len() + 4, test, body, true),
+    ))
 }

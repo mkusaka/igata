@@ -601,3 +601,37 @@ variant), copy moved from 0.0844 to 0.0746 ns/byte and sum from 0.0427 to
 The ranges overlapped. The extra branches were removed because the
 measurement did not establish a consistent improvement. The separate
 fill optimization still uses the full private prefix.
+
+### Rotate and combine recurrences
+
+For a guarded countdown with a single accumulator, rotation distributes
+over AND, OR and XOR. Combining four iterations in a balanced tree shortens
+the dependency chain. The scalar suffix retains the final iteration and
+its local state. The rewrite stays within a funded polling interval.
+Differential tests cover 34,560 combinations of function, seed, counter and
+fuel, including profile counters and traps.
+
+Five ABBA rounds on the passes fixture (100,000 iterations, three warmups,
+101 samples per process) produced these medians of ten medians, in ns per
+iteration. Each candidate had its own baseline.
+
+| Candidate | Tail before / after | Scan before / after |
+| --- | --- | --- |
+| Poll cap 4096 on uninterrupted runs | 0.5896 / 0.5869 | 0.5905 / 0.5862 |
+| Four iterations | 0.6331 / 0.3801 | 0.6067 / 0.3775 |
+| Eight iterations | 0.6305 / 0.4171 | 0.6165 / 0.4394 |
+
+Keep four and retain the original polling cap. A fresh run of
+`scripts/perf-translators.sh` against wasm2rs 0.8.1 matched all 18 checksum
+pairs. Medians of three runs on this host follow. Arithmetic is close
+enough to treat as a tie. These are kernel results, not whole-application
+speedups.
+
+| Kernel | igata | wasm2rs |
+| --- | ---: | ---: |
+| Tail | 0.2933 | 0.6046 |
+| Scan | 0.3643 | 0.5966 |
+| Arithmetic | 2.9359 | 2.9444 |
+| Copy | 0.1815 | 1.0052 |
+| Fill | 0.0250 | 0.0437 |
+| Sum | 0.1790 | 0.5884 |

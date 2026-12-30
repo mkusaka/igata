@@ -25,6 +25,9 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         );
         assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
     }
+    if name == "rotations" {
+        assert_eq!(source.matches("let prefix=extra").count(), 24);
+    }
     if name == "pretest" {
         assert_eq!(source.matches("for _ in 0..=extra").count(), 4);
     }
@@ -617,5 +620,70 @@ fn mixed_memory_batches_match_scalar_traps_fuel_and_bytes() {
     }
     "#,
         false,
+    );
+}
+
+#[test]
+fn rotation_groups_keep_scalar_fuel_counts_and_width() {
+    use std::fmt::Write;
+    let mut wat = String::from(
+        "(module (global $i32 (mut i32) (i32.const 1)) (global $i64 (mut i64) (i64.const 1))",
+    );
+    let mut n = 0;
+    for ty in ["i32", "i64"] {
+        for rot in ["rotl", "rotr"] {
+            for (op, amount) in [("xor", -7), ("or", 33), ("and", 64)] {
+                let expr =
+                    format!("local.get 0 {ty}.const {amount} {ty}.{rot} local.get 1 {ty}.{op}");
+                for tail in [false, true] {
+                    for slow in [false, true] {
+                        let step = if slow {
+                            format!("global.get ${ty}")
+                        } else {
+                            format!("{ty}.const 1")
+                        };
+                        let dec = format!("local.get 1 {step} {ty}.sub");
+                        write!(
+                            wat,
+                            r#"(func $f{n} (export "f{n}") (param {ty} {ty}) (result {ty})"#
+                        )
+                        .unwrap();
+                        if tail {
+                            write!(wat,"(local i32) local.get 1 {ty}.eqz if local.get 0 return end local.get 2 if unreachable end i32.const 13 local.set 2 {expr} {dec} return_call $f{n})").unwrap();
+                        } else {
+                            write!(wat,"block loop local.get 1 {ty}.eqz br_if 1 {expr} local.set 0 {dec} local.set 1 br 0 end end local.get 0)").unwrap();
+                        }
+                        n += 1;
+                    }
+                }
+            }
+        }
+    }
+    wat.push(')');
+    guest(
+        "rotations",
+        &wat,
+        r#"
+        use igata_guest::{Instance,Limits};
+        fn main(){
+            let mut vm=Instance::new((),Limits::default()).unwrap();
+            for i in (0..48).step_by(2) {
+                for seed in [0,1,0xabcdef07,0x7fff0000ffffeeee,u64::MAX] {
+                    for n in [0,1,3,4,5,7,8,9,62,63,64,65,127,128,129,513,1<<32,u64::MAX] {
+                        for fuel in [0,1,11,15,16,62,63,64,65,66,127,128,129,999,4096,12000] {
+                            let mut run=|id:usize| {
+                                vm.rt.limits.fuel=fuel;
+                                vm.rt.function_counts.fill(0);
+                                let r=vm.invoke(&format!("f{id}"),&[seed,n]);
+                                (r,vm.rt.limits.fuel,vm.rt.function_counts[id])
+                            };
+                            assert_eq!(run(i),run(i+1),"{i} {seed} {n} {fuel}");
+                        }
+                    }
+                }
+            }
+        }
+    "#,
+        true,
     );
 }
