@@ -1,4 +1,5 @@
 (module
+  (type $word (func (result i32)))
   (import "host" "first" (global $f (mut funcref)))
   (import "host" "second" (global $alias (mut funcref)))
   (import "host" "cell" (global $cell (mut externref)))
@@ -12,4 +13,6 @@
   (func (export "exchange") (param externref) (result externref)
     global.get $cell local.get 0 global.set $cell)
   (func (export "other") (result i32) i32.const 17)
-  (export "reexport" (global $alias)))
+  (export "reexport" (global $alias))
+  (func (export "call") (result i32)
+    global.get $f ref.cast (ref $word) call_ref $word))

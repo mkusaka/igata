@@ -1,12 +1,13 @@
-// Host tables retain the original single-guest lease. A guest definition
-// can be imported in several instances; on the first link promote local
-// function IDs to store tokens and charge every mounted index on growth.
+// Every imported index contributes to its instance's quota. References
+// in host tables use store tokens. Defined tables promote local values
+// lazily on the first link to another instance.
 type Encoder = dyn Fn(&Runtime,bool,u64) -> Result<u64,Trap> + Send + Sync;
 
 #[derive(Clone, Default)]
 struct TableCodec {
     id: u64,
     callback: Option<Arc<Encoder>>,
+    resolve: Option<Arc<dyn Fn(u64) -> u64 + Send + Sync>>,
     tokens: Arc<Mutex<TableTokens>>,
 }
 
@@ -25,8 +26,14 @@ impl std::fmt::Debug for TableCodec {
 impl TableCodec {
     fn decode(&self, raw: u64) -> u64 {
         if raw >> 59 != 7 && raw >> 58 != 13 { return raw; }
-        self.tokens.lock().unwrap_or_else(|e| e.into_inner())
-            .decode.get(&raw).copied().unwrap_or(raw)
+        let mut tokens = self.tokens.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(&local) = tokens.decode.get(&raw) { return local; }
+        // The host may have stored this instance's own export before
+        // any Wasm write registered its reverse mapping.
+        let local = self.resolve.as_ref().map_or(raw, |resolve| resolve(raw));
+        if local != raw { tokens.encode.insert((raw >> 59 == 7,local),raw); }
+        tokens.decode.insert(raw,local);
+        local
     }
 
     fn decode_all(&self, entries: &[u64]) -> Result<Vec<u64>,Trap> {
@@ -50,19 +57,18 @@ pub struct BoundTable(Arc<Mutex<BoundEntries>>);
 struct BoundEntries {
     values: Vec<u64>,
     cap: u32,
-    owner: u64,
     budgets: Vec<TableBudget>,
-    export: Option<bool>,
+    function: bool,
     linked: bool,
 }
 
 impl BoundTable {
-    pub fn new(min: u32, max: u32, initial: u64, owner: u64) -> Result<Self, Trap> {
+    pub fn new(min: u32, max: u32, initial: u64, function: bool) -> Result<Self, Trap> {
         if min > max { return Err(Trap::ResourceLimitExceeded); }
         let mut values = Vec::new();
         extend_to(&mut values, min as usize, initial)?;
         Ok(Self(Arc::new(Mutex::new(BoundEntries {
-            values, cap: max, owner, budgets: Vec::new(), export: None, linked: false,
+            values, cap: max, budgets: Vec::new(), function, linked: true,
         }))))
     }
 
@@ -76,25 +82,23 @@ impl BoundTable {
         let state = self.lock();
         let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
         let value = *state.values.get(idx).ok_or(Trap::TableOutOfBounds)?;
-        Ok((value, state.owner))
+        Ok((value, 0))
     }
 
-    pub fn set(&self, index: u64, value: u64, owner: Option<u64>) -> Result<(), Trap> {
+    pub fn set(&self, index: u64, value: u64) -> Result<(), Trap> {
         let mut state = self.lock();
         let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
         if idx >= state.values.len() { return Err(Trap::TableOutOfBounds); }
-        state.check(value, owner)?;
         state.values[idx] = value;
         Ok(())
     }
 
-    pub fn grow(&self, delta: u64, value: u64, owner: Option<u64>) -> u64 {
+    pub fn grow(&self, delta: u64, value: u64) -> u64 {
         let mut state = self.lock();
         let old = state.values.len() as u64;
         let Some(new) = old.checked_add(delta).filter(|&n| n <= u64::from(state.cap)) else {
             return GROW_FAILED;
         };
-        if state.check(value, owner).is_err() { return GROW_FAILED; }
         let budgets = state.budgets.iter().filter_map(|b| {
             b.remaining.upgrade().map(|r| (r, delta.saturating_mul(b.aliases)))
         }).collect::<Vec<_>>();
@@ -110,14 +114,8 @@ impl BoundTable {
 }
 
 impl BoundEntries {
-    fn mount(&mut self, id: u64, budget: &Arc<Mutex<u64>>) -> Result<(),Trap> {
+    fn mount(&mut self, budget: &Arc<Mutex<u64>>) -> Result<(),Trap> {
         self.budgets.retain(|b| b.remaining.strong_count() != 0);
-        if self.owner != id && self.export.is_none() {
-            if !self.budgets.is_empty() || self.values.iter().any(|&v| v != u64::MAX && v >> 60 != 3) {
-                return Err(Trap::InvalidReference);
-            }
-            self.owner = id;
-        }
         // Acquire quota locks in allocation order across all linked tables.
         match self.budgets.binary_search_by_key(&Arc::as_ptr(budget), |b| b.remaining.as_ptr()) {
             Ok(i) => self.budgets[i].aliases += 1,
@@ -128,22 +126,15 @@ impl BoundEntries {
         Ok(())
     }
 
-    fn check(&mut self, value: u64, owner: Option<u64>) -> Result<(), Trap> {
-        if let Some(id) = owner && value != u64::MAX && value >> 60 != 3 && id != self.owner {
-            if self.budgets.iter().any(|b| b.remaining.strong_count() != 0) || !self.values.iter().all(|&v| v == u64::MAX) {
-                return Err(Trap::InvalidReference);
-            }
-            self.owner = id;
-        }
-        Ok(())
-    }
 }
 
 impl Runtime {
     pub fn bind_tables(&mut self, id: u64, imports: &[BoundTable],
-        encode: impl Fn(&Runtime,bool,u64) -> Result<u64,Trap> + Send + Sync + 'static) -> Result<(), Trap> {
+        encode: impl Fn(&Runtime,bool,u64) -> Result<u64,Trap> + Send + Sync + 'static,
+        resolve: impl Fn(u64) -> u64 + Send + Sync + 'static) -> Result<(), Trap> {
         self.table_codec.id = id;
         self.table_codec.callback = Some(Arc::new(encode));
+        self.table_codec.resolve = Some(Arc::new(resolve));
         for i in 0..imports.len() {
             *self.table_mut(i)? = Vec::new();
         }
@@ -152,7 +143,7 @@ impl Runtime {
         self.table_quota = Arc::new(Mutex::new(left));
         for table in imports {
             let mut state = table.lock();
-            state.mount(id, &self.table_quota)?;
+            state.mount(&self.table_quota)?;
             let mut remaining = self.table_quota.lock().unwrap_or_else(|e| e.into_inner());
             *remaining = remaining.checked_sub(state.values.len() as u64).ok_or(Trap::ResourceLimitExceeded)?;
             self.bound_tables.push(Some(table.clone()));
@@ -165,11 +156,11 @@ impl Runtime {
         for &(index, function) in definitions {
             let cap = self.table_caps[index-1];
             let mut state = BoundEntries {
-                values: std::mem::take(self.table_mut(index)?), cap, owner: self.table_codec.id,
-                budgets: Vec::new(), export: Some(function), linked: false,
+                values: std::mem::take(self.table_mut(index)?), cap,
+                budgets: Vec::new(), function, linked: false,
             };
             // The initialized definition was already charged by bind_tables.
-            state.mount(self.table_codec.id, &self.table_quota)?;
+            state.mount(&self.table_quota)?;
             self.bound_tables[index] = Some(BoundTable(Arc::new(Mutex::new(state))));
         }
         Ok(())
@@ -182,7 +173,7 @@ impl Runtime {
     pub fn link_table(&self, index: usize) -> Result<BoundTable,Trap> {
         let table = self.bound_table(index).ok_or(Trap::UnknownImport)?;
         let mut state = table.lock();
-        let function = state.export.ok_or(Trap::UnknownImport)?;
+        let function = state.function;
         if !state.linked {
             let converted = self.encode_entries(function, &state.values)?;
             state.values = converted;
@@ -210,14 +201,14 @@ impl Runtime {
 
     fn encode_element(&self, table: &BoundTable, value: u64) -> Result<u64,Trap> {
         let state = table.lock();
-        if state.linked { self.export_entry(state.export.unwrap(),value) } else { Ok(value) }
+        if state.linked { self.export_entry(state.function,value) } else { Ok(value) }
     }
 
     fn fill_elements(&self, table: &BoundTable, dst: u64, value: u64, len: u64) -> Result<(),Trap> {
         let mut state = table.lock();
         let range = checked_span(dst, len, state.values.len(), Trap::TableOutOfBounds)?;
         if range.is_empty() { return Ok(()); }
-        let entry = if state.linked { self.export_entry(state.export.unwrap(),value)? } else { value };
+        let entry = if state.linked { self.export_entry(state.function,value)? } else { value };
         state.values[range].fill(entry);
         Ok(())
     }
@@ -227,7 +218,7 @@ impl Runtime {
         let range = checked_span(dst, values.len() as u64, state.values.len(), Trap::TableOutOfBounds)?;
         let converted;
         let data = if state.linked {
-            converted = self.encode_entries(state.export.unwrap(),values)?;
+            converted = self.encode_entries(state.function,values)?;
             converted.as_slice()
         } else { values };
         state.values[range].copy_from_slice(data);
@@ -238,7 +229,7 @@ impl Runtime {
         if let Some(table) = self.bound_table(t) {
             if delta == 0 { return table.size(); }
             let Ok(value) = self.encode_element(table, init) else { return GROW_FAILED; };
-            return table.grow(delta, value, None);
+            return table.grow(delta, value);
         }
         let Some(&cap) = self.table_caps.get(t - 1) else { return GROW_FAILED; };
         let mut left = self.table_quota.lock().unwrap_or_else(|e| e.into_inner());
@@ -272,7 +263,7 @@ impl Runtime {
             let to = checked_span(dst, len, out.values.len(), err)?;
             let data = &input.values[from];
             if out.linked && !input.linked {
-                let values = self.encode_entries(out.export.unwrap(),data)?;
+                let values = self.encode_entries(out.function,data)?;
                 out.values[to].copy_from_slice(&values);
             } else if input.linked && !out.linked {
                 out.values[to].copy_from_slice(&self.table_codec.decode_all(data)?);

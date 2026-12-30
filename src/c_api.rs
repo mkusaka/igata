@@ -281,8 +281,7 @@ impl Adapter {
                             }
                             TypeRef::Global(g) => {
                                 flags = u8::from(g.shared);
-                                let local = g.mutable && matches!(g.content_type, ValType::Ref(_));
-                                global_slots.push((slot, local, value_kind(g.content_type)?));
+                                global_slots.push((slot, value_kind(g.content_type)?));
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
                             }
                             TypeRef::Tag(t) => {
@@ -532,7 +531,7 @@ impl Adapter {
         )?;
         writeln!(
             functions,
-            "static GLOBAL_SLOTS:&[(usize,bool,u8)]=&{global_slots:?};"
+            "static GLOBAL_SLOTS:&[(usize,u8)]=&{global_slots:?};"
         )?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
         for &ty in &m.tags[tag_arities.len()..] {
