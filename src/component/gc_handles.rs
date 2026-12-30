@@ -2,7 +2,7 @@
 //! had no option vector. A private marker keeps resource type remapping intact.
 use super::*;
 use wasm_encoder as e;
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq)]
 pub(super) struct Handle {
     pub tag: u8,
     pub resource: u32,
@@ -20,18 +20,19 @@ impl Handle {
         }
         None
     }
-    pub fn name(tag: u8) -> String {
-        format!("handle-{tag}")
+    pub fn name(self, wide: bool) -> String {
+        format!("handle-{}-0-{}-{}", self.tag, self.resource, wide as u8)
     }
-    pub fn signature(tag: u8, types: &mut e::TypeSection) {
+    pub fn signature(self, types: &mut e::TypeSection, wide: bool) {
         use e::ValType::{I32, Ref};
         let handle = Ref(e::RefType {
             nullable: false,
             heap_type: e::HeapType::EXTERN,
         });
-        match tag {
-            2 => types.ty().function([I32], [handle]),
-            4 => types.ty().function([handle], [I32]),
+        let rep = if wide { e::ValType::I64 } else { I32 };
+        match self.tag {
+            2 => types.ty().function([rep], [handle]),
+            4 => types.ty().function([handle], [rep]),
             _ => types.ty().function([handle], []),
         }
     }

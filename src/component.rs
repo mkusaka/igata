@@ -105,6 +105,8 @@ struct Schema<'a> {
     remaining: usize,
     witness: usize,
     resources: BTreeMap<ct::ResourceId, u32>,
+    wide_resources: BTreeSet<u32>,
+    lift_borrows: bool,
     channels: BTreeSet<String>,
     owner: u32,
 }
@@ -201,7 +203,11 @@ impl Schema<'_> {
                     .join(",")
             ),
             D::Own(id) => format!("T::Own({})", self.resource(id)),
-            D::Borrow(id) => format!("T::Borrow({})", self.resource(id)),
+            D::Borrow(id) => {
+                let kind = self.resource(id);
+                let wide = self.lift_borrows && self.wide_resources.contains(&kind);
+                format!("T::Borrow(({kind},{wide}))")
+            }
             D::Flags(names) if names.len() <= 32 => format!("T::Flags({})", names.len()),
             D::Enum(names) => format!("T::Sum(&[T::Unit;{}])", names.len()),
             D::Option { ty: t, .. } => format!("T::Sum(&[T::Unit,{}])", sub(t)?),
@@ -257,12 +263,14 @@ impl Schema<'_> {
             let args = sig.params.iter().map(|(_, ty)| *ty).chain(sig.result);
             self.check_gc(args, core_index, options)?;
         }
+        self.lift_borrows = !lower && !gc;
         let params = sig
             .params
             .iter()
             .map(|(_, ty)| self.ty(*ty, 0))
             .collect::<Res<Vec<_>>>()?
             .join(",");
+        self.lift_borrows = false;
         let result = self.optional(sig.result, 0)?;
         let sig = Self::descriptor(params, result, options, core, linker, gc)?;
         Ok(if packed {
@@ -410,7 +418,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     bindings.push_str(include_str!("component/resources.in"));
     writeln!(
         bindings,
-        "static LOCAL_RESOURCES:&[(u32,Option<&str>)]=&{resource_types:?};"
+        "static LOCAL_RESOURCES:&[(u32,bool,Option<&str>)]=&{resource_types:?};"
     )?;
     bindings.push_str(include_str!("component/files.in"));
     writeln!(

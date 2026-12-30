@@ -88,7 +88,7 @@ instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
 result. This is a logical budget, independent of the runtime memory cap.
 Adapters require private memory. Core code can also use separate shared
-memories. Non-i32 resource representations remain unsupported.
+memories. Resource representations can be i32 or i64.
 
 ### GC canonical ABI
 
@@ -358,7 +358,14 @@ Runtime checks reject forged tags, wrong resource identities and repeated
 drops. GC error creation and debug-message retrieval also accept explicit
 core signatures with a non-null external reference.
 
-Local i32 resources support `resource.new`, `resource.rep` and `resource.drop`.
+[64-bit resources](../tests/guests/resource64.wat) use
+`ComponentValue::Handle64(u64)` at the Rust boundary. Guest handle
+indices remain 32-bit. The underlying representation keeps all 64 bits
+through creation, ownership transfer, local borrows, GC handle boxing,
+representation queries and destructor calls. A handle with the wrong
+width is rejected before entering the guest.
+
+Local i32 and i64 resources support `resource.new`, `resource.rep` and `resource.drop`.
 Dropping an owner removes the entry before invoking the optional guest
 destructor, even when that call traps. Nested calls reuse the original
 instance and fuel budget. An explicitly bound resource type retains its defining
@@ -550,7 +557,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 33
+With `wit` enabled, [the component suite](../tests/component.rs) runs 34
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -558,7 +565,7 @@ projects split across three Cargo code shards.
 |---|---|
 | 14 input and adapter tests | Scalar, reference, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
-| 4 resource tests | GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
+| 5 resource tests | 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 8 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 

@@ -14,7 +14,7 @@ pub(super) struct Graph<'a> {
     pub threads: bool,
     pub lifts: Vec<String>,
     pub channels: BTreeSet<String>,
-    pub resource_types: Vec<(u32, Option<String>)>,
+    pub resource_types: Vec<(u32, bool, Option<String>)>,
     next_instance: u32,
     expanded: usize,
     schema_cost: usize,
@@ -210,6 +210,8 @@ impl<'a> Graph<'a> {
             remaining: 65536,
             witness: self.witness,
             resources: Default::default(),
+            wide_resources: Default::default(),
+            lift_borrows: false,
             channels: Default::default(),
             owner,
         };
@@ -240,12 +242,11 @@ impl<'a> Graph<'a> {
                 ComponentTypeSection(s) => {
                     for ty in s {
                         if let ComponentType::Resource { rep, dtor } = ty? {
-                            if rep != ValType::I32 {
-                                return Err(
-                                    "only i32 resource representations are supported".into()
-                                );
-                            }
                             let id = schema.resource_at(type_count)?;
+                            let wide = rep == ValType::I64;
+                            if wide {
+                                schema.wide_resources.insert(id);
+                            }
                             let dtor = dtor.map(|i| {
                                 let name = format!("resource-destructor-{id}");
                                 self.linker
@@ -253,7 +254,7 @@ impl<'a> Graph<'a> {
                                     .insert(name.clone(), core[f][i as usize]);
                                 name
                             });
-                            self.resource_types.push((id, dtor));
+                            self.resource_types.push((id, wide, dtor));
                         }
                         type_count += 1;
                     }

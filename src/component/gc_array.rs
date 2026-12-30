@@ -62,7 +62,7 @@ pub(super) fn address_widths(bytes: &mut [u8]) -> Res<()> {
     let mut compact = false;
     let mut view = Cow::Borrowed(&*bytes);
     let patch = loop {
-        match wide_aliases(&view) {
+        match wide_aliases(&view, positions.len()) {
             Err(e)
                 if !normalized
                     && e.downcast_ref::<BinaryReaderError>()
@@ -105,14 +105,35 @@ fn constructor<'a>(s: &ComponentAliasSectionReader<'a>) -> Option<&'a str> {
         return None;
     };
     name.strip_prefix("array-")
+        .or_else(|| name.strip_prefix("handle-"))
 }
-fn wide_aliases(bytes: &[u8]) -> Res<Vec<bool>> {
+fn wide_aliases(bytes: &[u8], count: usize) -> Res<Vec<bool>> {
     let mut validator = Validator::new_with_features(features());
     let mut parser = Parser::new(0);
     parser.set_features(features());
     let mut patches = Vec::new();
+    let mut wide_resources = BTreeSet::new();
     for payload in parser.parse_all(bytes) {
+        if patches.len() == count {
+            break;
+        }
         let payload = payload?;
+        if let Payload::ComponentTypeSection(s) = &payload {
+            validator.payload(&payload)?;
+            let types = validator.types(0).ok_or("missing resource types")?;
+            let base = types.component_type_count() - s.count();
+            for (i, ty) in s.clone().into_iter().enumerate() {
+                if let ComponentType::Resource {
+                    rep: ValType::I64, ..
+                } = ty?
+                    && let ct::ComponentAnyTypeId::Resource(id) =
+                        types.component_any_type_at(base + i as u32)
+                {
+                    wide_resources.insert(id.resource());
+                }
+            }
+            continue;
+        }
         if let Payload::ComponentAliasSection(items) = &payload
             && let Some(suffix) = constructor(items)
         {
@@ -124,7 +145,14 @@ fn wide_aliases(bytes: &[u8]) -> Res<Vec<bool>> {
                 .parse::<u32>()?;
             let types = validator.types(0).ok_or("unknown constructor scope")?;
             let wide = match tag {
-                Some("67") => false,
+                Some("2" | "4") if src < types.component_type_count() => {
+                    let ct::ComponentAnyTypeId::Resource(id) = types.component_any_type_at(src)
+                    else {
+                        return Err("expected a resource type".into());
+                    };
+                    wide_resources.contains(&id.resource())
+                }
+                Some("3" | "30" | "67") => false,
                 Some("68") if src < types.memory_count() => types.memory_at(src).memory64,
                 Some("69") if src < types.table_count() => types.table_at(src).table64,
                 _ => return Err("unknown constructor source".into()),

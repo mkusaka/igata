@@ -53,6 +53,8 @@ pub enum ComponentValue {
     Product(Vec<ComponentValue>),
     Case(u32, Option<Box<ComponentValue>>),
     Handle(u32),
+    /// Local resource representation with a 64-bit core type.
+    Handle64(u64),
 }
 
 #[doc(hidden)]
@@ -67,7 +69,7 @@ pub use component_state::ComponentCall;
 #[doc(hidden)]
 pub struct ComponentResources {
     pub next: u32,
-    pub entries: std::collections::BTreeMap<u32, (u32, u32, bool)>,
+    pub entries: std::collections::BTreeMap<u32, (u32, u64, bool)>,
     pub borrow_count: usize,
     pub scheduler: component_state::Scheduler,
     pub nesting: usize,

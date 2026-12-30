@@ -70,7 +70,7 @@ struct Scope {
     exports: BTreeSet<u32>,
     event: bool,
     arrays: BTreeSet<gc_array::Array>,
-    handles: BTreeSet<u8>,
+    handles: BTreeSet<gc_handles::Handle>,
 }
 impl Scope {
     fn insert(mut self, dst: &mut e::Component) {
@@ -78,19 +78,23 @@ impl Scope {
         let mut funcs = e::FunctionSection::new();
         let mut exports = e::ExportSection::new();
         let mut code = e::CodeSection::new();
-        for tag in self.handles {
-            gc_handles::Handle::signature(tag, &mut self.types);
-            exports.export(
-                &gc_handles::Handle::name(tag),
-                e::ExportKind::Func,
-                funcs.len(),
-            );
+        let mut declare = |name: String| {
+            exports.export(&name, e::ExportKind::Func, funcs.len());
             funcs.function(self.count);
             self.count += 1;
             let mut f = e::Function::new([]);
             f.instruction(&e::Instruction::Unreachable)
                 .instruction(&e::Instruction::End);
             code.function(&f);
+        };
+        for handle in self.handles {
+            for wide in [false, true] {
+                if wide && !matches!(handle.tag, 2 | 4) {
+                    break;
+                }
+                handle.signature(&mut self.types, wide);
+                declare(handle.name(wide));
+            }
         }
         for array in self.arrays {
             for wide in [false, true] {
@@ -98,13 +102,7 @@ impl Scope {
                     break;
                 }
                 array.signature(&mut self.types, wide);
-                exports.export(&array.name(wide), e::ExportKind::Func, funcs.len());
-                funcs.function(self.count);
-                self.count += 1;
-                let mut f = e::Function::new([]);
-                f.instruction(&e::Instruction::Unreachable)
-                    .instruction(&e::Instruction::End);
-                code.function(&f);
+                declare(array.name(wide));
             }
         }
         if self.event {
@@ -188,9 +186,7 @@ impl ReencodeComponent for Projection {
                     };
                     let name = gc_array::Array::from(&op)
                         .map(|a| a.name(false))
-                        .or_else(|| {
-                            gc_handles::Handle::from(&op).map(|h| gc_handles::Handle::name(h.tag))
-                        })
+                        .or_else(|| gc_handles::Handle::from(&op).map(|h| h.name(false)))
                         .or_else(|| index.map(|i| i.to_string()));
                     if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
@@ -220,7 +216,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     let mut stack = vec![];
     let mut scope = Scope::default();
     let mut found = false;
-    let mut arrays = false;
+    let mut variable_width = false;
     for part in parser.parse_all(bytes) {
         match part? {
             Payload::Version {
@@ -268,7 +264,8 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                 for op in s {
                     let op = op?;
                     if let Some(handle) = gc_handles::Handle::from(&op) {
-                        scope.handles.insert(handle.tag);
+                        scope.handles.insert(handle);
+                        variable_width |= matches!(handle.tag, 2 | 4);
                         found = true;
                     }
                     if let Some(array) = gc_array::Array::from(&op) {
@@ -277,7 +274,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                             return Err("unknown constructor array type".into());
                         }
                         scope.arrays.insert(array);
-                        arrays = true;
+                        variable_width = true;
                         found = true;
                     }
                     if gc_wait::is_event(&op) {
@@ -305,7 +302,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     parser.set_features(features());
     view.parse_component(&mut dst, parser, bytes)?;
     let mut bytes = dst.finish();
-    if arrays {
+    if variable_width {
         gc_array::address_widths(&mut bytes)?;
     }
     Ok(Some((bytes, offsets)))
@@ -379,11 +376,8 @@ pub(super) fn validate_scopes(
             }
             Payload::ComponentTypeSection(items) => {
                 for ty in items {
-                    if let ComponentType::Resource { rep, .. } = ty? {
+                    if let ComponentType::Resource { .. } = ty? {
                         let t = types.get(&s.start).ok_or("missing resource scope")?;
-                        if rep != ValType::I32 {
-                            return Err("only i32 resource representations are supported".into());
-                        }
                         if let ct::ComponentAnyTypeId::Resource(resource) =
                             t.component_any_type_at(s.types)
                         {
@@ -408,6 +402,8 @@ pub(super) fn validate_scopes(
                             remaining: 65536,
                             witness,
                             resources: Default::default(),
+                            wide_resources: Default::default(),
+                            lift_borrows: false,
                             channels: Default::default(),
                             owner: 0,
                         };
@@ -448,6 +444,8 @@ pub(super) fn validate_scopes(
                             remaining: 65536,
                             witness,
                             resources: Default::default(),
+                            wide_resources: Default::default(),
+                            lift_borrows: false,
                             channels: Default::default(),
                             owner: 0,
                         };

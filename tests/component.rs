@@ -583,3 +583,8 @@ fn gc_resource_and_error_context_refs() {
     let err = igata::generate(&foreign, &tmp.0.join("foreign"), &Default::default()).unwrap_err();
     assert!(err.contains("local GC resource"), "{err}");
 }
+
+#[test]
+fn resource64_preserves_destructor_and_host_representations() {
+    run_fixture("resource64", include_str!("fixtures/resource64.in"));
+}

@@ -25,7 +25,7 @@ enum T {
     Stream(&'static T),
     ErrorContext,
     Own(u32),
-    Borrow(u32),
+    Borrow((u32, bool)),
     Flags(usize),
     List(&'static T),
     Sum(&'static [T]),
@@ -99,7 +99,7 @@ impl T {
             T::Unit => return fields(word, &[]),
             T::Bool | T::U8 | T::S8 | T::Flags(0..=8) => 1,
             T::U16 | T::S16 | T::Flags(9..=16) => 2,
-            T::U64 | T::S64 | T::F64 => 8,
+            T::U64 | T::S64 | T::F64 | T::Borrow((_, true)) => 8,
             T::String | T::List(_) => {
                 return Layout {
                     size: 2 * word,
@@ -446,12 +446,22 @@ impl<H: Host> Instance<H> {
             }
             (T::Future(_) | T::Stream(_), V::Handle(id)) => self.reclaim_end(t, *id)? as u64,
             (T::ErrorContext, V::String(msg)) => self.new_error(msg.clone())? as u64,
-            (T::Own(ty), V::Handle(x)) => self.insert_handle(ty, *x, true)? as u64,
-            (T::Borrow(ty), V::Handle(x)) => {
+            (T::Own(ty), V::Handle(x)) if !wide_resource(ty) => {
+                self.insert_handle(ty, *x as u64, true)? as u64
+            }
+            (T::Own(ty), V::Handle64(x)) if wide_resource(ty) => {
+                self.insert_handle(ty, *x, true)? as u64
+            }
+            (T::Borrow((ty, _)), V::Handle(_) | V::Handle64(_)) => {
+                let rep = match value {
+                    V::Handle(x) if !wide_resource(ty) => *x as u64,
+                    V::Handle64(x) if wide_resource(ty) => *x,
+                    _ => return Err(BAD),
+                };
                 if local(ty).is_some() && self.scheduler().owner == ty >> 20 {
-                    *x as u64
+                    rep
                 } else {
-                    self.insert_handle(ty, *x, false)? as u64
+                    self.insert_handle(ty, rep, false)? as u64
                 }
             }
             (T::Product(types), V::Product(values)) if types.len() == values.len() => {

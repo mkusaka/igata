@@ -14,8 +14,14 @@ enum Lower {
 fn local(ty: u32) -> Option<Option<&'static str>> {
     LOCAL_RESOURCES
         .iter()
-        .find(|(id, _)| *id == ty)
-        .map(|(_, dtor)| *dtor)
+        .find(|(id, _, _)| *id == ty)
+        .map(|(_, _, dtor)| *dtor)
+}
+
+fn wide_resource(ty: u32) -> bool {
+    LOCAL_RESOURCES
+        .iter()
+        .any(|&(id, wide, _)| id == ty && wide)
 }
 
 impl<H: Host> Instance<H> {
@@ -54,7 +60,7 @@ impl<H: Host> Instance<H> {
         result
     }
 
-    fn insert_handle(&mut self, ty: u32, rep: u32, owned: bool) -> R<u32> {
+    fn insert_handle(&mut self, ty: u32, rep: u64, owned: bool) -> R<u32> {
         let table = self.rt.resources.get_or_insert_with(Default::default);
         if table.entries.len() + table.scheduler.count() >= 65536 || table.next >= 0x0fff_ffff {
             return Err(LIMIT);
@@ -86,7 +92,7 @@ impl<H: Host> Instance<H> {
             } else {
                 0
             };
-            return Ok(vec![tag | self.insert_handle(ty, id, true)? as u64]);
+            return Ok(vec![tag | self.insert_handle(ty, raw, true)? as u64]);
         }
         let table = self.rt.resources.as_mut().ok_or(Trap::InvalidReference)?;
         let &(ty, rep, owned) = table.entries.get(&id).ok_or(Trap::InvalidReference)?;
@@ -94,7 +100,7 @@ impl<H: Host> Instance<H> {
             Lower::Rep(expected)
                 if expected == ty && local(ty).is_some() && table.scheduler.owner == ty >> 20 =>
             {
-                Ok(vec![rep as u64])
+                Ok(vec![rep])
             }
             Lower::Drop(expected) if expected == ty && !table.scheduler.lent.contains_key(&id) => {
                 // Remove before calling untrusted code. Even a trapping destructor
@@ -106,7 +112,7 @@ impl<H: Host> Instance<H> {
                     if let Some(name) = dtor {
                         let owner = ty >> 20;
                         if table.scheduler.owner == owner {
-                            self.nested_canonical(name, &[rep as u64], false)?;
+                            self.nested_canonical(name, &[rep], false)?;
                         } else {
                             self.with_suspended(false, |vm| {
                                 let caller = vm.select_component(owner, true)?;
@@ -114,7 +120,7 @@ impl<H: Host> Instance<H> {
                                     lift: usize::MAX,
                                     ..Task::default()
                                 });
-                                let result = vm.invoke(name, &[rep as u64]);
+                                let result = vm.invoke(name, &[rep]);
                                 vm.scheduler().task = None;
                                 vm.select_component(caller, false)?;
                                 result
@@ -123,7 +129,11 @@ impl<H: Host> Instance<H> {
                     }
                 } else if self
                     .host
-                    .canonical("resource-drop", &ty.to_string(), &[V::Handle(rep)])?
+                    .canonical(
+                        "resource-drop",
+                        &ty.to_string(),
+                        &[V::Handle(rep.try_into().map_err(|_| BAD)?)],
+                    )?
                     .is_some()
                 {
                     return Err(BAD);
@@ -149,7 +159,7 @@ impl<H: Host> Instance<H> {
             seen: &mut BTreeMap<u32, bool>,
         ) -> R<()> {
             match (ty, &mut *v) {
-                (T::Own(kind) | T::Borrow(kind), V::Handle(handle)) => {
+                (T::Own(kind) | T::Borrow((kind, _)), V::Handle(handle)) => {
                     let id = *handle;
                     let &(actual, rep, owned) = table
                         .and_then(|t| t.entries.get(&id))
@@ -162,7 +172,11 @@ impl<H: Host> Instance<H> {
                     {
                         return Err(Trap::InvalidReference);
                     }
-                    *handle = rep;
+                    *v = if wide_resource(kind) {
+                        V::Handle64(rep)
+                    } else {
+                        V::Handle(rep.try_into().map_err(|_| BAD)?)
+                    };
                 }
                 (T::Future(_) | T::Stream(_), V::Handle(id)) => {
                     let sched = &table.ok_or(Trap::InvalidReference)?.scheduler;
