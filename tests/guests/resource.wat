@@ -3,6 +3,9 @@
  (import "hold" (func $hold async (param "handle" (borrow $external))))
  (core func $hold (canon lower (func $hold) async))
  (core func $stop (canon subtask.cancel))
+ (core func $new-set (canon waitable-set.new))
+ (core func $join (canon waitable.join))
+ (core func $drop-set (canon waitable-set.drop))
  (core func $finish (canon subtask.drop))
  (core func $release (canon resource.drop $external))
  (core module $destructor
@@ -21,6 +24,7 @@
  (core func $get (canon resource.rep $resource))
  (core func $drop (canon resource.drop $resource))
  (core instance $ops
+  (export "new-set" (func $new-set)) (export "join" (func $join)) (export "drop-set" (func $drop-set))
   (export "hold" (func $hold)) (export "stop" (func $stop)) (export "finish" (func $finish))
   (export "release" (func $release))(export "wrong" (func $wrong))(export "make" (func $make))(export "get" (func $get))(export "drop" (func $drop)))
  (core module $guest
@@ -32,15 +36,26 @@
    (import "ops" "hold" (func $hold (param i32) (result i32)))
    (import "ops" "stop" (func $stop (param i32) (result i32)))
    (import "ops" "finish" (func $finish (param i32)))
+   (import "ops" "new-set" (func $new-set (result i32)))
+   (import "ops" "join" (func $join (param i32 i32)))
+   (import "ops" "drop-set" (func $drop-set (param i32)))
    (memory (export "mem") 1)
+   (global $set (mut i32) (i32.const 0))
+   (func (export "current-set") (result i32) global.get $set)
    (global $pending (mut i32) (i32.const 0))
    (global $saved (mut i32) (i32.const 0))
    (func (export "premature") (param i32)
      local.get 0 global.set $saved
      local.get 0 call $hold i32.const 4 i32.shr_u global.set $pending
+     call $new-set global.set $set
+     global.get $pending global.get $set call $join
      local.get 0 call $release)
+   (func (export "recover")
+     global.get $set call $drop-set
+     global.get $saved call $release)
    (func (export "revoke")
      global.get $pending call $stop drop global.get $pending call $finish
+     global.get $set call $drop-set
      global.get $saved call $release)
    (func (export "leak") (param i32))
    (func (export "trap") (param i32) unreachable)
@@ -68,6 +83,10 @@
  (func (export "premature") (param "handle" (own $external)) (canon lift (core func $premature)))
  (func (export "revoke") (canon lift (core func $revoke)))
  (alias core export $app "mem" (core memory $mem))
+ (core func $poll (canon waitable-set.poll (memory $mem)))
+ (func (export "poll-set") (param "set" u32) (param "ptr" u32) (result u32) (canon lift (core func $poll)))
+ (func (export "current-set") (result u32) (canon lift (core func $app "current-set")))
+ (func (export "recover") (canon lift (core func $app "recover")))
  (alias core export $app "mix" (core func $mix))
  (alias core export $app "twice" (core func $twice))
  (alias core export $app "leak" (core func $leak))
