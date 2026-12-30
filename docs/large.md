@@ -474,6 +474,14 @@ filter the input to a single aggregate, preserving ties before applying
 DISTINCT, ORDER BY or LIMIT. ANY_VALUE chooses the first eligible non-null
 value.
 
+The [reshaping operators](../scripts/workloads/googlesql_reshape.rs)
+preserve the column identities and labels resolved by the guest. PIVOT uses
+one accumulator for each aggregate and matching pivot value, including NULL.
+UNPIVOT supports tuples and excludes a tuple only if every field is NULL,
+unless the query specifies INCLUDE NULLS. Group keys can include arrays
+and structs. Aggregate WHERE filters and nested GROUP BY expressions run
+independently for each aggregate. QUALIFY filters rows after window evaluation.
+
 [Statistics](../scripts/workloads/googlesql_statistics.rs) include sample and
 population variance, standard deviation, covariance and Pearson correlation.
 The accumulator updates centered sums in one pass and ignores null pairs.
@@ -498,14 +506,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 40 invalid inputs. These include
+status, empty stdout and a diagnostic for 41 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Twenty-six valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Twenty-seven valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -550,8 +558,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 26 successful CLI invocations and
-40 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 27 successful CLI invocations and
+41 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

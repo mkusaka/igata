@@ -103,9 +103,13 @@ fi
     --entry w_1037_11 --entry w_1037_14 --entry w_1037_27 --entry w_1037_9 --entry w_1482_12 --entry w_700_1 \
     --entry w_881_7 --entry w_961_11 --entry w_961_15 --entry w_961_26 --entry w_961_30 --entry w_961_32 \
     --entry w_961_34 --entry w_961_39 --entry w_961_64 \
+    --entry w_1325_10 --entry w_1325_12 --entry w_1325_6 --entry w_1327_12 --entry w_1327_14 --entry w_1327_18 \
+    --entry w_1327_22 --entry w_1327_26 --entry w_1327_32 --entry w_1431_9 --entry w_1433_12 --entry w_1433_14 \
+    --entry w_1433_16 --entry w_1433_18 --entry w_1433_25 --entry w_1433_41 --entry w_1433_45 --entry w_742_9 \
+    --entry w_797_14 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -300,3 +304,7 @@ grep -Fq 'already exists' "$work/err"
 printf 'd\tpadded\tsafe_ratio\n2024-02-29\tééλ\t\\N\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error "SELECT SAFE.SQRT(1/0)"
+"$cli" "SELECT * FROM (SELECT 1 k,'a' label,2 v UNION ALL SELECT 1,'b',4 UNION ALL SELECT 1,'a',5) PIVOT (SUM(v) FOR label IN ('a' a,'b' b))" > "$work/out.tsv"
+printf 'k\ta\tb\n1\t7\t4\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error 'SELECT * FROM (SELECT 1 a,TRUE b) UNPIVOT (v FOR label IN (a,b))'

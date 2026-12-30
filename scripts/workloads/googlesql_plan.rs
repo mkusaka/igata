@@ -2,6 +2,8 @@
 use super::*;
 #[path = "googlesql_mutation.rs"]
 mod mutation;
+#[path = "googlesql_reshape.rs"]
+mod reshape;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -84,7 +86,7 @@ fn argument(mut req: Handle, mut i: u64) -> Handle {
 
 fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     register(vm, "w_742_20", &language)?;
-    // Pinned wasmify enum values for SAFE calls, week start, recursive depth, aggregate HAVING, REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
+    // Pinned wasmify enum values for struct and array grouping, PIVOT, UNPIVOT, QUALIFY, aggregate GROUP BY and filters, SAFE calls, week start, recursive depth, aggregate HAVING, REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
     // multiway UNNEST, implicit INSERT columns, type changes, renaming,
     // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
     // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
@@ -92,12 +94,16 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // and combined grouping sets. The final four features enable
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
-        12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012,
-        14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040,
-        14102, 11005, 11008, 11010, 11011,
+        12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037,
+        13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28,
+        30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
+    let mut keyword = language;
+    keyword.extend(encode(18, b"QUALIFY"));
+    keyword.extend([24, 1]);
+    register(vm, "w_742_9", &keyword)?;
     Ok(())
 }
 
@@ -138,8 +144,14 @@ impl Analyzer {
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
         configure_language(&mut vm, language)?;
-        // Keep resolved array scans intact for native zip execution.
-        register(&mut vm, "w_611_31", &argument(encode(10, &options), 26))?;
+        // Preserve resolved UNPIVOT, PIVOT and array scans for native execution.
+        for rewrite in [6, 7, 26] {
+            register(
+                &mut vm,
+                "w_611_31",
+                &argument(encode(10, &options), rewrite),
+            )?;
+        }
         let factory = register(&mut vm, "w_1561_0", &[])?;
         let mut request = encode(10, b"catalog");
         request.extend(encode(18, &factory));
@@ -646,6 +658,9 @@ impl Analyzer {
                     order: vec![],
                     limit: None,
                     having: None,
+                    filter: self.filter(&expr)?,
+                    level: None,
+                    pivot: None,
                     ignore_nulls,
                 },
                 frame,
@@ -658,6 +673,92 @@ impl Analyzer {
         })
     }
 
+    fn filter(&mut self, agg: &[u8]) -> ResultOf<Option<Box<Expr>>> {
+        let expr = self.read("w_1295_16", agg)?;
+        if expr.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(Box::new(self.expr(&expr)?)))
+        }
+    }
+    fn aggregates(
+        &mut self,
+        method: &str,
+        node: &[u8],
+        depth: u8,
+    ) -> ResultOf<Vec<(Column, Aggregate)>> {
+        self.computed(method, node)?
+            .into_iter()
+            .map(|(id, expr)| Ok((id, self.aggregate(&expr, depth)?)))
+            .collect()
+    }
+    fn aggregate(&mut self, agg: &[u8], depth: u8) -> ResultOf<Aggregate> {
+        if depth >= 16 {
+            return Err("nested aggregates exceed 16 levels".into());
+        }
+        if self.num("w_1293_23", agg)? != 10 {
+            return Err("expected aggregate".into());
+        }
+        let modifier = self.read("w_797_28", agg)?;
+        let having = if modifier.is_empty() {
+            None
+        } else {
+            let max = match self.num("w_799_11", &modifier)? {
+                2 => true,
+                3 => false,
+                _ => return Err("invalid aggregate HAVING mode".into()),
+            };
+            let expr = self.read("w_799_9", &modifier)?;
+            Some((max, self.expr(&expr)?))
+        };
+        let filter = self.filter(agg)?;
+        let keys = self.expressions("w_797_22", agg)?;
+        let level = if keys.is_empty() {
+            None
+        } else {
+            let inner = self.aggregates("w_797_14", agg, depth + 1)?;
+            Some(Box::new(GroupLevel { keys, inner }))
+        };
+        let distinct = self.num("w_1295_8", agg)? != 0;
+        let (name, args, safe) = self.function(agg)?;
+        if safe {
+            return Err("SAFE aggregate calls unsupported".into());
+        }
+        let order = self.order("w_797_34", agg)?;
+        let limit = self.read("w_797_30", agg)?;
+        let limit = if limit.is_empty() {
+            None
+        } else {
+            Some(self.expr(&limit)?)
+        };
+        if (!order.is_empty() || limit.is_some())
+            && !matches!(
+                name.as_str(),
+                "array_agg" | "string_agg" | "array_concat_agg"
+            )
+        {
+            return Err(format!("unsupported aggregate modifiers on {name}"));
+        }
+        let ignore_nulls = match self.num("w_1295_10", agg)? {
+            1 => false,
+            2 => true,
+            3 if name == "array_agg" => false,
+            _ => return Err(format!("unsupported NULL handling on {name}")),
+        };
+
+        Ok(Aggregate {
+            name,
+            args,
+            distinct,
+            order,
+            limit,
+            having,
+            ignore_nulls,
+            filter,
+            level,
+            pivot: None,
+        })
+    }
     fn scan(&mut self, node: &[u8]) -> ResultOf<Scan> {
         if self.depth >= 32 {
             return Err("resolved plan exceeds nesting limit".into());
@@ -756,6 +857,8 @@ impl Analyzer {
                 let expr = self.read("w_1087_8", node)?;
                 Op::Filter(self.input("w_1087_10", node)?, self.expr(&expr)?)
             }
+            162 => self.pivot(node)?,
+            173 => self.unpivot(node)?,
             26 => {
                 let keys = self.expressions("w_802_22", node)?;
                 let mut flags = vec![];
@@ -796,70 +899,7 @@ impl Analyzer {
                         indicators: flags.into_iter().map(|(out, _)| (out, 0)).collect(),
                     });
                 }
-                let aggregates = self
-                    .computed("w_802_14", node)?
-                    .into_iter()
-                    .map(|(id, agg)| {
-                        if self.num("w_1293_23", &agg)? != 10 {
-                            return Err("expected aggregate".into());
-                        }
-                        let modifier = self.read("w_797_28", &agg)?;
-                        let having = if modifier.is_empty() {
-                            None
-                        } else {
-                            let max = match self.num("w_799_11", &modifier)? {
-                                2 => true,
-                                3 => false,
-                                _ => return Err("invalid aggregate HAVING mode".into()),
-                            };
-                            let expr = self.read("w_799_9", &modifier)?;
-                            Some((max, self.expr(&expr)?))
-                        };
-                        for op in ["w_1295_16", "w_797_22"] {
-                            if !self.read(op, &agg)?.is_empty() {
-                                return Err("unsupported aggregate modifier".into());
-                            }
-                        }
-                        let distinct = self.num("w_1295_8", &agg)? != 0;
-                        let (name, args, safe) = self.function(&agg)?;
-                        if safe {
-                            return Err("SAFE aggregate calls unsupported".into());
-                        }
-                        let order = self.order("w_797_34", &agg)?;
-                        let limit = self.read("w_797_30", &agg)?;
-                        let limit = if limit.is_empty() {
-                            None
-                        } else {
-                            Some(self.expr(&limit)?)
-                        };
-                        if (!order.is_empty() || limit.is_some())
-                            && !matches!(
-                                name.as_str(),
-                                "array_agg" | "string_agg" | "array_concat_agg"
-                            )
-                        {
-                            return Err(format!("unsupported aggregate modifiers on {name}"));
-                        }
-                        let ignore_nulls = match self.num("w_1295_10", &agg)? {
-                            1 => false,
-                            2 => true,
-                            3 if name == "array_agg" => false,
-                            _ => return Err(format!("unsupported NULL handling on {name}")),
-                        };
-                        Ok((
-                            id,
-                            Aggregate {
-                                name,
-                                args,
-                                distinct,
-                                order,
-                                limit,
-                                having,
-                                ignore_nulls,
-                            },
-                        ))
-                    })
-                    .collect::<ResultOf<_>>()?;
+                let aggregates = self.aggregates("w_802_14", node, 0)?;
                 Op::Group {
                     input: self.input("w_802_34", node)?,
                     keys,

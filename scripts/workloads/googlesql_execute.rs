@@ -854,7 +854,14 @@ impl Expr {
     }
 }
 
+struct GroupLevel {
+    keys: Vec<(Column, Expr)>,
+    inner: Vec<(Column, Aggregate)>,
+}
 struct Aggregate {
+    level: Option<Box<GroupLevel>>,
+    filter: Option<Box<Expr>>,
+    pivot: Option<(Rc<Expr>, Rc<Expr>)>,
     name: String,
     args: Vec<Expr>,
     distinct: bool,
@@ -869,6 +876,7 @@ struct Aggregate {
 #[path = "googlesql_statistics.rs"]
 mod statistics;
 struct Accumulator {
+    groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
     best: Option<Box<Value>>,
     moments: Option<Box<statistics::Moments>>,
     pending: Vec<Row>,
@@ -881,6 +889,7 @@ struct Accumulator {
 impl Accumulator {
     fn new() -> Self {
         Self {
+            groups: None,
             best: None,
             moments: None,
             pending: vec![],
@@ -894,6 +903,55 @@ impl Accumulator {
     // Only ordered aggregates buffer input. Unordered aggregates keep
     // the streaming path, counting rows after DISTINCT and NULL handling.
     fn push_group(
+        &mut self,
+        func: &Aggregate,
+        row: &Row,
+        tables: &Execution<'_>,
+        limit: usize,
+    ) -> ResultOf<()> {
+        if let Some((selector, value)) = &func.pivot {
+            tables.work(1)?;
+            if selector.eval(row, tables)? != value.eval(row, tables)? {
+                return Ok(());
+            }
+        }
+        if let Some(filter) = &func.filter
+            && filter.eval(row, tables)? != Bool(true)
+        {
+            return Ok(());
+        }
+        if let Some(level) = &func.level {
+            tables.work(level.inner.len().max(1))?;
+            let mut key = Row(row
+                .0
+                .range((u32::MAX as u64 + 1)..)
+                .map(|(&k, v)| (k, v.clone()))
+                .collect());
+            for (id, expr) in &level.keys {
+                key.insert(*id, expr.eval(row, tables)?)
+            }
+            let groups = self.groups.get_or_insert_with(Default::default);
+            let states = match groups.entry(key) {
+                std::collections::btree_map::Entry::Occupied(v) => v.into_mut(),
+                std::collections::btree_map::Entry::Vacant(v) => {
+                    tables.rows(1)?;
+                    tables.bytes(
+                        level
+                            .inner
+                            .len()
+                            .saturating_mul(std::mem::size_of::<Accumulator>()),
+                    )?;
+                    v.insert(level.inner.iter().map(|_| Self::new()).collect())
+                }
+            };
+            for ((_, agg), state) in level.inner.iter().zip(states) {
+                state.push_group(agg, row, tables, agg.limit(row, tables)?)?;
+            }
+            return Ok(());
+        }
+        self.push_selected(func, row, tables, limit)
+    }
+    fn push_selected(
         &mut self,
         func: &Aggregate,
         row: &Row,
@@ -923,7 +981,7 @@ impl Accumulator {
             return Ok(());
         }
         if func.order.is_empty() {
-            return self.push(func, row, tables);
+            return self.consume(func, row, tables);
         }
         tables.bytes(
             std::mem::size_of::<Row>() + row.0.len() * std::mem::size_of::<(Column, Rc<Value>)>(),
@@ -937,6 +995,16 @@ impl Accumulator {
         tables: &Execution<'_>,
         limit: usize,
     ) -> ResultOf<Value> {
+        if let Some(groups) = self.groups.take() {
+            let level = func.level.as_ref().ok_or("missing grouping level")?;
+            for (mut key, states) in groups {
+                for ((id, agg), state) in level.inner.iter().zip(states) {
+                    let value = state.finish_group(agg, tables, agg.limit(&key, tables)?)?;
+                    key.insert(*id, value);
+                }
+                self.push_selected(func, &key, tables, limit)?;
+            }
+        }
         if !self.pending.is_empty() {
             let mut rows = std::mem::take(&mut self.pending);
             rows.sort_by(|a, b| compare(&func.order, a, b));
@@ -944,12 +1012,20 @@ impl Accumulator {
                 if self.count as usize >= limit {
                     break;
                 }
-                self.push(func, &row, tables)?;
+                self.consume(func, &row, tables)?;
             }
         }
         self.finish(func)
     }
     fn push(&mut self, func: &Aggregate, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
+        if let Some(filter) = &func.filter
+            && filter.eval(row, tables)? != Bool(true)
+        {
+            return Ok(());
+        }
+        self.consume(func, row, tables)
+    }
+    fn consume(&mut self, func: &Aggregate, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
         if func.name == "$count_star" {
             self.count += 1;
             return Ok(());
@@ -1073,6 +1149,13 @@ impl Accumulator {
 }
 
 impl Aggregate {
+    fn limit(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<usize> {
+        match &self.limit {
+            None => Ok(usize::MAX),
+            Some(expr) => nonnegative(expr.eval(row, tables)?)
+                .map_err(|_| "expected nonnegative aggregate LIMIT".to_string()),
+        }
+    }
     fn eval(&self, rows: &[Row], tables: &Execution<'_>) -> ResultOf<Value> {
         tables.work(rows.len())?;
         if matches!(self.name.as_str(), "percentile_cont" | "percentile_disc") {
@@ -1521,6 +1604,14 @@ enum Op {
         left: bool,
     },
     Filter(Box<Scan>, Expr),
+    Unpivot {
+        input: Box<Scan>,
+        columns: Vec<Column>,
+        label: Column,
+        keep_null: bool,
+        fields: Vec<(Column, Expr)>,
+        groups: Vec<(Expr, Vec<Column>)>,
+    },
     Project(Box<Scan>, Vec<(Column, Expr)>),
     Group {
         input: Box<Scan>,
@@ -1810,6 +1901,39 @@ impl Scan {
                 }
                 out
             }
+            Op::Unpivot {
+                input,
+                columns,
+                label,
+                keep_null,
+                fields,
+                groups,
+            } => {
+                let mut result = vec![];
+                for row in input.rows_with(tables, outer, recursive)? {
+                    let mut base = outer.clone();
+                    for (id, expr) in fields {
+                        base.insert(*id, expr.eval(&row, tables)?)
+                    }
+                    tables.work(groups.len().saturating_mul(columns.len()))?;
+                    for (value, ids) in groups {
+                        if !keep_null && ids.iter().all(|id| row[id] == Null) {
+                            continue;
+                        }
+                        tables.rows(1)?;
+                        let mut expanded = base.clone();
+                        expanded.insert(*label, value.eval(&row, tables)?);
+                        for (&id, &src) in columns.iter().zip(ids) {
+                            expanded.0.insert(
+                                id,
+                                row.0.get(&src).ok_or("missing UNPIVOT input")?.clone(),
+                            );
+                        }
+                        result.push(expanded);
+                    }
+                }
+                result
+            }
             Op::Project(input, cols) => {
                 let mut rows = input.rows_with(tables, outer, recursive)?;
                 for row in &mut rows {
@@ -1827,11 +1951,7 @@ impl Scan {
             } => {
                 let limits = aggregates
                     .iter()
-                    .map(|(_, agg)| match &agg.limit {
-                        None => Ok(usize::MAX),
-                        Some(expr) => nonnegative(expr.eval(outer, tables)?)
-                            .map_err(|_| "expected nonnegative aggregate LIMIT".to_string()),
-                    })
+                    .map(|(_, agg)| agg.limit(outer, tables))
                     .collect::<ResultOf<Vec<_>>>()?;
                 let initial = || {
                     aggregates
@@ -1839,8 +1959,12 @@ impl Scan {
                         .map(|_| Accumulator::new())
                         .collect::<Vec<_>>()
                 };
+                let track_groups = sets.len() > 1
+                    || aggregates
+                        .iter()
+                        .any(|(_, a)| a.pivot.is_some() || a.level.is_some());
                 let allocate = || -> ResultOf<_> {
-                    if sets.len() > 1 {
+                    if track_groups {
                         tables.rows(1)?;
                         tables.bytes(
                             aggregates
@@ -1869,7 +1993,10 @@ impl Scan {
                         for id in &sets[0].missing {
                             key.0.remove(id);
                         }
-                        let states = groups[0].entry(key).or_insert_with(initial);
+                        let states = match groups[0].entry(key) {
+                            std::collections::btree_map::Entry::Occupied(v) => v.into_mut(),
+                            std::collections::btree_map::Entry::Vacant(v) => v.insert(allocate()?),
+                        };
                         for (((_, agg), state), &limit) in
                             aggregates.iter().zip(states).zip(&limits)
                         {
