@@ -26,11 +26,19 @@ A task can park 4095 explicit cooperative threads. A parallel invocation include
 ## Suspension and cancellation
 
 - Validate a callback WAIT handle before returning Pending. A parked callback, stackful waiter or explicit guest thread prevents another invocation from dropping its set.
-- A cancellable wait gives a pending cancellation priority over ordinary ready events. Direct synchronous channel copies remain blocked until the operation makes progress or the peer closes. An asynchronous copy can be cancelled through the endpoint protocol.
+- A callback WAIT gives pending cancellation priority over ordinary ready events. Plain waitable-set operations continue to wait for their members. Direct synchronous channel copies remain blocked until the operation makes progress or the peer closes. An asynchronous copy can be cancelled through the endpoint protocol.
 - A pending lower keeps the borrow alive until the terminal subtask is dropped. A terminal host poll trap or unsolicited cancellation has no remaining continuation. Cleanup removes membership, the subtask and its loan counts. The resource fixture tests successful revocation, terminal failure and unsolicited cancellation, then releases the original guest owner.
 - The host owns its I/O. A synchronous host method already executing arbitrary blocking code must cooperate for cancellation to take effect.
 
 The live-input, resource, borrow-scope, gc-queued and gc-mixed-stream guests cover resumable calls and ownership boundaries. See [GC representation details](component-gc-details.md) for channel slots and [measurements](component-gc-performance.md) for performance methodology.
+
+## Migrating cancellation delivery
+
+The default follows the [canonical ABI at 5a1a972](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/CanonicalABI.md) and [text grammar](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/Text.md). [Proposal change 716](https://github.com/WebAssembly/component-model/commit/8892da0f5587c4253bb82b9b06120b9a8eef2b26) removed the cancellable immediate on September 4, 2026. [wasm-tools change 2630](https://github.com/bytecodealliance/wasm-tools/commit/e2d3556ae7aec4acd26a0695c7905930db45753d) implemented that change. The [pinned 1.264.0 reader](https://github.com/bytecodealliance/wasm-tools/blob/9929c14cfcaf56a0024eb43f7e41495bcda14cbc/crates/wasmparser/src/readers/component/canonicals.rs) reserves the byte as zero. The parser tests reject the obsolete nonzero immediate in both wait and poll.
+
+A request is distinct from delivery. A plain poll of an empty set returns NONE even with cancellation pending. A plain wait on an empty set stays suspended. An ordinary stream event can still complete the call. Calling task.cancel before delivery traps, as in the [upstream pending-cancellation test](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/test/async/cancel-not-delivered.wast). A callback returning YIELD or WAIT can receive TASK_CANCELLED (6). The caller can also cancel a queued task before it begins.
+
+For existing guests that expect event 6 from a stackful wait or poll, set `vm.set_legacy_wait_cancellation(true)` before starting the guest. This runtime extension applies across the instance's nested components. It keeps the current binary grammar. Calling `vm.set_legacy_wait_cancellation(false)` restores standard delivery. To migrate the guest, use an asynchronous callback and acknowledge event 6 there, or drive the original waitable to completion. An execution deadline or fuel limit can still interrupt a guest independently of this protocol.
 
 ## Direct asynchronous GC results
 

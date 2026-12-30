@@ -40,6 +40,13 @@ const CANCELLED_BEFORE_RETURN: u32 = 4;
 type Event = [u32; 3];
 
 impl<H: Host> Instance<H> {
+    /// Opt into igata's earlier delivery of task cancellation as event 6 in
+    /// ordinary waitable-set.wait and waitable-set.poll. Off by default.
+    /// The setting applies to the whole component graph on this instance.
+    pub fn set_legacy_wait_cancellation(&mut self, enabled: bool) {
+        self.scheduler().legacy_wait_cancellation = enabled;
+    }
+
     fn scheduler(&mut self) -> &mut Scheduler {
         &mut self
             .rt
@@ -91,11 +98,12 @@ impl<H: Host> Instance<H> {
                     return Err(BAD);
                 };
                 let packed = *packed as u32;
-                // Validate WAIT before handing its continuation to the caller.
-                if packed & 15 == 2 && !self.scheduler().sets.contains(&(packed >> 4)) {
+                // Callback cancellation precedes looking up the WAIT set.
+                let cancelled = matches!(packed & 15, 1 | 2) && self.cancel_event()?;
+                if !cancelled && packed & 15 == 2 && !self.scheduler().sets.contains(&(packed >> 4)) {
                     return Err(INVALID);
                 }
-                if matches!(packed & 15, 1 | 2)
+                if !cancelled && matches!(packed & 15, 1 | 2)
                     && self.task()?.bridge_token.is_some()
                     && self.task()?.result.is_none()
                 {
@@ -104,12 +112,12 @@ impl<H: Host> Instance<H> {
                 }
                 let event = match packed & 15 {
                     0 => break,
-                    1 if self.cancel_event()? => [6, 0, 0],
+                    1 | 2 if cancelled => [6, 0, 0],
                     1 => {
                         std::thread::yield_now();
                         [0; 3]
                     }
-                    2 => self.wait_event(packed >> 4, true)?,
+                    2 => self.wait_event_mode(packed >> 4, true, true)?,
                     _ => return Err(BAD),
                 };
                 self.rt.tick(1)?;
@@ -455,12 +463,16 @@ impl<H: Host> Instance<H> {
     }
     // A stable round-robin order prevents a busy endpoint from starving peers.
     fn wait_event(&mut self, set: u32, wait: bool) -> R<Event> {
+        let legacy = self.scheduler().legacy_wait_cancellation;
+        self.wait_event_mode(set, wait, legacy)
+    }
+    fn wait_event_mode(&mut self, set: u32, wait: bool, cancellable: bool) -> R<Event> {
         if !self.scheduler().sets.contains(&set) {
             return Err(INVALID);
         }
         loop {
             self.rt.tick(1)?;
-            if self.cancel_event()? {
+            if cancellable && self.cancel_event()? {
                 return Ok([6, 0, 0]);
             }
             let sched = self.scheduler();

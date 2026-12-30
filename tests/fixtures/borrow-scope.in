@@ -10,6 +10,10 @@ impl Host for Borrow {
 }
 fn main() {
     let mut vm = Instance::new(Borrow, Limits::default()).unwrap();
+    // Polling an empty set returns NONE. Pending cancellation has not been
+    // delivered to this task, so the following task.cancel must trap.
+    assert_eq!(vm.invoke_component("pending", &[]), Err(Trap::InvalidArguments));
+    vm.set_legacy_wait_cancellation(true);
     for (name, expected) in [("resolve", Ok(None)), ("cancel", Err(Trap::Cancelled))] {
         let args = |early| [V::Handle(4), V::Bool(early)];
         assert_eq!(
@@ -21,4 +25,6 @@ fn main() {
         assert_eq!(table.borrow_count, 0);
         assert_eq!(vm.invoke_component(name, &args(true)), expected);
     }
+    vm.set_legacy_wait_cancellation(false);
+    assert_eq!(vm.invoke_component("pending", &[]), Err(Trap::InvalidArguments));
 }
