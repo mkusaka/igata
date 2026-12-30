@@ -106,7 +106,7 @@ impl T {
                 }
                 0
             }
-            (T::List(t) | T::Stream(t), V::List(vs)) => {
+            (T::List(t) | T::Stream((t, _)), V::List(vs)) => {
                 for v in vs {
                     t.check_item(v, budget)?
                 }
@@ -120,7 +120,7 @@ impl T {
                 }
                 0
             }
-            (T::Future(t), V::Case(0, Some(v))) => {
+            (T::Future((t, _)), V::Case(0, Some(v))) => {
                 t.check_item(v, budget)?;
                 0
             }

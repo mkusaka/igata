@@ -3,6 +3,8 @@ use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     for _ in 0..32 {
+        assert_eq!(vm.invoke_component("wrong", &[]), Err(Trap::InvalidReference));
+        assert_eq!(vm.invoke_component("close", &[]), Ok(None));
         // An independently declared type with identical fields is valid.
         assert_eq!(
             vm.invoke_component("read", &[V::Unsigned(0)]),

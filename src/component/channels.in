@@ -15,7 +15,7 @@ fn channel_type(end: Endpoint) -> R<T> {
 }
 fn element(ty: T) -> R<T> {
     match ty {
-        T::Future(t) | T::Stream(t) => Ok(*t),
+        T::Future((t, _)) | T::Stream((t, _)) => Ok(*t),
         _ => Err(BAD),
     }
 }
@@ -318,7 +318,7 @@ impl<H: Host> Instance<H> {
         n: usize,
         owners: (u32, u32),
     ) -> R<()> {
-        let (T::Stream(item) | T::Future(item)) = ty else {
+        let (T::Stream((item, _)) | T::Future((item, _))) = ty else {
             return Err(BAD);
         };
         let t = *item;
@@ -634,7 +634,7 @@ impl<H: Host> Instance<H> {
         for &step in path {
             ty = match ty {
                 T::Product(fields) | T::Sum(fields) => *fields.get(step).ok_or(BAD)?,
-                T::List(elem) | T::Stream(elem) | T::Future(elem) if step == 0 => *elem,
+                T::List(elem) | T::Stream((elem, _)) | T::Future((elem, _)) if step == 0 => *elem,
                 _ => return Err(BAD),
             };
         }
@@ -802,7 +802,7 @@ impl<H: Host> Instance<H> {
             out
         } else {
             let mut values = V::List(out);
-            let (T::Stream(element) | T::Future(element)) = ty else {
+            let (T::Stream((element, _)) | T::Future((element, _))) = ty else {
                 return Err(BAD);
             };
             let source = self.scheduler().endpoint_owner(end.peer).ok_or(INVALID)?;

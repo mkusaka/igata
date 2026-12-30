@@ -14,7 +14,16 @@
   (core func $tuple (canon task.return (result $tuple)))
   (core func $reverse (canon task.return (result $reverse)))
   (core func $nested (canon task.return (result $bad-nested)))
+  (type $sa (stream $record))
+  (type $sb (stream $same))
+  (type $sc (stream $other))
+  (core func $new (canon stream.new $sa))
+  (core func $right (canon stream.drop-readable $sb))
+  (core func $wrong (canon stream.drop-readable $sc))
+  (core func $close (canon stream.drop-writable $sa))
   (core instance $ops
+    (export "new" (func $new)) (export "right" (func $right))
+    (export "wrong" (func $wrong)) (export "close" (func $close))
     (export "same" (func $same)) (export "other" (func $other))
     (export "tuple" (func $tuple)) (export "reverse" (func $reverse))
     (export "nested" (func $nested)))
@@ -24,6 +33,17 @@
     (import "" "tuple" (func $tuple (param i32)))
     (import "" "reverse" (func $reverse (param i32)))
     (import "" "nested" (func $nested (param i32 i32)))
+    (import "" "new" (func $new (result i64)))
+    (import "" "right" (func $right (param i32)))
+    (import "" "wrong" (func $wrong (param i32)))
+    (import "" "close" (func $close (param i32)))
+    (global $pair (mut i64) i64.const 0)
+    (func (export "wrong")
+      call $new global.set $pair
+      global.get $pair i32.wrap_i64 call $wrong)
+    (func (export "close")
+      global.get $pair i32.wrap_i64 call $right
+      global.get $pair i64.const 32 i64.shr_u i32.wrap_i64 call $close)
     (func (export "read") (param i32)
       local.get 0 i32.eqz if i32.const 71 call $same return end
       local.get 0 i32.const 1 i32.eq if i32.const 71 call $other return end
@@ -31,6 +51,8 @@
     (func (export "colors") i32.const 1 call $reverse)
     (func (export "nested") i32.const 0 i32.const 0 call $nested))
   (core instance $i (instantiate $m (with "" (instance $ops))))
+  (func (export "wrong") (canon lift (core func $i "wrong")))
+  (func (export "close") (canon lift (core func $i "close")))
   (func (export "read") async (param "mode" u32) (result $out)
     (canon lift (core func $i "read") async))
   (func (export "read-colors") async (result $colors)

@@ -1,7 +1,9 @@
-//! Preserve component type identity for task.return. The value codec
+//! Preserve component type identity for task.return and channels. The value codec
 //! deliberately represents records and tuples, among other pairs, alike.
 use super::{Schema, ct};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Node<'a> {
@@ -24,14 +26,25 @@ enum Node<'a> {
 
 #[derive(Default)]
 pub(super) struct Identities<'a> {
-    nodes: BTreeMap<Node<'a>, u32>,
+    nodes: Rc<RefCell<BTreeMap<Node<'a>, u32>>>,
     aliases: BTreeMap<ct::ComponentDefinedTypeId, u32>,
 }
 
-impl<'a> Schema<'a> {
+impl Identities<'_> {
+    // A transferred endpoint can cross component boundaries. Intern its
+    // element type in the same table, with aliases local to each instance.
+    pub(super) fn child(&self) -> Self {
+        Self {
+            nodes: Rc::clone(&self.nodes),
+            aliases: BTreeMap::new(),
+        }
+    }
+}
+
+impl Schema<'_> {
     // The codec has already checked depth and expansion limits. Intern
-    // structural nodes once per component and keep labels out of guests.
-    fn result_id(&mut self, ty: Option<ct::ComponentValType>) -> u32 {
+    // structural nodes once per graph and keep labels out of guests.
+    pub(super) fn result_id(&mut self, ty: Option<ct::ComponentValType>) -> u32 {
         use ct::ComponentDefinedType as D;
         let Some(ty) = ty else { return 0 };
         let node = match ty {
@@ -78,8 +91,9 @@ impl<'a> Schema<'a> {
                 }
             }
         };
-        let next = self.results.nodes.len() as u32 + 1;
-        let n = *self.results.nodes.entry(node).or_insert(next);
+        let mut nodes = self.results.nodes.borrow_mut();
+        let next = nodes.len() as u32 + 1;
+        let n = *nodes.entry(node).or_insert(next);
         if let ct::ComponentValType::Type(id) = ty {
             self.results.aliases.insert(id, n);
         }

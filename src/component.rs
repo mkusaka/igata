@@ -165,7 +165,9 @@ impl Schema<'_> {
                 } else {
                     "Stream"
                 };
-                let descriptor = format!("T::{kind}(&{})", self.optional(ty, depth)?);
+                let item = self.optional(ty, depth)?;
+                let id = self.result_id(ty);
+                let descriptor = format!("T::{kind}((&{item},{id}))");
                 self.channels.insert(descriptor.clone());
                 descriptor
             }
