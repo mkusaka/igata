@@ -1,0 +1,29 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-aot-linked-tls]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      RUSTFLAGS: -C link-arg=-fuse-ld=mold
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          cargo fmt --all
+          git diff --no-color
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          printf '%s\n' '_Thread_local int tls = 21; int inc(void){return ++tls;}' > tls.c
+          clang --target=wasm32 -O2 -fPIC -nostdlib -matomics -mbulk-memory -pthread -Wl,--shared-memory,--max-memory=262144,--shared,--experimental-pic,--export=inc,--export=tls,--export-if-defined=__tls_size,--export-if-defined=__tls_align,--export-if-defined=__wasm_init_tls tls.c -o tls.so
+          printf '%s\n' 'extern _Thread_local int tls; extern int inc(void); int run(void){return inc()+tls;}' > client.c
+          clang --target=wasm32 -O2 -fPIC -nostdlib -matomics -mbulk-memory -pthread -Wl,--shared-memory,--max-memory=262144,--shared,--experimental-pic,--export=run,--export-if-defined=__tls_size,--export-if-defined=__tls_align,--export-if-defined=__wasm_init_tls client.c tls.so -o client.so || true
+          printf '%s\n' '#[test] fn layouts() { for file in ["tls.so","client.so"] {if let Ok(data)=std::fs::read(file){println!("{}",wasmprinter::print_bytes(data).unwrap());}} }' >> tests/dylink.rs
+          cargo test --locked --features components --test dylink layouts -- --nocapture
+          cargo test --locked --features components --test dylink --test threads --test core_link -- --include-ignored --nocapture
