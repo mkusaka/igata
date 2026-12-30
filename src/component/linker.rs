@@ -37,6 +37,7 @@ pub(super) struct Linker<'a> {
     pub start: Option<Symbol>,
     pub memory64: Vec<bool>,
     pub after_start: bool,
+    pub gc_abi: bool,
 }
 
 struct Part<'a> {

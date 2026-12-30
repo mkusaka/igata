@@ -1,0 +1,68 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Change(String);
+impl Host for Change {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "change");
+        let [V::String(s)] = args else { panic!() };
+        self.0 = s.to_uppercase();
+        Ok(ComponentCall::Pending(5))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert_eq!((token, cancel), (5, false));
+        Ok(ComponentCall::Ready(Some(V::String(self.0.clone()))))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Change(String::new()), Limits::default()).unwrap();
+    let text = V::String("árbol 🌲".into());
+    let row = V::Product(vec![V::Unsigned(241), text.clone()]);
+    for (name, value) in [
+        ("text", text.clone()),
+        ("wide", text.clone()),
+        ("context", text.clone()),
+        ("bytes", V::Bytes(vec![0, 1, 255])),
+        (
+            "fixed",
+            V::Product(vec![V::Unsigned(1), V::Unsigned(42), V::Unsigned(255)]),
+        ),
+        ("pair", row.clone()),
+        ("rows", V::List(vec![row.clone(), row])),
+        ("rows", V::List(vec![])),
+    ] {
+        assert_eq!(
+            vm.invoke_component(name, std::slice::from_ref(&value)),
+            Ok(Some(value)),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        vm.invoke_component("call", &[text]),
+        Ok(Some(V::String("ÁRBOL 🌲".into())))
+    );
+    assert_eq!(
+        vm.invoke_component("invalid", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(vm.invoke_component("null", &[]), Err(Trap::NullReference));
+    assert_eq!(
+        vm.invoke_component("short", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    vm.rt.collect(&[]).unwrap();
+    vm.rt.heap.set_limit(48).unwrap();
+    vm.rt.heap.set_automatic(true);
+    for _ in 0..100 {
+        let values = V::List(vec![
+            V::Product(vec![V::Unsigned(1), V::String("abc".into())]),
+            V::Product(vec![V::Unsigned(2), V::String("🌲".into())]),
+        ]);
+        assert_eq!(
+            vm.invoke_component("rows", std::slice::from_ref(&values)),
+            Ok(Some(values))
+        );
+    }
+    assert!(vm.rt.heap.collections() > 1);
+}

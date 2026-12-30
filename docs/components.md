@@ -92,17 +92,31 @@ memories. Non-i32 resource representations remain unsupported.
 
 ### GC canonical ABI
 
-Synchronous `gc` lifts and lowers support scalar integers, floats,
+Canonical `gc` lifts and lowers support scalar integers, floats,
 booleans, characters, enums and flags. The validator infers the core
 signature for a lift. A lower requires an explicit `core-type`. Every
 argument uses a direct core parameter, including arguments beyond the
 usual 16-slot limit. The [scalar guest](../tests/guests/canonical-gc.wat)
 calls a host function with 17 arguments and no linear memory.
 
-The compiler rejects async GC adapters and signatures requiring GC or
-external references. These include strings, lists, records, tuples,
-variants, options, results, resources, streams, futures and error contexts.
-The pinned validator also rejects GC maps.
+The [reference guest](../tests/guests/gc-refs.wat) uses concrete core
+arrays for strings and lists, structs for records and tuples, and opaque
+external references for error contexts. Resources and readable channel ends
+also use tagged external references backed by the component's handle table.
+The compiler resolves each field and argument type after the core linker
+relocates module indices. UTF-8 strings use byte arrays and UTF-16 strings
+use arrays of 16-bit units. Null objects, malformed strings and fixed-length
+arrays of the wrong size trap. The [driver](../tests/fixtures/gc-refs.in)
+forces collections while constructing nested arrays under a 48-slot limit.
+
+The pinned validator uses a direct result for `async gc`. A pending host
+import is polled to completion inside its core call, charging fuel and
+checking cancellation on each poll. There is no separately returned subtask
+status. This path does not implement parallel polling of GC imports.
+Callback-based GC adapters and GC variants, options and results are
+rejected. For those sums the validator checks only a reference to an empty
+base struct, which does not identify a case or payload layout. The pinned
+validator also rejects GC maps.
 
 ### Canonical memory32 and memory64
 
@@ -402,13 +416,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 18
+With `wit` enabled, [the component suite](../tests/component.rs) runs 19
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 7 input and adapter tests | Scalar GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 8 input and adapter tests | Scalar, reference and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

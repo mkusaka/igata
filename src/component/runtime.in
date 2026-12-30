@@ -577,6 +577,9 @@ impl<H: Host> Instance<H> {
                 return self.resource_call(binding, self.values[base] as u32);
             }
         };
+        if sig.gc {
+            return self.gc_import(index, sig, base, count);
+        }
         let result = sig.result.layout(sig.word);
         let params = T::Product(sig.params);
         let layout = params.layout(sig.word);
@@ -592,7 +595,7 @@ impl<H: Host> Instance<H> {
             (args, None)
         };
         let mut flat = Vec::new();
-        let args = if !sig.gc && layout.flat > if sig.async_ { 4 } else { 16 } {
+        let args = if layout.flat > if sig.async_ { 4 } else { 16 } {
             if args.len() != 1 {
                 return Err(BAD);
             }
@@ -684,10 +687,19 @@ impl<H: Host> Instance<H> {
         self.high.clear();
         let flat = self.lower_checked(|vm| {
             let mut flat = Vec::new();
+            if sig.gc {
+                let (_, slots) = gc_shape(GC_LIFTS[ordinal])?;
+                let mut roots = Vec::new();
+                let mut budget = MAX_BYTES;
+                for (i, (&ty, value)) in sig.params.iter().zip(args).enumerate() {
+                    flat.push(vm.gc_lower(sig, ty, slots[i], value, &mut budget, &mut roots)?);
+                }
+                return Ok(flat);
+            }
             for (&ty, value) in sig.params.iter().zip(args) {
                 vm.lower_value(ty, value, sig, &mut flat)?;
             }
-            if !sig.gc && flat.len() > 16 {
+            if flat.len() > 16 {
                 let t = T::Product(sig.params);
                 let layout = t.layout(sig.word);
                 let p = vm.realloc_canonical(sig, layout.size, layout.align)?;
@@ -735,13 +747,15 @@ impl<H: Host> Instance<H> {
             if task.cancelled {
                 return Err(Trap::Cancelled);
             }
-            return task.result.ok_or(BAD);
+            if !sig.gc || task.result.is_some() {
+                return task.result.ok_or(BAD);
+            }
         }
         let ty = sig.result;
         let l = ty.layout(sig.word);
         let memory = self.mem(sig)?;
         let mut result = Vec::new();
-        if l.flat > 1 {
+        if !sig.gc && l.flat > 1 {
             let ptr = sig.index(*raw.first().ok_or(BAD)?)?;
             load(
                 sig.word,
@@ -752,14 +766,20 @@ impl<H: Host> Instance<H> {
         } else {
             result.extend_from_slice(&raw)
         }
-        if result.len() != l.flat {
+        if !sig.gc && result.len() != l.flat {
             return Err(BAD);
         }
         let mut budget = MAX_BYTES;
         let value = if matches!(ty, T::Unit) {
             None
         } else {
-            let mut v = lift(ty, &result, memory, sig, &mut budget)?;
+            let mut v = if sig.gc {
+                let (_, slots) = gc_shape(GC_LIFTS[task.lift])?;
+                let [raw] = result.as_slice() else { return Err(BAD) };
+                self.gc_lift(sig, ty, slots[sig.params.len()], *raw, &mut budget)?
+            } else {
+                lift(ty, &result, memory, sig, &mut budget)?
+            };
             self.transfer_handles(ty, &mut v)?;
             Some(v)
         };

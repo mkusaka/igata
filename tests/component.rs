@@ -236,11 +236,11 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
         (
             r#"(component
                 (core module $m
-                  (type $bytes (array i8))
+                  (type $bytes (struct))
                   (func (export "s") (param (ref null $bytes)) local.get 0 drop))
                 (core instance $i (instantiate $m))
-                (func (export "s") (param "s" string) (canon lift (core func $i "s") gc)))"#,
-            "GC canonical ABI requires synchronous scalar values",
+                (func (export "s") (param "s" (option u32)) (canon lift (core func $i "s") gc)))"#,
+            "unsupported GC canonical sum type or callback",
         ),
     ] {
         std::fs::write(&input, source).unwrap();
@@ -256,4 +256,9 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
         assert!(stderr.contains(message), "{stderr}");
         assert!(!output.join("src/lib.rs").exists());
     }
+}
+
+#[test]
+fn gc_canonical_references_and_async_host() {
+    run_fixture("gc-refs", include_str!("fixtures/gc-refs.in"));
 }

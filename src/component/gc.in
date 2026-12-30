@@ -1,0 +1,205 @@
+// GC adapters use one direct argument per component value. Reference slots
+// name relocated core types, including the nested children in heap objects.
+fn gc_shape(slot: u32) -> R<(bool, &'static [u32])> {
+    GC_SHAPES.get(slot as usize).copied().ok_or(BAD)
+}
+
+fn gc_handle(ty: T) -> bool {
+    matches!(
+        ty,
+        T::Own(_) | T::Borrow(_) | T::Stream(_) | T::Future(_) | T::ErrorContext
+    )
+}
+const GC_TOKEN: u64 = 0xc001_0000_0000_0000;
+
+impl<H: Host> Instance<H> {
+    fn gc_lift(&self, sig: Sig, ty: T, slot: u32, raw: u64, budget: &mut usize) -> R<V> {
+        if slot == u32::MAX {
+            if gc_handle(ty) && raw >> 32 != GC_TOKEN >> 32 {
+                return Err(Trap::InvalidReference);
+            }
+            return lift(ty, &[raw], &[], sig, budget);
+        }
+        debit(budget, std::mem::size_of::<V>())?;
+        let heap = &self.rt.heap;
+        let (array, children) = gc_shape(slot)?;
+        let n = if array {
+            usize::try_from(heap.array_len(raw)?).map_err(|_| LIMIT)?
+        } else {
+            children.len()
+        };
+        let at = |i: usize| -> R<u64> {
+            let x = if array {
+                heap.array_get(raw, i as u64)?
+            } else {
+                heap.struct_get(raw, i as u32)?
+            };
+            Ok(x as u64)
+        };
+        match ty {
+            T::String if sig.encoding == 1 => {
+                debit(budget, n.checked_mul(3).ok_or(LIMIT)?)?;
+                let mut units = Vec::with_capacity(n);
+                for i in 0..n {
+                    units.push(at(i)? as u16);
+                }
+                Ok(V::String(String::from_utf16(&units).map_err(|_| BAD)?))
+            }
+            T::String | T::List(&T::U8) => {
+                debit(budget, n)?;
+                let mut bytes = Vec::with_capacity(n);
+                for i in 0..n {
+                    bytes.push(at(i)? as u8);
+                }
+                if ty == T::String {
+                    Ok(V::String(String::from_utf8(bytes).map_err(|_| BAD)?))
+                } else {
+                    Ok(V::Bytes(bytes))
+                }
+            }
+            T::List(_) | T::Product(_) => {
+                if n > *budget / std::mem::size_of::<V>() {
+                    return Err(LIMIT);
+                }
+                let mut fields = Vec::with_capacity(n);
+                if let T::Product(ts) = ty {
+                    if ts.len() != n {
+                        return Err(BAD);
+                    }
+                }
+                for i in 0..n {
+                    let inner = match ty {
+                        T::List(t) => *t,
+                        T::Product(ts) => ts[i],
+                        _ => return Err(BAD),
+                    };
+                    let child = children[if array { 0 } else { i }];
+                    fields.push(self.gc_lift(sig, inner, child, at(i)?, budget)?);
+                }
+                Ok(if matches!(ty, T::List(_)) {
+                    V::List(fields)
+                } else {
+                    V::Product(fields)
+                })
+            }
+            _ => Err(BAD),
+        }
+    }
+
+    fn gc_lower(
+        &mut self,
+        sig: Sig,
+        ty: T,
+        slot: u32,
+        v: &V,
+        budget: &mut usize,
+        roots: &mut Vec<u64>,
+    ) -> R<u64> {
+        debit(budget, std::mem::size_of::<V>())?;
+        if slot == u32::MAX {
+            let mut words = Vec::new();
+            self.lower_value(ty, v, sig, &mut words)?;
+            let [raw] = words.as_slice() else {
+                return Err(BAD);
+            };
+            return Ok(if gc_handle(ty) { GC_TOKEN | *raw } else { *raw });
+        }
+        let (array, children) = gc_shape(slot)?;
+        let mut fields = Vec::new();
+        match (ty, v) {
+            (T::String, V::String(s)) => {
+                debit(budget, s.len())?;
+                if sig.encoding == 1 {
+                    fields.extend(s.encode_utf16().map(u128::from));
+                } else {
+                    fields.extend(s.bytes().map(u128::from));
+                }
+            }
+            (T::List(&T::U8), V::Bytes(bytes)) => {
+                debit(budget, bytes.len())?;
+                fields.extend(bytes.iter().copied().map(u128::from));
+            }
+            (T::Product(ts), V::Product(vs)) if ts.len() == vs.len() => {
+                for (i, (&t, value)) in ts.iter().zip(vs).enumerate() {
+                    let child = children[if array { 0 } else { i }];
+                    fields.push(self.gc_lower(sig, t, child, value, budget, roots)? as u128);
+                }
+            }
+            (T::List(t), V::List(vs)) => {
+                for value in vs {
+                    fields.push(self.gc_lower(sig, *t, children[0], value, budget, roots)? as u128);
+                }
+            }
+            _ => return Err(BAD),
+        }
+        self.rt.tick(1 + fields.len() as u64 / 64)?;
+        if self.rt.heap.pressure(fields.len() as u64) {
+            let keep = roots.len();
+            roots.extend_from_slice(&self.values);
+            self.rt.collect(roots)?;
+            roots.truncate(keep);
+        }
+        let object = if array {
+            self.rt.heap.array_fixed(slot, &fields)?
+        } else {
+            self.rt.heap.struct_new(slot, &fields)?
+        };
+        roots.push(object);
+        Ok(object)
+    }
+
+    fn gc_import(&mut self, index: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
+        if count != sig.params.len() {
+            return Err(BAD);
+        }
+        let (_, slots) = gc_shape(GC_LOWERS[index])?;
+        let mut budget = MAX_BYTES;
+        let mut args = Vec::with_capacity(count);
+        for (i, &ty) in sig.params.iter().enumerate() {
+            args.push(self.gc_lift(sig, ty, slots[i], self.values[base + i], &mut budget)?);
+        }
+        let mut values = V::Product(args);
+        self.take_handles(T::Product(sig.params), &mut values)?;
+        let V::Product(args) = values else {
+            return Err(BAD);
+        };
+        let result = match LOWER[index] {
+            Lower::Guest(ordinal, _) => self.bridge(ordinal, &args)?,
+            Lower::Host(interface, name, _) if sig.async_ => {
+                // The GC core signature has a direct result, with no status
+                // slot. Drive pending host work before resuming the caller.
+                let mut call = self.host.canonical_start(interface, name, &args)?;
+                let mut cancel = false;
+                loop {
+                    match call {
+                        ComponentCall::Ready(result) => break result,
+                        ComponentCall::Cancelled => return Err(Trap::Cancelled),
+                        ComponentCall::Pending(token) => {
+                            self.rt.tick(1)?;
+                            cancel |= self.host.canonical_cancel_requested();
+                            call = self.host.canonical_poll(token, cancel)?;
+                            std::thread::yield_now();
+                        }
+                    }
+                }
+            }
+            Lower::Host(interface, name, _) => self.host.canonical(interface, name, &args)?,
+            _ => return Err(BAD),
+        };
+        match (sig.result, result) {
+            (T::Unit, None) => Ok(Vec::new()),
+            (T::Unit, _) | (_, None) => Err(BAD),
+            (ty, Some(v)) => self.lower_checked(|vm| {
+                let mut budget = MAX_BYTES;
+                Ok(vec![vm.gc_lower(
+                    sig,
+                    ty,
+                    slots[count],
+                    &v,
+                    &mut budget,
+                    &mut Vec::new(),
+                )?])
+            }),
+        }
+    }
+}
