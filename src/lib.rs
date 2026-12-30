@@ -159,6 +159,7 @@ fn parse_with_bindings<'a>(
     let mut features = core_features();
     match profile {
         "" | "full" => {}
+        "core3" => features = WasmFeatures::WASM3,
         "scalar" => features.remove(WasmFeatures::SIMD | WasmFeatures::RELAXED_SIMD),
         "deterministic" => features.remove(
             WasmFeatures::FLOATS
