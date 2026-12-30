@@ -224,6 +224,12 @@ impl Host for Bindings {
             let result = call(context,0,id,usize::MAX,p);
             if result.error != 0 || result.words[0] >> 60 != 3 { return Err(Trap::InvalidReference); }
             Ok(result.words[0])
+        }, move |token| {
+            let Some(call) = callback else { return token; };
+            let mut p = Packet { count: 1, error: 0, tag: 0, tag_index: 0, words: [0; ABI_SLOTS], high: [0; ABI_SLOTS] };
+            p.words[0] = token;
+            let result = call(context,0,id,usize::MAX-1,p);
+            if result.error == 0 { result.words[0] } else { token }
         })
     }
     fn bind_memory(&self, index: usize, target: &mut Runtime) -> Result<(), Trap> {
@@ -285,7 +291,7 @@ enum MemorySource {
     Guest(u64, usize),
 }
 struct Registry {
-    globals: BTreeMap<u64, (CellHandle,u64)>,
+    globals: BTreeMap<u64, CellHandle>,
     memories: BTreeMap<u64, MemoryHandle>,
     tables: BTreeMap<u64, BoundTable>,
     last: u64,
@@ -389,7 +395,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // becomes callable only after initialization has succeeded.
         drop(registry);
         let mut bindings = Bindings { id, context, callback, globals: Vec::new(), links: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, forwarded: Vec::new(), escaped: None, next_global: 0 };
-        for &(slot, local, kind) in GLOBAL_SLOTS {
+        for &(slot, kind) in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
@@ -402,19 +408,10 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
                 bindings.links.push(kind);
                 continue;
             }
-            let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
-            let (cell,owner) = registry.globals.get_mut(&p.words[0]).ok_or(Trap::UnknownImport)?;
-            if local && *owner != id {
-                // Mutable guest references are meaningful only to one
-                // instance. Numeric cells can be shared without a lease.
-                let raw = *cell.lock().map_err(|_| Trap::ResourceLimitExceeded)? as u64;
-                if Arc::strong_count(cell) > 1 || (raw != u64::MAX && raw >> 60 != 3) {
-                    return Err(Trap::InvalidReference);
-                }
-                *owner = id;
-            }
-            bindings.globals.push(cell.clone());
-            bindings.links.push(0);
+            let cell = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
+                .globals.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
+            bindings.globals.push(cell);
+            bindings.links.push(kind);
         }
         for slot in MEMORY_SLOTS {
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
@@ -568,27 +565,18 @@ pub extern "C" fn igata_abi_global(id: u64, op: u32, lo: u64, hi: u64) -> Words 
         if op == 0 {
             let key = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
             registry.last = key;
-            registry.globals.insert(key, (Arc::new(Mutex::new(value)), 0));
+            registry.globals.insert(key, Arc::new(Mutex::new(value)));
             return Ok(u128::from(key));
         }
         if op == 3 {
             registry.globals.remove(&id);
             return Ok(0);
         }
-        let (global,owner) = registry.globals.get_mut(&id).ok_or(Trap::InvalidReference)?;
+        let global = registry.globals.get(&id).ok_or(Trap::InvalidReference)?;
         let mut cell = global.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         match op {
             1 => Ok(*cell),
             2 => { *cell = value; Ok(0) }
-            4 => Ok((*cell as u64) as u128 | (u128::from(*owner) << 64)),
-            5 => {
-                if lo != u64::MAX && lo >> 60 != 3 && hi != *owner {
-                    if Arc::strong_count(global) > 1 { return Err(Trap::InvalidReference); }
-                    *owner = hi;
-                }
-                *cell = u128::from(lo);
-                Ok(0)
-            }
             _ => Err(Trap::InvalidArguments),
         }
     };
@@ -690,7 +678,7 @@ pub extern "C" fn igata_abi_identity() -> Status {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_table(id: u64, op: u32, at: u32, value: u64, owner: u64) -> Words {
+pub extern "C" fn igata_abi_table(id: u64, op: u32, at: u32, value: u64, kind: u64) -> Words {
     let access = || {
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         if op == 0 {
@@ -698,7 +686,7 @@ pub extern "C" fn igata_abi_table(id: u64, op: u32, at: u32, value: u64, owner: 
             return Ok((0, 0));
         }
         if op == 1 {
-            let table = BoundTable::new(at, id as u32, value, owner)?;
+            let table = BoundTable::new(at, id as u32, value, kind == 129)?;
             let key = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
             registry.last = key;
             registry.tables.insert(key, table);
@@ -710,10 +698,10 @@ pub extern "C" fn igata_abi_table(id: u64, op: u32, at: u32, value: u64, owner: 
             2 => Ok((table.size(), 0)),
             3 => table.get(u64::from(at)),
             4 => {
-                table.set(u64::from(at), value, Some(owner))?;
+                table.set(u64::from(at), value)?;
                 Ok((0, 0))
             }
-            5 if table.grow(u64::from(at), value, Some(owner)) < u64::from(u32::MAX) => Ok((0, 0)),
+            5 if table.grow(u64::from(at), value) < u64::from(u32::MAX) => Ok((0, 0)),
             _ => Err(Trap::InvalidArguments),
         }
     };

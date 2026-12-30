@@ -101,6 +101,10 @@ fn catalog_type(
 ) -> ResultOf<Handle> {
     let mut request = encode(10, factory);
     match kind {
+        Type::Vector => messages
+            .get("builtin:vector")
+            .cloned()
+            .ok_or_else(|| "missing vector descriptor".into()),
         Type::Enum(name) => messages
             .get(&format!("enum:{name}"))
             .cloned()
@@ -176,8 +180,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         // Lateral references, aggregate UDF nesting, typed literals, angle and
         // lambda overloads, geography parsers, and extended networking.
-        14119, 14117, 14046, 13015, 13011, 144, 14032, 14103, 14104, 198, 14110, 183, 26, 13024,
-        14131, 13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
+        178, 175, 14119, 14117, 14046, 13015, 13011, 144, 14032, 14103, 14104, 198, 14110, 183, 26,
+        13024, 14131, 13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
         140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
@@ -302,7 +306,20 @@ impl Analyzer {
         let mut builtin_options = encode(10, &catalog);
         builtin_options.extend(encode(18, &language));
         register(&mut vm, "w_1482_20", &builtin_options)?;
-        let (descriptors, messages) = dynamic::install_files(&mut vm, &catalog, &factory, files)?;
+        let (descriptors, mut messages) =
+            dynamic::install_files(&mut vm, &catalog, &factory, files)?;
+        // VECTOR is an extended type. GetSimpleType(38) is invalid. Obtain
+        // the factory-owned descriptor from a typed null expression.
+        let mut vector_request = encode(10, b"CAST(NULL AS VECTOR)");
+        vector_request.extend(encode(18, &options));
+        vector_request.extend(encode(26, &catalog));
+        vector_request.extend(encode(34, &factory));
+        let response = register(&mut vm, "w_0_0", &vector_request)?;
+        let owner = encode(10, take_field(18, &response)?.0);
+        let expr = register(&mut vm, "w_615_7", &owner)?;
+        let vector = register(&mut vm, "w_1075_10", &expr)?;
+        register(&mut vm, "w_615_12", &owner)?;
+        messages.insert("builtin:vector".into(), vector);
         let mut handles = vec![];
         for (index, table) in tables.iter().enumerate() {
             let id = i32::try_from(index + 1).map_err(|_| "table id overflow")?;
@@ -535,6 +552,14 @@ impl Analyzer {
             4 => {
                 let v = self.read("w_1247_17", node)?;
                 Expr::Literal(self.literal(v)?)
+            }
+            336 => {
+                let obj = self.read("w_1127_8", node)?;
+                let field = string(&self.read("w_1127_10", node)?)?;
+                Expr::Function(
+                    "$subscript".into(),
+                    vec![self.expr(&obj)?, Expr::Literal(Text(field))],
+                )
             }
             198 => {
                 let bindings = self.expressions("w_1459_9", node)?;
@@ -895,6 +920,8 @@ impl Analyzer {
                     22 => Type::DateTime,
                     23 => Type::Geography,
                     27 => Type::Json,
+                    38 => Type::Vector,
+                    40 => Type::Variant,
                     24 => Type::Numeric,
                     25 => Type::BigNumeric,
                     33 => Type::Uuid,
@@ -1535,6 +1562,16 @@ impl Analyzer {
             expansion = self.expand_templates(sql, method == "w_0_0")?;
             expansion.as_str()
         };
+        // ValueProto serialization in the guest rejects non-null VARIANTs.
+        // Preserve their CAST nodes so native execution sees the typed value.
+        let fold = !sql
+            .as_bytes()
+            .windows(7)
+            .any(|s| s.eq_ignore_ascii_case(b"variant"));
+        self.read(
+            "w_611_73",
+            &argument(encode(10, &self.options), u64::from(fold)),
+        )?;
         let mut options = encode(10, &self.options);
         // The guest stores positional and named declarations separately.
         for op in ["w_611_21", "w_611_22"] {
@@ -1647,7 +1684,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for entry in &entries {
         println!("{entry}")
     }
-    assert_eq!((functions.len(), entries.len()), (584, 1144));
+    assert_eq!((functions.len(), entries.len()), (594, 1165));
     Ok(())
 }
 

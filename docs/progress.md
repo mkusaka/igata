@@ -293,3 +293,21 @@ within an original module, before combining different exception dialects.
 Folded handlers are normalized at lexer token boundaries. Use
 `igata::validate_metadata` for explicit checks of extended name maps and
 branch hints. Custom sections are optional during ordinary compilation.
+
+### Integrated conformance and workload runs
+
+All 297 WAST files under [the pinned testsuite tree](https://github.com/WebAssembly/testsuite/tree/8e2554a5363cfc97c12b99604cde12bd04c4e11c)
+and 20 extra proposal inputs ran in the same [317-script job](https://github.com/mkusaka/igata/actions/runs/52777552571).
+It checked 59,960 calls and 6,218 negative cases. An earlier run failed
+because data1 lacked the spectest memory and global. Adding the actual
+provider restored instantiation checks. Disabling incremental compilation
+and debug information for disposable guests reduced the observed script
+time from 1,489 seconds on the failing 300-script run to 750 seconds on
+the passing 317-script run. The input sets differ.
+
+The [translated GoogleSQL run](https://github.com/mkusaka/igata/actions/runs/52781075862)
+also passed after integrating VECTOR, VARIANT and geographic type labels.
+The [host comparison](https://github.com/mkusaka/igata/actions/runs/52781065822)
+and [CLI checks](https://github.com/mkusaka/igata/actions/runs/52781050639)
+exercise the same analyzer through V8. Passing these fixtures is not a claim
+of general SQL equivalence.

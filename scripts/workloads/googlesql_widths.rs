@@ -414,6 +414,8 @@ fn typed_overload_matrix() -> ResultOf<()> {
             Uuid(_) => "UUID",
             Proto(_) | Message(_) => "PROTO",
             Array(_) => "ARRAY",
+            Vector(_) => "VECTOR",
+            Variant(_) => "VARIANT",
             Struct(_) => "STRUCT",
             Double(_) => "DOUBLE",
             Timestamp(_) => "TIMESTAMP",
@@ -443,6 +445,6 @@ fn typed_overload_matrix() -> ResultOf<()> {
     if !failures.is_empty() {
         return Err(failures.join(" | "));
     }
-    assert_eq!(checked, 974);
+    assert_eq!(checked, 995);
     Ok(())
 }

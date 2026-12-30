@@ -58,7 +58,7 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
             }
             s
         }
-        Proto(inner) => describe(inner, typed)?,
+        Proto(inner) | Variant(inner) => describe(inner, typed)?,
         Uuid(id) => tagged("UUID", id.to_string()),
         Geography(s) | Text(s) | Enum { name: s, .. } => {
             if typed {
@@ -94,7 +94,7 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
             }
         }
         Range(r) => r.to_string(),
-        Array(items) => format!(
+        Array(items) | Vector(items) => format!(
             "[{}]",
             items
                 .iter()

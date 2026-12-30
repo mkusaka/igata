@@ -196,7 +196,7 @@ STRICT or PAD mode. Indexed window reductions use the same operators as
 grouped queries. FLOAT vector functions and elementwise sums widen to DOUBLE.
 
 [The overload matrix](../scripts/workloads/googlesql_overloads.tsv)
-contains 974 distinct SQL queries and expected result categories. The
+contains 995 distinct SQL queries and expected result categories. The
 typed_overload_matrix test submits each through the translated analyzer
 and requires a non-NULL result. It checks concrete native result types.
 Generic and nested type parameters have separate value assertions in the
@@ -278,6 +278,15 @@ JSON_EXISTS_ALL test lists of paths. SAFE_TO_JSON handles wide numbers. A JSON n
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
 element as JSON, including null. SQL constructors, scalar and array
 conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
+VARIANT preserves native scalar and nested values through explicit casts,
+fields, array offsets, object subscripts and VARIANT_QUERY. A missing key
+yields SQL NULL. An existing null field satisfies IS_VARIANT_NULL.
+VARIANT_QUERY_STRING extracts scalar text. VARIANT_TYPE and SCHEMA_OF_VARIANT
+inspect the runtime value. SCHEMA_OF_VARIANT_AGG keeps identical schemas
+and falls back to VARIANT for differing schemas. The guest cannot serialize
+a folded non-null VARIANT, so statements mentioning VARIANT keep their
+literal CAST nodes. CLI inputs use JSON.
+
 JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. JSON comparisons order numbers by value, compare arrays in sequence and
 ignore object member order. Serialization retains member order. The parser
 retains the first duplicate key and checks escapes and numeric precision.
@@ -794,10 +803,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The configured catalog exposes 584
-function entries and 1,144 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 594
+function entries and 1,165 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 558 distinct names and 1,097 distinct name/signature
+yet run. There are 568 distinct names and 1,118 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -852,6 +861,12 @@ keep independent accumulators for each position of equal-length arrays.
 
 [Vector functions](../scripts/workloads/googlesql_vectors.rs) include L1
 and L2 norms, dot product, Manhattan, cosine and Euclidean distance.
+VECTOR values use finite, nonempty FLOAT32 coordinates. ENCODE_VECTOR
+checks dimensions and encoding. DECODE_VECTOR returns ARRAY<FLOAT>.
+VECTOR_DIMENSION_COUNT and VECTOR_ENCODING read the stored shape. Column
+and parameter types use a descriptor resolved from CAST(NULL AS VECTOR)
+because VECTOR is outside the guest's simple type factory.
+
 Dense inputs stream through the evaluator. Sparse cosine and Euclidean
 inputs use key unions and reject duplicate dimensions. Cosine accumulation
 rescales each axis to avoid overflowing or underflowing the dot product.
@@ -1224,8 +1239,11 @@ handle point membership and clip lines against polygons in the local projection.
 Oriented WKT and WKB preserve clockwise exterior rings for large interiors.
 Signed spherical triangles determine area. Point membership uses the winding
 of bearings and distinguishes the antipode. Bounding boxes can cross 180 degrees.
-Full KML documents and general curve overlays remain
-outside the tested subset. Serialized MAP values require ordinary geography
+KML inputs are geometry fragments. Namespace-aware XML parsing rejects
+document type declarations and enforces limits on nodes and nesting.
+Directional line buffers build one strip per segment, join the outside
+of turns and combine the strips in a balanced union. Flat and round ends
+are covered. The projection limits still apply to long arcs. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
 
 ### Sliding frames

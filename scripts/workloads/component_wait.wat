@@ -16,10 +16,10 @@
     (import "" "join" (func $join (param i32 i32)))
     (import "" "poll" (func $poll (param i32 i32) (result i32)))
     (global $target (mut i32) i32.const 0)
-    (func (export "prepare") (param i32) (local i32)
+    (func (export "prepare") (param i32 i32)
       call $set global.set $target
       call $pair i32.wrap_i64 global.get $target call $join
-      call $set local.set 1
+      local.get 1 if (result i32) global.get $target else call $set end local.set 1
       block $done
         loop $next
           local.get 0 i32.eqz br_if $done
@@ -34,5 +34,5 @@
         local.get 0 i32.const 1 i32.sub local.tee 0 br_if $next
       end))
   (core instance $i (instantiate $guest (with "" (instance $ops))))
-  (func (export "prepare") (param "n" u32) (canon lift (core func $i "prepare")))
+  (func (export "prepare") (param "n" u32) (param "same" u32) (canon lift (core func $i "prepare")))
   (func (export "poll") (param "n" u32) (canon lift (core func $i "poll"))))

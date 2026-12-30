@@ -1,10 +1,12 @@
 # GoogleSQL builtin inventory
 
 The pinned v0.5.0 guest with the executor's language features declares
-584 function entries and 1,144 signatures. The default catalog provides
+594 function entries and 1,165 signatures. The default catalog provides
 577 entries and 1,118 signatures. Registering the configured catalog
 enables ARRAY_REDUCE, RADIANS, DEGREES, BYTES edit distance and a
-predicate overload of NULLIF. Deduplication yields 558 names and 1,097 distinct name and
+predicate overload of NULLIF. VECTOR enables four more functions and
+nine additional metric overloads. VARIANT adds six names and two subscript
+overloads. Deduplication yields 568 names and 1,118 distinct name and
 signature pairs. Reproduce this list from the guest after building with
 the GoogleSQL script and retaining the output directory.
 
@@ -23,7 +25,7 @@ Deterministic encryption uses Tink for serialized keysets. Wrapped keysets
 and FPE require a caller-supplied provider. See [the workload guide](large.md)
 for limits on these operations and registered protocol messages.
 
-## Native expression, aggregate and analytic dispatch (438)
+## Native expression, aggregate and analytic dispatch (448)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -57,11 +59,11 @@ for limits on these operations and registered protocol messages.
 `current_timestamp`, `date`, `date_add`, `date_bucket`, `date_diff`,
 `date_from_unix_date`, `date_sub`, `date_trunc`, `datetime`, `datetime_add`,
 `datetime_bucket`, `datetime_diff`, `datetime_sub`, `datetime_trunc`,
-`degrees`, `dense_rank`, `destination_node_id`, `deterministic_decrypt_bytes`,
+`decode_vector`, `degrees`, `dense_rank`, `destination_node_id`, `deterministic_decrypt_bytes`,
 `deterministic_decrypt_string`, `deterministic_encrypt`, `div`, `dot_product`,
 `edges`, `edit_distance`, `element_definition_name`,
 `element_definition_name_is`, `element_id`, `elementwise_avg`, `elementwise_sum`,
-`ends_with`, `enum_value_descriptor_proto`, `error`, `euclidean_distance`, `exp`,
+`encode_vector`, `ends_with`, `enum_value_descriptor_proto`, `error`, `euclidean_distance`, `exp`,
 `farm_fingerprint`, `first`, `first_value`, `flatten`, `float32`,
 `float32_array`, `float64`, `float64_array`, `floor`, `format`, `format_date`,
 `format_datetime`, `format_time`, `format_timestamp`, `fpe_decrypt`,
@@ -69,7 +71,7 @@ for limits on these operations and registered protocol messages.
 `generate_array`, `generate_date_array`, `generate_range_array`,
 `generate_timestamp_array`, `generate_uuid`, `greatest`, `ieee_divide`, `if`,
 `iferror`, `ifnull`, `initcap`, `instr`, `int32`, `int32_array`, `int64`,
-`int64_array`, `is_acyclic`, `is_first`, `is_inf`, `is_last`, `is_nan`,
+`int64_array`, `is_acyclic`, `is_first`, `is_inf`, `is_last`, `is_nan`, `is_variant_null`,
 `is_simple`, `is_trail`, `iserror`, `jarowinkler_similarity`, `json_array`,
 `json_array_append`, `json_array_insert`, `json_contains`, `json_exists`,
 `json_exists_all`, `json_exists_any`, `json_extract`, `json_extract_array`,
@@ -101,7 +103,7 @@ for limits on these operations and registered protocol messages.
 `regexp_extract_groups`, `regexp_instr`, `regexp_match`, `regexp_replace`,
 `repeat`, `replace`, `reverse`, `right`, `round`, `row_number`, `rpad`, `rtrim`,
 `safe_add`, `safe_convert_bytes_to_string`, `safe_divide`, `safe_multiply`,
-`safe_negate`, `safe_subtract`, `safe_to_json`, `same`, `sec`, `sech`,
+`safe_negate`, `safe_subtract`, `safe_to_json`, `same`, `schema_of_variant`, `schema_of_variant_agg`, `sec`, `sech`,
 `secure_context`, `session_user`, `sha1`, `sha256`, `sha512`, `sign`, `sin`,
 `sinh`, `soundex`, `source_node_id`, `split`, `split_substr`, `sqrt`,
 `starts_with`, `stddev_pop`, `stddev_samp`, `string`, `string_agg`,
@@ -114,7 +116,8 @@ for limits on these operations and registered protocol messages.
 `to_json_string`, `to_proto`, `to_seconds_interval`, `translate`, `trim`,
 `trunc`, `uint32`, `uint32_array`, `uint64`, `uint64_array`, `unicode`,
 `unix_date`, `unix_micros`, `unix_millis`, `unix_seconds`, `upper`, `var_pop`,
-`var_samp`, `zeroifnull`, `zstd_compress`, `zstd_decompress_to_bytes`,
+`var_samp`, `variant_query`, `variant_query_string`, `variant_type`,
+`vector_dimension_count`, `vector_encoding`, `zeroifnull`, `zstd_compress`, `zstd_decompress_to_bytes`,
 `zstd_decompress_to_string`.
 
 ## Resolved by the guest or a dedicated plan node (46)

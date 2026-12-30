@@ -108,7 +108,7 @@ impl<H: Host> Instance<H> {
                 let packed = *packed as u32;
                 // Callback cancellation precedes looking up the WAIT set.
                 let cancelled = matches!(packed & 15, 1 | 2) && self.cancel_event()?;
-                if !cancelled && packed & 15 == 2 && !self.scheduler().sets.contains(&(packed >> 4)) {
+                if !cancelled && packed & 15 == 2 && !self.scheduler().sets.contains_key(&(packed >> 4)) {
                     return Err(INVALID);
                 }
                 if !cancelled && matches!(packed & 15, 1 | 2)
@@ -502,58 +502,49 @@ impl<H: Host> Instance<H> {
         self.wait_event_mode(set, wait, legacy)
     }
     fn wait_event_mode(&mut self, set: u32, wait: bool, cancellable: bool) -> R<Event> {
-        if !self.scheduler().sets.contains(&set) {
-            return Err(INVALID);
-        }
+        use std::ops::Bound::{Excluded, Included};
+        let cursor = self.scheduler().sets.get(&set).ok_or(INVALID)?.cursor;
         loop {
             self.rt.tick(1)?;
             if cancellable && self.cancel_event()? {
                 return Ok([6, 0, 0]);
             }
-            let sched = self.scheduler();
-            // Snapshot membership before polling can reenter another
-            // component. Small sets stay on the stack, regardless of how
-            // many other waitable sets belong to this instance.
-            let mut inline = [0; 16];
-            let spill: Vec<_>;
-            let ids = if sched.membership.len() <= inline.len() {
-                // With only a few entries, reading the first leaf is cheaper
-                // than finding both ends of an ordered range.
-                let mut n = 0;
-                for (&id, &group) in &sched.membership {
-                    if group == set {
-                        inline[n] = id;
+            // Snapshot short batches before a subtask poll can reenter a
+            // different instance. A busy set never moves another set's cursor.
+            let mut pending = false;
+            for (mut after, last) in [(cursor, u32::MAX), (0, cursor)] {
+                while after < last {
+                    let queue = &self.scheduler().sets.get(&set).ok_or(INVALID)?.ready;
+                    if queue.is_empty() {
+                        break;
+                    }
+                    let mut ids = [0; 16];
+                    let mut n = 0;
+                    for &id in queue.range((Excluded(after), Included(last))).take(ids.len()) {
+                        ids[n] = id;
                         n += 1;
                     }
-                }
-                &inline[..n]
-            } else {
-                let mut members = sched.waitables(set);
-                let mut n = 0;
-                for item in &mut inline {
-                    let Some(id) = members.next() else { break };
-                    *item = id;
-                    n += 1;
-                }
-                if let Some(next) = members.next() {
-                    spill = inline.into_iter().chain([next]).chain(members).collect();
-                    spill.as_slice()
-                } else {
-                    &inline[..n]
-                }
-            };
-            let (prefix, suffix) = ids.split_at(ids.partition_point(|&i| i <= sched.cursor));
-            let mut pending = false;
-            for &id in suffix.iter().chain(prefix) {
-                if let Some(t) = self.scheduler().tasks.get(&id) {
-                    pending |= !t.delivered;
-                    if let Some(status) = self.poll_subtask(id)? {
-                        self.scheduler().cursor = id;
-                        return Ok([1, id, status]);
+                    for &id in &ids[..n] {
+                        if self.scheduler().tasks.contains_key(&id) {
+                            pending = true;
+                            if let Some(status) = self.poll_subtask(id)? {
+                                let sched = self.scheduler();
+                                let group = sched.sets.get_mut(&set).ok_or(INVALID)?;
+                                group.cursor = id;
+                                if sched.tasks.get(&id).is_none_or(|t| t.delivered) {
+                                    group.ready.remove(&id);
+                                }
+                                return Ok([1, id, status]);
+                            }
+                        } else if let Some(event) = self.take_event(id)? {
+                            self.scheduler().sets.get_mut(&set).ok_or(INVALID)?.cursor = id;
+                            return Ok(event);
+                        }
                     }
-                } else if let Some(event) = self.take_event(id)? {
-                    self.scheduler().cursor = id;
-                    return Ok(event);
+                    if n < ids.len() {
+                        break;
+                    }
+                    after = ids[n - 1];
                 }
             }
             if !wait {
@@ -673,7 +664,7 @@ impl<H: Host> Instance<H> {
             }
             SetNew => {
                 let set = self.reserve_handles(1)?;
-                self.scheduler().sets.insert(set);
+                self.scheduler().sets.insert(set, Default::default());
                 return one(set);
             }
             SetDrop => {
@@ -681,10 +672,10 @@ impl<H: Host> Instance<H> {
                     return Err(INVALID);
                 }
                 let s = self.scheduler();
-                let occupied = s.waitables(id).next().is_some();
-                if occupied || !s.sets.remove(&id) {
+                if s.sets.get(&id).ok_or(INVALID)?.members != 0 {
                     return Err(INVALID);
                 }
+                s.sets.remove(&id);
             }
             Join => {
                 if self.has_waiter(id) {
@@ -697,7 +688,7 @@ impl<H: Host> Instance<H> {
                 }
                 if set == 0 {
                     s.leave_waitable(id);
-                } else if s.sets.contains(&set) {
+                } else if s.sets.contains_key(&set) {
                     s.join_waitable(id, set);
                 } else {
                     return Err(INVALID);
