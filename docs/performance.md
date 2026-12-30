@@ -114,11 +114,13 @@ The same release translator compiled each verified Wasm input with
 `igata compile INPUT.wasm -o OUTPUT` into a fresh output directory.
 This used the default profile and entry selection for the whole module.
 The translator still applies its normal reachability and emission passes.
-There was one run per workload. The timer covers the translator
-subprocess, with hashing and output sizing outside the timer. Generated
-crates were left unbuilt. The shared host exposed nine CPUs and reported
-1-, 5- and 15-minute load averages of 9.81 / 6.23 / 2.81 before all five
-commands.
+A minimal C launcher measured elapsed time and obtained peak RSS using
+`wait4`. This reduces the launcher footprint carried into the child.
+The timer covers one translator invocation per workload, with hashing
+and output sizing outside the timer. The generated crates were left
+unbuilt. The shared host exposed nine CPUs. The 1-, 5- and 15-minute
+load averages before each measured command ranged from 7.31 to 8.00,
+6.33 to 6.49, and 3.10 to 3.17, respectively.
 
 Peak RSS and generated Rust ratios divide bytes by the size of the
 pinned Wasm file. The goal rows show the §7.1 throughput floor and both
@@ -126,20 +128,28 @@ size ceilings.
 
 | Workload | Generation ms | Wasm MB/s | Peak RSS KiB | Peak RSS / Wasm | Rust bytes | Rust / Wasm |
 |---|---:|---:|---:|---:|---:|---:|
-| MicroPython | 288.386 | 3.87 | 16,260 | 14.90× | 12,571,487 | 11.25× |
-| QuickJS | 209.451 | 5.50 | 19,916 | 17.70× | 12,543,825 | 10.89× |
-| Graphviz | 229.949 | 6.55 | 18,384 | 12.49× | 14,612,552 | 9.70× |
-| SQLite | 244.246 | 3.72 | 16,836 | 18.96× | 10,624,730 | 11.68× |
-| Lua | 164.991 | 3.15 | 16,260 | 32.02× | 4,990,720 | 9.60× |
+| MicroPython | 231.917 | 4.82 | 17,312 | 15.87× | 12,571,487 | 11.25× |
+| QuickJS | 280.687 | 4.10 | 20,312 | 18.06× | 12,543,825 | 10.89× |
+| Graphviz | 315.045 | 4.78 | 19,212 | 13.05× | 14,612,552 | 9.70× |
+| SQLite | 260.972 | 3.48 | 16,204 | 18.25× | 10,624,730 | 11.68× |
+| Lua | 125.999 | 4.13 | 14,608 | 28.77× | 4,990,720 | 9.60× |
 | Initial goal |  | ≥10 |  | ≤20× |  | ≤30× |
 | Long-term goal |  | ≥100 |  | ≤5× |  | ≤10× |
 
-In this run, throughput reached 31–66% of the initial goal. Four workloads
+In this run, throughput reached 35–48% of the initial goal. Four workloads
 met the initial peak RSS ceiling and all five met the initial Rust source
 ceiling. Graphviz and Lua also met the long-term Rust source ceiling.
 None met either the long-term throughput floor or the long-term peak RSS
 ceiling. These observations reflect shared-host load and the default
 compiler settings.
+
+The original Python-launched measurements reported 16,260 KiB for both
+MicroPython and Lua. The C launcher reported 17,312 KiB for MicroPython
+and 14,608 KiB for Lua. A paired rerun through Python reported 17,636 KiB
+and 15,632 KiB, respectively. These differences do not establish a single
+cause for the original matching values. For each workload, the two
+rerun launchers produced identical paths and SHA-256 file digests, and
+the generated Rust byte totals matched the original run.
 
 ### Balanced instance initialization
 

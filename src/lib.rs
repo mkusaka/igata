@@ -425,6 +425,7 @@ fn parse_with_bindings<'a>(
                 }
             }
             GlobalSection(s) => {
+                let mut literals_run = Vec::new();
                 for (ordinal, g) in s.into_iter().enumerate() {
                     let g = g?;
                     m.global_types.push(g.ty);
@@ -442,11 +443,17 @@ fn parse_with_bindings<'a>(
                     } else {
                         initializers::value(&m, g.init_expr)?
                     };
+                    if let Some(value) = val.strip_suffix("u128").and_then(|val| val.parse().ok()) {
+                        literals_run.push(value);
+                        continue;
+                    }
+                    flush_globals(&mut m.init, &mut literals_run)?;
                     writeln!(
                         m.init,
                         "let value={val};rt.high_globals.push((value>>64) as u64);rt.globals.push(value as u64);"
                     )?;
                 }
+                flush_globals(&mut m.init, &mut literals_run)?;
             }
             ExportSection(s) => {
                 for e in s {
@@ -1449,6 +1456,23 @@ native-simd=[]
     Ok(files)
 }
 mod partition;
+
+// Large runs of literals belong in static data. One loop keeps the generated
+// constructor's control-flow graph independent of the number of globals.
+fn flush_globals(init: &mut String, run: &mut Vec<u128>) -> Res<()> {
+    if !run.is_empty() {
+        writeln!(
+            init,
+            "{{static VALUES:&[u128]=&{run:?};
+        for &value in VALUES {{
+            rt.high_globals.push((value>>64) as u64);
+            rt.globals.push(value as u64);
+        }} }}"
+        )?;
+        run.clear();
+    }
+    Ok(())
+}
 
 fn flush_data(init: &mut String, run: &mut String) -> Res<()> {
     if !run.is_empty() {

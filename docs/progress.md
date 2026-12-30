@@ -323,3 +323,24 @@ predates the async start changes. Linux ARM64 needs independent evidence.
 The [Ubuntu comparison](performance.md#github-hosted-ubuntu-comparison-with-named-exports)
 at `09394e93` matched 18 checksum pairs across six kernels. Arithmetic
 timings overlapped across the three rounds.
+
+### Stateful comparisons and guest isolation
+
+On Linux x86-64 with Rust 1.101.0, the compiler at `5b395fac` replayed
+4,316 cases with 334 host callbacks against Wasmtime 51.0.0. With seed
+6778, the same trace passed in dev, fast-build, balanced, speed and size.
+The run included 535 memory bounds traps, 677 table bounds traps, 369
+uninitialized element traps and 10 indirect call type mismatches. Counts
+refer to the input trace, before repeating it across profiles.
+
+The 12 snapshot tests and 11 function-environment tests passed. The
+translated QuickJS workload ran the closure checks in a 192-way split
+build. A disposable branch exhausted its fuel inside the interpreter.
+The next branch returned 85 and the original returned 42 after the
+second branch freed its JavaScript runtime. The official QuickJS Wasm
+also returned 100042 for the bounded loop in a separate V8 instance
+without the fuel cap. This tests isolation of the guest interpreter's
+state. It does not roll back host I/O.
+
+All 21 enabled C API tests passed with the mold linker installed. The
+callback timing measurement is opt-in and was skipped in that run.

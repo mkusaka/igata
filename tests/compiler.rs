@@ -221,6 +221,8 @@ fn packed_segments_preserve_indices_order_and_empty_ranges() {
         &input,
         r#"(module
         (memory 1)
+        (global $vector v128 (v128.const i64x2 19 23))
+        (global $alias v128 (global.get $vector))
         (global $offset i32 (i32.const 1))
         (data (i32.const 0) "abc")
         (data $passive "def")
@@ -248,6 +250,8 @@ fn packed_segments_preserve_indices_order_and_empty_ranges() {
         r#"
         fn main() {
             let mut guest = igata_guest::Instance::new((),Default::default()).unwrap();
+            assert_eq!(guest.rt.globals, [19, 19, 1]);
+            assert_eq!(guest.rt.high_globals, [23, 23, 0]);
             guest.export_copy().unwrap();
             assert_eq!(&guest.rt.memory[..6],b"aghdef");
             assert_eq!(guest.rt.data.len(),5);
