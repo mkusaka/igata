@@ -74,6 +74,23 @@ fn main() {
     assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(71)))));
     vm.component_close(w).unwrap();
 
+    // A future yields a second live channel. Each handle moves exactly once.
+    assert_eq!(vm.component_channel_at("pipe", 0, &[1]), Err(Trap::InvalidArguments));
+    assert_eq!(vm.component_channel_at("pipe", 0, &[0, 0]), Err(Trap::InvalidArguments));
+    let (outer, first) = vm.component_channel("pipe", 0).unwrap();
+    let (inner, second) = vm.component_channel_at("pipe", 0, &[0]).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("pipe", &[Handle(outer)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(vm.component_write(second, &[N(1)]), Ok(Pending));
+    assert_eq!(vm.component_write(first, &[Handle(inner)]), Ok(Ready(Some(1))));
+    vm.component_close(first).unwrap();
+    assert_eq!(vm.component_close(inner), Err(Trap::InvalidReference));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+    assert_eq!(vm.component_write(second, &[N(1), N(10), N(100)]), Ok(Ready(Some(3))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(111)))));
+    vm.component_close(second).unwrap();
+
     // Allocate every destination before filling any. A collection must keep
     // both empty cells and populated cells reachable through parked tasks.
     let mut tasks = Vec::new();

@@ -610,8 +610,27 @@ impl<H: Host> Instance<H> {
     /// Create a live input for a stream or future parameter of an export.
     /// Pass the first handle to the guest and keep the second for writes.
     pub fn component_channel(&mut self, name: &str, param: usize) -> R<(u32, u32)> {
+        self.component_channel_at(name, param, &[])
+    }
+
+    /// Select a nested input by its type. Use a zero-based record field,
+    /// tuple slot or case number. Step zero selects a list, stream or future
+    /// element. Maps use a list of key/value pairs.
+    pub fn component_channel_at(
+        &mut self,
+        name: &str,
+        param: usize,
+        path: &[usize],
+    ) -> R<(u32, u32)> {
         let (owner, _, sig) = LIFT[exported(name)?];
-        let ty = *sig.params.get(param).ok_or(BAD)?;
+        let mut ty = *sig.params.get(param).ok_or(BAD)?;
+        for &step in path {
+            ty = match ty {
+                T::Product(fields) | T::Sum(fields) => *fields.get(step).ok_or(BAD)?,
+                T::List(elem) | T::Stream(elem) | T::Future(elem) if step == 0 => *elem,
+                _ => return Err(BAD),
+            };
+        }
         let binding = LOWER.len() + CHANNELS.iter().position(|&t| t == ty).ok_or(BAD)?;
         self.select_component(owner, true)?;
         let pair = self.new_pair(binding)?;
