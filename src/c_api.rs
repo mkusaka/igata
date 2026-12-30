@@ -223,6 +223,7 @@ impl Adapter {
         let mut slots = 1;
         let mut slot = 0;
         let mut function = 0;
+        let mut function_slots = Vec::new();
         for payload in Parser::new(0).parse_all(bytes) {
             match payload? {
                 Payload::TypeSection(types) => {
@@ -267,6 +268,7 @@ impl Adapter {
                                 let results = ty.results().to_vec();
                                 m.imports[function as usize] =
                                     ("igata.capi".into(), slot.to_string());
+                                function_slots.push(slot);
                                 function += 1;
                                 (0, 0, params, results)
                             }
@@ -508,6 +510,10 @@ impl Adapter {
         let sigs: Vec<_> = m.capi_native.iter().map(|&t| m.canonical(t)).collect();
         writeln!(functions, "static DYNAMIC_SIGS:&[usize]=&{sigs:?};")?;
         writeln!(functions, "const ABI_SLOTS:usize={slots};")?;
+        writeln!(
+            functions,
+            "static FUNCTION_SLOTS:&[u32]=&{function_slots:?};"
+        )?;
         writeln!(
             functions,
             "static GLOBAL_SLOTS:&[(usize,bool)]=&{global_slots:?};"
