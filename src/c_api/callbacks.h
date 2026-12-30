@@ -13,7 +13,8 @@ static inline wasm_func_t *igata_callback_at(wasm_store_t *store, uint64_t token
     uint32_t slot = (uint32_t)token;
     if (!store || slot >= store->count) return NULL;
     const igata_callback_entry_t *entry = &store->callbacks[slot];
-    return entry->token == token ? entry->ref : NULL;
+    if (entry->token != token || (!entry->ref->native && !entry->ref->instance)) return NULL;
+    return entry->ref;
 }
 static inline bool igata_register_callback(wasm_store_t *s, const wasm_func_t *f, uint64_t *out) {
     if (!s || f->store != s || sizeof(uintptr_t) < 8) return false;
@@ -27,7 +28,7 @@ static inline bool igata_register_callback(wasm_store_t *s, const wasm_func_t *f
         while (i != n && !igata_signature_matches(&igata_callbacks[i], f->native->type)) ++i;
     } else {
         const igata_signature_t *sig = igata_function_signature(f);
-        if (!sig || !f->instance) return false;
+        if (!sig || !f->id) return false;
         /* Aliased exports and repeated conversions share the same token. */
         for (size_t k = 0; k < s->count; ++k) {
             wasm_func_t *entry = s->callbacks[k].ref;

@@ -468,7 +468,7 @@ static inline wasm_trap_t *igata_guest_dispatch(void *context, const wasm_val_ve
 static inline bool igata_import_matches(wasm_store_t *store, const igata_import_t *item, const wasm_extern_t *e) {
     if (!e || e->store != store || wasm_extern_kind(e) != item->kind) return false;
     if (item->kind == WASM_EXTERN_MEMORY || item->kind == WASM_EXTERN_GLOBAL ||
-        item->kind == WASM_EXTERN_TAG) return e->native || e->instance;
+        item->kind == WASM_EXTERN_TABLE || item->kind == WASM_EXTERN_TAG) return e->native || e->instance;
     if (item->kind != WASM_EXTERN_FUNC) return e->native != NULL;
     if (e->native) return igata_signature_matches(&item->signature, e->native->type);
     const igata_signature_t *source = igata_function_signature(e);
