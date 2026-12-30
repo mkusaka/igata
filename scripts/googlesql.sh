@@ -45,6 +45,7 @@ python3 scripts/workloads/googlesql_unicode.py "$out/src"
 cp scripts/workloads/googlesql_*.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_overloads.tsv "$out/src/overloads.tsv"
+cp docs/googlesql-functions.md "$out/src/builtin_inventory.md"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
 cat > "$out/Cargo.toml" <<'TOML'

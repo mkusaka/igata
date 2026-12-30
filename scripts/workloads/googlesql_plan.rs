@@ -1658,33 +1658,80 @@ impl Analyzer {
     }
 }
 // Re-read signatures from the pinned guest, independent of dispatch tables.
-#[test]
-#[ignore = "print the pinned guest function inventory"]
-fn builtin_inventory() -> ResultOf<()> {
+#[cfg(test)]
+fn catalog_inventory() -> ResultOf<(usize, Vec<(String, String)>)> {
     let mut a = Analyzer::new(&[], &[])?;
-    let mut entries = vec![];
+    let mut entries = Vec::new();
     let functions = a.list("w_1482_115", &encode(10, &a.catalog))?;
     for function in &functions {
         let name = string(&a.read("w_700_31", function)?)?;
         for sig in a.list("w_700_57", function)? {
             let signature = string(&a.read("w_708_8", &sig)?)?;
-            entries.push(format!(
-                "{}\t{}",
-                name,
-                signature.replace(['\n', '\r', '\t'], " ")
-            ));
+            entries.push((name.clone(), signature.replace(['\n', '\r', '\t'], " ")));
         }
     }
-    entries.sort_unstable();
-    println!(
-        "{} functions, {} signatures",
-        functions.len(),
-        entries.len()
-    );
-    for entry in &entries {
-        println!("{entry}")
+    Ok((functions.len(), entries))
+}
+
+#[cfg(test)]
+fn check_builtin_inventory(functions: usize, entries: Vec<(String, String)>, documentation: &str) {
+    use std::collections::BTreeSet;
+
+    assert_eq!((functions, entries.len()), (594, 1165));
+    let unique: BTreeSet<_> = entries.into_iter().collect();
+    assert_eq!(unique.len(), 1118, "distinct name and signature pairs");
+    let guest: BTreeSet<_> = unique.iter().map(|(name, _)| name.as_str()).collect();
+    let mut documented = BTreeSet::new();
+    for (title, count) in [
+        ("Native expression, aggregate and analytic dispatch", 448),
+        ("Resolved by the guest or a dedicated plan node", 46),
+        (
+            "Native geography and S2 dispatch with partial signature coverage",
+            74,
+        ),
+    ] {
+        let heading = format!("{title} ({count})");
+        let listed = documentation
+            .split("\n## ")
+            .skip(1)
+            .filter_map(|section| section.split_once('\n'))
+            .find_map(|(name, body)| (name.trim_end() == heading).then_some(body))
+            .unwrap_or_else(|| panic!("missing GoogleSQL function section: {heading}"));
+        let names: Vec<_> = listed
+            .lines()
+            .filter(|line| line.starts_with('`'))
+            .flat_map(|line| line.split('`').skip(1).step_by(2))
+            .collect();
+        assert_eq!(names.len(), count, "documented name count for {title}");
+        for name in names {
+            assert!(documented.insert(name), "duplicate documented name: {name}");
+        }
     }
-    assert_eq!((functions.len(), entries.len()), (594, 1165));
+    let missing: Vec<_> = guest.difference(&documented).collect();
+    let extra: Vec<_> = documented.difference(&guest).collect();
+    assert!(
+        missing.is_empty() && extra.is_empty(),
+        "missing from docs: {missing:?}; absent from guest: {extra:?}"
+    );
+}
+
+#[test]
+fn builtin_inventory_matches_documentation() -> ResultOf<()> {
+    let (functions, entries) = catalog_inventory()?;
+    check_builtin_inventory(functions, entries, include_str!("builtin_inventory.md"));
+    Ok(())
+}
+
+#[test]
+#[ignore = "print the pinned guest function inventory"]
+fn builtin_inventory() -> ResultOf<()> {
+    let (functions, mut entries) = catalog_inventory()?;
+    entries.sort_unstable();
+    println!("{functions} functions, {} signatures", entries.len());
+    for (name, signature) in &entries {
+        println!("{name}\t{signature}");
+    }
+    assert_eq!((functions, entries.len()), (594, 1165));
     Ok(())
 }
 

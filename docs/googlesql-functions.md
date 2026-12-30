@@ -7,8 +7,12 @@ enables ARRAY_REDUCE, RADIANS, DEGREES, BYTES edit distance and a
 predicate overload of NULLIF. VECTOR enables four more functions and
 nine additional metric overloads. VARIANT adds six names and two subscript
 overloads. Deduplication yields 568 names and 1,118 distinct name and
-signature pairs. Reproduce this list from the guest after building with
-the GoogleSQL script and retaining the output directory.
+signature pairs. The regular workload tests compare these counts and the
+listed names against the configured guest catalog. This verifies
+registration. Function behavior is checked by separate workload tests.
+Reproduce the raw list
+from the guest after building with the GoogleSQL script and retaining the
+output directory.
 
 ```sh
 bash scripts/googlesql.sh --output target/sql
