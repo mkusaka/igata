@@ -2,6 +2,10 @@
 # Compare release-mode canonical ABI calls with an optional baseline compiler.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+case ${1:-gc} in
+    gc|async) workload="scripts/workloads/component_${1:-gc}" ;;
+    *) echo "expected gc or async" >&2; exit 2 ;;
+esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cargo_cmd=(cargo)
@@ -10,13 +14,13 @@ if [[ -z ${CI:-} ]]; then
 fi
 prepare_guest() {
     local label=$1 compiler=$2 guest="$work/$1"
-    local args=(compile scripts/workloads/component_gc.wat --profile speed -o "$guest")
+    local args=(compile "$workload.wat" --profile speed -o "$guest")
     if [[ -n $compiler ]]; then
         "$compiler" "${args[@]}"
     else
         "${cargo_cmd[@]}" run --quiet --locked --features components --bin igata -- "${args[@]}"
     fi
-    cp scripts/workloads/component_gc.rs "$guest/src/main.rs"
+    cp "$workload.rs" "$guest/src/main.rs"
     "${cargo_cmd[@]}" build --quiet --offline --release --manifest-path "$guest/Cargo.toml" \
         --target-dir "$guest/target"
 }

@@ -725,7 +725,15 @@ impl<H: Host> Instance<H> {
     ) -> R<Vec<u64>> {
         let &binding = LOWER.get(index).ok_or(BAD)?;
         if let Lower::Async(op) = binding {
-            let args = self.values[base..base + count].to_vec();
+            // A builtin may switch stacks. Keep its arguments independent
+            // of the register vector, usually without a heap allocation.
+            let args = &self.values[base..base + count];
+            if count <= 4 {
+                let mut slots = [0; 4];
+                slots[..count].copy_from_slice(args);
+                return self.async_call(index, op, &slots[..count], base);
+            }
+            let args = args.to_vec();
             return self.async_call(index, op, &args, base);
         }
         let (interface, function, sig, guest) = match binding {
