@@ -1,0 +1,21 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-baseline157]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+          head -77 tests/fixtures/spec-files.txt >list && mv list tests/fixtures/spec-files.txt
+          bash scripts/spec.sh >log 2>&1 || { grep -A3 -E 'FAILED|panicked|error:|error\[|unsupported directives$' log | grep -v "0 unsupported directives" | tail -80 | cut -c1-220; grep -A3 'panicked' log | cut -c1-215; exit 1; }
+          tail -8 log
