@@ -426,20 +426,34 @@ fn upstream_spec() {
     fs::create_dir(&dir).unwrap();
     let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
     let prefix = std::env::var("IGATA_SPEC_PREFIX").unwrap_or_default();
-    let mut count = 0;
-    let mut invocations = 0;
-    let mut negatives = 0;
-    for name in include_str!("fixtures/spec-files.txt")
+    let names = include_str!("fixtures/spec-files.txt")
         .lines()
         .filter(|s| s.starts_with(&prefix))
-    {
-        count += 1;
-        let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
-        let (invoked, negative) = script(&dir, name, &source);
-        invocations += invoked;
-        negatives += negative;
-    }
+        .collect::<Vec<_>>();
+    let count = names.len();
     assert!(count > 0, "no matching spec scripts");
+    let queue = std::sync::Mutex::new(names.into_iter());
+    let run = || {
+        let mut totals = (0, 0);
+        loop {
+            let Some(name) = queue.lock().unwrap().next() else {
+                return totals;
+            };
+            let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
+            let work = dir.join(name);
+            fs::create_dir_all(&work).unwrap();
+            let (invoked, negative) = script(&work, name, &source);
+            totals.0 += invoked;
+            totals.1 += negative;
+            fs::remove_dir_all(work).unwrap();
+        }
+    };
+    let (invocations, negatives) = std::thread::scope(|scope| {
+        let worker = scope.spawn(run);
+        let (a, b) = run();
+        let (c, d) = worker.join().unwrap();
+        (a + c, b + d)
+    });
     println!("Passed {count} scripts, {invocations} invocations and {negatives} negative cases");
     fs::remove_dir_all(dir).unwrap();
 }

@@ -5,6 +5,7 @@ rev=8e2554a5363cfc97c12b99604cde12bd04c4e11c
 if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
     IGATA_SPEC_DIR=$(mktemp -d)
     trap 'rm -rf "$IGATA_SPEC_DIR"' EXIT
+    workers=()
     while IFS= read -r name; do
         [[ "$name" == "${IGATA_SPEC_PREFIX:-}"* ]] || continue
         src="testsuite/$rev/$name.wast"
@@ -41,10 +42,17 @@ if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
         if [[ $name == link-exact-func-import ]]; then
             src="custom-descriptors/99291ab1628bac3eace36e086744b5ec0c9ebedf/test/core/custom-descriptors/exact-func-import.wast"
         fi
+        mkdir -p "$(dirname "$IGATA_SPEC_DIR/$name.wast")"
         curl --fail --silent --show-error --retry 3 \
             "https://raw.githubusercontent.com/WebAssembly/$src" \
-            -o "$IGATA_SPEC_DIR/$name.wast"
+            -o "$IGATA_SPEC_DIR/$name.wast" &
+        workers+=("$!")
+        if (( ${#workers[@]} == 4 )); then
+            for pid in "${workers[@]}"; do wait "$pid"; done
+            workers=()
+        fi
     done < tests/fixtures/spec-files.txt
+    for pid in "${workers[@]}"; do wait "$pid"; done
 fi
 export IGATA_SPEC_DIR
 cargo test --features components --locked -j1 --test spec -- --ignored --nocapture
