@@ -207,6 +207,20 @@ impl Env<'_> {
         Ok(())
     }
 
+    fn handlers(&self, s: &mut String, table: wasmparser::ResumeTable) -> Res<()> {
+        for handler in table.handlers {
+            match handler {
+                wasmparser::Handle::OnLabel { tag, label } => {
+                    write!(s, " (on {} {label})", binding(&self.tags, tag)?)?;
+                }
+                wasmparser::Handle::OnSwitch { tag } => {
+                    write!(s, " (on {} switch)", binding(&self.tags, tag)?)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn layout(&self, index: u32) -> Res<&str> {
         if self.private_types.contains(&index) {
             return Err("private layout outside environment".into());
@@ -387,7 +401,16 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
     Ok(())
 }
 
+#[cfg(test)]
 fn body(data: &[u8], env: &Env) -> Res<String> {
+    candidate_body(data, env, &mut Default::default())
+}
+
+fn candidate_body(
+    data: &[u8],
+    env: &Env,
+    references: &mut std::collections::BTreeSet<u32>,
+) -> Res<String> {
     use Operator::*;
     let b = FunctionBody::new(BinaryReader::new(data, 0));
     let mut s = String::new();
@@ -533,7 +556,41 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
             RefCastDescEqNullable { hty } => {
                 write!(s, " ref.cast_desc_eq (ref null {})", env.heap(hty)?)?
             }
+            ContNew { cont_type_index } => {
+                write!(s, " cont.new {}", binding(&env.types, cont_type_index)?)?
+            }
+            ContBind { argument_index, result_index } => write!(
+                s,
+                " cont.bind {} {}",
+                binding(&env.types, argument_index)?,
+                binding(&env.types, result_index)?
+            )?,
+            Suspend { tag_index } => write!(s, " suspend {}", binding(&env.tags, tag_index)?)?,
+            Switch { cont_type_index, tag_index } => write!(
+                s,
+                " switch {} {}",
+                binding(&env.types, cont_type_index)?,
+                binding(&env.tags, tag_index)?
+            )?,
+            Resume { cont_type_index, resume_table } => {
+                write!(s, " resume {}", binding(&env.types, cont_type_index)?)?;
+                env.handlers(&mut s, resume_table)?;
+            }
+            ResumeThrowRef { cont_type_index, resume_table } => {
+                write!(s, " resume_throw_ref {}", binding(&env.types, cont_type_index)?)?;
+                env.handlers(&mut s, resume_table)?;
+            }
+            ResumeThrow { cont_type_index, tag_index, resume_table } => {
+                write!(
+                    s,
+                    " resume_throw {} {}",
+                    binding(&env.types, cont_type_index)?,
+                    binding(&env.tags, tag_index)?
+                )?;
+                env.handlers(&mut s, resume_table)?;
+            }
             RefFunc { function_index } => {
+                references.insert(function_index);
                 write!(s, " ref.func {}", binding(&env.funcs, function_index)?)?
             }
             RefCastNonNull { hty } => write!(s, " ref.cast (ref {})", env.heap(hty)?)?,
@@ -1041,12 +1098,16 @@ pub(super) fn encode_with_phase(
         }
         matches.insert((id, ty), Vec::new());
         for (j, data) in candidates.iter().enumerate() {
-            let Ok(code) = body(data, env) else { continue };
+            let mut references = std::collections::BTreeSet::new();
+            let Ok(code) = candidate_body(data, env, &mut references) else {
+                continue;
+            };
             let label = format!("{prefix}{i}_{j}");
-            let mut f = format!("(func {label} (type {ty}) {code})(elem declare func {label})");
-            if code.contains(" ref.func ") {
-                write!(f, "(elem declare func {})", env.funcs.join(" "))?;
+            let mut f = format!("(func {label} (type {ty}) {code})(elem declare func {label}");
+            for target in references {
+                write!(f, " {}", binding(&env.funcs, target)?)?;
             }
+            f.push(')');
             pending.push(((id, ty), data, label, f));
         }
     }
@@ -1065,20 +1126,11 @@ pub(super) fn encode_with_phase(
             .len()
             .checked_sub(nested.len() + pending.len())
             .ok_or("invalid candidate count")?;
+        let mut checker = private::BodyChecker::default();
         for ((key, data, label, f), candidate) in
             pending.into_iter().zip(fs.into_iter().skip(start))
         {
-            let valid = if candidate_module.private.is_empty() {
-                candidate
-                    .0
-                    .into_validator(Default::default())
-                    .validate(&candidate.1)
-                    .is_ok()
-            } else {
-                private::validate(&candidate_module, std::slice::from_ref(&candidate), &trial)
-                    .is_ok()
-            };
-            if valid {
+            if checker.check(&candidate_module, &candidate).is_ok() {
                 funcs.push_str(&f);
                 matches
                     .get_mut(&key)
@@ -1294,6 +1346,28 @@ mod tests {
                 encode(&invalid, &mut Default::default()).is_err(),
                 "{invalid}"
             );
+        }
+    }
+
+    #[test]
+    fn continuation_hints_relocate_all_bound_indices() {
+        let text = include_str!("../tests/guests/environment_cont.wat");
+        let count = |source: &str| {
+            let (bytes, _) = encode(source, &mut Default::default()).unwrap();
+            parse(&bytes).unwrap().1.len()
+        };
+        let base = count(&text.replace("$code_", "$opaque_"));
+        assert_eq!(count(text), base + text.matches("$code_").count());
+        let env = Env {
+            types: vec!["$k"],
+            tags: vec!["$tag"],
+            ..Default::default()
+        };
+        for op in [&[224, 1][..], &[225, 0, 1], &[226, 1], &[227, 0, 1, 1, 1], &[228, 0, 1, 0], &[229, 1, 0], &[230, 0, 1]] {
+            let mut data = vec![0];
+            data.extend(op);
+            data.push(11);
+            assert!(body(&data, &env).is_err(), "{op:?}");
         }
     }
 
