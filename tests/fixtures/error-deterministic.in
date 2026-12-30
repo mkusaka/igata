@@ -1,0 +1,14 @@
+use igata_guest::{ComponentValue as V, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.invoke_component_parallel("available", &[], 4), Ok(Some(V::Unsigned(1))));
+    for index in [0, 2] {
+        assert_eq!(vm.invoke_component("spawn", &[V::Unsigned(index), V::Unsigned(0)]), Ok(Some(V::Unsigned(0))));
+    }
+    vm.set_discard_error_messages(false);
+    for (start, len) in [(0, 3), (3, 1), (65536, 1), (1, u32::MAX)] {
+        let args = [V::Unsigned(start), V::Unsigned(len as u64)];
+        assert_eq!(vm.invoke_component("message", &args), Ok(Some(V::String(String::new()))));
+    }
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+}

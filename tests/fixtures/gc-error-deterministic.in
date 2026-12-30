@@ -1,0 +1,8 @@
+use igata_guest::{ComponentValue as V, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for msg in [b"abc".to_vec(), vec![255]] {
+        assert_eq!(vm.invoke_component("error", &[V::Bytes(msg)]), Ok(Some(V::String(String::new()))));
+    }
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+}

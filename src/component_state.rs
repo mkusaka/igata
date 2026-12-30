@@ -52,6 +52,7 @@ pub struct Scheduler {
     pub legacy_wait_cancellation: bool,
     pub locked_down: bool,
     pub legacy_trap_recovery: bool,
+    pub discard_error_messages: bool,
     pub adapter_context: Option<[u64; 2]>,
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,
