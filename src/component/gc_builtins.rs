@@ -90,6 +90,41 @@ impl<F: FnMut(u32) -> Option<u32>> Reencode for Rebase<F> {
     }
 }
 
+// The pinned validator only models i32 captures and table32. Reconstruct
+// the exact shared signature from the original type and table declaration
+// so that ordinary module import validation still checks both parameters.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Spawn {
+    ty: u32,
+    table: Option<u32>,
+}
+impl Spawn {
+    fn from(op: &CanonicalFunction) -> Option<Self> {
+        use CanonicalFunction::*;
+        match *op {
+            ThreadSpawnRef { func_ty_index } => Some(Self {
+                ty: func_ty_index,
+                table: None,
+            }),
+            ThreadSpawnIndirect {
+                func_ty_index,
+                table_index,
+            } => Some(Self {
+                ty: func_ty_index,
+                table: Some(table_index),
+            }),
+            _ => None,
+        }
+    }
+
+    fn name(self, wide: bool) -> String {
+        match self.table {
+            Some(i) => format!("spawn-table-{}-{i}-{}", self.ty, u8::from(wide)),
+            None => format!("spawn-ref-{}", self.ty),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Scope {
     members: Vec<Option<Member>>,
@@ -97,6 +132,7 @@ struct Scope {
     event: bool,
     arrays: BTreeSet<gc_array::Array>,
     handles: BTreeSet<gc_handles::Handle>,
+    spawns: BTreeMap<Spawn, e::ValType>,
 }
 impl Scope {
     fn insert(mut self, dst: &mut e::Component, groups: &[Group]) -> Result<(), E> {
@@ -106,6 +142,7 @@ impl Scope {
             .exports
             .iter()
             .copied()
+            .chain(self.spawns.keys().map(|s| s.ty))
             .chain(self.arrays.iter().flat_map(|a| {
                 [Some(a.dst), (a.tag == 0x43).then_some(a.src)]
                     .into_iter()
@@ -154,6 +191,31 @@ impl Scope {
                 .instruction(&e::Instruction::End);
             code.function(&f);
         };
+        for (spawn, arg) in self.spawns {
+            use e::ValType::{I32, I64, Ref};
+            for wide in [false, true] {
+                let target = match spawn.table {
+                    Some(_) if wide => I64,
+                    Some(_) => I32,
+                    None if wide => break,
+                    None => Ref(e::RefType {
+                        nullable: true,
+                        heap_type: e::HeapType::Concrete(remap(spawn.ty)),
+                    }),
+                };
+                types.ty().subtype(&e::SubType {
+                    is_final: true,
+                    supertype_idxs: vec![],
+                    composite_type: e::CompositeType {
+                        shared: true,
+                        descriptor: None,
+                        describes: None,
+                        inner: e::CompositeInnerType::Func(e::FuncType::new([target, arg], [I32])),
+                    },
+                });
+                declare(spawn.name(wide));
+            }
+        }
         for handle in self.handles {
             for wide in 0..=2 {
                 if wide > 0 && !matches!(handle.tag, 2 | 4 | 50 | 52) {
@@ -277,6 +339,7 @@ impl ReencodeComponent for Projection {
                     let name = gc_array::Array::from(&op)
                         .map(|a| a.name(false))
                         .or_else(|| gc_handles::Handle::projected(&op).map(|h| h.name(0)))
+                        .or_else(|| Spawn::from(&op).map(|s| s.name(false)))
                         .or_else(|| index.map(|i| i.to_string()));
                     if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
@@ -379,6 +442,26 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
                     let op = op?;
+                    if let Some(spawn) = Spawn::from(&op) {
+                        let (group, slot) = scope.members.get(spawn.ty as usize)
+                            .copied().flatten().ok_or("unknown spawn closure type")?;
+                        let closure = view.groups[group].ty.types().nth(slot as usize)
+                            .ok_or("unknown spawn closure type")?;
+                        let CompositeInnerType::Func(sig) = &closure.composite_type.inner else {
+                            return Err("spawn type must be a function".into());
+                        };
+                        if !closure.composite_type.shared || !sig.results().is_empty() {
+                            return Err("spawn requires a shared function with no results".into());
+                        }
+                        let arg = match sig.params() {
+                            [ValType::I32] => e::ValType::I32,
+                            [ValType::I64] => e::ValType::I64,
+                            _ => return Err("spawn expects one i32 or i64 parameter".into()),
+                        };
+                        scope.spawns.insert(spawn, arg);
+                        variable_width |= spawn.table.is_some();
+                        found = true;
+                    }
                     if let Some(handle) = gc_handles::Handle::projected(&op) {
                         scope.handles.insert(handle);
                         variable_width |= matches!(handle.tag, 2 | 4 | 50 | 52);

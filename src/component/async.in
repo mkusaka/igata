@@ -8,7 +8,7 @@ enum Async {
     Set(usize, bool),
     ThreadIndex,
     Parallelism,
-    Spawn(Option<usize>),
+    Spawn(Option<usize>, u8),
     ThreadNew(usize, u8),
     ResumeLater,
     Switch(bool, bool, bool),
@@ -533,8 +533,10 @@ impl<H: Host> Instance<H> {
             }
             ThreadIndex => return one(self.thread_group()?.active),
             Parallelism => return one(self.scheduler().agents.as_ref().map_or(1, |g| g.limit)),
-            Spawn(table) => {
-                return one(self.spawn_agent(table, *args.first().ok_or(BAD)?, arg(1)?)?);
+            Spawn(table, bits) => {
+                let index = *args.first().ok_or(BAD)?;
+                let capture = *args.get(1).ok_or(BAD)?;
+                return one(self.spawn_agent(table, bits, index, capture)?);
             }
             ThreadNew(table, bits) => {
                 let index = *args.first().ok_or(BAD)?;

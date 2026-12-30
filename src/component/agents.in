@@ -52,7 +52,7 @@ impl<H: Host> Instance<H> {
         }
         result
     }
-    fn spawn_agent(&mut self, table: Option<usize>, index: u64, arg: u32) -> R<u32> {
+    fn spawn_agent(&mut self, table: Option<usize>, bits: u8, index: u64, arg: u64) -> R<u32> {
         let Some(group) = self.scheduler().agents.clone() else {
             return Ok(0);
         };
@@ -69,7 +69,7 @@ impl<H: Host> Instance<H> {
             return Err(Trap::UninitializedElement);
         }
         let entry = usize::try_from(entry).map_err(|_| Trap::IndirectCallTypeMismatch)?;
-        if CM_CLOSURES.get(entry) != Some(&(128 | 32)) {
+        if CM_CLOSURES.get(entry) != Some(&(128 | bits)) {
             return Err(Trap::IndirectCallTypeMismatch);
         }
         state.children.try_reserve(1).map_err(|_| LIMIT)?;
@@ -83,7 +83,7 @@ impl<H: Host> Instance<H> {
         agent.scheduler().agents = Some(group.clone());
         let child = group.clone();
         let Ok(thread) = std::thread::Builder::new().spawn(move || {
-            let result = agent.execute(entry, &[arg as u64]);
+            let result = agent.execute(entry, &[arg]);
             if let Err(trap) = result
                 && !child.stop.swap(true, std::sync::atomic::Ordering::Relaxed)
                 && let Ok(mut state) = child.state.lock()
