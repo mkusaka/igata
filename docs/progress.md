@@ -331,7 +331,9 @@ On Linux x86-64 with Rust 1.101.0, the compiler at `5b395fac` replayed
 6778, the same trace passed in dev, fast-build, balanced, speed and size.
 The run included 535 memory bounds traps, 677 table bounds traps, 369
 uninitialized element traps and 10 indirect call type mismatches. Counts
-refer to the input trace, before repeating it across profiles.
+refer to the input trace, before repeating it across profiles. The same
+trace passed again at `ed426bc9` with compact function metadata and
+streamed output.
 
 The 12 snapshot tests and 11 function-environment tests passed. The
 translated QuickJS workload ran the closure checks in a 192-way split
@@ -361,7 +363,11 @@ relocation, snapshot, table callback and table suites. The
 It checked indirect call signatures, fuel exhaustion, and the identity
 of callbacks across snapshot branches. The later memory64 and shared
 global regression cases at `5ae85b91` and the declared-only callback
-case at `11dfa311` require a fresh test run.
+case at `11dfa311` passed in the all-target run at `e9989aed`. The
+additional quota test at `0c75394b` verified that restoring four callback
+definitions into a guest limited to three fails without changing the
+live table or invoking the host. A subsequent indirect call still
+reached the original callback.
 
 ### GoogleSQL build and focused checks
 
@@ -385,5 +391,30 @@ below the initial 10 MB/s goal. Lua reached 28.77 times its Wasm size
 in peak RSS against a target of at most 20 times. At `fdd00692` the
 [paired mode](performance.md#pinned-workload-generation) added separate
 filtered and full-module reports. The report checker accepted the five
-pinned argument lists in a synthetic run. Updated compiler measurements
-are still needed.
+pinned argument lists in a synthetic run.
+
+The release build at `e9989aed` generated both filtered and full-module
+reports on Linux x86-64 with Rust 1.101.0. The checker accepted both sets.
+The full-module results below are single observations on a busy host.
+Use repeated, interleaved runs for comparisons between revisions.
+
+| Input | Wasm MB/s | Peak RSS / Wasm | Rust bytes / Wasm |
+|---|---:|---:|---:|
+| MicroPython | 9.99 | 15.75× | 11.25× |
+| QuickJS | 7.65 | 18.46× | 10.89× |
+| Graphviz | 10.14 | 12.88× | 9.68× |
+| SQLite | 8.36 | 17.41× | 11.69× |
+| Lua | 8.88 | 27.59× | 9.60× |
+
+Only Graphviz reached 10 MB/s in this run. All five outputs were below
+30× input size. Lua exceeded the 20× memory target. A separate
+[paired staging experiment](output.md#peak-memory-on-the-pinned-lua-module)
+reduced Lua peak memory at the default worker count to 26.95×.
+
+### Recipe initialization and packaging
+
+With `b39ede02`, WASI SDK 35 and Rust 1.101.0, the
+[URL initializer](build.md#initializing-from-an-upstream-url) produced
+the zlib Adler-32 and Lua object-helper recipes. Both built, passed their
+locked integration tests and completed offline Cargo package verification.
+The zlib archive contained 16 files and the Lua archive contained 17.
