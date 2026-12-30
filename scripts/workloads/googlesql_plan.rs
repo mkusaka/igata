@@ -2,6 +2,8 @@
 use super::*;
 #[path = "googlesql_cluster.rs"]
 pub(super) mod cluster;
+#[path = "googlesql_pipeline.rs"]
+pub(super) mod pipeline;
 #[path = "googlesql_dynamic.rs"]
 pub(super) mod dynamic;
 #[path = "googlesql_graph.rs"]
@@ -173,6 +175,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         161, 187, 190, 197, 14108, 14092, 14093,
         // Function defaults, positional STRUCT fields and JSONPath selectors.
         65, 81, 14011, 14095, 14052, 189, 54, 14038,
+        // Top-level TABLE, ASSERT, LOG, IF, DESCRIBE, FORK, TEE and FINISH.
+        153,114,121,126,113,14099,129,132,165,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -1144,6 +1148,8 @@ impl Analyzer {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
             266 => self.match_scan(node)?,
+            kind @ (252|253|273|318)=>self.pipeline_scan(node,kind)?,
+            275=>Op::RecursiveRef,
             20 => Op::Single,
             32 => self.sample(node)?,
             82 => self.tvf_call(node)?,
@@ -1500,23 +1506,7 @@ impl Analyzer {
         let owner = self.analyze("w_0_2", sql, parameters)?;
         let query = (|| {
             let stmt = self.read("w_615_9", &owner)?;
-            if self.num("w_1293_23", &stmt)? != 39 {
-                return Err("expected query statement".into());
-            }
-            let output = self
-                .list("w_1335_13", &stmt)?
-                .iter()
-                .map(|col| {
-                    let name = string(&self.read("w_1307_8", col)?)?;
-                    let column = self.read("w_1307_6", col)?;
-                    if let Some(schema) = &mut fields {
-                        let ty = self.read("w_915_13", &column)?;
-                        schema.push((name.clone(), self.declared_type(&ty)?));
-                    }
-                    Ok((name, self.num("w_915_8", &column)?))
-                })
-                .collect::<ResultOf<_>>()?;
-            let input = *self.input("w_1335_17", &stmt)?;
+            let (input,output)=self.pipeline_statement(&stmt,fields.as_deref_mut())?;
             let schema = tables
                 .iter()
                 .map(|t| (t.name.clone(), t.columns.clone()))
