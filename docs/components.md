@@ -611,6 +611,10 @@ cancellation and deadlines remain independent of protocol cancellation.
 Forwarded host calls check both before accepting a ready result, including
 results returned directly by an async start or by a later poll. This
 checkpoint consumes no additional fuel.
+An interrupted poll of a forwarded host call retains a pending result's
+latest host token and any protocol cancellation request. After clearing the
+runtime interruption, retry with the same public token. An interrupted
+terminal poll consumes the public token.
 The host owns external work and any cleanup of outstanding tokens after
 a hard interrupt. Snapshots cannot rewind an external service.
 

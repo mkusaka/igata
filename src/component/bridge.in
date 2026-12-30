@@ -488,7 +488,14 @@ impl<H: Host> Instance<H> {
             RootCall::Host(inner) => {
                 let outcome = self.host.canonical_poll(inner, cancel);
                 let outcome = self.component_result(outcome)?;
-                self.root_outcome(ordinal, token, true, cancel, outcome)
+                let ready = matches!(outcome, ComponentCall::Ready(_));
+                // Save a replacement host token before an interruption can
+                // return control to the caller.
+                let outcome = self.root_outcome(ordinal, token, true, cancel, outcome)?;
+                if !ready {
+                    self.rt.tick(0)?;
+                }
+                Ok(outcome)
             }
             RootCall::Guest => {
                 match self.poll_bridge(ordinal, token, cancel) {

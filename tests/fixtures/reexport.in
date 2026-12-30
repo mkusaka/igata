@@ -34,6 +34,7 @@ impl Host for Forward {
 }
 fn main() {
     interrupted_results();
+    interrupted_poll_tokens();
     let mut vm = Instance::new(Forward::default(), Limits::default()).unwrap();
     // Inspect cleanup and retry after intentional traps.
     vm.set_legacy_trap_recovery(true).unwrap();
@@ -175,5 +176,80 @@ fn interrupted_results() {
             }
             assert_eq!(vm.rt.limits.fuel, 0);
         }
+    }
+}
+
+fn interrupted_poll_tokens() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    struct Polling {
+        cancel: Arc<AtomicBool>,
+        replace_token: bool,
+        polls: usize,
+    }
+
+    impl Host for Polling {
+        fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+            Err(Trap::UnknownImport)
+        }
+
+        fn canonical_start(&mut self, _: &str, _: &str, _: &[V]) -> Result<ComponentCall, Trap> {
+            Ok(ComponentCall::Pending(7))
+        }
+
+        fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+            assert!(cancel);
+            self.polls += 1;
+            if self.polls == 1 {
+                assert_eq!(token, 7);
+                self.cancel.store(true, Ordering::Relaxed);
+                if self.replace_token {
+                    return Ok(ComponentCall::Pending(8));
+                }
+            } else {
+                assert_eq!((self.polls, token), (2, 8));
+            }
+            Ok(ComponentCall::Cancelled)
+        }
+    }
+
+    let args = [V::String("key".into())];
+    for replace_token in [false, true] {
+        let fuel = if replace_token { 3 } else { 2 };
+        let limits = Limits {
+            fuel,
+            ..Limits::default()
+        };
+        let cancel = limits.cancel.clone();
+        let host = Polling {
+            cancel: cancel.clone(),
+            replace_token,
+            polls: 0,
+        };
+        let mut vm = Instance::new(host, limits).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("service#later", &args).unwrap()
+        else {
+            panic!("forwarded start did not return a token");
+        };
+        assert!(matches!(
+            vm.component_poll(token, true),
+            Err(Trap::Cancelled)
+        ));
+        cancel.store(false, Ordering::Relaxed);
+        if replace_token {
+            assert!(matches!(
+                vm.component_poll(token, false),
+                Ok(ComponentCall::Cancelled)
+            ));
+        }
+        assert!(matches!(
+            vm.component_poll(token, false),
+            Err(Trap::InvalidReference)
+        ));
+        assert_eq!(vm.host.polls, if replace_token { 2 } else { 1 });
+        assert_eq!(vm.rt.limits.fuel, 0);
     }
 }
