@@ -137,7 +137,8 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
     };
     let binary = matches!(source, Bytes(_));
     let s = raw(source)?;
-    let re = compile(raw(pattern)?, binary, name == "regexp_match")?;
+    let pattern = raw(pattern)?;
+    let re = compile(pattern, binary, name == "regexp_match")?;
     db.work(s.len())?;
     match (name, rest) {
         ("regexp_contains" | "regexp_match", []) => return Ok(Bool(re.is_match(s))),
@@ -158,9 +159,6 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         }
         _ => {}
     }
-    if re.captures_len() > 2 {
-        return Err("regexp extraction expects at most one capture group".into());
-    }
     let (pos, occurrence, end) = match rest {
         [] => (1, 1, 0),
         [Int(p)] => (*p, 1, 0),
@@ -172,16 +170,25 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         return Err("invalid regexp position, occurrence or return option".into());
     }
     let absent = if name == "regexp_instr" { Int(0) } else { Null };
+    let pos = pos as u64;
+    // The guest bounds positions by byte length before converting STRING
+    // positions to character offsets. Empty extraction at position 1 is valid.
+    if name == "regexp_instr" && pattern.is_empty()
+        || pos > s.len() as u64 && !(s.is_empty() && pos == 1 && name != "regexp_instr")
+    {
+        return Ok(absent);
+    }
+    if re.captures_len() > 2 {
+        return Err("regexp extraction expects at most one capture group".into());
+    }
+    let index = (pos - 1) as usize;
     let offset = match source {
         Text(t) => t
             .char_indices()
             .map(|(i, _)| i)
-            .chain(std::iter::once(s.len()))
-            .nth((pos - 1) as usize),
-        _ => Some((pos - 1) as usize).filter(|n| *n <= s.len()),
-    };
-    let Some(offset) = offset else {
-        return Ok(absent);
+            .nth(index)
+            .unwrap_or(s.len()),
+        _ => index,
     };
     let mut found = vec![];
     let mut count = 0;
@@ -198,9 +205,6 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         let cap = caps.get(re.captures_len() - 1);
         if name == "regexp_instr" {
             let Some(c) = cap else { return Ok(absent) };
-            if raw(pattern)?.is_empty() {
-                return Ok(absent);
-            }
             let i = offset + if end == 1 { c.end() } else { c.start() };
             let n = if binary {
                 i
@@ -246,6 +250,61 @@ fn regexp_strings_and_positions() -> ResultOf<()> {
     );
     Ok(())
 }
+#[test]
+fn regexp_positions_at_input_boundaries() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "regex_inputs".into(),
+        columns: vec![
+            ("s".into(), Type::String),
+            ("b".into(), Type::Bytes),
+            ("multibyte".into(), Type::String),
+            ("empty_text".into(), Type::String),
+            ("empty_bytes".into(), Type::Bytes),
+        ],
+        rows: vec![vec![
+            Text("abc".into()),
+            Bytes(b"abc".to_vec()),
+            Text("山".into()),
+            Text(String::new()),
+            Bytes(vec![]),
+        ]],
+    }])?;
+    let r = db.query(
+        "SELECT REGEXP_EXTRACT(s, '$', 4), REGEXP_INSTR(s, '$', 4),
+           REGEXP_EXTRACT(b, b'$', 4), REGEXP_INSTR(b, b'$', 4),
+           REGEXP_EXTRACT(s, '$', 3), REGEXP_INSTR(s, '$', 3),
+           REGEXP_EXTRACT(empty_text, '$', 1), REGEXP_INSTR(empty_text, '$', 1),
+           REGEXP_EXTRACT(empty_bytes, b'$', 1), REGEXP_INSTR(empty_bytes, b'$', 1),
+           REGEXP_EXTRACT(multibyte, '$', 3), REGEXP_INSTR(multibyte, '$', 3),
+           REGEXP_EXTRACT(multibyte, '$', 4), REGEXP_INSTR(multibyte, '$', 4),
+           REGEXP_EXTRACT(s, '$', 4294967297), REGEXP_INSTR(s, '$', 4294967297)
+         FROM regex_inputs",
+    )?;
+    let empty = Text(String::new());
+    assert_eq!(
+        r.rows,
+        [vec![
+            Null,
+            Int(0),
+            Null,
+            Int(0),
+            empty.clone(),
+            Int(4),
+            empty.clone(),
+            Int(0),
+            Bytes(vec![]),
+            Int(0),
+            empty,
+            Int(2),
+            Null,
+            Int(0),
+            Null,
+            Int(0),
+        ]]
+    );
+    Ok(())
+}
+
 #[test]
 fn regexp_raw_bytes_and_errors() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;

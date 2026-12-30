@@ -280,6 +280,15 @@ expect_error "SELECT ARRAY_FIRST(ARRAY<INT64>[])"
 printf 'b\th\ts\n/wA=\tff00\t\\N\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param data:BYTES=A 'SELECT @data'
+"$cli" --param source:STRING=abc --param raw:BYTES=YWJj --param start:INT64=4 '
+    SELECT REGEXP_EXTRACT(@source, "$", @start) AS text_match,
+        REGEXP_INSTR(@source, "$", @start) AS text_position,
+        REGEXP_EXTRACT(@raw, b"$", @start) AS byte_match,
+        REGEXP_INSTR(@raw, b"$", @start) AS byte_position,
+        REGEXP_INSTR(@source, "$", @start - 1) AS final_anchor
+' > "$work/out.tsv"
+printf 'text_match\ttext_position\tbyte_match\tbyte_position\tfinal_anchor\n\\N\t0\t\\N\t0\t4\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
 "$cli" --param data:BYTES=gAE= --param count:INT64=9 --param huge:INT64=4294967296 '
     SELECT TO_HEX(@data << @count) AS shifted_left, TO_HEX(@data >> @count) AS shifted_right,
         TO_HEX(@data << @huge) AS large_left, TO_HEX(@data >> @huge) AS large_right
