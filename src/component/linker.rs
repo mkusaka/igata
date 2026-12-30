@@ -178,6 +178,10 @@ impl<'a> Linker<'a> {
     }
 
     pub fn encode(self) -> Res<Vec<u8>> {
+        Ok(self.encode_drafts(&draft::Drafts::default())?.0)
+    }
+
+    pub fn encode_drafts(self, drafts: &draft::Drafts) -> Res<(Vec<u8>, draft::Overlay)> {
         use enc::{EntityType, ExportKind};
         let mut module = enc::Module::new();
         let mut types = enc::TypeSection::new();
@@ -210,6 +214,17 @@ impl<'a> Linker<'a> {
         for (name, kind, index) in self.public_items {
             exports.export(name, kind.into(), index);
         }
+        let mut result = draft::Overlay::default();
+        let mut identities = draft::Identities::default();
+        if self.modules.iter().any(|p| {
+            drafts
+                .get(p.module)
+                .is_some_and(|o| !o.private.is_empty())
+        }) {
+            for part in &self.modules {
+                identities.reserve(part.module)?;
+            }
+        }
         let init_type = self.type_count;
         for part in &self.modules {
             let mut init = enc::Function::new([]);
@@ -217,9 +232,31 @@ impl<'a> Linker<'a> {
                 part,
                 imports: &self.imports,
             };
+            let overlay = drafts.get(part.module);
+            if let Some(o) = overlay {
+                for (&index, helper) in &o.helpers {
+                    let id = map.function_index(index)?;
+                    let mut helper = helper.clone();
+                    helper.relocate(id, part.types, |kind, i| Ok(map.item(kind, i)?))?;
+                    result.helpers.insert(id, helper);
+                }
+                for (&index, literal) in &o.literals {
+                    let id = map.global_index(index as u32)?;
+                    result.literals.insert(id as usize, literal.clone());
+                }
+                result.private.extend(o.private.iter().map(|i| i + part.types));
+            }
             for p in Parser::new(0).parse_all(part.module) {
                 match p? {
-                    Payload::TypeSection(s) => map.parse_type_section(&mut types, s)?,
+                    Payload::TypeSection(s) => {
+                        if let Some(o) = overlay
+                            && !o.private.is_empty()
+                        {
+                            map.private_groups(&mut types, s, o, &mut identities)?;
+                        } else {
+                            map.parse_type_section(&mut types, s)?;
+                        }
+                    }
                     Payload::FunctionSection(s) => map.parse_function_section(&mut functions, s)?,
                     Payload::TableSection(s) => map.parse_table_section(&mut tables, s)?,
                     Payload::MemorySection(s) => map.parse_memory_section(&mut memories, s)?,
@@ -252,7 +289,15 @@ impl<'a> Linker<'a> {
                         }
                     }
                     Payload::ElementSection(s) => map.parse_element_section(&mut elements, s)?,
-                    Payload::CodeSectionEntry(b) => map.parse_function_body(&mut code, b)?,
+                    Payload::CodeSectionEntry(b) => {
+                        if let Some(o) = overlay
+                            && half_lower::affected(&o.sites, &b)
+                        {
+                            map.draft_body(&mut code, b, &o.sites)?;
+                        } else {
+                            map.parse_function_body(&mut code, b)?;
+                        }
+                    }
                     Payload::DataSection(s) if part.barrier => {
                         for entry in s {
                             let seg = entry?;
@@ -323,7 +368,19 @@ impl<'a> Linker<'a> {
             .section(&enc::DataCountSection { count: data.len() })
             .section(&code)
             .section(&data);
-        Ok(module.finish())
+        if !result.private.is_empty() {
+            let ids = result
+                .private
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(" ");
+            module.section(&enc::CustomSection {
+                name: Cow::Borrowed(private::SECTION),
+                data: Cow::Borrowed(ids.as_bytes()),
+            });
+        }
+        Ok((module.finish(), result))
     }
 }
 
@@ -356,6 +413,92 @@ impl Map<'_> {
 }
 
 impl Map<'_> {
+    fn draft_body(
+        &mut self,
+        code: &mut enc::CodeSection,
+        body: FunctionBody<'_>,
+        sites: &half_lower::Sites,
+    ) -> Res<()> {
+        use enc::Encode;
+        let mut f = self.new_function_with_parsed_locals(&body)?;
+        let mut reader = body.get_operators_reader()?;
+        while !reader.eof() {
+            let at = reader.original_position() as usize;
+            let op = reader.read()?;
+            let Some(&(id, lane)) = sites.get(&at) else {
+                f.instruction(&self.instruction(op)?);
+                continue;
+            };
+            if id == 0 {
+                continue;
+            }
+            let mut bytes = vec![match id {
+                4 => 0xfe,
+                0x120.. => 0xfd,
+                _ => 0xfc,
+            }];
+            id.encode(&mut bytes);
+            match id {
+                0x30 | 0x31 => {
+                    let memarg = match self.instruction(op)? {
+                        enc::Instruction::F32Load(arg) | enc::Instruction::F32Store(arg) => arg,
+                        _ => return Err("missing binary16 memory operand".into()),
+                    };
+                    memarg.encode(&mut bytes);
+                }
+                0x121 | 0x122 => bytes.push(lane),
+                _ => {}
+            }
+            f.raw(bytes);
+        }
+        code.function(&f);
+        Ok(())
+    }
+
+    fn private_groups(
+        &mut self,
+        types: &mut enc::TypeSection,
+        groups: TypeSectionReader<'_>,
+        overlay: &draft::Overlay,
+        ids: &mut draft::Identities,
+    ) -> Res<()> {
+        let mut next = 0;
+        let mut markers = overlay.private.iter().copied().peekable();
+        for group in groups {
+            let group = group?;
+            let end = next + group.types().len() as u32;
+            if markers.peek().is_some_and(|&i| i < end) {
+                while let Some(i) = markers.next_if(|&i| i < end) {
+                    if i < next || i + 1 == end {
+                        return Err("invalid private group".into());
+                    }
+                }
+                let mut members = group
+                    .into_types()
+                    .map(|ty| self.sub_type(ty))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let last = members.last_mut().ok_or("missing private marker")?;
+                let enc::CompositeInnerType::Func(marker) = &mut last.composite_type.inner else {
+                    return Err("invalid private marker".into());
+                };
+                if marker.params().len() != 32 || !marker.results().is_empty() {
+                    return Err("invalid private type marker".into());
+                }
+                if !overlay.opaque.contains_key(&next) {
+                    *marker = ids.fresh()?;
+                }
+                types.ty().rec(members);
+            } else {
+                self.parse_recursive_type_group(types.ty(), group)?;
+            }
+            next = end;
+        }
+        if markers.next().is_some() {
+            return Err("private index outside module".into());
+        }
+        Ok(())
+    }
+
     fn offset(&mut self, init: &mut enc::Function, expr: ConstExpr<'_>, len: u32) -> Res<()> {
         for op in expr.get_operators_reader() {
             let op = op?;

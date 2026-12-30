@@ -524,26 +524,50 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
 }
 fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std::path::PathBuf>> {
     let mut literals = string_text::Globals::new();
-    let (bytes, constructors) = if !o.binary_draft.is_empty() {
-        let text = binary_draft::lower(
-            &std::fs::read(input)?,
-            &o.binary_draft,
-            &o.type_providers,
-            &mut literals,
-        )?;
-        match wat::parse_str(&text) {
-            Ok(bytes) => (bytes, constructors::Map::new()),
-            Err(e) => half_text::fallback(&text, &mut literals, e)?,
-        }
-    } else if o.type_providers.is_empty() {
+    let (bytes, constructors) = if o.binary_draft.is_empty() && o.type_providers.is_empty() {
         half_text::read_with_globals(input, &mut literals)?
     } else {
-        let linked = type_link::link(&std::fs::read_to_string(input)?, &o.type_providers)?;
-        match wat::parse_str(&linked) {
+        let data = std::fs::read(input)?;
+        let text = if !o.binary_draft.is_empty() {
+            #[cfg(feature = "components")]
+            if Parser::is_component(&data) {
+                Ok(component::draft::binary(&data, o)?)
+            } else {
+                Err(binary_draft::lower(
+                    &data,
+                    &o.binary_draft,
+                    &o.type_providers,
+                    &mut literals,
+                )?)
+            }
+            #[cfg(not(feature = "components"))]
+            Err::<Vec<u8>, _>(binary_draft::lower(
+                &data,
+                &o.binary_draft,
+                &o.type_providers,
+                &mut literals,
+            )?)
+        } else {
+            let source = std::str::from_utf8(&data)?;
+            #[cfg(feature = "components")]
+            if let Some(bytes) = component::draft::with_providers(source, &o.type_providers)? {
+                Ok(bytes)
+            } else {
+                Err(type_link::link(source, &o.type_providers)?)
+            }
+            #[cfg(not(feature = "components"))]
+            Err::<Vec<u8>, _>(type_link::link(source, &o.type_providers)?)
+        };
+        match text {
             Ok(bytes) => (bytes, constructors::Map::new()),
-            Err(e) => half_text::fallback(&linked, &mut literals, e)?,
+            Err(text) => match wat::parse_str(&text) {
+                Ok(bytes) => (bytes, constructors::Map::new()),
+                Err(e) => half_text::fallback(&text, &mut literals, e)?,
+            },
         }
     };
+    #[cfg(feature = "components")]
+    let mut constructors = constructors;
     #[cfg(feature = "components")]
     let mut bytes = bytes;
     #[cfg(feature = "components")]
@@ -555,6 +579,9 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
                 .get(index)
                 .ok_or("unknown nested module index")?
                 .to_vec();
+            let overlay = component::draft::metadata(&bytes)?;
+            constructors = overlay.helpers;
+            literals = overlay.literals;
         }
         #[cfg(not(feature = "components"))]
         {
@@ -572,6 +599,8 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             }
             let linked = component::link(&bytes)?;
             bytes = linked.wasm;
+            constructors = linked.overlay.helpers;
+            literals = linked.overlay.literals;
             component_plan = Some((linked.bindings, linked.threads));
         }
         #[cfg(not(feature = "components"))]
