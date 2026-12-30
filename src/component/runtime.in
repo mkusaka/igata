@@ -471,17 +471,44 @@ impl<H: Host> Instance<H> {
             return Err(LIMIT);
         }
         let name = sig.realloc.ok_or(BAD)?;
-        let result = self.nested_canonical(name, &[0, 0, a as u64, n as u64], true)?;
+        let args = [0, 0, a as u64, n as u64];
+        let result = self.with_suspended(true, |vm| vm.invoke_adapter(name, &args, [0; 2]))?;
         let p = sig.index(*result.first().ok_or(BAD)?)?;
         span(self.mem(sig)?.len(), p, n, a)?;
         Ok(p)
     }
 
-    fn nested_canonical(&mut self, name: &str, args: &[u64], allocating: bool) -> R<Vec<u64>> {
-        self.with_suspended(allocating, |vm| vm.invoke_adapter(name, args, [0; 2]))
+    // A start function or resource destructor is a synchronous invocation.
+    // Keep the enclosing task visible to the collector and isolate its
+    // borrows, cooperative threads and local storage from this new task.
+    fn invoke_sync_adapter(&mut self, name: &str, args: &[u64]) -> R<()> {
+        let table = self.rt.resources.get_or_insert_with(Default::default);
+        // Public bridge tokens are 28-bit indices. The nesting depth gives
+        // each internal suspension a distinct key outside that space.
+        let parent = table.scheduler.task.is_some();
+        let key = u64::MAX - table.nesting as u64;
+        if parent {
+            table.park_task(key);
+        }
+        table.scheduler.task = Some(Task {
+            lift: usize::MAX,
+            nesting: table.nesting,
+            ..Task::default()
+        });
+        let result = self.invoke(name, args);
+        let task = self.scheduler().task.take().ok_or(BAD)?;
+        let cleanup = match task.threads {
+            Some(group) => self.release_threads(*group),
+            None => Ok(()),
+        };
+        if parent {
+            self.rt.resources.as_mut().ok_or(BAD)?.unpark_task(key)?;
+        }
+        result?;
+        cleanup
     }
 
-    // Realloc and destructor calls have fresh thread storage. Post-return
+    // Realloc calls have fresh thread storage. Post-return
     // runs on the original implicit thread after its result is lifted.
     fn invoke_adapter(&mut self, name: &str, args: &[u64], context: [u64; 2]) -> R<Vec<u64>> {
         let previous = self.scheduler().adapter_context.replace(context);

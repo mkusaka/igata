@@ -256,21 +256,15 @@ impl<H: Host> Instance<H> {
                 } else if let Some(dtor) = local(ty) {
                     if let Some(name) = dtor {
                         let owner = ty >> 20;
-                        if table.scheduler.owner == owner {
-                            self.nested_canonical(name, &[rep], false)?;
-                        } else {
-                            self.with_suspended(false, |vm| {
-                                let caller = vm.select_component(owner, true)?;
-                                vm.scheduler().task = Some(Task {
-                                    lift: usize::MAX,
-                                    ..Task::default()
-                                });
-                                let result = vm.invoke(name, &[rep]);
-                                vm.scheduler().task = None;
-                                vm.select_component(caller, false)?;
-                                result
-                            })?;
-                        }
+                        self.with_suspended(false, |vm| {
+                            if vm.scheduler().owner == owner {
+                                return vm.invoke_sync_adapter(name, &[rep]);
+                            }
+                            let caller = vm.select_component(owner, true)?;
+                            let result = vm.invoke_sync_adapter(name, &[rep]);
+                            vm.select_component(caller, false)?;
+                            result
+                        })?;
                     }
                 } else if self
                     .host
