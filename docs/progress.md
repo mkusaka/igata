@@ -119,3 +119,27 @@ GC canonical ABI fixture.
   and return must trap on a late release, even if the code would release
   the handle before exiting the core function. Each failure is followed
   by a valid call on the same instance.
+
+## Extended execution and validation
+
+The scope of a passing CI run is the inputs in that revision. Track
+implementation work against the individual proposal and workload records.
+
+- [Frozen roots](../tests/frozen_values.rs) share one promotion at a
+  phase boundary. Distinct globals pointing at one object retain identity.
+  Indirect entry checks the active phase before guest code can run.
+- [String type checks](../tests/string_types.rs) compare the four draft
+  reference classes and ordinary externref in a 5 by 5 call matrix.
+  The binary iterator test also checks all five parameter types.
+- [Dynamic functions](function-env.md) capture a snapshot of supplied
+  bytes. The six environment index spaces are resolved independently.
+  Precompiled matches remain available for frequent bodies.
+- [GC adapters](components.md) cover maps, compact Unicode strings,
+  memory-free channels, errors and pending result cells. Forced collections
+  check that buffered items survive reads and cancellation releases roots.
+- [Script execution](large.md) uses the guest parser for statement
+  boundaries. Dedicated tests exercise rollback, nested mutations, scoped
+  variables, labels and error handlers. Query semantics outside the
+  implemented evaluator still require independent tests.
+- The [memory loop audit](performance.md#multiple-memories) covers mixed
+  address widths and checks the primary and secondary memories independently.

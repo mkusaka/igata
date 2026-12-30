@@ -591,3 +591,13 @@ The earlier compiler predates the runtime function environment changes.
 The harness consumed the return value and exposed the whole destination
 buffer to a black box outside the timer. The destination checksums agreed
 in both pairs. The exact timing depends on scheduling and cache state.
+
+A follow-up tried removing the 64-iteration cap for private copy and sum
+loops when no interruption was possible. It bounded the funded prefix by
+both memory lengths and the forward overlap distance. All five targeted
+optimizer tests passed. In five further ABBA rounds (ten medians per
+variant), copy moved from 0.0844 to 0.0746 ns/byte and sum from 0.0427 to
+0.0462. The unchanged fill control also moved from 0.0306 to 0.0282.
+The ranges overlapped. The extra branches were removed because the
+measurement did not establish a consistent improvement. The separate
+fill optimization still uses the full private prefix.
