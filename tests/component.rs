@@ -458,6 +458,14 @@ fn gc_channel_buffers_survive_collection() {
 }
 
 #[test]
+fn mixed_streams_copy_both_directions_with_nonzero_offsets() {
+    run_fixture(
+        "gc-mixed-stream",
+        include_str!("fixtures/gc-mixed-stream.in"),
+    );
+}
+
+#[test]
 fn gc_channel_rejects_invalid_builtin_types_and_options() {
     let tmp = Scratch::new("gc-channel-invalid");
     let input = tmp.0.join("bad.wat");

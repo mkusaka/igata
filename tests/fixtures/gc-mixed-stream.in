@@ -1,0 +1,16 @@
+use igata_guest::{ComponentValue as V, Instance, Limits};
+
+fn main() {
+    for n in [1, 127, 128, 129, 1025, 250_000] {
+        let mut vm = Instance::new((), Limits::default()).unwrap();
+        let items = (0..n).map(|i| V::Unsigned((i as u64 + 1).wrapping_mul(0xd29a4f78fc0d521b)));
+        let mut input = vec![V::Unsigned(42)];
+        input.extend(items.clone());
+        input.push(V::Unsigned(23));
+        let mut expected = vec![V::Unsigned(0); 2];
+        expected.extend(items);
+        expected.push(V::Unsigned(0));
+        let result = vm.invoke_component("copy", &[V::List(input)]).unwrap();
+        assert!(result == Some(V::List(expected)), "length {n}");
+    }
+}
