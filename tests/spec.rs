@@ -626,6 +626,9 @@ fn execute_module(
             .args(["run", "--offline", "-j1", "--quiet", "--manifest-path"])
             .arg(out.join("Cargo.toml"))
             .env("CARGO_TARGET_DIR", out.join("target"))
+            // Each generated crate is built exactly once.
+            .env("CARGO_INCREMENTAL", "0")
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
             .env("IGATA_G_FILE", out.with_extension("global"))
             .env("IGATA_SPEC_CASE", name)
             .env(
