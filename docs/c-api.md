@@ -78,6 +78,14 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+The standard `wasm_instance_new` path supports `wasm_instance_copy` and
+instance reference casts. Exported guest functions, resources and
+guest-owned reference handles keep the instance callable until the last
+copy is released. Imported host resources retain their own underlying
+storage. Copies of an instance refer to the same mutable guest. Release
+all owned handles, including copied references and trap payloads, before
+deleting the store.
+
 ## Imported tags
 
 The Igata extension `igata_tag_new(store, type)` creates a fresh tag.
@@ -277,7 +285,7 @@ checks instance isolation.
   that pointer before the next operation on the instance. Growth can
   relocate the buffer and deleting the instance invalidates the pointer.
 - `wasm_tag_type` owns its signature. Release it with
-  `wasm_tagtype_delete`. This is type inspection only.
+  `wasm_tagtype_delete`. Use `igata_exception_matches` to inspect an escaped tag.
 
 ## C ownership and errors
 
@@ -304,8 +312,9 @@ checks instance isolation.
   access primary linear memory even if the guest does not export it.
 - Operations on one live handle are serialized. Separate instances can
   run concurrently. Finish all host use of a C allocation before freeing
-  it. Retained, separately owned function handles trap after instance
-  deletion. Instance IDs are monotonic and local to the linked library.
+  it. The low-level `igata_instance_*` constructors give the caller explicit
+  lifetime control. Their guest function handles trap once the last instance
+  handle is deleted. Instance IDs are monotonic and local to the linked library.
 
 ## Scope
 

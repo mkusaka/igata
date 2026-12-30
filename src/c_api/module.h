@@ -26,7 +26,7 @@ static inline void wasm_engine_delete(wasm_engine_t *e) { free(e); }
 static inline wasm_store_t *wasm_store_new(wasm_engine_t *e) {
     if (!e) return NULL;
     wasm_store_t *s = (wasm_store_t *)malloc(sizeof *s);
-    if (s) { s->limits = e->limits; s->info = NULL; }
+    if (s) { s->limits = e->limits; s->info = NULL; s->instances = NULL; }
     return s;
 }
 static inline void wasm_store_delete(wasm_store_t *s) {
