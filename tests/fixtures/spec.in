@@ -40,18 +40,19 @@ impl Host for Spectest {
     }
 }
 
-fn matches_value(expected: &str, actual: u128) -> bool {
+fn matches_value(expected: &str, actual: u128, reference: &impl Fn(&str, u64) -> bool) -> bool {
     if expected.contains('|') {
-        return expected.split('|').any(|alternative| matches_value(alternative, actual));
+        return expected.split('|').any(|alternative| matches_value(alternative, actual, reference));
     }
     if let Some((kind, lanes)) = expected.split_once(':') {
         let width = if kind == "f32" { 32 } else { 64 };
         return lanes
             .split(',')
             .enumerate()
-            .all(|(i, exp)| matches_value(exp, (actual >> (width * i)) & ((1u128 << width) - 1)));
+            .all(|(i, exp)| matches_value(exp, (actual >> (width * i)) & ((1u128 << width) - 1), reference));
     }
     match expected {
+        "struct" | "array" | "i31" | "eqref" => reference(expected, actual as u64),
         "nonnull" => actual < u64::MAX as u128,
         "canonical32" => actual & 0x7fff_ffff == 0x7fc0_0000,
         "canonical64" => actual & 0x7fff_ffff_ffff_ffff == 0x7ff8_0000_0000_0000,
@@ -60,6 +61,16 @@ fn matches_value(expected: &str, actual: u128) -> bool {
         _ => expected.parse::<u128>().unwrap() == actual,
     }
 }
+fn matches_result(expected: &str, actual: u128, guest: &Instance<Spectest>) -> bool {
+    matches_value(expected, actual, &|kind, value| match kind {
+        "eqref" => igata_guest::gc::is_i31(value) || guest.rt.heap.type_id(value).is_ok(),
+        "struct" => guest.rt.heap.is_struct(value),
+        "array" => guest.rt.heap.is_array(value),
+        "i31" => igata_guest::gc::is_i31(value),
+        _ => unreachable!(),
+    })
+}
+
 fn main() {
     let mut limits = Limits::default();
     if matches!(option_env!("IGATA_SPEC_CASE"), Some("link-custom-page-sizes" | "proposals/custom-page-sizes/custom-page-sizes")) {
@@ -87,11 +98,6 @@ fn main() {
     for line in include_str!("../cases.txt").lines() {
         let mut fields = line.split('\t');
         let name = fields.next().unwrap();
-        if name == "get-struct" {
-            let i: usize = fields.next().unwrap().parse().unwrap();
-            assert!(guest.rt.heap.is_struct(guest.rt.globals[i]));
-            continue;
-        }
         if name == "register-global" {
             let index = fields.next().unwrap().parse::<usize>().unwrap();
             std::fs::write(
@@ -109,7 +115,7 @@ fn main() {
             .collect::<Vec<_>>();
         let expected = fields.next().unwrap();
         if name == "get-value" {
-            assert!(matches_value(expected, guest.rt.globals[args[0] as usize] as u128));
+            assert!(matches_result(expected, guest.rt.globals[args[0] as usize] as u128, &guest));
             continue;
         }
         let hex = name.strip_prefix("call:").unwrap_or_default();
@@ -135,20 +141,6 @@ fn main() {
             "null descriptor reference" => actual == Err(Trap::NullReference),
             "descriptor cast failure" => actual == Err(Trap::InvalidReference),
             "cast failure" => actual == Err(Trap::InvalidReference),
-            "eqref" => actual.as_ref().is_ok_and(|v| {
-                v.len() == 1
-                    && (igata_guest::gc::is_i31(v[0] as u64)
-                        || guest.rt.heap.type_id(v[0] as u64).is_ok())
-            }),
-            "struct" => actual
-                .as_ref()
-                .is_ok_and(|v| v.len() == 1 && guest.rt.heap.is_struct(v[0] as u64)),
-            "array" => actual
-                .as_ref()
-                .is_ok_and(|v| v.len() == 1 && guest.rt.heap.is_array(v[0] as u64)),
-            "i31" => actual
-                .as_ref()
-                .is_ok_and(|v| v.len() == 1 && igata_guest::gc::is_i31(v[0] as u64)),
             "out of bounds table access" => actual == Err(Trap::TableOutOfBounds),
             "indirect call type mismatch" => actual == Err(Trap::IndirectCallTypeMismatch),
             "null reference" | "null function reference" | "uninitialized element" => {
@@ -166,7 +158,7 @@ fn main() {
                 let mut outputs = expected.split_ascii_whitespace();
                 values
                     .iter()
-                    .all(|v| outputs.next().is_some_and(|p| matches_value(p, *v)))
+                    .all(|v| outputs.next().is_some_and(|p| matches_result(p, *v, &guest)))
                     && outputs.next().is_none()
             }),
         };
