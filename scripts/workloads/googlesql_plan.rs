@@ -153,6 +153,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         104, 61, 62, 67, 110, 15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
         181,   // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
+        // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
+        127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
         14073, 14079, 14096, 14100, 14039, 14126, 14129, 14135,
         // UUID, proto wrappers and fields, nested arrays.
@@ -628,7 +630,11 @@ impl Analyzer {
                 if matches!(name.as_str(), "zeroifnull" | "nullifzero") {
                     let ty = self.read("w_1075_10", node)?;
                     let zero = match self.num("w_1559_96", &ty)? {
+                        2 => Int32(0),
                         3 => Int(0),
+                        4 => Uint32(0),
+                        5 => Uint64(0),
+                        7 => widths::float(0.0),
                         8 => number(0.0)?,
                         k @ (24 | 25) => Value::Numeric(Numeric::parse("0", k == 25)?),
                         _ => return Err("unsupported zero type".into()),

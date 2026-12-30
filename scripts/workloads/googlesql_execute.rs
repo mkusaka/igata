@@ -971,9 +971,34 @@ impl Expr {
         }
     }
     fn scalar(name: &str, args: Vec<Value>, tables: &Execution<'_>) -> ResultOf<Value> {
+        if matches!(args.first(), Some(Float32(_)))
+            && matches!(
+                name,
+                "abs"
+                    | "sign"
+                    | "safe_negate"
+                    | "$unary_minus"
+                    | "round"
+                    | "ceil"
+                    | "floor"
+                    | "trunc"
+                    | "ieee_divide"
+            )
+        {
+            let promoted = args
+                .into_iter()
+                .map(|v| if let Float32(f) = v { Double(f) } else { v })
+                .collect();
+            let result = Self::scalar(name, promoted, tables)?;
+            return if result == Null {
+                Ok(Null)
+            } else {
+                widths::cast(result, Type::Float32)
+            };
+        }
         if args
             .iter()
-            .take(2)
+            .take(3)
             .any(|v| matches!(v, Int32(_) | Uint32(_) | Uint64(_)))
             && let Some(result) = widths::operation(name, &args)
         {
@@ -1013,6 +1038,9 @@ impl Expr {
             {
                 Bool(false)
             }
+            ("string", [Date(d)]) => Text(d.to_string()),
+            ("string", [DateTime(d)]) => Text(d.to_string()),
+            ("string", [Time(t)]) => Text(t.to_string()),
             (_, a) if name == "range" || temporal::handles(name, a) && !a.contains(&Null) => {
                 return temporal::eval(name, a, tables);
             }
@@ -1153,6 +1181,7 @@ impl Expr {
                         .collect(),
                 )
             }
+            ("generate_array", values) => return arrays::generate(values, tables),
             ("$add", [Double(a), Double(b)]) => arithmetic(a.get() + b.get(), &args)?,
             ("$subtract", [Double(a), Double(b)]) => arithmetic(a.get() - b.get(), &args)?,
             ("$multiply", [Double(a), Double(b)]) => arithmetic(a.get() * b.get(), &args)?,
@@ -1541,16 +1570,17 @@ impl Accumulator {
                     self.value = v
                 }
             }
-            ("bit_and" | "bit_or" | "bit_xor", Int(n)) => {
-                self.value = if let Int(current) = self.value {
-                    Int(match func.name.as_str() {
-                        "bit_and" => current & n,
-                        "bit_or" => current | n,
-                        _ => current ^ n,
-                    })
+            ("bit_and" | "bit_or" | "bit_xor", _) => {
+                let pad = if let Some(mode) = func.args.get(1) {
+                    match mode.eval(row, tables)? {
+                        Enum { number: 1, .. } => false,
+                        Enum { number: 2, .. } => true,
+                        _ => return Err("invalid bitwise aggregate mode".into()),
+                    }
                 } else {
-                    v
+                    false
                 };
+                self.value = widths::bit_aggregate(&func.name, &self.value, &v, pad)?;
             }
             ("any_value", _) => {
                 if self.count == 0 {
@@ -2055,18 +2085,16 @@ struct Sliding {
 }
 
 impl Sliding {
-    fn combine(name: &str, a: &Value, b: &Value) -> Value {
-        match (a, b) {
+    fn combine(name: &str, a: &Value, b: &Value) -> ResultOf<Value> {
+        Ok(match (a, b) {
             (Null, _) => b.clone(),
             (_, Null) => a.clone(),
-            (Int(x), Int(y)) if name == "bit_and" => Int(x & y),
-            (Int(x), Int(y)) if name == "bit_or" => Int(x | y),
-            (Int(x), Int(y)) if name == "bit_xor" => Int(x ^ y),
+            _ if name.starts_with("bit_") => return widths::bit_aggregate(name, a, b, false),
             _ if nan(a) => a.clone(),
             _ if nan(b) => b.clone(),
             _ if matches!(name, "min" | "logical_and") => a.min(b).clone(),
             _ => a.max(b).clone(),
-        }
+        })
     }
 
     fn reduce(
@@ -2097,7 +2125,7 @@ impl Sliding {
         while self.start < a {
             if self.front.is_empty() {
                 for (v, _) in self.back.drain(..).rev() {
-                    let next = Self::combine(name, &v, self.front.last().unwrap_or(&Null));
+                    let next = Self::combine(name, &v, self.front.last().unwrap_or(&Null))?;
                     tables.payload(&next)?;
                     self.front.push(next);
                 }
@@ -2109,7 +2137,7 @@ impl Sliding {
         tables.bytes((b - self.end).saturating_mul(3 * std::mem::size_of::<Value>()))?;
         for row in &rows[self.end..b] {
             let v = func.args[0].eval(row, tables)?;
-            let total = Self::combine(name, self.back.last().map_or(&Null, |p| &p.1), &v);
+            let total = Self::combine(name, self.back.last().map_or(&Null, |p| &p.1), &v)?;
             tables.payload(&v)?;
             tables.payload(&total)?;
             self.back.push((v, total));
@@ -2119,7 +2147,7 @@ impl Sliding {
             name,
             self.front.last().unwrap_or(&Null),
             self.back.last().map_or(&Null, |p| &p.1),
-        )))
+        )?))
     }
 }
 
