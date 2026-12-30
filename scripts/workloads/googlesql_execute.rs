@@ -71,6 +71,7 @@ struct Execution<'a> {
     work: Cell<usize>,
     relations: std::cell::RefCell<Vec<BTreeMap<usize, Relation>>>,
     pipe_results: std::cell::RefCell<Vec<ResultSet>>,
+    group_inputs: std::cell::RefCell<Vec<Rc<Vec<Row>>>>,
     pipe_sources: std::cell::RefCell<Vec<Vec<Row>>>,
     now: std::cell::OnceCell<SqlTimestamp>,
     bytes: Cell<usize>,
@@ -81,6 +82,7 @@ impl<'a> Execution<'a> {
             tables,
             relations: Default::default(),
             pipe_results: Default::default(),
+            group_inputs: Default::default(),
             pipe_sources: Default::default(),
             now: Default::default(),
             rows: Cell::new(1_000_000),
@@ -1403,6 +1405,7 @@ struct UserAggregate {
     depth: usize,
 }
 struct Aggregate {
+    group_rows: Option<Box<Expr>>,
     safe: bool,
     user: Option<Rc<UserAggregate>>,
     level: Option<Box<GroupLevel>>,
@@ -1460,7 +1463,7 @@ impl Accumulator {
             value: Null,
         }
     }
-    // Only ordered aggregates buffer input. Unordered aggregates keep
+    // Ordered aggregates and GROUP ROWS buffer input. Other aggregates keep
     // the streaming path, counting rows after DISTINCT and NULL handling.
     fn push_group(
         &mut self,
@@ -1479,6 +1482,9 @@ impl Accumulator {
             && filter.eval(row, tables)? != Bool(true)
         {
             return Ok(());
+        }
+        if func.group_rows.is_some() {
+            return self.buffer(row, tables);
         }
         if let Some(level) = &func.level {
             tables.work(level.inner.len().max(1))?;
@@ -1543,6 +1549,9 @@ impl Accumulator {
         if func.order.is_empty() {
             return self.consume(func, row, tables);
         }
+        self.buffer(row, tables)
+    }
+    fn buffer(&mut self, row: &Row, tables: &Execution<'_>) -> ResultOf<()> {
         tables.bytes(
             std::mem::size_of::<Row>() + row.0.len() * std::mem::size_of::<(Column, Rc<Value>)>(),
         )?;
@@ -1556,6 +1565,12 @@ impl Accumulator {
         limit: usize,
         outer: &Row,
     ) -> ResultOf<Value> {
+        if let Some(query) = &func.group_rows {
+            tables.group_inputs.borrow_mut().push(Rc::new(self.pending));
+            let result = query.eval(outer, tables);
+            tables.group_inputs.borrow_mut().pop();
+            return result;
+        }
         if let Some(groups) = self.groups.take() {
             let level = func.level.as_ref().ok_or("missing grouping level")?;
             for (mut key, states) in groups {
@@ -2555,6 +2570,7 @@ enum Op {
         depth: Option<Box<RecursionDepth>>,
         distinct: bool,
     },
+    GroupRows(Vec<(Column, Expr)>),
     RecursiveRef,
     Single,
     Table(usize, Vec<usize>),
@@ -2734,6 +2750,25 @@ impl Scan {
                     .collect::<ResultOf<_>>()?
             }
             Op::Pipeline(pipe) => pipe.run(tables, outer, recursive)?,
+            Op::GroupRows(columns) => {
+                let rows = tables
+                    .group_inputs
+                    .borrow()
+                    .last()
+                    .cloned()
+                    .ok_or("missing GROUP ROWS input")?;
+                tables.rows(rows.len())?;
+                tables.work(rows.len().saturating_mul(columns.len().max(1)))?;
+                let mut out = Vec::with_capacity(rows.len());
+                for source in rows.iter() {
+                    let mut row = outer.clone();
+                    for (id, expr) in columns {
+                        row.insert(*id, expr.eval(source, tables)?);
+                    }
+                    out.push(row)
+                }
+                out
+            }
             Op::RecursiveRef => {
                 let (ids, rows) = recursive.ok_or("missing recursive input")?;
                 rows.iter()
@@ -4192,5 +4227,24 @@ fn window_fixed_point_ranges_and_totals() -> ResultOf<()> {
             vec![Interval(SqlInterval::new(0, 0, 6000000)?)]
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn group_rows_scoped_subqueries() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT MOD(x,2) AS k, ARRAY(SELECT x*3 FROM GROUP ROWS WHERE x>1 ORDER BY x DESC), (WITH g() AS GROUP ROWS SELECT COUNT(*) FROM g()), EXISTS(SELECT 1 FROM GROUP ROWS WHERE x=2) FROM UNNEST([1,2,3,4]) x GROUP BY k ORDER BY k")?;
+    assert_eq!(
+        r.rows,
+        [
+            vec![Int(0), Array(vec![Int(12), Int(6)]), Int(2), Bool(true)],
+            vec![Int(1), Array(vec![Int(9)]), Int(2), Bool(false)]
+        ]
+    );
+    let r=db.query("SELECT ARRAY(SELECT x FROM GROUP ROWS), (SELECT MAX(x) FROM GROUP ROWS) FROM UNNEST(ARRAY<INT64>[]) x")?;
+    assert_eq!(r.rows, [vec![Array(vec![]), Null]]);
+    let r=db.query("SELECT (WITH g() AS GROUP ROWS SELECT SUM(a.x*b.x) FROM g() a CROSS JOIN g() b) FROM (SELECT x, x+1 AS y FROM UNNEST([1,2,3]) x)")?;
+    assert_eq!(r.rows, [vec![Int(36)]]);
+    assert!(db.query("SELECT x FROM GROUP ROWS").is_err());
     Ok(())
 }

@@ -237,3 +237,96 @@ fn pipeline_fork_and_tee_reuse_rows() -> ResultOf<()> {
     assert_eq!(outputs[1].rows, [vec![Int(1)], vec![Int(2)]]);
     Ok(())
 }
+
+pub(super) fn may_rewrite(sql: &str) -> bool {
+    if !sql.contains("|>") {
+        return false;
+    }
+    let lower = sql.to_ascii_lowercase();
+    ["insert", "create", "call"]
+        .iter()
+        .any(|key| lower.contains(key))
+}
+
+impl Analyzer {
+    // Parse table arguments and write targets with the guest grammar.
+    // The rewritten target reuses ordinary CTAS and INSERT validation.
+    pub(super) fn expand_pipe_targets(&mut self, sql: &str) -> ResultOf<String> {
+        let root = self.parse_script(sql, |a, list| a.graph_node(sql, list, 0))?;
+        let Some(query) = root.find("QueryStatement").and_then(|s| s.find("Query")) else {
+            return Ok(sql.into());
+        };
+        let mut from = query.span.as_ptr() as usize - sql.as_ptr() as usize;
+        let mut text = String::new();
+        for pipe in &query.children {
+            if !matches!(
+                pipe.kind.as_str(),
+                "PipeInsert" | "PipeCreateTable" | "PipeCall"
+            ) {
+                continue;
+            }
+            let start = pipe.span.as_ptr() as usize - sql.as_ptr() as usize;
+            text.push_str(sql.get(from..start).ok_or("invalid pipe span")?);
+            from = start + pipe.span.len();
+            let input = format!("SELECT * FROM ({text}\n)");
+            text = match pipe.kind.as_str() {
+                "PipeInsert" => format!("{} {input}", pipe.get("InsertStatement")?.span),
+                "PipeCreateTable" => {
+                    format!("{} AS {input}", pipe.get("CreateTableStatement")?.span)
+                }
+                _ => {
+                    let tvf = pipe.get("TVF")?;
+                    let path = tvf.get("PathExpression")?.span;
+                    let mut args = vec![format!("({input})")];
+                    args.extend(
+                        tvf.children
+                            .iter()
+                            .filter(|arg| arg.kind == "TVFArgument")
+                            .map(|arg| arg.span.into()),
+                    );
+                    let alias = tvf.find("Alias").map_or("", |n| n.span);
+                    format!("SELECT * FROM {path}({}) {alias}", args.join(","))
+                }
+            };
+            if text.len() > 1 << 20 {
+                return Err("pipe expansion limit exceeded".into());
+            }
+        }
+        if text.is_empty() {
+            return Ok(sql.into());
+        }
+        text.push_str(sql.get(from..).ok_or("invalid pipe suffix")?);
+        Ok(text)
+    }
+}
+#[test]
+fn pipeline_typed_calls_and_table_writes() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script(
+        "CREATE TABLE src(x INT64); INSERT src VALUES (1),(2);
+       CREATE TABLE FUNCTION bump(items ANY TABLE,n INT64) AS (SELECT x+n AS y FROM items);
+       FROM src |> CALL bump(4) |> CREATE TABLE outbox;",
+    )?;
+    assert_eq!(
+        db.query("SELECT y FROM outbox ORDER BY y")?.rows,
+        [vec![Int(5)], vec![Int(6)]]
+    );
+    assert_eq!(
+        db.execute("FROM src |> WHERE x=1 |> INSERT INTO outbox(y)")?,
+        1
+    );
+    let r=db.script("BEGIN TRANSACTION; SELECT 7 AS k |> INSERT INTO outbox(y); ROLLBACK; SELECT y FROM outbox ORDER BY y")?;
+    assert_eq!(r.rows, [vec![Int(1)], vec![Int(5)], vec![Int(6)]]);
+    Ok(())
+}
+#[test]
+fn pipeline_joined_delete() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script("CREATE TABLE src(x INT64);INSERT src VALUES(1),(2),(3);CREATE TABLE excluded(v INT64);INSERT excluded VALUES(1),(1),(3)")?;
+    assert_eq!(
+        db.execute("DELETE FROM src AS s USING excluded AS e WHERE s.x=e.v")?,
+        2
+    );
+    assert_eq!(db.query("TABLE src")?.rows, [vec![Int(2)]]);
+    Ok(())
+}

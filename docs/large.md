@@ -500,10 +500,12 @@ respectively. NUMERIC(p,s) and BIGNUMERIC(p,s) round to the declared scale
 before checking precision. This normalization runs before generated expressions
 read their inputs. ALTER COLUMN SET DATA TYPE revalidates existing rows.
 
-UPDATE FROM reads a snapshot of its source. Multiple matches for one
-target row fail the entire statement. INSERT, UPDATE and DELETE accept
+UPDATE FROM and DELETE USING read a snapshot of their source. A duplicate
+source match fails an update. A joined delete removes each matching target
+once. Equality predicates share an indexed lookup with MERGE. INSERT, UPDATE and DELETE accept
 GoogleSQL THEN RETURN, including computed expressions and WITH ACTION.
-Use target columns in the projection. INSERT and UPDATE return the new
+UPDATE FROM can also project source columns. Qualify overlapping names
+with the target or source alias. INSERT and UPDATE return the new target
 values. DELETE returns the previous ones. A projection error cancels the
 write. The pinned analyzer rejects PostgreSQL RETURNING syntax.
 `Database::execute_returning_with(sql, parameters)` returns the affected
@@ -561,6 +563,10 @@ set operations, explicit NULLS FIRST and NULLS LAST, IS DISTINCT FROM,
 IS NOT DISTINCT FROM, LIMIT expressions and LIMIT ALL. INNER and LEFT
 LATERAL joins run the right input with bindings from the current left row.
 An unmatched LEFT LATERAL input produces one row with NULL right columns.
+
+Pipe CALL supplies the input relation as the first TVF argument. Pipe
+CREATE TABLE and INSERT INTO use the same target validation and transaction
+rules as their ordinary statement forms.
 
 Top-level TABLE statements and pipe IF, ASSERT, LOG, STATIC_DESCRIBE,
 DESCRIBE, FORK, TEE and FINISH use the same planner. The guest resolves
@@ -883,6 +889,11 @@ DATE arithmetic clips to the last valid day of the target month.
 DATE_DIFF counts boundaries, including custom week starts and ISO years.
 GENERATE_DATE_ARRAY accepts positive and negative intervals. The date
 tests cover leap days, ISO week 53 and year transitions.
+
+GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
+subqueries. A WITH alias() AS GROUP ROWS clause can read the same input
+more than once. Only aggregates that request group rows buffer their
+input for these scans.
 
 The guest resolves GROUP BY ALL and expands ROLLUP, CUBE and combined
 GROUPING SETS into explicit sets of column IDs. The executor computes

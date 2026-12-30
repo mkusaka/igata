@@ -1433,6 +1433,12 @@ fn graph_compound_label_filters() -> ResultOf<()> {
 }
 
 impl Node<'_> {
+    pub(super) fn has_write(&self) -> bool {
+        matches!(
+            self.kind.as_str(),
+            "PipeInsert" | "PipeCreateTable" | "GqlInsert" | "GqlDelete" | "GqlSet" | "GqlRemove"
+        ) || self.children.iter().any(Node::has_write)
+    }
     pub(super) fn has_graph_write(&self) -> bool {
         matches!(
             self.kind.as_str(),

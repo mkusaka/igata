@@ -174,6 +174,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         181,   // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // WITH in table-valued subqueries and query-constant frame expressions.
+        13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
         140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
@@ -184,7 +185,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Top-level TABLE, ASSERT, LOG, IF, DESCRIBE, FORK, TEE and FINISH.
         153, 114, 121, 126, 113, 14099, 129, 132, 165,
         // WITH expressions and ROUNDING_MODE syntax.
-        14001, 77, 14107,
+        14001, 77, 14107, // Pipe INSERT and CREATE TABLE, table calls and joined deletes.
+        131, 134, 14106, 186, 195,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -1066,6 +1068,7 @@ impl Analyzer {
             calls.push((
                 id,
                 Aggregate {
+                    group_rows: None,
                     safe,
                     user: None,
                     name,
@@ -1112,8 +1115,26 @@ impl Analyzer {
         if depth >= 16 {
             return Err("nested aggregates exceed 16 levels".into());
         }
-        if self.num("w_1293_23", agg)? != 10 {
-            return Err("expected aggregate".into());
+        match self.num("w_1293_23", agg)? {
+            18 => {
+                return Ok(Aggregate {
+                    group_rows: Some(Box::new(self.expr(agg)?)),
+                    safe: false,
+                    user: None,
+                    level: None,
+                    filter: None,
+                    pivot: None,
+                    name: "group_rows".into(),
+                    args: vec![],
+                    distinct: false,
+                    order: vec![],
+                    limit: None,
+                    having: None,
+                    ignore_nulls: false,
+                });
+            }
+            10 => {}
+            _ => return Err("expected aggregate".into()),
         }
         let modifier = self.read("w_797_28", agg)?;
         let having = if modifier.is_empty() {
@@ -1165,6 +1186,7 @@ impl Analyzer {
         };
 
         Ok(Aggregate {
+            group_rows: None,
             safe,
             user: self
                 .user_aggregates
@@ -1194,6 +1216,11 @@ impl Analyzer {
     fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
+            177 => {
+                let mut cols = self.expressions("w_1213_9", node)?;
+                cols.retain(|(id, _)| ids.contains(id));
+                Op::GroupRows(cols)
+            }
             266 => self.match_scan(node)?,
             kind @ (252 | 253 | 273 | 318) => self.pipeline_scan(node, kind)?,
             275 => Op::RecursiveRef,
@@ -1465,6 +1492,13 @@ impl Analyzer {
         if sql.len() > 1 << 20 {
             return Err("SQL text exceeds 1 MiB".into());
         }
+        let lowered;
+        let sql = if method == "w_0_2" && pipeline::may_rewrite(sql) {
+            lowered = self.expand_pipe_targets(sql)?;
+            lowered.as_str()
+        } else {
+            sql
+        };
         let graph_sql;
         let sql = if !self.graphs.is_empty()
             && method == "w_0_2"
