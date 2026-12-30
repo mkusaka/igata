@@ -91,6 +91,12 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
         }
         ("st_asbinary",[v])=>{let mut out=vec![];write_binary(&read(v)?,&mut out)?;return Ok(Bytes(out))}
         ("st_union",[Array(values)])=>return combine(values),
+        ("st_geogfromkml",[Text(s)])=>return from_kml(s),
+        ("st_makepolygonoriented",[Array(rings)])=>{
+            let mut lines=rings.iter().map(|v|match read(v)?{G::LineString(l)=>Ok(l),_=>Err("expected polygon ring".to_owned())}).collect::<ResultOf<Vec<_>>>()?;
+            if lines.is_empty(){return Err("no polygon rings".into())}
+            return output(Polygon::new(lines.remove(0),lines))
+        }
         ("st_geogpoint",[x,y])=>return output(point(real(x)?,real(y)?)?),
         ("st_geogfromtext"|"st_geogfromgeojson"|"st_geogfrom",[Text(s),opts @ ..]) if opts.iter().all(|v|v==&Bool(false))=>return from_text(s),
         ("st_geogpointfromgeohash",[Text(s)])=>return output(unhash(s)?),
@@ -143,6 +149,28 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
             if !(3.0..=100000.).contains(&n){return Err("invalid buffer vertex count".into())}
             let mut points=(0..n as usize).map(|i|along(o,-TAU*i as f64/n,d).map(|p|p.0)).collect::<ResultOf<Vec<_>>>()?;
             points.push(points[0]);output(Polygon::new(LineString(points),vec![]))
+        }
+        ("st_askml",[])=>Ok(Text(kml(&g)?)),
+        ("st_boundary",[])=>boundary(&g),
+        ("s2_coveringcellids",opts)=>covering(&g,opts),
+        ("st_unaryunion",[])=>combine(std::slice::from_ref(first)),
+        ("st_intersectsbox",[west,south,east,north])=>{
+            let (x,y,x1,y1)=(real(west)?,real(south)?,real(east)?,real(north)?);
+            if y>y1||y< -90.||y1>90.||x1<x||x1-x>360.{return Err("invalid geographic bounds".into())}
+            if let G::Point(p)=g{return Ok(Bool((p.x()-x).rem_euclid(360.)<=x1-x&&(y..=y1).contains(&p.y())))}
+            let r=LineString::from(vec![(x,y),(x1,y),(x1,y1),(x,y1),(x,y)]);
+            topology("st_intersects",&g,&G::Polygon(Polygon::new(r,vec![])))
+        }
+        ("st_simplify",[t])=>{
+            use geo::Simplify;
+            let d=real(t)?;if d<0.{return Err("negative simplification tolerance".into())}
+            let o=origin_for(&g,&g)?;
+            let simplified=match project(&g,o,false)?{G::LineString(l)=>G::LineString(l.simplify(d/R)),G::Polygon(p)=>G::Polygon(p.simplify(d/R)),other=>other};
+            output(project(&simplified,o,true)?)
+        }
+        ("st_makepolygon",[Array(holes)])=>{
+            let rings=holes.iter().map(|v|match read(v)?{G::LineString(l)=>Ok(l),_=>Err("expected hole ring".to_string())}).collect::<ResultOf<Vec<_>>>()?;
+            output(Polygon::new(line()?.clone(),rings))
         }
         ("st_x",[])=>number(p()?.x()),("st_y",[])=>number(p()?.y()),
         ("st_astext",[])=>Ok(Text(g.wkt_string().replace("POINT(","POINT (").replace("LINESTRING(","LINESTRING (").replace("POLYGON(","POLYGON (").replace(',',", "))),
@@ -508,5 +536,143 @@ fn geographic_groups()->ResultOf<()>{
     assert_eq!(r.rows,[vec![number(0.)?,Int(2)]]);
     let r=db.query("SELECT ST_NUMPOINTS(ST_LINESUBSTRING(ST_GEOGFROMTEXT('LINESTRING(0 0,10 0,20 0)'),0.25,0.75)),ST_DWITHIN(ST_GEOGPOINT(10,0),ST_GEOGFROMTEXT('LINESTRING(0 0,20 0)'),1)")?;
     assert_eq!(r.rows,[vec![Int(3),Bool(true)]]);
+    Ok(())
+}
+
+// Expand density-connected core points once per partition. The queue
+// carries row indices rather than a quadratic adjacency matrix.
+pub(super) fn clusters(func:&Aggregate,rows:&[Row],db:&Execution<'_>)->ResultOf<Vec<Value>>{
+    let [expr,epsilon,min_points]=func.args.as_slice() else{return Err("invalid clustering arguments".into())};
+    let Some(first)=rows.first() else{return Ok(vec![])};
+    let radius=real(&epsilon.eval(first,db)?)?;
+    let Int(min_points)=min_points.eval(first,db)? else{return Err("expected cluster size".into())};
+    if min_points<0||radius<0.{return Err("negative clustering parameter".into())}
+    db.bytes(rows.len().saturating_mul(std::mem::size_of::<G>()+std::mem::size_of::<Value>()+32))?;
+    let mut values=Vec::with_capacity(rows.len());
+    for row in rows{
+        let v=expr.eval(row,db)?;
+        values.push(if v==Null{None}else{Some(read(&v)?)});
+    }
+    let neighbors=|i:usize|->ResultOf<Vec<usize>>{
+        let mut group=vec![];
+        if let Some(a)=&values[i] {
+            let size=a.coords_count();
+            if size!=0{
+                for (j,b) in values.iter().enumerate(){
+                    let Some(b)=b else{continue};
+                    db.work(size.saturating_mul(b.coords_count()).max(1))?;
+                    if b.coords_count()!=0 && metric("st_distance",a,b,false)?<=radius{group.push(j)}
+                }
+            }
+        }
+        Ok(group)
+    };
+    let mut labels=vec![Null;values.len()];let mut seen=vec![false;values.len()];
+    let mut id=0;
+    for i in 0..values.len(){
+        if seen[i]{continue}
+        seen[i]=true;
+        let group=neighbors(i)?;
+        if group.is_empty()||group.len()<min_points as usize{continue}
+        let mut queue=std::collections::VecDeque::new();
+        for j in group{if labels[j]==Null{labels[j]=Int(id);queue.push_back(j)}}
+        while let Some(next)=queue.pop_front(){
+            if seen[next]{continue}
+            seen[next]=true;let group=neighbors(next)?;
+            if group.len()>=min_points as usize{
+                for j in group{if labels[j]==Null{labels[j]=Int(id);queue.push_back(j)}}
+            }
+        }
+        id+=1;
+    }
+    Ok(labels)
+}
+#[test]
+fn geographic_clusters()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ST_CLUSTERDBSCAN(ST_GEOGPOINT(x,0),120000,3) OVER() FROM UNNEST([0,1,2,10,11,12,100]) x WITH OFFSET i ORDER BY i")?;
+    assert_eq!(r.rows,[vec![Int(0)],vec![Int(0)],vec![Int(0)],vec![Int(1)],vec![Int(1)],vec![Int(1)],vec![Null]]);
+    Ok(())
+}
+
+fn kml(g:&G)->ResultOf<String>{
+    fn coords(l:&LineString)->String{l.0.iter().map(|p|format!("{},{}",p.x,p.y)).collect::<Vec<_>>().join(" ")}
+    fn ring(l:&LineString)->String{format!("<LinearRing><coordinates>{}</coordinates></LinearRing>",coords(l))}
+    Ok(match g{
+        G::Point(p)=>format!("<Point><coordinates>{},{}</coordinates></Point>",p.x(),p.y()),
+        G::LineString(l)=>format!("<LineString><coordinates>{}</coordinates></LineString>",coords(l)),
+        G::Polygon(p)=>{
+            let mut s=format!("<Polygon><outerBoundaryIs>{}</outerBoundaryIs>",ring(p.exterior()));
+            for hole in p.interiors(){s.push_str(&format!("<innerBoundaryIs>{}</innerBoundaryIs>",ring(hole)))}
+            s.push_str("</Polygon>");s
+        }
+        _=>{let mut children=vec![];parts(g,&mut children);let mut s=String::from("<MultiGeometry>");
+            for c in children{s.push_str(&kml(&c)?)}s.push_str("</MultiGeometry>");s}
+    })
+}
+fn from_kml(src:&str)->ResultOf<Value>{
+    let s=src.trim();
+    if s.len()>1<<22||s.contains("<!"){return Err("invalid KML input".into())}
+    let mut rings=vec![];
+    for segment in s.split("<coordinates>").skip(1){
+        let (values,_)=segment.split_once("</coordinates>").ok_or("missing coordinates end")?;
+        let mut line=vec![];
+        for tuple in values.split_whitespace(){
+            let mut it=tuple.split(',');
+            let mut coord=||it.next().ok_or("missing coordinate")?.parse::<f64>().map_err(|e|e.to_string());
+            line.push(point(coord()?,coord()?)?.0);
+        }
+        rings.push(LineString(line));
+    }
+    if rings.is_empty(){return Err("missing KML coordinates".into())}
+    let first=rings.remove(0);
+    if s.starts_with("<Point>")&&s.ends_with("</Point>")&&first.0.len()==1&&rings.is_empty(){output(P::from(first.0[0]))}
+    else if s.starts_with("<LineString>")&&s.ends_with("</LineString>")&&rings.is_empty(){output(first)}
+    else if s.starts_with("<Polygon>")&&s.ends_with("</Polygon>"){output(Polygon::new(first,rings))}
+    else{Err("unsupported KML element".into())}
+}
+fn boundary(g:&G)->ResultOf<Value>{
+    let mut all=vec![];parts(g,&mut all);
+    let mut points=vec![];let mut lines=vec![];
+    for part in all{
+        match part{
+            G::LineString(l) if !l.is_closed()&&!l.0.is_empty()=>{
+                for p in [l.0[0],*l.0.last().unwrap()]{
+                    let p=P::from(p);
+                    if let Some(i)=points.iter().position(|x|*x==p){points.swap_remove(i);}else{points.push(p)}
+                }
+            }
+            G::Polygon(p)=>{lines.push(p.exterior().clone());lines.extend(p.interiors().iter().cloned())}
+            _=>{}
+        }
+    }
+    if points.is_empty()&&lines.len()==1{return output(lines.remove(0))}
+    if points.is_empty()&&lines.is_empty(){return output(G::GeometryCollection(geo::GeometryCollection(vec![])))}
+    if lines.is_empty(){return output(geo::MultiPoint(points))}
+    if points.is_empty(){return output(geo::MultiLineString(lines))}
+    output(G::GeometryCollection(geo::GeometryCollection(vec![G::MultiPoint(geo::MultiPoint(points)),G::MultiLineString(geo::MultiLineString(lines))])))
+}
+fn covering(g:&G,opts:&[Value])->ResultOf<Value>{
+    use s2::{cap::Cap,latlng::LatLng,point::Point as SP,region::RegionCoverer};
+    let mut args=[0,30,8];
+    for (slot,v) in args.iter_mut().zip(opts){let Int(i)=v else{return Err("invalid cell option".into())};*slot=*i}
+    let [lo,hi,max]=args;
+    let buffer=opts.get(3).map(real).transpose()?.unwrap_or_default();
+    if !(0..=30).contains(&lo)||!(lo..=30).contains(&hi)||!(1..=4096).contains(&max)||buffer<0.{return Err("invalid S2 covering".into())}
+    if g.coords_count()==0{return Ok(Array(vec![]))}
+    let p=origin_for(g,g)?;
+    let radius=buffer+g.coords_iter().map(|x|dist(p,x.into())).fold(0.,f64::max);
+    if radius>TAU*R/4.||radius/R*2f64.powi(lo as i32)>128.{return Err("S2 cover exceeds budget".into())}
+    let area=TAU*(1.-(radius/R).cos());
+    let cap=Cap::from_center_area(&SP::from(LatLng::from_degrees(p.y(),p.x())),area);
+    let rc=RegionCoverer{min_level:lo as u8,max_level:hi as u8,level_mod:1,max_cells:max as usize};
+    Ok(Array(rc.covering(&cap).0.into_iter().map(|id|Int(id.0 as i64)).collect()))
+}
+
+#[test]
+fn geographic_formats()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ST_X(ST_GEOGFROMKML(ST_ASKML(ST_GEOGPOINT(2,4)))),ST_NUMPOINTS(ST_BOUNDARY(ST_GEOGFROMTEXT('LINESTRING(0 0,1 1,2 2)'))),ST_INTERSECTSBOX(ST_GEOGPOINT(-179,2),175,-5,190,5)")?;
+    assert_eq!(r.rows,[vec![number(2.)?,Int(2),Bool(true)]]);
     Ok(())
 }

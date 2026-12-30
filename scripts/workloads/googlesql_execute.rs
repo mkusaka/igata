@@ -2027,6 +2027,13 @@ impl Window {
                 for ((col, func, frame), (state, prefix, sliding, non_null)) in
                     self.calls.iter().zip(&mut states)
                 {
+                    if func.name=="st_clusterdbscan"{
+                        if start==0{
+                            let labels=geography::clusters(func,&rows,tables)?;
+                            for (row,label) in rows.iter_mut().zip(labels){row.insert(*col,label)}
+                        }
+                        continue;
+                    }
                     match frame {
                         Frame::All => {
                             if start == 0 {
