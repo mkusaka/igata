@@ -581,9 +581,11 @@ built the generated packages in 7 minutes 40 seconds. Its three Rust tests
 took 3.22 seconds and the CLI output also matched. These measurements
 precede the window and differential tests.
 
-This is an in-memory subset. The current binding accepts up to 127 tables
-and 127 columns per table. Direct arrays of arrays and general GoogleSQL library coverage are outside
-this executor.
+This is an in-memory subset. Table identifiers and packed column offsets
+use protobuf varints. The wide catalog test projects column 129 of table
+128, adds another column, then checks a foreign key targeting column 129.
+The analyzer and guest memory still limit schema size. Direct arrays of
+arrays and general GoogleSQL library coverage are outside this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI uses only the standard
 library and the local generated guest crates. The guest has a 128 MiB

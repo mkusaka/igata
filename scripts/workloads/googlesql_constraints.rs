@@ -192,15 +192,13 @@ impl Analyzer {
                     .position(|h| h == ptr)
                     .ok_or("unregistered reference table")?;
                 let target = &db.tables[pos];
-                // The catalog limits columns to 127 so packed offsets are one byte.
                 let data = self.read("w_1097_29", node)?;
-                let remote = take_field(10, &data)?
-                    .0
-                    .iter()
-                    .map(|&n| {
+                let remote = column_offsets(&data)?
+                    .into_iter()
+                    .map(|n| {
                         target
                             .columns
-                            .get(n as usize)
+                            .get(n)
                             .map(|(name, _)| name.clone())
                             .ok_or("invalid foreign key offset".to_string())
                     })
@@ -545,4 +543,44 @@ fn generated_keys_and_merge() -> ResultOf<()> {
     db.execute("ALTER TABLE t DROP COLUMN k")?;
     db.execute("INSERT t VALUES (5)")?;
     Ok(())
+}
+
+#[test]
+fn wide_catalog_projection_and_foreign_keys() -> ResultOf<()> {
+    let mut tables: Vec<_> = (0..128)
+        .map(|i| Table {
+            name: format!("t{i}"),
+            columns: vec![("id".into(), Type::Int64)],
+            rows: vec![vec![Int(i)]],
+        })
+        .collect();
+    let t = tables.last_mut().unwrap();
+    for i in 1..129 {
+        t.columns.push((format!("k{i}"), Type::Int64));
+        t.rows[0].push(Int(i));
+    }
+    let mut db = Database::new(tables)?;
+    assert_eq!(
+        db.query("SELECT k128,k127,id FROM t127")?.rows,
+        [vec![Int(128), Int(127), Int(127)]]
+    );
+    db.execute("ALTER TABLE t127 ADD COLUMN extra INT64")?;
+    db.execute("CREATE TABLE child(x INT64, FOREIGN KEY(x) REFERENCES t127(k128))")?;
+    db.execute("INSERT child VALUES (128)")?;
+    assert!(
+        db.execute("INSERT child VALUES (127)")
+            .unwrap_err()
+            .contains("FOREIGN KEY")
+    );
+    Ok(())
+}
+#[test]
+fn wide_catalog_rejects_malformed_offsets() {
+    for raw in [
+        &[128][..],
+        &[255, 255, 255, 255, 8],
+        &[128, 128, 128, 128, 128, 0],
+    ] {
+        assert!(column_offsets(&encode(10, raw)).is_err());
+    }
 }

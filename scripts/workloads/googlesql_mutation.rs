@@ -722,9 +722,6 @@ impl Analyzer {
                         }
                         return Err(format!("duplicate column {}", field.0));
                     }
-                    if table.columns.len() >= 127 {
-                        return Err("column limit exceeded".into());
-                    }
                     db.bytes(
                         table
                             .rows

@@ -22,6 +22,34 @@ fn scalar(data: &[u8]) -> ResultOf<u64> {
     Err("truncated scalar".into())
 }
 
+// Repeated int32 fields use packed varints. One byte is insufficient for
+// the 129th column, even in a projection containing just one value.
+fn column_offsets(data: &[u8]) -> ResultOf<Vec<usize>> {
+    if data.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (mut bytes, rest) = take_field(10, data)?;
+    if !rest.is_empty() {
+        return Err("unexpected field after column offsets".into());
+    }
+    let mut out = Vec::new();
+    while !bytes.is_empty() {
+        let mut n = 0u32;
+        for i in 0..5 {
+            let (&b, next) = bytes.split_first().ok_or("truncated column offset")?;
+            bytes = next;
+            if i == 4 && b > 7 {
+                return Err("invalid column offset".into());
+            }
+            n |= u32::from(b & 127) << (7 * i);
+            if b < 128 {
+                break;
+            }
+        }
+        out.push(n as usize);
+    }
+    Ok(out)
+}
 fn handles(mut data: &[u8]) -> ResultOf<Vec<Handle>> {
     let mut out = vec![];
     while !data.is_empty() {
@@ -163,11 +191,8 @@ impl Analyzer {
         register(&mut vm, "w_1482_3", &encode(10, &catalog))?;
         let mut handles = vec![];
         for (index, table) in tables.iter().enumerate() {
-            if index >= 127 || table.columns.len() > 127 {
-                return Err("at most 127 tables and 127 columns per table".into());
-            }
-            let mut req = encode(10, table.name.as_bytes());
-            req.extend([16, (index + 1) as u8]);
+            let id = i32::try_from(index + 1).map_err(|_| "table id overflow")?;
+            let req = argument(encode(10, table.name.as_bytes()), id as u64);
             let t = register(&mut vm, "w_1520_0", &req)?;
             for ((name, kind), rule) in table.columns.iter().zip(&rules[index].columns) {
                 let ty = catalog_type(&mut vm, &factory, *kind)?;
@@ -847,15 +872,11 @@ impl Analyzer {
                     .position(|h| h == ptr)
                     .ok_or("unregistered table")?;
                 let data = self.read("w_1421_12", node)?;
-                let indices = if data.is_empty() {
-                    &[][..]
-                } else {
-                    take_field(10, &data)?.0
-                };
+                let indices = column_offsets(&data)?;
                 if ids.len() != indices.len() {
                     return Err("column mapping mismatch".into());
                 }
-                Op::Table(index, indices.iter().map(|&i| usize::from(i)).collect())
+                Op::Table(index, indices)
             }
             22 => {
                 let kind = self.num("w_1243_15", node)?;
