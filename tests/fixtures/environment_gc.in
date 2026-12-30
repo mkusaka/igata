@@ -134,6 +134,17 @@ fn main() {
         Ok(0)
     );
     assert_eq!(run(&[0, 32, 0, 254, 114, 251, 29], 42), Ok(42));
+    // Copy in both directions, keeping the source and destination in
+    // different namespaces even when their numeric slot indices agree.
+    for (dst, src) in [(1, 5), (5, 1)] {
+        let mut body = vec![
+            1, 1, 99, dst, 65, 2, 251, 7, dst, 34, 1, 65, 0, 32, 0, 65, 3, 251, 6, src, 65, 1, 65,
+            2, 251, 17, dst, src, 32, 1, 65, 1, 251, 13, dst,
+        ];
+        assert_eq!(run(&body, 42), Ok(42));
+        body[23] = 3;
+        assert_eq!(run(&body, 42), Err(Trap::ArrayOutOfBounds));
+    }
     // A single byte address may span elements. The memory index space
     // is empty, so every load/store here must resolve an array type.
     for (t, size) in [(1, 20), (5, 20), (10, 5)] {

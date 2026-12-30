@@ -5,6 +5,7 @@ use crate::gc;
 pub(super) enum Action {
     Object(u8, &'static Layout, usize),
     Atomic(u8, Target, u8),
+    CopyAcross(bool),
     Length,
     Descriptor(Ty),
     MatchDescriptor(Ty),
@@ -181,7 +182,7 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
                 }
                 17 => {
                     let src = site.types.get(r.idx()?).ok_or(BAD)?;
-                    if !f.mutable || kind(src.ty) != ARRAY || (src.ty ^ ty) & SHARED != 0 {
+                    if !f.mutable || kind(src.ty) != ARRAY {
                         return Err(BAD);
                     }
                     let g = src.fields.first().ok_or(BAD)?;
@@ -189,6 +190,9 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
                         return Err(BAD);
                     }
                     s.consume(&[ty, I, src.ty, I, I])?;
+                    if (src.ty ^ ty) & SHARED != 0 {
+                        return Ok(Action::CopyAcross(ty & SHARED != 0));
+                    }
                 }
                 _ => return Err(BAD),
             }
@@ -265,6 +269,16 @@ impl Action {
                     return Err(Trap::InvalidReference);
                 }
                 return Ok(());
+            }
+            Self::CopyAcross(shared) => {
+                return rt.copy_across_heaps(
+                    shared,
+                    x[h - 5],
+                    x[h - 4],
+                    x[h - 3],
+                    x[h - 2],
+                    x[h - 1],
+                );
             }
             Self::Length => {
                 let raw = x[h - 1];

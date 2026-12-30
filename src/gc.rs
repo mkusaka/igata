@@ -339,6 +339,16 @@ impl Heap {
         let range = self.span(source, src, len)?;
         Ok(&self.fields(source, true)?[range])
     }
+    pub(crate) fn array_write_slice(
+        &mut self,
+        target: u64,
+        dst: u64,
+        values: &[u128],
+    ) -> Result<(), Trap> {
+        let range = self.span(target, dst, values.len() as u64)?;
+        self.fields_mut(target, true)?[range].copy_from_slice(values);
+        Ok(())
+    }
     pub fn array_len(&self, r: u64) -> Result<u64, Trap> {
         Ok(self.fields(r, true)?.len() as u64)
     }

@@ -356,6 +356,28 @@ impl Runtime {
         src: u64,
         len: u64,
     ) -> Result<u64, Trap> {
+        self.with_heap_pair(shared_dst, |from, to| {
+            to.array_fixed(ty, from.array_slice(source, src, len)?)
+        })
+    }
+    pub fn copy_across_heaps(
+        &mut self,
+        shared_dst: bool,
+        target: u64,
+        dst: u64,
+        source: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<(), Trap> {
+        self.with_heap_pair(shared_dst, |from, to| {
+            to.array_write_slice(target, dst, from.array_slice(source, src, len)?)
+        })
+    }
+    fn with_heap_pair<T>(
+        &mut self,
+        shared_dst: bool,
+        f: impl FnOnce(&crate::gc::Heap, &mut crate::gc::Heap) -> Result<T, Trap>,
+    ) -> Result<T, Trap> {
         let mut state = self
             .entities
             .as_ref()
@@ -367,7 +389,7 @@ impl Runtime {
         } else {
             (&state.heap, &mut self.heap)
         };
-        to.array_fixed(ty, from.array_slice(source, src, len)?)
+        f(from, to)
     }
     pub fn entities<T>(
         &mut self,

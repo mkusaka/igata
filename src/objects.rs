@@ -248,12 +248,20 @@ pub(super) fn lower(m: &Module, op: &Operator, top: usize, out: &mut String) -> 
             top - 4,
             word(b)
         )?,
-        ArrayCopy { .. } => writeln!(
-            out,
-            "rt.heap.array_copy(x[{}],x[{}],x[{c}],x[{b}],x[{a}])?;",
-            top - 5,
-            top - 4
-        )?,
+        ArrayCopy {
+            array_type_index_dst: dst,
+            array_type_index_src: src,
+        } => {
+            let shared = m.shared_types[*dst as usize];
+            let args = format!("x[{}],x[{}],x[{c}],x[{b}],x[{a}]", top - 5, top - 4);
+            if shared != m.shared_types[*src as usize] {
+                writeln!(out, "rt.copy_across_heaps({shared},{args})?;")?;
+            } else if shared {
+                writeln!(out, "rt.entities(true,|rt|rt.heap.array_copy({args}))?;")?;
+            } else {
+                writeln!(out, "rt.heap.array_copy({args})?;")?;
+            }
+        }
         RefGetDesc { .. } => writeln!(out, "x[{a}]=rt.heap.descriptor(x[{a}])?;")?,
         RefCastDescEqNonNull { .. } | RefCastDescEqNullable { .. } => writeln!(
             out,

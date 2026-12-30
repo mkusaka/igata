@@ -21,6 +21,18 @@ fn constructors_copy_across_heaps_without_aliasing() {
     let source = r#"(module
         (type $p (array (mut i16)))
         (type $s (shared (array (mut i16))))
+        (global $buffer (shared (ref $s)) i32.const 3 array.new_default $s)
+        (func (export "roundtrip") (param i32 i32 i32) (result i32)
+            (local $private (ref $p))
+            i32.const 7 i32.const 42 i32.const 51 array.new_fixed $p 3 local.set $private
+            global.get $buffer local.get 0 local.get $private local.get 1 local.get 2 array.copy $s $p
+            local.get $private i32.const 0 global.get $buffer i32.const 0 i32.const 3 array.copy $p $s
+            local.get $private i32.const 0 array.get_u $p)
+        (func (export "inspect") (result i32)
+            global.get $buffer i32.const 0 array.get_u $s)
+        (func (export "within") (result i32)
+            global.get $buffer i32.const 1 global.get $buffer i32.const 0 i32.const 2 array.copy $s $s
+            global.get $buffer i32.const 1 array.get_u $s)
         (func (export "copy") (param i32 i32) (result i32)
             (local $private (ref $p)) (local $shared (ref $s)) (local $back (ref $p))
             i32.const 7 i32.const 42 i32.const 51 array.new_fixed $p 3 local.tee $private
@@ -39,6 +51,14 @@ fn main(){
  for (p,s) in [(2,0),(0,2),(-1,0),(1,-1)] {
      assert_eq!(vm.export_copy(p,s),Err(Trap::ArrayOutOfBounds));
  }
+ assert_eq!(vm.export_roundtrip(0,1,2),Ok(42));
+ assert_eq!(vm.fork().export_inspect(),Ok(42));
+ assert_eq!(vm.export_within(),Ok(42));
+ for (dst,src,len) in [(2,0,2),(0,2,2),(0,0,-1),(-1,0,0),(0,-1,0)]{
+     assert_eq!(vm.export_roundtrip(dst,src,len),Err(Trap::ArrayOutOfBounds));
+     assert_eq!(vm.export_inspect(),Ok(42));
+ }
+ assert_eq!(vm.export_roundtrip(3,3,0),Ok(42));
  assert_eq!(vm.export_copy(1,0),Ok(42));
  assert_eq!(vm.export_copy(1,1),Ok(51));
 }"#,

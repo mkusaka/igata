@@ -84,10 +84,6 @@ pub(super) fn guard(m: &Module, op: &Operator<'_>, h: usize) -> Option<String> {
         | ArrayFill {
             array_type_index: i,
         }
-        | ArrayCopy {
-            array_type_index_dst: i,
-            ..
-        }
         | ArrayInitData {
             array_type_index: i,
             ..
