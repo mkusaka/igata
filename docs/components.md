@@ -188,6 +188,9 @@ length. The runtime checks both before queuing the request. Queued buffers
 remain collector roots, including while their owner is parked. A
 [regression test](../tests/fixtures/gc-channel.in) collects between partial
 reads and transfers a string from a UTF-8 writer to a UTF-16 reader.
+GC-to-GC transfers retain immutable references across matching encodings.
+Numeric GC streams copy between checked heap slices in bulk. The regression
+test transfers 500,000 bytes without building per-element host values.
 
 The pinned validator always requires linear memory for those builtins.
 A [validation-only module](../src/component/gc_builtins.rs) supplies
@@ -550,8 +553,8 @@ uses the ordinary single-agent policy.
 
 A guest may create, read, write, cancel, forward and drop stream and future
 ends. Numeric transfers copy bytes directly. A nonempty transfer of
-nonnumeric elements requires distinct component instances, even when
-the ends use separate memories. The runtime lifts a batch in the
+nonnumeric elements between two linear buffers requires distinct component
+instances, even when the ends use separate memories. The runtime lifts a batch in the
 writer's scope and lowers it in the reader's scope. The
 [payload fixture](../tests/guests/payloads.wat) moves a tuple containing
 a future and an error context between components and out to a host.

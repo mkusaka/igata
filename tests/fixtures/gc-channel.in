@@ -2,7 +2,13 @@ use V::Unsigned as N;
 use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.invoke_component("bulk", &[N(500_000)]), Ok(Some(N(217))));
+    vm.rt.collect(&[]).unwrap();
     let msg = "hé🙂";
+    assert_eq!(
+        vm.invoke_component("identity", &[V::String(msg.into())]),
+        Ok(Some(V::Bool(true)))
+    );
     assert_eq!(
         vm.invoke_component("error", &[V::Bytes(msg.as_bytes().into())]),
         Ok(Some(V::String(msg.into())))

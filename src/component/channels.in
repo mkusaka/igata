@@ -249,8 +249,10 @@ impl<H: Host> Instance<H> {
         if n > MAX_BYTES / std::mem::size_of::<V>() {
             return Err(LIMIT);
         }
-        let from = copy_sig(src)?;
-        let to = copy_sig(dst)?;
+        let mut from = copy_sig(src)?;
+        let mut to = copy_sig(dst)?;
+        from.reuse = from.gc && to.gc;
+        to.reuse = from.reuse;
         let l = t.layout(from.word);
         let mut budget = MAX_BYTES;
         let mut tmp = Vec::new();
@@ -343,7 +345,20 @@ impl<H: Host> Instance<H> {
             .checked_mul(t.layout(copy_sig(src)?.word).size)
             .ok_or(OOB)?;
         self.rt.tick(1 + (size as u64 / 64))?;
-        if !numeric || (t != T::Unit && (src.gc.is_some() || dst.gc.is_some())) {
+        if numeric
+            && t != T::Unit
+            && matches!(ty, T::Stream(_))
+            && let (Some(input), Some(output)) = (src.gc, dst.gc)
+        {
+            // Validation guarantees matching numeric storage widths. Use the
+            // heap's bounds-checked bulk copy without a temporary value batch.
+            if size > MAX_BYTES {
+                return Err(LIMIT);
+            }
+            self.rt
+                .heap
+                .array_copy(output, dst.ptr as u64, input, src.ptr as u64, n as u64)?;
+        } else if !numeric || (t != T::Unit && (src.gc.is_some() || dst.gc.is_some())) {
             let (src_id, dst_id) = if e.write { (id, peer) } else { (peer, id) };
             let scheduler = self.scheduler();
             let owners = (

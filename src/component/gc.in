@@ -591,6 +591,11 @@ impl<H: Host> Instance<H> {
         let (_, slots) = gc_shape(GC_LOWERS[b.binding])?;
         let (array, fields) = gc_shape(slots[1])?;
         let mut roots = vec![obj];
+        if sig.reuse {
+            for value in values {
+                value.source_roots(&mut roots);
+            }
+        }
         let mut budget = MAX_BYTES;
         let mut words = Vec::with_capacity(values.len());
         for value in values {
