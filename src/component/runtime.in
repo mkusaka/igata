@@ -55,6 +55,15 @@ struct Sig {
     callback: Option<&'static str>,
 }
 impl Sig {
+    fn needs_exclusive(self) -> bool {
+        self.async_type && (!self.async_ || self.callback.is_some())
+    }
+    fn blocked(self, s: &Scheduler, fresh: bool) -> bool {
+        self.async_type && (s.pressure != 0
+            || fresh && s.waiting_to_enter != 0
+            || self.needs_exclusive() && (s.exclusive.is_some() || active_exclusive(s)))
+    }
+
     // Keep guest addresses wide until their conversion to host indices.
     fn index(self, raw: u64) -> R<usize> {
         if self.word == 8 {
@@ -485,14 +494,8 @@ impl<H: Host> Instance<H> {
     // Keep the enclosing task visible to the collector and isolate its
     // borrows, cooperative threads and local storage from this new task.
     fn invoke_sync_adapter(&mut self, name: &str, args: &[u64]) -> R<()> {
+        let parent = self.park_caller();
         let table = self.rt.resources.get_or_insert_with(Default::default);
-        // Public bridge tokens are 28-bit indices. The nesting depth gives
-        // each internal suspension a distinct key outside that space.
-        let parent = table.scheduler.task.is_some();
-        let key = u64::MAX - table.nesting as u64;
-        if parent {
-            table.park_task(key);
-        }
         table.scheduler.task = Some(Task {
             lift: usize::MAX,
             nesting: table.nesting,
@@ -504,9 +507,7 @@ impl<H: Host> Instance<H> {
             Some(group) => self.release_threads(*group),
             None => Ok(()),
         };
-        if parent {
-            self.rt.resources.as_mut().ok_or(BAD)?.unpark_task(key)?;
-        }
+        self.restore_caller(parent)?;
         result?;
         cleanup
     }
@@ -933,9 +934,7 @@ impl<H: Host> Instance<H> {
         if args.len() != sig.params.len() {
             return Err(BAD);
         }
-        if sig.async_type && (self.scheduler().pressure != 0
-            || bridge_token.is_none() && self.scheduler().waiting_to_enter != 0)
-        {
+        if sig.blocked(self.scheduler(), bridge_token.is_none()) {
             return Err(LIMIT);
         }
         let object_borrows = object_borrows(sig, args)?;

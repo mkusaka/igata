@@ -23,6 +23,22 @@ fn main() {
     let mut vm = Instance::new(Backend, Limits::default()).unwrap();
     for n in 1..=32 {
         let args = [N(n)];
+        // Callback YIELD releases the exclusive lock. A synchronous ABI
+        // call on an async type holds it until the implicit thread exits.
+        let C::Pending(callback) = vm.component_start("callback", &[]).unwrap() else { panic!() };
+        let C::Pending(lock) = vm.component_start("locked", &args).unwrap() else { panic!() };
+        assert!(matches!(vm.component_poll(callback, false), Ok(C::Pending(t)) if t == callback));
+        assert!(matches!(vm.component_start("free", &[]), Ok(C::Ready(Some(N(20))))));
+        let C::Pending(quick) = vm.component_start("quick", &[]).unwrap() else { panic!() };
+        assert_eq!(vm.invoke_component("reenter", &[]), Ok(Some(N(17))));
+        assert!(matches!(vm.component_poll(lock, false), Ok(C::Pending(t)) if t == lock));
+        assert!(matches!(vm.component_poll(quick, false), Ok(C::Pending(t)) if t == quick));
+        assert!(matches!(vm.component_poll(lock, false), Ok(C::Ready(Some(N(v)))) if v == n + 3));
+        assert!(matches!(vm.component_poll(callback, false), Ok(C::Ready(Some(N(19))))));
+        assert!(matches!(vm.component_poll(quick, false), Ok(C::Ready(Some(N(17))))));
+        let state = &vm.rt.resources.as_ref().unwrap().scheduler;
+        assert_eq!(state.waiting_to_enter, 0);
+        assert!(state.exclusive.is_none() && state.suspended.is_empty());
         for name in ["slow", "gc", "pair"] {
             assert_eq!(vm.invoke_component(name, &args), Ok(Some(N(n + 3))));
             let C::Pending(token) = vm.component_start(name, &args).unwrap() else { panic!() };

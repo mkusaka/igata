@@ -27,6 +27,10 @@ impl<H: Host> Instance<H> {
         let mut parked = std::mem::take(&mut current.scheduler.parked);
         let mut next = parked.remove(&target).unwrap_or_default();
         next.scheduler.owner = target;
+        // Host tokens are global. Move their index with the active table
+        // so polling a sibling never searches every parked component.
+        debug_assert!(next.scheduler.roots.is_empty());
+        next.scheduler.roots = std::mem::take(&mut current.scheduler.roots);
         next.scheduler.legacy_wait_cancellation = current.scheduler.legacy_wait_cancellation;
         next.scheduler.parked_handles = handles - (next.entries.len() + next.scheduler.count());
         next.scheduler.parked_errors = errors - next.scheduler.error_bytes;
@@ -53,14 +57,44 @@ impl<H: Host> Instance<H> {
         Ok(())
     }
 
-    fn bridge(&mut self, ordinal: usize, args: &[V], reuse: bool) -> R<Option<V>> {
-        let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
+    fn park_caller(&mut self) -> Option<u64> {
+        let table = self.rt.resources.as_mut()?;
+        table.scheduler.task.as_ref()?;
+        // The nesting budget makes these keys distinct from each other
+        // and from all public bridge tokens (28-bit handle indices).
+        let key = u64::MAX - table.nesting as u64;
+        if active_exclusive(&table.scheduler) {
+            table.scheduler.exclusive = Some(key);
+        }
+        table.park_task(key);
+        Some(key)
+    }
+
+    fn restore_caller(&mut self, parent: Option<u64>) -> R<()> {
+        if let Some(key) = parent {
+            let table = self.rt.resources.as_mut().ok_or(BAD)?;
+            if table.scheduler.exclusive == Some(key) {
+                table.scheduler.exclusive = None;
+            }
+            table.unpark_task(key)?;
+        }
+        Ok(())
+    }
+
+    fn with_caller<U>(&mut self, owner: u32, call: impl FnOnce(&mut Self) -> R<U>) -> R<U> {
         self.with_suspended(false, |vm| {
-            let caller = vm.select_component(owner, true)?;
-            let result = vm.begin_lift(ordinal, args, None, reuse);
+            let caller = vm.select_component(owner, false)?;
+            let parent = vm.park_caller();
+            let result = call(vm);
+            vm.restore_caller(parent)?;
             vm.select_component(caller, false)?;
             result
         })
+    }
+
+    fn bridge(&mut self, ordinal: usize, args: &[V], reuse: bool) -> R<Option<V>> {
+        let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
+        self.with_caller(owner, |vm| vm.begin_lift(ordinal, args, None, reuse))
     }
 }
 
@@ -91,6 +125,17 @@ fn exported(name: &str) -> R<usize> {
 }
 
 use component_state::Pause;
+
+// An exclusive implicit thread releases its lock at callback boundaries
+// and when it exits, even if another thread of the task is still parked.
+fn active_exclusive(s: &Scheduler) -> bool {
+    s.task.as_ref().is_some_and(|task| {
+        !matches!(task.pause, Some(Pause::Callback(_) | Pause::Unresolved))
+            && task.threads.as_ref().is_none_or(|g| g.output.is_none())
+            && LIFT.get(task.lift).is_some_and(|(_, _, sig)| sig.needs_exclusive())
+    })
+}
+
 impl<H: Host> Instance<H> {
     fn can_defer(&self) -> bool {
         self.rt.resources.as_ref().is_some_and(|r| {
@@ -123,15 +168,15 @@ impl<H: Host> Instance<H> {
         call: impl FnOnce(&mut Self) -> R<Option<V>>,
     ) -> R<ComponentCall> {
         let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
-        self.with_suspended(false, |vm| {
-            let caller = vm.select_component(owner, true)?;
+        self.with_caller(owner, |vm| {
             if resume && let Some(done) = vm.scheduler().completed.remove(&token) {
-                vm.select_component(caller, false)?;
                 return done;
             }
             if resume && let Err(error) = vm.rt.resources.as_mut().ok_or(BAD)?.unpark_task(token) {
-                vm.select_component(caller, false)?;
                 return Err(error);
+            }
+            if resume && vm.scheduler().exclusive == Some(token) {
+                vm.scheduler().exclusive = None;
             }
             let outcome = call(vm);
             let pending = vm
@@ -154,6 +199,9 @@ impl<H: Host> Instance<H> {
                         vm.scheduler().background.insert(token, ordinal);
                     }
                 }
+                if active_exclusive(vm.scheduler()) {
+                    vm.scheduler().exclusive = Some(token);
+                }
                 vm.rt.resources.as_mut().ok_or(BAD)?.park_task(token);
             }
             // Drive explicit thread handoffs before returning to the
@@ -172,7 +220,6 @@ impl<H: Host> Instance<H> {
                             vm.scheduler().background.remove(&peer);
                             if let Err(error) = next {
                                 vm.scheduler().switching = false;
-                                vm.select_component(caller, false)?;
                                 return Err(error);
                             }
                         } else {
@@ -182,7 +229,6 @@ impl<H: Host> Instance<H> {
                 }
                 vm.scheduler().switching = false;
             }
-            vm.select_component(caller, false)?;
             let value = outcome?;
             Ok(if let Some(result) = early {
                 result
@@ -233,6 +279,10 @@ impl<H: Host> Instance<H> {
                 self.finish_execution(raw)
             }
             Pause::Callback(packed) => {
+                if self.scheduler().exclusive.is_some() {
+                    self.task()?.pause = Some(Pause::Callback(packed));
+                    return Ok(Vec::new());
+                }
                 let event = if self.cancel_event()? {
                     [6, 0, 0]
                 } else if packed & 15 == 1 {
@@ -329,7 +379,7 @@ impl<H: Host> Instance<H> {
             return self.invoke_lift(ordinal, args).map(ComponentCall::Ready);
         }
         let token = self.reserve_handles(1)? as u64;
-        if sig.async_type && (self.scheduler().pressure != 0 || self.scheduler().waiting_to_enter != 0) {
+        if sig.blocked(self.scheduler(), true) {
             let mut budget = MAX_BYTES.checked_sub(self.scheduler().queued_bytes).ok_or(LIMIT)?;
             let initial = budget;
             if sig.params.len() != args.len() {
@@ -392,22 +442,24 @@ impl<H: Host> Instance<H> {
 
     /// Advance a root call by one cooperative step. Cancellation is sticky.
     pub fn component_poll(&mut self, token: u64, cancel: bool) -> R<ComponentCall> {
-        let s = self.scheduler();
-        if !s.roots.contains_key(&token) {
-            let (&owner, _) = s.parked.iter()
-                .find(|(_, table)| table.scheduler.roots.contains_key(&token))
-                .ok_or(INVALID)?;
-            self.select_component(owner, true)?;
-        }
+        let (ordinal, root, _) = self.scheduler().roots.get(&token).ok_or(INVALID)?;
+        let (owner, _, sig) = LIFT[*ordinal];
+        let queued = matches!(root, RootCall::Queued(..));
+        self.select_component(owner, true)?;
         self.rt.tick(1)?;
+        if queued && !cancel && sig.blocked(self.scheduler(), false) {
+            return Ok(ComponentCall::Pending(token));
+        }
+        if let Some(task) = self.scheduler().suspended.get_mut(&token)
+            && matches!(task.pause, Some(Pause::Unresolved))
+        {
+            task.cancel_requested |= cancel;
+            return Ok(ComponentCall::Pending(token));
+        }
         let (ordinal, root, requested) = self.scheduler().roots.remove(&token).ok_or(INVALID)?;
         let cancel = requested || cancel;
         match root {
             RootCall::Queued(args, bytes) => {
-                if !cancel && self.scheduler().pressure != 0 {
-                    self.scheduler().roots.insert(token, (ordinal, RootCall::Queued(args, bytes), false));
-                    return Ok(ComponentCall::Pending(token));
-                }
                 self.leave_queue(ordinal)?;
                 self.scheduler().queued_bytes -= bytes;
                 if cancel {

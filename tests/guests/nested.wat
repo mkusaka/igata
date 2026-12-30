@@ -108,7 +108,8 @@
     (with "service" (instance $right))
     (with "echo" (func $echo))
     (with "twice" (func $twice))))
-  ;; A delayed re-lowering of a local lift must not re-enter its own instance.
+  ;; Sync functions can reenter the same instance except under the
+  ;; canonical leave guard, for example during post-return.
   (core instance $local (instantiate $counter))
   (alias core export $local "step" (core func $step))
   (func $lifted (param "n" u32) (result u32) (canon lift (core func $step)))
@@ -116,8 +117,13 @@
   (core instance $api (export "reenter" (func $reenter)))
   (core module $loop
     (import "api" "reenter" (func $reenter (param i32) (result i32)))
+    (func (export "zero") (result i32) i32.const 0)
+    (func (export "post") (param i32) i32.const 10 call $reenter drop)
     (func (export "trigger") (result i32) i32.const 1 call $reenter))
   (core instance $loop (instantiate $loop (with "api" (instance $api))))
+  (alias core export $loop "post" (core func $post))
+  (func (export "trigger-post") (result u32)
+    (canon lift (core func $loop "zero") (post-return $post)))
   (alias core export $loop "trigger" (core func $trigger))
   (func (export "trigger") (result u32) (canon lift (core func $trigger)))
   (export "left" (instance $left))

@@ -192,6 +192,9 @@ impl<H: Host> Instance<H> {
                 let s = self.scheduler();
                 if s.background.contains_key(&token) { continue; }
                 s.completed.remove(&token);
+                if s.exclusive == Some(token) {
+                    s.exclusive = None;
+                }
                 let Some(mut task) = s.suspended.remove(&token) else {
                     continue;
                 };

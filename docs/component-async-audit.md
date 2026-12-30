@@ -128,3 +128,9 @@ The [exit rule](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3
 A synchronous lower suspends the caller until the callee resolves and never passes the caller's cancellation request to that callee. The scheduler preserves direct return slots, including tail calls and indirect linear result destinations. It retains arguments while admission is delayed. Pending admissions count against the target instance even when the originating call belongs to a sibling. Fresh async-typed calls queue while older entries await admission. Polling an existing entry requires the explicit pressure counter to reach zero.
 
 The [mixed guest](../tests/guests/mixed-async.wat) exercises linear and inferred GC signatures over the same async host function, an indirect tuple return and a nested component with two async-typed synchronous lifts. The [driver](../tests/fixtures/mixed-async.in) checks token changes, repeated polling, queued cancellation before entry, non-cancellable blocked lowers and residual pressure after release.
+
+## Reentry and exclusive execution
+
+[Component invariant 2](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/Text.md#component-invariants) permits synchronous function types to reenter an instance. The [nested fixture](../tests/guests/nested.wat) previously expected every local lift followed by a lower to trap. It now verifies successful ordinary reentry and a trapped attempt to leave the instance during post-return. The caller keeps its task, loans and local storage across reentry.
+
+Async-typed synchronous and callback lifts require exclusive execution. Callback YIELD and WAIT release the lock. A callback cannot resume while another exclusive implicit thread is parked inside a synchronous call. Stackful async lifts and synchronous function types remain eligible. The mixed-ABI driver exercises this ordering alongside cancellation and queued admission.
