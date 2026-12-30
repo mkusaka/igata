@@ -5,7 +5,7 @@ impl<H: Host> Instance<H> {
     fn thread_group(&mut self) -> R<&mut ThreadGroup> {
         let nesting = self.rt.resources.as_ref().ok_or(BAD)?.nesting;
         let task = self.task()?;
-        if task.nesting != nesting || task.lift == usize::MAX {
+        if task.nesting != nesting {
             return Err(BAD);
         }
         if task.threads.is_none() {
@@ -82,7 +82,10 @@ impl<H: Host> Instance<H> {
         }
         if first {
             group.ready.push_front(id);
-            self.scheduler().handoff = Some(token);
+            // A synchronous caller resumes when its destructor returns.
+            if token <= u32::MAX as u64 {
+                self.scheduler().handoff = Some(token);
+            }
         } else {
             group.ready.push_back(id);
         }

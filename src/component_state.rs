@@ -319,6 +319,7 @@ pub type ParkedStack = ((usize, ThreadWait), GuestThread);
 
 #[derive(Clone, Debug)]
 pub enum Pause {
+    Unresolved,
     Threads,
     Callback(u32),
     Stack(Box<ParkedStack>),

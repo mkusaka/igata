@@ -109,7 +109,7 @@ struct Schema<'a> {
     resources: BTreeMap<ct::ResourceId, u32>,
     wide_resources: BTreeSet<u32>,
     lift_borrows: bool,
-    channels: BTreeSet<String>,
+    channels: BTreeMap<u32, String>,
     results: result_types::Identities<'a>,
     owner: u32,
 }
@@ -160,15 +160,13 @@ impl Schema<'_> {
         let mut sub = |x| self.ty(x, depth);
         Ok(match def {
             D::Future { ty, .. } | D::Stream { ty, .. } => {
-                let kind = if matches!(def, D::Future { .. }) {
-                    "Future"
-                } else {
-                    "Stream"
-                };
+                let future = matches!(def, D::Future { .. });
+                let kind = if future { "Future" } else { "Stream" };
                 let item = self.optional(ty, depth)?;
-                let id = self.result_id(ty);
+                let element = self.result_id(ty);
+                let id = self.results.channel(future, element);
                 let descriptor = format!("T::{kind}((&{item},{id}))");
-                self.channels.insert(descriptor.clone());
+                self.channels.insert(id, descriptor.clone());
                 descriptor
             }
             D::Primitive(p) => format!("T::{p:?}"),
@@ -436,7 +434,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     writeln!(
         bindings,
         "static CHANNELS:&[T]=&[{}];",
-        channels.into_iter().collect::<Vec<_>>().join(",")
+        channels.into_values().collect::<Vec<_>>().join(",")
     )?;
     writeln!(bindings, "static LOWER:&[Lower]=&[{}];", lowers.join(","))?;
     writeln!(

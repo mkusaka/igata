@@ -82,7 +82,7 @@ impl<H: Host> Instance<H> {
         Ok(*sig)
     }
     fn cancel_event(&mut self) -> R<bool> {
-        if !self.task_sig()?.async_ {
+        if self.task()?.lift == usize::MAX || !self.task_sig()?.async_ {
             return Ok(false);
         }
         let task = self.task()?;

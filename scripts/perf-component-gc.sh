@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${1:-gc} in
-    gc|async|wait) workload="scripts/workloads/component_${1:-gc}" ;;
-    *) echo "expected gc, async or wait" >&2; exit 2 ;;
+    gc|async|wait|channels) workload="scripts/workloads/component_${1:-gc}" ;;
+    *) echo "expected gc, async, wait or channels" >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -12,9 +12,23 @@ cargo_cmd=(cargo)
 if [[ -z ${CI:-} ]]; then
     cargo_cmd+=(+ohm -Zohm-defaults=no)
 fi
+source_file="$workload.wat"
+if [[ ${1:-gc} == channels ]]; then
+    source_file="$work/channels.wat"
+    {
+        echo '(component'
+        for ((i=0; i<512; i++)); do
+            printf '  (type $t%d (stream (flags "flag%d")))\n' "$i" "$i"
+            printf '  (core func (canon stream.new $t%d))\n' "$i"
+        done
+        echo '  (type $t (stream u32))'
+        echo '  (core func $drop (canon stream.drop-readable $t))'
+        echo '  (func (export "take") (param "input" $t) (canon lift (core func $drop))))'
+    } > "$source_file"
+fi
 prepare_guest() {
     local label=$1 compiler=$2 guest="$work/$1"
-    local args=(compile "$workload.wat" --profile speed -o "$guest")
+    local args=(compile "$source_file" --profile speed -o "$guest")
     if [[ -n $compiler ]]; then
         "$compiler" "${args[@]}"
     else
