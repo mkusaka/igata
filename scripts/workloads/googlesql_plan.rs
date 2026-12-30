@@ -123,8 +123,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
-        12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42,
-        32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026,
+        9, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17,
+        42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026,
         13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008,
         12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13,
         14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
@@ -148,6 +148,7 @@ pub(super) struct Analyzer {
     depth: usize,
     named: BTreeMap<String, usize>,
     variables: BTreeMap<String, Value>,
+    table_functions: BTreeMap<String, Rc<TableFunction>>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
@@ -220,6 +221,7 @@ impl Analyzer {
             depth: 0,
             named: BTreeMap::new(),
             variables: BTreeMap::new(),
+            table_functions: BTreeMap::new(),
             routines: BTreeMap::new(),
             arguments: vec![],
             routine_owners: vec![],
@@ -870,6 +872,16 @@ impl Analyzer {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
             20 => Op::Single,
+            82 => self.tvf_call(node)?,
+            90 => {
+                let name = string(&self.read("w_1345_7", node)?)?;
+                Op::Relation(
+                    self.arguments
+                        .iter()
+                        .position(|n| n.eq_ignore_ascii_case(&name))
+                        .ok_or("unknown table parameter")?,
+                )
+            }
             21 => {
                 let t = self.read("w_1421_40", node)?;
                 let ptr = take_field(10, &t)?.0;

@@ -55,6 +55,7 @@ struct Execution<'a> {
     depth: Cell<usize>,
     expr_depth: Cell<usize>,
     work: Cell<usize>,
+    relations: std::cell::RefCell<Vec<BTreeMap<usize, Relation>>>,
     now: std::cell::OnceCell<SqlTimestamp>,
     bytes: Cell<usize>,
 }
@@ -62,6 +63,7 @@ impl<'a> Execution<'a> {
     fn new(tables: &'a [Table]) -> Self {
         Self {
             tables,
+            relations: Default::default(),
             now: Default::default(),
             rows: Cell::new(1_000_000),
             depth: Cell::new(0),
@@ -342,7 +344,7 @@ struct Procedure {
 }
 #[derive(Clone, Default)]
 struct Routines {
-    functions: Vec<(String, Rc<str>)>,
+    functions: Vec<(String, Rc<str>, bool)>,
     procedures: BTreeMap<String, Rc<Procedure>>,
 }
 impl Database {
@@ -1731,7 +1733,21 @@ struct RecursionDepth {
     lower: Option<Expr>,
     upper: Option<Expr>,
 }
+struct Relation {
+    ids: Vec<Column>,
+    rows: Vec<Row>,
+}
+enum Argument {
+    Scalar(Expr),
+    Table(Box<Scan>, Vec<Column>),
+}
+struct TableFunction {
+    input: Scan,
+    columns: Vec<Column>,
+}
 enum Op {
+    Relation(usize),
+    Call(Rc<TableFunction>, Vec<Argument>, Vec<Column>),
     Recursive {
         seed: (Box<Scan>, Vec<Column>),
         step: (Box<Scan>, Vec<Column>),
@@ -1836,6 +1852,45 @@ impl Scan {
         };
         Ok(match &self.op {
             Op::Single => vec![outer.clone()],
+            Op::Relation(i) => {
+                let scopes = tables.relations.borrow();
+                let relation = scopes
+                    .last()
+                    .and_then(|scope| scope.get(i))
+                    .ok_or("unbound relation parameter")?;
+                tables.rows(relation.rows.len())?;
+                relation
+                    .rows
+                    .iter()
+                    .map(|row| remap(row, &relation.ids))
+                    .collect::<ResultOf<_>>()?
+            }
+            Op::Call(body, args, columns) => {
+                let mut inputs = Row::default();
+                let mut relations = BTreeMap::new();
+                for (i, arg) in args.iter().enumerate() {
+                    match arg {
+                        Argument::Scalar(expr) => inputs.insert(slot(i), expr.eval(outer, tables)?),
+                        Argument::Table(scan, ids) => {
+                            let rows = scan.rows_with(tables, outer, recursive)?;
+                            relations.insert(
+                                i,
+                                Relation {
+                                    ids: ids.clone(),
+                                    rows,
+                                },
+                            );
+                        }
+                    }
+                }
+                tables.relations.borrow_mut().push(relations);
+                let rows = body.input.rows(tables, &inputs);
+                tables.relations.borrow_mut().pop();
+                rows?
+                    .iter()
+                    .map(|row| remap(row, columns))
+                    .collect::<ResultOf<_>>()?
+            }
             Op::Table(i, cols) => {
                 tables.rows(tables.tables[*i].rows.len())?;
                 tables.tables[*i]

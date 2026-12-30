@@ -9,11 +9,15 @@ impl Analyzer {
         routines: &Routines,
     ) -> ResultOf<Self> {
         let mut a = Self::new(tables, rules)?;
-        for (name, sql) in &routines.functions {
+        for (name, sql, table) in &routines.functions {
             let owner = a.analyze("w_0_2", sql, &[])?;
             // Keep the guest signature alive until the catalog is destroyed.
             a.routine_owners.push(owner.clone());
             let stmt = a.read("w_615_9", &owner)?;
+            if *table {
+                a.register_table_function(name, &stmt)?;
+                continue;
+            }
             if a.num("w_1293_23", &stmt)? != 77
                 || !matches!(a.num("w_993_8", &stmt)?, 1 | 4)
                 || a.num("w_961_30", &stmt)? != 0
@@ -51,21 +55,27 @@ impl Analyzer {
 }
 
 impl Database {
-    pub(super) fn change_routine(&mut self, name: String, mode: u64, sql: &str) -> ResultOf<()> {
+    pub(super) fn change_routine(
+        &mut self,
+        name: String,
+        mode: u64,
+        sql: &str,
+        table: bool,
+    ) -> ResultOf<()> {
         let mut catalog = self.routines.clone();
         let definitions = &mut catalog.functions;
         let existing = definitions
             .iter()
-            .position(|(n, _)| n.eq_ignore_ascii_case(&name));
+            .position(|(n, _, is_table)| *is_table == table && n.eq_ignore_ascii_case(&name));
         match (mode, existing) {
             (1, Some(_)) => return Err(format!("function {name} already exists")),
             (3, Some(_)) | (5, None) => return Ok(()),
-            (2, Some(i)) => definitions[i] = (name, Rc::from(sql)),
+            (2, Some(i)) => definitions[i] = (name, Rc::from(sql), table),
             (1..=3, None) => {
                 if definitions.len() >= 127 {
                     return Err("too many SQL functions".into());
                 }
-                definitions.push((name, Rc::from(sql)));
+                definitions.push((name, Rc::from(sql), table));
             }
             (4 | 5, Some(i)) => {
                 definitions.remove(i);
@@ -123,5 +133,107 @@ fn routine_script_and_transactions() -> ResultOf<()> {
             .is_err()
     );
     assert_eq!(db.evaluate("compute(2,3)", &[])?, Int(6));
+    Ok(())
+}
+
+impl Analyzer {
+    fn register_table_function(&mut self, name: &str, stmt: &[u8]) -> ResultOf<()> {
+        if self.num("w_1293_23", stmt)? != 89
+            || !matches!(self.num("w_993_8", stmt)?, 1 | 4)
+            || string(&self.read("w_999_24", stmt)?)? != "SQL"
+        {
+            return Err("expected SQL table function".into());
+        }
+        self.reject_clauses(stmt, &["w_999_29", "w_999_17"])?;
+        self.arguments = self
+            .list("w_999_11", stmt)?
+            .iter()
+            .map(|h| string(h))
+            .collect::<ResultOf<_>>()?;
+        let query = self.read("w_999_37", stmt)?;
+        if query.is_empty() {
+            return Err("expected non-templated SQL table function".into());
+        }
+        let input = self.scan(&query)?;
+        self.arguments.clear();
+        self.ctes.clear();
+        let columns = self
+            .list("w_999_33", stmt)?
+            .iter()
+            .map(|h| self.column("w_1307_6", h))
+            .collect::<ResultOf<_>>()?;
+        // The SQL TVF borrows its resolved declaration, owned by routine_owners.
+        let function = register(&mut self.vm, "w_1476_0", &encode(10, stmt))?;
+        let mut request = encode(10, &self.catalog);
+        request.extend(encode(18, &function));
+        if self.num("w_1482_84", &request)? != 1 {
+            return Err("table function already registered".into());
+        }
+        self.table_functions.insert(
+            name.to_ascii_lowercase(),
+            Rc::new(TableFunction { input, columns }),
+        );
+        Ok(())
+    }
+    pub(in super::super) fn tvf_call(&mut self, node: &[u8]) -> ResultOf<Op> {
+        let f = self.read("w_1417_35", node)?;
+        let name = string(&self.read("w_1551_15", &f)?)?.to_ascii_lowercase();
+        let body = self
+            .table_functions
+            .get(&name)
+            .cloned()
+            .ok_or("unregistered table function")?;
+        let indices = column_offsets(&self.read("w_1417_16", node)?)?;
+        let columns = indices
+            .into_iter()
+            .map(|i| body.columns.get(i).copied().ok_or("invalid TVF projection"))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut args = vec![];
+        for arg in self.list("w_1417_12", node)? {
+            let expr = self.read("w_1099_22", &arg)?;
+            args.push(if !expr.is_empty() {
+                Argument::Scalar(self.expr(&expr)?)
+            } else {
+                let scan = self.read("w_1099_54", &arg)?;
+                if scan.is_empty() {
+                    return Err("unsupported table function argument".into());
+                }
+                Argument::Table(Box::new(self.scan(&scan)?), self.ids("w_1099_13", &arg)?)
+            });
+        }
+        Ok(Op::Call(body, args, columns))
+    }
+}
+#[test]
+fn table_function_lifetime_and_snapshot() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TEMP TABLE FUNCTION series(n INT64) AS (SELECT x AS id,x*x AS square FROM UNNEST(GENERATE_ARRAY(1,n)) x)")?;
+    let old = db.prepare("SELECT square FROM series(3) WHERE id>1 ORDER BY id")?;
+    db.execute(
+        "CREATE OR REPLACE TEMP TABLE FUNCTION series(n INT64) AS (SELECT n AS id,1 AS square)",
+    )?;
+    assert_eq!(
+        db.query("SELECT * FROM series(5)")?.rows,
+        [vec![Int(5), Int(1)]]
+    );
+    db.execute("DROP TABLE FUNCTION series")?;
+    assert_eq!(old.execute(&[])?.rows, [vec![Int(4)], vec![Int(9)]]);
+    assert!(db.query("SELECT * FROM series(2)").is_err());
+    Ok(())
+}
+#[test]
+fn table_function_relations_and_arguments() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.script("CREATE TABLE FUNCTION bump(src TABLE<id INT64>, step INT64) AS (SELECT id+step AS id FROM src); CREATE TABLE items(id INT64);INSERT items VALUES(1),(2); SELECT * FROM bump(TABLE items,3) ORDER BY id;")?;
+    assert_eq!(r.rows, [vec![Int(4)], vec![Int(5)]]);
+    assert_eq!(
+        db.query("SELECT id FROM bump((SELECT * FROM bump((SELECT 7 AS id),3)),4)")?
+            .rows,
+        [vec![Int(14)]]
+    );
+    assert!(
+        db.query("SELECT * FROM bump((SELECT 'abc' AS id),1)")
+            .is_err()
+    );
     Ok(())
 }

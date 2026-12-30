@@ -61,7 +61,7 @@ fn insert_template(
 }
 
 enum Change {
-    Routine(String, u64),
+    Routine(String, u64, bool),
     Catalog(Vec<Table>, usize),
     Data(usize, Table, usize),
 }
@@ -107,8 +107,8 @@ impl Database {
         a.ctes.clear();
         a.read("w_615_12", &owner)?;
         match result? {
-            Change::Routine(name, action) => {
-                self.change_routine(name, action, sql)?;
+            Change::Routine(name, action, table) => {
+                self.change_routine(name, action, sql, table)?;
                 Ok((0, None))
             }
             Change::Catalog(tables, count) => {
@@ -367,10 +367,18 @@ impl Analyzer {
     ) -> ResultOf<Change> {
         let kind = self.num("w_1293_23", s)?;
         let getter = match kind {
-            77 => {
+            176 => {
+                return Ok(Change::Routine(
+                    self.single_name("w_1057_9", s)?,
+                    4 + self.num("w_1057_6", s)?,
+                    true,
+                ));
+            }
+            77 | 89 => {
                 return Ok(Change::Routine(
                     self.single_name("w_993_11", s)?,
                     self.num("w_993_6", s)?,
+                    kind == 89,
                 ));
             }
             81 => {
@@ -378,6 +386,7 @@ impl Analyzer {
                 return Ok(Change::Routine(
                     self.single_name("w_1037_14", s)?,
                     4 + self.num("w_1037_11", s)?,
+                    false,
                 ));
             }
             116 => return self.alter(s, db, rules),

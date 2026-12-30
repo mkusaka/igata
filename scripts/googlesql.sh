@@ -115,6 +115,9 @@ fi
     --entry w_137_11 --entry w_137_3 --entry w_137_6 --entry w_137_7 --entry w_137_8 --entry w_137_9 \
     --entry w_146_3 --entry w_146_4 --entry w_181_3 --entry w_181_4 --entry w_181_5 --entry w_223_12 \
     --entry w_223_4 --entry w_223_6 --entry w_223_7 --entry w_92_1 \
+    --entry w_1057_6 --entry w_1057_9 --entry w_1099_13 --entry w_1099_54 --entry w_1345_7 --entry w_1417_12 \
+    --entry w_1417_16 --entry w_1417_35 --entry w_1476_0 --entry w_1482_84 --entry w_1551_15 --entry w_999_11 \
+    --entry w_999_17 --entry w_999_24 --entry w_999_29 --entry w_999_33 --entry w_999_37 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
@@ -341,3 +344,7 @@ expect_error --param t:TIME=24:00:00 'SELECT @t'
 printf 'x\n9\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --script 'CREATE PROCEDURE p(OUT x INT64) BEGIN SET x=1; END; CALL p(1);'
+"$cli" --execute 'CREATE TABLE FUNCTION bump(src TABLE<id INT64>,step INT64) AS (SELECT id+step AS id FROM src)' 'SELECT * FROM bump((SELECT 3 AS id),4)' > "$work/out.tsv"
+printf 'id\n7\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TEMP TABLE FUNCTION t(x INT64) AS (SELECT x AS n)' "SELECT * FROM t('abc')"

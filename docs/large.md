@@ -383,6 +383,19 @@ functions alongside tables. The catalog supports up to 127 functions with
 a single signature per name and 48 nested expression evaluations.
 Remote and templated implementations are unsupported.
 
+SQL table functions support scalar arguments and declared TABLE schemas.
+The guest resolves the return schema and validates argument types. Each
+invocation evaluates its scalar and relational inputs once, remaps columns
+by resolved identity and gives nested calls their own argument scope.
+A previously prepared query keeps its table function body after replacement
+or DROP TABLE FUNCTION.
+
+```sql
+CREATE TABLE FUNCTION bump(src TABLE<id INT64>, step INT64)
+AS (SELECT id + step AS id FROM src);
+SELECT * FROM bump((SELECT 3 AS id), 4);
+```
+
 ### Stored SQL procedures
 
 [Stored procedures](../scripts/workloads/googlesql_procedures.rs) retain
@@ -573,14 +586,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 47 invalid inputs. These include
+status, empty stdout and a diagnostic for 48 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-three valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-four valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -627,8 +640,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 33 successful CLI invocations and
-47 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 34 successful CLI invocations and
+48 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 
