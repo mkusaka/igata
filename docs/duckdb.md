@@ -86,6 +86,13 @@ To capture just the Arrow file for inspection, run
 `node scripts/workloads/duckdb-reference.cjs --capture-arrow FILE duckdb-wasm-1.32.0.tgz`.
 The SQL text is shared in `scripts/workloads/duckdb-sum.sql`.
 
+The relocation test also runs the query driver against a simulated guest.
+It checks the connection handle, allocation size, SQL bytes and call order.
+The driver reads the Arrow result before clearing the response, then frees
+the request and disconnects even when the value is wrong. This test uses
+the official Arrow bytes and a corrupted copy. It does not execute SQL
+in the translated guest.
+
 A fresh generated instance runs core start with the initial loader inputs.
 The harness checks its memory against the first image, applies the observed
 link-time values of 285 imported globals and grows the table to its observed
