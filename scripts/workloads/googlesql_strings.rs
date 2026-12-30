@@ -1,9 +1,17 @@
 //! Similarity metrics and search functions for STRING and BYTES.
 use super::*;
+#[path = "googlesql_unicode.rs"]
+mod unicode;
 pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
-        "edit_distance" | "jarowinkler_similarity" | "soundex" | "split_substr" | "unicode"
+        "edit_distance"
+            | "jarowinkler_similarity"
+            | "soundex"
+            | "split_substr"
+            | "unicode"
+            | "normalize"
+            | "normalize_and_casefold"
     )
 }
 fn soundex(word: &str) -> String {
@@ -131,6 +139,9 @@ fn metric<T: Eq>(
 }
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     match (name, args) {
+        ("normalize" | "normalize_and_casefold", [Text(s), rest @ ..]) => {
+            unicode::normalize(s, rest, name == "normalize_and_casefold", db)
+        }
         ("soundex", [Text(s)]) => Ok(Text(soundex(s))),
         ("unicode", [Text(s)]) => Ok(Int(s.chars().next().map_or(0, |ch| ch as i64))),
         ("split_substr", [Text(s), Text(delimiter), Int(start), rest @ ..]) => {

@@ -609,7 +609,11 @@ precision is 16,384.
 
 [String operations](../scripts/workloads/googlesql_strings.rs) include
 SOUNDEX, UNICODE, SPLIT_SUBSTR, bounded Levenshtein distance and
-Jaro-Winkler similarity. Decimal square and cube roots use integer Newton
+Jaro-Winkler similarity. NORMALIZE and NORMALIZE_AND_CASEFOLD use
+NFC, NFD, NFKC or NFKD. The [build step](../scripts/workloads/googlesql_unicode.py)
+packs the Python standard library's Unicode tables and reports their version.
+The runtime has no locale or Python dependency. The test suite verifies
+canonical round trips for every composition pair, including Hangul. Decimal square and cube roots use integer Newton
 iteration on the scaled coefficient and round at the exact midpoint.
 Reciprocal trigonometric functions, typed PI constants, NULLIFZERO and
 ZEROIFNULL complement the scalar math operators. IFERROR, ISERROR and
