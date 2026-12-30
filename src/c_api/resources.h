@@ -42,7 +42,7 @@ static inline wasm_functype_t *wasm_functype_copy(const wasm_functype_t *src) {
 }
 static inline wasm_functype_t *wasm_func_type(const wasm_func_t *f) {
     if (f && f->native && wasm_extern_kind(f) == WASM_EXTERN_FUNC) return wasm_functype_copy(f->native->type);
-    return wasm_extern_kind(f) == WASM_EXTERN_FUNC ? igata_signature_type(&igata_exports[f->index]) : NULL;
+    return wasm_extern_kind(f) == WASM_EXTERN_FUNC ? igata_signature_type(igata_function_signature(f)) : NULL;
 }
 typedef wasm_functype_t wasm_tagtype_t;
 static inline wasm_tagtype_t *wasm_tagtype_new(wasm_functype_t *signature) {
