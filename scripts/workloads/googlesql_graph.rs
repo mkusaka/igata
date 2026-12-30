@@ -1562,10 +1562,12 @@ impl Graph{
         let mut step=make();
         step.selected.insert(binding_key(&anonymous),node.alias.to_ascii_lowercase());
         let x=step.bind(&anonymous,true)?;
-        let e=step.bind(edge,true)?;
+        let e=step.bind(edge,false)?;
         let y=step.bind(&anonymous,true)?;
         step.join(&x,&e,&y,edge)?;
-        let mut links=format!("SELECT {} AS src,{} AS dst,{} AS eid,{} AS vertex,{} AS link FROM {}",step.id(&x)?,step.id(&y)?,step.id(&e)?,quote(&y),quote(&e),step.from_clause());
+        let cost=edge.find("GraphElementPatternFiller").and_then(|f|f.children.iter().find(|item|!matches!(item.kind.as_str(),"Identifier"|"GraphLabelFilter"|"GraphPropertySpecification"|"WhereClause"))).map(|expr|step.rewrite(expr)).transpose()?;
+        let weight=cost.as_ref().map_or_else(||"1.0".to_string(),|sql|format!("CAST(({sql}) AS DOUBLE)"));
+        let mut links=format!("SELECT {} AS src,{} AS dst,{} AS eid,{} AS vertex,{} AS link,{weight} AS weight FROM {}",step.id(&x)?,step.id(&y)?,step.id(&e)?,quote(&y),quote(&e),step.from_clause());
         if !step.conditions.is_empty(){links.push_str(&format!(" WHERE {}",step.conditions.join(" AND ")))}
         let mode=path.find("GraphPathMode").map(|v|v.span.trim().to_ascii_uppercase()).unwrap_or_else(||"WALK".into());
         let prefix=path.find("GraphPathSearchPrefix").map(|v|v.span.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_uppercase());
@@ -1588,14 +1590,17 @@ impl Graph{
             "WALK" if prefix.is_some()=>checks.push("w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))".into()),
             _=>return Err("unbounded WALK requires a finite path search".into())
         }
+        let cheapest=prefix.as_deref().is_some_and(|s|s.contains("CHEAPEST"));
+        if cost.is_some()&&!cheapest{return Err("COST requires a cheapest path search".into())}
+        let metric=if cheapest{"total_cost"}else{"hops"};
         let ranking=match prefix.as_deref(){
             None=>String::new(),
-            Some("ALL SHORTEST")=>" QUALIFY RANK() OVER(PARTITION BY src,dst ORDER BY hops)=1".into(),
-            Some("ANY"|"ANY SHORTEST")=>" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY hops)=1".into(),
-            Some(prefix) if prefix.starts_with("SHORTEST ")=>{
+            Some("ALL SHORTEST"|"ALL CHEAPEST")=>format!(" QUALIFY RANK() OVER(PARTITION BY src,dst ORDER BY {metric})=1"),
+            Some("ANY"|"ANY SHORTEST"|"ANY CHEAPEST")=>format!(" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY {metric})=1"),
+            Some(prefix) if prefix.starts_with("SHORTEST ")||prefix.starts_with("CHEAPEST ")=>{
                 let count=prefix[9..].parse::<usize>().map_err(|_|"invalid path count")?;
                 if count==0{return Err("zero path count".into())}
-                format!(" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY hops)<={count}")
+                format!(" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY {metric})<={count}")
             }
             _=>return Err("unknown path search prefix".into())
         };
@@ -1604,9 +1609,9 @@ impl Graph{
         let seed=quote(&x);
         let guard=checks.join(" AND ");
         let ctes=format!("WITH RECURSIVE __links AS ({links}), __reach AS (
-            SELECT {id} AS src,{id} AS dst,0 AS hops,[{id}] AS node_ids,ARRAY<STRING>[] AS edge_ids,[{seed}] AS nodes,ARRAY(SELECT link FROM __links WHERE FALSE) AS edges,TRUE AS trail,TRUE AS acyclic,TRUE AS simple FROM {source}
+            SELECT {id} AS src,{id} AS dst,0 AS hops,0.0 AS total_cost,[{id}] AS node_ids,ARRAY<STRING>[] AS edge_ids,[{seed}] AS nodes,ARRAY(SELECT link FROM __links WHERE FALSE) AS edges,TRUE AS trail,TRUE AS acyclic,TRUE AS simple FROM {source}
             UNION ALL
-            SELECT w.src,l.dst,w.hops+1,ARRAY_CONCAT(w.node_ids,[l.dst]),ARRAY_CONCAT(w.edge_ids,[l.eid]),ARRAY_CONCAT(w.nodes,[l.vertex]),ARRAY_CONCAT(w.edges,[l.link]),
+            SELECT w.src,l.dst,w.hops+1,w.total_cost+IF(l.weight>=0 AND NOT IS_INF(l.weight),l.weight,ERROR('invalid edge weight')),ARRAY_CONCAT(w.node_ids,[l.dst]),ARRAY_CONCAT(w.edge_ids,[l.eid]),ARRAY_CONCAT(w.nodes,[l.vertex]),ARRAY_CONCAT(w.edges,[l.link]),
                 w.trail AND NOT ARRAY_INCLUDES(w.edge_ids,l.eid),w.acyclic AND NOT ARRAY_INCLUDES(w.node_ids,l.dst),
                 w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))
             FROM __reach AS w JOIN __links AS l ON w.dst=l.src WHERE {guard}
@@ -1638,5 +1643,19 @@ fn graph_recursive_shortest_and_path_modes()->ResultOf<()>{
     assert_eq!(r.rows,[vec![Int(0)],vec![Int(3)]]);
     let r=db.query("GRAPH social MATCH p=ACYCLIC (a:Person)-[:Knows]->{1,3}(b:Person) WHERE a.id=1 RETURN COUNT(*) AS n")?;
     assert_eq!(r.rows,[vec![Int(2)]]);
+    Ok(())
+}
+
+#[test]
+fn graph_cheapest_weighted_search()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    db.script("CREATE TABLE cities(id INT64);INSERT cities VALUES(1),(2),(3);
+        CREATE TABLE routes(a INT64,b INT64,cost INT64);INSERT routes VALUES(1,3,9),(1,2,2),(2,3,3);
+        CREATE PROPERTY GRAPH roads NODE TABLES (cities KEY(id) LABEL City)
+        EDGE TABLES (routes KEY(a,b) SOURCE KEY(a) REFERENCES cities(id) DESTINATION KEY(b) REFERENCES cities(id) LABEL Route);")?;
+    let r=db.query("GRAPH roads MATCH p=ANY CHEAPEST (a:City)-[e:Route COST e.cost]->+(b:City) WHERE a.id=1 AND b.id=3 RETURN PATH_LENGTH(p) AS steps")?;
+    assert_eq!(r.rows,[vec![Int(2)]]);
+    let r=db.query("GRAPH roads MATCH p=ALL SHORTEST (a:City)-[e:Route]->+(b:City) WHERE a.id=1 AND b.id=3 RETURN PATH_LENGTH(p) AS steps")?;
+    assert_eq!(r.rows,[vec![Int(1)]]);
     Ok(())
 }
