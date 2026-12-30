@@ -1,12 +1,16 @@
 //! The guest exposes templated function declarations, but its native
 //! TemplatedSQLFunction constructor is absent from the Wasm ABI. Bind
-//! arguments once per call inside a singleton relation before analysis.
+//! scalar arguments inside a singleton relation. Aggregate arguments
+//! stay in the current group so the guest can resolve aggregate scope.
 //! Only guest AST spans are rewritten. Bound values never enter SQL text.
 use super::*;
 pub(super) struct Template {
     code: String,
     args: Vec<(String, Option<String>)>,
     result: Option<String>,
+    // Each range addresses the first identifier of a formal argument
+    // reference, never the name of a function or a string literal.
+    references: Option<Vec<(std::ops::Range<usize>, usize)>>,
 }
 
 fn typed(expr: &str, ty: &Option<String>) -> String {
@@ -25,6 +29,7 @@ impl Analyzer {
         name: &str,
         stmt: &[u8],
         signature: &[u8],
+        aggregate: bool,
     ) -> ResultOf<()> {
         let code = string(&self.read("w_961_19", stmt)?)?;
         let result = if self.num("w_961_28", stmt)? != 0 {
@@ -50,8 +55,47 @@ impl Analyzer {
             };
             args.push((n, ty));
         }
-        self.templates
-            .insert(name.to_ascii_lowercase(), Template { code, args, result });
+        let references = if aggregate {
+            let text = format!("SELECT {code}");
+            Some(self.parse_script(&text, |a, list| {
+                let mut pending = vec![list.to_vec()];
+                let mut refs = vec![];
+                while let Some(node) = pending.pop() {
+                    let kind = string(&a.read("w_380_7", &node)?)?;
+                    if kind == "PathExpression" {
+                        let id = a.read("w_399_3", &node)?;
+                        let key = string(&a.read("w_323_1", &id)?)?;
+                        if let Some(i) = args.iter().position(|(n, _)| n.eq_ignore_ascii_case(&key))
+                        {
+                            let token = a.span(&text, &id)?;
+                            let start =
+                                token.as_ptr() as usize - text.as_ptr() as usize - "SELECT ".len();
+                            refs.push((start..start + token.len(), i));
+                        }
+                        continue;
+                    }
+                    let children = a.ast_children(&node)?;
+                    pending.extend(
+                        children
+                            .into_iter()
+                            .skip(usize::from(kind == "FunctionCall")),
+                    );
+                }
+                refs.sort_by_key(|(range, _)| range.start);
+                Ok(refs)
+            })?)
+        } else {
+            None
+        };
+        self.templates.insert(
+            name.to_ascii_lowercase(),
+            Template {
+                code,
+                args,
+                result,
+                references,
+            },
+        );
         Ok(())
     }
 
@@ -70,6 +114,7 @@ impl Analyzer {
         }
         let arguments = self.ast_children(node)?;
         let mut bindings = vec![];
+        let mut arguments_by_position = BTreeMap::new();
         let mut named = false;
         let mut seen = BTreeSet::new();
         for (i, arg) in arguments.iter().skip(1).enumerate() {
@@ -100,11 +145,35 @@ impl Analyzer {
             }
             let (n, ty) = args.get(pos).ok_or("too many template arguments")?;
             let escaped = n.replace('\\', "\\\\").replace('`', "\\`");
-            bindings.push(format!("{} AS `{}`", typed(expr, ty), escaped));
+            let value = typed(expr, ty);
+            if self.templates[&name].references.is_some() {
+                arguments_by_position.insert(pos, value);
+            } else {
+                bindings.push(format!("{} AS `{}`", value, escaped));
+            }
         }
         let t = &self.templates[&name];
         if seen.len() != t.args.len() {
             return Err("missing template argument".into());
+        }
+        if let Some(refs) = &t.references {
+            let mut body = String::new();
+            let mut at = 0;
+            for (range, i) in refs {
+                let value = &arguments_by_position[i];
+                if body.len() + value.len() > 1 << 20 {
+                    return Err("expanded SQL exceeds 1 MiB".into());
+                }
+                body.push_str(
+                    t.code
+                        .get(at..range.start)
+                        .ok_or("invalid template reference")?,
+                );
+                body.push_str(value);
+                at = range.end;
+            }
+            body.push_str(t.code.get(at..).ok_or("invalid template range")?);
+            return Ok(Some(typed(&body, &t.result)));
         }
         Ok(Some(format!(
             "(SELECT {} FROM UNNEST([STRUCT({})]))",
@@ -180,5 +249,32 @@ fn template_declared_types_and_named_args() -> ResultOf<()> {
     ] {
         assert!(db.query(sql).is_err(), "{sql}")
     }
+    Ok(())
+}
+
+#[test]
+fn template_aggregates_share_group_scope() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TEMP AGGREGATE FUNCTION spread(x ANY TYPE) AS (MAX(x)-MIN(x))")?;
+    let r = db.query(
+        "SELECT MOD(n,2) AS k, spread(n+1) FROM UNNEST([1,2,3,4,6]) n GROUP BY k ORDER BY k",
+    )?;
+    assert_eq!(r.rows, [vec![Int(0), Int(4)], vec![Int(1), Int(2)]]);
+    assert_eq!(
+        db.query("SELECT spread(x) FROM UNNEST(ARRAY<INT64>[]) x")?
+            .rows,
+        [vec![Null]]
+    );
+    assert_eq!(
+        db.query("SELECT spread(x) FROM UNNEST([1.5,2.0]) x")?.rows,
+        [vec![number(0.5)?]]
+    );
+    db.execute(
+        "CREATE TEMP AGGREGATE FUNCTION show_x(x ANY TYPE) AS (CONCAT('x',CAST(MAX(x) AS STRING)))",
+    )?;
+    assert_eq!(
+        db.query("SELECT show_x(x=>n) FROM UNNEST([1,3]) n")?.rows,
+        [vec![Text("x3".into())]]
+    );
     Ok(())
 }
