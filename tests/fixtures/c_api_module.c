@@ -47,7 +47,20 @@ int main(int argc, char **argv) {
     wasm_shared_module_delete(shared);
 
     int offset = 2;
-    wasm_functype_t *sig = wasm_functype_new_1_1(wasm_valtype_new_i32(), wasm_valtype_new_i32());
+    wasm_importtype_vec_t imports_meta, retained;
+    wasm_module_imports(m, &imports_meta);
+    wasm_importtype_vec_copy(&retained, &imports_meta);
+    wasm_importtype_vec_delete(&imports_meta);
+    assert(retained.size == 2);
+    const wasm_name_t *module = wasm_importtype_module(retained.data[0]);
+    const wasm_name_t *name = wasm_importtype_name(retained.data[1]);
+    assert(module->size == 4 && !memcmp(module->data, "math", 4));
+    assert(name->size == 4 && !memcmp(name->data, "plus", 4));
+    const wasm_externtype_t *first_type = wasm_importtype_type(retained.data[0]);
+    assert(!wasm_externtype_as_tabletype_const(first_type));
+    wasm_functype_t *sig = wasm_functype_copy(wasm_externtype_as_functype_const(first_type));
+    wasm_importtype_vec_delete(&retained);
+    assert(wasm_functype_params(sig)->size == 1 && wasm_functype_results(sig)->size == 1);
     wasm_func_t *first = wasm_func_new(store, sig, twice);
     wasm_func_t *second = wasm_func_new_with_env(store, sig, plus, &offset, finish);
     wasm_functype_delete(sig);

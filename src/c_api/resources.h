@@ -38,30 +38,42 @@ static inline wasm_functype_t *wasm_functype_copy(const wasm_functype_t *src) {
     if (!src) return NULL;
     wasm_functype_t *t = (wasm_functype_t *)malloc(sizeof *t);
     if (!t) return NULL;
-    t->params.size = src->params.size; t->results.size = src->results.size;
+    *t = *src;
+    if (src->tag_signature) {
+        t->tag_signature = wasm_functype_copy(src->tag_signature);
+        if (!t->tag_signature) { free(t); return NULL; }
+    }
     t->params.data = t->refs; t->results.data = t->refs + t->params.size;
     for (size_t i = 0; i < t->params.size + t->results.size; ++i) {
-        t->kinds[i] = src->kinds[i];
         t->refs[i] = &t->kinds[i];
     }
     return t;
 }
 static inline wasm_functype_t *wasm_func_type(const wasm_func_t *f) {
     if (f && f->native) return wasm_functype_copy(f->native->type);
-    return wasm_extern_kind(f) == WASM_EXTERN_FUNC ? igata_signature_type(f) : NULL;
+    return wasm_extern_kind(f) == WASM_EXTERN_FUNC ? igata_signature_type(&igata_exports[f->index]) : NULL;
 }
 typedef wasm_functype_t wasm_tagtype_t;
-static inline wasm_tagtype_t *wasm_tag_type(const wasm_tag_t *f) {
-    return wasm_extern_kind(f) == WASM_EXTERN_TAG ? igata_signature_type(f) : NULL;
+static inline wasm_tagtype_t *wasm_tagtype_new(wasm_functype_t *signature) {
+    if (!signature) return NULL;
+    wasm_tagtype_t *t = (wasm_tagtype_t *)calloc(1, sizeof *t);
+    if (!t) { wasm_functype_delete(signature); return NULL; }
+    t->kind = WASM_EXTERN_TAG;
+    t->tag_signature = signature;
+    return t;
 }
-static inline const wasm_functype_t *wasm_tagtype_functype(const wasm_tagtype_t *t) { return t; }
-static inline void wasm_tagtype_delete(wasm_tagtype_t *t) { wasm_functype_delete(t); }
+static inline wasm_tagtype_t *wasm_tag_type(const wasm_tag_t *f) {
+    return wasm_extern_kind(f) == WASM_EXTERN_TAG ? wasm_tagtype_new(igata_signature_type(&igata_exports[f->index])) : NULL;
+}
+static inline const wasm_functype_t *wasm_tagtype_functype(const wasm_tagtype_t *t) { return t->tag_signature; }
+static inline void wasm_tagtype_delete(wasm_tagtype_t *t) { if (t) wasm_functype_delete(t->tag_signature); free(t); }
 
-typedef struct { wasm_valtype_t value; wasm_mutability_t writable; } wasm_globaltype_t;
+typedef wasm_externtype_t wasm_globaltype_t;
 static inline wasm_globaltype_t *wasm_global_type(const wasm_global_t *g) {
     if (wasm_extern_kind(g) != WASM_EXTERN_GLOBAL) return NULL;
-    wasm_globaltype_t *t = (wasm_globaltype_t *)malloc(sizeof *t);
+    wasm_globaltype_t *t = (wasm_globaltype_t *)calloc(1, sizeof *t);
     if (t) {
+        t->kind = WASM_EXTERN_GLOBAL;
         t->value.kind = igata_entities[g->index].value;
         t->writable = igata_entities[g->index].writable;
     }
@@ -92,12 +104,13 @@ static inline void wasm_global_set(wasm_global_t *g, const wasm_val_t *v) { (voi
 
 typedef uint32_t wasm_memory_pages_t;
 typedef uint32_t wasm_table_size_t;
-typedef struct { wasm_limits_t limits; wasm_valtype_t element; } wasm_memorytype_t;
+typedef wasm_externtype_t wasm_memorytype_t;
 typedef wasm_memorytype_t wasm_tabletype_t;
 static inline wasm_memorytype_t *igata_limits_type(const wasm_extern_t *e) {
     const igata_entity_t *info = &igata_entities[e->index];
-    wasm_memorytype_t *t = (wasm_memorytype_t *)malloc(sizeof *t);
+    wasm_memorytype_t *t = (wasm_memorytype_t *)calloc(1, sizeof *t);
     if (t) {
+        t->kind = info->kind;
         t->limits.min = info->min > UINT32_MAX ? UINT32_MAX : (uint32_t)info->min;
         t->limits.max = info->max > UINT32_MAX ? UINT32_MAX : (uint32_t)info->max;
         t->element.kind = info->value;

@@ -45,11 +45,17 @@ typedef struct {
 typedef struct { size_t size; wasm_val_t *data; } wasm_val_vec_t;
 typedef struct { wasm_valkind_t kind; } wasm_valtype_t;
 typedef struct { size_t size; wasm_valtype_t **data; } wasm_valtype_vec_t;
-typedef struct {
+typedef struct igata_type {
+    wasm_externkind_t kind;
+    wasm_limits_t limits;
+    wasm_valtype_t value, element;
+    wasm_mutability_t writable;
+    struct igata_type *tag_signature;
     wasm_valtype_vec_t params, results;
     wasm_valtype_t kinds[128];
     wasm_valtype_t *refs[128];
-} wasm_functype_t;
+} wasm_externtype_t;
+typedef wasm_externtype_t wasm_functype_t;
 typedef struct igata_host_func igata_host_func_t;
 typedef struct igata_native igata_native_t;
 typedef struct {
@@ -351,10 +357,8 @@ static inline wasm_func_t *igata_find(const wasm_instance_t *vm, const char *nam
 static inline size_t wasm_func_param_arity(const wasm_func_t *f) { return f->native ? f->native->type->params.size : igata_exports[f->index].inputs; }
 static inline size_t wasm_func_result_arity(const wasm_func_t *f) { return f->native ? f->native->type->results.size : igata_exports[f->index].outputs; }
 static inline wasm_valkind_t wasm_valtype_kind(const wasm_valtype_t *v) { return v->kind; }
-static inline wasm_functype_t *igata_signature_type(const wasm_func_t *f) {
-    if (!f || f->index >= IGATA_EXPORT_COUNT) return NULL;
-    const igata_signature_t *s = &igata_exports[f->index];
-    wasm_functype_t *t = (wasm_functype_t *)malloc(sizeof *t);
+static inline wasm_functype_t *igata_signature_type(const igata_signature_t *s) {
+    wasm_functype_t *t = (wasm_functype_t *)calloc(1, sizeof *t);
     if (!t) return NULL;
     t->params.size = s->inputs; t->params.data = t->refs;
     t->results.size = s->outputs; t->results.data = t->refs + s->inputs;
@@ -371,6 +375,8 @@ static inline const wasm_valtype_vec_t *wasm_functype_results(const wasm_functyp
 /* resources */
 
 /* module */
+
+/* types */
 
 static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_vec_t *args, wasm_val_vec_t *results) {
     if (wasm_extern_kind(f) != WASM_EXTERN_FUNC || !args || !results ||

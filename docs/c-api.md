@@ -61,6 +61,13 @@ the same match check. Sharing and obtaining a module produce separate
 store handles to the same compiled code. Compiling arbitrary new Wasm
 input at runtime is outside this adapter.
 
+Inspect the module before instantiation with `wasm_module_imports` and
+`wasm_module_exports`. Both return owned vectors in declaration order.
+Names are byte vectors and may contain embedded zeros. Treat names and
+types obtained from descriptors as borrowed until the vector is deleted.
+A descriptor copy owns independent storage, including nested tag signatures.
+Use `wasm_extern_type` to get an owned descriptor for a live external.
+
 Use `wasm_func_new` or `wasm_func_new_with_env` to create a callback.
 `wasm_instance_new` checks every supplied host function against the
 corresponding import, including its store and complete signature, before

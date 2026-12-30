@@ -8,6 +8,34 @@ int main(void) {
     wasm_instance_exports(vm, &exports);
     assert(exports.size == 15);
     wasm_extern_t **e = exports.data;
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = wasm_store_new(engine);
+    wasm_module_t *module = igata_module_new(store);
+    wasm_exporttype_vec_t types, owned;
+    wasm_module_exports(module, &types);
+    wasm_module_delete(module);
+    wasm_store_delete(store);
+    wasm_engine_delete(engine);
+    wasm_exporttype_vec_copy(&owned, &types);
+    wasm_exporttype_vec_delete(&types);
+    assert(owned.size == exports.size);
+    for (size_t i = 0; i < owned.size; ++i) {
+        wasm_externtype_t *actual = wasm_extern_type(e[i]);
+        assert(wasm_externtype_kind(actual) == wasm_extern_kind(e[i]));
+        assert(wasm_externtype_kind(wasm_exporttype_type(owned.data[i])) == wasm_extern_kind(e[i]));
+        wasm_externtype_delete(actual);
+    }
+    const wasm_name_t *name = wasm_exporttype_name(owned.data[1]);
+    assert(name->size == 7 && !memcmp(name->data, "counter", 7));
+    const wasm_globaltype_t *counter = wasm_externtype_as_globaltype_const(wasm_exporttype_type(owned.data[1]));
+    assert(wasm_globaltype_mutability(counter) == WASM_VAR);
+    const wasm_tabletype_t *targets = wasm_externtype_as_tabletype_const(wasm_exporttype_type(owned.data[3]));
+    assert(wasm_tabletype_limits(targets)->min == 2 && wasm_tabletype_limits(targets)->max == 3);
+    assert(wasm_valtype_kind(wasm_tabletype_element(targets)) == WASM_FUNCREF);
+    const wasm_tagtype_t *exception = wasm_externtype_as_tagtype_const(wasm_exporttype_type(owned.data[13]));
+    const wasm_valtype_vec_t *params = wasm_functype_params(wasm_tagtype_functype(exception));
+    assert(params->size == 2 && wasm_valtype_kind(params->data[1]) == WASM_I64);
+    wasm_exporttype_vec_delete(&owned);
     assert(wasm_extern_kind(e[0]) == WASM_EXTERN_MEMORY && !wasm_extern_as_func(e[0]));
     assert(wasm_extern_kind(e[1]) == WASM_EXTERN_GLOBAL && !wasm_extern_as_table(e[1]));
     assert(wasm_extern_kind(e[2]) == WASM_EXTERN_FUNC && !wasm_extern_as_global(e[2]));
