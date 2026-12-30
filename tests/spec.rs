@@ -92,12 +92,12 @@ fn link_script(name: &str) -> bool {
             "data1"
                 | "linking"
                 | "linking1"
-                | "exports"
+                | "exports" | "proposals/threads/exports"
                 | "global"
                 | "instance"
                 | "data"
                 | "elem"
-                | "imports"
+                | "imports" | "proposals/threads/imports" | "legacy/no_standard_eh" | "proposals/compact-import-section/legacy/no_compact_imports"
                 | "imports4"
                 | "extern"
                 | "imports0"
@@ -107,7 +107,7 @@ fn link_script(name: &str) -> bool {
                 | "linking2"
                 | "linking3"
                 | "load1"
-                | "memory"
+                | "memory" | "proposals/threads/memory"
                 | "memory64"
                 | "memory64-imports"
                 | "memory_grow"
@@ -134,6 +134,8 @@ fn link_script(name: &str) -> bool {
 
 fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     use WastDirective::*;
+    let normalized = igata::legacy_text::normalize(source).unwrap();
+    let source = normalized.as_ref();
     let mut lexer = wast::lexer::Lexer::new(source);
     lexer.allow_confusing_unicode(true);
     let buf = parser::ParseBuffer::new_with_lexer(lexer).unwrap();
@@ -145,6 +147,8 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         // that both branch types belong to the same hierarchy.
         wasm_profile: if matches!(name, "br_on_cast" | "br_on_cast_fail" | "tag") {
             "core3".into()
+        } else if name.starts_with("proposals/threads/") {
+            "threads-v1".into()
         } else {
             String::new()
         },
@@ -183,7 +187,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     if matches!(
         name,
-        "global"
+        "global" | "proposals/threads/imports" | "proposals/threads/memory"
             | "linking"
             | "imports"
             | "imports2"
@@ -427,7 +431,19 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     .unwrap_or_else(|err| panic!("{name}:{line}: {err}"));
                 continue;
             }
+            AssertMalformedCustom { mut module, .. } | AssertInvalidCustom { mut module, .. } => {
+                assert!(module.encode().is_err(),"{name}:{line} accepted invalid custom annotation");
+                negative += 1;
+                continue;
+            }
             AssertInvalid { mut module, .. } | AssertMalformed { mut module, .. } => {
+                if let wast::QuoteWat::QuoteModule(_, fragments) = &module {
+                    let quoted = fragments.iter().map(|(_, b)| *b).collect::<Vec<_>>().join(&b' ');
+                    if let Ok(text) = std::str::from_utf8(&quoted) && igata::legacy_text::normalize(text).is_err() {
+                        negative += 1;
+                        continue;
+                    }
+                }
                 if let Ok(bytes) = module.encode() {
                     fs::write(&input, bytes).unwrap();
                     assert!(

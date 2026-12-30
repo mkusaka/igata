@@ -14,6 +14,7 @@ pub mod gc;
 pub mod half;
 mod half_lower;
 mod half_text;
+pub mod legacy_text;
 mod initializers;
 mod lower;
 mod metadata;
@@ -160,6 +161,7 @@ fn parse_with_bindings<'a>(
     let mut features = core_features();
     match profile {
         "" | "full" => {}
+        "threads-v1" => features.remove(WasmFeatures::MULTI_MEMORY | WasmFeatures::REFERENCE_TYPES),
         "core3" => features = WasmFeatures::WASM3,
         "scalar" => features.remove(WasmFeatures::SIMD | WasmFeatures::RELAXED_SIMD),
         "deterministic" => features.remove(
