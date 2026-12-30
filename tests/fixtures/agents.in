@@ -2,6 +2,8 @@ use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     let ok = |n| Ok(Some(N(n)));
+    assert_eq!(vm.invoke_component("launch", &[N(0x100000001)]), ok(1));
+    assert_eq!(vm.invoke_component("total", &[]), ok(0x200000002));
     let value = 0xfedcba9876543210;
     assert_eq!(vm.invoke_component_parallel("direct-wide", &[N(value)], 2), ok(1));
     assert_eq!(vm.invoke_component("wide", &[]), ok(value));

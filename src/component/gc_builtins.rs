@@ -95,6 +95,7 @@ impl<F: FnMut(u32) -> Option<u32>> Reencode for Rebase<F> {
 // so that ordinary module import validation still checks both parameters.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Spawn {
+    local: bool,
     ty: u32,
     table: Option<u32>,
 }
@@ -103,6 +104,7 @@ impl Spawn {
         use CanonicalFunction::*;
         match *op {
             ThreadSpawnRef { func_ty_index } => Some(Self {
+                local: false,
                 ty: func_ty_index,
                 table: None,
             }),
@@ -110,15 +112,25 @@ impl Spawn {
                 func_ty_index,
                 table_index,
             } => Some(Self {
+                local: false,
                 ty: func_ty_index,
                 table: Some(table_index),
             }),
-            _ => None,
+            _ => {
+                let (tag, ty, table) = gc_wait::local_spawn(op)?;
+                (tag != 0x42).then_some(Self {
+                    local: true,
+                    ty,
+                    table: (tag == 0x41).then_some(table),
+                })
+            }
         }
     }
 
     fn name(self, wide: bool) -> String {
         match self.table {
+            Some(i) if self.local => format!("spawn-local-{}-{i}-{}", self.ty, u8::from(wide)),
+            None if self.local => format!("spawn-private-{}", self.ty),
             Some(i) => format!("spawn-table-{}-{i}-{}", self.ty, u8::from(wide)),
             None => format!("spawn-ref-{}", self.ty),
         }
@@ -133,6 +145,7 @@ struct Scope {
     arrays: BTreeSet<gc_array::Array>,
     handles: BTreeSet<gc_handles::Handle>,
     spawns: BTreeMap<Spawn, e::ValType>,
+    parallelism: bool,
 }
 impl Scope {
     fn insert(mut self, dst: &mut e::Component, groups: &[Group]) -> Result<(), E> {
@@ -191,6 +204,10 @@ impl Scope {
                 .instruction(&e::Instruction::End);
             code.function(&f);
         };
+        if self.parallelism {
+            types.ty().function([], [e::ValType::I32]);
+            declare("parallelism".into());
+        }
         for (spawn, arg) in self.spawns {
             use e::ValType::{I32, I64, Ref};
             for wide in [false, true] {
@@ -207,7 +224,7 @@ impl Scope {
                     is_final: true,
                     supertype_idxs: vec![],
                     composite_type: e::CompositeType {
-                        shared: true,
+                        shared: !spawn.local,
                         descriptor: None,
                         describes: None,
                         inner: e::CompositeInnerType::Func(e::FuncType::new([target, arg], [I32])),
@@ -340,6 +357,7 @@ impl ReencodeComponent for Projection {
                         .map(|a| a.name(false))
                         .or_else(|| gc_handles::Handle::projected(&op).map(|h| h.name(0)))
                         .or_else(|| Spawn::from(&op).map(|s| s.name(false)))
+                        .or_else(|| gc_wait::local_spawn(&op).map(|_| "parallelism".into()))
                         .or_else(|| index.map(|i| i.to_string()));
                     if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
@@ -457,8 +475,8 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                         let CompositeInnerType::Func(sig) = &closure.composite_type.inner else {
                             return Err("spawn type must be a function".into());
                         };
-                        if !closure.composite_type.shared || !sig.results().is_empty() {
-                            return Err("spawn requires a shared function with no results".into());
+                        if closure.composite_type.shared == spawn.local || !sig.results().is_empty() {
+                            return Err("spawn requires matching sharedness and no results".into());
                         }
                         let arg = match sig.params() {
                             [ValType::I32] => e::ValType::I32,
@@ -467,6 +485,9 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                         };
                         scope.spawns.insert(spawn, arg);
                         variable_width |= spawn.table.is_some();
+                        found = true;
+                    } else if gc_wait::local_spawn(&op).is_some() {
+                        scope.parallelism = true;
                         found = true;
                     }
                     if let Some(handle) = gc_handles::Handle::projected(&op) {
