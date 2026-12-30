@@ -1,0 +1,67 @@
+use igata_guest::{component::Preview2, ComponentCall as C, ComponentValue as V, Host, Instance, Limits, Trap};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+const POLL: &str = "wasi:io/poll@0.2.3";
+const BLOCK: &str = "[method]pollable.block";
+static NOW: AtomicU64 = AtomicU64::new(10);
+fn timer(host: &mut Preview2, ns: u64) -> V {
+    host.canonical("wasi:clocks/monotonic-clock", "subscribe-instant", &[V::Unsigned(ns)])
+        .unwrap().unwrap()
+}
+
+fn main() {
+    let mut host = Preview2::default();
+    host.clock = Some(|wall| {
+        assert!(!wall);
+        NOW.load(Relaxed)
+    });
+    let a = timer(&mut host, 80);
+    let b = timer(&mut host, 50);
+    let items = [V::List(vec![a.clone(), b.clone(), b.clone()])];
+    let ready = Some(V::List(vec![V::Unsigned(1), V::Unsigned(2)]));
+    assert_eq!(host.canonical(POLL, "poll", &items), Err(Trap::UnknownImport));
+    assert_eq!(host.canonical(POLL, "poll", &[V::List(vec![])]), Err(Trap::InvalidArguments));
+    host.wait_until = Some(|_| false);
+    assert_eq!(host.canonical(POLL, BLOCK, std::slice::from_ref(&b)), Err(Trap::UnknownImport));
+    host.wait_until = Some(|_| true);
+    assert_eq!(host.canonical(POLL, "poll", &items), Err(Trap::UnknownImport));
+    host.wait_until = Some(|deadline| {
+        assert_eq!(deadline, 50);
+        NOW.store(deadline, Relaxed);
+        true
+    });
+    assert_eq!(host.canonical(POLL, "poll", &items), Ok(ready.clone()));
+    assert_eq!(host.canonical(POLL, BLOCK, std::slice::from_ref(&b)), Ok(None));
+    NOW.store(10, Relaxed);
+    host.wait_until = Some(|_| panic!("cooperative poll invoked the blocking hook"));
+    let C::Pending(token) = host.canonical_start(POLL, BLOCK, std::slice::from_ref(&a)).unwrap() else { panic!() };
+    assert!(matches!(host.canonical_poll(token, false), Ok(C::Pending(t)) if t == token));
+    assert!(matches!(host.canonical_poll(token, true), Ok(C::Cancelled)));
+    assert!(matches!(host.canonical_poll(token, false), Err(Trap::InvalidReference)));
+    let C::Pending(token) = host.canonical_start(POLL, BLOCK, std::slice::from_ref(&a)).unwrap() else { panic!() };
+    // The existing one-handle wait counts against the aggregate bound.
+    let large = [V::List(vec![b.clone(); 65535])];
+    let C::Pending(many) = host.canonical_start(POLL, "poll", &large).unwrap() else { panic!() };
+    assert!(matches!(host.canonical_start(POLL, "poll", &items), Err(Trap::ResourceLimitExceeded)));
+    assert!(matches!(host.canonical_poll(many, true), Ok(C::Cancelled)));
+    let dropped = timer(&mut host, 150);
+    let C::Pending(expired) = host.canonical_start(POLL, BLOCK, std::slice::from_ref(&dropped)).unwrap() else { panic!() };
+    host.canonical("resource-drop", "0", &[dropped]).unwrap();
+    assert!(matches!(host.canonical_poll(expired, false), Err(Trap::InvalidReference)));
+    assert!(matches!(host.canonical_poll(expired, true), Err(Trap::InvalidReference)));
+    let mut vm = Instance::new(host, Limits::default()).unwrap();
+    let C::Pending(first) = vm.component_start("io#poll", &items).unwrap() else { panic!() };
+    let C::Pending(second) = vm.component_start("io#poll", &items).unwrap() else { panic!() };
+    assert_ne!(first, second);
+    assert!(matches!(vm.component_poll(first, false), Ok(C::Pending(t)) if t == first));
+    let mut fork = vm.fork();
+    assert!(matches!(fork.component_poll(first, true), Ok(C::Cancelled)));
+    assert!(matches!(vm.component_poll(second, true), Ok(C::Cancelled)));
+    NOW.store(50, Relaxed);
+    assert!(matches!(vm.component_poll(first, false), Ok(C::Ready(v)) if v == ready));
+    assert!(matches!(fork.component_poll(second, false), Ok(C::Ready(v)) if v == ready));
+    assert!(matches!(vm.component_start("io#poll", &items), Ok(C::Ready(v)) if v == ready));
+    NOW.store(80, Relaxed);
+    assert!(matches!(vm.host.canonical_poll(token, false), Ok(C::Ready(None))));
+    assert!(!vm.is_component_locked_down());
+}

@@ -684,11 +684,24 @@ string encoding. Handles share the per-instance count limit.
 
 The optional `component::Preview2` host supplies explicit input buffers,
 environment, CLI exit status, bounded stdout and stderr, stream resource
-handles, ready-event polling, and optional clock and random providers.
+handles, timer polling, and optional clock and random providers.
 No clock, random provider, files or mutable storage are granted by default.
-Unsupported callbacks fail with a trap. Polling a future event cannot
-block the process indefinitely. A request that would need to block returns
-an unsupported-import trap.
+Unsupported callbacks fail with a trap.
+
+With a monotonic clock, an asynchronous `wasi:io/poll` call can park until
+a timer expires. Use `component_start` and `component_poll` for a cooperative
+export. Each poll samples the clock once, preserving the order and duplicate
+indices of ready inputs. Cancelling a pending call releases its saved handles.
+A host can retain up to 65,536 poll input entries across pending requests.
+
+For synchronous `poll` and `[method]pollable.block`, a host can provide
+`Preview2.wait_until` alongside `Preview2.clock`. This function receives the
+earliest absolute monotonic deadline in nanoseconds. It must bound its own
+wait because the runtime cannot interrupt host code. Returning true requests
+one readiness check. If no event is ready, the hook declines the wait, or
+the hook is absent, the call returns `Trap::UnknownImport`. Cooperative
+polling never calls this hook. The [timer driver](../tests/fixtures/preview-wait.in)
+uses a virtual clock to exercise both modes without sleeping.
 
 `--mount NAME=FILE` snapshots one regular file up to 16 MiB as
 `/guest/NAME`. `--scratch BYTES` allows a guest to create files up to an
