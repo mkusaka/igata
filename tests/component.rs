@@ -269,7 +269,10 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 
 #[test]
 fn canonical_adapters_isolate_thread_storage() {
-    run_fixture("adapter-context", include_str!("fixtures/adapter-context.in"));
+    run_fixture(
+        "adapter-context",
+        include_str!("fixtures/adapter-context.in"),
+    );
 }
 
 #[test]

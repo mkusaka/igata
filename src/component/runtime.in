@@ -974,6 +974,10 @@ impl<H: Host> Instance<H> {
         let raw = raw?;
         if sig.async_ {
             if task.cancelled {
+                if task.bridge_token.is_some_and(|id| self.scheduler().background.contains_key(&id)) {
+                    // Cancellation was acknowledged before cleanup parked.
+                    return Ok(None);
+                }
                 return Err(Trap::Cancelled);
             }
             if !sig.gc || sig.callback.is_some() || task.result.is_some() {

@@ -17,7 +17,17 @@
   (core func $release (canon resource.drop $item))
   (core type $ret (func (param i32)))
   (core func $finish (canon task.return (result u32) gc (core-type $ret)))
+  (core func $yield-parent (canon thread.yield))
+  (core func $abort (canon task.cancel))
+  (core func $new-set (canon waitable-set.new))
+  (core func $drop-set (canon waitable-set.drop))
+  (core func $poll-set (canon waitable-set.poll gc))
   (core instance $env
+    (export "abort" (func $abort))
+    (export "new-set" (func $new-set))
+    (export "drop-set" (func $drop-set))
+    (export "poll-set" (func $poll-set))
+    (export "yield-parent" (func $yield-parent))
     (export "new" (func $new)) (export "rep" (func $rep)) (export "drop" (func $drop))
     (export "linear" (func $linear)) (export "unbox" (func $unbox))
     (export "release" (func $release)) (export "finish" (func $finish)))
@@ -30,6 +40,28 @@
     (import "" "unbox" (func $unbox (param i32) (result (ref any))))
     (import "" "release" (func $release (param i32)))
     (import "" "finish" (func $finish (param i32)))
+    (import "" "yield-parent" (func $yield-parent (result i32)))
+    (import "" "abort" (func $abort))
+    (import "" "new-set" (func $new-set (result i32)))
+    (import "" "drop-set" (func $drop-set (param i32)))
+    (import "" "poll-set" (func $poll-set (param i32) (result i32 i32 i32)))
+    (global $after (mut i32) (i32.const 0))
+    (func (export "cancel-later") (param (ref any)) (local i32)
+      call $yield-parent drop
+      call $new-set local.tee 1 call $poll-set drop drop i32.const 6 i32.ne if unreachable end
+      local.get 1 call $drop-set call $abort
+      call $yield-parent drop
+      local.get 0 ref.cast (ref $box) struct.get $box 0 global.set $after)
+    (func (export "cancel-cb") (result i32) i32.const 1)
+    (func (export "cleanup") (param i32 i32 i32) (result i32)
+      local.get 0 i32.const 6 i32.eq if call $abort i32.const 1 return end
+      local.get 0 if unreachable end
+      global.get $after i32.const 1 i32.add global.set $after i32.const 0)
+    (func (export "after") (result i32) global.get $after)
+    (func (export "read-later") (param (ref any))
+      local.get 0 ref.cast (ref $box) struct.get $box 0 call $finish
+      call $yield-parent drop
+      local.get 0 ref.cast (ref $box) struct.get $box 0 global.set $after)
     (func (export "create") (param i32) (result (ref extern))
       local.get 0 struct.new $box call $new)
     (func (export "read") (param (ref any))
@@ -44,6 +76,14 @@
   (func (export "create") (param "n" u32) (result (own $public)) (canon lift (core func $i "create") gc))
   (func (export "read") async (param "v" (borrow $public)) (result u32)
     (canon lift (core func $i "read") async gc))
+  (func (export "cancel-later") async (param "v" (borrow $public))
+    (canon lift (core func $i "cancel-later") async gc))
+  (alias core export $i "cleanup" (core func $cleanup))
+  (func (export "cancel-cb") async
+    (canon lift (core func $i "cancel-cb") async (callback $cleanup)))
+  (func (export "after") (result u32) (canon lift (core func $i "after")))
+  (func (export "read-later") async (param "v" (borrow $public)) (result u32)
+    (canon lift (core func $i "read-later") async gc))
   (func (export "consume") (param "v" (own $public)) (result u32)
     (canon lift (core func $i "consume") gc))
   (func (export "alias") (param "a" (borrow $public)) (param "b" (own $public))

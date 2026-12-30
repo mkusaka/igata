@@ -113,7 +113,7 @@ impl<H: Host> Instance<H> {
                 }
                 if !cancelled && matches!(packed & 15, 1 | 2)
                     && self.task()?.bridge_token.is_some()
-                    && !self.task()?.cancelled
+                    && (!self.task()?.cancelled || self.task()?.cancel_requested)
                 {
                     self.task()?.pause = Some(Pause::Callback(packed));
                     return Ok(Vec::new());
@@ -211,7 +211,12 @@ impl<H: Host> Instance<H> {
             self.transfer_handles(ty, &mut v)?;
             Some(v)
         };
-        self.task()?.result = Some(value);
+        // Direct borrows use the raw representation. Once the caller
+        // receives the result, only the parked stack can keep that value
+        // alive. It must not prevent the caller from consuming its owner.
+        let task = self.task()?;
+        task.object_borrows.clear();
+        task.result = Some(value);
         Ok(())
     }
 
@@ -631,6 +636,7 @@ impl<H: Host> Instance<H> {
                 if !t.cancellation || t.cancelled || t.result.is_some() {
                     return Err(BAD);
                 }
+                t.object_borrows.clear();
                 t.cancelled = true;
             }
             SetNew => {
