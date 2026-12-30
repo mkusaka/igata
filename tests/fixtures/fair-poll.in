@@ -1,7 +1,39 @@
-use igata_guest::{ComponentValue, Instance, Limits};
+use igata_guest::{ComponentCall, ComponentValue, Host, Instance, Limits, Trap};
+#[derive(Default)]
+struct Queue {
+    started: u64,
+    polls: u64,
+}
+impl Host for Queue {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[ComponentValue]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "pending");
+        assert!(args.is_empty());
+        self.started += 1;
+        Ok(ComponentCall::Pending(self.started))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert!(!cancel);
+        self.polls += 1;
+        assert_eq!(token, (self.polls - 1) % self.started + 1);
+        Ok(if self.polls < self.started {
+            ComponentCall::Pending(token)
+        } else {
+            ComponentCall::Ready(None)
+        })
+    }
+}
 fn main() {
     for n in [1, 2, 15, 16, 17, 33, 512] {
-        let mut vm = Instance::new((), Limits::default()).unwrap();
+        // Only the last subtask resolves on the first sweep. The next
+        // poll wraps past the delivered entry to the first pending one.
+        let mut vm = Instance::new(Queue::default(), Limits::default()).unwrap();
+        assert_eq!(vm.invoke_component("subtasks", &[ComponentValue::Unsigned(n)]), Ok(None));
+        assert_eq!(vm.host.started, n);
+        assert_eq!(vm.host.polls, 2 * n - 1);
+        assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
         assert_eq!(vm.invoke_component("run", &[ComponentValue::Unsigned(n)]), Ok(None));
         let s = &vm.rt.resources.as_ref().unwrap().scheduler;
         assert_eq!(s.sets.len(), 2);
