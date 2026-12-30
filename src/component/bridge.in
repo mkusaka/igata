@@ -32,6 +32,8 @@ impl<H: Host> Instance<H> {
         debug_assert!(next.scheduler.roots.is_empty());
         next.scheduler.roots = std::mem::take(&mut current.scheduler.roots);
         next.scheduler.legacy_wait_cancellation = current.scheduler.legacy_wait_cancellation;
+        next.scheduler.locked_down = current.scheduler.locked_down;
+        next.scheduler.legacy_trap_recovery = current.scheduler.legacy_trap_recovery;
         next.scheduler.parked_handles = handles - (next.entries.len() + next.scheduler.count());
         next.scheduler.parked_errors = errors - next.scheduler.error_bytes;
         // Preserve monotonic host token identity and aggregate reentry depth.
@@ -372,6 +374,7 @@ use component_state::RootCall;
 impl<H: Host> Instance<H> {
     /// Begin an export. Poll pending tokens on this instance, in any order.
     pub fn component_start(&mut self, name: &str, args: &[V]) -> R<ComponentCall> {
+        self.component_check_entry()?;
         let ordinal = exported(name)?;
         let (owner, _, sig) = LIFT[ordinal];
         self.select_component(owner, true)?;
@@ -410,7 +413,8 @@ impl<H: Host> Instance<H> {
                 t.check_value(v, &mut budget)?;
             }
             self.rt.tick(1)?;
-            self.host.canonical_start(interface, name, args)?
+            let result = self.host.canonical_start(interface, name, args);
+            self.component_result(result)?
         } else {
             self.scoped_bridge(ordinal, token, false, |vm| {
                 vm.begin_lift(ordinal, args, Some(token), false)
@@ -428,12 +432,15 @@ impl<H: Host> Instance<H> {
             }
             ComponentCall::Ready(ref result) if host => {
                 let ty = LIFT[ordinal].2.result;
-                if let Some(v) = result {
-                    let mut budget = MAX_BYTES;
-                    ty.check_value(v, &mut budget)?;
-                } else if ty != T::Unit {
-                    return Err(BAD);
-                }
+                let checked = match result {
+                    Some(v) => {
+                        let mut budget = MAX_BYTES;
+                        ty.check_value(v, &mut budget)
+                    }
+                    None if ty == T::Unit => Ok(()),
+                    None => Err(BAD),
+                };
+                self.component_result(checked)?;
                 Ok(outcome)
             }
             _ => Ok(outcome),
@@ -442,6 +449,7 @@ impl<H: Host> Instance<H> {
 
     /// Advance a root call by one cooperative step. Cancellation is sticky.
     pub fn component_poll(&mut self, token: u64, cancel: bool) -> R<ComponentCall> {
+        self.component_check_entry()?;
         let (ordinal, root, _) = self.scheduler().roots.get(&token).ok_or(INVALID)?;
         let (owner, _, sig) = LIFT[*ordinal];
         let queued = matches!(root, RootCall::Queued(..));
@@ -468,7 +476,8 @@ impl<H: Host> Instance<H> {
                 self.start_root(ordinal, &args, token)
             }
             RootCall::Host(inner) => {
-                let outcome = self.host.canonical_poll(inner, cancel)?;
+                let outcome = self.host.canonical_poll(inner, cancel);
+                let outcome = self.component_result(outcome)?;
                 self.root_outcome(ordinal, token, true, cancel, outcome)
             }
             RootCall::Guest => {
@@ -493,6 +502,7 @@ impl<H: Host> Instance<H> {
     /// returned a result or acknowledged cancellation. Returns the number
     /// still awaiting progress.
     pub fn component_drive(&mut self) -> R<usize> {
+        self.component_check_entry()?;
         let s = self.scheduler();
         let current = s.owner;
         let mut batch = Vec::new();

@@ -23,6 +23,7 @@ pub enum Trap {
     Exit(u32),
     UnknownImport,
     InvalidArguments,
+    ComponentLocked,
     UnknownExport,
     UncaughtException(u32),
     InvalidException,

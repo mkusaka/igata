@@ -908,8 +908,49 @@ impl<H: Host> Instance<H> {
         Ok(out)
     }
 
+    /// Whether further calls into this component store are prohibited.
+    pub fn is_component_locked_down(&self) -> bool {
+        self.rt.resources.as_ref().is_some_and(|r| r.scheduler.locked_down)
+    }
+
+    /// Permanently prohibit further calls and resumptions on this instance.
+    pub fn lock_component(&mut self) {
+        self.scheduler().locked_down = true;
+    }
+
+    /// Allow retries after execution traps, as in earlier igata releases.
+    /// Only enable this for trusted diagnostics. Cannot unlock a store.
+    pub fn set_legacy_trap_recovery(&mut self, enabled: bool) -> R<()> {
+        self.component_check_entry()?;
+        self.scheduler().legacy_trap_recovery = enabled;
+        Ok(())
+    }
+
+    #[inline]
+    pub(super) fn component_check_entry(&self) -> R<()> {
+        if self.is_component_locked_down() {
+            return Err(Trap::ComponentLocked);
+        }
+        Ok(())
+    }
+
+    #[cold]
+    pub(super) fn component_trap(&mut self) {
+        if !self.scheduler().legacy_trap_recovery {
+            self.lock_component();
+        }
+    }
+
+    fn component_result<T>(&mut self, result: R<T>) -> R<T> {
+        if result.is_err() {
+            self.component_trap();
+        }
+        result
+    }
+
     /// Call a root function or a function named "interface#function".
     pub fn invoke_component(&mut self, name: &str, args: &[V]) -> R<Option<V>> {
+        self.component_check_entry()?;
         let ordinal = exported(name)?;
         self.select_component(LIFT[ordinal].0, true)?;
         self.invoke_lift(ordinal, args)
@@ -1003,6 +1044,17 @@ impl<H: Host> Instance<H> {
         self.finish_lift(sig, raw)
     }
     fn finish_lift(&mut self, sig: Sig, raw: R<Vec<u64>>) -> R<Option<V>> {
+        // task.cancel resolves a call normally. A later cleanup trap still
+        // locks the store, including an interrupted core execution.
+        let acknowledged = raw.is_ok() && self.task()?.cancelled;
+        let outcome = self.finish_lift_result(sig, raw);
+        if acknowledged && matches!(outcome, Err(Trap::Cancelled)) {
+            return outcome;
+        }
+        self.component_result(outcome)
+    }
+
+    fn finish_lift_result(&mut self, sig: Sig, raw: R<Vec<u64>>) -> R<Option<V>> {
         if let Ok(words) = &raw {
             let task = self.task()?;
             if task.pause.is_some() {
@@ -1112,6 +1164,7 @@ pub fn exports() -> impl Iterator<Item = &'static str> {
 impl<H: Host> Instance<H> {
     /// Parse flat CLI arguments using the validated component signature.
     pub fn invoke_component_text(&mut self, name: &str, values: &[String]) -> R<Option<V>> {
+        self.component_check_entry()?;
         let (_, _, sig) = LIFT[exported(name)?];
         if values.len() != sig.params.len() {
             return Err(BAD);

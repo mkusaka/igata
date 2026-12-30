@@ -58,6 +58,7 @@ impl<H: Host> Instance<H> {
             .collect())
     }
     fn execute_parts(&mut self, id: usize, args: &[u64], wide: &[u128]) -> Result<Vec<u64>, Trap> {
+        // @component-lock
         let f = &FUNCS[id];
         if args.len() != f.params {
             return Err(Trap::InvalidArguments);
@@ -71,6 +72,7 @@ impl<H: Host> Instance<H> {
         self.values.clear();
         self.values.extend_from_slice(args);
         let result = self.dispatch_at(id, 0, 0);
+        // @component-trap
         self.finish_execution(result)
     }
     fn finish_execution(&mut self, result: Result<Vec<u64>, Trap>) -> Result<Vec<u64>, Trap> {

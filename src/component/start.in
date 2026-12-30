@@ -64,6 +64,7 @@ impl<H: Host> Instance<H> {
     }
     /// Consume an exported component value. Values are available once.
     pub fn take_component_value(&mut self, name: &str) -> R<V> {
+        self.component_check_entry()?;
         self.select_component(0, true)?;
         self.scheduler()
             .values
@@ -148,7 +149,8 @@ impl<H: Host> Instance<H> {
             if sig.blocked(self.scheduler(), true) {
                 return Err(LIMIT);
             }
-            let mut outcome = self.host.canonical_start(interface, name, args)?;
+            let started = self.host.canonical_start(interface, name, args);
+            let mut outcome = self.component_result(started)?;
             let mut cancel = false;
             loop {
                 match outcome {
@@ -157,7 +159,8 @@ impl<H: Host> Instance<H> {
                     ComponentCall::Pending(token) => {
                         self.rt.tick(1)?;
                         cancel |= self.host.canonical_cancel_requested();
-                        outcome = self.host.canonical_poll(token, cancel)?;
+                        let next = self.host.canonical_poll(token, cancel);
+                        outcome = self.component_result(next)?;
                         if matches!(outcome, ComponentCall::Pending(_)) {
                             std::thread::yield_now();
                         }
@@ -165,14 +168,18 @@ impl<H: Host> Instance<H> {
                 }
             }
         } else {
-            self.host.canonical(interface, name, args)?
+            let call = self.host.canonical(interface, name, args);
+            self.component_result(call)?
         };
-        if let Some(v) = &result {
-            let mut budget = MAX_BYTES;
-            sig.result.check_value(v, &mut budget)?;
-        } else if sig.result != T::Unit {
-            return Err(BAD);
-        }
+        let checked = match &result {
+            Some(v) => {
+                let mut budget = MAX_BYTES;
+                sig.result.check_value(v, &mut budget)
+            }
+            None if sig.result == T::Unit => Ok(()),
+            None => Err(BAD),
+        };
+        self.component_result(checked)?;
         Ok(result)
     }
 }

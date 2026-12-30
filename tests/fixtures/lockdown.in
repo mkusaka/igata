@@ -1,0 +1,45 @@
+use igata_guest::{ComponentCall as C, ComponentValue as V, Instance, Limits, Trap};
+fn fresh() -> Instance<()> {
+    Instance::new((), Limits::default()).unwrap()
+}
+fn main() {
+    let mut vm = fresh();
+    let initial = vm.snapshot();
+    let locked = Trap::ComponentLocked;
+    assert_eq!(vm.invoke_component("absent", &[]), Err(Trap::UnknownExport));
+    assert_eq!(vm.invoke_component("a#next", &[V::Bool(false)]), Err(Trap::InvalidArguments));
+    assert!(matches!(vm.component_poll(100, false), Err(Trap::InvalidReference)));
+    assert!(!vm.is_component_locked_down());
+    let C::Pending(first) = vm.component_start("a#wait", &[]).unwrap() else { panic!() };
+    assert!(matches!(vm.component_poll(first, true), Ok(C::Cancelled)));
+    assert!(!vm.is_component_locked_down());
+    let C::Pending(second) = vm.component_start("a#wait", &[]).unwrap() else { panic!() };
+    assert_eq!(vm.invoke_component("b#boom", &[]), Err(Trap::Unreachable));
+    assert!(vm.is_component_locked_down());
+    assert_eq!(vm.invoke_component("a#next", &[]), Err(locked));
+    assert_eq!(vm.invoke_component_text("b#next", &[]), Err(locked));
+    assert_eq!(vm.invoke_component_parallel("b#next", &[], 1), Err(locked));
+    assert!(matches!(vm.component_start("b#next", &[]), Err(Trap::ComponentLocked)));
+    assert!(matches!(vm.component_poll(second, true), Err(Trap::ComponentLocked)));
+    assert_eq!(vm.component_drive(), Err(locked));
+    assert_eq!(vm.component_close(1), Err(locked));
+    assert_eq!(vm.set_legacy_trap_recovery(true), Err(locked));
+    assert_eq!(vm.restore(&initial), Err(locked));
+    assert!(vm.fork().is_component_locked_down());
+    let mut branch = Instance::from_snapshot(&initial);
+    assert_eq!(branch.invoke_component("a#next", &[]), Ok(Some(V::Unsigned(1))));
+    let C::Pending(token) = branch.component_start("b#wait", &[]).unwrap() else { panic!() };
+    assert!(matches!(branch.component_poll(token, false), Err(Trap::Unreachable)));
+    assert!(branch.is_component_locked_down());
+
+    let mut vm = fresh();
+    vm.set_legacy_trap_recovery(true).unwrap();
+    assert_eq!(vm.invoke_component("a#boom", &[]), Err(Trap::Unreachable));
+    assert_eq!(vm.invoke_component("a#next", &[]), Ok(Some(V::Unsigned(1))));
+    vm.set_legacy_trap_recovery(false).unwrap();
+    assert_eq!(vm.invoke_component("forward", &[V::Unsigned(7)]), Err(Trap::UnknownImport));
+    assert!(vm.is_component_locked_down());
+    let mut vm = fresh();
+    vm.lock_component();
+    assert_eq!(vm.invoke_component("a#next", &[]), Err(locked));
+}
