@@ -161,6 +161,7 @@ fi
     --entry w_1561_19 --entry w_1572_51 --entry w_2_13 --entry w_3_7 \
     --entry w_1093_11 --entry w_1093_13 --entry w_1093_9 --entry w_1459_13 --entry w_1459_9 \
     --entry w_1213_9 \
+    --entry w_1482_20 \
     --entry w_1119_19 --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
@@ -332,7 +333,7 @@ cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE TABLE t(x INT64 NOT NULL)' --execute 'INSERT t VALUES (NULL)'
 grep -Fq 'NOT NULL' "$work/err"
 "$cli" --table "sales=$work/sales.tsv" \
-    --execute "UPDATE sales t SET qty=s.n+t.qty FROM (SELECT 'apple' item,7 n) s WHERE t.item=s.item THEN RETURN WITH ACTION AS act item,qty,qty+1 AS x" > "$work/out.tsv"
+    --execute "UPDATE sales t SET qty=s.n+t.qty FROM (SELECT 'apple' item,7 n) s WHERE t.item=s.item THEN RETURN WITH ACTION AS act t.item,t.qty,t.qty+1 AS x" > "$work/out.tsv"
 printf 'item\tqty\tx\tact\napple\t10\t11\tUPDATE\napple\t11\t12\tUPDATE\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --table "sales=$work/sales.tsv" --execute 'UPDATE sales t SET qty=s.qty FROM sales s WHERE t.item=s.item'

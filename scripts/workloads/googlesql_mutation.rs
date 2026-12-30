@@ -1286,8 +1286,9 @@ fn update_from_snapshot_and_duplicates() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     db.execute("CREATE TABLE t(id INT64,qty INT64)")?;
     db.execute("INSERT t VALUES (1,2),(2,5),(3,6),(NULL,7)")?;
+    assert!(db.execute("UPDATE t a SET qty=b.qty FROM t b WHERE a.id=b.id+1 THEN RETURN id").is_err());
     let (n,result)=db.execute_returning_with(
-        "UPDATE t a SET qty=b.qty FROM t b WHERE a.id=b.id+1 THEN RETURN WITH ACTION AS op id,qty,qty+1 AS next",&[])?;
+        "UPDATE t a SET qty=b.qty FROM t b WHERE a.id=b.id+1 THEN RETURN WITH ACTION AS op a.id,a.qty,a.qty+1 AS next",&[])?;
     assert_eq!(n, 2);
     assert_eq!(
         result.unwrap().rows,
