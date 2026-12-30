@@ -19,6 +19,7 @@ enum Async {
     Join,
     Wait(usize, bool),
     WaitGc(bool),
+    Array(usize, usize, bool),
     DropTask,
     CancelSubtask(bool),
     Pair(T),
@@ -481,6 +482,31 @@ impl<H: Host> Instance<H> {
                 } else {
                     return Err(INVALID);
                 }
+            }
+            Array(src, width, shared_table) => {
+                let (_, slots) = gc_shape(GC_LOWERS[index])?;
+                let dst = *slots.last().ok_or(BAD)?;
+                let shared = *GC_SHARED.get(dst as usize).ok_or(BAD)?;
+                let n = *args.last().ok_or(BAD)?;
+                if !shared && self.rt.heap.pressure(n) {
+                    self.rt.collect(&self.values)?;
+                }
+                let alloc = |rt: &mut Runtime| match args {
+                    [a, i, n] => rt.heap.array_new_array(dst, *a, *i, *n),
+                    [i, n] if width == 0 => rt.array_new_table(dst, src, *i, *n),
+                    [i, n] => rt.array_new_memory(dst, src, *i, *n, width),
+                    _ => Err(BAD),
+                };
+                let raw =
+                    if args.len() == 3 && *GC_SHARED.get(slots[0] as usize).ok_or(BAD)? != shared {
+                        self.rt
+                            .array_across_heaps(shared, dst, args[0], args[1], n)?
+                    } else if shared || shared_table {
+                        self.rt.entities(shared, alloc)?
+                    } else {
+                        alloc(&mut self.rt)?
+                    };
+                return Ok(vec![raw]);
             }
             WaitGc(wait) => {
                 let defer = wait && (self.has_ready_thread() || self.can_defer());

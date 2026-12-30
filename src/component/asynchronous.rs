@@ -26,6 +26,18 @@ impl Schema<'_> {
     ) -> Res<String> {
         use CanonicalFunction::*;
         let memory = |i: u32| core[ExternalKind::Memory as usize][i as usize].defined();
+        if let Some(array) = gc_array::Array::from(&op) {
+            let (width, shared_table) = array.check(self.types, self.witness)?;
+            let src = match array.tag {
+                0x43 => 0,
+                0x44 => memory(array.src)?,
+                _ => core[ExternalKind::Table as usize][array.src as usize].defined()?,
+            };
+            linker.gc_abi = true;
+            return Ok(format!(
+                "Lower::Async(Async::Array({src},{width},{shared_table}))"
+            ));
+        }
         let projected = if let Some(options) = gc_builtins::options(&op) {
             self.check_builtin(
                 &op,

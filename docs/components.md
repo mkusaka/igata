@@ -119,6 +119,17 @@ sets. The [driver](../tests/fixtures/gc-subtask.in) issues two simultaneous
 calls and checks that the second can complete before the first. It also
 forces collection before cancellation and verifies release afterwards.
 
+[Array constructors](../tests/guests/gc-array.wat) allocate immutable or
+mutable arrays from another array, linear memory or a core table. The WAT
+forms are `canon array.new-array`, `canon array.new-memory` and
+`canon array.new-table` with destination and source indices. These
+correspond to draft binary opcodes 0x43 through 0x45. Source offsets
+count elements for arrays and tables and bytes for memory, including
+unaligned reads. Lengths count elements. Validation checks storage
+compatibility and picks the address width of the aliased memory or table
+before checking imports. The runtime uses the core GC constructors and
+traps on null references or out-of-bounds slices.
+
 Memory-free [waitable sets](../tests/guests/gc-wait.wat) use
 `(canon waitable-set.wait gc)` and `(canon waitable-set.poll gc)`.
 Both return three i32 values, the event code, handle and payload.
@@ -512,13 +523,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 29
+With `wit` enabled, [the component suite](../tests/component.rs) runs 30
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 13 input and adapter tests | Scalar, reference, sum, map, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 14 input and adapter tests | Scalar, reference, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

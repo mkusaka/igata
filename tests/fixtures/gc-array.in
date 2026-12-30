@@ -1,0 +1,31 @@
+use igata_guest::{ComponentValue::Unsigned as N, Host, Instance, Limits, Trap};
+struct NoHost;
+impl Host for NoHost {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+}
+fn main() {
+    let mut vm = Instance::new(NoHost, Limits::default()).unwrap();
+    for (name, i, v) in [
+        ("arr", 0, 4),
+        ("arr", 1, 5),
+        ("tab", 0, 0),
+        ("tab", 1, 1),
+        ("mem", 3, 22),
+        ("mem", 5, 33),
+    ] {
+        assert_eq!(vm.invoke_component(name, &[N(i)]), Ok(Some(N(v))));
+    }
+    assert_eq!(vm.invoke_component("narrow", &[]), Ok(Some(N(99))));
+    assert!(vm.invoke_component("null", &[]).is_err());
+    for (name, i) in [
+        ("mem", 1 << 32),
+        ("mem", 65533),
+        ("tab", 1 << 32),
+        ("tab", 2),
+        ("arr", 2),
+    ] {
+        assert!(vm.invoke_component(name, &[N(i)]).is_err());
+    }
+}

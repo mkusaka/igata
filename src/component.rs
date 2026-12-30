@@ -325,6 +325,7 @@ impl Schema<'_> {
     }
 }
 
+mod gc_array;
 mod gc_builtins;
 mod gc_compact;
 mod gc_maps;

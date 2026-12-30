@@ -446,3 +446,52 @@ fn gc_wait_and_poll_return_three_core_values() {
     .unwrap();
     assert!(igata::generate(&bad, &tmp.0.join("bad"), &Default::default()).is_err());
 }
+
+#[test]
+fn gc_array_constructors_check_storage_width_and_bounds() {
+    run_fixture("gc-array", include_str!("fixtures/gc-array.in"));
+    let tmp = Scratch::new("gc-array-binary");
+    let bytes = igata::component::read_component(std::path::Path::new("tests/guests/gc-array.wat"))
+        .unwrap();
+    assert!(
+        bytes
+            .windows(12)
+            .any(|w| w == [0x44, 0, 0, 0x44, 0, 1, 0x43, 0, 1, 0x45, 2, 0])
+    );
+    let binary = tmp.0.join("array.wasm");
+    std::fs::write(&binary, bytes).unwrap();
+    igata::generate(&binary, &tmp.0.join("guest"), &Default::default()).unwrap();
+    #[cfg(feature = "wit")]
+    assert!(
+        igata::component::wit(&binary)
+            .unwrap()
+            .contains("export tab: func(i: u64) -> u32")
+    );
+    let bad = tmp.0.join("bad.wat");
+    for (source, err) in [
+        (
+            "(core type (array i8)) (core type (array i16)) (core func (canon array.new-array 0 1))",
+            "incompatible array constructor elements",
+        ),
+        (
+            "(core type (struct)) (core func (canon array.new-array 0 0))",
+            "requires an array type",
+        ),
+        (
+            "(core type (array i8)) (core func (canon array.new-memory 0 0))",
+            "unknown constructor source",
+        ),
+        (
+            "(core type (array i8)) (core func (canon array.new-table 0 0))",
+            "unknown constructor source",
+        ),
+        (
+            "(core func (canon array.new-array 0 0)) (core type (array i8))",
+            "unknown constructor array type",
+        ),
+    ] {
+        std::fs::write(&bad, format!("(component (component {source}))")).unwrap();
+        let result = igata::generate(&bad, &tmp.0.join("bad"), &Default::default()).unwrap_err();
+        assert!(result.contains(err), "{result}");
+    }
+}

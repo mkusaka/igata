@@ -1,4 +1,4 @@
-//! Memory-free waitable-set operations have distinct binary opcodes. Translate
+//! Memory-free waits and array constructors have distinct opcodes. Translate
 //! only canonical entries, never strings, module bytes or instruction operands.
 use super::*;
 use wasm_encoder::Encode;
@@ -14,22 +14,50 @@ pub(super) fn is_event(op: &CanonicalFunction) -> bool {
 }
 
 pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
-    if !text.contains("waitable-set.") {
+    if !text.contains("waitable-set.") && !text.contains("array.new-") {
         return Ok(None);
     }
     let mut prev = [""; 3];
     let mut out = String::new();
     let mut at = 0;
     let mut count = 0;
-    for tok in Lexer::new(text).iter(0) {
+    let lexer = Lexer::new(text);
+    let mut tokens=lexer.iter(0).filter(|t| !matches!(t,Ok(t) if matches!(t.kind,TokenKind::Whitespace|TokenKind::LineComment|TokenKind::BlockComment)));
+    let mut tables = std::collections::VecDeque::new();
+    while let Some(tok) = tokens.next() {
         let tok = tok?;
-        if matches!(
-            tok.kind,
-            TokenKind::Whitespace | TokenKind::LineComment | TokenKind::BlockComment
-        ) {
-            continue;
-        }
         let word = tok.src(text);
+        if prev[1..] == ["(", "canon"] {
+            match word {
+                // Resolve operands in their original index spaces with wast.
+                "thread.new-indirect" => tables.push_back(false),
+                "array.new-table" => {
+                    tables.push_back(true);
+                    out.push_str(&text[at..tok.offset]);
+                    out.push_str("thread.new-indirect");
+                    at = tok.offset + word.len();
+                    count += 1;
+                }
+                "array.new-memory" | "array.new-array" => {
+                    let dst = tokens.next().ok_or("missing destination")??.src(text);
+                    let source = tokens.next().ok_or("missing source")??;
+                    let src = source.src(text);
+                    let (tag, kind) = if word == "array.new-memory" {
+                        (68, "memory")
+                    } else {
+                        (67, "core-type")
+                    };
+                    out.push_str(&text[at..tok.offset]);
+                    write!(
+                        out,
+                        "error-context.new (core-type 4294967295) (core-type {tag}) (core-type {dst}) ({kind} {src})"
+                    )?;
+                    at = source.offset + src.len();
+                    count += 1;
+                }
+                _ => {}
+            }
+        }
         if matches!(
             prev,
             ["(", "canon", "waitable-set.wait" | "waitable-set.poll"]
@@ -48,21 +76,21 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
     out.push_str(&text[at..]);
     let bytes = wat::parse_str(out)?;
     let mut converted = 0;
-    let bytes = rewrite(&bytes, 0, true, &mut converted)?;
+    let bytes = rewrite(&bytes, 0, &mut Some(tables), &mut converted)?;
     if count != converted {
-        return Err("invalid waitable-set memory index".into());
+        return Err("invalid canonical GC operation marker".into());
     }
     Ok(Some(bytes.into_owned()))
 }
 
 pub(super) fn decode(bytes: &[u8]) -> Res<Cow<'_, [u8]>> {
-    rewrite(bytes, 0, false, &mut 0)
+    rewrite(bytes, 0, &mut None, &mut 0)
 }
 
 fn rewrite<'a>(
     bytes: &'a [u8],
     depth: usize,
-    encode: bool,
+    encode: &mut Option<std::collections::VecDeque<bool>>,
     count: &mut usize,
 ) -> Res<Cow<'a, [u8]>> {
     if depth > 100 || !Parser::is_component(bytes) {
@@ -95,7 +123,11 @@ fn rewrite<'a>(
     Ok(Cow::Owned(result))
 }
 
-fn canonical<'a>(raw: &'a [u8], encode: bool, count: &mut usize) -> Res<Cow<'a, [u8]>> {
+fn canonical<'a>(
+    raw: &'a [u8],
+    encode: &mut Option<std::collections::VecDeque<bool>>,
+    count: &mut usize,
+) -> Res<Cow<'a, [u8]>> {
     let mut reader = BinaryReader::new(raw, 0);
     let mut output = Vec::new();
     let mut at = 0;
@@ -103,21 +135,58 @@ fn canonical<'a>(raw: &'a [u8], encode: bool, count: &mut usize) -> Res<Cow<'a, 
     for _ in 0..n {
         let start = reader.original_position() as usize;
         let tag = reader.clone().read_u8()?;
-        if !encode && matches!(tag, 0x46 | 0x47) {
+        if encode.is_none() && matches!(tag, 0x43..=0x45) {
+            reader.read_u8()?;
+            let dst = reader.read_var_u32()?;
+            let src = reader.read_var_u32()?;
+            output.extend_from_slice(&raw[at..start]);
+            output.extend_from_slice(&[0x1c, 4, 8]);
+            SENTINEL.encode(&mut output);
+            output.extend_from_slice(&[8, tag, 8]);
+            dst.encode(&mut output);
+            output.push(8);
+            src.encode(&mut output);
+        } else if encode.is_none() && matches!(tag, 0x46 | 0x47) {
             reader.read_u8()?;
             output.extend_from_slice(&raw[at..start]);
             output.extend_from_slice(&[tag - 0x26, 0]);
             SENTINEL.encode(&mut output);
         } else {
             let op = reader.read::<CanonicalFunction>()?;
-            if !is_event(&op) {
+            let array = match (&op, encode.as_mut()) {
+                (
+                    CanonicalFunction::ThreadNewIndirect {
+                        func_ty_index,
+                        table_index,
+                    },
+                    Some(tables),
+                ) => tables
+                    .pop_front()
+                    .unwrap_or(false)
+                    .then_some(gc_array::Array {
+                        tag: 0x45,
+                        dst: *func_ty_index,
+                        src: *table_index,
+                    }),
+                _ => gc_array::Array::from(&op),
+            };
+            if let Some(array) = array {
+                if encode.is_none() {
+                    return Err("invalid array constructor marker".into());
+                }
+                output.extend_from_slice(&raw[at..start]);
+                output.push(array.tag);
+                array.dst.encode(&mut output);
+                array.src.encode(&mut output);
+            } else if is_event(&op) {
+                if encode.is_none() {
+                    return Err("invalid waitable-set memory index".into());
+                }
+                output.extend_from_slice(&raw[at..start]);
+                output.push(tag + 0x26);
+            } else {
                 continue;
             }
-            if !encode {
-                return Err("invalid waitable-set memory index".into());
-            }
-            output.extend_from_slice(&raw[at..start]);
-            output.push(tag + 0x26);
         }
         *count += 1;
         at = reader.original_position() as usize;

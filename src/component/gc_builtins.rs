@@ -69,6 +69,7 @@ struct Scope {
     count: u32,
     exports: BTreeSet<u32>,
     event: bool,
+    arrays: BTreeSet<gc_array::Array>,
 }
 impl Scope {
     fn insert(mut self, dst: &mut e::Component) {
@@ -76,6 +77,21 @@ impl Scope {
         let mut funcs = e::FunctionSection::new();
         let mut exports = e::ExportSection::new();
         let mut code = e::CodeSection::new();
+        for array in self.arrays {
+            for wide in [false, true] {
+                if array.tag == 0x43 && wide {
+                    break;
+                }
+                array.signature(&mut self.types, wide);
+                exports.export(&array.name(wide), e::ExportKind::Func, funcs.len());
+                funcs.function(self.count);
+                self.count += 1;
+                let mut f = e::Function::new([]);
+                f.instruction(&e::Instruction::Unreachable)
+                    .instruction(&e::Instruction::End);
+                code.function(&f);
+            }
+        }
         if self.event {
             self.types
                 .ty()
@@ -155,12 +171,15 @@ impl ReencodeComponent for Projection {
                         declaration(&op)
                             .map_err(|err| Error::UserError(std::io::Error::other(err)))?
                     };
-                    if let Some(i) = index {
+                    let name = gc_array::Array::from(&op)
+                        .map(|a| a.name(false))
+                        .or_else(|| index.map(|i| i.to_string()));
+                    if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
                         aliases.alias(e::Alias::CoreInstanceExport {
                             instance: 0,
                             kind: e::ExportKind::Func,
-                            name: &i.to_string(),
+                            name: &name,
                         });
                         dst.section(&aliases);
                     } else {
@@ -183,6 +202,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     let mut stack = vec![];
     let mut scope = Scope::default();
     let mut found = false;
+    let mut arrays = false;
     for part in parser.parse_all(bytes) {
         match part? {
             Payload::Version {
@@ -229,6 +249,15 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
                     let op = op?;
+                    if let Some(array) = gc_array::Array::from(&op) {
+                        if array.dst >= scope.count || array.tag == 0x43 && array.src >= scope.count
+                        {
+                            return Err("unknown constructor array type".into());
+                        }
+                        scope.arrays.insert(array);
+                        arrays = true;
+                        found = true;
+                    }
                     if gc_wait::is_event(&op) {
                         scope.event = true;
                         found = true;
@@ -253,7 +282,11 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     let mut parser = Parser::new(0);
     parser.set_features(features());
     view.parse_component(&mut dst, parser, bytes)?;
-    Ok(Some((dst.finish(), offsets)))
+    let mut bytes = dst.finish();
+    if arrays {
+        gc_array::address_widths(&mut bytes)?;
+    }
+    Ok(Some((bytes, offsets)))
 }
 
 // Validation includes declarations in components that the program never
@@ -325,6 +358,14 @@ pub(super) fn validate_scopes(
             Payload::ComponentCanonicalSection(items) => {
                 for item in items {
                     let item = item?;
+                    if let Some(array) = gc_array::Array::from(&item) {
+                        array.check(
+                            types
+                                .get(&s.start)
+                                .ok_or("unknown array constructor scope")?,
+                            witness,
+                        )?;
+                    }
                     if let Some(opts) = options(&item) {
                         match item {
                             F::Lower { func_index, .. } if func_index >= s.funcs => {
