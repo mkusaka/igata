@@ -4,6 +4,7 @@ use V::{Handle, Unsigned as N};
 
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert!(matches!(vm.component_start("bad-callback", &[]), Err(Trap::InvalidReference)));
     for name in ["stack-wait", "linear-wait", "callback-wait"] {
         let ComponentCall::Pending(token) = vm.component_start(name, &[]).unwrap() else {
             panic!("{name} should suspend")
