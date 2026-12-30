@@ -100,9 +100,8 @@ impl Database {
                 if tables.len() != rules.len() {
                     return Err("catalog metadata mismatch".into());
                 }
-                let mut next = Self::new(tables)?;
-                check_catalog(&next.tables, &rules, None)?;
-                next.rules = rules;
+                let next = Self::from_catalog(tables, rules)?;
+                check_catalog(&next.tables, &next.rules, None)?;
                 *self = next;
                 Ok((count, returned))
             }
@@ -117,8 +116,7 @@ impl Database {
 
     /// Run a transaction on a private snapshot. Only an Ok return commits.
     pub fn transaction<T>(&mut self, f: impl FnOnce(&mut Self) -> ResultOf<T>) -> ResultOf<T> {
-        let mut staged = Self::new(self.tables.clone())?;
-        staged.rules.clone_from(&self.rules);
+        let mut staged = Self::from_catalog(self.tables.clone(), self.rules.clone())?;
         let result = f(&mut staged)?;
         *self = staged;
         Ok(result)
@@ -235,8 +233,7 @@ impl Analyzer {
         let mut columns = vec![];
         let mut checks = vec![];
         for c in self.list("w_1002_19", s)? {
-            let (field, rule) = self.definition(&c, db)?;
-            let mut rule = rule;
+            let (field, mut rule) = self.definition(&c, db)?;
             rule.id = Some(self.column("w_920_11", &c)?);
             columns.push(field);
             checks.push(rule);
@@ -261,8 +258,12 @@ impl Analyzer {
         };
         let mut checks = TableRules {
             columns: checks,
-            constraints: vec![],
+            ..Default::default()
         };
+        checks.plan()?;
+        if ctas && !checks.order.is_empty() {
+            return Err("generated columns in CTAS unsupported".into());
+        }
         let pk = self.read("w_1002_39", s)?;
         if !pk.is_empty() {
             checks.add(self.key(&pk, db)?, false)?;
@@ -443,13 +444,14 @@ impl Analyzer {
             Ok(())
         };
         if kind == 64 {
-            let rows = self.insert_rows(s, original, &rules[i].columns, db, outer)?;
+            let mut rows = self.insert_rows(s, original, &rules[i].columns, db, outer)?;
             let n = rows.len();
             if original.rows.len().saturating_add(n) > 1_000_000 {
                 return Err("table row limit exceeded".into());
             }
             table.rows = original.rows.clone();
-            for row in &rows {
+            for row in &mut rows {
+                rules[i].generate(row, db)?;
                 emit(row)?;
             }
             table.rows.extend(rows);
@@ -511,6 +513,7 @@ impl Analyzer {
                 for (col, expr) in &updates {
                     output[*col] = expr.eval(&row, db)?
                 }
+                rules[i].generate(&mut output, db)?;
                 emit(&output)?;
                 table.rows.push(output);
             } else {
@@ -612,11 +615,22 @@ impl Analyzer {
         c: &[u8],
         db: &Execution<'_>,
     ) -> ResultOf<((String, Type), ColumnRule)> {
-        self.reject_clauses(c, &["w_920_15", "w_920_17"])?;
+        self.reject_clauses(c, &["w_920_17"])?;
         let name = string(&self.read("w_920_19", c)?)?;
         let ty = self.read("w_920_33", c)?;
         let ty = self.declared_type(&ty)?;
         let mut rule = ColumnRule::default();
+        let generated = self.read("w_920_15", c)?;
+        if !generated.is_empty() {
+            if self.num("w_1115_10", &generated)? != 1
+                || !matches!(self.num("w_1115_22", &generated)?, 1 | 2)
+                || !self.read("w_1115_12", &generated)?.is_empty()
+            {
+                return Err("expected a deterministic GENERATED ALWAYS expression".into());
+            }
+            let expr = self.read("w_1115_8", &generated)?;
+            rule.generated = Some(self.formula(&expr)?);
+        }
         let annotations = self.read("w_920_9", c)?;
         if !annotations.is_empty() {
             self.reject_clauses(&annotations, &["w_916_11", "w_916_15", "w_916_21"])?;
@@ -663,6 +677,9 @@ impl Analyzer {
                 132 => {
                     let c = self.read("w_785_8", &action)?;
                     let (field, rule) = self.definition(&c, db)?;
+                    if rule.generated.is_some() {
+                        return Err("ADD generated column unsupported".into());
+                    }
                     if index(table, &field.0).is_ok() {
                         if self.num("w_785_10", &action)? != 0 {
                             continue;
@@ -701,17 +718,13 @@ impl Analyzer {
                         Err(_) if self.num(if_exists, &action)? != 0 => continue,
                         Err(e) => return Err(e),
                     };
-                    if matches!(kind, 133 | 182)
-                        && rules[i]
-                            .constraints
-                            .iter()
-                            .any(|c| matches!(c.kind, ConstraintKind::Check(_)))
-                    {
-                        return Err(
-                            "drop CHECK constraints before dropping or retyping columns".into()
-                        );
+                    if matches!(kind, 133 | 182) && rules[i].depends_on(pos) {
+                        return Err("column used by a CHECK or generated expression".into());
                     }
                     let checks = &mut rules[i].columns;
+                    if matches!(kind, 182 | 199 | 200) && checks[pos].generated.is_some() {
+                        return Err("cannot set the type or default of a generated column".into());
+                    }
                     if kind == 179 {
                         checks[pos].required = false;
                     } else if kind == 199 {
@@ -721,6 +734,7 @@ impl Analyzer {
                         checks[pos].default = None;
                     } else if kind == 133 {
                         checks.remove(pos);
+                        rules[i].plan()?;
                         table.columns.remove(pos);
                         for row in &mut table.rows {
                             row.remove(pos);
@@ -896,6 +910,7 @@ impl Analyzer {
                     }
                     _ => return Err("invalid matched action".into()),
                 }
+                rules[i].generate(&mut output, db)?;
             }
             result.rows.push(output);
         }
@@ -912,6 +927,7 @@ impl Analyzer {
                 for (pos, expr) in items {
                     output[*pos] = expr.eval(row, db)?
                 }
+                rules[i].generate(&mut output, db)?;
                 result.rows.push(output);
                 count += 1;
             }

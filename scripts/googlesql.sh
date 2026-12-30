@@ -82,6 +82,7 @@ fi
     --entry w_1097_18 --entry w_1097_25 --entry w_1097_29 --entry w_1097_33 --entry w_1097_35 --entry w_1097_57 \
     --entry w_1329_11 --entry w_1329_19 --entry w_1329_25 --entry w_1329_37 --entry w_789_10 --entry w_789_8 \
     --entry w_909_11 --entry w_909_13 --entry w_909_17 --entry w_909_9 --entry w_920_11 \
+    --entry w_1115_10 --entry w_1115_12 --entry w_1115_22 --entry w_1115_8 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints}.rs "$out/src/"
@@ -247,3 +248,8 @@ grep -Fq 'CHECK' "$work/err"
 expect_error --execute 'CREATE TABLE p(id INT64 PRIMARY KEY)' \
     --execute 'CREATE TABLE c(id INT64, FOREIGN KEY(id) REFERENCES p(id))' --execute 'INSERT c VALUES (7)'
 grep -Fq 'FOREIGN KEY' "$work/err"
+"$cli" --execute 'CREATE TABLE t(x INT64,z INT64 AS(y+1),y INT64 AS(x+1) STORED)' \
+    --execute 'INSERT t VALUES(8),(9) THEN RETURN *' > "$work/out.tsv"
+printf 'x\tz\ty\n8\t10\t9\n9\t11\t10\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TABLE t(x INT64,y INT64 AS(x+1))' --execute 'UPDATE t SET y=0 WHERE TRUE'

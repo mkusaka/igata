@@ -220,7 +220,7 @@ INSERT VALUES and INSERT SELECT with optional target columns, UPDATE,
 DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
 INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
-zero. Use one unqualified table name. Generated columns, partitioned tables and
+zero. Use one unqualified table name. Partitioned tables and
 nested update targets are outside this subset. Use the closure API for transactions
 instead of submitting a multi-statement SQL script.
 
@@ -254,13 +254,22 @@ without restricting row values. Non-scalar keys are unsupported.
 ALTER TABLE supports ADD PRIMARY KEY, ADD FOREIGN KEY, DROP PRIMARY KEY
 and DROP CONSTRAINT by name. The host validates existing rows on ADD,
 tracks renamed columns and tables, and rejects missing or incompatible
-references after schema changes. Drop CHECK constraints before dropping
-or changing a column type. The analyzer rejects inline CHECK, ALTER
+references after schema changes. Drop dependent CHECK constraints before
+dropping a column or changing its type. The analyzer rejects inline CHECK, ALTER
 TABLE ADD CHECK and UNIQUE. All enforced constraints apply to the
 statement’s final state, including parent deletes, TRUNCATE and MERGE.
 Validation scans affected tables and builds temporary key sets within
 a separate execution budget. The database keeps constraint metadata
 outside the guest’s column catalog and does not use keys for planning.
+
+CREATE TABLE supports deterministic GENERATED ALWAYS AS expressions
+with optional STORED. The guest marks generated columns read-only and
+skips them in implicit INSERT lists. The host evaluates expressions in
+dependency order after assignments and before constraint checks and
+THEN RETURN. It materializes both storage modes in memory. Column renames
+preserve dependencies. Drop dependent expressions before removing or
+retyping an input. Unsupported forms include STORED VOLATILE, identity,
+generated columns in CTAS and adding generated columns via ALTER TABLE.
 
 UPDATE FROM reads a snapshot of its source. Multiple matches for one
 target row fail the entire statement. INSERT, UPDATE and DELETE accept
@@ -385,14 +394,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 34 invalid inputs. These include
+status, empty stdout and a diagnostic for 35 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Eleven
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures and negative aggregate limits.
-Nineteen valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Twenty valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,

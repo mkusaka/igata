@@ -91,6 +91,7 @@ pub(super) struct Analyzer {
     ctes: BTreeMap<String, Rc<Scan>>,
     depth: usize,
     named: BTreeMap<String, usize>,
+    inputs: Option<BTreeSet<Column>>,
 }
 
 impl Drop for Analyzer {
@@ -105,7 +106,7 @@ impl Drop for Analyzer {
 }
 
 impl Analyzer {
-    pub(super) fn new(tables: &[Table]) -> ResultOf<Self> {
+    pub(super) fn new(tables: &[Table], rules: &[TableRules]) -> ResultOf<Self> {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
@@ -113,13 +114,13 @@ impl Analyzer {
         // Pinned wasmify enum values for analytics, recursive WITH,
         // multiway UNNEST, implicit INSERT columns, type changes, renaming,
         // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
-        // foreign keys, CHECK, unenforced primary keys, ROLLUP, GROUPING,
+        // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
         // GROUPING SETS, GROUP BY ALL
         // and combined grouping sets. The final four features enable
         // aggregate ordering, limits and analytic/aggregate NULL handling.
         for feature in [
-            2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 13, 14021, 14022,
-            14040, 14102, 11005, 11008, 11010, 11011,
+            2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021,
+            14022, 14040, 14102, 11005, 11008, 11010, 11011,
         ] {
             register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
         }
@@ -138,12 +139,12 @@ impl Analyzer {
             let mut req = encode(10, table.name.as_bytes());
             req.extend([16, (index + 1) as u8]);
             let t = register(&mut vm, "w_1520_0", &req)?;
-            for (name, kind) in &table.columns {
+            for ((name, kind), rule) in table.columns.iter().zip(&rules[index].columns) {
                 let ty = catalog_type(&mut vm, &factory, *kind)?;
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
                 req.extend(encode(26, take_field(10, &ty)?.0));
-                req.extend([40, 1]); // SimpleColumn.is_writable_column
+                req.extend([40, u8::from(rule.generated.is_none())]); // SimpleColumn.is_writable_column
                 let col = register(&mut vm, "w_1485_0", &req)?;
                 let mut req = encode(10, &t);
                 req.extend(encode(18, &col));
@@ -163,6 +164,7 @@ impl Analyzer {
             ctes: BTreeMap::new(),
             depth: 0,
             named: BTreeMap::new(),
+            inputs: None,
         })
     }
 
@@ -303,7 +305,13 @@ impl Analyzer {
                 };
                 Expr::Ref(slot(index))
             }
-            7 => Expr::Ref(self.column("w_925_6", node)?),
+            7 => {
+                let id = self.column("w_925_6", node)?;
+                if let Some(inputs) = &mut self.inputs {
+                    inputs.insert(id);
+                }
+                Expr::Ref(id)
+            }
             13 => {
                 let ty = self.read("w_1075_10", node)?;
                 let names = self.field_names(ty)?;

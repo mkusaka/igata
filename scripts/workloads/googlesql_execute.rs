@@ -242,8 +242,14 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
 #[derive(Clone, Default)]
 struct ColumnRule {
     id: Option<Column>,
+    generated: Option<Rc<Formula>>,
     required: bool,
     default: Option<Rc<Value>>,
+}
+
+struct Formula {
+    expr: Expr,
+    inputs: BTreeSet<Column>,
 }
 
 #[derive(Clone)]
@@ -261,13 +267,14 @@ enum ConstraintKind {
         remote: Vec<String>,
         full: bool,
     },
-    Check(Rc<Expr>),
+    Check(Rc<Formula>),
 }
 
 #[derive(Clone, Default)]
 struct TableRules {
     columns: Vec<ColumnRule>,
     constraints: Vec<Constraint>,
+    order: Vec<usize>,
 }
 
 /// A translated analyzer and its registered in-memory tables.
@@ -279,16 +286,20 @@ pub struct Database {
 
 impl Database {
     pub fn new(tables: Vec<Table>) -> ResultOf<Self> {
+        let rules = tables
+            .iter()
+            .map(|t| TableRules {
+                columns: vec![ColumnRule::default(); t.columns.len()],
+                ..Default::default()
+            })
+            .collect();
+        Self::from_catalog(tables, rules)
+    }
+    fn from_catalog(tables: Vec<Table>, rules: Vec<TableRules>) -> ResultOf<Self> {
         validate(&tables)?;
         Ok(Self {
-            analyzer: Analyzer::new(&tables)?,
-            rules: tables
-                .iter()
-                .map(|t| TableRules {
-                    columns: vec![ColumnRule::default(); t.columns.len()],
-                    ..Default::default()
-                })
-                .collect(),
+            analyzer: Analyzer::new(&tables, &rules)?,
+            rules,
             tables,
         })
     }

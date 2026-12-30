@@ -13,6 +13,76 @@ impl Constraint {
 }
 
 impl TableRules {
+    pub(super) fn depends_on(&self, pos: usize) -> bool {
+        self.columns[pos].id.is_some_and(|id| {
+            self.constraints
+                .iter()
+                .any(|c| matches!(&c.kind,Check(f) if f.inputs.contains(&id)))
+                || self.columns.iter().any(|col| {
+                    col.generated
+                        .as_ref()
+                        .is_some_and(|f| f.inputs.contains(&id))
+                })
+        })
+    }
+    // Generated expressions can refer to columns declared later. Resolve a
+    // dependency order once per schema version using analyzer column IDs.
+    pub(super) fn plan(&mut self) -> ResultOf<()> {
+        self.order.clear();
+        let mut resolved = BTreeSet::new();
+        let mut pending = vec![];
+        for (i, c) in self.columns.iter().enumerate() {
+            if let Some(id) = c.id {
+                if let Some(f) = &c.generated {
+                    pending.push((i, id, &f.inputs));
+                } else {
+                    resolved.insert(id);
+                }
+            }
+        }
+        while !pending.is_empty() {
+            let prev = pending.len();
+            pending.retain(|&(index, id, inputs)| {
+                if !inputs.is_subset(&resolved) {
+                    return true;
+                }
+                self.order.push(index);
+                resolved.insert(id);
+                false
+            });
+            if pending.len() == prev {
+                return Err("unresolved generated column dependency".into());
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn generate(&self, values: &mut [Value], db: &Execution<'_>) -> ResultOf<()> {
+        if self.order.is_empty() {
+            return Ok(());
+        }
+        db.work(values.len())?;
+        let mut row = Row::default();
+        for (rule, value) in self.columns.iter().zip(values.iter()) {
+            if rule.generated.is_none()
+                && let Some(id) = rule.id
+            {
+                row.insert(id, value.clone());
+            }
+        }
+        for &i in &self.order {
+            let rule = &self.columns[i];
+            let f = rule
+                .generated
+                .as_ref()
+                .ok_or("missing generated expression")?;
+            let value = f.expr.eval(&row, db)?;
+            db.payload(&value)?;
+            row.insert(rule.id.ok_or("missing generated column ID")?, value.clone());
+            values[i] = value;
+        }
+        Ok(())
+    }
+
     pub(super) fn add(&mut self, constraint: Constraint, if_missing: bool) -> ResultOf<()> {
         if self.constraints.iter().any(|c| {
             (matches!(c.kind, Primary(_)) && matches!(constraint.kind, Primary(_)))
@@ -78,6 +148,16 @@ pub(super) fn rename(rules: &mut Rules, i: usize, table: &str, column: Option<&s
 }
 
 impl Analyzer {
+    pub(super) fn formula(&mut self, node: &[u8]) -> ResultOf<Rc<Formula>> {
+        self.inputs = Some(BTreeSet::new());
+        let result = self.expr(node);
+        let inputs = self.inputs.take().unwrap_or_default();
+        Ok(Rc::new(Formula {
+            expr: result?,
+            inputs,
+        }))
+    }
+
     fn names(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<String>> {
         self.list(method, node)?
             .iter()
@@ -145,7 +225,7 @@ impl Analyzer {
         Ok(Constraint {
             name: string(&self.read("w_909_9", node)?)?,
             enforced: self.num("w_909_11", node)? != 0,
-            kind: Check(Rc::new(self.expr(&expression)?)),
+            kind: Check(self.formula(&expression)?),
         })
     }
 }
@@ -230,7 +310,7 @@ pub(super) fn check_catalog(
                                 row.insert(id, value.clone())
                             }
                         }
-                        match expr.eval(&row, &db)? {
+                        match expr.expr.eval(&row, &db)? {
                             Bool(true) | Null => {}
                             Bool(false) => {
                                 return Err(format!(
@@ -389,5 +469,80 @@ fn full_match_and_unenforced_checks() -> ResultOf<()> {
         db.execute("CREATE TABLE d(x INT64, FOREIGN KEY(x) REFERENCES p(a) ON DELETE CASCADE)")
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn generated_columns_follow_dependencies_and_renames() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(unused STRING, x INT64 DEFAULT 8, z INT64 AS(y+1), y INT64 GENERATED ALWAYS AS(x+1) STORED, CHECK(z<=12))")?;
+    let (_, result) = db.execute_returning_with(
+        "INSERT t VALUES ('abc',DEFAULT),('def',9) THEN RETURN x,y,z",
+        &[],
+    )?;
+    assert_eq!(
+        result.unwrap().rows,
+        [
+            vec![Int(8), Int(9), Int(10)],
+            vec![Int(9), Int(10), Int(11)]
+        ]
+    );
+    let before = db.tables().to_vec();
+    for sql in [
+        "UPDATE t SET x=x+2 WHERE TRUE",
+        "UPDATE t SET y=4 WHERE TRUE",
+        "INSERT t(y) VALUES (1)",
+        "ALTER TABLE t DROP COLUMN x",
+        "ALTER TABLE t DROP COLUMN y",
+        "ALTER TABLE t DROP COLUMN z",
+        "ALTER TABLE t ALTER COLUMN y SET DEFAULT 3",
+        "ALTER TABLE t ALTER COLUMN x SET DATA TYPE DOUBLE",
+    ] {
+        assert!(db.execute(sql).is_err(), "{sql}");
+        assert_eq!(db.tables(), before);
+    }
+    db.execute("ALTER TABLE t DROP COLUMN unused")?;
+    db.execute("ALTER TABLE t RENAME COLUMN x TO source_value")?;
+    db.execute("ALTER TABLE t RENAME COLUMN y TO middle_value")?;
+    let (_, result) = db.execute_returning_with(
+        "UPDATE t SET source_value=source_value+1 WHERE TRUE THEN RETURN *",
+        &[],
+    )?;
+    assert_eq!(
+        result.unwrap().rows,
+        [
+            vec![Int(9), Int(11), Int(10)],
+            vec![Int(10), Int(12), Int(11)]
+        ]
+    );
+    assert!(
+        db.transaction(|tx| tx.execute("UPDATE t SET z=5 WHERE TRUE"))
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn generated_keys_and_merge() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(n INT64,k INT64 AS(n*2) STORED, PRIMARY KEY(k))")?;
+    db.execute("INSERT t SELECT 3")?;
+    assert!(
+        db.execute("INSERT t VALUES(3)")
+            .unwrap_err()
+            .contains("PRIMARY KEY")
+    );
+    db.execute("MERGE t USING (SELECT 3 AS a UNION ALL SELECT 5) s ON t.n=s.a WHEN MATCHED THEN UPDATE SET n=t.n+1 WHEN NOT MATCHED THEN INSERT (n) VALUES (s.a)")?;
+    assert_eq!(
+        db.query("SELECT * FROM t ORDER BY k")?.rows,
+        [vec![Int(4), Int(8)], vec![Int(5), Int(10)]]
+    );
+    assert!(
+        db.execute("CREATE TABLE x(a INT64,b INT64 AS(a+1) STORED VOLATILE)")
+            .is_err()
+    );
+    db.execute("ALTER TABLE t DROP PRIMARY KEY")?;
+    db.execute("ALTER TABLE t DROP COLUMN k")?;
+    db.execute("INSERT t VALUES (5)")?;
     Ok(())
 }
