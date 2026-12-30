@@ -32,6 +32,16 @@ A task can park 4095 explicit cooperative threads. A parallel invocation include
 
 The live-input, resource, borrow-scope, gc-queued and gc-mixed-stream guests cover resumable calls and ownership boundaries. See [GC representation details](component-gc-details.md) for channel slots and [measurements](component-gc-performance.md) for performance methodology.
 
+## Direct asynchronous GC results
+
+A packed lower returns a status and uses a result cell. A legacy typed GC lower can instead expose the result as core return slots. For a cooperative caller the direct form parks the register range until the host or nested component replies. Polling a pending host may change its private token. The root token stays stable. Nested guests can yield, park explicit threads, or wait behind backpressure. While the child cannot enter, the scheduler roots the original register arguments and delays borrow acquisition and ownership transfer.
+
+The [direct polling fixture](../tests/fixtures/gc-direct-poll.in) covers tail calls with two 64-bit words, a suspended peer, malformed host results, sticky cancellation, nested string handoff across collection, and replay after a terminal host trap. The [resource fixture](../tests/fixtures/gc-object.in) checks three distinct owner lifetimes during a queued borrow. Cancellation before entry takes no loan. Dropping the owner before entry invalidates the stored argument. A started loan prevents another invocation from releasing the owner until the child has returned.
+
+When a sibling traps, the scheduler unwinds the abandoned direct child's saved frames, stack reservations and pins. The cleanup follows only private child tokens and keeps independent suspended siblings alive. It runs iteratively without executing guest destructors on the native stack. Host implementations remain responsible for outstanding external operations if an instance traps.
+
+A poll rejected before entering the guest keeps the public continuation available for retry. Once admission succeeds, an exhausted budget that traps the active task invalidates that token and releases its direct descendants. The tests cover both an already-started child and a queued child.
+
 ## Verification
 
 Run the component, collector and parser tests with `cargo test --locked --features wit --lib --test component --test gc`. Generated guests execute the linked code in fresh packages. Validation-only tests reject mismatched closure sharedness, invalid capture types and extra results.
