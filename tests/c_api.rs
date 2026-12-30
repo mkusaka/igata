@@ -99,6 +99,12 @@ fn imported_tables_alias_through_bulk_ops_and_indirect_calls() {
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[test]
+fn guest_table_exports_preserve_function_identity_and_live_quotas() {
+    link("c_api_table_links");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
 fn tag_imports_use_runtime_identity_for_catches_and_host_throws() {
     link("c_api_tags");
 }
@@ -189,7 +195,7 @@ fn link(name: &str) {
                 .success()
         );
         let binary = tmp.0.join("original.wasm");
-        if matches!(name, "c_api_shared_globals" | "c_api_global_links") {
+        if matches!(name, "c_api_shared_globals" | "c_api_global_links" | "c_api_table_links") {
             // The func.new draft has no encoder in wat.
             fs::copy(dir.join("module.wasm"), &binary).unwrap();
         } else {

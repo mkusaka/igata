@@ -136,11 +136,11 @@ pub(super) fn with_tables(runtime: &str) -> String {
         )
         .replace(
             "// @dynamic-field",
-            "pub trace_id: usize, pub trace_pc: usize, pub trace_ex: Option<(u64,Vec<(usize,usize)>)>,\n    pub bound_tags: Vec<u64>, bound_tables: Vec<BoundTable>, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
+            "pub trace_id: usize, pub trace_pc: usize, pub trace_ex: Option<(u64,Vec<(usize,usize)>)>,\n    pub bound_tags: Vec<u64>, bound_tables: Vec<Option<BoundTable>>, table_codec:TableCodec, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
         )
         .replace(
             "// @dynamic-init",
-            "trace_id: 0, trace_pc: 0, trace_ex: None,\n            bound_tags: Vec::new(), bound_tables: Vec::new(), table_quota: Default::default(),\n            // @dynamic-init",
+            "trace_id: 0, trace_pc: 0, trace_ex: None,\n            bound_tags: Vec::new(), bound_tables: Vec::new(), table_codec:Default::default(), table_quota: Default::default(),\n            // @dynamic-init",
         );
     source = source.replace(
         "// @bound-tags",
@@ -149,15 +149,15 @@ pub(super) fn with_tables(runtime: &str) -> String {
     for (marker, code) in [
         (
             "roots",
-            "for table in &self.bound_tables { roots.extend_from_slice(&table.lock().values); }",
+            "for table in self.bound_tables.iter().flatten() { roots.extend_from_slice(&table.lock().values); }",
         ),
         (
             "array",
-            "if let Some(t)=self.bound_tables.get(table) { return self.heap.array_new_elem(ty, &t.lock().values, src, len); }",
+            "if let Some(t)=self.bound_table(table) { let values=self.table_codec.decode_all(&t.lock().values)?; return self.heap.array_new_elem(ty, &values, src, len); }",
         ),
         (
             "size",
-            "if let Some(table)=self.bound_tables.get(t) { return table.size(); }",
+            "if let Some(table)=self.bound_table(t) { return table.size(); }",
         ),
         (
             "grow",
@@ -165,23 +165,23 @@ pub(super) fn with_tables(runtime: &str) -> String {
         ),
         (
             "get",
-            "if let Some(table)=self.bound_tables.get(t) { return table.get(index).map(|v| v.0); }",
+            "if let Some(table)=self.bound_table(t) { return table.get(index).map(|v| self.table_codec.decode(v.0)); }",
         ),
         (
             "set",
-            "if let Some(table)=self.bound_tables.get(t) { return table.set(index, val, None); }",
+            "if let Some(table)=self.bound_table(t).cloned() { let value=self.encode_element(&table,val)?; return table.set(index, value, None); }",
         ),
         (
             "copy",
-            "if dt<self.bound_tables.len() || st<self.bound_tables.len() { return self.linked_copy(dt,st,dst,src,len); }",
+            "if self.bound_table(dt).is_some() || self.bound_table(st).is_some() { return self.linked_copy(dt,st,dst,src,len); }",
         ),
         (
             "fill",
-            "if let Some(table)=self.bound_tables.get(t) { return table.fill(dst,val,len); }",
+            "if let Some(table)=self.bound_table(t).cloned() { let value=self.encode_element(&table,val)?; return table.fill(dst,value,len); }",
         ),
         (
             "init",
-            "if let Some(table)=self.bound_tables.get(t) { return table.write(dst,&data[from]); }",
+            "if let Some(table)=self.bound_table(t).cloned() { return self.write_elements(&table,dst,&data[from]); }",
         ),
     ] {
         source = source.replace(&format!("// @table-{marker}"), code);
@@ -424,6 +424,9 @@ impl Adapter {
                     max = ty.maximum;
                     shared = ty.shared;
                     wide = ty.table64;
+                    if m.capi_tables != 0 && index >= m.capi_tables && !shared {
+                        m.capi_table_exports.push((index, value == 129));
+                    }
                     (2, format!("Table({index},{shared})"), None)
                 }
                 ExternalKind::Memory => {
@@ -554,6 +557,8 @@ impl Adapter {
         }
         // Exported definitions can be imported by another instance of
         // the same archive. Never emit private slices into aliased storage.
+        m.capi_table_exports.sort_unstable();
+        m.capi_table_exports.dedup();
         m.capi_memory_exports.sort_unstable();
         m.capi_memory_exports.dedup();
         for &(index, _) in &m.capi_memory_exports {

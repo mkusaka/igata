@@ -56,6 +56,7 @@ struct Module {
     capi_memories: usize,
     capi_memory_exports: Vec<(usize, bool)>,
     capi_tables: usize,
+    capi_table_exports: Vec<(usize, bool)>,
     capi_refs: Vec<u32>,
     capi_native: Vec<u32>,
     shared_tables: Vec<usize>,
@@ -1024,6 +1025,9 @@ native-simd=[]
         root.push_str("rt.bound_globals = host.bound_globals()?.into_iter().map(Some).collect();");
     }
     root.push_str(&m.init);
+    if !m.capi_table_exports.is_empty() {
+        writeln!(root, "rt.publish_tables(&{:?})?;", m.capi_table_exports)?;
+    }
     if !m.capi_global_exports.is_empty() {
         writeln!(root, "rt.bind_exports(&{:?});", m.capi_global_exports)?;
     }
