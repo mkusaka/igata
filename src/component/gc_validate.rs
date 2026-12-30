@@ -186,7 +186,7 @@ impl Check<'_> {
                 let StorageType::Val(ValType::Ref(r)) = a.0.element_type else {
                     return false;
                 };
-                let HeapType::Concrete(i) = r.heap_type() else {
+                let (HeapType::Concrete(i) | HeapType::Exact(i)) = r.heap_type() else {
                     return false;
                 };
                 let Some(pair) = i.as_core_type_id() else {
@@ -252,7 +252,7 @@ impl Check<'_> {
         let ValType::Ref(r) = core.first()? else {
             return None;
         };
-        let HeapType::Concrete(i) = r.heap_type() else {
+        let (HeapType::Concrete(i) | HeapType::Exact(i)) = r.heap_type() else {
             return None;
         };
         let id = i.as_core_type_id()?;
@@ -280,7 +280,7 @@ impl Check<'_> {
     // but a null value traps before registering the pending operation.
     fn buffer(&mut self, ty: C, t: ValType, array: bool, read: bool) -> bool {
         let ValType::Ref(r) = t else { return false };
-        let HeapType::Concrete(i) = r.heap_type() else {
+        let (HeapType::Concrete(i) | HeapType::Exact(i)) = r.heap_type() else {
             return false;
         };
         let Some(id) = i.as_core_type_id() else {

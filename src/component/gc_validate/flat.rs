@@ -35,6 +35,11 @@ impl Check<'_> {
                 let mut nodes = Vec::new();
                 for part in parts {
                     nodes.push(self.flatten(part, leaves, depth + 1)?);
+                    // An overflowing value uses its storage representation.
+                    // Avoid expanding the rest of a large nested record.
+                    if leaves.len() > 16 {
+                        return Ok(String::new());
+                    }
                 }
                 return Ok(format!("Form::Fields(&[{}])", nodes.join(",")));
             }
