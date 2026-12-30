@@ -66,13 +66,19 @@ fn signature(op: u8) -> (&'static str, &'static str) {
         0x86 | 0x87 | 0x8d | 0x8e => ("sp", "i"),
         0x88 => ("ss", "s"),
         0x89 => ("ss", "i"),
-        0x90 | 0x98 | 0xa0 => ("s", "s"),
-        0x91 => ("sii", "i"),
-        0x92 | 0x94 | 0x95 => ("spii", "ii"),
-        0x93 | 0x9c => ("sii", "s"),
-        0x9a | 0xa2 | 0xa3 => ("si", "i"),
-        0x9b => ("spii", "i"),
-        0xa4 => ("si", "s"),
+        0x90 => ("s", "w"),
+        0x98 => ("s", "u"),
+        0xa0 => ("s", "t"),
+        0x91 => ("wii", "i"),
+        0x92 | 0x94 | 0x95 => ("wpii", "ii"),
+        0x93 => ("wii", "s"),
+        0x99 => ("u", "i"),
+        0x9c => ("uii", "s"),
+        0x9a => ("ui", "i"),
+        0xa1 => ("t", "i"),
+        0xa2 | 0xa3 => ("ti", "i"),
+        0x9b => ("upii", "i"),
+        0xa4 => ("ti", "s"),
         0xb0 | 0xb1 | 0xb4 | 0xb5 => ("aii", "s"),
         0xb2 | 0xb3 | 0xb6 | 0xb7 => ("sai", "i"),
         _ => ("s", "i"),
@@ -81,13 +87,58 @@ fn signature(op: u8) -> (&'static str, &'static str) {
 fn types(s: &str, wide: bool) -> String {
     s.chars()
         .map(|c| match c {
-            's' => "externref ",
+            's' => "stringref ",
+            'w' => "stringview_wtf8 ",
+            'u' => "stringview_wtf16 ",
+            't' => "stringview_iter ",
             'p' if wide => "i64 ",
             'a' => "arrayref ",
             _ => "i32 ",
         })
         .collect()
 }
+// Validate the draft before erasing all four types to externref. These
+// disjoint shared heap types are temporary and never reach generated code.
+fn transport(text: &str, check: bool) -> Res<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut prev = "";
+    for t in Lexer::new(text).iter(0) {
+        let t = t?;
+        let word = t.src(text);
+        let heap = match word {
+            "string" | "stringref" => Some("extern"),
+            "stringview_wtf8" => Some("i31"),
+            "stringview_wtf16" => Some("struct"),
+            "stringview_iter" => Some("array"),
+            _ => None,
+        };
+        if let Some(heap) = heap {
+            let bare = word == "string"
+                || matches!(prev, "ref.null" | "null" | "ref" | "ref.test" | "ref.cast");
+            if check {
+                if !bare {
+                    out.push_str("(ref null ");
+                }
+                write!(out, "(shared {heap})")?;
+                if !bare {
+                    out.push(')');
+                }
+            } else {
+                out.push_str(if bare { "extern" } else { "externref" });
+            }
+        } else {
+            out.push_str(word);
+        }
+        if !matches!(
+            t.kind,
+            TokenKind::Whitespace | TokenKind::BlockComment | TokenKind::LineComment
+        ) {
+            prev = word;
+        }
+    }
+    Ok(out)
+}
+
 impl Site {
     pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {
         let dst = h - self.params;
@@ -154,7 +205,7 @@ pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::
                     return Err("expected a single string literal".into());
                 }
                 source.push_str(&text[at..t.offset]);
-                source.push_str("ref.null extern ");
+                source.push_str("ref.null string ");
                 at = literal.offset + literal.len as usize;
                 continue;
             }
@@ -191,17 +242,6 @@ pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::
                 },
                 mem,
             ));
-        } else if matches!(
-            word,
-            "stringref" | "string" | "stringview_iter" | "stringview_wtf8" | "stringview_wtf16"
-        ) {
-            source.push_str(&text[at..t.offset]);
-            source.push_str(if word == "string" {
-                "extern"
-            } else {
-                "externref"
-            });
-            at = t.offset + t.len as usize;
         }
     }
     let t = end
@@ -218,7 +258,7 @@ pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::
         write!(probe, "(func {prefix}{i} {check} unreachable)")?;
     }
     probe.push_str(&text[t.offset..]);
-    let (mut bytes, nested) = arrays(&probe)?;
+    let (mut bytes, nested) = arrays(&transport(&probe, false)?)?;
     super::half_lower::decode(&mut bytes)?;
     let (m, bodies) = parse(&bytes)?;
     let mut map = constructors::Map::new();
@@ -250,7 +290,21 @@ pub fn encode(text: &str, globals: &mut Globals) -> Res<(Vec<u8>, constructors::
         map.insert(f.index, constructors::Constructor::string(site));
     }
     source.push_str(&text[t.offset..]);
-    let (bytes, inner) = arrays(&source)?;
+    let (bytes, inner) = arrays(&transport(&source, false)?)?;
+    let (mut typed, _) = arrays(&transport(&source, true)?)?;
+    super::half_lower::decode(&mut typed)?;
+    if let Err(problem) = Validator::new_with_features(WasmFeatures::all()).validate_all(&typed) {
+        // Outer passes occasionally ask for an intentionally incomplete
+        // signature probe. It has to pass validation on the final pass.
+        let mut erased = bytes.clone();
+        super::half_lower::decode(&mut erased)?;
+        if Validator::new_with_features(WasmFeatures::all())
+            .validate_all(&erased)
+            .is_ok()
+        {
+            return Err(format!("invalid string or view type: {problem}").into());
+        }
+    }
     map.extend(inner);
     Ok((bytes, map))
 }

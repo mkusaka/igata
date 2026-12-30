@@ -122,8 +122,10 @@ draft binary encodings are outside these tests.
 - [Reference strings](../tests/guests/stringref.wat) implements the draft
   string operations for function bodies, including WTF-8, UTF-16, strict
   and lossy UTF-8, codepoint iteration and packed array access. Handles
-  use externref transport. The core validator cannot distinguish the view
-  types from each other. The arena charges UTF-16 units and iterator
+  use externref transport. Before erasure, an additional validation
+  pass assigns separate proxy types to strings, UTF-8 views, UTF-16 views
+  and iterators. [Negative tests](../tests/string_types.rs) cover branch
+  joins, calls, externrefs and raw binary parameter types. The arena charges UTF-16 units and iterator
   records against a per-instance budget. Global `string.const` initializers run in declaration
   order and use the same arena budget as body literals. The old binary type codes require
   explicit selection of the stringref dialect.

@@ -6,6 +6,53 @@ use wast::lexer::{Lexer, TokenKind};
 
 type Providers = BTreeMap<String, String>;
 
+// Transport assigned view types through the core printer using disjoint
+// shared heap types. Replace only typed lexical tokens, never payload text.
+fn string_heap(tag: u8) -> u8 {
+    match tag {
+        0x64 => 0x6f,
+        0x63 => 0x6c,
+        0x62 => 0x6b,
+        0x61 => 0x6a,
+        _ => unreachable!(),
+    }
+}
+fn restore_views(text: &str) -> Res<String> {
+    let mut out = String::new();
+    let mut at = 0;
+    let mut last = [""; 3];
+    for token in Lexer::new(text).iter(0) {
+        let t = token?;
+        if matches!(
+            t.kind,
+            TokenKind::Whitespace | TokenKind::BlockComment | TokenKind::LineComment
+        ) {
+            continue;
+        }
+        let w = t.src(text);
+        if matches!(last, ["null" | "ref.null", "(", "shared"]) {
+            let draft = match w {
+                "extern" => "string",
+                "i31" => "stringview_wtf8",
+                "struct" => "stringview_wtf16",
+                "array" => "stringview_iter",
+                _ => return Err("unexpected shared marker in stringref encoding".into()),
+            };
+            let start = text[..t.offset].rfind('(').ok_or("missing heap type")?;
+            let end = t.offset + t.len as usize;
+            if !text[end..].starts_with(')') {
+                return Err("incomplete shared marker".into());
+            }
+            out.push_str(&text[at..start]);
+            out.push_str(draft);
+            at = end + 1;
+        }
+        last = [last[1], last[2], w];
+    }
+    out.push_str(&text[at..]);
+    Ok(out)
+}
+
 fn leb(out: &mut Vec<u8>, mut n: u32) {
     while n >= 128 {
         out.push(128 | n as u8);
@@ -162,7 +209,7 @@ impl Draft<'_> {
             out.push(0x7b);
         } else if self.string && matches!(tag, 0x61..=0x64) {
             r.read_u8()?;
-            out.push(0x6f);
+            out.extend([0x63, 0x65, string_heap(tag)]);
         } else {
             let mut p = r.clone();
             r.read::<ValType>()?;
@@ -317,8 +364,8 @@ impl Draft<'_> {
                 *r = p;
                 continue;
             } else if self.string && tag == 0xd0 && (0x61..=0x64).contains(&p.clone().read_u8()?) {
-                p.read_u8()?;
-                out.extend([0xd0, 0x6f]);
+                let heap = string_heap(p.read_u8()?);
+                out.extend([0xd0, 0x65, heap]);
                 *r = p;
                 continue;
             }
@@ -424,7 +471,7 @@ impl Draft<'_> {
                         self.globals.insert(ordinal as usize, lit.to_vec());
                         self.expanded = total;
                         r = p;
-                        out.extend_from_slice(&[0xd0, 0x6f, 0x0b]);
+                        out.extend_from_slice(&[0xd0, 0x65, 0x6f, 0x0b]);
                     } else {
                         self.expr(&mut r, &mut out, true)?;
                     }
@@ -480,6 +527,11 @@ impl Draft<'_> {
     fn render(&self, wasm: &[u8]) -> Res<String> {
         use TokenKind::{BlockComment, LineComment, Whitespace};
         let text = wasmprinter::print_bytes(wasm)?;
+        let text = if self.string {
+            restore_views(&text)?
+        } else {
+            text
+        };
         let mut out = String::new();
         let mut at = 0;
         let mut count = 0;
