@@ -12,7 +12,7 @@ fn idx(t: ValType) -> Res<usize> {
     }
     Err("expected concrete graph type".into())
 }
-fn rules(m: &Module, a: usize, b: usize) -> Res<String> {
+pub(super) fn rules(m: &Module, a: usize, b: usize) -> Res<String> {
     let mut pairs = std::collections::BTreeMap::new();
     let mut queue = vec![(a, b)];
     let mut text = String::from("&[");
@@ -173,12 +173,12 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     let (m, bodies) = parse(&copy)?;
     for (f, _) in bodies.iter().rev().skip(map.len()).take(funcs.len()) {
         let sig = m.sig(f.index);
+        let src = idx(sig.params()[0])?;
+        let dst = idx(sig.results()[0])?;
+        rules(&m, src, dst)?;
         map.insert(
             f.index,
-            constructors::Constructor::freeze(
-                m.shared_types[idx(sig.params()[0])?],
-                rules(&m, idx(sig.params()[0])?, idx(sig.results()[0])?)?,
-            ),
+            constructors::Constructor::freeze(m.shared_types[src], src, dst),
         );
     }
     Ok((bytes, map))

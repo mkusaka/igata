@@ -35,6 +35,10 @@ pub fn fallback(
     original: wat::Error,
 ) -> Res<(Vec<u8>, super::constructors::Map)> {
     #[cfg(feature = "components")]
+    if let Some(bytes) = super::component::draft::wat(text)? {
+        return Ok((bytes, BTreeMap::new()));
+    }
+    #[cfg(feature = "components")]
     if let Some(bytes) = super::component::gc_wait::wat(text)? {
         return Ok((bytes, BTreeMap::new()));
     }
