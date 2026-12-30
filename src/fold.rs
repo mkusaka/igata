@@ -6,7 +6,53 @@ use wasmparser::Operator::{self, *};
 
 pub(crate) type Instruction<'a> = (Operator<'a>, usize, usize, bool);
 
+// Track straight-line copies by the defining instruction of their source.
+// Copy chains collapse to the oldest still-live definition. A source write
+// invalidates all its aliases without a scan of the other locals.
+fn copies(ops:&mut [Instruction<'_>],starts:&BTreeSet<usize>){
+    #[derive(Default)]
+    struct Definition{
+        version:usize,
+        source:Option<(u32,usize)>
+    }
+    let mut defs=BTreeMap::<u32,Definition>::new();
+    let mut previous=None;
+    for i in 0..ops.len(){
+        if ops[i].3||starts.contains(&i){
+            defs.clear();
+            previous=None;
+        }
+        if ops[i].3{continue}
+        match ops[i].0{
+            LocalGet{local_index}=>{
+                let source=defs.get(&local_index).and_then(|d|d.source)
+                    .filter(|(src,v)|defs.get(src).map_or(0,|d|d.version)==*v)
+                    .map_or(local_index,|(src,_)|src);
+                ops[i].0=LocalGet{local_index:source};
+                previous=Some(source);
+                continue
+            }
+            LocalSet{local_index}|LocalTee{local_index}=>{
+                if let Some(src)=previous{
+                    let key=(src,defs.get(&src).map_or(0,|d|d.version));
+                    if src==local_index||defs.get(&local_index).and_then(|d|d.source)==Some(key){
+                        if matches!(ops[i].0,LocalSet{..}){ops[i-1].0=Nop}
+                        ops[i].0=Nop;
+                    }else{
+                        defs.insert(local_index,Definition{version:i+1,source:Some(key)});
+                    }
+                }else if !defs.is_empty(){
+                    defs.insert(local_index,Definition{version:i+1,source:None});
+                }
+            }
+            _=>{}
+        }
+        previous=None;
+    }
+}
+
 pub(crate) fn simplify(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>, raw: &[u8]) {
+    copies(ops,starts);
     let mut known = Vec::<(usize, u64)>::new();
     // Track local definitions only within straight-line numeric code.
     // A read that cannot be replaced makes its defining write live.
@@ -100,6 +146,19 @@ pub(crate) fn simplify(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>, ra
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_are_killed_by_source_writes_and_block_boundaries(){
+        let get=|local_index|(LocalGet{local_index},0,3,false);
+        let set=|local_index|(LocalSet{local_index},1,4,false);
+        let mut ops=[get(0),set(1),get(1),set(2),get(0),set(2),get(3),set(0),get(2),set(1),get(1),get(1)];
+        copies(&mut ops,&BTreeSet::from([0,11]));
+        assert!(matches!(ops[2].0,LocalGet{local_index:0}));
+        assert!(matches!(ops[4].0,Nop)&&matches!(ops[5].0,Nop));
+        assert!(matches!(ops[8].0,LocalGet{local_index:2}));
+        assert!(matches!(ops[10].0,LocalGet{local_index:2}));
+        assert!(matches!(ops[11].0,LocalGet{local_index:1}));
+    }
 
     #[test]
     fn local_constants_fold_but_overwritten_traps_still_execute() {
