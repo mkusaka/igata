@@ -2,7 +2,11 @@
 //! Collect each change without touching the live table until evaluation succeeds.
 use super::*;
 
-type Rules = Vec<Vec<ColumnRule>>;
+#[path = "googlesql_constraints.rs"]
+mod constraints;
+use constraints::*;
+
+type Rules = Vec<TableRules>;
 
 fn enforce(table: &Table, rules: &[ColumnRule]) -> ResultOf<()> {
     if table.columns.len() != rules.len() {
@@ -96,17 +100,15 @@ impl Database {
                 if tables.len() != rules.len() {
                     return Err("catalog metadata mismatch".into());
                 }
-                for (table, checks) in tables.iter().zip(&rules) {
-                    enforce(table, checks)?
-                }
                 let mut next = Self::new(tables)?;
+                check_catalog(&next.tables, &rules, None)?;
                 next.rules = rules;
                 *self = next;
                 Ok((count, returned))
             }
             Change::Data(i, table, count) => {
                 validate(std::slice::from_ref(&table))?;
-                enforce(&table, &rules[i])?;
+                check_catalog(&self.tables, &rules, Some((i, &table)))?;
                 self.tables[i] = table;
                 Ok((count, returned))
             }
@@ -207,14 +209,11 @@ impl Analyzer {
         self.reject_clauses(
             s,
             &[
-                "w_1002_13",
                 "w_1002_17",
                 "w_1002_23",
                 "w_1002_24",
-                "w_1002_26",
                 "w_1002_32",
                 "w_1002_35",
-                "w_1002_39",
             ],
         )?;
         if ctas {
@@ -237,6 +236,8 @@ impl Analyzer {
         let mut checks = vec![];
         for c in self.list("w_1002_19", s)? {
             let (field, rule) = self.definition(&c, db)?;
+            let mut rule = rule;
+            rule.id = Some(self.column("w_920_11", &c)?);
             columns.push(field);
             checks.push(rule);
         }
@@ -258,6 +259,20 @@ impl Analyzer {
             columns,
             rows,
         };
+        let mut checks = TableRules {
+            columns: checks,
+            constraints: vec![],
+        };
+        let pk = self.read("w_1002_39", s)?;
+        if !pk.is_empty() {
+            checks.add(self.key(&pk, db)?, false)?;
+        }
+        for fk in self.list("w_1002_26", s)? {
+            checks.add(self.key(&fk, db)?, false)?;
+        }
+        for ck in self.list("w_1002_13", s)? {
+            checks.add(self.check(&ck)?, false)?;
+        }
         if let Some(i) = existing {
             rules[i] = checks;
             tables[i] = t
@@ -428,7 +443,7 @@ impl Analyzer {
             Ok(())
         };
         if kind == 64 {
-            let rows = self.insert_rows(s, original, &rules[i], db, outer)?;
+            let rows = self.insert_rows(s, original, &rules[i].columns, db, outer)?;
             let n = rows.len();
             if original.rows.len().saturating_add(n) > 1_000_000 {
                 return Err("table row limit exceeded".into());
@@ -444,7 +459,7 @@ impl Analyzer {
         let predicate = self.expr(&where_node)?;
         let updates = if kind == 67 {
             let items = self.list("w_1447_66", s)?;
-            self.assignments(items, original, &rules[i])?
+            self.assignments(items, original, &rules[i].columns)?
         } else {
             vec![]
         };
@@ -620,21 +635,31 @@ impl Analyzer {
     fn alter(&mut self, s: &[u8], db: &Execution<'_>, rules: &mut Rules) -> ResultOf<Change> {
         let name = self.single_name("w_847_17", s)?;
         let mut tables = db.tables.to_vec();
-        let Some((table, checks)) = tables
-            .iter_mut()
-            .zip(rules)
-            .find(|(t, _)| t.name.eq_ignore_ascii_case(&name))
+        let Some(i) = tables
+            .iter()
+            .position(|t| t.name.eq_ignore_ascii_case(&name))
         else {
             if self.num("w_847_14", s)? != 0 {
                 return Ok(Change::Catalog(tables, 0));
             }
             return Err(format!("unknown table {name}"));
         };
+        let table = &mut tables[i];
         db.rows(table.rows.len())?;
         for action in self.list("w_847_10", s)? {
             let kind = self.num("w_1293_23", &action)?;
             db.work(table.rows.len())?;
+            let checks = &mut rules[i].columns;
             match kind {
+                164 => {
+                    let node = self.read("w_789_8", &action)?;
+                    rules[i].add(self.key(&node, db)?, self.num("w_789_10", &action)? != 0)?;
+                }
+                165 => {
+                    let name = string(&self.read("w_1035_7", &action)?)?;
+                    rules[i].remove(Some(&name), self.num("w_1035_5", &action)? != 0)?;
+                }
+                185 => rules[i].remove(None, self.num("w_1043_5", &action)? != 0)?,
                 132 => {
                     let c = self.read("w_785_8", &action)?;
                     let (field, rule) = self.definition(&c, db)?;
@@ -659,7 +684,11 @@ impl Analyzer {
                     }
                     checks.push(rule);
                 }
-                139 => table.name = self.single_name("w_1353_7", &action)?,
+                139 => {
+                    let new = self.single_name("w_1353_7", &action)?;
+                    rename(rules, i, &table.name, None, &new);
+                    table.name = new;
+                }
                 133 | 186 | 182 | 179 | 199 | 200 => {
                     let (col, if_exists) = match kind {
                         133 => ("w_1033_7", "w_1033_5"),
@@ -672,6 +701,17 @@ impl Analyzer {
                         Err(_) if self.num(if_exists, &action)? != 0 => continue,
                         Err(e) => return Err(e),
                     };
+                    if matches!(kind, 133 | 182)
+                        && rules[i]
+                            .constraints
+                            .iter()
+                            .any(|c| matches!(c.kind, ConstraintKind::Check(_)))
+                    {
+                        return Err(
+                            "drop CHECK constraints before dropping or retyping columns".into()
+                        );
+                    }
+                    let checks = &mut rules[i].columns;
                     if kind == 179 {
                         checks[pos].required = false;
                     } else if kind == 199 {
@@ -690,6 +730,13 @@ impl Analyzer {
                         if index(table, &new_name).is_ok_and(|i| i != pos) {
                             return Err(format!("duplicate column {new_name}"));
                         }
+                        rename(
+                            rules,
+                            i,
+                            &table.name,
+                            Some(&table.columns[pos].0),
+                            &new_name,
+                        );
                         table.columns[pos].0 = new_name;
                     } else {
                         self.reject_clauses(&action, &["w_825_14"])?;
@@ -800,7 +847,7 @@ impl Analyzer {
         let source = self.input("w_1283_14", s)?;
         let cond = self.read("w_1283_16", s)?;
         let on = self.expr(&cond)?;
-        let clauses = self.clauses(s, table, &rules[i])?;
+        let clauses = self.clauses(s, table, &rules[i].columns)?;
         // Materialize both sides before writing. Inserted rows never
         // participate in matching, even in a self-merge.
         let rhs = source.rows(db, outer)?;
@@ -860,7 +907,8 @@ impl Analyzer {
                 if result.rows.len() >= 1_000_000 {
                     return Err("table row limit exceeded".into());
                 }
-                let mut output = insert_template(&rules[i], items.iter().map(|(col, _)| *col), db)?;
+                let mut output =
+                    insert_template(&rules[i].columns, items.iter().map(|(col, _)| *col), db)?;
                 for (pos, expr) in items {
                     output[*pos] = expr.eval(row, db)?
                 }
@@ -1064,8 +1112,8 @@ fn defaults_and_required_columns() -> ResultOf<()> {
         "UPDATE t SET qty=NULL WHERE id=2",
         "ALTER TABLE t ADD COLUMN x STRING NOT NULL",
         "ALTER TABLE t ALTER COLUMN qty SET DEFAULT 'wrong'",
-        "CREATE TABLE p(id INT64 PRIMARY KEY NOT ENFORCED)",
-        "CREATE TABLE c(id INT64, CHECK (id>0))",
+        "CREATE TABLE p(id INT64 UNIQUE)",
+        "CREATE TABLE c(id INT64 CHECK (id>0))",
     ] {
         assert!(db.execute(statement).is_err(), "{statement}");
         assert_eq!(db.tables(), before);

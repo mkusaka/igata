@@ -220,8 +220,8 @@ INSERT VALUES and INSERT SELECT with optional target columns, UPDATE,
 DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
 INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
-zero. Use one unqualified table name. Primary keys, CHECK and foreign key constraints, generated
-columns, partitioned tables and nested update targets are outside this subset. Use the closure API for transactions
+zero. Use one unqualified table name. Generated columns, partitioned tables and
+nested update targets are outside this subset. Use the closure API for transactions
 instead of submitting a multi-statement SQL script.
 
 CREATE TABLE and ADD COLUMN accept NOT NULL and typed DEFAULT expressions
@@ -241,6 +241,26 @@ INT64 to DOUBLE. The conversion follows floating-point rounding, so large
 integers may lose precision. Column positions track renames and drops.
 A prepared query rejects a changed schema. A failed change leaves the
 prior catalog intact.
+
+CREATE TABLE accepts single or composite PRIMARY KEY and FOREIGN KEY
+constraints and table-level CHECK expressions. Enforced primary keys
+reject NULLs and duplicate tuples. CHECK rejects FALSE and accepts SQL
+NULL. A foreign key requires a matching referenced tuple. The referenced
+columns need not be a declared primary key. MATCH SIMPLE skips tuples
+with any NULL. MATCH FULL skips only all-NULL tuples and rejects partial
+NULLs. Only NO ACTION is supported. NOT ENFORCED keeps the metadata
+without restricting row values. Non-scalar keys are unsupported.
+
+ALTER TABLE supports ADD PRIMARY KEY, ADD FOREIGN KEY, DROP PRIMARY KEY
+and DROP CONSTRAINT by name. The host validates existing rows on ADD,
+tracks renamed columns and tables, and rejects missing or incompatible
+references after schema changes. Drop CHECK constraints before dropping
+or changing a column type. The analyzer rejects inline CHECK, ALTER
+TABLE ADD CHECK and UNIQUE. All enforced constraints apply to the
+statement’s final state, including parent deletes, TRUNCATE and MERGE.
+Validation scans affected tables and builds temporary key sets within
+a separate execution budget. The database keeps constraint metadata
+outside the guest’s column catalog and does not use keys for planning.
 
 UPDATE FROM reads a snapshot of its source. Multiple matches for one
 target row fail the entire statement. INSERT, UPDATE and DELETE accept
@@ -365,13 +385,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 31 invalid inputs. These include
+status, empty stdout and a diagnostic for 34 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Eight
+invalid parameter declarations, malformed arrays and malformed SQL. Eleven
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
-and UPDATE FROM matches, NOT NULL failures and negative aggregate limits.
-Eighteen valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
+failures and negative aggregate limits.
+Nineteen valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,

@@ -1,0 +1,393 @@
+//! Table constraints keep owned expression plans and column names, never guest handles.
+use super::*;
+use ConstraintKind::*;
+
+impl Constraint {
+    fn label(&self) -> &str {
+        if self.name.is_empty() {
+            "(unnamed)"
+        } else {
+            &self.name
+        }
+    }
+}
+
+impl TableRules {
+    pub(super) fn add(&mut self, constraint: Constraint, if_missing: bool) -> ResultOf<()> {
+        if self.constraints.iter().any(|c| {
+            (matches!(c.kind, Primary(_)) && matches!(constraint.kind, Primary(_)))
+                || (!c.name.is_empty() && c.name.eq_ignore_ascii_case(&constraint.name))
+        }) {
+            return if if_missing {
+                Ok(())
+            } else {
+                Err("duplicate table constraint".into())
+            };
+        }
+        self.constraints.push(constraint);
+        Ok(())
+    }
+    pub(super) fn remove(&mut self, name: Option<&str>, if_exists: bool) -> ResultOf<()> {
+        if let Some(pos) = self.constraints.iter().position(|c| match name {
+            Some(s) => c.name.eq_ignore_ascii_case(s),
+            None => matches!(c.kind, Primary(_)),
+        }) {
+            self.constraints.remove(pos);
+        } else if !if_exists {
+            return Err("unknown table constraint".into());
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn rename(rules: &mut Rules, i: usize, table: &str, column: Option<&str>, new: &str) {
+    let update = |list: &mut Vec<String>| {
+        if let Some(name) = column {
+            for n in list {
+                if name.eq_ignore_ascii_case(n) {
+                    *n = new.to_owned();
+                }
+            }
+        }
+    };
+    for (j, rule) in rules.iter_mut().enumerate() {
+        for c in &mut rule.constraints {
+            match &mut c.kind {
+                Primary(names) if i == j => update(names),
+                Foreign {
+                    local,
+                    target,
+                    remote,
+                    ..
+                } => {
+                    if i == j {
+                        update(local)
+                    }
+                    if table.eq_ignore_ascii_case(target) {
+                        if column.is_some() {
+                            update(remote)
+                        } else {
+                            *target = new.to_owned()
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl Analyzer {
+    fn names(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<String>> {
+        self.list(method, node)?
+            .iter()
+            .map(|item| string(item))
+            .collect()
+    }
+    pub(super) fn key(&mut self, node: &[u8], db: &Execution<'_>) -> ResultOf<Constraint> {
+        match self.num("w_1293_23", node)? {
+            93 => {
+                self.reject_clauses(node, &["w_1329_25"])?;
+                Ok(Constraint {
+                    name: string(&self.read("w_1329_19", node)?)?,
+                    enforced: self.num("w_1329_37", node)? == 0,
+                    kind: Primary(self.names("w_1329_11", node)?),
+                })
+            }
+            111 => {
+                self.reject_clauses(node, &["w_1097_25"])?;
+                if self.num("w_1097_14", node)? != 1 || self.num("w_1097_57", node)? != 1 {
+                    return Err("only NO ACTION foreign keys are supported".into());
+                }
+                let full = match self.num("w_1097_18", node)? {
+                    1 => false,
+                    2 => true,
+                    _ => return Err("unsupported FOREIGN KEY match mode".into()),
+                };
+                let handle = self.read("w_1097_33", node)?;
+                let ptr = take_field(10, &handle)?.0;
+                let pos = self
+                    .tables
+                    .iter()
+                    .position(|h| h == ptr)
+                    .ok_or("unregistered reference table")?;
+                let target = &db.tables[pos];
+                // The catalog limits columns to 127 so packed offsets are one byte.
+                let data = self.read("w_1097_29", node)?;
+                let remote = take_field(10, &data)?
+                    .0
+                    .iter()
+                    .map(|&n| {
+                        target
+                            .columns
+                            .get(n as usize)
+                            .map(|(name, _)| name.clone())
+                            .ok_or("invalid foreign key offset".to_string())
+                    })
+                    .collect::<ResultOf<_>>()?;
+                Ok(Constraint {
+                    name: string(&self.read("w_1097_12", node)?)?,
+                    enforced: self.num("w_1097_16", node)? != 0,
+                    kind: Foreign {
+                        local: self.names("w_1097_35", node)?,
+                        target: target.name.clone(),
+                        remote,
+                        full,
+                    },
+                })
+            }
+            _ => Err("unsupported table constraint".into()),
+        }
+    }
+    pub(super) fn check(&mut self, node: &[u8]) -> ResultOf<Constraint> {
+        self.reject_clauses(node, &["w_909_17"])?;
+        let expression = self.read("w_909_13", node)?;
+        Ok(Constraint {
+            name: string(&self.read("w_909_9", node)?)?,
+            enforced: self.num("w_909_11", node)? != 0,
+            kind: Check(Rc::new(self.expr(&expression)?)),
+        })
+    }
+}
+
+fn offsets(table: &Table, names: &[String]) -> ResultOf<Vec<usize>> {
+    if names.is_empty() {
+        return Err("empty key".into());
+    }
+    let mut seen = BTreeSet::new();
+    names
+        .iter()
+        .map(|name| {
+            let i = index(table, name)?;
+            if matches!(table.columns[i].1, Type::Struct(_) | Type::Array(_)) || !seen.insert(i) {
+                return Err(format!("invalid key column {name}"));
+            }
+            Ok(i)
+        })
+        .collect()
+}
+fn tuple<'a>(row: &'a [Value], positions: &[usize]) -> Vec<&'a Value> {
+    positions.iter().map(|&i| &row[i]).collect()
+}
+fn key_set<'a>(
+    db: &Execution<'_>,
+    table: &'a Table,
+    cols: &[usize],
+    primary: bool,
+) -> ResultOf<BTreeSet<Vec<&'a Value>>> {
+    db.work(table.rows.len().saturating_mul(cols.len()))?;
+    db.bytes(
+        table
+            .rows
+            .len()
+            .saturating_mul(64 + std::mem::size_of_val(cols)),
+    )?;
+    let mut set = BTreeSet::new();
+    for row in &table.rows {
+        let key = tuple(row, cols);
+        if key.contains(&&Null) {
+            if primary {
+                return Err(format!("NULL in PRIMARY KEY of {}", table.name));
+            }
+        } else if !set.insert(key) && primary {
+            return Err(format!("duplicate PRIMARY KEY in {}", table.name));
+        }
+    }
+    Ok(set)
+}
+
+// Validate a candidate schema or a single table replacement. Rechecking
+// incoming references also catches DELETE, TRUNCATE and parent key updates.
+pub(super) fn check_catalog(
+    tables: &[Table],
+    rules: &Rules,
+    replacement: Option<(usize, &Table)>,
+) -> ResultOf<()> {
+    let db = Execution::new(tables);
+    let mut view = tables.iter().collect::<Vec<_>>();
+    if let Some((i, t)) = replacement {
+        view[i] = t
+    }
+    for (i, (&table, rule)) in view.iter().zip(rules).enumerate() {
+        let changed = replacement.is_none_or(|(j, _)| i == j);
+        if changed {
+            enforce(table, &rule.columns)?;
+        }
+        for c in &rule.constraints {
+            match &c.kind {
+                Primary(names) if changed => {
+                    let cols = offsets(table, names)?;
+                    if c.enforced {
+                        key_set(&db, table, &cols, true)?;
+                    }
+                }
+                Check(expr) if changed && c.enforced => {
+                    db.work(table.rows.len().saturating_mul(rule.columns.len()))?;
+                    for values in &table.rows {
+                        let mut row = Row::default();
+                        for (col, value) in rule.columns.iter().zip(values) {
+                            if let Some(id) = col.id {
+                                row.insert(id, value.clone())
+                            }
+                        }
+                        match expr.eval(&row, &db)? {
+                            Bool(true) | Null => {}
+                            Bool(false) => {
+                                return Err(format!(
+                                    "CHECK constraint {} failed on {}",
+                                    c.label(),
+                                    table.name
+                                ));
+                            }
+                            _ => return Err("CHECK must evaluate to BOOL".into()),
+                        }
+                    }
+                }
+                Foreign {
+                    local,
+                    target,
+                    remote,
+                    full,
+                } => {
+                    if !changed
+                        && !replacement.is_some_and(|(_, t)| target.eq_ignore_ascii_case(&t.name))
+                    {
+                        continue;
+                    }
+                    let parent = view
+                        .iter()
+                        .find(|t| target.eq_ignore_ascii_case(&t.name))
+                        .ok_or_else(|| format!("FOREIGN KEY references missing table {target}"))?;
+                    let src = offsets(table, local)?;
+                    let dst = offsets(parent, remote)?;
+                    if src.len() != dst.len()
+                        || src
+                            .iter()
+                            .zip(&dst)
+                            .any(|(&a, &b)| table.columns[a].1 != parent.columns[b].1)
+                    {
+                        return Err("FOREIGN KEY type mismatch".into());
+                    }
+                    if !c.enforced {
+                        continue;
+                    }
+                    let keys = key_set(&db, parent, &dst, false)?;
+                    db.work(table.rows.len().saturating_mul(src.len()))?;
+                    for row in &table.rows {
+                        let key = tuple(row, &src);
+                        if key.contains(&&Null) && (!*full || key.iter().all(|v| **v == Null)) {
+                            continue;
+                        }
+                        if !keys.contains(&key) {
+                            return Err(format!(
+                                "FOREIGN KEY {} failed on {}",
+                                c.label(),
+                                table.name
+                            ));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn composite_primary_and_check() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(id INT64, label STRING, qty INT64, PRIMARY KEY(id,label), CONSTRAINT positive CHECK(qty>0))")?;
+    db.execute("INSERT t VALUES (1,'a',NULL),(1,'b',2)")?;
+    let before = db.tables().to_vec();
+    for (stmt, msg) in [
+        ("INSERT t VALUES (2,'a',1),(1,'b',3)", "PRIMARY KEY"),
+        ("UPDATE t SET label='x' WHERE TRUE", "PRIMARY KEY"),
+        ("INSERT t VALUES (NULL,'c',2)", "PRIMARY KEY"),
+        ("UPDATE t SET qty=0 WHERE TRUE", "CHECK"),
+    ] {
+        let error = db.execute(stmt).unwrap_err();
+        assert!(error.contains(msg), "{error}");
+        assert_eq!(db.tables(), before);
+    }
+    db.execute("ALTER TABLE t RENAME COLUMN label TO name")?;
+    db.execute("ALTER TABLE t RENAME COLUMN qty TO units")?;
+    assert!(db.execute("UPDATE t SET units=-1 WHERE TRUE").is_err());
+    db.execute("ALTER TABLE t DROP CONSTRAINT positive")?;
+    db.execute("ALTER TABLE t DROP PRIMARY KEY")?;
+    db.execute("UPDATE t SET units=-1, name='c' WHERE TRUE")?;
+    assert!(
+        db.execute("ALTER TABLE t ADD PRIMARY KEY (id,name)")
+            .is_err()
+    );
+    db.execute("ALTER TABLE t ADD PRIMARY KEY (id,name) NOT ENFORCED")?;
+    db.execute("INSERT t VALUES (1,'c',NULL)")?;
+    Ok(())
+}
+
+#[test]
+fn referential_integrity_and_rollback() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE p(id INT64 PRIMARY KEY)")?;
+    db.execute("INSERT p VALUES(1),(2)")?;
+    db.execute("CREATE TABLE c(ref_id INT64, CONSTRAINT fk FOREIGN KEY(ref_id) REFERENCES p(id))")?;
+    db.execute("INSERT c VALUES(1),(1),(NULL)")?;
+    let before = db.tables().to_vec();
+    for statement in [
+        "DELETE p WHERE id=1",
+        "TRUNCATE TABLE p",
+        "DROP TABLE p",
+        "UPDATE p SET id=9 WHERE id=1",
+        "INSERT c VALUES(2),(3)",
+        "ALTER TABLE c DROP COLUMN ref_id",
+        "ALTER TABLE p ALTER COLUMN id SET DATA TYPE DOUBLE",
+        "CREATE OR REPLACE TABLE p AS SELECT 3 AS id",
+    ] {
+        assert!(db.execute(statement).is_err(), "{statement}");
+        assert_eq!(db.tables(), before);
+    }
+    db.execute("ALTER TABLE p RENAME COLUMN id TO num")?;
+    db.execute("ALTER TABLE p RENAME TO parent")?;
+    db.execute("ALTER TABLE c RENAME COLUMN ref_id TO num")?;
+    db.execute("DELETE parent WHERE num=2")?;
+    assert!(
+        db.transaction(|tx| {
+            tx.execute("INSERT parent VALUES(3)")?;
+            tx.execute("INSERT c VALUES(3)")?;
+            tx.execute("DELETE parent WHERE num=1")
+        })
+        .is_err()
+    );
+    assert_eq!(db.tables()[0].rows, [vec![Int(1)]]);
+    assert!(db.execute("INSERT c VALUES(3)").is_err());
+    db.execute("ALTER TABLE c DROP CONSTRAINT fk")?;
+    db.execute("INSERT c VALUES(3)")?;
+    assert!(
+        db.execute("ALTER TABLE c ADD CONSTRAINT fk FOREIGN KEY (num) REFERENCES parent(num)")
+            .is_err()
+    );
+    db.execute(
+        "ALTER TABLE c ADD CONSTRAINT fk FOREIGN KEY (num) REFERENCES parent(num) NOT ENFORCED",
+    )?;
+    db.execute("DELETE parent WHERE TRUE")?;
+    Ok(())
+}
+
+#[test]
+fn full_match_and_unenforced_checks() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE p(a INT64,b STRING, PRIMARY KEY(a,b))")?;
+    db.execute("INSERT p VALUES(1,'b')")?;
+    db.execute("CREATE TABLE c(x INT64,y STRING, FOREIGN KEY(x,y) REFERENCES p(a,b) MATCH FULL, CHECK(x<0) NOT ENFORCED)")?;
+    db.execute("INSERT c VALUES (NULL,NULL),(1,'b')")?;
+    assert!(
+        db.execute("INSERT c VALUES(1,NULL)")
+            .unwrap_err()
+            .contains("FOREIGN KEY")
+    );
+    assert!(
+        db.execute("CREATE TABLE d(x INT64, FOREIGN KEY(x) REFERENCES p(a) ON DELETE CASCADE)")
+            .is_err()
+    );
+    Ok(())
+}

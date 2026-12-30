@@ -241,14 +241,39 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
 // from public Table so callers can still supply simple row batches.
 #[derive(Clone, Default)]
 struct ColumnRule {
+    id: Option<Column>,
     required: bool,
     default: Option<Rc<Value>>,
+}
+
+#[derive(Clone)]
+struct Constraint {
+    name: String,
+    enforced: bool,
+    kind: ConstraintKind,
+}
+#[derive(Clone)]
+enum ConstraintKind {
+    Primary(Vec<String>),
+    Foreign {
+        local: Vec<String>,
+        target: String,
+        remote: Vec<String>,
+        full: bool,
+    },
+    Check(Rc<Expr>),
+}
+
+#[derive(Clone, Default)]
+struct TableRules {
+    columns: Vec<ColumnRule>,
+    constraints: Vec<Constraint>,
 }
 
 /// A translated analyzer and its registered in-memory tables.
 pub struct Database {
     analyzer: Analyzer,
-    rules: Vec<Vec<ColumnRule>>,
+    rules: Vec<TableRules>,
     tables: Vec<Table>,
 }
 
@@ -259,7 +284,10 @@ impl Database {
             analyzer: Analyzer::new(&tables)?,
             rules: tables
                 .iter()
-                .map(|t| vec![ColumnRule::default(); t.columns.len()])
+                .map(|t| TableRules {
+                    columns: vec![ColumnRule::default(); t.columns.len()],
+                    ..Default::default()
+                })
                 .collect(),
             tables,
         })

@@ -78,9 +78,13 @@ fi
     --entry w_827_8 --entry w_916_11 --entry w_916_15 --entry w_916_19 --entry w_916_21 --entry w_916_33 \
     --entry w_918_8 \
     --entry w_1361_12 --entry w_1361_18 --entry w_1361_8 \
+    --entry w_1035_5 --entry w_1035_7 --entry w_1043_5 --entry w_1097_12 --entry w_1097_14 --entry w_1097_16 \
+    --entry w_1097_18 --entry w_1097_25 --entry w_1097_29 --entry w_1097_33 --entry w_1097_35 --entry w_1097_57 \
+    --entry w_1329_11 --entry w_1329_19 --entry w_1329_25 --entry w_1329_37 --entry w_789_10 --entry w_789_8 \
+    --entry w_909_11 --entry w_909_13 --entry w_909_17 --entry w_909_9 --entry w_920_11 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -230,3 +234,16 @@ printf 'item\tqty\tx\tact\napple\t10\t11\tUPDATE\napple\t11\t12\tUPDATE\n' > "$w
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --table "sales=$work/sales.tsv" --execute 'UPDATE sales t SET qty=s.qty FROM sales s WHERE t.item=s.item'
 grep -Fq 'multiple source rows' "$work/err"
+"$cli" --execute 'CREATE TABLE items(id INT64 PRIMARY KEY,qty INT64, CHECK(qty>0))' \
+    --execute 'CREATE TABLE cart(id INT64, FOREIGN KEY (id) REFERENCES items(id))' \
+    --execute 'INSERT items VALUES (1,5)' --execute 'INSERT cart VALUES (1)' \
+    'SELECT id,qty FROM cart JOIN items USING(id)' > "$work/out.tsv"
+printf 'id\tqty\n1\t5\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TABLE t(x INT64 PRIMARY KEY)' --execute 'INSERT t VALUES (1),(1)'
+grep -Fq 'PRIMARY KEY' "$work/err"
+expect_error --execute 'CREATE TABLE t(x INT64, CHECK(x>0))' --execute 'INSERT t VALUES (0)'
+grep -Fq 'CHECK' "$work/err"
+expect_error --execute 'CREATE TABLE p(id INT64 PRIMARY KEY)' \
+    --execute 'CREATE TABLE c(id INT64, FOREIGN KEY(id) REFERENCES p(id))' --execute 'INSERT c VALUES (7)'
+grep -Fq 'FOREIGN KEY' "$work/err"
