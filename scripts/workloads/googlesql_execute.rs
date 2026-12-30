@@ -16,6 +16,9 @@ use values::{like, number, substring};
 #[path = "googlesql_bytes.rs"]
 mod binary;
 pub use binary::{base64, from_base64};
+#[path = "googlesql_decimal.rs"]
+mod decimal;
+pub use decimal::Numeric;
 type Column = u64;
 // An outer binding can hold the same large array for every UNNEST row.
 // Share immutable cells across row copies, including join candidates.
@@ -108,6 +111,8 @@ pub enum Type {
     Double,
     Date,
     Bool,
+    Numeric,
+    BigNumeric,
     Bytes,
     String,
 }
@@ -122,6 +127,7 @@ pub enum Value {
     Struct(Vec<(String, Value)>),
     Double(Float64),
     Date(CivilDate),
+    Numeric(Numeric),
     Bytes(Vec<u8>),
     Text(String),
 }
@@ -159,6 +165,13 @@ impl Type {
                     .zip(values)
                     .all(|((name, ty), (n, v))| *name == n && ty.accepts(v));
         }
+        if let Value::Numeric(n) = v {
+            return if n.big() {
+                self == Self::BigNumeric
+            } else {
+                self == Self::Numeric
+            };
+        }
         if let (Self::Array(ty), Array(values)) = (self, v) {
             return !matches!(ty, Self::Array(_)) && values.iter().all(|item| ty.accepts(item));
         }
@@ -180,6 +193,8 @@ impl Type {
             Type::Int64 => 3,
             Type::Bool => 6,
             Type::Double => 8,
+            Type::Numeric => 24,
+            Type::BigNumeric => 25,
             Type::Bytes => 10,
             Type::String => 9,
             Type::Date => 11,
@@ -439,6 +454,19 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Value::Numeric(n), Type::String) => Ok(Text(n.to_string())),
+        (Value::Numeric(n), Type::Int64) => n.int().map(Int),
+        (Value::Numeric(n), Type::Double) => n.to_string().parse().map(Double),
+        (v, Type::Numeric | Type::BigNumeric) => {
+            let text = match v {
+                Text(s) => s,
+                Int(i) => i.to_string(),
+                Double(f) => f.to_string(),
+                Value::Numeric(n) => n.to_string(),
+                _ => return Err("unsupported decimal cast".into()),
+            };
+            Numeric::parse(&text, ty == Type::BigNumeric).map(Value::Numeric)
+        }
         (Bytes(b), Type::String) => String::from_utf8(b)
             .map(Text)
             .map_err(|_| "invalid UTF-8".into()),
@@ -733,6 +761,13 @@ impl Expr {
             {
                 return binary::eval(name, a, tables);
             }
+            ("parse_numeric" | "parse_bignumeric", _) => return decimal::eval(name, &args),
+            (
+                "$add" | "$subtract" | "$multiply" | "$divide" | "$unary_minus" | "safe_add"
+                | "safe_negate" | "safe_subtract" | "safe_multiply" | "safe_divide" | "floor"
+                | "ceil" | "round" | "trunc" | "div" | "mod" | "abs" | "sign",
+                a,
+            ) if a.iter().any(|v| matches!(v, Value::Numeric(_))) => return decimal::eval(name, a),
             ("$and", _) => Bool(true),
             ("$or", _) => Bool(false),
             ("$not", [Bool(b)]) => Bool(!b),
@@ -926,6 +961,7 @@ mod statistics;
 struct Accumulator {
     groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
     best: Option<Box<Value>>,
+    decimal: Option<Box<decimal::Total>>,
     moments: Option<Box<statistics::Moments>>,
     pending: Vec<Row>,
     seen: BTreeSet<Value>,
@@ -939,6 +975,7 @@ impl Accumulator {
         Self {
             groups: None,
             best: None,
+            decimal: None,
             moments: None,
             pending: vec![],
             seen: BTreeSet::new(),
@@ -1090,6 +1127,9 @@ impl Accumulator {
         match (func.name.as_str(), &v) {
             ("count", _) | ("countif", Bool(true)) => {}
             ("countif", Bool(false)) => return Ok(()),
+            ("sum" | "avg", Value::Numeric(_)) => {
+                self.decimal.get_or_insert_with(Default::default).push(&v)?
+            }
             ("sum" | "avg", Int(n)) => self.integer += i128::from(*n),
             ("sum" | "avg", Double(n)) => *self.floating.get_or_insert(0.0) += n.get(),
             ("min" | "logical_and", _) => {
@@ -1191,6 +1231,9 @@ impl Accumulator {
         match func.name.as_str() {
             "$count_star" | "count" | "countif" => Ok(Int(self.count)),
             "sum" | "avg" if self.count == 0 => Ok(Null),
+            "sum" | "avg" if self.decimal.is_some() => {
+                self.decimal.as_ref().unwrap().finish(&func.name)
+            }
             "avg" => number(self.floating.unwrap_or(self.integer as f64) / self.count as f64),
             "sum" => match self.floating {
                 Some(n) => number(n),
@@ -1502,7 +1545,7 @@ fn prefix_totals(
     let mut state = Accumulator::new();
     for r in rows {
         state.push(func, r, tables)?;
-        if state.floating.is_some() {
+        if state.floating.is_some() || state.decimal.is_some() {
             return Ok(vec![]);
         }
         prefix.push(Totals {
@@ -3054,6 +3097,40 @@ fn navigation_null_modes_within_frames() -> ResultOf<()> {
             vec![Int(7), Null],
             vec![Null, Int(9)],
             vec![Int(7), Null],
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn decimal_guest_scalars_and_arrays() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let n = |s: &str| Value::Numeric(Numeric::parse(s, false).unwrap());
+    let big = |s: &str| Value::Numeric(Numeric::parse(s, true).unwrap());
+    let result=db.query("SELECT NUMERIC '0.1'+NUMERIC '0.2',BIGNUMERIC '1.234567890123456789'/2,ROUND(NUMERIC '2.5',0,'ROUND_HALF_EVEN'),SAFE_DIVIDE(NUMERIC '1',0), PARSE_NUMERIC('1,000.500'),ARRAY_AVG([NUMERIC '1.1',NUMERIC '2.2',NULL])")?;
+    assert_eq!(
+        result.rows,
+        [vec![
+            n("0.3"),
+            big("0.6172839450617283945"),
+            n("2"),
+            Null,
+            n("1000.5"),
+            n("1.65")
+        ]]
+    );
+    Ok(())
+}
+#[test]
+fn decimal_guest_totals_and_windows() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let n = |s: &str| Value::Numeric(Numeric::parse(s, false).unwrap());
+    let result=db.script("CREATE TABLE amounts(x NUMERIC);INSERT amounts VALUES(NUMERIC '1.5'),(NUMERIC '2.25'); SELECT SUM(x) OVER(ORDER BY x),AVG(x) OVER(),SUM(x) OVER(ORDER BY x ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), CAST(x AS INT64) FROM amounts ORDER BY x;")?;
+    assert_eq!(
+        result.rows,
+        [
+            vec![n("1.5"), n("1.875"), n("1.5"), Int(2)],
+            vec![n("3.75"), n("1.875"), n("3.75"), Int(2)]
         ]
     );
     Ok(())

@@ -95,10 +95,10 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
-        32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026,
-        13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008,
-        12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13,
-        14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006,
+        13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043,
+        12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41,
+        12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -270,6 +270,15 @@ impl Analyzer {
             match self.num("w_1570_158", &v)? {
                 3 => Int(self.num("w_1570_137", &v)? as i64),
                 6 => Bool(self.num("w_1570_118", &v)? != 0),
+                kind @ (24 | 25) => {
+                    let (get, fmt) = if kind == 24 {
+                        ("w_1570_150", "w_756_36")
+                    } else {
+                        ("w_1570_117", "w_653_37")
+                    };
+                    let n = self.read(get, &v)?;
+                    Value::Numeric(Numeric::parse(&string(&self.read(fmt, &n)?)?, kind == 25)?)
+                }
                 10 => {
                     let data = self.read("w_1570_119", &v)?;
                     Bytes(if data.is_empty() {
@@ -451,7 +460,10 @@ impl Analyzer {
                 }
                 if !matches!(
                     name.as_str(),
-                    "if" | "nullif"
+                    "parse_numeric"
+                        | "parse_bignumeric"
+                        | "if"
+                        | "nullif"
                         | "ifnull"
                         | "coalesce"
                         | "$make_array"
@@ -531,6 +543,8 @@ impl Analyzer {
                     8 => Type::Double,
                     11 => Type::Date,
                     6 => Type::Bool,
+                    24 => Type::Numeric,
+                    25 => Type::BigNumeric,
                     10 => Type::Bytes,
                     9 => Type::String,
                     16 if string(&self.read("w_1559_89", &argument(ty.clone(), 0))?)?

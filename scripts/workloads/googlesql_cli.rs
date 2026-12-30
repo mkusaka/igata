@@ -1,11 +1,13 @@
 //! A typed TSV frontend. Guest code never receives a host path.
-use igata_googlesql::{Database, Parameter, ResultSet, Table, Type, Value, base64, from_base64};
+use igata_googlesql::{
+    Database, Numeric, Parameter, ResultSet, Table, Type, Value, base64, from_base64,
+};
 use std::{
     env, fs,
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, BOOL, STRING, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -38,6 +40,10 @@ fn kind(ty: &str) -> Result<Type, String> {
         "DOUBLE" => Type::Double,
         "DATE" => Type::Date,
         "BOOL" => Type::Bool,
+        "NUMERIC" => Type::Numeric,
+        "BIGNUMERIC" => Type::BigNumeric,
+        "ARRAY<NUMERIC>" => Type::Array(&Type::Numeric),
+        "ARRAY<BIGNUMERIC>" => Type::Array(&Type::BigNumeric),
         "BYTES" => Type::Bytes,
         "ARRAY<BYTES>" => Type::Array(&Type::Bytes),
         "STRING" => Type::String,
@@ -60,6 +66,9 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
         Type::Bool => Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?),
+        Type::Numeric | Type::BigNumeric => {
+            Value::Numeric(Numeric::parse(s, ty == Type::BigNumeric)?)
+        }
         Type::Bytes => Value::Bytes(from_base64(s)?),
         Type::String => Value::Text(unescape(s)?),
         Type::Struct(_) => return Err("STRUCT inputs require the Rust API".into()),
@@ -150,7 +159,11 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
             match (token, element) {
                 ("null", _) => Value::Null,
                 ("true" | "false", Type::Bool) => value(element, token)?,
-                (_, Type::Double | Type::Int64) if json_number(token) => value(element, token)?,
+                (_, Type::Numeric | Type::BigNumeric | Type::Double | Type::Int64)
+                    if json_number(token) =>
+                {
+                    value(element, token)?
+                }
                 _ => return Err("invalid JSON element".into()),
             }
         };
@@ -177,6 +190,7 @@ fn json(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::Enum { name, .. } => json(&Value::Text(name.clone())),
         Value::Double(n) => n.to_string(),
+        Value::Numeric(n) => n.to_string(),
         Value::Bytes(b) => json(&Value::Text(base64(b))),
         Value::Date(d) => format!("\"{d}\""),
         Value::Struct(fields) => format!(
@@ -342,6 +356,7 @@ fn run() -> Result<(), String> {
                     Value::Int(i) => i.to_string(),
                     Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),
+                    Value::Numeric(n) => n.to_string(),
                     Value::Bytes(b) => base64(&b),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),

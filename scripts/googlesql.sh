@@ -109,9 +109,10 @@ fi
     --entry w_797_14 \
     --entry w_1099_11 --entry w_1099_22 --entry w_1099_28 --entry w_1102_24 --entry w_1233_10 --entry w_1233_14 \
     --entry w_1570_119 \
+    --entry w_1570_117 --entry w_1570_150 --entry w_653_37 --entry w_756_36 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -318,3 +319,7 @@ expect_error "SELECT ARRAY_FIRST(ARRAY<INT64>[])"
 printf 'b\th\ts\n/wA=\tff00\t\\N\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param data:BYTES=A 'SELECT @data'
+"$cli" --param x:NUMERIC=0.1 --param b:BIGNUMERIC=1.00000000000000000000001 "SELECT @x+NUMERIC '0.2' AS n,@b*2 AS b" > "$work/out.tsv"
+printf 'n\tb\n0.3\t2.00000000000000000000002\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param x:NUMERIC=1e30 'SELECT @x'

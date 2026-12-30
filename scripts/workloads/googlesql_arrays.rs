@@ -128,6 +128,11 @@ impl Call {
             ("array_last", _) => items.last().ok_or("empty array")?.clone(),
             ("array_min", _) => values.min().cloned().unwrap_or(Null),
             ("array_max", _) => values.max().cloned().unwrap_or(Null),
+            ("array_sum" | "array_avg", _)
+                if matches!(values.clone().next(), Some(Value::Numeric(_))) =>
+            {
+                decimal::aggregate(&name[6..], &values.cloned().collect::<Vec<_>>())?
+            }
             ("array_sum" | "array_avg", _) => {
                 let mut n = 0;
                 let mut total = 0i128;
