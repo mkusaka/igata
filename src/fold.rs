@@ -74,7 +74,12 @@ fn copies(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>) {
 }
 
 pub(crate) fn simplify(ops: &mut [Instruction<'_>], starts: &BTreeSet<usize>, raw: &[u8]) {
-    copies(ops, starts);
+    if ops.windows(2).any(|pair| {
+        matches!(pair[0].0, LocalGet { .. })
+            && matches!(pair[1].0, LocalSet { .. } | LocalTee { .. })
+    }) {
+        copies(ops, starts);
+    }
     let mut known = Vec::<(usize, u64)>::new();
     // Track local definitions only within straight-line numeric code.
     // A read that cannot be replaced makes its defining write live.

@@ -28,6 +28,10 @@ impl Value {
         if let Self::Word(src) = self {
             return writeln!(out, "x[{dst}]=x[{src}] as u32 as u64;");
         }
+        if let Self::Choice(text) = self {
+            // Keep parentheses in nested expressions, omit them for a full RHS.
+            return writeln!(out, "x[{dst}]={};", &text[1..text.len() - 1]);
+        }
         if !matches!(self, Self::Slot(src) if *src == dst) {
             writeln!(out, "x[{dst}]={self};")?;
         }

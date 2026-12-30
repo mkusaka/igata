@@ -6,9 +6,32 @@ use wasm_encoder::{Component, InstanceSection, ModuleArg, RawSection};
 /// Instantiate providers in order and expose the final module's exports.
 /// Every provider is instantiated once. Replay its start before later active segments.
 pub fn link_core(providers: &[(&str, &[u8])], consumer: &[u8]) -> Result<Vec<u8>, String> {
-    link(providers, consumer).map_err(|e| e.to_string())
+    link(providers, consumer, None).map_err(|e| e.to_string())
 }
-fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8>> {
+
+/// A linked store whose active segments and start functions are deferred.
+/// Call each nonempty initializer in order, before accessing that instance.
+/// Function exports are named `index/export`. Earlier instances remain
+/// accessible even if a later initializer traps.
+pub struct CoreStore {
+    pub module: Vec<u8>,
+    pub initializers: Vec<Option<String>>,
+    pub globals: BTreeMap<(usize, String), u32>,
+}
+
+/// Link ordered instances for a host that interleaves calls with instantiation.
+/// Empty registration names are private to the host.
+pub fn link_core_store(instances: &[(&str, &[u8])]) -> Result<CoreStore, String> {
+    let mut store = CoreStore {
+        module: Vec::new(),
+        initializers: Vec::new(),
+        globals: BTreeMap::new(),
+    };
+    store.module = link(instances, b"\0asm\x01\0\0\0", Some(&mut store)).map_err(|e| e.to_string())?;
+    Ok(store)
+}
+
+fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], mut store: Option<&mut CoreStore>) -> Res<Vec<u8>> {
     let mut component = Component::new();
     let mut declarations = InstanceSection::new();
     let mut names = BTreeMap::new();
@@ -64,7 +87,9 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
         args.push(bindings);
         code.push(module);
         if let Some(&(name, _)) = providers.get(i) {
-            names.insert(name, i as u32);
+            if !name.is_empty() || store.is_none() {
+                names.insert(name, i as u32);
+            }
         }
     }
     component.section(&declarations);
@@ -72,16 +97,28 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
     if let Err(error) = validator.validate_all(&component.finish()) {
         // Component type checking loses precision on inexact re-exports.
         // Core instantiation instead checks the original function object.
-        if !dynamic_functions(providers, consumer)? {
+        if !dynamic_functions(providers, consumer, store.is_some())? {
             return Err(error.into());
         }
         validator = Validator::new_with_features(WasmFeatures::all());
     }
     let mut linker = Linker::default();
     let mut instances = vec![];
+    linker.after_start = store.is_some();
+    linker.staged_limits = store.is_some();
     for (module, args) in code.into_iter().zip(args) {
         let exports = linker.instantiate(module, &args, &instances)?;
-        if let Some(start) = linker.start.take() {
+        if let Some(store) = store.as_deref_mut() {
+            let index = instances.len();
+            if index < providers.len() {
+                let init = linker.start.take().map(|start| {
+                    let key = format!("init/{index}");
+                    linker.exports.insert(key.clone(), start);
+                    key
+                });
+                store.initializers.push(init);
+            }
+        } else if let Some(start) = linker.start.take() {
             linker.core_starts.push(start);
             linker.after_start = true;
         }
@@ -96,13 +133,34 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
             linker.public_items.push((e.name, e.kind, sym.defined()?));
         }
     }
+    if let Some(store) = store {
+        for (index, ((_, module), instance)) in providers.iter().zip(&instances).enumerate() {
+            for part in Parser::new(0).parse_all(module) {
+                if let Payload::ExportSection(section) = part? {
+                    for e in section {
+                        let e = e?;
+                        let sym = *instance.get(e.name).ok_or("missing linked export")?;
+                        match e.kind {
+                            ExternalKind::Func | ExternalKind::FuncExact => {
+                                linker.exports.insert(format!("{index}/{}", e.name), sym);
+                            }
+                            ExternalKind::Global => {
+                                store.globals.insert((index, e.name.to_string()), sym.defined()?);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
     let bytes = linker.encode()?;
     validator.reset();
     validator.validate_all(&bytes)?;
     Ok(bytes)
 }
 
-fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<bool> {
+fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], staged: bool) -> Res<bool> {
     use wasmparser::{TypeRef, types::EntityType};
     let mut validator = Validator::new_with_features(WasmFeatures::all());
     let mut instances = BTreeMap::<_, BTreeMap<_, EntityType>>::new();
@@ -148,10 +206,39 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
                                     }
                                     _ => t.entity_type_from_import(&imp).ok_or("unknown import")?,
                                 };
-                                if !compatible(actual, expected) {
-                                    return Ok(false);
+                                if compatible(actual, expected) {
+                                    continue;
                                 }
-                                continue;
+                                if staged && match (actual, expected) {
+                                    (EntityType::Memory(_), EntityType::Memory(mut b)) => {
+                                        b.initial = 0;
+                                        compatible(actual, EntityType::Memory(b))
+                                    }
+                                    (EntityType::Table(_), EntityType::Table(mut b)) => {
+                                        b.initial = 0;
+                                        compatible(actual, EntityType::Table(b))
+                                    }
+                                    _ => false,
+                                } {
+                                    needs_core_rules = true;
+                                    continue;
+                                }
+                                if let (EntityType::Global(a), EntityType::Global(b)) = (actual, expected)
+                                    && !a.mutable && !b.mutable && a.shared == b.shared
+                                    && let (wasmparser::ValType::Ref(x), wasmparser::ValType::Ref(y)) = (a.content_type, b.content_type)
+                                    && (!x.is_nullable() || y.is_nullable())
+                                {
+                                    use wasmparser::{HeapType, CompositeInnerType};
+                                    let mut subtype = x.heap_type() == y.heap_type();
+                                    if y.heap_type() == HeapType::FUNC &&
+                                        let HeapType::Concrete(idx) = x.heap_type() && let Some(id) = idx.as_core_type_id() &&
+                                        matches!(t[id].composite_type.inner, CompositeInnerType::Func(_)) && !t[id].composite_type.shared { subtype = true; }
+                                    if subtype {
+                                        needs_core_rules = true;
+                                        continue;
+                                    }
+                                }
+                                return Ok(false);
                             }
                         };
                         let EntityType::Func(actual) = actual else {

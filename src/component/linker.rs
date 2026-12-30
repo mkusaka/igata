@@ -61,6 +61,7 @@ pub(super) struct Linker<'a> {
     pub start: Option<Symbol>,
     pub memory64: Vec<bool>,
     pub after_start: bool,
+    pub staged_limits: bool,
     pub core_starts: Vec<Symbol>,
     pub gc_abi: bool,
     pub compact_strings: bool,
@@ -119,6 +120,10 @@ impl<'a> Linker<'a> {
                         let sym = *instances[inst.index as usize]
                             .get(name)
                             .ok_or("missing core instance export")?;
+                        if self.staged_limits {
+                            part.barrier |= matches!(ty, TypeRef::Table(t) if t.initial != 0)
+                                || matches!(ty, TypeRef::Memory(m) if m.initial != 0);
+                        }
                         let kind = match ty {
                             TypeRef::Func(t) | TypeRef::FuncExact(t) => {
                                 if let Symbol::Import(i) = sym {
@@ -212,6 +217,9 @@ impl<'a> Linker<'a> {
         let mut imports = enc::ImportSection::new();
         let mut functions = enc::FunctionSection::new();
         let mut tables = enc::TableSection::new();
+        // The table section precedes defined globals. A formerly imported
+        // immutable function reference can now refer to a later global.
+        let mut constant_functions = BTreeMap::new();
         let mut memories = enc::MemorySection::new();
         let mut tags = enc::TagSection::new();
         let mut globals = enc::GlobalSection::new();
@@ -285,10 +293,64 @@ impl<'a> Linker<'a> {
                         }
                     }
                     Payload::FunctionSection(s) => map.parse_function_section(&mut functions, s)?,
-                    Payload::TableSection(s) => map.parse_table_section(&mut tables, s)?,
+                    Payload::ImportSection(s) if self.staged_limits => {
+                        use enc::Instruction as I;
+                        let (mut table, mut memory) = (0, 0);
+                        for import in s.into_imports() {
+                            let (size, min, wide) = match import?.ty {
+                                wasmparser::TypeRef::Memory(m) => {
+                                    let id = map.memory_index(memory)?;
+                                    memory += 1;
+                                    (I::MemorySize(id), m.initial, m.memory64)
+                                }
+                                wasmparser::TypeRef::Table(t) => {
+                                    let id = map.table_index(table)?;
+                                    table += 1;
+                                    (I::TableSize(id), t.initial, t.table64)
+                                }
+                                _ => continue,
+                            };
+                            if min != 0 {
+                                init.instruction(&size);
+                                if wide {
+                                    init.instruction(&I::I64Const(min as i64)).instruction(&I::I64LtU);
+                                } else {
+                                    init.instruction(&I::I32Const(min as i32)).instruction(&I::I32LtU);
+                                }
+                                init.instruction(&I::If(enc::BlockType::Empty)).instruction(&I::Unreachable).instruction(&I::End);
+                            }
+                        }
+                    }
+                    Payload::TableSection(s) => {
+                        for table in s {
+                            let table = table?;
+                            if let wasmparser::TableInit::Expr(expr) = &table.init {
+                                let mut ops = expr.get_operators_reader();
+                                if let wasmparser::Operator::GlobalGet { global_index } = ops.read()?
+                                    && matches!(ops.read()?, wasmparser::Operator::End)
+                                    && let Some(&func) = constant_functions.get(&map.global_index(global_index)?)
+                                {
+                                    tables.table_with_init(map.table_type(table.ty)?, &enc::ConstExpr::ref_func(func));
+                                    continue;
+                                }
+                            }
+                            map.parse_table(&mut tables, table)?;
+                        }
+                    }
                     Payload::MemorySection(s) => map.parse_memory_section(&mut memories, s)?,
                     Payload::TagSection(s) => map.parse_tag_section(&mut tags, s)?,
-                    Payload::GlobalSection(s) => map.parse_global_section(&mut globals, s)?,
+                    Payload::GlobalSection(s) => {
+                        for g in s {
+                            let g = g?;
+                            let mut ops = g.init_expr.get_operators_reader();
+                            if !g.ty.mutable && let wasmparser::Operator::RefFunc { function_index } = ops.read()?
+                                && matches!(ops.read()?, wasmparser::Operator::End)
+                            {
+                                constant_functions.insert(globals.len(), map.function_index(function_index)?);
+                            }
+                            map.parse_global(&mut globals, g)?;
+                        }
+                    }
                     Payload::ElementSection(s) if part.barrier => {
                         for entry in s {
                             let seg = entry?;
