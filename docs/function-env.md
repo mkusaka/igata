@@ -63,13 +63,21 @@ in a host callback therefore has no effect on the suspended body.
 ### Bound control flow
 
 The [binding fixture](../tests/guests/environment_bindings.wat) exercises
-twenty-five candidate bodies with nonzero module indices. The translator
+thirty-three candidate bodies with nonzero module indices. The translator
 resolves indexed block signatures, reference locals, casts, indirect and
 typed tail calls, table access and bulk operations, exception tags and
 catch destinations before validation. The same assertions run again
 after removing candidate names, including traps for null table entries,
 incorrect signatures and out-of-range accesses. An invalid binding in
 a candidate disqualifies only that body.
+
+The [GC fixture](../tests/guests/environment_gc.wat) compares generated
+and decoded code for structured and packed storage, multibyte array
+access, descriptor references, shared entity atomics and typed calls.
+A candidate cannot read a private payload through a struct operation.
+Rebinding happens before validation, including for acquire-release
+loads, stores, read-modify-write operations and fences. Phase-guarded
+atomic globals continue to use the runtime validator.
 
 ## Repeated installation
 
