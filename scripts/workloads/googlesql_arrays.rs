@@ -244,9 +244,10 @@ impl Call {
                 "array_first_n" | "array_last_n" | "array_remove_first_n" | "array_remove_last_n",
                 [_, Int(n)],
             ) => {
-                let n = usize::try_from(*n)
-                    .map_err(|_| "negative array length")?
-                    .min(items.len());
+                if *n < 0 {
+                    return Err("negative array length".into());
+                }
+                let n = usize::try_from(*n).unwrap_or(usize::MAX).min(items.len());
                 Array(
                     match name {
                         "array_first_n" => &items[..n],
@@ -316,7 +317,7 @@ impl Call {
             ("array_slice", [_, Int(lo), Int(hi)]) => {
                 let n = items.len() as i64;
                 let offset = |v: i64| if v < 0 { n + v } else { v };
-                let start = offset(*lo).max(0) as usize;
+                let start = offset(*lo).clamp(0, n) as usize;
                 let end = offset(*hi).min(n - 1).max(-1) + 1;
                 Array(items.get(start..end as usize).unwrap_or_default().to_vec())
             }
@@ -582,6 +583,35 @@ pub(super) fn generate(args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     }
     Ok(Array(out))
 }
+#[test]
+fn array_bounds_handle_large_int64_offsets_and_counts() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "array_bounds".into(),
+        columns: vec![("n".into(), Type::Int64)],
+        rows: vec![vec![Int(1_i64 << 32)]],
+    }])?;
+    let r = db.query(
+        "SELECT ARRAY_SLICE([1,2],n,n), ARRAY_SLICE([1,2],0,n),
+           ARRAY_FIRST_N([1,2],n), ARRAY_LAST_N([1,2],n),
+           ARRAY_REMOVE_FIRST_N([1,2],n), ARRAY_REMOVE_LAST_N([1,2],n)
+         FROM array_bounds",
+    )?;
+    let all = Array(vec![Int(1), Int(2)]);
+    let empty = Array(vec![]);
+    assert_eq!(
+        r.rows,
+        [vec![
+            empty.clone(),
+            all.clone(),
+            all.clone(),
+            all,
+            empty.clone(),
+            empty
+        ]]
+    );
+    Ok(())
+}
+
 #[test]
 fn generated_widths_and_bounds() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
