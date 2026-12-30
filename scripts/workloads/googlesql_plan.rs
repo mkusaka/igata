@@ -545,7 +545,7 @@ impl Analyzer {
                     let mut args=vec![source];
                     let depth=self.read("w_1093_9",node)?;
                     if !depth.is_empty(){args.push(self.expr(&depth)?)}
-                    Expr::Collection(Box::new(arrays::Call{name:"flatten".into(),args,aliases:vec![],lambda:None,safe:false}))
+                    Expr::Collection(Box::new(arrays::Call{name:"flatten".into(),args,aliases:vec![],lambda:None,finisher:None,safe:false}))
                 }else{
                     let mut steps=vec![];
                     for field in fields{
