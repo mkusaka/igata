@@ -953,7 +953,7 @@ impl Expr {
             }
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,
-            ("to_proto" | "from_proto", [v]) => return proto::convert(name, v),
+            ("to_proto" | "from_proto" | "enum_value_descriptor_proto", [v]) => return proto::convert(name, v),
             ("new_uuid", []) => {
                 let mut b = [0; 16];
                 getrandom::fill(&mut b).map_err(|_| "entropy source unavailable")?;

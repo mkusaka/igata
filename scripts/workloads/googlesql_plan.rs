@@ -644,7 +644,7 @@ impl Analyzer {
                 if !matches!(
                     name.as_str(),
                     "to_proto"
-                        | "from_proto"
+                        | "from_proto" | "enum_value_descriptor_proto"
                         | "new_uuid"
                         | "parse_numeric"
                         | "parse_bignumeric"

@@ -82,6 +82,14 @@ pub(super) fn field(v: Value, name: &str, has: bool) -> ResultOf<Value> {
             Err("expected PROTO".into())
         };
     };
+    if let Enum{number,name:label}=&*inner{
+        return match (name,has){
+            ("name"|"number",true)=>Ok(Bool(true)),
+            ("name",false)=>Ok(Text(label.clone())),
+            ("number",false)=>Ok(Int32(i32::try_from(*number).map_err(|_|"enum out of range")?)),
+            _=>Err("unknown enum descriptor field".into()),
+        };
+    }
     if name == "value" {
         return if has {
             Ok(Bool(!wire(&inner)?.is_empty()))
@@ -112,6 +120,11 @@ fn integer(out: &mut Vec<u8>, tag: u8, value: i64) {
 pub(super) fn wire(v: &Value) -> ResultOf<Vec<u8>> {
     let mut bytes = vec![];
     match v {
+        Enum{number,name}=>{
+            bytes=encode(10,name.as_bytes());
+            // EnumValueDescriptorProto has explicit proto2 field presence.
+            if *number==0{bytes.extend([16,0])}else{integer(&mut bytes,16,*number)}
+        }
         Int32(n) => integer(&mut bytes, 8, i64::from(*n)),
         Uint32(n) => integer(&mut bytes, 8, i64::from(*n)),
         Uint64(n) => integer(&mut bytes, 8, *n as i64),
@@ -151,6 +164,7 @@ pub(super) fn wire(v: &Value) -> ResultOf<Vec<u8>> {
 pub(super) fn convert(name: &str, v: &Value) -> ResultOf<Value> {
     match (name, v) {
         (_, Null) => Ok(Null),
+        ("enum_value_descriptor_proto",Enum{..})=>Ok(Proto(Box::new(v.clone()))),
         ("from_proto", Proto(x)) => Ok((**x).clone()),
         ("to_proto", Proto(_)) | ("from_proto", _) => Ok(v.clone()),
         ("to_proto", _) => {
@@ -220,5 +234,13 @@ fn nested_arrays_query_and_flatten() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     let r = db.query("WITH chunks AS (SELECT [[1,2],[3]] AS a) SELECT FLATTEN(a), a[OFFSET(1)][OFFSET(0)] FROM chunks")?;
     assert_eq!(r.rows, [vec![Array(vec![Int(1), Int(2), Int(3)]), Int(3)]]);
+    Ok(())
+}
+
+#[test]
+fn enum_descriptor_fields_and_bytes()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("WITH d AS (SELECT ENUM_VALUE_DESCRIPTOR_PROTO(CAST('PAD' AS ARRAY_ZIP_MODE)) AS value) SELECT value.name, value.number, CAST(value AS BYTES) FROM d")?;
+    assert_eq!(r.rows,[vec![Text("PAD".into()), Int32(1),Bytes(vec![10,3,80,65,68,16,1])]]);
     Ok(())
 }
