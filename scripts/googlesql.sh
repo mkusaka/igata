@@ -273,6 +273,12 @@ expect_error "SELECT ARRAY_FIRST(ARRAY<INT64>[])"
 printf 'b\th\ts\n/wA=\tff00\t\\N\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param data:BYTES=A 'SELECT @data'
+"$cli" --param data:BYTES=gAE= --param count:INT64=9 --param huge:INT64=4294967296 '
+    SELECT TO_HEX(@data << @count) AS shifted_left, TO_HEX(@data >> @count) AS shifted_right,
+        TO_HEX(@data << @huge) AS large_left, TO_HEX(@data >> @huge) AS large_right
+' > "$work/out.tsv"
+printf 'shifted_left\tshifted_right\tlarge_left\tlarge_right\n0200\t0040\t0000\t0000\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
 "$cli" --param x:NUMERIC=0.1 --param b:BIGNUMERIC=1.00000000000000000000001 "SELECT @x+NUMERIC '0.2' AS n,@b*2 AS b" > "$work/out.tsv"
 printf 'n\tb\n0.3\t2.00000000000000000000002\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"

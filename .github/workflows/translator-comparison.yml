@@ -7,6 +7,7 @@ on:
       - .github/workflows/translator-comparison.yml
       - scripts/perf-translators.sh
       - scripts/perf.sh
+      - scripts/perf-workers.py
       - tests/fixtures/mix.wat
       - tests/integer_kernel.rs
       - tests/fixtures/arith_countdown_bench.in
@@ -52,3 +53,5 @@ jobs:
           IGATA_BINARY_INPUT: "1"
           IGATA_SAMPLES: "11"
         run: bash scripts/perf.sh balanced
+      - name: Check serial and parallel generation on clustered functions
+        run: python3 -B scripts/perf-workers.py

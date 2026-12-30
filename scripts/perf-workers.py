@@ -50,17 +50,30 @@ def run(tool, wasm, out, jobs):
         if proc.returncode:
             raise SystemExit("generation failed")
     elapsed = time.monotonic() - start
+    peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
     digest = hashlib.sha256()
     total = 0
+    rust_bytes = 0
     for file in sorted(out.rglob("*")):
         if file.is_file():
             data = file.read_bytes()
             digest.update(sized(file.relative_to(out).as_posix().encode()))
             digest.update(sized(data))
             total += len(data)
-    print(json.dumps(dict(jobs=jobs, seconds=round(elapsed, 3),
-                          peak_rss_kib=usage.ru_maxrss, bytes=total,
-                          sha256=digest.hexdigest())), flush=True)
+            if file.suffix == ".rs":
+                rust_bytes += len(data)
+    if not rust_bytes:
+        raise SystemExit("generation emitted no Rust source")
+    report = dict(jobs=jobs, seconds=round(elapsed, 3), peak_rss_kib=peak_kib,
+                  bytes=total, generated_rs_bytes=rust_bytes, sha256=digest.hexdigest())
+    with wasm.open("rb") as source:
+        if source.read(8) == b"\0asm\x01\0\0\0":
+            size = os.fstat(source.fileno()).st_size
+            report.update(input_wasm_bytes=size,
+                          wasm_mb_per_s=round(size / elapsed / 1e6, 6),
+                          peak_rss_per_wasm_byte=round(peak_kib * 1024 / size, 3),
+                          rust_bytes_per_wasm_byte=round(rust_bytes / size, 3))
+    print(json.dumps(report), flush=True)
     return digest.digest()
 
 

@@ -335,7 +335,15 @@ RUSTUP_TOOLCHAIN=ohm IGATA_LUA_PROFILE=1 bash scripts/lua-suite.sh
 
 Set `WASI_SDK_PATH` to the WASI SDK directory. With an existing Lua command
 module, use `RUSTUP_TOOLCHAIN=ohm bash scripts/perf-lua-profile.sh lua.wasm`.
-The measured Lua 5.4.7 binary built with WASI SDK 35 had SHA-256
+The harness reports a JSON record for each release variant with the input
+Wasm digest and size, conversion wall time and peak RSS, emitted Rust bytes
+before adding the driver, and the largest code group's body bytes. Each
+variant uses a separate empty Cargo target directory and reports build
+wall time, peak RSS and executable bytes. Profile training and verification
+calls are outside the measured builds. Fresh build targets can still use
+warm filesystem caches.
+
+The previously measured Lua 5.4.7 binary built with WASI SDK 35 had SHA-256
 `530e8a23a4d5c187be1897e69a8afb926995ca1da1c0e65a2fca3a8e14243889`.
 A 2,500-iteration Lua command generated the profile. Both variants used
 the same placement in 12 packages, 11 of them cold. The uniform build
@@ -360,12 +368,15 @@ cargo +ohm build --locked --offline -j1 --bin igata
 IGATA_BIN=target/debug/igata python3 -B scripts/perf-workers.py
 ```
 
-The Python harness uses Linux `wait4` to measure the translator process
+The Python harness uses `wait4` to measure the translator process
 and hashes every relative path and file payload outside the timer.
 It checks one serial translation against three four-worker runs using
 16 output packages. The synthetic module has 128 distinct functions,
 with the 20 largest clustered at the start. A Wasm filename may be
-supplied to run the same checks on a different module.
+supplied to run the same checks on a different module. The report uses
+KiB for peak RSS on Linux and macOS. It distinguishes total output bytes
+from Rust source bytes. For a binary core module it also reports decimal
+MB/s and the ratios of RSS and emitted Rust bytes to input bytes.
 
 | Debug translator | Serial seconds | Serial peak KiB | Four-worker seconds | Highest four-worker peak KiB |
 |---|---:|---:|---:|---:|
