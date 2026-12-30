@@ -11,6 +11,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
+    permissions:
+      contents: read
     runs-on: instabox-medium
     timeout-minutes: 45
     steps:
@@ -37,6 +39,8 @@ jobs:
       - run: IGATA_BIN=target/debug/igata IGATA_PGO=1 IGATA_SAMPLES=5 IGATA_ITERATIONS=10000 bash scripts/perf.sh balanced
       - run: cargo test --locked --test run -- --ignored
   workloads:
+    permissions:
+      contents: read
     runs-on: instabox-medium
     timeout-minutes: 45
     steps:
@@ -57,6 +61,8 @@ jobs:
       - run: bash scripts/linux.sh
       - run: bash scripts/llama.sh
   upstream:
+    permissions:
+      contents: read
     runs-on: instabox-medium
     timeout-minutes: 45
     steps:
@@ -83,6 +89,8 @@ jobs:
       - name: Exercise the memory-only SQLite API
         run: WASI_SDK_PATH="$PWD/sdk" CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 target/debug/igata test recipes/sqlite-memory/igata.toml
   portability:
+    permissions:
+      contents: read
     runs-on: instabox-medium
     timeout-minutes: 25
     steps:
@@ -101,6 +109,8 @@ jobs:
             cargo check --offline --features native-simd --target "$triple" --manifest-path target/control/Cargo.toml
           done
   large:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
