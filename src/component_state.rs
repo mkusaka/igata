@@ -50,6 +50,7 @@ pub struct Scheduler {
     pub legacy_wait_cancellation: bool,
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,
+    by_set: BTreeSet<(u32, u32)>,
     pub tasks: BTreeMap<u32, Subtask>,
     /// Raw flat parameters retained until the callee accepts the task.
     pub starting: BTreeMap<u32, Vec<u64>>,
@@ -80,6 +81,29 @@ impl ComponentValue {
     }
 }
 impl Scheduler {
+    /// Keep the reverse index in handle order for fair round-robin polling.
+    pub fn join_waitable(&mut self, id: u32, set: u32) {
+        if let Some(previous) = self.membership.insert(id, set) {
+            if previous == set {
+                return;
+            }
+            self.by_set.remove(&(previous, id));
+        }
+        self.by_set.insert((set, id));
+    }
+
+    pub fn leave_waitable(&mut self, id: u32) {
+        if let Some(set) = self.membership.remove(&id) {
+            self.by_set.remove(&(set, id));
+        }
+    }
+
+    pub fn waitables(&self, set: u32) -> impl Iterator<Item = u32> + '_ {
+        self.by_set
+            .range((set, 0)..=(set, u32::MAX))
+            .map(|&(_, id)| id)
+    }
+
     pub fn gc_roots(&self, roots: &mut Vec<u64>) {
         for outcome in self.completed.values() {
             if let Ok(ComponentCall::Ready(Some(value))) = outcome {

@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${1:-gc} in
-    gc|async) workload="scripts/workloads/component_${1:-gc}" ;;
-    *) echo "expected gc or async" >&2; exit 2 ;;
+    gc|async|wait) workload="scripts/workloads/component_${1:-gc}" ;;
+    *) echo "expected gc, async or wait" >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
