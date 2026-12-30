@@ -501,16 +501,18 @@ impl<H: Host> Instance<H> {
         } else if size > 0 {
             let src_sig = copy_sig(src)?;
             let dst_sig = copy_sig(dst)?;
-            if src_sig.memory == dst_sig.memory {
-                self.mem_mut(src_sig)?
-                    .copy_within(src.ptr..src.ptr + size, dst.ptr);
-            } else {
-                if size > MAX_BYTES {
-                    return Err(LIMIT);
-                }
-                let tmp = self.mem(src_sig)?[src.ptr..src.ptr + size].to_vec();
-                self.mem_mut(dst_sig)?[dst.ptr..dst.ptr + size].copy_from_slice(&tmp);
+            if src_sig.memory != dst_sig.memory && size > MAX_BYTES {
+                return Err(LIMIT);
             }
+            // Use the core memory.copy implementation for both disjoint
+            // memories and overlapping ranges, including aliased imports.
+            self.rt.copy_between(
+                dst_sig.memory,
+                src_sig.memory,
+                dst.ptr as u64,
+                src.ptr as u64,
+                size as u64,
+            )?;
         }
         for (index, buffer) in [(id, &mut a), (peer, &mut b)] {
             buffer.len -= n;

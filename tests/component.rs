@@ -1028,3 +1028,12 @@ fn preview_poll_waits_for_timers_without_blocking_cooperative_callers() {
 fn interleaved_waitable_sets_have_independent_delivery_order() {
     run_fixture("fair-poll", include_str!("fixtures/fair-poll.in"));
 }
+
+#[test]
+fn stream_round_trip_between_memory32_and_memory64() {
+    run_input(
+        "memory-stream",
+        std::path::Path::new("scripts/workloads/component_memory.wat"),
+        include_str!("fixtures/memory-stream.in"),
+    );
+}
