@@ -9,6 +9,7 @@ enum Async {
     ThreadIndex,
     Parallelism,
     Spawn(Option<usize>, u8),
+    Cooperative(Option<usize>, u8),
     ThreadNew(usize, u8),
     ResumeLater,
     Switch(bool, bool, bool),
@@ -90,6 +91,10 @@ impl<H: Host> Instance<H> {
                     return Err(BAD);
                 };
                 let packed = *packed as u32;
+                // Validate WAIT before handing its continuation to the caller.
+                if packed & 15 == 2 && !self.scheduler().sets.contains(&(packed >> 4)) {
+                    return Err(INVALID);
+                }
                 if matches!(packed & 15, 1 | 2)
                     && self.task()?.bridge_token.is_some()
                     && !self.task()?.cancelled
@@ -369,7 +374,14 @@ impl<H: Host> Instance<H> {
             return self.poll_start(id, task);
         }
         let (sig, call) = match *LOWER.get(task.binding).ok_or(BAD)? {
-            Lower::Host(_, _, sig) => (sig, self.host.canonical_poll(task.token, task.cancelling)?),
+            Lower::Host(_, _, sig) => match self.host.canonical_poll(task.token, task.cancelling) {
+                Ok(call) => (sig, call),
+                Err(error) => {
+                    // The host has no continuation after a terminal trap.
+                    self.discard_subtask(id)?;
+                    return Err(error);
+                }
+            },
             Lower::Guest(ordinal, sig) => {
                 match self.poll_bridge(ordinal, task.token, task.cancelling) {
                     Ok(call) => (sig, call),
@@ -400,7 +412,10 @@ impl<H: Host> Instance<H> {
                 SUBTASK_RETURNED
             }
             ComponentCall::Cancelled if task.cancelling => CANCELLED_BEFORE_RETURN,
-            ComponentCall::Cancelled => return Err(BAD),
+            ComponentCall::Cancelled => {
+                self.discard_subtask(id)?;
+                return Err(BAD);
+            }
             ComponentCall::Pending(token) => {
                 self.scheduler().tasks.get_mut(&id).ok_or(INVALID)?.token = token;
                 return Ok(None);
@@ -533,6 +548,19 @@ impl<H: Host> Instance<H> {
             }
             ThreadIndex => return one(self.thread_group()?.active),
             Parallelism => return one(self.scheduler().agents.as_ref().map_or(1, |g| g.limit)),
+            Cooperative(table, bits) => {
+                let index = *args.first().ok_or(BAD)?;
+                let capture = *args.get(1).ok_or(BAD)?;
+                let entry = match table {
+                    Some(t) => self.rt.table_get_at(t, index)?,
+                    None => index,
+                };
+                let thread = self.new_closure(entry, bits, capture)?;
+                if thread != u32::MAX {
+                    self.resume_later(thread)?;
+                }
+                return one(thread);
+            }
             Spawn(table, bits) => {
                 let index = *args.first().ok_or(BAD)?;
                 let capture = *args.get(1).ok_or(BAD)?;

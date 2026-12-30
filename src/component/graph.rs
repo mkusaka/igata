@@ -826,6 +826,7 @@ impl<'a> Graph<'a> {
                 *entry = Func::Lifted(ordinal);
             }
         }
+        self.linker.capture_direct(&core[f], schema.types)?;
         self.channels.extend(schema.channels);
         self.schema_cost += 65536 - schema.remaining;
         if self.schema_cost > 1 << 20 {

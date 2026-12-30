@@ -2,6 +2,7 @@
  * with the matching static library, without another wasm.h implementation. */
 #ifndef IGATA_AOT_H
 #define IGATA_AOT_H
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -23,10 +24,19 @@ igata_status_t igata_abi_new(igata_limits_t, uintptr_t, igata_dispatch_t);
 igata_status_t igata_abi_control(uint64_t, uint32_t, uint64_t);
 void igata_abi_drop(uint64_t);
 igata_packet_t igata_abi_call(uint64_t, size_t, igata_packet_t);
-igata_status_t igata_abi_memory(uint64_t, uint64_t, uint32_t, uint32_t, uint64_t);
+igata_status_t igata_abi_memory(uint64_t, size_t, uint64_t, uint32_t, uint32_t, uint64_t);
+typedef struct { uint64_t lo, hi; uint32_t error; } igata_words_t;
+igata_words_t igata_abi_resource(uint64_t, size_t, uint32_t, uint64_t, uint64_t);
+uint8_t *igata_abi_data(uint64_t, size_t);
 
 typedef uint8_t wasm_valkind_t;
-enum { WASM_I32, WASM_I64, WASM_F32, WASM_F64, IGATA_V128 };
+enum { WASM_I32, WASM_I64, WASM_F32, WASM_F64, IGATA_V128, WASM_EXTERNREF = 128, WASM_FUNCREF };
+typedef uint8_t wasm_externkind_t;
+enum { WASM_EXTERN_FUNC, WASM_EXTERN_GLOBAL, WASM_EXTERN_TABLE, WASM_EXTERN_MEMORY, WASM_EXTERN_TAG };
+typedef uint8_t wasm_mutability_t;
+enum { WASM_CONST, WASM_VAR };
+typedef struct { uint32_t min, max; } wasm_limits_t;
+static const uint32_t wasm_limits_max_default = UINT32_MAX;
 typedef struct { uint64_t lo, hi; } igata_v128_t;
 typedef struct {
     wasm_valkind_t kind;
@@ -35,18 +45,45 @@ typedef struct {
 typedef struct { size_t size; wasm_val_t *data; } wasm_val_vec_t;
 typedef struct { wasm_valkind_t kind; } wasm_valtype_t;
 typedef struct { size_t size; wasm_valtype_t **data; } wasm_valtype_vec_t;
-typedef struct {
+typedef struct igata_type {
+    wasm_externkind_t kind;
+    wasm_limits_t limits;
+    wasm_valtype_t value, element;
+    wasm_mutability_t writable;
+    struct igata_type *tag_signature;
     wasm_valtype_vec_t params, results;
     wasm_valtype_t kinds[128];
     wasm_valtype_t *refs[128];
-} wasm_functype_t;
+} wasm_externtype_t;
+typedef wasm_externtype_t wasm_functype_t;
 typedef struct igata_host_func igata_host_func_t;
-typedef struct { uint64_t id; igata_host_func_t *bindings; } wasm_instance_t;
-typedef struct { uint64_t id; size_t index; } wasm_func_t;
+typedef struct igata_native igata_native_t;
+typedef struct {
+    uint64_t id;
+    size_t index;
+    uint64_t raw;
+    wasm_valkind_t kind;
+    igata_native_t *native;
+} wasm_func_t;
+typedef struct {
+    uint64_t id;
+    igata_host_func_t *bindings;
+    wasm_func_t **retained;
+    size_t count;
+} wasm_instance_t;
+typedef wasm_func_t wasm_ref_t;
+typedef wasm_func_t wasm_global_t;
+typedef wasm_func_t wasm_table_t;
+typedef wasm_func_t wasm_memory_t;
+typedef wasm_func_t wasm_tag_t;
 typedef wasm_func_t wasm_extern_t;
 typedef struct { size_t size; wasm_extern_t **data; } wasm_extern_vec_t;
-typedef struct { uint32_t code; uint8_t owned; } wasm_trap_t;
-typedef struct { size_t size; char *data; } wasm_message_t;
+typedef char byte_t;
+typedef byte_t wasm_byte_t;
+typedef struct { size_t size; byte_t *data; } wasm_byte_vec_t;
+typedef wasm_byte_vec_t wasm_name_t;
+typedef wasm_name_t wasm_message_t;
+typedef struct { uint32_t code; uint8_t owned; wasm_message_t text; } wasm_trap_t;
 
 typedef struct {
     const char *name;
@@ -71,6 +108,16 @@ typedef wasm_trap_t *(*wasm_func_callback_with_env_t)(void *, const wasm_val_vec
 struct igata_host_func {
     wasm_func_callback_with_env_t callback;
     void *env;
+};
+typedef struct {
+    wasm_externkind_t kind;
+    uint32_t index;
+    wasm_valkind_t value;
+    uint8_t writable, shared, wide, page_log2;
+    uint64_t min, max;
+} igata_entity_t;
+static const igata_entity_t igata_entities[] = {
+/* entities */
 };
 static const igata_signature_t igata_exports[] = {
 /* signatures */
@@ -110,21 +157,42 @@ static inline const char *igata_error(uint32_t code) {
 }
 static inline wasm_trap_t *igata_trap(uint32_t code) {
     wasm_trap_t *t = (wasm_trap_t *)malloc(sizeof *t);
-    static wasm_trap_t allocation_failure = {10, 0};
+    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}};
     if (!t) return &allocation_failure;
-    t->code = code; t->owned = 1;
+    t->code = code; t->owned = 1; t->text.size = 0; t->text.data = NULL;
     return t;
 }
-static inline void wasm_trap_delete(wasm_trap_t *t) { if (t && t->owned) free(t); }
+static inline void wasm_trap_delete(wasm_trap_t *t) {
+    if (t && t->owned) { free(t->text.data); free(t); }
+}
 static inline void wasm_trap_message(const wasm_trap_t *t, wasm_message_t *out) {
-    const char *text = igata_error(t->code);
-    out->size = strlen(text) + 1;
+    const char *text = t->text.data ? t->text.data : igata_error(t->code);
+    out->size = t->text.data ? t->text.size : strlen(text) + 1;
     out->data = (char *)malloc(out->size);
     if (out->data) memcpy(out->data, text, out->size);
     else out->size = 0;
 }
 static inline void wasm_byte_vec_delete(wasm_message_t *v) {
     free(v->data); v->data = NULL; v->size = 0;
+}
+
+typedef wasm_trap_t *(*wasm_func_callback_t)(const wasm_val_vec_t *, wasm_val_vec_t *);
+struct igata_native {
+    const void *store;
+    size_t refs;
+    wasm_functype_t *type;
+    wasm_func_callback_t plain;
+    wasm_func_callback_with_env_t callback;
+    void *env;
+    void (*finalize)(void *);
+};
+static inline void wasm_extern_delete(wasm_extern_t *e) {
+    if (e && e->native && --e->native->refs == 0) {
+        if (e->native->finalize) e->native->finalize(e->native->env);
+        free(e->native->type);
+        free(e->native);
+    }
+    free(e);
 }
 
 static inline igata_limits_t igata_limits_default(void) { return igata_abi_defaults(); }
@@ -193,6 +261,8 @@ static inline wasm_instance_t *igata_instance_with_imports(
     wasm_instance_t *vm = (wasm_instance_t *)malloc(sizeof *vm);
     if (!vm) { if (trap) *trap = igata_trap(10); return NULL; }
     vm->bindings = NULL;
+    vm->retained = NULL;
+    vm->count = 0;
     if (count) {
         vm->bindings = (igata_host_func_t *)calloc(count, sizeof *bindings);
         if (!vm->bindings) { free(vm); if (trap) *trap = igata_trap(10); return NULL; }
@@ -232,19 +302,33 @@ static inline igata_status_t igata_reset_cancel(const wasm_instance_t *vm) {
     return igata_abi_control(vm->id, 4, 0);
 }
 static inline void wasm_instance_delete(wasm_instance_t *vm) {
-    if (vm) { igata_abi_drop(vm->id); free(vm->bindings); free(vm); }
+    if (vm) {
+        igata_abi_drop(vm->id);
+        for (size_t i = 0; i < vm->count; ++i) wasm_extern_delete(vm->retained[i]);
+        free(vm->retained);
+        free(vm->bindings);
+        free(vm);
+    }
 }
 static inline igata_status_t igata_memory_size(const wasm_instance_t *vm) {
-    return igata_abi_memory(vm->id, 0, 0, 2, 0);
+    return igata_abi_memory(vm->id, SIZE_MAX, 0, 0, 2, 0);
 }
 static inline igata_status_t igata_memory_read(const wasm_instance_t *vm, uint64_t offset, uint32_t n) {
-    return igata_abi_memory(vm->id, offset, n, 0, 0);
+    return igata_abi_memory(vm->id, SIZE_MAX, offset, n, 0, 0);
 }
 static inline igata_status_t igata_memory_write(const wasm_instance_t *vm, uint64_t offset, uint32_t n, uint64_t bits) {
-    return igata_abi_memory(vm->id, offset, n, 1, bits);
+    return igata_abi_memory(vm->id, SIZE_MAX, offset, n, 1, bits);
+}
+static inline void igata_init_handle(wasm_extern_t *f, uint64_t id, size_t slot) {
+    f->native = NULL; f->id = id; f->index = slot; f->raw = igata_entities[slot].index;
+    f->kind = igata_entities[slot].kind == WASM_EXTERN_FUNC ? WASM_FUNCREF : WASM_EXTERNREF;
+}
+static inline wasm_externkind_t wasm_extern_kind(const wasm_extern_t *e) {
+    if (e && e->native) return WASM_EXTERN_FUNC;
+    return e && e->index < IGATA_EXPORT_COUNT ? igata_entities[e->index].kind : (wasm_externkind_t)UINT8_MAX;
 }
 static inline void wasm_extern_vec_delete(wasm_extern_vec_t *v) {
-    for (size_t i = 0; i < v->size; ++i) free(v->data[i]);
+    for (size_t i = 0; i < v->size; ++i) wasm_extern_delete(v->data[i]);
     free(v->data); v->size = 0; v->data = NULL;
 }
 static inline void wasm_instance_exports(const wasm_instance_t *vm, wasm_extern_vec_t *out) {
@@ -254,29 +338,27 @@ static inline void wasm_instance_exports(const wasm_instance_t *vm, wasm_extern_
     for (size_t i = 0; i < IGATA_EXPORT_COUNT; ++i) {
         wasm_extern_t *f = (wasm_extern_t *)malloc(sizeof *f);
         if (!f) { wasm_extern_vec_delete(out); return; }
-        f->id = vm->id; f->index = i; out->data[out->size++] = f;
+        igata_init_handle(f, vm->id, i); out->data[out->size++] = f;
     }
 }
-static inline wasm_func_t *wasm_extern_as_func(wasm_extern_t *f) { return f; }
+
 static inline wasm_func_t *igata_find(const wasm_instance_t *vm, const char *name, size_t len) {
     if (!vm || !name) return NULL;
     for (size_t i = 0; i < IGATA_EXPORT_COUNT; ++i) {
-        if (igata_exports[i].len == len && !memcmp(igata_exports[i].name, name, len)) {
+        if (igata_entities[i].kind == WASM_EXTERN_FUNC && igata_exports[i].len == len && !memcmp(igata_exports[i].name, name, len)) {
             wasm_func_t *f = (wasm_func_t *)malloc(sizeof *f);
-            if (f) { f->id = vm->id; f->index = i; }
+            if (f) { igata_init_handle(f, vm->id, i); }
             return f;
         }
     }
     return NULL;
 }
-static inline void wasm_func_delete(wasm_func_t *f) { free(f); }
-static inline size_t wasm_func_param_arity(const wasm_func_t *f) { return igata_exports[f->index].inputs; }
-static inline size_t wasm_func_result_arity(const wasm_func_t *f) { return igata_exports[f->index].outputs; }
+
+static inline size_t wasm_func_param_arity(const wasm_func_t *f) { return f->native ? f->native->type->params.size : igata_exports[f->index].inputs; }
+static inline size_t wasm_func_result_arity(const wasm_func_t *f) { return f->native ? f->native->type->results.size : igata_exports[f->index].outputs; }
 static inline wasm_valkind_t wasm_valtype_kind(const wasm_valtype_t *v) { return v->kind; }
-static inline wasm_functype_t *wasm_func_type(const wasm_func_t *f) {
-    if (!f || f->index >= IGATA_EXPORT_COUNT) return NULL;
-    const igata_signature_t *s = &igata_exports[f->index];
-    wasm_functype_t *t = (wasm_functype_t *)malloc(sizeof *t);
+static inline wasm_functype_t *igata_signature_type(const igata_signature_t *s) {
+    wasm_functype_t *t = (wasm_functype_t *)calloc(1, sizeof *t);
     if (!t) return NULL;
     t->params.size = s->inputs; t->params.data = t->refs;
     t->results.size = s->outputs; t->results.data = t->refs + s->inputs;
@@ -290,9 +372,16 @@ static inline void wasm_functype_delete(wasm_functype_t *t) { free(t); }
 static inline const wasm_valtype_vec_t *wasm_functype_params(const wasm_functype_t *t) { return &t->params; }
 static inline const wasm_valtype_vec_t *wasm_functype_results(const wasm_functype_t *t) { return &t->results; }
 
+/* resources */
+
+/* module */
+
+/* types */
+
 static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_vec_t *args, wasm_val_vec_t *results) {
-    if (!f || f->index >= IGATA_EXPORT_COUNT || !args || !results ||
+    if (wasm_extern_kind(f) != WASM_EXTERN_FUNC || !args || !results ||
         (args->size && !args->data) || (results->size && !results->data)) return igata_trap(1);
+    if (f->native) return igata_native_dispatch(f->native, args, results);
     const igata_signature_t *s = &igata_exports[f->index];
     if (args->size != s->inputs || results->size != s->outputs) return igata_trap(1);
     igata_packet_t p;

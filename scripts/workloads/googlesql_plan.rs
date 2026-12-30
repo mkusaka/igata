@@ -148,21 +148,21 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
         // Integer and floating point bit casts to and from BYTES.
-        15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
+        61, 62, 67, 110, 15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
         181,   // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
         // MATCH_RECOGNIZE and caller-provided session attributes.
-        14069, 168, 13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120,
-        14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029,
-        13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027,
-        14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009,
-        13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019,
-        13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025,
-        11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034,
-        14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011,
-        2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
-        14040, 14102, 11005, 11008, 11010, 11011,
+        14069, 168, 24, 13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74,
+        120, 14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030,
+        14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026,
+        14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004,
+        13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002,
+        13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32,
+        13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031,
+        13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010,
+        12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021,
+        14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -256,7 +256,7 @@ impl Analyzer {
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
                 req.extend(encode(26, take_field(10, &ty)?.0));
-                req.extend([40, u8::from(rule.generated.is_none())]); // SimpleColumn.is_writable_column
+                req.extend([40, u8::from(rule.writable())]); // SimpleColumn.is_writable_column
                 let col = register(&mut vm, "w_1485_0", &req)?;
                 let mut req = encode(10, &t);
                 req.extend(encode(18, &col));
@@ -582,6 +582,9 @@ impl Analyzer {
             }
             9 => {
                 let (name, mut args, safe) = self.function(node)?;
+                if protection::supports(&name) {
+                    return Ok(Expr::Protect(self.session.clone(), name, args, safe));
+                }
                 if name == "session_user" {
                     return Ok(Expr::Literal(Text(self.session.user.clone())));
                 }
@@ -645,6 +648,7 @@ impl Analyzer {
                     name.as_str(),
                     "to_proto"
                         | "from_proto"
+                        | "enum_value_descriptor_proto"
                         | "new_uuid"
                         | "parse_numeric"
                         | "parse_bignumeric"

@@ -42,6 +42,41 @@ cumulative fuel limit, defaulting to 100,000,000. A missing name raises
 `std::invalid_argument`. A guest trap raises `std::runtime_error`.
 Use `vm.get()` for direct access to the C functions.
 
+## Using wasm.h
+
+The generated `wasm.h` exposes the same static library as `igata.h`. The
+[complete C example](../tests/fixtures/c_api_module.c) uses an engine,
+a store, the guest binary, two typed callbacks and a start-to-finish
+instance lifecycle. The engine takes ownership of an optional configuration
+and each store starts with its own copy of the execution limits.
+
+This is ahead-of-time loading. `wasm_module_validate` and
+`wasm_module_new` compare the core module header and each non-custom
+section byte for byte against the compiled input. They skip custom
+sections, including debug names and source maps. The archive contains
+the matching core binary without custom sections in `capi/module.wasm`.
+To use that module directly, call `igata_module_new(store)`.
+`wasm_module_serialize` emits the stripped binary. Deserialization uses
+the same match check. Sharing and obtaining a module produce separate
+store handles to the same compiled code. Compiling arbitrary new Wasm
+input at runtime is outside this adapter.
+
+Inspect the module before instantiation with `wasm_module_imports` and
+`wasm_module_exports`. Both return owned vectors in declaration order.
+Names are byte vectors and may contain embedded zeros. Treat names and
+types obtained from descriptors as borrowed until the vector is deleted.
+A descriptor copy owns independent storage, including nested tag signatures.
+Use `wasm_extern_type` to get an owned descriptor for a live external.
+
+Use `wasm_func_new` or `wasm_func_new_with_env` to create a callback.
+`wasm_instance_new` checks every supplied host function against the
+corresponding import, including its store and complete signature, before
+running initialization. Callers can delete their original functions and
+type descriptors after instantiation. The instance retains copies and
+the environment finalizer runs when the last copy is deleted. Serialize
+ownership changes to native handles and release all store-local objects
+before deleting their store.
+
 ## Imported functions
 
 Bind one `igata_host_func_t` per function import in declaration order using
@@ -85,6 +120,37 @@ checks cancellation, recovery and concurrent calls to a single instance.
 The C++ wrapper also accepts `igata_limits_t` and exposes `fuel`,
 `set_fuel`, `set_timeout`, `cancel` and `reset_cancel`.
 
+## Globals, tables, memories and tags
+
+`wasm_instance_exports` preserves mixed export declaration order. Check
+`wasm_extern_kind` before using a typed cast. A mismatched cast returns
+null. Aliases retain identity, including globals exported under two
+different names. The [resource tests](../tests/fixtures/c_api_resources.c)
+exercise all five external kinds and the [C++ test](../tests/fixtures/c_api_resources.cpp)
+checks instance isolation.
+
+- `wasm_global_type` describes the numeric kind and mutability.
+  `wasm_global_get` and `wasm_global_set` access live guest storage, including
+  v128 and shared globals. `igata_global_get` and `igata_global_set` return
+  an explicit error code. Writes to immutable globals and writes with the
+  wrong value kind leave the original bits intact.
+- A table can export nullable funcref or externref elements. Use
+  `wasm_table_size`, `wasm_table_get`, `wasm_table_set` and `wasm_table_grow`.
+  A null value represents a null reference. Non-null results of
+  `wasm_table_get` are owned and need `wasm_ref_delete`. Each is tied to
+  the originating instance. `wasm_ref_as_func` requires the referenced
+  function to have a named export.
+- `wasm_memory_size` reports pages. `wasm_memory_data_size` reports bytes.
+  `wasm_memory_grow` enforces the guest maximum and host quota. Use
+  `igata_memory_read_at` and `igata_memory_write_at` with the actual memory
+  handle for range-checked access, including secondary and shared memories.
+  `wasm_memory_data` borrows a pointer only for nonempty private memories.
+  The caller must exclude concurrent access, check bounds and stop using
+  that pointer before the next operation on the instance. Growth can
+  relocate the buffer and deleting the instance invalidates the pointer.
+- `wasm_tag_type` owns its signature. Release it with
+  `wasm_tagtype_delete`. This is type inspection only.
+
 ## C ownership and errors
 
 - `igata_instance_new(fuel, &trap)` runs guest initialization, including
@@ -92,7 +158,7 @@ The C++ wrapper also accepts `igata_limits_t` and exposes `fuel`,
 - `igata_find(instance, name, byte_length)` returns an owned function handle
   or null. Pass the byte length explicitly, even for names with embedded
   zeros. Free an owned function with `wasm_func_delete`. Alternatively,
-  `wasm_instance_exports` returns a vector of function exports. Functions
+  `wasm_instance_exports` returns a vector of external handles. Functions
   obtained by `wasm_extern_as_func` borrow their entry from that vector.
   Call `wasm_extern_vec_delete` once for the entire vector.
 - Inspect arities or use `wasm_func_type`. Parameter and result type vectors
@@ -117,15 +183,15 @@ The C++ wrapper also accepts `igata_limits_t` and exposes `fuel`,
 
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
-`igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Dynamic loading, engine and store management, non-function imports, reference
-parameters, and non-function export enumeration are outside this
+`wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
+Runtime compilation, non-function imports, reference
+parameters and typed GC table exports are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64 or v128. The Igata extension
 `igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in
 low-to-high lane order. Mixed vector and scalar results retain their
 declaration order. Internal guest code may use other
 supported features. Low-level calls exchange fixed-layout integer packets
-by value. Rust never dereferences a host pointer. The adapter's
+by value. Rust never dereferences a host data pointer. The adapter's
 Rust 2024 `unsafe(no_mangle)` annotations reserve the ABI symbol names.
 There are no unsafe blocks in the adapter, compiler or default guest.

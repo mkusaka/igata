@@ -16,7 +16,7 @@ argument restrictions and null handling can still vary by signature.
 An analyzer rewrite is counted separately, even if its lowered expression
 uses a native operation. See [the workload guide](large.md) for limits.
 
-## Native expression, aggregate and analytic dispatch (424)
+## Native expression, aggregate and analytic dispatch (431)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -49,38 +49,41 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `current_timestamp`, `date`, `date_add`, `date_bucket`, `date_diff`,
 `date_from_unix_date`, `date_sub`, `date_trunc`, `datetime`, `datetime_add`,
 `datetime_bucket`, `datetime_diff`, `datetime_sub`, `datetime_trunc`,
-`dense_rank`, `destination_node_id`, `div`, `dot_product`, `edges`,
-`edit_distance`, `element_definition_name`, `element_definition_name_is`,
-`element_id`, `elementwise_avg`, `elementwise_sum`, `ends_with`, `error`,
-`euclidean_distance`, `exp`, `farm_fingerprint`, `first`, `first_value`,
-`flatten`, `float32`, `float32_array`, `float64`, `float64_array`, `floor`,
-`format`, `format_date`, `format_datetime`, `format_time`, `format_timestamp`,
-`from_base32`, `from_base64`, `from_hex`, `from_proto`, `generate_array`,
-`generate_date_array`, `generate_range_array`, `generate_timestamp_array`,
-`generate_uuid`, `greatest`, `ieee_divide`, `if`, `iferror`, `ifnull`, `initcap`,
-`instr`, `int32`, `int32_array`, `int64`, `int64_array`, `is_acyclic`,
-`is_first`, `is_inf`, `is_last`, `is_nan`, `is_simple`, `is_trail`, `iserror`,
-`jarowinkler_similarity`, `json_array`, `json_array_append`, `json_array_insert`,
-`json_contains`, `json_exists`, `json_exists_all`, `json_exists_any`,
-`json_extract`, `json_extract_array`, `json_extract_scalar`,
-`json_extract_string_array`, `json_flatten`, `json_keys`, `json_object`,
-`json_query`, `json_query_array`, `json_remove`, `json_set`, `json_strip_nulls`,
-`json_type`, `json_value`, `json_value_array`, `justify_days`, `justify_hours`,
-`justify_interval`, `l1_norm`, `l2_norm`, `labels`, `lag`, `last`, `last_day`,
-`last_value`, `lax_bool`, `lax_bool_array`, `lax_float32`, `lax_float32_array`,
-`lax_float64`, `lax_float64_array`, `lax_int32`, `lax_int32_array`, `lax_int64`,
-`lax_int64_array`, `lax_string`, `lax_string_array`, `lax_uint32`,
-`lax_uint32_array`, `lax_uint64`, `lax_uint64_array`, `lead`, `least`, `left`,
-`length`, `ln`, `log`, `log10`, `logical_and`, `logical_or`, `lower`, `lpad`,
-`ltrim`, `make_interval`, `manhattan_distance`, `map_cardinality`,
-`map_contains_key`, `map_delete`, `map_empty`, `map_entries_sorted`,
-`map_entries_unsorted`, `map_filter`, `map_from_array`, `map_get`, `map_insert`,
-`map_insert_or_replace`, `map_keys_sorted`, `map_keys_unsorted`, `map_replace`,
-`map_values_sorted`, `map_values_sorted_by_key`, `map_values_unsorted`, `max`,
-`md5`, `min`, `mod`, `months_between`, `new_uuid`, `next`, `next_day`, `nodes`,
-`normalize`, `normalize_and_casefold`, `nth_value`, `ntile`, `nullif`,
-`nulliferror`, `nullifzero`, `parse_bignumeric`, `parse_date`, `parse_datetime`,
-`parse_json`, `parse_numeric`, `parse_time`, `parse_timestamp`, `path_first`,
+`dense_rank`, `destination_node_id`, `deterministic_decrypt_bytes`,
+`deterministic_decrypt_string`, `deterministic_encrypt`, `div`, `dot_product`,
+`edges`, `edit_distance`, `element_definition_name`,
+`element_definition_name_is`, `element_id`, `elementwise_avg`, `elementwise_sum`,
+`ends_with`, `enum_value_descriptor_proto`, `error`, `euclidean_distance`, `exp`,
+`farm_fingerprint`, `first`, `first_value`, `flatten`, `float32`,
+`float32_array`, `float64`, `float64_array`, `floor`, `format`, `format_date`,
+`format_datetime`, `format_time`, `format_timestamp`, `fpe_decrypt`,
+`fpe_encrypt`, `from_base32`, `from_base64`, `from_hex`, `from_proto`,
+`generate_array`, `generate_date_array`, `generate_range_array`,
+`generate_timestamp_array`, `generate_uuid`, `greatest`, `ieee_divide`, `if`,
+`iferror`, `ifnull`, `initcap`, `instr`, `int32`, `int32_array`, `int64`,
+`int64_array`, `is_acyclic`, `is_first`, `is_inf`, `is_last`, `is_nan`,
+`is_simple`, `is_trail`, `iserror`, `jarowinkler_similarity`, `json_array`,
+`json_array_append`, `json_array_insert`, `json_contains`, `json_exists`,
+`json_exists_all`, `json_exists_any`, `json_extract`, `json_extract_array`,
+`json_extract_scalar`, `json_extract_string_array`, `json_flatten`, `json_keys`,
+`json_object`, `json_query`, `json_query_array`, `json_remove`, `json_set`,
+`json_strip_nulls`, `json_type`, `json_value`, `json_value_array`,
+`justify_days`, `justify_hours`, `justify_interval`, `l1_norm`, `l2_norm`,
+`labels`, `lag`, `last`, `last_day`, `last_value`, `lax_bool`, `lax_bool_array`,
+`lax_float32`, `lax_float32_array`, `lax_float64`, `lax_float64_array`,
+`lax_int32`, `lax_int32_array`, `lax_int64`, `lax_int64_array`, `lax_string`,
+`lax_string_array`, `lax_uint32`, `lax_uint32_array`, `lax_uint64`,
+`lax_uint64_array`, `lead`, `least`, `left`, `length`, `ln`, `log`, `log10`,
+`logical_and`, `logical_or`, `lower`, `lpad`, `ltrim`, `make_interval`,
+`manhattan_distance`, `map_cardinality`, `map_contains_key`, `map_delete`,
+`map_empty`, `map_entries_sorted`, `map_entries_unsorted`, `map_filter`,
+`map_from_array`, `map_get`, `map_insert`, `map_insert_or_replace`,
+`map_keys_sorted`, `map_keys_unsorted`, `map_replace`, `map_values_sorted`,
+`map_values_sorted_by_key`, `map_values_unsorted`, `max`, `md5`, `min`, `mod`,
+`months_between`, `new_uuid`, `next`, `next_day`, `nodes`, `normalize`,
+`normalize_and_casefold`, `nth_value`, `ntile`, `nullif`, `nulliferror`,
+`nullifzero`, `parse_bignumeric`, `parse_date`, `parse_datetime`, `parse_json`,
+`parse_numeric`, `parse_time`, `parse_timestamp`, `path`, `path_first`,
 `path_last`, `path_length`, `percent_rank`, `percentile_cont`, `percentile_disc`,
 `pi`, `pi_bignumeric`, `pi_numeric`, `pow`, `prev`, `property_exists`,
 `property_names`, `rand`, `range`, `range_bucket`, `range_contains`, `range_end`,
@@ -105,15 +108,16 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `var_samp`, `zeroifnull`, `zstd_compress`, `zstd_decompress_to_bytes`,
 `zstd_decompress_to_string`.
 
-## Resolved by the guest or a dedicated plan node (39)
+## Resolved by the guest or a dedicated plan node (44)
 
 `$concat_op`, `$eq_all`, `$eq_all_array`, `$eq_any`, `$eq_any_array`, `$ge_all`,
 `$ge_all_array`, `$ge_any`, `$ge_any_array`, `$gt_all`, `$gt_all_array`,
-`$gt_any`, `$gt_any_array`, `$le_all`, `$le_all_array`, `$le_any`,
-`$le_any_array`, `$like_all`, `$like_all_array`, `$like_any`, `$like_any_array`,
-`$lt_all`, `$lt_all_array`, `$lt_any`, `$lt_any_array`, `$ne_all`,
-`$ne_all_array`, `$ne_any`, `$ne_any_array`, `$not_like_all`,
-`$not_like_all_array`, `$not_like_any`, `$not_like_any_array`, `classifier`,
+`$gt_any`, `$gt_any_array`, `$is_dest_node`, `$is_source_node`, `$le_all`,
+`$le_all_array`, `$le_any`, `$le_any_array`, `$like_all`, `$like_all_array`,
+`$like_any`, `$like_any_array`, `$lt_all`, `$lt_all_array`, `$lt_any`,
+`$lt_any_array`, `$ne_all`, `$ne_all_array`, `$ne_any`, `$ne_any_array`,
+`$not_like_all`, `$not_like_all_array`, `$not_like_any`, `$not_like_any_array`,
+`$path_concat`, `$unchecked_path`, `$unchecked_path_concat`, `classifier`,
 `grouping`, `match_number`, `match_row_number`, `proto_default_if_null`,
 `typeof`.
 
@@ -137,21 +141,15 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `st_pointn`, `st_simplify`, `st_snaptogrid`, `st_startpoint`, `st_touches`,
 `st_unaryunion`, `st_union`, `st_union_agg`, `st_within`, `st_x`, `st_y`.
 
-## Graph elements and paths awaiting execution (7)
+## Graph elements and paths awaiting execution (1)
 
-`$dynamic_property_equals`, `$is_dest_node`, `$is_source_node`, `$path_concat`,
-`$unchecked_path`, `$unchecked_path_concat`, `path`.
+`$dynamic_property_equals`.
 
-## Protocol buffer operations awaiting execution (5)
+## Protocol buffer operations awaiting execution (4)
 
-`$proto_map_at_key`, `$safe_proto_map_at_key`, `enum_value_descriptor_proto`,
-`proto_map_contains_key`, `proto_modify_map`.
+`$proto_map_at_key`, `$safe_proto_map_at_key`, `proto_map_contains_key`,
+`proto_modify_map`.
 
 ## Pattern matching and measures awaiting execution (1)
 
 `AGG`.
-
-## Identity, encryption and UUID operations awaiting execution (5)
-
-`deterministic_decrypt_bytes`, `deterministic_decrypt_string`,
-`deterministic_encrypt`, `fpe_decrypt`, `fpe_encrypt`.

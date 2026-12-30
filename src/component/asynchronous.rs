@@ -38,6 +38,21 @@ impl Schema<'_> {
     ) -> Res<String> {
         use CanonicalFunction::*;
         let memory = |i: u32| core[ExternalKind::Memory as usize][i as usize].defined();
+        if let Some((tag, _, table)) = gc_wait::local_spawn(&op) {
+            if tag == 0x42 {
+                return Ok("Lower::Async(Async::Parallelism)".into());
+            }
+            let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
+            let params = self.types[self.types.func(idx)].unwrap_func().params();
+            let bits = if params[1] == ValType::I64 { 64 } else { 32 };
+            let table = if tag == 0x41 {
+                let t = core[ExternalKind::Table as usize][table as usize].defined()?;
+                format!("Some({t})")
+            } else {
+                "None".into()
+            };
+            return Ok(format!("Lower::Async(Async::Cooperative({table},{bits}))"));
+        }
         if let Some(handle) = gc_handles::Handle::from(&op) {
             linker.gc_abi = true;
             if handle.tag == 0x1e {

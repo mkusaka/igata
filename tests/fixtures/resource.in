@@ -3,7 +3,7 @@ use igata_guest::{
     ComponentValue::{Handle, Unsigned},
     Instance, Limits, Trap,
 };
-struct Loans(bool);
+struct Loans(bool, bool);
 impl Host for Loans {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
@@ -19,7 +19,11 @@ impl Host for Loans {
         Ok(ComponentCall::Pending(5))
     }
     fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
-        assert_eq!((token, cancel), (5, true));
+        assert_eq!(token, 5);
+        if self.1 {
+            assert!(cancel);
+            return Err(Trap::Unreachable);
+        }
         Ok(ComponentCall::Cancelled)
     }
     fn canonical(
@@ -35,7 +39,22 @@ impl Host for Loans {
     }
 }
 fn main() {
-    let mut vm = Instance::new(Loans(false), Limits::default()).unwrap();
+    for trap in [true, false] {
+        let mut vm = Instance::new(Loans(false, trap), Limits::default()).unwrap();
+        assert_eq!(vm.invoke_component("premature", &[Handle(101)]), Err(Trap::InvalidReference));
+        if trap {
+            assert_eq!(vm.invoke_component("revoke", &[]), Err(Trap::Unreachable));
+        } else {
+            let set = vm.invoke_component("current-set", &[]).unwrap().unwrap();
+            assert_eq!(vm.invoke_component("poll-set", &[set, Unsigned(0)]), Err(Trap::InvalidArguments));
+        }
+        let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+        assert!(s.tasks.is_empty() && s.membership.is_empty());
+        assert!(s.lent.is_empty() && s.loans.is_empty() && s.outstanding == 0);
+        assert_eq!(vm.invoke_component("recover", &[]), Ok(None));
+        assert!(vm.host.0);
+    }
+    let mut vm = Instance::new(Loans(false, false), Limits::default()).unwrap();
     assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(0))));
     let widget = vm
         .invoke_component("construct", &[Unsigned(601)])

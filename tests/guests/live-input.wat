@@ -60,6 +60,7 @@
     (func (export "linear-wait")
       call $new global.set $held
       global.get $held i32.const 48 call $wait-mem call $ack)
+    (func (export "bad-callback") (result i32) i32.const 2)
     (func (export "callback-wait") (result i32)
       call $new global.set $held
       global.get $held i32.const 4 i32.shl i32.const 2 i32.or)
@@ -134,6 +135,8 @@
   (func (export "stack-wait") async (canon lift (core func $app "stack-wait") async gc))
   (func (export "linear-wait") async (canon lift (core func $app "linear-wait") async))
   (alias core export $app "callback" (core func $callback))
+  (func (export "bad-callback") async
+    (canon lift (core func $app "bad-callback") async (callback $callback)))
   (func (export "callback-wait") async
     (canon lift (core func $app "callback-wait") async (callback $callback)))
   (func (export "wait") async (param "items" $items) (param "status" u32) (result u32)

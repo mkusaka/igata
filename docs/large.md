@@ -161,7 +161,56 @@ MAP_FROM_ARRAY, typed catalog columns and Rust parameters. The CLI prints
 arrays of key/value records to preserve key types. Operations include
 lookup, membership, sorted keys, values and entries, filtering, immutable
 insertion, replacement with a lambda and deletion. Folded literals use
-a reusable guest ValueProto. Timestamp keys and nested values use serialized seconds and nanoseconds. Tests cover the epoch, the preceding microsecond and both supported extrema.
+a reusable guest ValueProto. Timestamp keys and nested values use serialized seconds and nanoseconds. MAP_FROM_ARRAY can construct timestamp maps
+through ordinary expression evaluation.
+
+[Row pattern matching](../scripts/workloads/googlesql_recognize.rs) uses
+the guest MATCH_RECOGNIZE plan. A prioritized instruction sequence handles
+anchors, concatenation, alternatives, reluctant and greedy repetition.
+The executor supports PARTITION BY, ORDER BY, DEFINE with PREV and NEXT,
+named and unqualified aggregate measures, FIRST, LAST, MATCH_NUMBER,
+MATCH_ROW_NUMBER, CLASSIFIER, AFTER MATCH SKIP and use_longest_match.
+It deduplicates instruction and row pairs during each search and bounds
+the compiled program to 65,536 instructions. IS_FIRST and IS_LAST work
+as analytic functions with OVER.
+
+`Database::with_context(tables, user, attributes)` supplies SESSION_USER()
+and SECURE_CONTEXT(key) without consulting the host environment.
+An absent attribute returns NULL. Prepared plans retain their context.
+
+[Data protection](../scripts/workloads/googlesql_protection.rs) accepts
+a serialized Tink keyset as a BYTES parameter for deterministic encryption
+and authenticated decryption. Supply ephemeral test material via the Rust
+parameter API. Avoid embedding keys in SQL, command lines or logs.
+The host reads no credentials and contacts no external services.
+Wrapped keysets and format-preserving operations require an explicit
+`Database::set_key_provider` callback. An absent provider rejects those
+operations. Prepared plans retain the provider selected at analysis time.
+
+[Additional numeric widths](../scripts/workloads/googlesql_widths.rs)
+retain INT32, UINT32, UINT64 and FLOAT in literal decoding, table schemas,
+CLI input and output, bit casts, JSON scalar and array conversions.
+Unsigned integer sums use a wider accumulator and check the final range.
+
+[Protocol buffer conversions](../scripts/workloads/googlesql_proto.rs)
+support TO_PROTO and FROM_PROTO on scalar wrappers and well-known date,
+time, timestamp and duration messages. Resolved field reads and BYTES
+casts use the wrapped SQL value. An interval with calendar months cannot
+be represented by a protobuf Duration. ENUM_VALUE_DESCRIPTOR_PROTO exposes
+name, number and the serialized descriptor. UUID values support generated and
+cast inputs, canonical string output and UUID table columns.
+
+[Property graphs](../scripts/workloads/googlesql_graph.rs) retain
+CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH
+MATCH and GRAPH_TABLE use the guest's query AST to turn directed paths
+into joins, then analyze those joins in the same catalog. The executor
+supports fixed-length patterns with unique labels, inline property
+filters, derived properties, scalar WHERE clauses, endpoint and label
+predicates, explicit PATH construction, concatenation, length and identity
+tests. Public projections exclude the internal endpoint key fields.
+Identifiers are derived from table aliases and JSON-encoded keys.
+Variable length paths, ambiguous labels, dynamic properties and graph
+writes are outside this subset.
 
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
@@ -366,8 +415,15 @@ THEN RETURN. It materializes both storage modes in memory. Column renames
 preserve dependencies. Drop dependent expressions before removing or
 retyping an input. CTAS with a declared column list recomputes generated
 columns. ALTER TABLE ADD COLUMN also backfills generated values. ALTER
-COLUMN DROP GENERATED retains the last computed values. STORED VOLATILE
-and identity columns remain unsupported.
+COLUMN DROP GENERATED retains the last computed values. STORED VOLATILE expressions remain unsupported.
+
+IDENTITY columns allocate integer values during row construction, including
+INSERT SELECT. The cursor belongs to the catalog snapshot. A failed statement
+or transaction discards issued values. Both directions of INCREMENT BY,
+bounds, exhaustion and CYCLE are covered by the [catalog tests](../scripts/workloads/googlesql_constraints.rs).
+CREATE TABLE COPY and CLONE materialize independent snapshots of source
+rows and rules, including identity cursors. A WHERE filter can restrict
+a clone. CLONE DATA INTO appends selected rows using target validation.
 
 Parameterized STRING and BYTES columns enforce character and byte lengths,
 respectively. NUMERIC(p,s) and BIGNUMERIC(p,s) round to the declared scale
@@ -967,6 +1023,7 @@ to 24 functions and added the AST accessor and cleanup exports.
 These are source sizes, not measurements of peak process memory.
 `cargo test --test sharding` exercises a single guest body across two
 crates, direct calls, signed arithmetic, branches and a fuel trap.
+
 
 ### Geographic queries
 
