@@ -178,6 +178,15 @@ as analytic functions with OVER.
 and SECURE_CONTEXT(key) without consulting the host environment.
 An absent attribute returns NULL. Prepared plans retain their context.
 
+[Data protection](../scripts/workloads/googlesql_protection.rs) accepts
+a serialized Tink keyset as a BYTES parameter for deterministic encryption
+and authenticated decryption. Supply ephemeral test material via the Rust
+parameter API. Avoid embedding keys in SQL, command lines or logs.
+The host reads no credentials and contacts no external services.
+Wrapped keysets and format-preserving operations require an explicit
+`Database::set_key_provider` callback. An absent provider rejects those
+operations. Prepared plans retain the provider selected at analysis time.
+
 [Additional numeric widths](../scripts/workloads/googlesql_widths.rs)
 retain INT32, UINT32, UINT64 and FLOAT in literal decoding, table schemas,
 CLI input and output, bit casts, JSON scalar and array conversions.
@@ -187,7 +196,8 @@ Unsigned integer sums use a wider accumulator and check the final range.
 support TO_PROTO and FROM_PROTO on scalar wrappers and well-known date,
 time, timestamp and duration messages. Resolved field reads and BYTES
 casts use the wrapped SQL value. An interval with calendar months cannot
-be represented by a protobuf Duration. UUID values support generated and
+be represented by a protobuf Duration. ENUM_VALUE_DESCRIPTOR_PROTO exposes
+name, number and the serialized descriptor. UUID values support generated and
 cast inputs, canonical string output and UUID table columns.
 
 [Property graphs](../scripts/workloads/googlesql_graph.rs) retain
@@ -195,7 +205,9 @@ CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH
 MATCH and GRAPH_TABLE use the guest's query AST to turn directed paths
 into joins, then analyze those joins in the same catalog. The executor
 supports fixed-length patterns with unique labels, inline property
-filters, scalar WHERE clauses, path length and identity predicates.
+filters, derived properties, scalar WHERE clauses, endpoint and label
+predicates, explicit PATH construction, concatenation, length and identity
+tests. Public projections exclude the internal endpoint key fields.
 Identifiers are derived from table aliases and JSON-encoded keys.
 Variable length paths, ambiguous labels, dynamic properties and graph
 writes are outside this subset.
