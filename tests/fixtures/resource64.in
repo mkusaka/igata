@@ -13,7 +13,13 @@ fn main() {
             vm.invoke_component("create", &[V::Unsigned(n)]),
             Ok(Some(V::Handle64(n)))
         );
-        assert_eq!(vm.invoke_component("read", &[V::Handle64(n)]), ok);
+        for export in ["read", "read-gc", "read-async", "borrowed"] {
+            assert_eq!(
+                vm.invoke_component(export, &[V::Handle64(n)]),
+                ok,
+                "{export}"
+            );
+        }
         assert_eq!(vm.invoke_component("consume", &[V::Handle64(n)]), ok);
         assert_eq!(vm.invoke_component("last", &[]), ok);
         let other = n ^ u64::MAX;

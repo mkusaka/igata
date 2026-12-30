@@ -121,8 +121,8 @@ impl<H: Host> Instance<H> {
     }
 
     fn gc_read(rt: &mut Runtime, sig: Sig, ty: T, slot: u32, raw: u64, budget: &mut usize) -> R<V> {
-        if slot == u32::MAX {
-            if gc_handle(ty) && raw >> 32 != GC_TOKEN >> 32 {
+        if slot == u32::MAX || slot == GC_EXTERN_REF {
+            if slot == GC_EXTERN_REF && raw >> 32 != GC_TOKEN >> 32 {
                 return Err(Trap::InvalidReference);
             }
             return lift(ty, &[raw], &[], sig, budget);
@@ -300,13 +300,24 @@ impl<H: Host> Instance<H> {
             return self.gc_lower(sig, ty, slot, &copy, budget, roots);
         }
         debit(budget, std::mem::size_of::<V>())?;
-        if slot == u32::MAX {
+        if slot == u32::MAX || slot == GC_EXTERN_REF {
             let mut words = Vec::new();
             self.lower_value(ty, v, sig, &mut words)?;
             let [raw] = words.as_slice() else {
                 return Err(BAD);
             };
-            return Ok(if gc_handle(ty) { GC_TOKEN | *raw } else { *raw });
+            if slot == GC_EXTERN_REF {
+                // The direct externref dialect boxes even a local borrow.
+                // Draft GC lifts receive the owner's scalar rep unchanged.
+                if let T::Borrow((kind, _)) = ty
+                    && local(kind).is_some()
+                    && self.scheduler().owner == kind >> 20
+                {
+                    return Ok(GC_TOKEN | self.insert_handle(kind, *raw, false)? as u64);
+                }
+                return Ok(GC_TOKEN | *raw);
+            }
+            return Ok(*raw);
         }
         let (slot, sig) = if slot == GC_ARRAY_REF {
             let (T::String, V::String(text), 2) = (ty, v, sig.encoding) else {

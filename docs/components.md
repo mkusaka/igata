@@ -394,7 +394,13 @@ core signatures with a non-null external reference.
 indices remain 32-bit. The underlying representation keeps all 64 bits
 through creation, ownership transfer, local borrows, GC handle boxing,
 representation queries and destructor calls. A handle with the wrong
-width is rejected before entering the guest.
+width is rejected before entering the guest. Synchronous and async GC
+lifts can take a borrowed local resource directly as its i32 or i64
+representation. Imported resources still require an opaque external
+reference. The direct external-reference dialect boxes a local borrow
+in a temporary handle, which the guest must drop before returning.
+The validator resolves representation and address widths in declaration
+order, including constructors that follow a stackful GC lift.
 
 Local i32 and i64 resources support `resource.new`, `resource.rep` and `resource.drop`.
 Dropping an owner removes the entry before invoking the optional guest

@@ -18,6 +18,28 @@ pub(super) struct Scope {
     funcs: Vec<u32>,
     memories: Vec<u32>,
     start: u64,
+    pub reps: BTreeMap<ct::ResourceId, ValType>,
+}
+impl Scope {
+    pub fn memory(&self, i: u32) -> u32 {
+        adjust(i, &self.memories)
+    }
+
+    pub fn record_reps(&mut self, t: TypesRef<'_>, s: &ComponentTypeSectionReader<'_>) -> Res<()> {
+        let base = t
+            .component_type_count()
+            .checked_sub(s.count())
+            .ok_or("missing resource types")?;
+        for (index, ty) in s.clone().into_iter().enumerate() {
+            if let ComponentType::Resource { rep, .. } = ty?
+                && let ct::ComponentAnyTypeId::Resource(id) =
+                    t.component_any_type_at(base + index as u32)
+            {
+                self.reps.insert(id.resource(), rep);
+            }
+        }
+        Ok(())
+    }
 }
 pub(super) struct Types {
     pub raw: wasmparser::types::Types,
@@ -39,7 +61,7 @@ impl Types {
         self.raw.as_ref().function_count() - self.shifts.funcs.len() as u32
     }
     pub fn memory(&self, i: u32) -> u32 {
-        adjust(i, &self.shifts.memories)
+        self.shifts.memory(i)
     }
 }
 #[derive(Default)]
@@ -72,10 +94,12 @@ impl ReencodeComponent for Remap {
     }
 }
 
+use e::ValType::{F32, F64, I32, I64};
 fn flat(
+    scope: &Scope,
     t: TypesRef<'_>,
     ty: C,
-    dst: &mut Vec<&'static str>,
+    dst: &mut Vec<e::ValType>,
     budget: &mut usize,
     depth: usize,
 ) -> Res<()> {
@@ -95,18 +119,18 @@ fn flat(
         C::Type(id) => &t[id],
     };
     let mut cases = |values: Vec<C>| -> Res<()> {
-        dst.push("i32");
+        dst.push(I32);
         let offset = dst.len();
         for ty in values {
             let mut part = vec![];
-            flat(t, ty, &mut part, budget, depth + 1)?;
+            flat(scope, t, ty, &mut part, budget, depth + 1)?;
             for (j, v) in part.into_iter().enumerate() {
                 if let Some(prev) = dst.get_mut(offset + j) {
                     if *prev != v {
-                        *prev = if matches!(*prev, "i64" | "f64") || matches!(v, "i64" | "f64") {
-                            "i64"
+                        *prev = if matches!(*prev, I64 | F64) || matches!(v, I64 | F64) {
+                            I64
                         } else {
-                            "i32"
+                            I32
                         };
                     }
                 } else {
@@ -117,32 +141,33 @@ fn flat(
         Ok(())
     };
     match d {
-        D::Primitive(P::String) | D::Map { .. } | D::List { .. } => dst.extend(["i32", "i32"]),
-        D::Primitive(P::S64 | P::U64) => dst.push("i64"),
-        D::Primitive(P::F64) => dst.push("f64"),
-        D::Primitive(P::F32) => dst.push("f32"),
+        D::Primitive(P::String) | D::Map { .. } | D::List { .. } => dst.extend([I32, I32]),
+        D::Primitive(P::S64 | P::U64) => dst.push(I64),
+        D::Primitive(P::F64) => dst.push(F64),
+        D::Primitive(P::F32) => dst.push(F32),
+        D::Borrow(r) if scope.reps.get(&r.resource()) == Some(&ValType::I64) => dst.push(I64),
         D::Tuple(p) => {
             for &v in &p.types {
-                flat(t, v, dst, budget, depth + 1)?;
+                flat(scope, t, v, dst, budget, depth + 1)?;
             }
         }
         D::Record(r) => {
             for &v in r.fields.values() {
-                flat(t, v, dst, budget, depth + 1)?;
+                flat(scope, t, v, dst, budget, depth + 1)?;
             }
         }
         D::FixedLengthList {
             element, length, ..
         } => {
             for _ in 0..(*length).min(17) {
-                flat(t, *element, dst, budget, depth + 1)?;
+                flat(scope, t, *element, dst, budget, depth + 1)?;
             }
         }
         D::Option { ty, .. } => cases(vec![*ty])?,
         D::Result { ok, err, .. } => cases(ok.iter().chain(err).copied().collect())?,
         D::Variant(v) => cases(v.cases.values().filter_map(|c| c.ty).collect())?,
         D::Flags(names) if names.is_empty() => {}
-        _ => dst.push("i32"),
+        _ => dst.push(I32),
     }
     Ok(())
 }
@@ -157,24 +182,20 @@ fn proxy(t: TypesRef<'_>, ty: u32, scope: &mut Scope) -> Res<Vec<u8>> {
     let mut params = Vec::new();
     let mut budget = 65536;
     for (_, ty) in &t[id].params {
-        flat(t, *ty, &mut params, &mut budget, 0)?;
+        flat(scope, t, *ty, &mut params, &mut budget, 0)?;
     }
-    let params = if params.len() > 16 {
-        "i32".into()
-    } else {
-        params.join(" ")
-    };
+    if params.len() > 16 {
+        params = vec![I32];
+    }
     let mut results = Vec::new();
     if !t[id].async_
         && let Some(ty) = t[id].result
     {
-        flat(t, ty, &mut results, &mut budget, 0)?;
+        flat(scope, t, ty, &mut results, &mut budget, 0)?;
     }
-    let results = if results.len() > 1 {
-        "i32".into()
-    } else {
-        results.join(" ")
-    };
+    if results.len() > 1 {
+        results = vec![I32];
+    }
     let c = t.module_count();
     let i = t.core_instance_count();
     let f = t.function_count();
@@ -183,14 +204,37 @@ fn proxy(t: TypesRef<'_>, ty: u32, scope: &mut Scope) -> Res<Vec<u8>> {
     scope.instances.push(i - scope.instances.len() as u32);
     scope.funcs.extend([f - scope.funcs.len() as u32; 2]);
     scope.memories.push(m - scope.memories.len() as u32);
-    let body = wat::parse_str(format!(
-        r#"(module
-            (memory (export "m") 1)
-            (func (export "r") (param i32 i32 i32 i32) (result i32) unreachable)
-            (func (export "f") (param {params}) (result {results}) unreachable))"#
-    ))?;
+    let mut module = e::Module::new();
+    let mut types = e::TypeSection::new();
+    types.ty().function([I32; 4], [I32]);
+    types.ty().function(params, results);
+    module.section(&types);
+    let mut functions = e::FunctionSection::new();
+    functions.function(0).function(1);
+    module.section(&functions);
+    let mut memories = e::MemorySection::new();
+    memories.memory(e::MemoryType {
+        minimum: 1,
+        maximum: None,
+        memory64: false,
+        shared: false,
+        page_size_log2: None,
+    });
+    module.section(&memories);
+    let mut exports = e::ExportSection::new();
+    exports
+        .export("m", e::ExportKind::Memory, 0)
+        .export("r", e::ExportKind::Func, 0)
+        .export("f", e::ExportKind::Func, 1);
+    module.section(&exports);
+    let mut code = e::CodeSection::new();
+    let mut body = e::Function::new([]);
+    body.instruction(&e::Instruction::Unreachable)
+        .instruction(&e::Instruction::End);
+    code.function(&body).function(&body);
+    module.section(&code);
     let mut bytes = e::Component::new();
-    bytes.section(&e::RawSection { id: 1, data: &body });
+    bytes.section(&e::ModuleSection(&module));
     let mut instances = e::InstanceSection::new();
     instances.instantiate(c, [] as [(&str, e::ModuleArg); 0]);
     bytes.section(&instances);
@@ -268,6 +312,24 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<View>> {
     if !found {
         return Ok(None);
     }
+    walk(parser, bytes, None)
+}
+
+// A GC lift may precede a constructor or resource builtin whose signature
+// depends on a 64-bit alias. Resolve widths in the same projected environment.
+pub(super) fn widths(bytes: &[u8], count: usize) -> Res<Vec<bool>> {
+    let mut parser = Parser::new(0);
+    parser.set_features(features());
+    let mut widths = Vec::with_capacity(count);
+    walk(parser, bytes, Some((&mut widths, count)))?;
+    Ok(widths)
+}
+
+fn walk(
+    parser: Parser,
+    bytes: &[u8],
+    mut widths: Option<(&mut Vec<bool>, usize)>,
+) -> Res<Option<View>> {
     let mut v = Validator::new_with_features(features());
     let mut keep = BTreeMap::new();
     let mut remap = Remap::default();
@@ -275,6 +337,9 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<View>> {
     let mut stack = vec![];
     let mut module = false;
     for payload in parser.parse_all(bytes) {
+        if widths.as_ref().is_some_and(|(w, n)| w.len() == *n) {
+            return Ok(None);
+        }
         let p = payload?;
         if module {
             v.payload(&p)?;
@@ -340,9 +405,35 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<View>> {
             | Payload::ComponentInstanceSection(_)
             | Payload::ComponentExportSection(_) => {
                 let mut temp = e::Component::new();
+                let mut wide = false;
+                if let Some((out, _)) = &mut widths
+                    && let Payload::ComponentAliasSection(items) = &p
+                    && let Some(suffix) = gc_array::constructor(items)
+                {
+                    wide = gc_array::wide(
+                        suffix,
+                        v.types(0).ok_or("missing constructor types")?,
+                        remap.0.last().ok_or("unknown constructor scope")?,
+                    )?;
+                    out.push(wide);
+                }
+                let decls = match &p {
+                    Payload::ComponentTypeSection(s) => Some(s.clone()),
+                    _ => None,
+                };
                 remap.parse_component_payload(&mut temp, p, bytes)?;
-                let buf = temp.finish();
+                let mut buf = temp.finish();
+                if wide {
+                    *buf.last_mut().ok_or("empty constructor alias")? = b'1';
+                }
                 feed(&mut v, &buf)?;
+                if let Some(s) = decls {
+                    remap
+                        .0
+                        .last_mut()
+                        .ok_or("unknown component")?
+                        .record_reps(v.types(0).ok_or("missing component types")?, &s)?;
+                }
                 output.extend_from_slice(&buf[8..]);
             }
             _ => {

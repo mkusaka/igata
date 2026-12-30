@@ -3,7 +3,19 @@
 use super::*;
 
 const ARRAY_REF: u32 = u32::MAX - 1;
+const EXTERN_REF: u32 = u32::MAX - 2;
 fn slot(t: ValType) -> u32 {
+    if let ValType::Ref(r) = t
+        && matches!(
+            r.heap_type(),
+            HeapType::Abstract {
+                ty: AbstractHeapType::Extern,
+                ..
+            }
+        )
+    {
+        return EXTERN_REF;
+    }
     if let ValType::Ref(r) = t
         && matches!(
             r.heap_type(),
@@ -127,7 +139,7 @@ pub(super) fn emit(
         }
         for (_, fields) in &mut shapes {
             for child in fields {
-                if *child < ARRAY_REF {
+                if *child < EXTERN_REF {
                     *child = canonical[*child as usize];
                 }
             }
@@ -135,7 +147,7 @@ pub(super) fn emit(
     }
     writeln!(
         out,
-        "const GC_ARRAY_REF:u32={ARRAY_REF};const GC_PACKED:[u32;2]={packed:?};"
+        "const GC_EXTERN_REF:u32={EXTERN_REF}; const GC_ARRAY_REF:u32={ARRAY_REF};const GC_PACKED:[u32;2]={packed:?};"
     )?;
     // Propagate mutability through references once, including cycles.
     // An immutable container of mutable children must still be copied.
@@ -146,7 +158,7 @@ pub(super) fn emit(
             queue.push(i);
         } else {
             for &child in children {
-                if child < ARRAY_REF {
+                if child < EXTERN_REF {
                     parents[child as usize].push(i);
                 }
             }

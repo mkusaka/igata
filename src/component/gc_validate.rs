@@ -10,6 +10,7 @@ struct Check<'a> {
     remaining: usize,
     witness: usize,
     encoding: CanonicalOption,
+    lift_params: bool,
 }
 
 impl Check<'_> {
@@ -69,6 +70,12 @@ impl Check<'_> {
                         field == StorageType::Val(ValType::I32)
                     }
                 }
+                D::Borrow(r) if self.lift_params => self
+                    .types
+                    .shifts
+                    .reps
+                    .get(&r.resource())
+                    .is_some_and(|rep| field == StorageType::Val(*rep)),
                 D::Primitive(P::U64 | P::S64) => field == StorageType::Val(ValType::I64),
                 D::Primitive(P::F32) => field == StorageType::Val(ValType::F32),
                 D::Primitive(P::F64) => field == StorageType::Val(ValType::F64),
@@ -170,6 +177,7 @@ impl Schema<'_> {
         Check {
             types: self.types,
             remaining: self.remaining,
+            lift_params: false,
             witness: self.witness,
             encoding: options
                 .iter()

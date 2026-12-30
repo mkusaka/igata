@@ -589,6 +589,25 @@ fn gc_resource_and_error_context_refs() {
 #[test]
 fn resource64_preserves_destructor_and_host_representations() {
     run_fixture("resource64", include_str!("fixtures/resource64.in"));
+    let tmp = Scratch::new("gc-borrow-width");
+    let input = tmp.0.join("invalid.wat");
+    for declaration in [
+        "(type $r (resource (rep i64))) (export $pub \"r\" (type $r))",
+        "(import \"r\" (type $pub (sub resource)))",
+    ] {
+        std::fs::write(
+            &input,
+            format!(
+                r#"(component {declaration}
+            (core module $m (func (export "f") (param i32)))
+            (core instance $m (instantiate $m))
+            (func (param "x" (borrow $pub)) (canon lift (core func $m "f") gc)))"#
+            ),
+        )
+        .unwrap();
+        let err = igata::generate(&input, &tmp.0.join("bad"), &Default::default()).unwrap_err();
+        assert!(err.contains("GC canonical layout"), "{err}");
+    }
 }
 
 #[test]

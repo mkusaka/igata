@@ -159,6 +159,7 @@ impl Schema<'_> {
             return Err("GC function async mismatch".into());
         }
         let mut check = self.gc_check(options);
+        check.lift_params = !lower;
         let asynchronous = lower && sig.async_;
         let max = if asynchronous { 4 } else { 16 };
         if asynchronous && core.results() == [ValType::I32] {
@@ -189,6 +190,7 @@ impl Schema<'_> {
             }
             return Err("unsupported GC canonical layout".into());
         };
+        check.lift_params = false;
         if callback {
             if core.results() != [ValType::I32] {
                 return Err("GC callback requires a single i32 control result".into());

@@ -74,7 +74,10 @@ fn validate_raw(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
             encoding, range, ..
         } = &item
         {
-            scopes.push((*encoding == Encoding::Component).then_some(range.start));
+            scopes.push(
+                (*encoding == Encoding::Component)
+                    .then_some((range.start, gc_lift::Scope::default())),
+            );
         }
         match validator.payload(&item)? {
             ValidPayload::Func(func, body) => {
@@ -83,17 +86,17 @@ fn validate_raw(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
                 allocs = f.into_allocations();
             }
             ValidPayload::End(t) => {
-                if let Some(start) = scopes.pop().ok_or("unexpected component end")? {
-                    types.insert(
-                        start,
-                        Types {
-                            raw: t,
-                            shifts: Default::default(),
-                        },
-                    );
+                if let Some((start, shifts)) = scopes.pop().ok_or("unexpected component end")? {
+                    types.insert(start, Types { raw: t, shifts });
                 }
             }
-            _ => {}
+            _ => {
+                if let Payload::ComponentTypeSection(s) = &item
+                    && let Some(Some((_, scope))) = scopes.last_mut()
+                {
+                    scope.record_reps(validator.types(0).ok_or("unknown component types")?, s)?;
+                }
+            }
         }
     }
     Ok(types)
@@ -113,7 +116,9 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
             Ok(keep
                 .into_iter()
                 .zip(types.into_values())
-                .map(|((start, shifts), mut t)| {
+                .map(|((start, mut shifts), mut t)| {
+                    // Resource identities belong to the validator that interned the final types.
+                    shifts.reps = t.shifts.reps;
                     t.shifts = shifts;
                     (start, t)
                 })
