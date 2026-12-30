@@ -368,9 +368,41 @@ struct ColumnRule {
     bounds: Option<ColumnBounds>,
     id: Option<Column>,
     generated: Option<Rc<Formula>>,
+    identity: Option<Box<Identity>>,
     required: bool,
     default: Option<Rc<Value>>,
 }
+
+// Each statement works on a cloned catalog, including its sequence cursors.
+#[derive(Clone)]
+struct Identity {
+    next: Cell<Option<i128>>,
+    step: i128,
+    min: i128,
+    max: i128,
+    cycle: bool,
+    ty: Type,
+}
+impl Identity {
+    fn issue(&self) -> ResultOf<Value> {
+        let v=self.next.get().ok_or("identity sequence exhausted")?;
+        let next=v+self.step;
+        self.next.set(if (self.min..=self.max).contains(&next) {Some(next)} else if self.cycle {
+            Some(if self.step>0 {self.min} else {self.max})
+        } else {None});
+        Ok(match self.ty {
+            Type::Int64=>Int(v.try_into().map_err(|_|"identity INT64 overflow")?),
+            Type::Int32=>Int32(v.try_into().map_err(|_|"identity INT32 overflow")?),
+            Type::Uint64=>Uint64(v.try_into().map_err(|_|"identity UINT64 overflow")?),
+            Type::Uint32=>Uint32(v.try_into().map_err(|_|"identity UINT32 overflow")?),
+            _=>return Err("identity requires an integer".into()),
+        })
+    }
+}
+impl ColumnRule {
+    fn writable(&self)->bool {self.generated.is_none() && self.identity.is_none()}
+}
+
 
 #[derive(Clone, Copy)]
 enum ColumnBounds {

@@ -742,3 +742,24 @@ fn schema_generated_ctas_and_alter() -> ResultOf<()> {
     );
     Ok(())
 }
+
+#[test]
+fn identity_rollback_and_exhaustion()->ResultOf<()> {
+let mut db=Database::new(vec![])?;
+db.execute("CREATE TABLE seq(id INT64 GENERATED ALWAYS AS IDENTITY(START WITH 3 INCREMENT BY 2 MAXVALUE 7), x INT64 NOT NULL)")?;
+db.execute("INSERT seq(x) VALUES (1),(2)")?;
+assert!(db.execute("INSERT seq(x) VALUES (NULL)").is_err());
+db.execute("UPDATE seq SET x=x+1 WHERE TRUE")?;
+db.execute("INSERT seq(x) VALUES (9)")?;
+assert!(db.execute("INSERT seq(x) VALUES (10)").is_err());
+assert_eq!(db.query("SELECT id,x FROM seq ORDER BY id")?.rows,[vec![Int(3),Int(2)],vec![Int(5),Int(3)],vec![Int(7),Int(9)]]);
+Ok(())
+}
+#[test]
+fn identity_cycle()->ResultOf<()> {
+let mut db=Database::new(vec![])?;
+db.execute("CREATE TABLE seq(id INT64 AS IDENTITY(START WITH 2 INCREMENT BY -1 MINVALUE 1 MAXVALUE 2 CYCLE), x INT64)")?;
+db.execute("INSERT seq(x) SELECT x FROM UNNEST([1,2,3]) x")?;
+assert_eq!(db.query("SELECT id FROM seq ORDER BY x")?.rows,[vec![Int(2)],vec![Int(1)],vec![Int(2)]]);
+Ok(())
+}

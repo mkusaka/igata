@@ -38,6 +38,7 @@ fn enforce(table: &Table, rules: &[ColumnRule]) -> ResultOf<()> {
 
 impl ColumnRule {
     fn value(&self, db: &Execution<'_>) -> ResultOf<Value> {
+        if let Some(id)=&self.identity {return id.issue()}
         if let Some(value) = &self.default {
             db.payload(value)?;
             Ok(value.as_ref().clone())
@@ -133,6 +134,7 @@ impl Database {
                 validate(std::slice::from_ref(&table))?;
                 check_catalog(&self.tables, &rules, Some((i, &table)))?;
                 self.tables[i] = table;
+                self.rules=rules;
                 Ok((count, returned))
             }
         }
@@ -282,6 +284,9 @@ impl Analyzer {
         };
         checks.plan()?;
         for row in &mut t.rows {
+            for (rule,value) in checks.columns.iter().zip(row.iter_mut()){
+                if let Some(id)=&rule.identity {*value=id.issue()?}
+            }
             checks.generate(row, db)?;
         }
         let pk = self.read("w_1002_39", s)?;
@@ -693,14 +698,31 @@ impl Analyzer {
         let mut rule = ColumnRule::default();
         let generated = self.read("w_920_15", c)?;
         if !generated.is_empty() {
+            let id=self.read("w_1115_12",&generated)?;
+            if !id.is_empty(){
+                let mut number=|method:&str|->ResultOf<i128>{
+                    let h=self.read(method,&id)?;
+                    Ok(match self.literal(h)? {
+                        Int(n)=>n.into(),Int32(n)=>n.into(),Uint64(n)=>n.into(),Uint32(n)=>n.into(),
+                        _=>return Err("expected integer identity bound".into()),
+                    })
+                };
+                let start=number("w_1227_20")?;
+                let min=number("w_1227_11")?;
+                let max=number("w_1227_9")?;
+                let step=number("w_1227_7")?;
+                if step==0||!(min..=max).contains(&start){return Err("invalid identity sequence".into())}
+                let cycle=self.num("w_1227_5",&id)?!=0;
+                rule.identity=Some(Box::new(Identity{next:Cell::new(Some(start)),step,min,max,cycle,ty}));
+            }else{
             if self.num("w_1115_10", &generated)? != 1
                 || !matches!(self.num("w_1115_22", &generated)?, 1 | 2)
-                || !self.read("w_1115_12", &generated)?.is_empty()
             {
                 return Err("expected a deterministic GENERATED ALWAYS expression".into());
             }
             let expr = self.read("w_1115_8", &generated)?;
             rule.generated = Some(self.formula(&expr)?);
+}
         }
         let annotations = self.read("w_920_9", c)?;
         if !annotations.is_empty() {
@@ -799,11 +821,11 @@ impl Analyzer {
                         return Err("column used by a CHECK or generated expression".into());
                     }
                     let checks = &mut rules[i].columns;
-                    if matches!(kind, 182 | 199 | 200) && checks[pos].generated.is_some() {
+                    if matches!(kind, 182 | 199 | 200) && !checks[pos].writable() {
                         return Err("cannot set the type or default of a generated column".into());
                     }
                     if kind == 244 {
-                        if checks[pos].generated.take().is_none() {
+                        if checks[pos].generated.take().is_none() && checks[pos].identity.take().is_none() {
                             return Err("column is not generated".into());
                         }
                     } else if kind == 179 {
