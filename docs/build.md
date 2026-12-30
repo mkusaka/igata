@@ -113,6 +113,11 @@ types alone.
   destructors, member signatures, access modifiers and enum declarations.
   See [the handle recipe](../recipes/handles/igata.toml) and its
   [freestanding C++ shim](../recipes/handles/handle.cpp).
+* The snapshot distinguishes overloaded C++ functions by their Clang
+  function type, including mangled functions in the global namespace.
+  When upgrading a baseline with such functions, review the new keys
+  before refreshing `api.json` and the recipe lock. Ordinary C linkage
+  retains the original keys.
 * Variadic calls, native C++ ABI methods and by-value aggregates require
   explicit C shims. Record and enum members are exposed as metadata, with
   no assumptions about guest layout.

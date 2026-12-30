@@ -164,7 +164,12 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
         "TypedefDecl" | "TypeAliasDecl" => (),
         _ => return,
     }
-    let key = if kind == "FunctionDecl" && item["callable"] != true && !scope.is_empty() {
+    let mangled = node["mangledName"]
+        .as_str()
+        .is_some_and(|symbol| symbol != name);
+    let include_signature =
+        kind == "FunctionDecl" && item["callable"] != true && (mangled || !scope.is_empty());
+    let key = if include_signature {
         format!("{kind}:{qualified}:{}", type_name(node))
     } else {
         format!("{kind}:{qualified}")
@@ -459,6 +464,43 @@ mod tests {
             .methods
             .insert("api_create".into(), vec!["api_free".into()]);
         assert!(rust(&api, &invalid).is_err());
+    }
+
+    #[test]
+    fn tracks_global_cpp_overloads_without_wrapping_mangled_symbols() {
+        let cfg = Config {
+            include: vec!["api_*".into()],
+            ..Default::default()
+        };
+        let ast = json!({"kind":"TranslationUnitDecl","inner":[
+            {"kind":"FunctionDecl","name":"api_calc","mangledName":"_Z8api_calci","type":{"qualType":"int (int)"},
+                "inner":[{"kind":"ParmVarDecl","type":{"qualType":"int"}}]},
+            {"kind":"FunctionDecl","name":"api_calc","mangledName":"_Z8api_calcd","type":{"qualType":"int (double)"},
+                "inner":[{"kind":"ParmVarDecl","type":{"qualType":"double"}}]},
+            {"kind":"FunctionDecl","name":"api_c","mangledName":"api_c","type":{"qualType":"int (void)"}}
+        ]});
+        let mut api = BTreeMap::new();
+        extract(&ast, &cfg, &mut api);
+        assert_eq!(api.len(), 3);
+        assert_eq!(
+            api["FunctionDecl:api_calc:int (int)"]["parameters"],
+            json!(["int"])
+        );
+        assert_eq!(
+            api["FunctionDecl:api_calc:int (double)"]["parameters"],
+            json!(["double"])
+        );
+        assert_eq!(api["FunctionDecl:api_c"]["callable"], true);
+        let wrappers = rust(&api, &cfg).unwrap();
+        assert!(!wrappers.contains("call_api_calc"));
+        assert!(wrappers.contains("call_api_c"));
+
+        let mut reduced_ast = ast;
+        reduced_ast["inner"].as_array_mut().unwrap().remove(0);
+        let mut reduced_api = BTreeMap::new();
+        extract(&reduced_ast, &cfg, &mut reduced_api);
+        api.remove("FunctionDecl:api_calc:int (int)").unwrap();
+        assert_eq!(reduced_api, api);
     }
 
     #[test]
