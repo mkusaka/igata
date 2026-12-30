@@ -95,7 +95,8 @@ pub(super) fn plan(
     fragment: usize,
 ) -> Res<std::collections::BTreeMap<usize, (usize, String)>> {
     let mut runs = std::collections::BTreeMap::new();
-    if m.capi_trace || !m.half.is_empty() {
+    // Shared global access must go through the entity synchronization guard.
+    if m.capi_trace || m.entities() || !m.half.is_empty() {
         return Ok(runs);
     }
     let private = m.memories.first().is_some_and(|mem| !mem.shared);
@@ -132,11 +133,10 @@ pub(super) fn plan(
                 write!(code, "({base}i64,{dst}u32,{src}i64,{add}u32,{tee}usize),")?;
             }
             code.push_str(
-                "]{let addr=if base<0{x[(!base) as usize]}else{rt.globals[base as usize]};\
-                let v=if src<0{x[(!src) as usize]}else{rt.globals[src as usize]};\
-                let v=(v as u32).wrapping_add(add) as u64;\
+                "]{let addr=if base<0{x[(!base) as usize]}else{(rt.globals[base as usize] as u32).wrapping_add(dst) as u64};\
+                let v=if src<0{x[(!src) as usize]}else{(rt.globals[src as usize] as u32).wrapping_add(add) as u64};\
                 if tee!=0{x[tee-1]=v;}\
-                Runtime::store_to(&mut rt.memory,54,(addr as u32).wrapping_add(dst) as u64,0,v)?;}",
+                Runtime::store_to(&mut rt.memory,54,addr,0,v)?;}",
             );
             runs.insert(part * fragment + start, (i - start, code));
         }
