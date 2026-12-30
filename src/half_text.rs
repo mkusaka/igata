@@ -186,6 +186,59 @@ const OPS: &[(&str, u32)] = &[
     ("f16x8.madd", 0x14e),
     ("f16x8.nmadd", 0x14f),
 ];
+// The ambiguous binary profiles cross a WAT boundary. Reuse the same
+// opcode inventory in both directions, including explicit memory targets.
+pub(super) fn binary(
+    prefix: u8,
+    p: &mut wasmparser::BinaryReader<'_>,
+    relocate: Option<&super::type_link::Relocation>,
+) -> Res<Option<String>> {
+    let op = p.read_var_u32()?;
+    if !matches!((prefix, op), (0xfc, 0x30 | 0x31 | 0x80..=0xbb)
+        | (0xfd, 0x120..=0x122 | 0x130..=0x14f))
+    {
+        return Ok(None);
+    }
+    let &(name, _) = OPS
+        .iter()
+        .chain(ROUND)
+        .find(|&&(_, id)| id == op)
+        .ok_or("unrecognized binary16 or directed operation")?;
+    let mut text = name.to_owned();
+    match op {
+        0x121 | 0x122 => {
+            let lane = p.read_u8()?;
+            if lane >= 8 {
+                return Err("invalid binary16 lane".into());
+            }
+            text.push_str(&format!(" {lane}"));
+        }
+        0x30 | 0x31 => {
+            let flags = p.read_var_u32()?;
+            if flags & !0x61 != 0 || flags & 0x60 == 0x60 {
+                return Err("invalid binary16 memory flags".into());
+            }
+            match flags & 0x60 {
+                0x40 => text.push_str(&format!(" {}", p.read_var_u32()?)),
+                0x20 => {
+                    let mut index = p.read_var_u32()?;
+                    if let Some(map) = relocate {
+                        index = map.index(index).ok_or("invalid binary16 array type")?;
+                    }
+                    text.push_str(&format!(" (type {index})"));
+                }
+                _ => {}
+            }
+            text.push_str(&format!(
+                " offset={} align={}",
+                p.read_var_u64()?,
+                1 << (flags & 1)
+            ));
+        }
+        _ => {}
+    }
+    Ok(Some(text))
+}
 fn leb(mut n: usize, v: &mut Vec<u8>) {
     while n > 127 {
         v.push(n as u8 | 128);

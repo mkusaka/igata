@@ -154,7 +154,7 @@ fn composite<'a>(tokens: &[&'a str]) -> Res<(&'a str, bool)> {
     for pair in tokens.windows(2) {
         match pair {
             ["(", "shared"] => shared = true,
-            ["(", "private"] => return Ok(("any", false)),
+            ["(", "private" | "igata.opaque"] => return Ok(("any", false)),
             ["(", kind @ ("struct" | "array" | "func" | "cont")] => return Ok((kind, shared)),
             ["(", "sub" | "describes" | "descriptor"] => {}
             ["(", _] => break,
@@ -198,6 +198,20 @@ pub(super) fn declarations<'a>(fields: &[Field<'a>]) -> Res<Vec<Vec<&'a str>>> {
     }
     Ok(result)
 }
+// Preserve the original provider and declaration through forwarding
+// aliases. Hex digits keep each identity a single unambiguous token.
+fn origin(module: &str, id: &str) -> String {
+    use std::fmt::Write;
+    let mut result = String::new();
+    for text in [module, id] {
+        for byte in text.bytes() {
+            write!(result, "{byte:02x}").unwrap();
+        }
+        result.push('_');
+    }
+    result
+}
+
 fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
     let fields = fields(s)?;
     let mut types = BTreeMap::new();
@@ -328,6 +342,18 @@ fn private_closure(source: &str, providers: &BTreeMap<String, String>) -> Res<Op
                     r#" (import {literal} "{alias}" (type ${alias} (sub {bound})))"#
                 )?;
                 added += 1;
+            }
+            let mut definition = *body;
+            while let ["(", "export", _, ")", tail @ ..] = definition {
+                definition = tail;
+            }
+            if let ["(", "private", fields @ .., ")"] = definition {
+                for &name in fields {
+                    if name.starts_with('$') && !layouts.contains_key(name) {
+                        return Err("unknown private payload type".into());
+                    }
+                }
+                continue;
             }
             for pair in body.windows(2) {
                 if pair[1].starts_with('$') && !matches!(pair[0], "field" | "param") {
@@ -517,11 +543,17 @@ fn link_named(
     providers: &BTreeMap<String, String>,
     hidden: u32,
 ) -> Res<(String, Relocation)> {
-    let mut catalog = BTreeMap::new();
-    for (name, s) in providers {
-        catalog.insert(name, exports(s)?);
-    }
     let mut fields = fields(source)?;
+    let mut catalog = BTreeMap::new();
+    for field in &fields {
+        if let ["(", "import", owner, _, "(", "type", ..] = field.tokens.as_slice() {
+            let module = string(owner)?;
+            if let std::collections::btree_map::Entry::Vacant(entry) = catalog.entry(module) {
+                let text = providers.get(entry.key()).ok_or("unknown type provider")?;
+                entry.insert(exports(text)?);
+            }
+        }
+    }
     let mut imports = Vec::new();
     let mut relocation = Relocation::default();
     let mut type_names = std::collections::BTreeSet::new();
@@ -529,6 +561,7 @@ fn link_named(
     // consumer declaration cannot satisfy a missing import.
     let mut aliases = BTreeMap::new();
     let mut repeated = BTreeMap::new();
+    let mut opaque = Vec::new();
     for (pos, field) in fields.iter().enumerate() {
         if let ["(", "import", module, key, "(", "type", id, ..] = field.tokens.as_slice() {
             let module = string(module)?;
@@ -545,6 +578,9 @@ fn link_named(
                 _ => None,
             };
             let index = imports.len();
+            if matches!(def.tokens.get(1), Some(&"private" | &"igata.opaque")) {
+                opaque.push(index);
+            }
             imports.push((pos, module.clone(), parent));
             if !type_names.insert(*id) {
                 return Err("duplicate type import name".into());
@@ -569,7 +605,8 @@ fn link_named(
     let mut state = vec![0; imports.len()];
     let mut chain = Vec::new();
     // Iterative traversal also works on deep or cyclic provider input.
-    for start in 0..imports.len() {
+    // Keep every opaque import in a self-contained recursion group.
+    for start in opaque.into_iter().chain(0..imports.len()) {
         let mut next = Some(start);
         while let Some(index) = next {
             match state[index] {
@@ -659,14 +696,19 @@ fn link_named(
                 at = field.end;
                 continue;
             }
+            if let ["(", "private", values @ .., ")"] = def.tokens.as_slice() {
+                super::private::payload(values)?;
+                let key = origin(&string(module)?, def.name);
+                out.push_str(&format!(r#"(type {ty} (igata.opaque "{key}"))"#));
+                at = field.end;
+                continue;
+            }
             let names = &aliases[&string(module)?];
             let mut body = String::new();
             let inside = pos <= group_end && group_end != 0;
             for (i, &t) in def.tokens.iter().enumerate() {
                 let binding = i > 0 && matches!(def.tokens[i - 1], "field" | "param");
-                let word = if t == "private" {
-                    "igata.opaque"
-                } else if binding || !t.starts_with('$') {
+                let word = if binding || !t.starts_with('$') {
                     t
                 } else if t == def.name {
                     ty

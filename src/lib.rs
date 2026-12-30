@@ -180,7 +180,8 @@ fn parse_profile<'a>(
         match p {
             CustomSection(c) if c.name() == private::SECTION => {
                 for id in std::str::from_utf8(c.data())?.split_ascii_whitespace() {
-                    m.private.insert(id.parse()?);
+                    m.private
+                        .insert(id.split_once(':').map_or(id, |p| p.0).parse()?);
                 }
             }
             TypeSection(s) => {

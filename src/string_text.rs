@@ -99,7 +99,7 @@ fn types(s: &str, wide: bool) -> String {
 }
 // Validate the draft before erasing all four types to externref. These
 // disjoint shared heap types are temporary and never reach generated code.
-fn transport(text: &str, check: bool) -> Res<String> {
+pub(super) fn transport(text: &str, check: bool) -> Res<String> {
     let mut out = String::with_capacity(text.len());
     let mut prev = "";
     for t in Lexer::new(text).iter(0) {
