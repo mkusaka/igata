@@ -17,10 +17,12 @@ impl Host for Change {
 }
 fn main() {
     let mut vm = Instance::new(Change(String::new()), Limits::default()).unwrap();
+    assert_eq!(vm.invoke_component("yield", &[]), Ok(Some(V::Unsigned(42))));
     let text = V::String("árbol 🌲".into());
     let row = V::Product(vec![V::Unsigned(241), text.clone()]);
     for (name, value) in [
         ("text", text.clone()),
+        ("finish", text.clone()),
         ("wide", text.clone()),
         ("context", text.clone()),
         ("bytes", V::Bytes(vec![0, 1, 255])),

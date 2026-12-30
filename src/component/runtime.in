@@ -747,7 +747,7 @@ impl<H: Host> Instance<H> {
             if task.cancelled {
                 return Err(Trap::Cancelled);
             }
-            if !sig.gc || task.result.is_some() {
+            if !sig.gc || sig.callback.is_some() || task.result.is_some() {
                 return task.result.ok_or(BAD);
             }
         }

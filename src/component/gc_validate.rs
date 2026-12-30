@@ -137,11 +137,10 @@ impl Check<'_> {
 impl Schema<'_> {
     pub(super) fn check_gc(
         &self,
-        func: u32,
+        args: impl Iterator<Item = C>,
         core_index: u32,
         options: &[CanonicalOption],
     ) -> Res<()> {
-        let sig = &self.types[self.types.component_function_at(func)];
         let id = self.types.as_ref().core_function_at(core_index);
         let core = self.types[id].unwrap_func();
         let mut check = Check {
@@ -156,10 +155,10 @@ impl Schema<'_> {
         if options
             .iter()
             .any(|o| matches!(o, CanonicalOption::Callback(_)))
+            && core.results() != [ValType::I32]
         {
-            return Err("GC canonical callbacks cannot return a direct value".into());
+            return Err("GC callback requires a single i32 control result".into());
         }
-        let args = sig.params.iter().map(|(_, ty)| *ty).chain(sig.result);
         if !args
             .zip(core.params().iter().chain(core.results()))
             .all(|(ty, &val)| check.value(ty, StorageType::Val(val), 0))

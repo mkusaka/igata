@@ -2,14 +2,13 @@
 use super::*;
 
 impl Schema<'_> {
-    fn value(&mut self, value: Option<wasmparser::ComponentValType>) -> Res<String> {
-        let ty = value.map(|v| match v {
+    fn value(&self, value: Option<wasmparser::ComponentValType>) -> Option<ct::ComponentValType> {
+        value.map(|v| match v {
             wasmparser::ComponentValType::Type(i) => {
                 ct::ComponentValType::Type(self.types.component_defined_type_at(i))
             }
             wasmparser::ComponentValType::Primitive(p) => ct::ComponentValType::Primitive(p),
-        });
-        self.optional(ty, 0)
+        })
     }
 
     fn channel(&mut self, ty: u32) -> Res<String> {
@@ -36,7 +35,17 @@ impl Schema<'_> {
             ContextGet { slot, ty } => format!("Get({slot},{})", ty == ValType::I32),
             ContextSet { slot, ty } => format!("Set({slot},{})", ty == ValType::I32),
             TaskReturn { result, options } => {
-                format!("Return({})", sig(self.value(result)?, &options)?)
+                let ty = self.value(result);
+                let gc = options.contains(&CanonicalOption::Gc);
+                if gc {
+                    linker.gc_abi = true;
+                    // The graph has already appended the imported intrinsic.
+                    let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
+                    self.check_gc(ty.into_iter(), idx, &options)?;
+                }
+                let result = self.optional(ty, 0)?;
+                let sig = Self::descriptor(String::new(), result, &options, core, linker, gc)?;
+                format!("Return({sig})")
             }
             TaskCancel => "CancelTask".into(),
             ThreadSpawnRef { .. } => "Spawn(None)".into(),

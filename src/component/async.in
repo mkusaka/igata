@@ -111,7 +111,7 @@ impl<H: Host> Instance<H> {
         Ok(raw)
     }
 
-    fn return_task(&mut self, sig: Sig, args: &[u64]) -> R<()> {
+    fn return_task(&mut self, index: usize, sig: Sig, args: &[u64]) -> R<()> {
         let nesting = self.task()?.nesting;
         if self
             .rt
@@ -126,6 +126,7 @@ impl<H: Host> Instance<H> {
         if !lift_sig.async_
             || task.result.is_some()
             || task.cancelled
+            || sig.gc != lift_sig.gc
             || (sig.result, sig.memory, sig.has_memory, sig.encoding)
                 != (
                     lift_sig.result,
@@ -140,7 +141,7 @@ impl<H: Host> Instance<H> {
         let l = ty.layout(sig.word);
         let mem = self.mem(sig)?;
         let mut tmp = Vec::new();
-        let flat = if l.flat > 16 {
+        let flat = if !sig.gc && l.flat > 16 {
             let [ptr] = args else { return Err(BAD) };
             load(
                 sig.word,
@@ -152,14 +153,20 @@ impl<H: Host> Instance<H> {
         } else {
             args
         };
-        if flat.len() != l.flat {
+        if !sig.gc && flat.len() != l.flat {
             return Err(BAD);
         }
         let value = if ty == T::Unit {
             None
         } else {
             let mut budget = MAX_BYTES;
-            let mut v = lift(ty, flat, mem, sig, &mut budget)?;
+            let mut v = if sig.gc {
+                let (_, slots) = gc_shape(GC_LOWERS[index])?;
+                let [raw] = flat else { return Err(BAD) };
+                self.gc_lift(sig, ty, slots[0], *raw, &mut budget)?
+            } else {
+                lift(ty, flat, mem, sig, &mut budget)?
+            };
             self.transfer_handles(ty, &mut v)?;
             Some(v)
         };
@@ -398,7 +405,7 @@ impl<H: Host> Instance<H> {
                 }
                 return one(0);
             }
-            Return(sig) => self.return_task(sig, args)?,
+            Return(sig) => self.return_task(index, sig, args)?,
             CancelTask => {
                 let t = self.task()?;
                 if !t.cancellation || t.cancelled || t.result.is_some() {

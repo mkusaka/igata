@@ -233,7 +233,8 @@ impl Schema<'_> {
         let gc = options.contains(&CanonicalOption::Gc);
         if gc {
             linker.gc_abi = true;
-            self.check_gc(func, core_index, options)?;
+            let args = sig.params.iter().map(|(_, ty)| *ty).chain(sig.result);
+            self.check_gc(args, core_index, options)?;
         }
         let params = sig
             .params
@@ -270,8 +271,9 @@ impl Schema<'_> {
                     memory = core[ExternalKind::Memory as usize][i as usize].defined()?;
                 }
                 // The validator has already checked exact parameter and result types.
-                CoreType(_) => {}
-                Gc if gc => {}
+                // Channel and error-context builtins retain their memory
+                // buffers even when a GC core signature was requested.
+                CoreType(_) | Gc => {}
                 Async => async_ = true,
                 Callback(i) => {
                     let name = format!("callback-{}", linker.exports.len());
@@ -291,7 +293,6 @@ impl Schema<'_> {
                         post = Some(name)
                     }
                 }
-                _ => return Err("unsupported canonical ABI option".into()),
             }
         }
         let word = if has_memory && linker.memory64[memory as usize] {

@@ -113,8 +113,17 @@ The pinned validator uses a direct result for `async gc`. A pending host
 import is polled to completion inside its core call, charging fuel and
 checking cancellation on each poll. There is no separately returned subtask
 status. This path does not implement parallel polling of GC imports.
-Callback-based GC adapters, shared GC objects and compact Latin-1/UTF-16
-GC strings are rejected. The pinned validator also rejects GC maps.
+A GC `task.return` supplies its own explicit core type. The runtime lifts
+the value immediately, including reference payloads. GC callbacks require
+a single core `i32` control result and must finish via `task.return` or
+cancellation. The [reference guest](../tests/guests/gc-refs.wat) yields to
+a callback before completing and also explicitly returns a string. The
+[async guest](../tests/guests/async.wat) uses explicit GC core signatures
+on error-context and channel operations. Those builtins retain their
+memory buffers and integer handles under the pinned validator.
+
+Shared GC objects and compact Latin-1/UTF-16 GC strings are rejected.
+The pinned validator also rejects GC maps.
 
 [GC cases](../tests/guests/gc-cases.wat) use a constrained layout from the
 [GC ABI proposal discussion](https://github.com/WebAssembly/component-model/issues/525).
