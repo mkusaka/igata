@@ -40,6 +40,22 @@ reference continues to call the selected function after memory changes.
 Re-selecting the same candidate at the same site returns the same
 precompiled function identity.
 
+## Memory bindings
+
+An environment can list memory bindings alongside functions and globals.
+For example, `(env $e (memory $src 1) (memory $large))` maps candidate
+memory indices 0, 1 and 2 to the named source, module memory 1 and the
+named large memory. The order inside the environment determines the
+indices. Even a load with no explicit memory index requires a binding
+for memory zero. The code memory supplied to `func.new` is used for
+selection and grants no implicit permission to load or store through it.
+
+The translator preserves each scalar load or store's target, displacement
+and alignment, including 64-bit displacements for memory64. It remaps
+both operands of `memory.copy` independently. Address types, alignment
+limits and offset widths are checked before a candidate becomes eligible.
+The usual runtime bounds checks and growth limits apply when executing it.
+
 ## Validation and limits
 
 - Bindings may use names or indices. The translator checks bindings
@@ -47,17 +63,20 @@ precompiled function identity.
   not point at the generated site helpers. Missing bindings fail the
   module. A candidate referring outside the declared environment is
   ineligible at that site.
-- Candidate bodies support up to 256 additional integer locals,
-  constants, all i32 and i64 integer arithmetic and comparisons,
-  shifts, rotates, bit counts, sign extension, wrap and extension
-  between integer widths. Control includes empty and single integer
-  result blocks, loops, conditionals, branches, branch tables, select,
-  return and direct tail calls. Direct calls and global accesses use
-  the declared environment. The translator validates each body under
-  the site's requested signature.
+- Candidate bodies support up to 256 additional scalar numeric locals,
+  constants, all i32 and i64 integer arithmetic and comparisons, shifts,
+  rotates, bit counts and sign extension. The f32 and f64 operations
+  include comparisons, arithmetic, rounding, trapping and saturating
+  conversions, promotion, demotion and bit reinterpretation. Constants
+  retain negative zero, subnormal values and NaN sign and payload bits.
+- Control includes empty and single numeric result blocks, loops,
+  conditionals, branches, branch tables, select, return and direct tail
+  calls. Direct calls, global accesses, scalar memory loads and stores,
+  memory size, growth, copy and fill use the declared environment.
+  The translator validates each body under the site's requested signature.
 - Each body is limited to 4,096 bytes. The module may have at most
   64 sites and at most 64 site/body pairs. Code memory must be private.
-  Direct memory instructions inside a candidate, indirect calls and
+  Atomics, SIMD, data-segment instructions, indirect calls and
   dynamically supplied environments are outside this subset.
 - Generated selection and body code use the ordinary guest fuel, stack,
   depth and trap checks. Changing the comparison strategy can change
@@ -70,13 +89,20 @@ precompiled function identity.
 ```sh
 cargo +ohm test --locked -j1 --lib function_env
 cargo +ohm test --locked -j1 --test proposals function_environments
-cargo +ohm test --locked -j1 --test binary_draft finite_code_environment
+cargo +ohm test --locked -j1 --test binary_draft environment
 ```
 
 The [driver](../tests/fixtures/environment.in) checks mutation of every
 byte of a ten-byte body, saved references, mutable global state, malformed
 bodies, invalid types, integer traps, signed extrema, and fuel exhaustion
-in a candidate loop. The text fixture exercises 21 bodies across three
-sites. The binary draft test separately exercises a numeric type and
-memory index. The unit tests check all 66 supported non-constant integer
-opcode spellings by encoding the generated WAT and comparing the bytes.
+in a candidate loop. The [numeric fixture](../tests/guests/environment_numeric.wat)
+and [driver](../tests/fixtures/environment_numeric.in) cover floating-point
+signatures and bit patterns, conversion traps, memory remapping, growth
+limits, invalid bindings, 64-bit displacements and out-of-bounds writes.
+Each text fixture exercises 21 bodies across three sites. The binary draft
+tests separately exercise numeric indices.
+
+Unit tests re-encode the generated WAT and compare bytes for 66 integer
+operations, 70 floating-point operations and 27 memory operations.
+Floating-point constants cover every exponent, both signs and four
+significands per exponent, for 18,432 bit patterns across both widths.

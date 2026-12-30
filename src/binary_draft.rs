@@ -580,6 +580,7 @@ pub(super) fn lower(
                 for _ in 0..n {
                     let kind = match s.read_u8()? {
                         0 => "func",
+                        2 => "memory",
                         3 => "global",
                         _ => return Err("unsupported AOT environment binding".into()),
                     };

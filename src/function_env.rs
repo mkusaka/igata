@@ -9,6 +9,62 @@ use wast::lexer::{Lexer, TokenKind};
 struct Env<'a> {
     funcs: Vec<&'a str>,
     globals: Vec<&'a str>,
+    memories: Vec<&'a str>,
+}
+
+impl Env<'_> {
+    fn memory(&self, index: u32) -> Res<&str> {
+        self.memories
+            .get(index as usize)
+            .copied()
+            .ok_or_else(|| "memory outside environment".into())
+    }
+
+    fn access(&self, s: &mut String, name: &str, arg: MemArg) -> Res<()> {
+        // The binary reader decodes proposal flags as well. Never erase an
+        // ordering, array target or invalid alignment during WAT conversion.
+        let MemArgTarget::Memory(index) = arg.target else {
+            return Err("expected linear memory".into());
+        };
+        if arg.ordering.is_some() || arg.align > arg.max_align {
+            return Err("invalid environment memory access".into());
+        }
+        write!(
+            s,
+            " {name} {} offset={} align={}",
+            self.memory(index)?,
+            arg.offset,
+            1u32 << arg.align
+        )?;
+        Ok(())
+    }
+}
+
+// Emit an integer significand and binary exponent, preserving every bit
+// including negative zero and the original sign and payload of each NaN.
+fn float_literal(bits: u64, fraction_bits: u32, exponent_bits: u32) -> String {
+    let sign = if bits >> (fraction_bits + exponent_bits) == 0 {
+        ""
+    } else {
+        "-"
+    };
+    let mask = (1 << exponent_bits) - 1;
+    let exponent = (bits >> fraction_bits) & mask;
+    let implicit = 1 << fraction_bits;
+    let fraction = bits & (implicit - 1);
+    if exponent == mask {
+        if fraction == 0 {
+            return format!("{sign}inf");
+        }
+        return format!("{sign}nan:0x{fraction:x}");
+    }
+    let significand = if exponent == 0 {
+        fraction
+    } else {
+        fraction | implicit
+    };
+    let power = exponent.max(1) as i32 - (mask / 2) as i32 - fraction_bits as i32;
+    format!("{sign}0x{significand:x}p{power}")
 }
 
 fn body(data: &[u8], env: &Env) -> Res<String> {
@@ -18,7 +74,9 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
     let mut slots = 0;
     for local in b.get_locals_reader()? {
         let (n, t) = local?;
-        if !matches!(t, ValType::I32 | ValType::I64) || n > 256 - slots {
+        if !matches!(t, ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64)
+            || n > 256 - slots
+        {
             return Err("unsupported environment local".into());
         }
         slots += n;
@@ -43,7 +101,7 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
                 write!(s, " {}", targets.default())?;
             }
             TypedSelect {
-                ty: ty @ (ValType::I32 | ValType::I64),
+                ty: ty @ (ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64),
             } => {
                 write!(s, " select (result {ty})")?;
             }
@@ -56,9 +114,9 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
                 write!(s, " {keyword}")?;
                 match blockty {
                     BlockType::Empty => {}
-                    BlockType::Type(t @ (ValType::I32 | ValType::I64)) => {
-                        write!(s, " (result {t})")?
-                    }
+                    BlockType::Type(
+                        t @ (ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64),
+                    ) => write!(s, " (result {t})")?,
                     _ => return Err("unsupported environment block type".into()),
                 }
             }
@@ -67,6 +125,44 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
             LocalTee { local_index } => write!(s, " local.tee {local_index}")?,
             I32Const { value } => write!(s, " i32.const {value}")?,
             I64Const { value } => write!(s, " i64.const {value}")?,
+            F32Const { value } => write!(
+                s,
+                " f32.const {}",
+                float_literal(value.bits().into(), 23, 8)
+            )?,
+            F64Const { value } => write!(s, " f64.const {}", float_literal(value.bits(), 52, 11))?,
+            I32Load { memarg } => env.access(&mut s, "i32.load", memarg)?,
+            I64Load { memarg } => env.access(&mut s, "i64.load", memarg)?,
+            F32Load { memarg } => env.access(&mut s, "f32.load", memarg)?,
+            F64Load { memarg } => env.access(&mut s, "f64.load", memarg)?,
+            I32Load8S { memarg } => env.access(&mut s, "i32.load8_s", memarg)?,
+            I32Load8U { memarg } => env.access(&mut s, "i32.load8_u", memarg)?,
+            I32Load16S { memarg } => env.access(&mut s, "i32.load16_s", memarg)?,
+            I32Load16U { memarg } => env.access(&mut s, "i32.load16_u", memarg)?,
+            I64Load8S { memarg } => env.access(&mut s, "i64.load8_s", memarg)?,
+            I64Load8U { memarg } => env.access(&mut s, "i64.load8_u", memarg)?,
+            I64Load16S { memarg } => env.access(&mut s, "i64.load16_s", memarg)?,
+            I64Load16U { memarg } => env.access(&mut s, "i64.load16_u", memarg)?,
+            I64Load32S { memarg } => env.access(&mut s, "i64.load32_s", memarg)?,
+            I64Load32U { memarg } => env.access(&mut s, "i64.load32_u", memarg)?,
+            I32Store { memarg } => env.access(&mut s, "i32.store", memarg)?,
+            I64Store { memarg } => env.access(&mut s, "i64.store", memarg)?,
+            F32Store { memarg } => env.access(&mut s, "f32.store", memarg)?,
+            F64Store { memarg } => env.access(&mut s, "f64.store", memarg)?,
+            I32Store8 { memarg } => env.access(&mut s, "i32.store8", memarg)?,
+            I32Store16 { memarg } => env.access(&mut s, "i32.store16", memarg)?,
+            I64Store8 { memarg } => env.access(&mut s, "i64.store8", memarg)?,
+            I64Store16 { memarg } => env.access(&mut s, "i64.store16", memarg)?,
+            I64Store32 { memarg } => env.access(&mut s, "i64.store32", memarg)?,
+            MemorySize { mem } => write!(s, " memory.size {}", env.memory(mem)?)?,
+            MemoryGrow { mem } => write!(s, " memory.grow {}", env.memory(mem)?)?,
+            MemoryFill { mem } => write!(s, " memory.fill {}", env.memory(mem)?)?,
+            MemoryCopy { dst_mem, src_mem } => write!(
+                s,
+                " memory.copy {} {}",
+                env.memory(dst_mem)?,
+                env.memory(src_mem)?
+            )?,
             Br { relative_depth } => write!(s, " br {relative_depth}")?,
             BrIf { relative_depth } => write!(s, " br_if {relative_depth}")?,
             Call { function_index } | ReturnCall { function_index } => write!(
@@ -171,6 +267,76 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
                     I64Extend32S => "i64.extend32_s",
                     I64ExtendI32S => "i64.extend_i32_s",
                     I64ExtendI32U => "i64.extend_i32_u",
+                    F32Eq => "f32.eq",
+                    F32Ne => "f32.ne",
+                    F32Lt => "f32.lt",
+                    F32Gt => "f32.gt",
+                    F32Le => "f32.le",
+                    F32Ge => "f32.ge",
+                    F32Abs => "f32.abs",
+                    F32Neg => "f32.neg",
+                    F32Ceil => "f32.ceil",
+                    F32Floor => "f32.floor",
+                    F32Trunc => "f32.trunc",
+                    F32Nearest => "f32.nearest",
+                    F32Sqrt => "f32.sqrt",
+                    F32Add => "f32.add",
+                    F32Sub => "f32.sub",
+                    F32Mul => "f32.mul",
+                    F32Div => "f32.div",
+                    F32Min => "f32.min",
+                    F32Max => "f32.max",
+                    F32Copysign => "f32.copysign",
+                    F32ConvertI32S => "f32.convert_i32_s",
+                    I32TruncF32S => "i32.trunc_f32_s",
+                    I32TruncSatF32S => "i32.trunc_sat_f32_s",
+                    F32ConvertI32U => "f32.convert_i32_u",
+                    I32TruncF32U => "i32.trunc_f32_u",
+                    I32TruncSatF32U => "i32.trunc_sat_f32_u",
+                    F32ConvertI64S => "f32.convert_i64_s",
+                    I64TruncF32S => "i64.trunc_f32_s",
+                    I64TruncSatF32S => "i64.trunc_sat_f32_s",
+                    F32ConvertI64U => "f32.convert_i64_u",
+                    I64TruncF32U => "i64.trunc_f32_u",
+                    I64TruncSatF32U => "i64.trunc_sat_f32_u",
+                    I32ReinterpretF32 => "i32.reinterpret_f32",
+                    F32ReinterpretI32 => "f32.reinterpret_i32",
+                    F32DemoteF64 => "f32.demote_f64",
+                    F64Eq => "f64.eq",
+                    F64Ne => "f64.ne",
+                    F64Lt => "f64.lt",
+                    F64Gt => "f64.gt",
+                    F64Le => "f64.le",
+                    F64Ge => "f64.ge",
+                    F64Abs => "f64.abs",
+                    F64Neg => "f64.neg",
+                    F64Ceil => "f64.ceil",
+                    F64Floor => "f64.floor",
+                    F64Trunc => "f64.trunc",
+                    F64Nearest => "f64.nearest",
+                    F64Sqrt => "f64.sqrt",
+                    F64Add => "f64.add",
+                    F64Sub => "f64.sub",
+                    F64Mul => "f64.mul",
+                    F64Div => "f64.div",
+                    F64Min => "f64.min",
+                    F64Max => "f64.max",
+                    F64Copysign => "f64.copysign",
+                    F64ConvertI32S => "f64.convert_i32_s",
+                    I32TruncF64S => "i32.trunc_f64_s",
+                    I32TruncSatF64S => "i32.trunc_sat_f64_s",
+                    F64ConvertI32U => "f64.convert_i32_u",
+                    I32TruncF64U => "i32.trunc_f64_u",
+                    I32TruncSatF64U => "i32.trunc_sat_f64_u",
+                    F64ConvertI64S => "f64.convert_i64_s",
+                    I64TruncF64S => "i64.trunc_f64_s",
+                    I64TruncSatF64S => "i64.trunc_sat_f64_s",
+                    F64ConvertI64U => "f64.convert_i64_u",
+                    I64TruncF64U => "i64.trunc_f64_u",
+                    I64TruncSatF64U => "i64.trunc_sat_f64_u",
+                    I64ReinterpretF64 => "i64.reinterpret_f64",
+                    F64ReinterpretI64 => "f64.reinterpret_i64",
+                    F64PromoteF32 => "f64.promote_f32",
                     _ => return Err("outside the AOT environment subset".into()),
                 })
             }
@@ -213,6 +379,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 let dest = match word(i + 1) {
                     "func" => &mut env.funcs,
                     "global" => &mut env.globals,
+                    "memory" => &mut env.memories,
                     _ => return Err("unsupported AOT environment kind".into()),
                 };
                 i += 2;
@@ -270,7 +437,11 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     // Resolve every binding even if no valid candidate happens to use it.
     // Probe exports are never present in the generated guest.
     for (i, env) in envs.values().enumerate() {
-        for (kind, names) in [("func", &env.funcs), ("global", &env.globals)] {
+        for (kind, names) in [
+            ("func", &env.funcs),
+            ("global", &env.globals),
+            ("memory", &env.memories),
+        ] {
             for (j, id) in names.iter().enumerate() {
                 write!(probe, r#"(export "{prefix}_{kind}_{i}_{j}" ({kind} {id}))"#)?;
             }
@@ -387,6 +558,10 @@ mod tests {
             (func $entry i32.const 0 i32.const 0 func.new 0 0 $e drop))"#;
         let validate = |s: &str| encode(s, &mut Default::default()).is_ok();
         assert!(validate(module));
+        for id in ["0", "0x0", "1", "$missing"] {
+            let with_memory = module.replace("(env $e", &format!("(env $e (memory {id})"));
+            assert_eq!(validate(&with_memory), matches!(id, "0" | "0x0"));
+        }
         assert!(validate(&module.replace("(func $entry)", "(func 0x0)")));
         // Index one is the private site wrapper in the probe.
         for bad in ["$missing", "1", "0x1", "0xffff_ffff"] {
@@ -414,6 +589,78 @@ mod tests {
             let text = body(&code, &env).unwrap();
             let bytes = wat::parse_str(format!("(module (func {text}))")).unwrap();
             assert!(bytes.ends_with(&code), "{opcode:#x}: {text}");
+        }
+    }
+
+    #[test]
+    fn float_instructions_round_trip_bit_for_bit() {
+        let round_trip = |code: &[u8]| {
+            let text = body(code, &Env::default()).unwrap();
+            let bytes = wat::parse_str(format!("(module (func {text}))")).unwrap();
+            assert!(bytes.ends_with(code), "{code:x?}: {text}");
+        };
+        for opcode in (0x5b..=0x66)
+            .chain(0x8b..=0xa6)
+            .chain(0xa8..=0xab)
+            .chain(0xae..=0xbf)
+        {
+            round_trip(&[0, opcode, 0x0b]);
+        }
+        for sub in 0..=7 {
+            round_trip(&[0, 0xfc, sub, 0x0b]);
+        }
+        // Exercise each exponent, including zero and all ones, with both
+        // signs and several fractions (subnormal, quiet and signaling NaN).
+        for (opcode, mantissa, exponent, width) in [(0x43, 23, 8, 4), (0x44, 52, 11, 8)] {
+            for e in 0..1u64 << exponent {
+                for f in [0, 1, 1u64 << (mantissa - 1), (1u64 << mantissa) - 1] {
+                    for sign in [0u64, 1] {
+                        let bits = ((sign << exponent | e) << mantissa) | f;
+                        let mut code = vec![0, opcode];
+                        code.extend_from_slice(&bits.to_le_bytes()[..width]);
+                        code.push(0x0b);
+                        round_trip(&code);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn memory_instructions_round_trip_with_nonzero_bindings() {
+        let env = Env {
+            memories: vec!["0", "1"],
+            ..Default::default()
+        };
+        let round_trip = |code: &[u8]| {
+            let text = body(code, &env).unwrap();
+            let bytes = wat::parse_str(format!("(module (memory 1) (memory i64 1) (func {text}))"))
+                .unwrap();
+            assert!(bytes.ends_with(code), "{code:x?}: {text}");
+        };
+        for opcode in 0x28..=0x3e {
+            round_trip(&[0, opcode, 0x40, 1, 0x80, 0x80, 0x80, 0x80, 0x10, 0x0b]);
+            assert!(body(&[0, opcode, 0x44, 1, 0, 0x0b], &env).is_err());
+            assert!(body(&[0, opcode, 0x40, 2, 0, 0x0b], &env).is_err());
+        }
+        for op in [0x3f, 0x40] {
+            round_trip(&[0, op, 1, 0x0b]);
+        }
+        round_trip(&[0, 0xfc, 10, 1, 0, 0x0b]);
+        round_trip(&[0, 0xfc, 11, 1, 0x0b]);
+    }
+
+    #[test]
+    fn unbound_memory_never_defaults_to_the_code_memory() {
+        let env = Env::default();
+        for opcode in 0x28..=0x3e {
+            assert!(body(&[0, opcode, 0, 0, 0x0b], &env).is_err());
+        }
+        for opcode in [0x3f, 0x40] {
+            assert!(body(&[0, opcode, 0, 0x0b], &env).is_err());
+        }
+        for op in [&[0, 0xfc, 10, 0, 0, 0x0b][..], &[0, 0xfc, 11, 0, 0x0b]] {
+            assert!(body(op, &env).is_err());
         }
     }
 

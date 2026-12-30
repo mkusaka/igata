@@ -81,7 +81,7 @@ offsets or source names. Do not reuse offset-based profiles across dialects.
 |---|---|
 | [flexible-vectors](https://github.com/WebAssembly/flexible-vectors/blob/5761d26589e0cc130634ff3b9f94d772a746f9b4/proposals/flexible-vectors/BinaryFlexibleVectors.md) | The 311 first-tier assignments use six lane prefixes and unsigned LEB opcodes. Lane immediates are bounds checked. All six types currently target v128. |
 | [stringref](https://github.com/WebAssembly/stringref/blob/a64917cd5346f8704e614c4825ebf05737ac5e64/proposals/stringref/Overview.md) | String section 14, all 39 instruction assignments (executed in [binary E2E tests](../tests/binary_draft.rs) including GC arrays and views), function signatures, global literals, active and passive null element segments, locals and views. Decode and check WTF-8 even for unused literals. Expanded literals have a 32 MiB ceiling. |
-| [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function and global imports and subopcode 39. Data segments supply candidate bodies. The same AOT limits as for text apply. |
+| [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function, memory and global imports and subopcode 39. Data segments supply candidate bodies. The same AOT limits as for text apply. |
 | [type-imports](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md) | An initial kind-5 import section precedes defined types. Each external provider may be WAT or a binary with kind-5 type exports. Imported layouts occupy the first type indices, including mutually recursive arrays and structs. |
 
 The [binary execution suite](../tests/binary_draft.rs) assembles inputs
@@ -150,7 +150,7 @@ draft binary encodings are outside these tests.
   The implicit bound is `(sub any)`. Use `(sub func)` for function layouts. It exposes concrete layouts after linking. It does not
   implement dynamic type identity or implicit imports of private definitions.
 - [JIT interface](../tests/guests/environment.wat) uses a finite AOT
-  specialization of `func.new`. Declare a named environment with function
+  specialization of `func.new`. Declare a named environment with function, memory
   and global bindings. Each data segment named with a `$code_` prefix
   supplies one candidate body, including the local declaration vector and
   final end opcode. The emitter checks register types, remaps only permitted

@@ -188,6 +188,14 @@ fn function_environments() {
 }
 
 #[test]
+fn function_environments_numeric_and_memory_bindings() {
+    check(
+        "environment_numeric",
+        include_str!("fixtures/environment_numeric.in"),
+    );
+}
+
+#[test]
 fn global_literals_are_charged_before_start_without_body_intrinsics() {
     check(
         "string_globals",

@@ -366,3 +366,28 @@ fn recursive_provider_imports_remap_both_sides_and_keep_function_indices() {
     ]);
     run("type-imports", &b, 17);
 }
+
+#[test]
+fn code_environment_reads_the_bound_memory_not_the_code_bytes() {
+    // The code is stored in memory 0. Its own memory index 0 resolves
+    // to memory 1, which holds the raw bits of the f32 value 49.0.
+    let b = module(&[
+        (1, FUNC),
+        (3, &[1, 0]),
+        (5, &[2, 0, 1, 0, 1]),
+        (14, &[0, 1, 2, 1]),
+        (7, EXPORT),
+        (
+            10,
+            &code(&[0x41, 0, 0x41, 8, 0xfb, 39, 0, 0, 0, 0, 0x14, 0]),
+        ),
+        (
+            11,
+            &[
+                2, 0, 0x41, 0, 0x0b, 8, 0, 0x41, 0, 0x2a, 2, 0, 0xa8, 0x0b, 2, 1, 0x41, 0, 0xb, 4,
+                0, 0, 0x44, 0x42,
+            ],
+        ),
+    ]);
+    run("jit-interface", &b, 49);
+}
