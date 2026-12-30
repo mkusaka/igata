@@ -90,7 +90,10 @@ counts. The current page count must meet the declared minimum. A host
 maximum may be lower than the declared maximum.
 
 The adapter links the buffer before active segments and start. Repeated
-imports share bytes and growth. Re-exports retain an independent handle
+imports share bytes and growth. Each memory index counts toward the
+instance page limit, including duplicate aliases. Growth initiated by
+the host or by any guest checks every live instance's budget before
+changing the buffer. Re-exports retain an independent handle
 to that buffer. Host callbacks can access imported memory using the
 original handle. Reacquire pointers after growth or a guest call. Shared
 memories support checked reads and writes and have no exposed raw pointer.

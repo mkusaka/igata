@@ -14,11 +14,87 @@ struct Waiter {
     wake: Condvar,
 }
 
+#[derive(Debug)]
+struct ImportedBudget {
+    peaks: std::sync::Weak<Mutex<Vec<u64>>>,
+    indices: Vec<usize>,
+    limit: u64,
+}
+
 #[derive(Debug, Default)]
 struct Shared {
+    imports: Vec<ImportedBudget>,
     private: bool,
     bytes: Vec<u8>,
     waiting: BTreeMap<usize, VecDeque<Arc<Waiter>>>,
+}
+
+impl Shared {
+    fn register_import(
+        &mut self,
+        budget: &Arc<Mutex<Vec<u64>>>,
+        index: usize,
+        limit: u64,
+        page_size: usize,
+    ) -> Result<(), Trap> {
+        let mut peaks = budget.lock().unwrap_or_else(|e| e.into_inner());
+        let peak = peaks.get_mut(index).ok_or(Trap::InvalidArguments)?;
+        *peak = (self.bytes.len() / page_size) as u64;
+        if peaks.iter().sum::<u64>() > limit {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        self.imports.retain(|b| b.peaks.strong_count() != 0);
+        let key = Arc::as_ptr(budget);
+        match self.imports.binary_search_by_key(&key, |b| b.peaks.as_ptr()) {
+            Ok(i) => self.imports[i].indices.push(index),
+            Err(i) => self.imports.insert(
+                i,
+                ImportedBudget {
+                    peaks: Arc::downgrade(budget),
+                    indices: vec![index],
+                    limit,
+                },
+            ),
+        }
+        Ok(())
+    }
+
+    // A host buffer can be mounted at multiple indices and by independent
+    // instances. Lock budgets in the same order for every backing buffer.
+    // A dropped instance immediately stops limiting the host's memory.
+    fn grow_import(&mut self, cap: u32, delta: u64, failed: u64, page_size: usize) -> u64 {
+        let Some(pages) = ((self.bytes.len() / page_size) as u64).checked_add(delta) else {
+            return failed;
+        };
+        if pages > u64::from(cap) {
+            return failed;
+        }
+        let budgets = self
+            .imports
+            .iter()
+            .filter_map(|b| b.peaks.upgrade().map(|p| (p, b)))
+            .collect::<Vec<_>>();
+        let mut locks = budgets
+            .iter()
+            .map(|(p, b)| (p.lock().unwrap_or_else(|e| e.into_inner()), *b))
+            .collect::<Vec<_>>();
+        for (peaks, b) in &locks {
+            let total = peaks.iter().sum::<u64>();
+            let added = delta.saturating_mul(b.indices.len() as u64);
+            if total.saturating_add(added) > b.limit {
+                return failed;
+            }
+        }
+        let old = grow_buffer(&mut self.bytes, cap, delta, failed, page_size);
+        if old != failed {
+            for (peaks, b) in &mut locks {
+                for &i in &b.indices {
+                    peaks[i] = pages;
+                }
+            }
+        }
+        old
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -58,8 +134,14 @@ impl Runtime {
     #[doc(hidden)]
     pub fn publish_import(&mut self, shared: bool) -> Result<(), Trap> {
         self.share_memories(&[0])?;
-        self.shared.as_ref().ok_or(Trap::InvalidArguments)?.lock().private = !shared;
-        Ok(())
+        let mut state = self.shared.as_ref().ok_or(Trap::InvalidArguments)?.lock();
+        state.private = !shared;
+        state.register_import(
+            self.growth_budget.as_ref().ok_or(Trap::InvalidArguments)?,
+            0,
+            u64::from(self.limits.max_pages),
+            self.page_size,
+        )
     }
 
     #[doc(hidden)]
@@ -85,6 +167,17 @@ impl Runtime {
                 .chain(self.extra.iter().map(Self::size))
                 .collect(),
         )));
+        let budget = self.growth_budget.as_ref().ok_or(Trap::InvalidArguments)?;
+        for (i, mem) in std::iter::once(&*self).chain(&self.extra).enumerate() {
+            if let Some(shared) = &mem.shared {
+                shared.lock().register_import(
+                    budget,
+                    i,
+                    u64::from(self.limits.max_pages),
+                    mem.page_size,
+                )?;
+            }
+        }
         for &index in indices {
             let rt = if index == 0 {
                 &mut *self
@@ -131,7 +224,6 @@ impl Runtime {
     // Growth in two agents must never race past the aggregate page budget.
     fn grow_group(&mut self, index: usize, delta: u64) -> u64 {
         let budget = self.growth_budget.as_ref().unwrap().clone();
-        let mut peaks = budget.lock().unwrap_or_else(|e| e.into_inner());
         let max = u64::from(self.limits.max_pages);
         let mem = if index == 0 {
             &mut *self
@@ -140,27 +232,25 @@ impl Runtime {
         } else {
             return u64::MAX;
         };
+        let cap = mem.page_cap.min(mem.limits.max_pages);
+        let mut state = mem.shared.as_ref().map(SharedMemory::lock);
+        if let Some(shared) = &mut state
+            && !shared.imports.is_empty()
+        {
+            return shared.grow_import(cap, delta, mem.grow_failed, mem.page_size);
+        }
+        let bytes = state.as_mut().map_or(&mut mem.memory, |s| &mut s.bytes);
+        let mut peaks = budget.lock().unwrap_or_else(|e| e.into_inner());
         let Some(&peak) = peaks.get(index) else {
             return mem.grow_failed;
         };
-        let Some(pages) = mem.size().checked_add(delta) else {
+        let Some(pages) = ((bytes.len() / mem.page_size) as u64).checked_add(delta) else {
             return mem.grow_failed;
         };
         if (peaks.iter().sum::<u64>() - peak).saturating_add(pages) > max {
             return mem.grow_failed;
         }
-        let cap = mem.page_cap.min(mem.limits.max_pages);
-        let old = if let Some(shared) = &mem.shared {
-            grow_buffer(
-                &mut shared.lock().bytes,
-                cap,
-                delta,
-                mem.grow_failed,
-                mem.page_size,
-            )
-        } else {
-            grow_buffer(&mut mem.memory, cap, delta, mem.grow_failed, mem.page_size)
-        };
+        let old = grow_buffer(bytes, cap, delta, mem.grow_failed, mem.page_size);
         if old != mem.grow_failed {
             peaks[index] = peak.max(pages)
         }
