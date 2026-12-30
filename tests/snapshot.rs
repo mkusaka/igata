@@ -113,6 +113,56 @@ fn oversized_restore_fails_atomically() {
 }
 
 #[test]
+fn restore_rejects_saved_table_and_heap_above_live_limits() {
+    let mut source = instance();
+    source.rt.add_table(1, 1).unwrap();
+    source.rt.globals[0] = source.rt.heap.array_new(0, 42, 16).unwrap();
+    source.rt.memory[64] = b'B';
+    io(&mut source, true);
+    let saved = source.snapshot();
+
+    let mut live = instance();
+    let live_object = live.rt.heap.array_new(0, 0, 2).unwrap();
+    live.rt.globals[0] = live_object;
+    live.rt.table[0] = 11;
+    io(&mut live, true);
+    let used = live.rt.heap.used_values();
+    let fuel = live.rt.limits.fuel;
+    for (max_table, max_stack_values) in [(1, source.rt.heap.used_values()), (2, used)] {
+        live.rt.limits.max_table = max_table;
+        live.rt.limits.max_stack_values = max_stack_values;
+        assert_eq!(live.restore(&saved), Err(Trap::ResourceLimitExceeded));
+        assert_eq!(live.rt.total_table_entries(), 1);
+        assert_eq!(live.rt.table[0], 11);
+        assert_eq!(live.rt.globals[0], live_object);
+        assert_eq!(live.rt.heap.used_values(), used);
+        assert_eq!(live.rt.heap.array_get(live_object, 0), Ok(0));
+        assert_eq!(live.rt.memory[64], b'A');
+        assert_eq!(live.host.stdout(), b"A");
+        assert_eq!(live.rt.limits.fuel, fuel);
+        assert_eq!(live.rt.limits.max_table, max_table);
+        assert_eq!(live.rt.limits.max_stack_values, max_stack_values);
+    }
+}
+
+#[test]
+fn restore_keeps_live_absolute_deadline() {
+    let mut expired = instance();
+    let deadline = std::time::Instant::now();
+    expired.rt.limits.deadline = Some(deadline);
+    let mut unlimited = instance();
+    let saved = unlimited.snapshot();
+
+    expired.restore(&saved).unwrap();
+    assert_eq!(expired.rt.limits.deadline, Some(deadline));
+    assert_eq!(expired.rt.tick(0), Err(Trap::DeadlineExceeded));
+
+    unlimited.restore(&expired.snapshot()).unwrap();
+    assert_eq!(unlimited.rt.limits.deadline, None);
+    assert_eq!(unlimited.rt.tick(0), Ok(()));
+}
+
+#[test]
 fn restore_preserves_live_request_cancellation() {
     use std::sync::{
         Arc,

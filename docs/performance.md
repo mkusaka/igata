@@ -43,6 +43,26 @@ destruction and exit. It does not flush filesystem caches.
 process. The top-level `init_ns` records the same operation inside the
 subsequent benchmark process.
 
+### Instance initialization distributions
+
+Run `IGATA_INIT_SAMPLES=101 bash scripts/perf.sh balanced` to measure
+instance initialization separately from the kernel timings. Use 1 to 1,001
+samples per series. The report retains `first_launch` and includes nearest-rank
+p50, p95 and p99 in nanoseconds under `initialization`.
+
+- `fresh_process_instance_ns` measures the first instance in each new process,
+  including the instance sample from `first_launch`. The timer is inside the
+  process, so process launch, executable loading before the timer, and
+  teardown are outside this distribution. Filesystem caches may be warm.
+- `warm_process_instance_ns` measures repeated fresh instances in one process
+  after three initial instances. Each instance is dropped outside the timer.
+
+Both series start the timer before constructing `Limits` and stop it when
+`Instance::new` returns, including any guest initialization it runs.
+This mode skips the kernel timing runs and does not combine with the engine,
+wasm2c or PGO modes. Use a quiet host and enough samples when interpreting
+the high percentiles.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

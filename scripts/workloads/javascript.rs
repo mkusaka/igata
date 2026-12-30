@@ -1,4 +1,4 @@
-use igata_guest::{Instance, Limits, wasi::Wasi};
+use igata_guest::{Instance, Limits, Trap, wasi::Wasi};
 
 fn alloc(vm: &mut Instance<Wasi>, value: &str) -> i32 {
     let ptr = vm.export_malloc(value.len() as i32 + 1).unwrap();
@@ -9,13 +9,18 @@ fn alloc(vm: &mut Instance<Wasi>, value: &str) -> i32 {
     ptr
 }
 
-fn check(vm: &mut Instance<Wasi>, ctx: i32, program: &str, expected: i32) {
+fn prepare(vm: &mut Instance<Wasi>, program: &str) -> [i32; 3] {
     let src = alloc(vm, program);
     let filename = alloc(vm, "test.js");
     let options = vm
         .export_QJS_CreateEvalOption(src, program.len() as i32, 0, 0, filename, 0)
         .unwrap();
     assert_ne!(options, 0);
+    [options, src, filename]
+}
+
+fn check(vm: &mut Instance<Wasi>, ctx: i32, program: &str, expected: i32) {
+    let [options, src, filename] = prepare(vm, program);
     let result = vm.export_QJS_Eval(ctx, options).unwrap();
     assert_eq!(vm.export_JS_HasException(ctx).unwrap(), 0);
     assert_eq!(vm.export_QJS_ToInt32(ctx, result).unwrap(), expected);
@@ -67,6 +72,21 @@ fn javascript_runtime() {
         41,
     );
     let saved = vm.into_snapshot();
+    // Stop a disposable branch inside the engine. Do not call the guest
+    // allocator or destructors on a potentially incomplete interpreter state.
+    let mut interrupted = saved.clone().into_instance();
+    check(&mut interrupted, ctx, "next()", 42);
+    let [options, ..] = prepare(
+        &mut interrupted,
+        "for (let i = 0; i < 100000; ++i) next();",
+    );
+    interrupted.rt.limits.fuel = 10_000;
+    assert_eq!(
+        interrupted.export_QJS_Eval(ctx, options),
+        Err(Trap::FuelExhausted)
+    );
+    drop(interrupted);
+
     let mut branch = saved.clone().into_instance();
     check(&mut branch, ctx, "next() + next()", 85);
     branch.export_QJS_Free(runtime).unwrap();

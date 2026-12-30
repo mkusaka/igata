@@ -55,3 +55,5 @@ function replay(last, expected) {
 
 replay('next() + next()', 85);
 replay('next()', 42);
+// The bounded loop completes without Igata's per-branch fuel limit.
+replay('next(); for (let i = 0; i < 100000; ++i) next();', 100042);

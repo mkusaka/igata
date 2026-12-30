@@ -49,6 +49,12 @@ jobs:
           mkdir -p "$reports"
           IGATA_COMPARE=1 bash scripts/perf.sh balanced | tee "$reports/engine-comparison.jsonl"
           test -s "$reports/engine-comparison.jsonl"
+      - name: Measure fresh and warm instance initialization
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/igata-benchmark-reports/instance-initialization.jsonl"
+          IGATA_INIT_SAMPLES=101 bash scripts/perf.sh balanced | tee "$report"
+          test -s "$report"
       - name: Measure snapshot cloning and first write
         shell: bash
         run: |
@@ -62,6 +68,7 @@ jobs:
           name: igata-benchmark-measurements
           path: |
             ${{ runner.temp }}/igata-benchmark-reports/engine-comparison.jsonl
+            ${{ runner.temp }}/igata-benchmark-reports/instance-initialization.jsonl
             ${{ runner.temp }}/igata-benchmark-reports/snapshot-cost.txt
           if-no-files-found: error
           retention-days: 7

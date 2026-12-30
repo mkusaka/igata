@@ -25,6 +25,16 @@ compare = os.environ.get("IGATA_COMPARE") == "1"
 guided = os.environ.get("IGATA_PGO") == "1"
 aot = os.environ.get("IGATA_WASM2C") == "1"
 binary_input = os.environ.get("IGATA_BINARY_INPUT") == "1"
+init_samples = os.environ.get("IGATA_INIT_SAMPLES")
+if init_samples is not None:
+    try:
+        init_samples = int(init_samples)
+    except ValueError:
+        sys.exit("expected IGATA_INIT_SAMPLES in 1..1001")
+    if not 1 <= init_samples <= 1001:
+        sys.exit("expected IGATA_INIT_SAMPLES in 1..1001")
+    if compare or guided or aot:
+        sys.exit("initialization sampling is separate from comparison, wasm2c and PGO modes")
 if compare or guided or aot or binary_input:
     sys.path.insert(0, str(Path("scripts").resolve()))
 if compare:
@@ -111,10 +121,16 @@ fn timed(f: impl FnOnce()->u32) -> (u32, u128) {
 }
 fn main() {
     let mode = std::env::args().nth(1);
-    let seed_offset = if mode.as_deref() == Some("train") {0x80000000} else {0};
-    let start = Instant::now();
-    let mut guest = Instance::new((), Limits {fuel:u64::MAX,..Limits::default()}).unwrap();
-    println!("init {}",start.elapsed().as_nanos());
+    let initialize = || {
+        let start = Instant::now();
+        let limits = Limits { fuel: u64::MAX, ..Limits::default() };
+        let guest = Instance::new((), limits);
+        let elapsed = start.elapsed().as_nanos();
+        (guest.unwrap(), elapsed)
+    };
+@INIT_SERIES@    let seed_offset = if mode.as_deref() == Some("train") {0x80000000} else {0};
+    let (mut guest, elapsed) = initialize();
+    println!("init {elapsed}");
     if mode.as_deref() == Some("init-only") {
         black_box(&guest);
         return;
@@ -164,10 +180,36 @@ runner = runner.replace("@DUMP@", r"""    if std::env::args().nth(1).as_deref() 
     }
 """ if aot else "")
 
-def distribution(values):
+INIT_WARMUPS = 3
+runner = runner.replace("@INIT_SERIES@", r"""    if mode.as_deref() == Some("init-series") {
+        let mut timings = [0; @INIT_COUNT@];
+        for elapsed in &mut timings {
+            let (guest, duration) = initialize();
+            drop(black_box(guest));
+            *elapsed = duration;
+        }
+        for elapsed in timings {
+            println!("init {elapsed}");
+        }
+        return;
+    }
+""".replace("@INIT_COUNT@", str(init_samples + INIT_WARMUPS)) if init_samples else "")
+
+def parse_init(output, expected, label):
+    lines = output.splitlines(keepends=True)
+    if len(lines) != expected or any(
+        not (line.startswith(b"init ") and line.endswith(b"\n") and line[5:-1].isdigit())
+        for line in lines
+    ):
+        sys.exit(f"expected {expected} initialization measurement(s) from {label}")
+    return [int(line[5:-1]) for line in lines]
+
+def percentiles(values):
     ordered = sorted(values)
-    return {f"p{pct}": round(ordered[(len(ordered)*pct-1)//100] / n, 4)
-            for pct in (50, 95, 99)}
+    return {f"p{pct}": ordered[(len(ordered)*pct-1)//100] for pct in (50, 95, 99)}
+
+def distribution(values):
+    return {name: round(value / n, 4) for name, value in percentiles(values).items()}
 
 for profile in profiles:
     with tempfile.TemporaryDirectory(prefix="igata-perf-") as td:
@@ -223,11 +265,24 @@ for profile in profiles:
         with tempfile.TemporaryFile() as startup:
             launch = measure([binary, "init-only"], stdout=startup)
             startup.seek(0)
-            line = startup.read()
-            if not (line.startswith(b"init ") and line.endswith(b"\n") and line[5:-1].isdigit()):
-                sys.exit("expected one initialization measurement on first launch")
-            launch["init_ns"] = int(line[5:-1])
+            launch["init_ns"], = parse_init(startup.read(), 1, "first launch")
             stats["first_launch"] = launch
+        if init_samples is not None:
+            del stats["samples"], stats["iterations"]
+            first = [launch["init_ns"]]
+            for _ in range(init_samples - 1):
+                first.extend(parse_init(subprocess.check_output([binary, "init-only"]), 1,
+                                        "fresh process"))
+            warm = parse_init(subprocess.check_output([binary, "init-series"]),
+                              init_samples + INIT_WARMUPS, "warm process")
+            stats["initialization"] = {
+                "samples_per_series": init_samples,
+                "warm_process_warmups": INIT_WARMUPS,
+                "fresh_process_instance_ns": percentiles(first),
+                "warm_process_instance_ns": percentiles(warm[INIT_WARMUPS:]),
+            }
+            print(json.dumps(stats, sort_keys=True), flush=True)
+            continue
         dump = ["dump", root / "igata.ring"] if aot else []
         result = subprocess.check_output([binary, *dump], text=True).splitlines()
         stats["init_ns"] = int(result[0].split()[1])
