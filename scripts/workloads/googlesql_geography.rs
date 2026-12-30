@@ -443,11 +443,13 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 Some(Text(v)) if v.eq_ignore_ascii_case("flat") => true,
                 _ => return Err("invalid endcap".into()),
             };
-            if let Some(side) = opts.get(3)
-                && !matches!(side,Text(s) if s.eq_ignore_ascii_case("both"))
-            {
-                return Err("expected two-sided buffer".into());
-            }
+            let side = match opts.get(3) {
+                None => 0.,
+                Some(Text(s)) if s.eq_ignore_ascii_case("both") => 0.,
+                Some(Text(s)) if s.eq_ignore_ascii_case("left") => 1.,
+                Some(Text(s)) if s.eq_ignore_ascii_case("right") => -1.,
+                _ => return Err("invalid buffer side".into()),
+            };
             let n = match opts.first() {
                 Some(v) if name == "st_bufferwithtolerance" => {
                     let tol = real(v)?;
@@ -485,7 +487,12 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 let style = BufferStyle::new((d / R).tan())
                     .line_join(LineJoin::Round(angle))
                     .line_cap(cap);
-                let mut result = project(&g, center, false)?.buffer_with_style(style);
+                let projected = project(&g, center, false)?;
+                let mut result = if side == 0. {
+                    projected.buffer_with_style(style)
+                } else {
+                    sided_buffer(&projected, (d / R).tan(), angle, flat, side)?
+                };
                 let shape = if result.0.len() == 1 {
                     G::Polygon(result.0.remove(0))
                 } else {
@@ -1619,72 +1626,71 @@ fn kml(g: &G) -> ResultOf<String> {
     })
 }
 fn from_kml(src: &str) -> ResultOf<Value> {
-    let s = src.trim();
-    if s.len() > 1 << 22 || s.contains("<!") {
-        return Err("invalid KML input".into());
-    }
-    let mut rest = s;
-    let geom = kml_element(&mut rest, 0)?;
-    if !rest.trim().is_empty() {
-        return Err("trailing KML input".into());
-    }
-    output(geom)
+    if src.len() > 1 << 22 {return Err("KML size limit".into());}
+    let options=roxmltree::ParsingOptions {allow_dtd:false, nodes_limit:200_000, ..Default::default()};
+    let doc=roxmltree::Document::parse_with_options(src, options).map_err(|e|e.to_string())?;
+    output(kml_element(doc.root_element(),0)?)
 }
-fn kml_element(rest: &mut &str, depth: usize) -> ResultOf<G> {
-    if depth >= 32 {
-        return Err("KML nesting limit".into());
+
+type Kml<'a> = roxmltree::Node<'a,'a>;
+
+fn kml_children<'a>(node: Kml<'a>) -> ResultOf<Vec<Kml<'a>>> {
+    let mut children=Vec::new();
+    for child in node.children(){
+        if child.is_element(){
+            if child.tag_name().namespace()!=node.tag_name().namespace(){return Err("invalid KML namespace".into());}
+            children.push(child);
+        } else if child.is_text() && !child.text().unwrap_or_default().trim().is_empty() {
+            return Err("unexpected KML text".into());
+        }
     }
-    let src = rest.trim_start();
-    if let Some(inner) = src.strip_prefix("<MultiGeometry>") {
-        *rest = inner;
-        let mut children = vec![];
-        loop {
-            if let Some(end) = rest.trim_start().strip_prefix("</MultiGeometry>") {
-                *rest = end;
-                return Ok(G::GeometryCollection(geo::GeometryCollection(children)));
+    Ok(children)
+}
+
+fn kml_only<'a>(node:Kml<'a>,tag:&str) -> ResultOf<Kml<'a>> {
+    match kml_children(node)?.as_slice(){
+        [n] if n.tag_name().name()==tag=>Ok(*n),
+        _=>Err(format!("expected one KML {tag}")),
+    }
+}
+
+fn kml_coordinates(node:Kml<'_>)->ResultOf<LineString>{
+    let coords=kml_only(node,"coordinates")?;
+    if coords.children().any(|child| child.is_element()){return Err("invalid coordinate element".into());}
+    let text=coords.children().filter(|c|c.is_text()).filter_map(|c|c.text()).collect::<String>();
+    let mut points=Vec::new();
+    for tuple in text.split_whitespace(){
+        let mut values=tuple.split(',');
+        let mut read=|| values.next().ok_or("missing KML coordinate")?.parse::<f64>().map_err(|e|e.to_string());
+        points.push(point(read()?,read()?)?.0);
+        if let Some(altitude)=values.next() && !altitude.parse::<f64>().is_ok_and(f64::is_finite) {return Err("invalid KML altitude".into());}
+        if values.next().is_some(){return Err("extra KML ordinate".into());}
+    }
+    Ok(LineString(points))
+}
+
+fn kml_element(node:Kml<'_>, depth:usize)->ResultOf<G>{
+    if depth>=32{return Err("KML nesting limit".into());}
+    if !matches!(node.tag_name().namespace(),None|Some("http://www.opengis.net/kml/2.2"|"http://earth.google.com/kml/2.1")){return Err("unsupported KML namespace".into());}
+    match node.tag_name().name(){
+        "MultiGeometry"=>Ok(G::GeometryCollection(geo::GeometryCollection(kml_children(node)?.into_iter().map(|n|kml_element(n,depth+1)).collect::<ResultOf<_>>()?))),
+        "Point"=>match kml_coordinates(node)?.0.as_slice(){[p]=>Ok(G::Point(P::from(*p))),_=>Err("expected one KML point".into())},
+        "LineString"=>{let line=kml_coordinates(node)?;if line.0.len()<2{return Err("short KML line".into());}Ok(G::LineString(line))},
+        "Polygon"=>{
+            let mut exterior=None;
+            let mut holes=Vec::new();
+            for child in kml_children(node)?{
+                let ring=kml_coordinates(kml_only(child,"LinearRing")?)?;
+                if ring.0.len()<4||!ring.is_closed(){return Err("invalid KML polygon ring".into());}
+                match child.tag_name().name(){
+                    "outerBoundaryIs" if exterior.is_none()=>exterior=Some(ring),
+                    "innerBoundaryIs"=>holes.push(ring),
+                    _=>return Err("invalid polygon boundary".into()),
+                }
             }
-            children.push(kml_element(rest, depth + 1)?);
+            Ok(G::Polygon(Polygon::new(exterior.ok_or("missing polygon exterior")?,holes)))
         }
-    }
-    let tag = ["Point", "LineString", "Polygon"]
-        .into_iter()
-        .find(|v| src.starts_with(&format!("<{v}>")))
-        .ok_or("invalid KML element")?;
-    let end = format!("</{tag}>");
-    let pos = src.find(&end).ok_or("unclosed KML element")? + end.len();
-    let (s, tail) = src.split_at(pos);
-    *rest = tail;
-    let mut rings = vec![];
-    for segment in s.split("<coordinates>").skip(1) {
-        let (values, _) = segment
-            .split_once("</coordinates>")
-            .ok_or("missing coordinates end")?;
-        let mut line = vec![];
-        for tuple in values.split_whitespace() {
-            let mut it = tuple.split(',');
-            let mut coord = || {
-                it.next()
-                    .ok_or("missing coordinate")?
-                    .parse::<f64>()
-                    .map_err(|e| e.to_string())
-            };
-            line.push(point(coord()?, coord()?)?.0);
-        }
-        rings.push(LineString(line));
-    }
-    if rings.is_empty() {
-        return Err("missing KML coordinates".into());
-    }
-    let first = rings.remove(0);
-    if s.starts_with("<Point>") && s.ends_with("</Point>") && first.0.len() == 1 && rings.is_empty()
-    {
-        Ok(G::Point(P::from(first.0[0])))
-    } else if s.starts_with("<LineString>") && s.ends_with("</LineString>") && rings.is_empty() {
-        Ok(G::LineString(first))
-    } else if s.starts_with("<Polygon>") && s.ends_with("</Polygon>") {
-        Ok(G::Polygon(Polygon::new(first, rings)))
-    } else {
-        Err("unsupported KML element".into())
+        _=>Err("expected a KML geometry".into()),
     }
 }
 fn boundary(g: &G) -> ResultOf<Value> {
@@ -1988,5 +1994,89 @@ fn geographic_large_interior() -> ResultOf<()> {
     let mut expected = vec![Bool(true); 7];
     expected.push(number(181.)?);
     assert_eq!(result.rows, [expected]);
+    Ok(())
+}
+
+// Work in the same tangent plane as the symmetric buffer. Build a strip
+// per segment, fill only the outside joins, then merge in a balanced tree.
+fn sided_buffer(g: &G, radius: f64, step: f64, flat: bool, side: f64) -> ResultOf<geo::MultiPolygon<f64>> {
+    use geo::{BooleanOps, Buffer, Coord, MultiPolygon, algorithm::buffer::{BufferStyle, LineJoin}};
+    let mut pieces = Vec::new();
+    let mut members = Vec::new();
+    parts(g, &mut members);
+    for geom in members {
+        let G::LineString(line) = geom else {
+            pieces.push(geom.buffer_with_style(BufferStyle::new(radius).line_join(LineJoin::Round(step))));
+            continue;
+        };
+        if radius <= 0.0 {continue;}
+        let mut prev: Option<f64> = None;
+        let arc = |center: Coord<f64>, from: f64, sweep: f64| {
+            let count = (sweep.abs()/step).ceil().max(1.) as usize;
+            let mut ring = vec![center];
+            for k in 0..=count {
+                let angle = from + sweep * (k as f64 / count as f64);
+                ring.push(Coord { x:center.x + radius*angle.cos(), y:center.y + radius*angle.sin() });
+            }
+            ring.push(center);
+            Polygon::new(LineString(ring),vec![])
+        };
+        let closed = line.0.first() == line.0.last();
+        let mut first = None;
+        for pair in line.0.windows(2) {
+            let (a,b)=(pair[0],pair[1]);
+            if a==b {continue;}
+            let normal = (b.y-a.y).atan2(b.x-a.x) + side*TAU/4.;
+            first.get_or_insert(normal);
+            let offset = Coord { x: radius*normal.cos(), y:radius*normal.sin() };
+            pieces.push(MultiPolygon(vec![Polygon::new(LineString(vec![a,b,b+offset,a+offset,a]),vec![])]));
+            if let Some(last) = prev {
+                let turn=(normal-last+TAU/2.).rem_euclid(TAU)-TAU/2.;
+                if turn*side < 0. {
+                    pieces.push(MultiPolygon(vec![arc(a,last,turn)]));
+                }
+            } else if !flat && !closed {
+                pieces.push(MultiPolygon(vec![arc(a,normal,side*TAU/4.)]));
+            }
+            prev=Some(normal);
+        }
+        if let (Some(&end),Some(last),Some(start))=(line.0.last(),prev,first) {
+            if closed {
+                let turn=(start-last+TAU/2.).rem_euclid(TAU)-TAU/2.;
+                if turn*side < 0. {pieces.push(MultiPolygon(vec![arc(end,last,turn)]));}
+            } else if !flat {
+                pieces.push(MultiPolygon(vec![arc(end,last,-side*TAU/4.)]));
+            }
+        }
+    }
+    while pieces.len()>1 {
+        let mut iter=pieces.into_iter();
+        pieces=Vec::new();
+        while let Some(left)=iter.next(){
+            pieces.push(if let Some(right)=iter.next(){left.union(&right)}else{left});
+        }
+    }
+    Ok(pieces.pop().unwrap_or_else(||MultiPolygon(Vec::new())))
+}
+
+#[test]
+fn geographic_directional_buffer() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("WITH t AS (SELECT ST_GEOGFROMTEXT('LINESTRING(0 0,0.02 0)') AS l)
+        SELECT ST_CONTAINS(ST_BUFFER(l,100,side=>'LEFT'),ST_GEOGPOINT(0.01,0.0004)),
+        ST_CONTAINS(ST_BUFFER(l,100,side=>'RIGHT'),ST_GEOGPOINT(0.01,0.0004)),
+        ST_CONTAINS(ST_BUFFERWITHTOLERANCE(l,100,1,side=>'RIGHT'),ST_GEOGPOINT(0.01,-0.0004)),
+        ST_AREA(ST_BUFFER(l,100,endcap=>'FLAT',side=>'LEFT')) BETWEEN 221000 AND 223000 FROM t")?;
+    assert_eq!(r.rows,[vec![Bool(true),Bool(false),Bool(true),Bool(true)]]);
+    Ok(())
+}
+
+#[test]
+fn kml_namespace_and_geometry_validation()->ResultOf<()>{
+    let p=from_kml(r#"<k:Point xmlns:k="http://www.opengis.net/kml/2.2"><k:coordinates>2,3,4</k:coordinates></k:Point>"#)?;
+    assert_eq!(p,from_kml("<Point><coordinates>2,3</coordinates></Point>")?);
+    for bad in ["<Point><coordinates>2,3,4,5</coordinates></Point>","<Polygon><coordinates>0,0</coordinates></Polygon>","<LineString><coordinates>1,2</coordinates></LineString>","<Point><name>x</name><coordinates>1,2</coordinates></Point>","<!DOCTYPE Point><Point><coordinates>1,2</coordinates></Point>"]{
+        assert!(from_kml(bad).is_err(),"{bad}");
+    }
     Ok(())
 }
