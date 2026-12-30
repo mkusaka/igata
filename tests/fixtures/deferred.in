@@ -45,6 +45,11 @@ fn main() {
     assert_eq!(vm.invoke_component("progress", &[]), ok(1));
     assert_eq!(vm.invoke_component("finish", &[N(1)]), ok(45));
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    // The child has published a result but its callback has not exited.
+    assert_eq!(vm.invoke_component("start", &[N(1), N(501)]), ok(2));
+    assert!(vm.rt.resources.as_ref().unwrap().scheduler.count() > 0);
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     let mut jobs = Vec::new();
     for i in 0..32 {
         let p = 64 + 4 * i;

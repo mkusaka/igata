@@ -31,6 +31,7 @@ pub enum RootCall {
 pub struct Scheduler {
     pub roots: BTreeMap<u64, (usize, RootCall, bool)>,
     pub queued_bytes: usize,
+    pub background: BTreeMap<u64, usize>,
     pub objects: BTreeMap<u32, ObjectResource>,
     pub owner: u32,
     pub agents: Option<std::sync::Arc<AgentGroup>>,
@@ -118,6 +119,7 @@ impl Scheduler {
     pub fn count(&self) -> usize {
         self.parked_handles
             + self.roots.len()
+            + self.background.len()
             + self.objects.len()
             + self.suspended_handles
             + self.sets.len()

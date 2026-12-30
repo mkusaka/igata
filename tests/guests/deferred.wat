@@ -100,8 +100,12 @@
         call $suspend drop
         global.get $state call $resolve)
       (func (export "start") (param i32) (result i32)
-        local.get 0 global.set $state i32.const 1)
+        local.get 0 global.set $state
+        local.get 0 i32.const 501 i32.eq if
+          i32.const 511 call $resolve
+        end i32.const 1)
       (func (export "callback") (param i32 i32 i32) (result i32)
+        global.get $state i32.const 501 i32.eq if i32.const 0 return end
         local.get 0 i32.const 6 i32.eq if call $cancel else
           global.get $state i32.const 10 i32.add call $resolve
         end i32.const 0)

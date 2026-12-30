@@ -92,7 +92,7 @@ impl<H: Host> Instance<H> {
                 let packed = *packed as u32;
                 if matches!(packed & 15, 1 | 2)
                     && self.task()?.bridge_token.is_some()
-                    && self.task()?.result.is_none()
+                    && !self.task()?.cancelled
                 {
                     self.task()?.pause = Some(Box::new(Pause::Callback(packed)));
                     return Ok(Vec::new());

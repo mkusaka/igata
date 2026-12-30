@@ -46,6 +46,23 @@ fn main() {
         vm.invoke_component("service#later", &args),
         Ok(Some(V::String("answer".into())))
     );
+    vm.rt.resources.as_mut().unwrap().scheduler.pressure = 1;
+    let ComponentCall::Pending(a) = vm.component_start("service#later", &args).unwrap() else { panic!() };
+    let ComponentCall::Pending(b) = vm.component_start("service#later", &args).unwrap() else { panic!() };
+    assert_ne!(a, b);
+    assert!(matches!(vm.component_poll(a, false), Ok(ComponentCall::Pending(t)) if t == a));
+    assert!(matches!(vm.component_poll(b, true), Ok(ComponentCall::Cancelled)));
+    assert!(vm.rt.resources.as_ref().unwrap().scheduler.queued_bytes > 0);
+    vm.rt.resources.as_mut().unwrap().scheduler.pressure = 0;
+    assert!(matches!(vm.component_poll(a, false), Ok(ComponentCall::Pending(t)) if t == a));
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.queued_bytes, 0);
+    let ComponentCall::Pending(c) = vm.component_start("service#later", &args).unwrap() else { panic!() };
+    assert_ne!(a, c);
+    // Both host calls return the same private token. Each public token
+    // still owns exactly one operation and becomes invalid after use.
+    assert!(matches!(vm.component_poll(c, true), Ok(ComponentCall::Cancelled)));
+    assert!(matches!(vm.component_poll(a, false), Ok(ComponentCall::Ready(Some(V::String(s)))) if s == "answer"));
+    assert!(matches!(vm.component_poll(a, false), Err(Trap::InvalidReference)));
     vm.host.1 = true;
     assert_eq!(
         vm.invoke_component("service#later", &args),
