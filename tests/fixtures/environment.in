@@ -1,5 +1,28 @@
 use igata_guest::{Instance, Limits, Trap};
+
+fn consuming_checkpoint_branches() {
+    let vm = Instance::new((), Limits::default()).unwrap();
+    let saved = vm.into_snapshot();
+    let mut branch = saved.clone();
+
+    // Byte 4 is the immediate operand in the body read by func.new.
+    branch.private_memory_mut(0).unwrap()[4] = 8;
+    assert_eq!(saved.private_memory(0).unwrap()[4], 7);
+    let mut vm = branch.into_instance();
+    assert_eq!(vm.export_run(0, 7, 12), Ok(20));
+    vm.export_change().unwrap();
+    assert_eq!(vm.export_run(0, 7, 12), Ok(21));
+    assert_eq!(saved.private_memory(0).unwrap()[4], 7);
+
+    let fuel = vm.rt.limits.fuel;
+    vm.restore(&saved).unwrap();
+    assert_eq!(vm.rt.limits.fuel, fuel);
+    assert_eq!(vm.export_run(0, 7, 12), Ok(19));
+    assert_eq!(saved.into_instance().export_run(0, 7, 12), Ok(19));
+}
+
 fn main() {
+    consuming_checkpoint_branches();
     let mut vm = Instance::new((), Limits::default()).unwrap();
     assert_eq!(vm.export_run(0, 7, 12).unwrap(), 19);
     assert_eq!(vm.export_run(8, 6, 12).unwrap(), 24);
