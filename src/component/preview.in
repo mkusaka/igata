@@ -9,6 +9,12 @@ pub struct Preview2 {
     pub stderr: Vec<u8>,
     pub output_limit: usize,
     pub clock: Option<fn(bool) -> u64>,
+    /// Optional synchronous wait using an absolute monotonic deadline in ns.
+    /// Called at most once per poll. Return false to decline the request.
+    pub wait_until: Option<fn(u64) -> bool>,
+    next_poll: u64,
+    pending_items: usize,
+    pending_polls: std::collections::BTreeMap<u64, (bool, Vec<V>)>,
     pub random: Option<fn(&mut [u8]) -> bool>,
     pub scratch: usize,
     files: Vec<File>,
@@ -40,6 +46,10 @@ impl Default for Preview2 {
             stderr: vec![],
             output_limit: 1 << 20,
             clock: None,
+            wait_until: None,
+            next_poll: 1,
+            pending_items: 0,
+            pending_polls: Default::default(),
             random: None,
             scratch: 0,
             files: vec![],
@@ -74,6 +84,53 @@ impl Preview2 {
     fn now(&self, wall: bool) -> R<u64> {
         Ok(self.clock.ok_or(Trap::UnknownImport)?(wall))
     }
+    // Read the clock at most once so equal deadlines and duplicate handles
+    // cannot disagree within one poll. Validate all handles before waiting.
+    fn poll_items(&self, block: bool, items: &[V]) -> R<Result<Option<V>, u64>> {
+        if items.is_empty() {
+            return Err(BAD);
+        }
+        let mut now = None;
+        let mut first = u64::MAX;
+        let mut indices = vec![];
+        for (i, item) in items.iter().enumerate() {
+            let V::Handle(id) = item else { return Err(BAD) };
+            match self.handle(*id)? {
+                Resource::Poll(None) => {}
+                Resource::Poll(Some(time)) => {
+                    if now.is_none() {
+                        now = Some(self.now(false)?);
+                    }
+                    if now.is_some_and(|n| n < time) {
+                        first = first.min(time);
+                        continue;
+                    }
+                }
+                _ => return Err(BAD),
+            }
+            if block {
+                return Ok(Ok(None));
+            }
+            indices.push(V::Unsigned(i as u64));
+        }
+        if indices.is_empty() {
+            Ok(Err(first))
+        } else {
+            Ok(Ok(Some(V::List(indices))))
+        }
+    }
+    fn wait_poll(&self, block: bool, items: &[V]) -> R<Option<V>> {
+        match self.poll_items(block, items)? {
+            Ok(value) => Ok(value),
+            Err(deadline) => {
+                let wait = self.wait_until.ok_or(Trap::UnknownImport)?;
+                if !wait(deadline) {
+                    return Err(Trap::UnknownImport);
+                }
+                self.poll_items(block, items)?.map_err(|_| Trap::UnknownImport)
+            }
+        }
+    }
     fn ready(&self, id: u32) -> R<bool> {
         match self.handle(id)? {
             Resource::Poll(Some(time)) => Ok(self.now(false)? >= time),
@@ -86,6 +143,44 @@ impl Preview2 {
 impl Host for Preview2 {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> R<Vec<u64>> {
         Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, iface: &str, name: &str, args: &[V]) -> R<ComponentCall> {
+        let interface = match iface.split_once('@') {
+            Some((id, v)) if v.starts_with("0.2.") => id,
+            Some(_) => return Err(Trap::UnknownImport),
+            None => iface,
+        };
+        let (block, items) = match (interface, name, args) {
+            ("wasi:io/poll", "[method]pollable.block", [V::Handle(_)]) => (true, args),
+            ("wasi:io/poll", "poll", [V::List(items)]) => (false, items.as_slice()),
+            _ => return self.canonical(iface, name, args).map(ComponentCall::Ready),
+        };
+        if let Ok(value) = self.poll_items(block, items)? {
+            return Ok(ComponentCall::Ready(value));
+        }
+        if items.len() > 65536 - self.pending_items {
+            return Err(LIMIT);
+        }
+        let token = self.next_poll;
+        self.next_poll = token.checked_add(1).ok_or(LIMIT)?;
+        self.pending_items += items.len();
+        self.pending_polls.insert(token, (block, items.to_vec()));
+        Ok(ComponentCall::Pending(token))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> R<ComponentCall> {
+        let (block, items) = self.pending_polls.get(&token).ok_or(Trap::InvalidReference)?;
+        let outcome = if cancel {
+            Ok(ComponentCall::Cancelled)
+        } else {
+            match self.poll_items(*block, items) {
+                Ok(Err(_)) => return Ok(ComponentCall::Pending(token)),
+                Ok(Ok(value)) => Ok(ComponentCall::Ready(value)),
+                Err(trap) => Err(trap),
+            }
+        };
+        self.pending_items -= items.len();
+        self.pending_polls.remove(&token);
+        outcome
     }
     fn canonical(&mut self, iface: &str, name: &str, args: &[V]) -> R<Option<V>> {
         use V::*;
@@ -228,25 +323,10 @@ impl Host for Preview2 {
                 self.own(Resource::Poll(None))?
             }
             ("wasi:io/poll", "[method]pollable.ready", [Handle(id)]) => Bool(self.ready(*id)?),
-            ("wasi:io/poll", "[method]pollable.block", [Handle(id)]) => {
-                if !self.ready(*id)? {
-                    return Err(Trap::UnknownImport);
-                }
-                return Ok(None);
+            ("wasi:io/poll", "[method]pollable.block", [Handle(_)]) => {
+                return self.wait_poll(true, args);
             }
-            ("wasi:io/poll", "poll", [List(items)]) => {
-                let mut ids = vec![];
-                for (i, item) in items.iter().enumerate() {
-                    let Handle(id) = item else { return Err(BAD) };
-                    if self.ready(*id)? {
-                        ids.push(Unsigned(i as u64))
-                    }
-                }
-                if ids.is_empty() {
-                    return Err(Trap::UnknownImport);
-                }
-                List(ids)
-            }
+            ("wasi:io/poll", "poll", [List(items)]) => return self.wait_poll(false, items),
             ("wasi:clocks/monotonic-clock", "now", []) => Unsigned(self.now(false)?),
             ("wasi:clocks/monotonic-clock", "resolution", []) if self.clock.is_some() => {
                 Unsigned(1)

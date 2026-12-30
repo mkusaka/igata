@@ -1018,3 +1018,8 @@ fn error_contexts_obey_language_profile() {
         "deterministic",
     );
 }
+
+#[test]
+fn preview_poll_waits_for_timers_without_blocking_cooperative_callers() {
+    run_fixture("preview-wait", include_str!("fixtures/preview-wait.in"));
+}
