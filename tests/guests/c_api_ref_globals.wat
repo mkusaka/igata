@@ -1,0 +1,15 @@
+(module
+  (import "host" "first" (global $f (mut funcref)))
+  (import "host" "second" (global $alias (mut funcref)))
+  (import "host" "cell" (global $cell (mut externref)))
+  (import "host" "null" (global $null funcref))
+  (func $hidden (result i32) i32.const 42)
+  (elem declare func $hidden)
+  (func (export "init") (result i32)
+    ref.func $hidden global.set $f
+    global.get $null ref.is_null)
+  (func (export "read") (result funcref) global.get $alias)
+  (func (export "exchange") (param externref) (result externref)
+    global.get $cell local.get 0 global.set $cell)
+  (func (export "other") (result i32) i32.const 17)
+  (export "reexport" (global $alias)))

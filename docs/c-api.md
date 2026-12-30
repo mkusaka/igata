@@ -172,7 +172,7 @@ private wait traps and shared-memory access.
 ## Imported globals
 
 `wasm_global_new` creates a store-local mutable or immutable global with
-an initial scalar, v128 or foreign externref value. Pass it through `wasm_global_as_extern`
+an initial scalar, v128, null reference or foreign externref value. Pass it through `wasm_global_as_extern`
 in the same declaration-order vector as imported functions.
 `wasm_instance_new` checks the value kind, mutability and store before
 running initializers. Repeated imports of a single handle share the same
@@ -184,10 +184,16 @@ This lets a callback read an earlier guest write and update the global
 before the guest continues. Writes survive a subsequent trap.
 The [C example](../tests/fixtures/c_api_globals.c) exercises start,
 callback reentry through an imported global, aliases, mutations across
-instances and both halves of a v128. The adapter accepts immutable
-externref imports containing null or a same-store foreign object. Shared
-globals, mutable reference imports and imported funcref globals are
-outside this binding.
+instances and both halves of a v128.
+
+A mutable funcref or externref cell binds to one live guest at a time.
+Aliases in that guest share the same storage. The host can read and
+call a guest function stored in the cell and replace it with another
+reference from the same guest. To bind it to a new instance, release
+the previous instance and clear guest-local entries to null. A foreign
+object from the same store may remain in the cell. See the
+[reference example](../tests/fixtures/c_api_ref_globals.c).
+Shared global imports are outside this binding.
 
 ## Imported functions
 

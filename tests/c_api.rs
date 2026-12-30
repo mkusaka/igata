@@ -104,6 +104,12 @@ fn trap_trace_retains_instances_and_identifies_original_wasm_instructions() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn reference_global_imports_keep_local_identity_across_aliases() {
+    link("c_api_ref_globals");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");
