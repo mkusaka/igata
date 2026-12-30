@@ -64,11 +64,23 @@ impl Analyzer {
                     i64::from((bits & 0x7fffffff) >> 13) * if bits >> 31 == 0 { 1 } else { -1 };
                 Interval(SqlInterval::new(months, i64::from(days), us)?)
             }
+            Type::Int32 => Int32(self.num("w_1572_85", p)? as i32),
+            Type::Uint32 => Uint32(self.num("w_1572_164", p)? as u32),
+            Type::Uint64 => Uint64(self.num("w_1572_165", p)?),
+            Type::Float32 => widths::decode(&self.read("w_1572_52", p)?)?,
             Type::Int64 => Int(self.num("w_1572_86", p)? as i64),
             Type::Bool => Bool(self.num("w_1572_13", p)? != 0),
             Type::Date => Date(CivilDate::from_days(
                 self.num("w_1572_48", p)? as i32 as i64
             )?),
+            Type::Uuid => {
+                let data = self.read("w_1572_182", p)?;
+                let bytes: [u8; 16] = take_field(10, &data)?
+                    .0
+                    .try_into()
+                    .map_err(|_| "invalid UUID literal")?;
+                Uuid(SqlUuid(bytes))
+            }
             Type::String => Text(string(&self.read("w_1572_158", p)?)?),
             Type::Bytes => {
                 let bytes = self.read("w_1572_14", p)?;

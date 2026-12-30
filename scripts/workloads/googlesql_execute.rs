@@ -10,11 +10,16 @@ mod plan;
 use plan::Analyzer;
 #[path = "googlesql_values.rs"]
 mod values;
+#[path = "googlesql_widths.rs"]
+mod widths;
 pub use values::{CivilDate, Float64};
 use values::{arithmetic, ieee, like, nan, number, substring};
 
 #[path = "googlesql_bytes.rs"]
 mod binary;
+#[path = "googlesql_proto.rs"]
+mod proto;
+pub use proto::SqlUuid;
 #[path = "googlesql_regex.rs"]
 mod pattern;
 #[path = "googlesql_strings.rs"]
@@ -25,9 +30,9 @@ mod decimal;
 pub use decimal::Numeric;
 #[path = "googlesql_json.rs"]
 mod document;
-pub use document::Json;
 #[path = "googlesql_geography.rs"]
 mod geography;
+pub use document::Json;
 #[path = "googlesql_temporal.rs"]
 pub(crate) mod temporal;
 pub use temporal::{CivilDateTime, SqlInterval, SqlRange, SqlTimestamp, TimeOfDay};
@@ -100,6 +105,7 @@ impl<'a> Execution<'a> {
         match v {
             Geography(wkt) => self.bytes(wkt.len()),
             Value::Json(j) => self.bytes(j.bytes()?),
+            Proto(v) => self.payload(v),
             Bytes(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
@@ -135,6 +141,11 @@ type Handle = Vec<u8>;
 /// Supported catalog column types. Every column accepts NULL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
+    Int32,
+    Uint32,
+    Uint64,
+    Float32,
+    Uuid,
     Int64,
     Array(&'static Type),
     Struct(&'static [(&'static str, Type)]),
@@ -160,7 +171,13 @@ pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    Int32(i32),
+    Uint32(u32),
+    Uint64(u64),
+    Float32(Float64),
     Enum { number: i64, name: String },
+    Uuid(SqlUuid),
+    Proto(Box<Value>),
     Array(Vec<Value>),
     Struct(Vec<(String, Value)>),
     Double(Float64),
@@ -197,7 +214,6 @@ impl Type {
             return Err("schema nesting exceeds 32 levels".into());
         }
         match self {
-            Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
             Type::Range(t) if !matches!(t, Type::Date | Type::DateTime | Type::Timestamp) => {
                 Err("invalid temporal range type".into())
             }
@@ -237,6 +253,10 @@ impl Type {
         matches!(
             (self, v),
             (_, Null)
+                | (Type::Int32, Int32(_))
+                | (Type::Uint32, Uint32(_))
+                | (Type::Uint64, Uint64(_))
+                | (Type::Float32, Float32(_))
                 | (Type::Int64, Int(_))
                 | (Type::Bool, Bool(_))
                 | (Type::Double, Double(_))
@@ -247,6 +267,7 @@ impl Type {
                 | (Type::Date, Date(_))
                 | (Type::Geography, Geography(_))
                 | (Type::Json, Value::Json(_))
+                | (Type::Uuid, Uuid(_))
                 | (Type::Bytes, Bytes(_))
                 | (Type::String, Text(_))
         )
@@ -255,13 +276,18 @@ impl Type {
         match self {
             Type::Array(_) => 17,
             Type::Struct(_) => 18,
+            Type::Int32 => 2,
             Type::Int64 => 3,
+            Type::Uint32 => 4,
+            Type::Uint64 => 5,
+            Type::Float32 => 7,
             Type::Bool => 6,
             Type::Double => 8,
             Type::Geography => 23,
             Type::Json => 27,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
+            Type::Uuid => 33,
             Type::Bytes => 10,
             Type::String => 9,
             Type::Timestamp => 20,
@@ -398,6 +424,7 @@ struct Procedure {
 }
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum DefinitionKind {
+    Graph,
     Function,
     TableFunction,
     View,
@@ -540,6 +567,7 @@ enum Expr {
     Literal(Value),
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
+    ProtoField(Box<Expr>, String, bool),
     Ref(Column),
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
@@ -550,6 +578,16 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (v, Type::Int32 | Type::Uint32 | Type::Uint64 | Type::Float32)
+        | (v @ (Int32(_) | Uint32(_) | Uint64(_) | Float32(_)), _) => widths::cast(v, ty),
+        (Proto(v), Type::Bytes) => proto::wire(&v).map(Bytes),
+        (Uuid(id), Type::String) => Ok(Text(id.to_string())),
+        (Uuid(id), Type::Bytes) => Ok(Bytes(id.0.to_vec())),
+        (Bytes(b), Type::Uuid) => Ok(Uuid(SqlUuid(
+            b.try_into().map_err(|_| "UUID requires 16 bytes")?,
+        ))),
+        (Text(t), Type::Uuid) => t.parse().map(Uuid),
+        (x @ Uuid(_), Type::Uuid) => Ok(x),
         (Range(v), Type::String) => Ok(Text(v.to_string())),
         (Text(v), Type::Range(t)) => SqlRange::parse(&v, *t).map(|r| Range(Box::new(r))),
         (v @ Range(_), Type::Range(_)) => Ok(v),
@@ -696,6 +734,9 @@ impl Expr {
                         .map(|(n, e)| Ok((n.clone(), e.eval(row, tables)?)))
                         .collect::<ResultOf<_>>()?,
                 ));
+            }
+            Self::ProtoField(expr, name, has) => {
+                return proto::field(expr.eval(row, tables)?, name, *has);
             }
             Self::Field(expr, index) => {
                 return match expr.eval(row, tables)? {
@@ -844,6 +885,14 @@ impl Expr {
         }
     }
     fn scalar(name: &str, args: Vec<Value>, tables: &Execution<'_>) -> ResultOf<Value> {
+        if args
+            .iter()
+            .take(2)
+            .any(|v| matches!(v, Int32(_) | Uint32(_) | Uint64(_)))
+            && let Some(result) = widths::operation(name, &args)
+        {
+            return result;
+        }
         let checked = |v: Option<i64>| v.map(Int).ok_or("INT64 arithmetic error");
         Ok(match (name, args.as_slice()) {
             ("$is_not_distinct_from", [a, b]) => Bool(a == b),
@@ -883,6 +932,14 @@ impl Expr {
             }
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,
+            ("to_proto" | "from_proto", [v]) => return proto::convert(name, v),
+            ("new_uuid", []) => {
+                let mut b = [0; 16];
+                getrandom::fill(&mut b).map_err(|_| "entropy source unavailable")?;
+                b[6] = b[6] & 15 | 64;
+                b[8] = b[8] & 63 | 128;
+                Uuid(SqlUuid(b))
+            }
             (_, a) if pattern::supported(name) => return pattern::eval(name, a, tables),
             (_, a) if strings::supported(name) => return strings::eval(name, a, tables),
             (_, a)
@@ -1376,7 +1433,12 @@ impl Accumulator {
                 self.decimal.get_or_insert_with(Default::default).push(&v)?
             }
             ("sum" | "avg", Int(n)) => self.integer += i128::from(*n),
-            ("sum" | "avg", Double(n)) => {
+            ("sum" | "avg", Int32(n)) => self.integer += i128::from(*n),
+            ("sum" | "avg", Uint32(_) | Uint64(_)) => {
+                self.integer += widths::integer(&v).ok_or("expected unsigned integer")?;
+                self.value = Uint64(0);
+            }
+            ("sum" | "avg", Double(n) | Float32(n)) => {
                 self.special |= !n.get().is_finite();
                 *self.floating.get_or_insert(0.0) += n.get()
             }
@@ -1523,6 +1585,11 @@ impl Accumulator {
                 }))
             }
             "avg" => number(self.floating.unwrap_or(self.integer as f64) / self.count as f64),
+            "sum" if matches!(self.value, Uint64(_)) => self
+                .integer
+                .try_into()
+                .map(Uint64)
+                .map_err(|_| "UINT64 overflow".into()),
             "sum" => match self.floating {
                 Some(n) => number(n),
                 None => Ok(Int(self
@@ -1535,18 +1602,9 @@ impl Accumulator {
                 Some(moments) => moments.finish(&func.name, self.count),
                 None => Ok(Null),
             },
-            "st_nearest_neighbors"
-            | "any_value"
-            | "array_concat_agg"
-            | "min"
-            | "max"
-            | "bit_and"
-            | "bit_or"
-            | "bit_xor"
-            | "logical_and"
-            | "logical_or"
-            | "string_agg"
-            | "array_agg" => Ok(self.value.clone()),
+            "st_nearest_neighbors" |
+            "any_value" | "array_concat_agg" | "min" | "max" | "bit_and" | "bit_or" | "bit_xor"
+            | "logical_and" | "logical_or" | "string_agg" | "array_agg" => Ok(self.value.clone()),
             _ => Err(format!("unsupported aggregate {}", func.name)),
         }
     }
@@ -1862,7 +1920,11 @@ fn prefix_totals(
     let mut state = Accumulator::new();
     for r in rows {
         state.push(func, r, tables)?;
-        if state.floating.is_some() || state.decimal.is_some() || state.interval.is_some() {
+        if matches!(state.value, Uint64(_))
+            || state.floating.is_some()
+            || state.decimal.is_some()
+            || state.interval.is_some()
+        {
             return Ok(vec![]);
         }
         prefix.push(Totals {

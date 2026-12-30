@@ -161,8 +161,7 @@ MAP_FROM_ARRAY, typed catalog columns and Rust parameters. The CLI prints
 arrays of key/value records to preserve key types. Operations include
 lookup, membership, sorted keys, values and entries, filtering, immutable
 insertion, replacement with a lambda and deletion. Folded literals use
-a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
-through ordinary expression evaluation.
+a reusable guest ValueProto. Timestamp keys and nested values use serialized seconds and nanoseconds. Tests cover the epoch, the preceding microsecond and both supported extrema.
 
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
@@ -829,8 +828,9 @@ precede the window and differential tests.
 This is an in-memory subset. Table identifiers and packed column offsets
 use protobuf varints. The wide catalog test projects column 129 of table
 128, adds another column, then checks a foreign key targeting column 129.
-The analyzer and guest memory still limit schema size. Direct arrays of
-arrays and general GoogleSQL library coverage are outside this executor.
+The analyzer and guest memory still limit schema size. Nested arrays
+can occur in queries. The pinned guest rejects direct ARRAY<ARRAY<T>>
+declarations in CREATE TABLE.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI links the generated
 guest crates and the host libraries. The guest has a 128 MiB

@@ -417,6 +417,17 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
         Bool(b) => Boolean(*b),
         Int(n) if as_string && n.unsigned_abs() > 1 << 53 => Str(n.to_string()),
         Int(n) => Number(n.to_string()),
+        Int32(n) => Number(n.to_string()),
+        Uint32(n) => Number(n.to_string()),
+        Uint64(n) if as_string && *n > 1 << 53 => Str(n.to_string()),
+        Uint64(n) => Number(n.to_string()),
+        Float32(n) => {
+            if let Some(label) = n.special() {
+                Str(label.into())
+            } else {
+                Number((n.get() as f32).to_string())
+            }
+        }
         Double(f) => f
             .special()
             .map_or_else(|| Number(f.to_string()), |s| Str(s.to_string())),
@@ -449,6 +460,8 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
         Timestamp(t) => Str(t.to_string().replace(' ', "T").replace("+00", "Z")),
         Date(d) => Str(d.to_string()),
         Geography(name) | Enum { name, .. } | Text(name) => Str(name.clone()),
+        Proto(inner) => child(inner)?,
+        Uuid(id) => Str(id.to_string()),
         Bytes(b) => Str(base64(b)),
         Array(values) => List(values.iter().map(child).collect::<ResultOf<_>>()?),
         Struct(fields) => {
@@ -534,6 +547,39 @@ fn convert(name: &str, n: &Node, exact: bool) -> ResultOf<Value> {
         ("bool", Boolean(b)) => Ok(Bool(*b)),
         ("bool", Number(n)) if lax => Ok(Bool(n.parse::<f64>().is_ok_and(|x| x != 0.0))),
         ("bool", Str(s)) if lax => Ok(s.to_ascii_lowercase().parse().map(Bool).unwrap_or(Null)),
+        (width @ ("int32" | "uint32" | "uint64"), _) => {
+            let ty = match width {
+                "int32" => Type::Int32,
+                "uint32" => Type::Uint32,
+                _ => Type::Uint64,
+            };
+            let value = match n {
+                Boolean(b) if lax => Bool(*b),
+                Number(s) | Str(s) if lax || matches!(n, Number(_)) => {
+                    if let Ok(i) = s.parse::<i128>() {
+                        Text(i.to_string())
+                    } else if let Ok(decimal) = Numeric::parse(s, true) {
+                        if !lax && decimal.to_string().contains('.') {
+                            return bad();
+                        }
+                        Value::Numeric(decimal)
+                    } else {
+                        return bad();
+                    }
+                }
+                _ => return bad(),
+            };
+            widths::cast(value, ty).or_else(|_| bad())
+        }
+        ("float32", Number(s) | Str(s)) if lax || matches!(n, Number(_)) => {
+            let Ok(x) = s.parse::<f32>() else {
+                return bad();
+            };
+            if !x.is_finite() || exact && normalized(s) != normalized(&(x as f64).to_string()) {
+                return bad();
+            }
+            Ok(widths::float(x))
+        }
         ("int64", Boolean(b)) if lax => Ok(Int(i64::from(*b))),
         ("int64", Number(s) | Str(s)) if lax || matches!(n, Number(_)) => {
             if let Ok(i) = s.parse() {
@@ -610,6 +656,22 @@ pub(super) fn supported(name: &str) -> bool {
             | "json_flatten"
             | "string_array"
             | "bool_array"
+            | "uint32_array"
+            | "uint64_array"
+            | "int32_array"
+            | "float32_array"
+            | "lax_uint32_array"
+            | "lax_uint64_array"
+            | "lax_int32_array"
+            | "lax_float32_array"
+            | "uint32"
+            | "uint64"
+            | "int32"
+            | "float32"
+            | "lax_uint32"
+            | "lax_uint64"
+            | "lax_int32"
+            | "lax_float32"
             | "float64_array"
             | "int64_array"
             | "lax_string_array"
@@ -731,7 +793,9 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             wrap(List(out))
         }
         (
-            "string_array" | "bool_array" | "float64_array" | "int64_array" | "lax_string_array"
+            "uint32_array" | "uint64_array" | "int32_array" | "float32_array" | "lax_uint32_array"
+            | "lax_uint64_array" | "lax_int32_array" | "lax_float32_array" | "string_array"
+            | "bool_array" | "float64_array" | "int64_array" | "lax_string_array"
             | "lax_bool_array" | "lax_int64_array" | "lax_float64_array",
             [Value::Json(j), mode @ ..],
         ) => {
@@ -758,8 +822,9 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             get(&j.0, &[step]).cloned().map(wrap).unwrap_or(Null)
         }
         (
-            "int64" | "float64" | "string" | "bool" | "lax_int64" | "lax_float64" | "lax_string"
-            | "lax_bool",
+            "uint32" | "uint64" | "int32" | "float32" | "lax_uint32" | "lax_uint64" | "lax_int32"
+            | "lax_float32" | "int64" | "float64" | "string" | "bool" | "lax_int64" | "lax_float64"
+            | "lax_string" | "lax_bool",
             [Value::Json(j), mode @ ..],
         ) => convert(name, &j.0, matches!(mode,[Text(s)] if s=="exact"))?,
         (_, [v, Text(p)]) => extract(name, v, p)?,

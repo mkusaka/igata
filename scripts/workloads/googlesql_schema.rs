@@ -69,10 +69,15 @@ impl Analyzer {
             return Err("schema nesting exceeds 32 levels".into());
         }
         Ok(match self.num("w_1559_96", ty)? {
+            2 => Type::Int32,
+            4 => Type::Uint32,
+            5 => Type::Uint64,
+            7 => Type::Float32,
             3 => Type::Int64,
             6 => Type::Bool,
             8 => Type::Double,
             9 => Type::String,
+            33 => Type::Uuid,
             10 => Type::Bytes,
             11 => Type::Date,
             20 => Type::Timestamp,
@@ -107,9 +112,6 @@ impl Analyzer {
                 let array = self.read("w_1559_1", ty)?;
                 let item = self.read("w_651_14", &array)?;
                 let child = self.catalog_field(&item, depth + 1)?;
-                if matches!(child, Type::Array(_)) {
-                    return Err("nested arrays unsupported".into());
-                }
                 Type::Array(&intern(vec![(String::new(), child)])?[0].1)
             }
             18 => {

@@ -16,7 +16,7 @@ argument restrictions and null handling can still vary by signature.
 An analyzer rewrite is counted separately, even if its lowered expression
 uses a native operation. See [the workload guide](large.md) for limits.
 
-## Native expression, aggregate and analytic dispatch (375)
+## Native expression, aggregate and analytic dispatch (416)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -28,72 +28,81 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `$like`, `$make_array`, `$multiply`, `$not`, `$not_equal`, `$or`,
 `$safe_array_at_offset`, `$safe_array_at_ordinal`, `$safe_subscript_with_key`,
 `$subscript`, `$subscript_with_key`, `$subtract`, `$unary_minus`, `abs`, `acos`,
-`acosh`, `add_months`, `any_value`, `apply`, `approx_cosine_distance`,
-`approx_count_distinct`, `approx_dot_product`, `approx_euclidean_distance`,
-`approx_quantiles`, `approx_top_count`, `approx_top_sum`, `array_agg`,
-`array_avg`, `array_concat`, `array_concat_agg`, `array_distinct`,
-`array_filter`, `array_find`, `array_find_all`, `array_first`, `array_first_n`,
-`array_includes`, `array_includes_all`, `array_includes_any`,
+`acosh`, `add_months`, `all_different`, `any_value`, `apply`,
+`approx_cosine_distance`, `approx_count_distinct`, `approx_dot_product`,
+`approx_euclidean_distance`, `approx_quantiles`, `approx_top_count`,
+`approx_top_sum`, `array_agg`, `array_avg`, `array_concat`, `array_concat_agg`,
+`array_distinct`, `array_filter`, `array_find`, `array_find_all`, `array_first`,
+`array_first_n`, `array_includes`, `array_includes_all`, `array_includes_any`,
 `array_is_distinct`, `array_last`, `array_last_n`, `array_length`, `array_max`,
 `array_min`, `array_offset`, `array_offsets`, `array_remove_first_n`,
 `array_remove_last_n`, `array_reverse`, `array_slice`, `array_sum`,
 `array_to_string`, `array_transform`, `array_zip`, `ascii`, `asin`, `asinh`,
 `atan`, `atan2`, `atanh`, `avg`, `bit_and`, `bit_cast_to_bytes`,
-`bit_cast_to_double`, `bit_cast_to_int64`, `bit_count`, `bit_or`, `bit_xor`,
-`bool`, `bool_array`, `byte_length`, `cbrt`, `ceil`, `char_length`, `chr`,
-`coalesce`, `code_points_to_bytes`, `code_points_to_string`, `concat`, `corr`,
-`cos`, `cosh`, `cosine_distance`, `cot`, `coth`, `count`, `countif`, `covar_pop`,
-`covar_samp`, `csc`, `csch`, `cume_dist`, `current_date`, `current_datetime`,
-`current_time`, `current_timestamp`, `date`, `date_add`, `date_bucket`,
-`date_diff`, `date_from_unix_date`, `date_sub`, `date_trunc`, `datetime`,
-`datetime_add`, `datetime_bucket`, `datetime_diff`, `datetime_sub`,
-`datetime_trunc`, `dense_rank`, `div`, `dot_product`, `edit_distance`,
-`elementwise_avg`, `elementwise_sum`, `ends_with`, `error`, `euclidean_distance`,
-`exp`, `farm_fingerprint`, `first_value`, `flatten`, `float64`, `float64_array`,
-`floor`, `format`, `format_date`, `format_datetime`, `format_time`,
-`format_timestamp`, `from_base32`, `from_base64`, `from_hex`, `generate_array`,
+`bit_cast_to_double`, `bit_cast_to_float`, `bit_cast_to_int32`,
+`bit_cast_to_int64`, `bit_cast_to_uint32`, `bit_cast_to_uint64`, `bit_count`,
+`bit_or`, `bit_xor`, `bool`, `bool_array`, `byte_length`, `cbrt`, `ceil`,
+`char_length`, `chr`, `coalesce`, `code_points_to_bytes`,
+`code_points_to_string`, `concat`, `corr`, `cos`, `cosh`, `cosine_distance`,
+`cot`, `coth`, `count`, `countif`, `covar_pop`, `covar_samp`, `csc`, `csch`,
+`cume_dist`, `current_date`, `current_datetime`, `current_time`,
+`current_timestamp`, `date`, `date_add`, `date_bucket`, `date_diff`,
+`date_from_unix_date`, `date_sub`, `date_trunc`, `datetime`, `datetime_add`,
+`datetime_bucket`, `datetime_diff`, `datetime_sub`, `datetime_trunc`,
+`dense_rank`, `destination_node_id`, `div`, `dot_product`, `edges`,
+`edit_distance`, `element_definition_name`, `element_definition_name_is`,
+`element_id`, `elementwise_avg`, `elementwise_sum`, `ends_with`, `error`,
+`euclidean_distance`, `exp`, `farm_fingerprint`, `first_value`, `flatten`,
+`float32`, `float32_array`, `float64`, `float64_array`, `floor`, `format`,
+`format_date`, `format_datetime`, `format_time`, `format_timestamp`,
+`from_base32`, `from_base64`, `from_hex`, `from_proto`, `generate_array`,
 `generate_date_array`, `generate_range_array`, `generate_timestamp_array`,
 `generate_uuid`, `greatest`, `ieee_divide`, `if`, `iferror`, `ifnull`, `initcap`,
-`instr`, `int64`, `int64_array`, `is_inf`, `is_nan`, `iserror`,
-`jarowinkler_similarity`, `json_array`, `json_array_append`, `json_array_insert`,
-`json_contains`, `json_exists`, `json_exists_all`, `json_exists_any`,
-`json_extract`, `json_extract_array`, `json_extract_scalar`,
-`json_extract_string_array`, `json_flatten`, `json_keys`, `json_object`,
-`json_query`, `json_query_array`, `json_remove`, `json_set`, `json_strip_nulls`,
-`json_type`, `json_value`, `json_value_array`, `justify_days`, `justify_hours`,
-`justify_interval`, `l1_norm`, `l2_norm`, `lag`, `last_day`, `last_value`,
-`lax_bool`, `lax_bool_array`, `lax_float64`, `lax_float64_array`, `lax_int64`,
-`lax_int64_array`, `lax_string`, `lax_string_array`, `lead`, `least`, `left`,
+`instr`, `int32`, `int32_array`, `int64`, `int64_array`, `is_acyclic`, `is_inf`,
+`is_nan`, `is_simple`, `is_trail`, `iserror`, `jarowinkler_similarity`,
+`json_array`, `json_array_append`, `json_array_insert`, `json_contains`,
+`json_exists`, `json_exists_all`, `json_exists_any`, `json_extract`,
+`json_extract_array`, `json_extract_scalar`, `json_extract_string_array`,
+`json_flatten`, `json_keys`, `json_object`, `json_query`, `json_query_array`,
+`json_remove`, `json_set`, `json_strip_nulls`, `json_type`, `json_value`,
+`json_value_array`, `justify_days`, `justify_hours`, `justify_interval`,
+`l1_norm`, `l2_norm`, `labels`, `lag`, `last_day`, `last_value`, `lax_bool`,
+`lax_bool_array`, `lax_float32`, `lax_float32_array`, `lax_float64`,
+`lax_float64_array`, `lax_int32`, `lax_int32_array`, `lax_int64`,
+`lax_int64_array`, `lax_string`, `lax_string_array`, `lax_uint32`,
+`lax_uint32_array`, `lax_uint64`, `lax_uint64_array`, `lead`, `least`, `left`,
 `length`, `ln`, `log`, `log10`, `logical_and`, `logical_or`, `lower`, `lpad`,
 `ltrim`, `make_interval`, `manhattan_distance`, `map_cardinality`,
 `map_contains_key`, `map_delete`, `map_empty`, `map_entries_sorted`,
 `map_entries_unsorted`, `map_filter`, `map_from_array`, `map_get`, `map_insert`,
 `map_insert_or_replace`, `map_keys_sorted`, `map_keys_unsorted`, `map_replace`,
 `map_values_sorted`, `map_values_sorted_by_key`, `map_values_unsorted`, `max`,
-`md5`, `min`, `mod`, `months_between`, `next_day`, `normalize`,
-`normalize_and_casefold`, `nth_value`, `ntile`, `nullif`, `nulliferror`,
-`nullifzero`, `parse_bignumeric`, `parse_date`, `parse_datetime`, `parse_json`,
-`parse_numeric`, `parse_time`, `parse_timestamp`, `percent_rank`,
-`percentile_cont`, `percentile_disc`, `pi`, `pi_bignumeric`, `pi_numeric`, `pow`,
+`md5`, `min`, `mod`, `months_between`, `new_uuid`, `next_day`, `nodes`,
+`normalize`, `normalize_and_casefold`, `nth_value`, `ntile`, `nullif`,
+`nulliferror`, `nullifzero`, `parse_bignumeric`, `parse_date`, `parse_datetime`,
+`parse_json`, `parse_numeric`, `parse_time`, `parse_timestamp`, `path_first`,
+`path_last`, `path_length`, `percent_rank`, `percentile_cont`, `percentile_disc`,
+`pi`, `pi_bignumeric`, `pi_numeric`, `pow`, `property_exists`, `property_names`,
 `rand`, `range`, `range_bucket`, `range_contains`, `range_end`,
 `range_intersect`, `range_is_end_unbounded`, `range_is_start_unbounded`,
 `range_overlaps`, `range_start`, `rank`, `regexp_contains`, `regexp_extract`,
 `regexp_extract_all`, `regexp_extract_groups`, `regexp_instr`, `regexp_match`,
 `regexp_replace`, `repeat`, `replace`, `reverse`, `right`, `round`, `row_number`,
 `rpad`, `rtrim`, `safe_add`, `safe_convert_bytes_to_string`, `safe_divide`,
-`safe_multiply`, `safe_negate`, `safe_subtract`, `safe_to_json`, `sec`, `sech`,
-`sha1`, `sha256`, `sha512`, `sign`, `sin`, `sinh`, `soundex`, `split`,
-`split_substr`, `sqrt`, `starts_with`, `stddev_pop`, `stddev_samp`, `string`,
-`string_agg`, `string_array`, `strpos`, `substr`, `sum`, `tan`, `tanh`, `time`,
-`time_add`, `time_diff`, `time_sub`, `time_trunc`, `timestamp`, `timestamp_add`,
-`timestamp_bucket`, `timestamp_diff`, `timestamp_from_unix_micros`,
-`timestamp_from_unix_millis`, `timestamp_from_unix_seconds`, `timestamp_micros`,
-`timestamp_millis`, `timestamp_seconds`, `timestamp_sub`, `timestamp_trunc`,
-`to_base32`, `to_base64`, `to_code_points`, `to_hex`, `to_json`,
-`to_json_string`, `to_seconds_interval`, `translate`, `trim`, `trunc`, `unicode`,
-`unix_date`, `unix_micros`, `unix_millis`, `unix_seconds`, `upper`, `var_pop`,
-`var_samp`, `zeroifnull`, `zstd_compress`, `zstd_decompress_to_bytes`,
-`zstd_decompress_to_string`.
+`safe_multiply`, `safe_negate`, `safe_subtract`, `safe_to_json`, `same`, `sec`,
+`sech`, `sha1`, `sha256`, `sha512`, `sign`, `sin`, `sinh`, `soundex`,
+`source_node_id`, `split`, `split_substr`, `sqrt`, `starts_with`, `stddev_pop`,
+`stddev_samp`, `string`, `string_agg`, `string_array`, `strpos`, `substr`, `sum`,
+`tan`, `tanh`, `time`, `time_add`, `time_diff`, `time_sub`, `time_trunc`,
+`timestamp`, `timestamp_add`, `timestamp_bucket`, `timestamp_diff`,
+`timestamp_from_unix_micros`, `timestamp_from_unix_millis`,
+`timestamp_from_unix_seconds`, `timestamp_micros`, `timestamp_millis`,
+`timestamp_seconds`, `timestamp_sub`, `timestamp_trunc`, `to_base32`,
+`to_base64`, `to_code_points`, `to_hex`, `to_json`, `to_json_string`, `to_proto`,
+`to_seconds_interval`, `translate`, `trim`, `trunc`, `uint32`, `uint32_array`,
+`uint64`, `uint64_array`, `unicode`, `unix_date`, `unix_micros`, `unix_millis`,
+`unix_seconds`, `upper`, `var_pop`, `var_samp`, `zeroifnull`, `zstd_compress`,
+`zstd_decompress_to_bytes`, `zstd_decompress_to_string`.
 
 ## Resolved by the guest or a dedicated plan node (35)
 
@@ -106,7 +115,7 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `$not_like_all_array`, `$not_like_any`, `$not_like_any_array`, `grouping`,
 `typeof`.
 
-## Geography and S2 dispatch (74)\n\nSee the [geographic query notes](large.md#geographic-queries) for shape and overload limits.
+## Native geography and S2 dispatch with partial signature coverage (74)
 
 `s2_cellidfrompoint`, `s2_coveringcellids`, `st_angle`, `st_area`, `st_asbinary`,
 `st_asgeojson`, `st_askml`, `st_astext`, `st_azimuth`, `st_boundary`,
@@ -126,36 +135,23 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `st_pointn`, `st_simplify`, `st_snaptogrid`, `st_startpoint`, `st_touches`,
 `st_unaryunion`, `st_union`, `st_union_agg`, `st_within`, `st_x`, `st_y`.
 
-## Graph elements and paths awaiting execution (25)
+## Graph elements and paths awaiting execution (7)
 
 `$dynamic_property_equals`, `$is_dest_node`, `$is_source_node`, `$path_concat`,
-`$unchecked_path`, `$unchecked_path_concat`, `all_different`,
-`destination_node_id`, `edges`, `element_definition_name`,
-`element_definition_name_is`, `element_id`, `is_acyclic`, `is_simple`,
-`is_trail`, `labels`, `nodes`, `path`, `path_first`, `path_last`, `path_length`,
-`property_exists`, `property_names`, `same`, `source_node_id`.
+`$unchecked_path`, `$unchecked_path_concat`, `path`.
 
-## Protocol buffer operations awaiting execution (8)
+## Protocol buffer operations awaiting execution (6)
 
 `$proto_map_at_key`, `$safe_proto_map_at_key`, `enum_value_descriptor_proto`,
-`from_proto`, `proto_default_if_null`, `proto_map_contains_key`,
-`proto_modify_map`, `to_proto`.
-
-## Additional numeric widths awaiting execution (20)
-
-`bit_cast_to_float`, `bit_cast_to_int32`, `bit_cast_to_uint32`,
-`bit_cast_to_uint64`, `float32`, `float32_array`, `int32`, `int32_array`,
-`lax_float32`, `lax_float32_array`, `lax_int32`, `lax_int32_array`, `lax_uint32`,
-`lax_uint32_array`, `lax_uint64`, `lax_uint64_array`, `uint32`, `uint32_array`,
-`uint64`, `uint64_array`.
+`proto_default_if_null`, `proto_map_contains_key`, `proto_modify_map`.
 
 ## Pattern matching and measures awaiting execution (10)
 
 `AGG`, `classifier`, `first`, `is_first`, `is_last`, `last`, `match_number`,
 `match_row_number`, `next`, `prev`.
 
-## Identity, encryption and UUID operations awaiting execution (8)
+## Identity, encryption and UUID operations awaiting execution (7)
 
 `deterministic_decrypt_bytes`, `deterministic_decrypt_string`,
-`deterministic_encrypt`, `fpe_decrypt`, `fpe_encrypt`, `new_uuid`,
-`secure_context`, `session_user`.
+`deterministic_encrypt`, `fpe_decrypt`, `fpe_encrypt`, `secure_context`,
+`session_user`.

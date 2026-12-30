@@ -1,5 +1,7 @@
 //! Decode the pinned wasmify ABI into an owned query plan.
 use super::*;
+#[path = "googlesql_graph.rs"]
+mod graph;
 #[path = "googlesql_map_literal.rs"]
 mod map_literal;
 #[path = "googlesql_mutation.rs"]
@@ -84,7 +86,6 @@ fn register(vm: &mut Vm, method: &str, request: &[u8]) -> ResultOf<Handle> {
 fn catalog_type(vm: &mut Vm, factory: &Handle, kind: Type) -> ResultOf<Handle> {
     let mut request = encode(10, factory);
     match kind {
-        Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
         Type::Range(t) => {
             let h = catalog_type(vm, factory, *t)?;
             request.extend(encode(18, take_field(10, &h)?.0));
@@ -144,19 +145,28 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        // Bit casts and extended geography constructors.
-        181, 26, 13024, 74, 120, 14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137,
-        14036, 73, 78, 14030, 14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051,
-        13042, 13039, 14026, 14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072,
-        102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114,
-        9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119,
-        14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004,
-        12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040,
-        13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30,
-        41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        // Integer and floating point bit casts to and from BYTES.
+        26, 13024, // GEOGRAPHY and extended parsers.
+        181, // Property graph DDL, directed patterns, paths and graph operators.
+        14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
+        // UUID, proto wrappers and fields, nested arrays.
+        13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044, 14127,
+        14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029, 13021, 14028,
+        14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048, 14128,
+        13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019,
+        14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117,
+        138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005,
+        13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003,
+        12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034,
+        13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102,
+        11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
+    let mut graph_keyword = language.clone();
+    graph_keyword.extend(encode(18, b"GRAPH_TABLE"));
+    graph_keyword.extend([24, 1]);
+    register(vm, "w_742_9", &graph_keyword)?;
     let mut keyword = language;
     keyword.extend(encode(18, b"QUALIFY"));
     keyword.extend([24, 1]);
@@ -178,6 +188,7 @@ pub(super) struct Analyzer {
     views: BTreeMap<usize, Rc<TableFunction>>,
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     templates: BTreeMap<String, template::Template>,
+    graphs: BTreeMap<String, graph::Graph>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
@@ -262,6 +273,7 @@ impl Analyzer {
             views: BTreeMap::new(),
             table_functions: BTreeMap::new(),
             templates: BTreeMap::new(),
+            graphs: BTreeMap::new(),
             routines: BTreeMap::new(),
             arguments: vec![],
             routine_owners: vec![],
@@ -354,7 +366,15 @@ impl Analyzer {
                     let b = self.read("w_1570_127", &v)?;
                     Range(Box::new(SqlRange::new(self.literal(a)?, self.literal(b)?)?))
                 }
+                33 => {
+                    let id = self.read("w_1570_161", &v)?;
+                    Uuid(string(&self.read("w_1569_7", &id)?)?.parse()?)
+                }
                 32 => self.map_literal(&v)?,
+                2 => Int32(self.num("w_1570_136", &v)? as i32),
+                4 => Uint32(self.num("w_1570_159", &v)? as u32),
+                5 => Uint64(self.num("w_1570_160", &v)?),
+                7 => widths::decode(&self.read("w_1570_132", &v)?)?,
                 3 => Int(self.num("w_1570_137", &v)? as i64),
                 6 => Bool(self.num("w_1570_118", &v)? != 0),
                 20 => Timestamp(SqlTimestamp::new(self.num("w_1570_113", &v)? as i64)?),
@@ -524,6 +544,16 @@ impl Analyzer {
                         .collect::<ResultOf<_>>()?,
                 )
             }
+            17 => {
+                let parent = self.read("w_1119_10", node)?;
+                let field = self.read("w_1119_12", node)?;
+                let name = string(&self.read("w_5_38", &field)?)?;
+                Expr::ProtoField(
+                    Box::new(self.expr(&parent)?),
+                    name,
+                    self.num("w_1119_14", node)? != 0,
+                )
+            }
             16 => {
                 let parent = self.read("w_1125_8", node)?;
                 Expr::Field(
@@ -595,7 +625,10 @@ impl Analyzer {
                 }
                 if !matches!(
                     name.as_str(),
-                    "parse_numeric"
+                    "to_proto"
+                        | "from_proto"
+                        | "new_uuid"
+                        | "parse_numeric"
                         | "parse_bignumeric"
                         | "if"
                         | "nullif"
@@ -683,6 +716,10 @@ impl Analyzer {
                 let source = self.read("w_905_8", node)?;
                 let ty = self.read("w_1075_10", node)?;
                 let ty = match self.num("w_1559_96", &ty)? {
+                    2 => Type::Int32,
+                    4 => Type::Uint32,
+                    5 => Type::Uint64,
+                    7 => Type::Float32,
                     3 => Type::Int64,
                     8 => Type::Double,
                     11 => Type::Date,
@@ -696,6 +733,7 @@ impl Analyzer {
                     27 => Type::Json,
                     24 => Type::Numeric,
                     25 => Type::BigNumeric,
+                    33 => Type::Uuid,
                     10 => Type::Bytes,
                     9 => Type::String,
                     16 if string(&self.read("w_1559_89", &argument(ty.clone(), 0))?)?
@@ -1250,6 +1288,16 @@ impl Analyzer {
         if sql.len() > 1 << 20 {
             return Err("SQL text exceeds 1 MiB".into());
         }
+        let graph_sql;
+        let sql = if !self.graphs.is_empty()
+            && method == "w_0_2"
+            && sql.to_ascii_lowercase().contains("graph")
+        {
+            graph_sql = self.expand_graph(sql)?;
+            graph_sql.as_str()
+        } else {
+            sql
+        };
         let expansion;
         let sql = if self.templates.is_empty() {
             sql
