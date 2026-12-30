@@ -6,6 +6,7 @@ use wast::lexer::{Lexer, TokenKind};
 #[derive(Default)]
 struct Env<'a> {
     funcs: Vec<&'a str>,
+    private_types: std::collections::BTreeSet<u32>,
     globals: Vec<&'a str>,
     guards: BTreeMap<usize, (String, u32, bool)>,
     memories: Vec<&'a str>,
@@ -206,6 +207,13 @@ impl Env<'_> {
         Ok(())
     }
 
+    fn layout(&self, index: u32) -> Res<&str> {
+        if self.private_types.contains(&index) {
+            return Err("private layout outside environment".into());
+        }
+        binding(&self.types, index)
+    }
+
     fn memory(&self, index: u32) -> Res<&str> {
         self.memories
             .get(index as usize)
@@ -216,19 +224,18 @@ impl Env<'_> {
     fn access(&self, s: &mut String, name: &str, arg: MemArg) -> Res<()> {
         // The binary reader decodes proposal flags as well. Never erase an
         // ordering, array target or invalid alignment during WAT conversion.
-        let MemArgTarget::Memory(index) = arg.target else {
-            return Err("expected linear memory".into());
-        };
-        if arg.ordering.is_some() || arg.align > arg.max_align {
+        if arg.align > arg.max_align {
             return Err("invalid environment memory access".into());
         }
-        write!(
-            s,
-            " {name} {} offset={} align={}",
-            self.memory(index)?,
-            arg.offset,
-            1u32 << arg.align
-        )?;
+        write!(s, " {name} ")?;
+        match arg.target {
+            MemArgTarget::Memory(index) => s.push_str(self.memory(index)?),
+            MemArgTarget::Array(index) => write!(s, "(type {})", self.layout(index)?)?,
+        }
+        write!(s, " offset={} align={}", arg.offset, 1u32 << arg.align)?;
+        if let Some(MemArgOrdering::Op(order) | MemArgOrdering::Rmw(order)) = arg.ordering {
+            write!(s, " {}", order_name(order))?;
+        }
         Ok(())
     }
 }
@@ -260,6 +267,13 @@ fn float_literal(bits: u64, fraction_bits: u32, exponent_bits: u32) -> String {
     format!("{sign}0x{significand:x}p{power}")
 }
 
+fn order_name(order: wasmparser::Ordering) -> &'static str {
+    match order {
+        wasmparser::Ordering::SeqCst => "seqcst",
+        wasmparser::Ordering::AcqRel => "acqrel",
+    }
+}
+
 // The parser's visitor table provides the complete instruction spelling
 // and operand shape. Restrict it to known proposals and immediates. In
 // particular, no new module index can pass through without a binding.
@@ -270,6 +284,7 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
         Memory(MemArg, Option<u8>),
         Lane(u8),
         Bytes([u8; 16]),
+        Bound(String),
     }
     macro_rules! operand {
         (mvp []) => {Operand::None};
@@ -277,12 +292,39 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
         (saturating_float_to_int []) => {Operand::None};
         (simd []) => {Operand::None};
         (relaxed_simd []) => {Operand::None};
-        (threads [ordering] $order:ident) => {{
-            if $order != wasmparser::Ordering::SeqCst {
-                return Err("unsupported fence ordering".into());
+        (wide_arithmetic []) => {Operand::None};
+        (acquire_release_atomics []) => {Operand::None};
+        (gc []) => {Operand::None};
+        (gc [struct_type_index] $i:ident) => {Operand::Bound(env.layout($i)?.to_owned())};
+        (gc [struct_type_index field_index] $i:ident $f:ident) => {
+            Operand::Bound(format!("{} {}", env.layout($i)?, $f))
+        };
+        (gc [array_type_index] $i:ident) => {Operand::Bound(env.layout($i)?.to_owned())};
+        (gc [array_type_index array_size] $i:ident $n:ident) => {
+            Operand::Bound(format!("{} {}", env.layout($i)?, $n))
+        };
+        (gc [array_type_index_dst array_type_index_src] $d:ident $src:ident) => {
+            Operand::Bound(format!("{} {}", env.layout($d)?, env.layout($src)?))
+        };
+        (custom_descriptors [struct_type_index] $i:ident) => {Operand::Bound(env.layout($i)?.to_owned())};
+        (custom_descriptors [type_index] $i:ident) => {Operand::Bound(env.layout($i)?.to_owned())};
+        (threads [ordering] $order:ident) => {Operand::Bound(order_name($order).to_owned())};
+        (shared_everything_threads []) => {Operand::None};
+        (shared_everything_threads [ordering global_index] $order:ident $i:ident) => {{
+            if env.guards.contains_key(&($i as usize)) {
+                return Err("guarded atomic global requires runtime validation".into());
             }
-            Operand::None
+            Operand::Bound(format!("{} {}", order_name($order), binding(&env.globals, $i)?))
         }};
+        (shared_everything_threads [ordering table_index] $order:ident $i:ident) => {
+            Operand::Bound(format!("{} {}", order_name($order), binding(&env.tables, $i)?))
+        };
+        (shared_everything_threads [ordering struct_type_index field_index] $order:ident $i:ident $f:ident) => {
+            Operand::Bound(format!("{} {} {}", order_name($order), env.layout($i)?, $f))
+        };
+        (shared_everything_threads [ordering array_type_index] $order:ident $i:ident) => {
+            Operand::Bound(format!("{} {}", order_name($order), env.layout($i)?))
+        };
         (mvp [memarg] $mem:ident) => {Operand::Memory($mem,None)};
         (threads [memarg] $mem:ident) => {Operand::Memory($mem,None)};
         (simd [memarg] $mem:ident) => {Operand::Memory($mem,None)};
@@ -338,6 +380,7 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
                 }
             }
             Operand::Lane(i) => write!(s, " {i}")?,
+            Operand::Bound(value) => write!(s, " {value}")?,
             _ => {}
         }
     }
@@ -451,6 +494,48 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
             CatchAll => s.push_str(" catch_all"),
             Rethrow { relative_depth } => write!(s, " rethrow {relative_depth}")?,
             Delegate { relative_depth } => write!(s, " delegate {relative_depth}")?,
+            BrOnCast {
+                relative_depth,
+                from_ref_type,
+                to_ref_type,
+            }
+            | BrOnCastFail {
+                relative_depth,
+                from_ref_type,
+                to_ref_type,
+            }
+            | BrOnCastDescEq {
+                relative_depth,
+                from_ref_type,
+                to_ref_type,
+            }
+            | BrOnCastDescEqFail {
+                relative_depth,
+                from_ref_type,
+                to_ref_type,
+            } => {
+                let name = match op {
+                    BrOnCast { .. } => "br_on_cast",
+                    BrOnCastFail { .. } => "br_on_cast_fail",
+                    BrOnCastDescEq { .. } => "br_on_cast_desc_eq",
+                    _ => "br_on_cast_desc_eq_fail",
+                };
+                write!(
+                    s,
+                    " {name} {relative_depth} {} {}",
+                    env.value(ValType::Ref(from_ref_type))?,
+                    env.value(ValType::Ref(to_ref_type))?
+                )?;
+            }
+            RefCastDescEqNonNull { hty } => {
+                write!(s, " ref.cast_desc_eq (ref {})", env.heap(hty)?)?
+            }
+            RefCastDescEqNullable { hty } => {
+                write!(s, " ref.cast_desc_eq (ref null {})", env.heap(hty)?)?
+            }
+            RefFunc { function_index } => {
+                write!(s, " ref.func {}", binding(&env.funcs, function_index)?)?
+            }
             RefCastNonNull { hty } => write!(s, " ref.cast (ref {})", env.heap(hty)?)?,
             RefCastNullable { hty } => write!(s, " ref.cast (ref null {})", env.heap(hty)?)?,
             RefTestNonNull { hty } => write!(s, " ref.test (ref {})", env.heap(hty)?)?,
@@ -908,7 +993,7 @@ pub(super) fn encode_with_phase(
         refs.read()?;
     }
     let type_count = type_limit.min(m.types.len());
-    for env in envs.values() {
+    for env in envs.values_mut() {
         let mut ids = Vec::new();
         for _ in &env.types {
             let Operator::RefNull {
@@ -920,6 +1005,9 @@ pub(super) fn encode_with_phase(
             let id = idx.as_module_index().ok_or("invalid type binding")?;
             if id as usize >= type_count {
                 return Err("type outside original module".into());
+            }
+            if m.private.contains(&(id as usize)) {
+                env.private_types.insert(ids.len() as u32);
             }
             ids.push(id);
             refs.read()?;
@@ -955,7 +1043,10 @@ pub(super) fn encode_with_phase(
         for (j, data) in candidates.iter().enumerate() {
             let Ok(code) = body(data, env) else { continue };
             let label = format!("{prefix}{i}_{j}");
-            let f = format!("(func {label} (type {ty}) {code})(elem declare func {label})");
+            let mut f = format!("(func {label} (type {ty}) {code})(elem declare func {label})");
+            if code.contains(" ref.func ") {
+                write!(f, "(elem declare func {})", env.funcs.join(" "))?;
+            }
             pending.push(((id, ty), data, label, f));
         }
     }
@@ -969,15 +1060,25 @@ pub(super) fn encode_with_phase(
         probe.push(')');
         let (mut trial, nested) = freeze::encode(&probe, &mut Default::default())?;
         half_lower::decode(&mut trial)?;
-        let (_, fs) = parse(&trial)?;
+        let (candidate_module, fs) = parse(&trial)?;
         let start = fs
             .len()
             .checked_sub(nested.len() + pending.len())
             .ok_or("invalid candidate count")?;
-        for ((key, data, label, f), (func, b)) in
+        for ((key, data, label, f), candidate) in
             pending.into_iter().zip(fs.into_iter().skip(start))
         {
-            if func.into_validator(Default::default()).validate(&b).is_ok() {
+            let valid = if candidate_module.private.is_empty() {
+                candidate
+                    .0
+                    .into_validator(Default::default())
+                    .validate(&candidate.1)
+                    .is_ok()
+            } else {
+                private::validate(&candidate_module, std::slice::from_ref(&candidate), &trial)
+                    .is_ok()
+            };
+            if valid {
                 funcs.push_str(&f);
                 matches
                     .get_mut(&key)
@@ -1316,7 +1417,7 @@ mod tests {
             for sub in 0..=last {
                 if prefix == 0xfe && sub == 4 {
                     // The separate pause proposal also uses the threads prefix.
-                    assert!(body(&[0, 0xfe, 4, 0x0b], &env).is_err());
+                    assert_eq!(body(&[0, 0xfe, 4, 0x0b], &env).unwrap().trim(), "pause");
                     continue;
                 }
                 let mut code = vec![0, prefix];
