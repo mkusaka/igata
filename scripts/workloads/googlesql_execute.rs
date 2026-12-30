@@ -237,9 +237,18 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
     Ok(())
 }
 
+// Constraint metadata follows catalog and column order. Keep it separate
+// from public Table so callers can still supply simple row batches.
+#[derive(Clone, Default)]
+struct ColumnRule {
+    required: bool,
+    default: Option<Rc<Value>>,
+}
+
 /// A translated analyzer and its registered in-memory tables.
 pub struct Database {
     analyzer: Analyzer,
+    rules: Vec<Vec<ColumnRule>>,
     tables: Vec<Table>,
 }
 
@@ -248,6 +257,10 @@ impl Database {
         validate(&tables)?;
         Ok(Self {
             analyzer: Analyzer::new(&tables)?,
+            rules: tables
+                .iter()
+                .map(|t| vec![ColumnRule::default(); t.columns.len()])
+                .collect(),
             tables,
         })
     }

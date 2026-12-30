@@ -218,14 +218,25 @@ Supported statements include CREATE TABLE with scalar or one-dimensional
 scalar array columns, CREATE TABLE AS SELECT, IF NOT EXISTS, OR REPLACE,
 INSERT VALUES and INSERT SELECT with optional target columns, UPDATE,
 DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
-INSERT column receives NULL. CREATE AS SELECT reports the number of rows
+INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
-zero. Use one unqualified table name. Constraints, defaults, generated
+zero. Use one unqualified table name. Primary keys, CHECK and foreign key constraints, generated
 columns, partitioned tables, nested update targets, UPDATE FROM and
 RETURNING are outside this subset. Use the closure API for transactions
 instead of submitting a multi-statement SQL script.
 
-ALTER TABLE supports ADD COLUMN (existing rows receive NULL), DROP COLUMN,
+CREATE TABLE and ADD COLUMN accept NOT NULL and typed DEFAULT expressions
+from the deterministic scalar subset. Place DEFAULT before NOT NULL.
+The host evaluates defaults at definition time. Existing rows receive
+the default on ADD COLUMN. SET DEFAULT affects future writes only.
+Use DEFAULT in INSERT VALUES or UPDATE assignments to reset a column.
+Explicit NULL never means DEFAULT. A NOT NULL violation rolls back the
+statement. Rules belong to the live database and participate in transactions.
+Exporting rows or constructing another database from tables alone does
+not preserve these rules.
+
+ALTER TABLE supports ADD COLUMN, DROP COLUMN, ALTER COLUMN SET DEFAULT,
+DROP DEFAULT and DROP NOT NULL (SET NOT NULL is unavailable),
 RENAME COLUMN, RENAME TO and ALTER COLUMN SET DATA TYPE for widening
 INT64 to DOUBLE. The conversion follows floating-point rounding, so large
 integers may lose precision. Column positions track renames and drops.
@@ -337,12 +348,12 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 29 invalid inputs. These include
+status, empty stdout and a diagnostic for 30 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Six
+invalid parameter declarations, malformed arrays and malformed SQL. Seven
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
-matches and negative aggregate limits. Sixteen valid calls compare exact TSV, including the
+matches, NOT NULL failures and negative aggregate limits. Seventeen valid calls compare exact TSV, including the
 signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans

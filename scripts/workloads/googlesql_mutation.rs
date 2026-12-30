@@ -2,6 +2,53 @@
 //! Collect each change without touching the live table until evaluation succeeds.
 use super::*;
 
+type Rules = Vec<Vec<ColumnRule>>;
+
+fn enforce(table: &Table, rules: &[ColumnRule]) -> ResultOf<()> {
+    if table.columns.len() != rules.len() {
+        return Err("constraint metadata mismatch".into());
+    }
+    for (i, ((name, ty), rule)) in table.columns.iter().zip(rules).enumerate() {
+        if let Some(value) = &rule.default
+            && !ty.accepts(value)
+        {
+            return Err(format!("invalid DEFAULT for {}.{name}", table.name));
+        }
+        if rule.required && table.rows.iter().any(|row| row.get(i) == Some(&Null)) {
+            return Err(format!("NOT NULL constraint failed: {}.{name}", table.name));
+        }
+    }
+    Ok(())
+}
+
+impl ColumnRule {
+    fn value(&self, db: &Execution<'_>) -> ResultOf<Value> {
+        if let Some(value) = &self.default {
+            db.payload(value)?;
+            Ok(value.as_ref().clone())
+        } else {
+            Ok(Null)
+        }
+    }
+}
+
+fn insert_template(
+    rules: &[ColumnRule],
+    provided: impl Iterator<Item = usize>,
+    db: &Execution<'_>,
+) -> ResultOf<Vec<Value>> {
+    db.bytes(rules.len() * std::mem::size_of::<Value>())?;
+    let mut present = vec![false; rules.len()];
+    for i in provided {
+        present[i] = true
+    }
+    rules
+        .iter()
+        .zip(present)
+        .map(|(rule, set)| if set { Ok(Null) } else { rule.value(db) })
+        .collect()
+}
+
 enum Change {
     Catalog(Vec<Table>, usize),
     Data(usize, Table, usize),
@@ -15,6 +62,7 @@ impl Database {
 
     /// Parameter values use the same binding rules as SELECT.
     pub fn execute_with(&mut self, sql: &str, parameters: &[Parameter]) -> ResultOf<usize> {
+        let mut rules = self.rules.clone();
         let a = &mut self.analyzer;
         let owner = a.analyze("w_0_2", sql, parameters)?;
         let result = a.read("w_615_9", &owner).and_then(|stmt| {
@@ -22,17 +70,26 @@ impl Database {
             for (i, p) in parameters.iter().enumerate() {
                 bindings.insert(slot(i), p.value.clone());
             }
-            a.change(&stmt, &Execution::new(&self.tables), &bindings)
+            a.change(&stmt, &Execution::new(&self.tables), &bindings, &mut rules)
         });
         a.ctes.clear();
         a.read("w_615_12", &owner)?;
         match result? {
             Change::Catalog(tables, count) => {
-                *self = Self::new(tables)?;
+                if tables.len() != rules.len() {
+                    return Err("catalog metadata mismatch".into());
+                }
+                for (table, checks) in tables.iter().zip(&rules) {
+                    enforce(table, checks)?
+                }
+                let mut next = Self::new(tables)?;
+                next.rules = rules;
+                *self = next;
                 Ok(count)
             }
             Change::Data(i, table, count) => {
                 validate(std::slice::from_ref(&table))?;
+                enforce(&table, &rules[i])?;
                 self.tables[i] = table;
                 Ok(count)
             }
@@ -42,6 +99,7 @@ impl Database {
     /// Run a transaction on a private snapshot. Only an Ok return commits.
     pub fn transaction<T>(&mut self, f: impl FnOnce(&mut Self) -> ResultOf<T>) -> ResultOf<T> {
         let mut staged = Self::new(self.tables.clone())?;
+        staged.rules.clone_from(&self.rules);
         let result = f(&mut staged)?;
         *self = staged;
         Ok(result)
@@ -122,6 +180,7 @@ impl Analyzer {
         &mut self,
         s: &[u8],
         ctas: bool,
+        rules: &mut Rules,
         db: &Execution<'_>,
         outer: &Row,
     ) -> ResultOf<Change> {
@@ -158,8 +217,11 @@ impl Analyzer {
             _ => return Err("unsupported CREATE mode".into()),
         }
         let mut columns = vec![];
+        let mut checks = vec![];
         for c in self.list("w_1002_19", s)? {
-            columns.push(self.definition(&c)?);
+            let (field, rule) = self.definition(&c, db)?;
+            columns.push(field);
+            checks.push(rule);
         }
         let rows = if ctas {
             let src = self.read("w_996_23", s)?;
@@ -180,8 +242,10 @@ impl Analyzer {
             rows,
         };
         if let Some(i) = existing {
+            rules[i] = checks;
             tables[i] = t
         } else {
+            rules.push(checks);
             tables.push(t)
         }
         Ok(Change::Catalog(tables, count))
@@ -190,6 +254,7 @@ impl Analyzer {
         &mut self,
         s: &[u8],
         table: &Table,
+        rules: &[ColumnRule],
         db: &Execution<'_>,
         outer: &Row,
     ) -> ResultOf<Vec<Vec<Value>>> {
@@ -218,7 +283,8 @@ impl Analyzer {
                 let mut row = vec![];
                 for val in self.list("w_1237_13", &item)? {
                     let expr = self.read("w_1015_12", &val)?;
-                    row.push(self.expr(&expr)?.eval(outer, db)?);
+                    let col = *targets.get(row.len()).ok_or("INSERT width mismatch")?;
+                    row.push(self.dml_value(&expr, &rules[col])?.eval(outer, db)?);
                 }
                 rows.push(row);
             }
@@ -233,8 +299,7 @@ impl Analyzer {
                 if values.len() != targets.len() {
                     return Err("INSERT width mismatch".into());
                 }
-                db.bytes(table.columns.len() * std::mem::size_of::<Value>())?;
-                let mut row = vec![Null; table.columns.len()];
+                let mut row = insert_template(rules, targets.iter().copied(), db)?;
                 for (&col, value) in targets.iter().zip(values) {
                     row[col] = value
                 }
@@ -242,12 +307,18 @@ impl Analyzer {
             })
             .collect()
     }
-    fn change(&mut self, s: &[u8], db: &Execution<'_>, outer: &Row) -> ResultOf<Change> {
+    fn change(
+        &mut self,
+        s: &[u8],
+        db: &Execution<'_>,
+        outer: &Row,
+        rules: &mut Rules,
+    ) -> ResultOf<Change> {
         let kind = self.num("w_1293_23", s)?;
         let getter = match kind {
-            116 => return self.alter(s, db),
-            102 => return self.merge(s, db, outer),
-            91 | 41 => return self.create_table(s, kind == 41, db, outer),
+            116 => return self.alter(s, db, rules),
+            102 => return self.merge(s, db, outer, rules),
+            91 | 41 => return self.create_table(s, kind == 41, rules, db, outer),
             51 => {
                 let ty = string(&self.read("w_1051_17", s)?)?;
                 if !ty.eq_ignore_ascii_case("table") || self.num("w_1051_6", s)? != 1 {
@@ -255,7 +326,13 @@ impl Analyzer {
                 }
                 let name = self.single_name("w_1051_11", s)?;
                 let mut tables = db.tables.to_vec();
-                tables.retain(|t| !t.name.eq_ignore_ascii_case(&name));
+                if let Some(i) = tables
+                    .iter()
+                    .position(|t| t.name.eq_ignore_ascii_case(&name))
+                {
+                    tables.remove(i);
+                    rules.remove(i);
+                }
                 if tables.len() == db.tables.len() && self.num("w_1051_8", s)? == 0 {
                     return Err(format!("unknown table {name}"));
                 }
@@ -290,7 +367,7 @@ impl Analyzer {
             return Ok(Change::Data(i, table, original.rows.len()));
         }
         if kind == 64 {
-            let rows = self.insert_rows(s, original, db, outer)?;
+            let rows = self.insert_rows(s, original, &rules[i], db, outer)?;
             let n = rows.len();
             if original.rows.len().saturating_add(n) > 1_000_000 {
                 return Err("table row limit exceeded".into());
@@ -303,7 +380,7 @@ impl Analyzer {
         let predicate = self.expr(&where_node)?;
         let updates = if kind == 67 {
             let items = self.list("w_1447_66", s)?;
-            self.assignments(items, original)?
+            self.assignments(items, original, &rules[i])?
         } else {
             vec![]
         };
@@ -366,19 +443,53 @@ fn choose<'a>(
 }
 
 impl Analyzer {
-    fn definition(&mut self, c: &[u8]) -> ResultOf<(String, Type)> {
-        self.reject_clauses(c, &["w_920_9", "w_920_13", "w_920_15", "w_920_17"])?;
+    fn dml_value(&mut self, expr: &Handle, rule: &ColumnRule) -> ResultOf<Expr> {
+        if self.num("w_1293_23", expr)? == 61 {
+            Ok(Expr::Literal(
+                rule.default.as_deref().cloned().unwrap_or(Null),
+            ))
+        } else {
+            self.expr(expr)
+        }
+    }
+    fn default_value(&mut self, def: &Handle, db: &Execution<'_>) -> ResultOf<Rc<Value>> {
+        let node = self.read("w_918_8", def)?;
+        // The executor admits deterministic scalar expressions only.
+        let value = self.expr(&node)?.eval(&Row::default(), db)?;
+        Ok(Rc::new(value))
+    }
+    fn definition(
+        &mut self,
+        c: &[u8],
+        db: &Execution<'_>,
+    ) -> ResultOf<((String, Type), ColumnRule)> {
+        self.reject_clauses(c, &["w_920_15", "w_920_17"])?;
         let name = string(&self.read("w_920_19", c)?)?;
         let ty = self.read("w_920_33", c)?;
-        Ok((name, self.declared_type(&ty)?))
+        let ty = self.declared_type(&ty)?;
+        let mut rule = ColumnRule::default();
+        let annotations = self.read("w_920_9", c)?;
+        if !annotations.is_empty() {
+            self.reject_clauses(&annotations, &["w_916_11", "w_916_15", "w_916_21"])?;
+            let params = self.read("w_916_33", &annotations)?;
+            if !params.is_empty() && self.num("w_1566_6", &params)? == 0 {
+                return Err("parameterized column types unsupported".into());
+            }
+            rule.required = self.num("w_916_19", &annotations)? != 0;
+        }
+        let def = self.read("w_920_13", c)?;
+        if !def.is_empty() {
+            rule.default = Some(self.default_value(&def, db)?)
+        }
+        Ok(((name, ty), rule))
     }
-
-    fn alter(&mut self, s: &[u8], db: &Execution<'_>) -> ResultOf<Change> {
+    fn alter(&mut self, s: &[u8], db: &Execution<'_>, rules: &mut Rules) -> ResultOf<Change> {
         let name = self.single_name("w_847_17", s)?;
         let mut tables = db.tables.to_vec();
-        let Some(table) = tables
+        let Some((table, checks)) = tables
             .iter_mut()
-            .find(|t| t.name.eq_ignore_ascii_case(&name))
+            .zip(rules)
+            .find(|(t, _)| t.name.eq_ignore_ascii_case(&name))
         else {
             if self.num("w_847_14", s)? != 0 {
                 return Ok(Change::Catalog(tables, 0));
@@ -392,7 +503,7 @@ impl Analyzer {
             match kind {
                 132 => {
                     let c = self.read("w_785_8", &action)?;
-                    let field = self.definition(&c)?;
+                    let (field, rule) = self.definition(&c, db)?;
                     if index(table, &field.0).is_ok() {
                         if self.num("w_785_10", &action)? != 0 {
                             continue;
@@ -410,11 +521,12 @@ impl Analyzer {
                     )?;
                     table.columns.push(field);
                     for row in &mut table.rows {
-                        row.push(Null)
+                        row.push(rule.value(db)?)
                     }
+                    checks.push(rule);
                 }
                 139 => table.name = self.single_name("w_1353_7", &action)?,
-                133 | 186 | 182 => {
+                133 | 186 | 182 | 179 | 199 | 200 => {
                     let (col, if_exists) = match kind {
                         133 => ("w_1033_7", "w_1033_5"),
                         186 => ("w_1349_7", "w_1349_5"),
@@ -426,7 +538,15 @@ impl Analyzer {
                         Err(_) if self.num(if_exists, &action)? != 0 => continue,
                         Err(e) => return Err(e),
                     };
-                    if kind == 133 {
+                    if kind == 179 {
+                        checks[pos].required = false;
+                    } else if kind == 199 {
+                        let def = self.read("w_827_8", &action)?;
+                        checks[pos].default = Some(self.default_value(&def, db)?);
+                    } else if kind == 200 {
+                        checks[pos].default = None;
+                    } else if kind == 133 {
+                        checks.remove(pos);
                         table.columns.remove(pos);
                         for row in &mut table.rows {
                             row.remove(pos);
@@ -454,6 +574,9 @@ impl Analyzer {
                         for row in &mut table.rows {
                             row[pos] = cast(row[pos].clone(), ty)?;
                         }
+                        if let Some(v) = checks[pos].default.take() {
+                            checks[pos].default = Some(Rc::new(cast(v.as_ref().clone(), ty)?));
+                        }
                         table.columns[pos].1 = ty;
                     }
                 }
@@ -463,7 +586,12 @@ impl Analyzer {
         Ok(Change::Catalog(tables, 0))
     }
 
-    fn assignments(&mut self, items: Vec<Handle>, table: &Table) -> ResultOf<Vec<(usize, Expr)>> {
+    fn assignments(
+        &mut self,
+        items: Vec<Handle>,
+        table: &Table,
+        rules: &[ColumnRule],
+    ) -> ResultOf<Vec<(usize, Expr)>> {
         let mut updates = vec![];
         for item in items {
             let target = self.read("w_1441_40", &item)?;
@@ -474,12 +602,13 @@ impl Analyzer {
             let name = string(&self.read("w_915_9", &col)?)?;
             let val = self.read("w_1441_38", &item)?;
             let expr = self.read("w_1015_12", &val)?;
-            updates.push((index(table, &name)?, self.expr(&expr)?));
+            let pos = index(table, &name)?;
+            updates.push((pos, self.dml_value(&expr, &rules[pos])?));
         }
         Ok(updates)
     }
 
-    fn clauses(&mut self, s: &[u8], table: &Table) -> ResultOf<Vec<Clause>> {
+    fn clauses(&mut self, s: &[u8], table: &Table, rules: &[ColumnRule]) -> ResultOf<Vec<Clause>> {
         let mut clauses = vec![];
         for c in self.list("w_1283_33", s)? {
             let kind = self.num("w_1285_20", &c)?;
@@ -493,7 +622,7 @@ impl Analyzer {
                 (1 | 2, 3) => MergeAction::Delete,
                 (1 | 2, 2) => {
                     let items = self.list("w_1285_35", &c)?;
-                    MergeAction::Update(self.assignments(items, table)?)
+                    MergeAction::Update(self.assignments(items, table, rules)?)
                 }
                 (3, 1) => {
                     let cols = self.list("w_1285_12", &c)?;
@@ -506,7 +635,8 @@ impl Analyzer {
                     for (col, val) in cols.iter().zip(values) {
                         let name = string(&self.read("w_915_9", col)?)?;
                         let expr = self.read("w_1015_12", &val)?;
-                        pairs.push((index(table, &name)?, self.expr(&expr)?));
+                        let pos = index(table, &name)?;
+                        pairs.push((pos, self.dml_value(&expr, &rules[pos])?));
                     }
                     MergeAction::Insert(pairs)
                 }
@@ -521,7 +651,13 @@ impl Analyzer {
         Ok(clauses)
     }
 
-    fn merge(&mut self, s: &[u8], db: &Execution<'_>, outer: &Row) -> ResultOf<Change> {
+    fn merge(
+        &mut self,
+        s: &[u8],
+        db: &Execution<'_>,
+        outer: &Row,
+        rules: &Rules,
+    ) -> ResultOf<Change> {
         let target = self.input("w_1283_31", s)?;
         let Op::Table(i, _) = target.op else {
             return Err("expected MERGE target table".into());
@@ -530,7 +666,7 @@ impl Analyzer {
         let source = self.input("w_1283_14", s)?;
         let cond = self.read("w_1283_16", s)?;
         let on = self.expr(&cond)?;
-        let clauses = self.clauses(s, table)?;
+        let clauses = self.clauses(s, table, &rules[i])?;
         // Materialize both sides before writing. Inserted rows never
         // participate in matching, even in a self-merge.
         let rhs = source.rows(db, outer)?;
@@ -606,8 +742,7 @@ impl Analyzer {
                 if result.rows.len() >= 1_000_000 {
                     return Err("table row limit exceeded".into());
                 }
-                db.bytes(result.columns.len() * std::mem::size_of::<Value>())?;
-                let mut output = vec![Null; result.columns.len()];
+                let mut output = insert_template(&rules[i], items.iter().map(|(col, _)| *col), db)?;
                 for (pos, expr) in items {
                     output[*pos] = expr.eval(row, db)?
                 }
@@ -785,5 +920,79 @@ fn alter_catalog_widening_and_rollback() -> ResultOf<()> {
         [vec![Int(2)]]
     );
     assert!(db.query("SELECT * FROM t").is_err());
+    Ok(())
+}
+
+#[test]
+fn defaults_and_required_columns() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(id INT64 NOT NULL, qty INT64 DEFAULT 3+4 NOT NULL, label STRING DEFAULT 'new')")?;
+    db.execute("CREATE TABLE IF NOT EXISTS t(id STRING)")?;
+    db.execute("INSERT t(id) VALUES (1)")?;
+    db.execute("INSERT t VALUES (2,DEFAULT,NULL)")?;
+    db.execute("MERGE t USING (SELECT 3 AS k) s ON t.id=s.k WHEN NOT MATCHED THEN INSERT (id) VALUES (s.k)")?;
+    assert_eq!(
+        db.query("SELECT * FROM t ORDER BY id")?.rows,
+        [
+            vec![Int(1), Int(7), Text("new".into())],
+            vec![Int(2), Int(7), Null],
+            vec![Int(3), Int(7), Text("new".into())]
+        ]
+    );
+    let before = db.tables().to_vec();
+    for statement in [
+        "INSERT t(qty) VALUES (5)",
+        "INSERT t(id) VALUES (4),(NULL)",
+        "UPDATE t SET qty=NULL WHERE id=2",
+        "ALTER TABLE t ADD COLUMN x STRING NOT NULL",
+        "ALTER TABLE t ALTER COLUMN qty SET DEFAULT 'wrong'",
+        "CREATE TABLE p(id INT64 PRIMARY KEY NOT ENFORCED)",
+        "CREATE TABLE c(id INT64, CHECK (id>0))",
+    ] {
+        assert!(db.execute(statement).is_err(), "{statement}");
+        assert_eq!(db.tables(), before);
+    }
+    assert!(
+        db.transaction(|tx| {
+            tx.execute("ALTER TABLE t ALTER COLUMN qty SET DEFAULT 88")?;
+            tx.execute("ALTER TABLE t ALTER COLUMN id DROP NOT NULL")?;
+            tx.execute("UPDATE t SET qty=NULL WHERE TRUE")
+        })
+        .is_err()
+    );
+    assert!(db.execute("INSERT t(qty) VALUES (3)").is_err());
+    db.execute("INSERT t(id) VALUES (4)")?;
+    assert_eq!(
+        db.query("SELECT qty FROM t WHERE id=4")?.rows,
+        [vec![Int(7)]]
+    );
+    Ok(())
+}
+
+#[test]
+fn alter_default_and_backfill() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(a STRING,id INT64)")?;
+    db.execute("INSERT t(id) VALUES (1),(2)")?;
+    db.execute("ALTER TABLE t ADD COLUMN b INT64 DEFAULT 9 NOT NULL")?;
+    db.execute("ALTER TABLE t DROP COLUMN a")?;
+    db.execute("ALTER TABLE t RENAME COLUMN b TO qty")?;
+    db.execute("ALTER TABLE t ALTER COLUMN qty SET DEFAULT 11")?;
+    db.execute("UPDATE t SET qty=DEFAULT WHERE id=2")?;
+    db.execute("ALTER TABLE t ALTER COLUMN qty SET DATA TYPE DOUBLE")?;
+    db.execute("INSERT t(id) VALUES (3)")?;
+    db.execute("ALTER TABLE t ALTER COLUMN qty DROP DEFAULT")?;
+    assert!(db.execute("INSERT t(id) VALUES (4)").is_err());
+    db.execute("ALTER TABLE t ALTER COLUMN qty DROP NOT NULL")?;
+    db.execute("INSERT t(id) VALUES (4)")?;
+    assert_eq!(
+        db.query("SELECT qty FROM t ORDER BY id")?.rows,
+        [
+            vec![number(9.0)?],
+            vec![number(11.0)?],
+            vec![number(11.0)?],
+            vec![Null]
+        ]
+    );
     Ok(())
 }

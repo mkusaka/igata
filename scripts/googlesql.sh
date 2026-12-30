@@ -75,6 +75,8 @@ fi
     --entry w_815_5 --entry w_815_7 --entry w_825_14 --entry w_825_16 --entry w_825_17 --entry w_847_10 \
     --entry w_847_14 --entry w_847_17 \
     --entry w_1566_6 \
+    --entry w_827_8 --entry w_916_11 --entry w_916_15 --entry w_916_19 --entry w_916_21 --entry w_916_33 \
+    --entry w_918_8 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation}.rs "$out/src/"
@@ -212,3 +214,12 @@ cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --table "sales=$work/sales.tsv" --execute 'MERGE sales t USING sales s ON s.item=t.item WHEN MATCHED THEN UPDATE SET qty=s.qty'
 grep -Fq 'multiple source rows' "$work/err"
 expect_error --table "sales=$work/sales.tsv" --execute 'ALTER TABLE sales RENAME COLUMN item TO qty'
+"$cli" --execute 'CREATE TABLE stock(id INT64 NOT NULL,qty INT64 DEFAULT 7)' \
+    --execute 'INSERT stock(id) VALUES (1),(2)' \
+    --execute 'ALTER TABLE stock ALTER COLUMN qty SET DEFAULT 9' \
+    --execute 'UPDATE stock SET qty=DEFAULT WHERE id=1' \
+    'SELECT * FROM stock ORDER BY id' > "$work/out.tsv"
+printf 'id\tqty\n1\t9\n2\t7\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TABLE t(x INT64 NOT NULL)' --execute 'INSERT t VALUES (NULL)'
+grep -Fq 'NOT NULL' "$work/err"
