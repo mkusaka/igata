@@ -17,7 +17,7 @@ fn string_heap(tag: u8) -> u8 {
         _ => unreachable!(),
     }
 }
-fn restore_views(text: &str) -> Res<String> {
+fn restore_views(text: &str, positions: Option<&std::collections::BTreeSet<usize>>) -> Res<String> {
     let mut out = String::new();
     let mut at = 0;
     let mut last = [""; 3];
@@ -30,7 +30,9 @@ fn restore_views(text: &str) -> Res<String> {
             continue;
         }
         let w = t.src(text);
-        if matches!(last, ["null" | "ref.null", "(", "shared"]) {
+        if matches!(last, ["null" | "ref.null", "(", "shared"])
+            && positions.is_none_or(|set| set.contains(&t.offset))
+        {
             let draft = match w {
                 "extern" => "string",
                 "i31" => "stringview_wtf8",
@@ -190,6 +192,7 @@ fn quoted(b: &[u8]) -> String {
 #[derive(Default)]
 struct Draft<'a> {
     flex: bool,
+    alternate: bool,
     string: bool,
     jit: bool,
     literals: Vec<&'a [u8]>,
@@ -202,14 +205,27 @@ struct Draft<'a> {
     max_source_func: Option<u32>,
 }
 impl Draft<'_> {
+    fn marker(&self, heap: u8) -> u8 {
+        if !self.alternate {
+            heap
+        } else if heap == 0x6c {
+            0x6b
+        } else {
+            0x6c
+        }
+    }
     fn val(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
         let tag = r.clone().read_u8()?;
         if self.flex && matches!(tag, 0x75..=0x7a) {
             r.read_u8()?;
-            out.push(0x7b);
+            out.extend([
+                0x63,
+                0x65,
+                self.marker(flex::lanes::MARKERS[(0x7a - tag) as usize]),
+            ]);
         } else if self.string && matches!(tag, 0x61..=0x64) {
             r.read_u8()?;
-            out.extend([0x63, 0x65, string_heap(tag)]);
+            out.extend([0x63, 0x65, self.marker(string_heap(tag))]);
         } else {
             let mut p = r.clone();
             r.read::<ValType>()?;
@@ -364,7 +380,7 @@ impl Draft<'_> {
                 *r = p;
                 continue;
             } else if self.string && tag == 0xd0 && (0x61..=0x64).contains(&p.clone().read_u8()?) {
-                let heap = string_heap(p.read_u8()?);
+                let heap = self.marker(string_heap(p.read_u8()?));
                 out.extend([0xd0, 0x65, heap]);
                 *r = p;
                 continue;
@@ -471,7 +487,7 @@ impl Draft<'_> {
                         self.globals.insert(ordinal as usize, lit.to_vec());
                         self.expanded = total;
                         r = p;
-                        out.extend_from_slice(&[0xd0, 0x65, 0x6f, 0x0b]);
+                        out.extend_from_slice(&[0xd0, 0x65, self.marker(0x6f), 0x0b]);
                     } else {
                         self.expr(&mut r, &mut out, true)?;
                     }
@@ -524,11 +540,35 @@ impl Draft<'_> {
         Ok(out)
     }
 
-    fn render(&self, wasm: &[u8]) -> Res<String> {
+    fn render(&self, wasm: &[u8], alternate: Option<&[u8]>) -> Res<String> {
         use TokenKind::{BlockComment, LineComment, Whitespace};
         let text = wasmprinter::print_bytes(wasm)?;
+        // User-authored shared references can have the same spelling as
+        // the printer markers. In that case a second projection changes
+        // only compiler-owned markers. Match by token, never by bytes.
+        let positions = if let Some(alt) = alternate {
+            let other = wasmprinter::print_bytes(alt)?;
+            let secondary = Lexer::new(&other);
+            let mut rhs = secondary.iter(0);
+            let mut changed = std::collections::BTreeSet::new();
+            for item in Lexer::new(&text).iter(0) {
+                let a = item?;
+                let b = rhs.next().ok_or("incomplete marker projection")??;
+                if a.src(&text) != b.src(&other) {
+                    changed.insert(a.offset);
+                }
+            }
+            if rhs.next().is_some() {
+                return Err("extra marker projection tokens".into());
+            }
+            Some(changed)
+        } else {
+            None
+        };
         let text = if self.string {
-            restore_views(&text)?
+            restore_views(&text, positions.as_ref())?
+        } else if self.flex {
+            flex::lanes::restore(&text, positions.as_ref())?
         } else {
             text
         };
@@ -601,6 +641,19 @@ pub(super) fn lower(
         "jit-interface" => d.jit = true,
         _ => return Err("unknown binary draft".into()),
     }
+    let mut alternate = ((d.flex || d.string)
+        && input.windows(2).any(|w| matches!(w, [0x63 | 0xd0, 0x65])))
+    .then(|| {
+        (
+            Draft {
+                flex: d.flex,
+                string: d.string,
+                alternate: true,
+                ..Default::default()
+            },
+            input[..8].to_vec(),
+        )
+    });
     let mut out = input[..8].to_vec();
     let mut r = BinaryReader::new(&input[8..], 8);
     let mut seen = false;
@@ -626,6 +679,9 @@ pub(super) fn lower(
                     let b = blob(&mut s)?;
                     stringref::decode(b, 2).map_err(|_| "invalid WTF-8 in string section")?;
                     d.literals.push(b);
+                    if let Some((alt, _)) = &mut alternate {
+                        alt.literals.push(b);
+                    }
                 }
             } else if d.jit {
                 let mut env = format!("(env $env_{}", d.envs.len());
@@ -653,8 +709,17 @@ pub(super) fn lower(
             return Err("misplaced string section".into());
         }
         after |= matches!(id, 6..=12);
+        let rewrite = matches!(id, 1 | 2 | 4 | 6 | 10) || (d.string && id == 9);
+        if let Some((alt, other)) = &mut alternate {
+            other.push(id);
+            if rewrite {
+                bytes(other, &alt.rewrite(id, raw)?)?;
+            } else {
+                bytes(other, raw)?;
+            }
+        }
         out.push(id);
-        if matches!(id, 1 | 2 | 4 | 6 | 10) || (d.string && id == 9) {
+        if rewrite {
             bytes(&mut out, &d.rewrite(id, raw)?)?;
         } else {
             bytes(&mut out, raw)?;
@@ -679,7 +744,7 @@ pub(super) fn lower(
         }
         validator.payload(&part)?;
     }
-    let text = d.render(&out)?;
+    let text = d.render(&out, alternate.as_ref().map(|(_, b)| b.as_slice()))?;
     *globals = d.globals;
     Ok(text)
 }

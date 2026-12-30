@@ -2,6 +2,8 @@
 //! Reuse Wasm SIMD for identical operations. The remaining operations use
 //! typed WAT helper signatures and direct Rust for each statically known lane.
 use super::*;
+#[path = "flex_types.rs"]
+pub(super) mod lanes;
 use wast::lexer::{Lexer, TokenKind};
 
 pub struct Site {
@@ -151,6 +153,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     let mut copy = bytes.clone();
     super::half_lower::decode(&mut copy)?;
     let (m, _) = parse(&copy)?;
+    lanes::check(text, &m, &copy)?;
     let first = m
         .funcs
         .len()

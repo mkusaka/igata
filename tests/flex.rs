@@ -314,7 +314,7 @@ fn matrix(binary: bool) {
     for ty in ["i8", "i16", "i32", "i64", "f32", "f64"] {
         let w = ty[1..].parse().unwrap();
         for op in operations(ty) {
-            wat.push_str(&function(ty, op, w));
+            wat.push_str(&function(ty, op, w).replace("v128.load", &format!("vec.{ty}.load")));
             writeln!(names, "{ty}.{op}").unwrap();
         }
     }
@@ -382,5 +382,101 @@ fn unknown_operations_and_invalid_lane_immediates_are_rejected() {
         fs::write(&input, format!("(module (func unreachable {body} drop))")).unwrap();
         assert!(igata::compile(&input, &dir.join("out")).is_err(), "{body}");
     }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn cross_lane_type_matrix() {
+    let dir = std::env::temp_dir().join(format!("igata-flex-types-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("in.wasm");
+    let types = ["i8", "i16", "i32", "i64", "f32", "f64"];
+    for (i, a) in types.iter().enumerate() {
+        for (j, b) in types.iter().enumerate() {
+            for binary in [false, true] {
+                if binary {
+                    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+                    bytes.extend([
+                        1,
+                        6,
+                        1,
+                        0x60,
+                        1,
+                        0x7a - i as u8,
+                        1,
+                        0x7a - j as u8,
+                        3,
+                        2,
+                        1,
+                        0,
+                        10,
+                        6,
+                        1,
+                        4,
+                        0,
+                        0x20,
+                        0,
+                        0x0b,
+                    ]);
+                    fs::write(&path, bytes).unwrap();
+                } else {
+                    fs::write(
+                        &path,
+                        format!("(module (func (param vec.{a}) (result vec.{b}) local.get 0))"),
+                    )
+                    .unwrap();
+                }
+                let result = igata::generate(
+                    &path,
+                    &dir.join("out"),
+                    &igata::Options {
+                        binary_draft: if binary {
+                            "flexible-vectors".into()
+                        } else {
+                            String::new()
+                        },
+                        ..Default::default()
+                    },
+                );
+                assert_eq!(
+                    result.is_ok(),
+                    i == j,
+                    "{a} to {b}, binary={binary}: {:?}",
+                    result.err()
+                );
+            }
+        }
+    }
+    for body in [
+        "i32.const 7 vec.i8.splat vec.i16.abs drop",
+        "i32.const 7 vec.i16.splat vec.f32.extract_lane_imm_u 1 drop",
+        "i32.const 0 vec.i32.load vec.f32.sqrt drop",
+    ] {
+        fs::write(&path, format!("(module (memory 1) (func {body}))")).unwrap();
+        assert!(igata::compile(&path, &dir.join("out")).is_err(), "{body}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn genuine_shared_refs_are_not_lane_markers() {
+    let dir = std::env::temp_dir().join(format!("igata-shared-vector-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("mixed.wasm");
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    bytes.extend([
+        1, 9, 1, 0x60, 2, 0x63, 0x65, 0x6f, 0x7a, 1, 0x7f, 3, 2, 1, 0, 10, 13, 1, 11, 0, 0x20, 0,
+        0xd1, 0x20, 1, 0x7a, 0x11, 0, 0x6a, 0xb,
+    ]);
+    fs::write(&path, bytes).unwrap();
+    igata::generate(
+        &path,
+        &dir.join("out"),
+        &igata::Options {
+            binary_draft: "flexible-vectors".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     fs::remove_dir_all(dir).unwrap();
 }

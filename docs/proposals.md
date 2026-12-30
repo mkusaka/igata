@@ -116,8 +116,9 @@ draft binary encodings are outside these tests.
 - [Flexible vectors](../src/flex.rs) fixes the target length at 128 bits.
   Each of the six lane types has the corresponding lane count. Operations
   use ordinary SIMD or explicit lane logic. The [table suite](../tests/flex.rs)
-  exercises all 311 entries. The implementation erases the lane type to v128
-  for core validation. The early binary prefix assignments overlap existing
+  exercises all 311 entries. A separate validation pass checks draft lane types
+  before lowering to v128. Explicitly untyped v128 signatures carry no
+  lane information. The call matrix checks all 36 pairs in each encoding. The early binary prefix assignments overlap existing
   integer operations and are intentionally never guessed.
 - [Reference strings](../tests/guests/stringref.wat) implements the draft
   string operations for function bodies, including WTF-8, UTF-16, strict
