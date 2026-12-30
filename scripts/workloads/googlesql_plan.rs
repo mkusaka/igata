@@ -149,7 +149,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
         // Integer and floating point bit casts to and from BYTES.
         15, 16, 60, 14107, 26, 13024, // GEOGRAPHY and extended parsers.
-        181, // Property graph DDL, directed patterns, paths and graph operators.
+        181,   // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
         // MATCH_RECOGNIZE and caller-provided session attributes.

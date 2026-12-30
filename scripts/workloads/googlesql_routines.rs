@@ -360,9 +360,7 @@ fn aggregate_routine_dependencies_and_nulls() -> ResultOf<()> {
 
 impl Analyzer {
     fn register_view(&mut self, name: &str, stmt: &[u8]) -> ResultOf<()> {
-        if self.num("w_1293_23", stmt)? != 42
-            || !matches!(self.num("w_993_8", stmt)?, 1 | 4)
-        {
+        if self.num("w_1293_23", stmt)? != 42 || !matches!(self.num("w_993_8", stmt)?, 1 | 4) {
             return Err("expected a view".into());
         }
         self.reject_clauses(stmt, &["w_1005_19"])?;

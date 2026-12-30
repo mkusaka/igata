@@ -1628,9 +1628,18 @@ impl Accumulator {
                 Some(moments) => moments.finish(&func.name, self.count),
                 None => Ok(Null),
             },
-            "st_nearest_neighbors" |
-            "any_value" | "array_concat_agg" | "min" | "max" | "bit_and" | "bit_or" | "bit_xor"
-            | "logical_and" | "logical_or" | "string_agg" | "array_agg" => Ok(self.value.clone()),
+            "st_nearest_neighbors"
+            | "any_value"
+            | "array_concat_agg"
+            | "min"
+            | "max"
+            | "bit_and"
+            | "bit_or"
+            | "bit_xor"
+            | "logical_and"
+            | "logical_or"
+            | "string_agg"
+            | "array_agg" => Ok(self.value.clone()),
             _ => Err(format!("unsupported aggregate {}", func.name)),
         }
     }
