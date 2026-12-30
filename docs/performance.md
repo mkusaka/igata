@@ -366,6 +366,19 @@ bodies first and then restores source order, including the first validation
 error. This trades extra scheduling for a smaller peak on large bodies
 without spawning a thread per tiny function.
 
+## Matched arithmetic countdown
+
+Run `cargo test --locked --test integer_kernel -- --ignored --nocapture`
+to compare the arithmetic loop from `passes.wat` with a scalar control in
+one generated release crate. The control reads the decrement from a
+parameter set to -1, keeping the Wasm instruction count the same. That
+change also affects operand access, so the timing difference includes
+more than the loop dispatch cost. Both variants run with an exclusive
+cancellation token and with a second live token that forces polling.
+Finite budgets exercise the same return or trap and remaining fuel.
+The driver checks the recurrence independently and reports the median
+of 101 calls per variant after three warm-ups.
+
 ## Isolated translator comparison
 
 The [paired harness](../scripts/perf-translators.sh) takes two optional

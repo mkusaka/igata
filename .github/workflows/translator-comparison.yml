@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/translator-comparison.yml
       - scripts/perf-translators.sh
+      - tests/integer_kernel.rs
+      - tests/fixtures/arith_countdown_bench.in
       - tests/fixtures/passes.in
       - tests/fixtures/passes.wat
       - tests/fixtures/contiguous.in
@@ -28,6 +30,8 @@ jobs:
           rustc -Vv
           mold --version
           wat2wasm --version
+      - name: Compare batched and scalar arithmetic in one guest
+        run: cargo test --locked --test integer_kernel -- --ignored --nocapture
       - name: Build pinned external translator
         working-directory: ${{ runner.temp }}
         run: |

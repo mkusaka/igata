@@ -1,0 +1,77 @@
+use igata_guest::{Instance, Limits, Trap};
+use std::{hint::black_box, time::Instant};
+
+const COUNT: u32 = 100_000;
+const SAMPLES: u32 = 101;
+const WARMUPS: u32 = 3;
+const METHODS: [&str; 2] = ["arith", "scalar"];
+const ITERATION_FUEL: u64 = 25;
+const ENTRY_AND_EXIT_FUEL: u64 = 4;
+
+fn main() {
+    for (mode, polling) in [("exclusive", false), ("polling", true)] {
+        let mut guest = Instance::new((), Limits::default()).unwrap();
+        let token = polling.then(|| guest.rt.limits.cancel.clone());
+        assert_eq!(guest.rt.can_batch_without_poll(), !polling);
+
+        // With 25 charged operations, a polling batch caps at 40 trips.
+        for count in [0, 1, 2, 39, 40, 41, 127, 128, 129] {
+            for fuel in [0, 1, 25, 26, 1000, 1001, 1003, 1004, 4097] {
+                let args = [u64::MAX, count, u32::MAX as u64];
+                let mut call = |name: &str| {
+                    guest.rt.limits.fuel = fuel;
+                    let result = guest.invoke(name, &args);
+                    (result, guest.rt.limits.fuel)
+                };
+                let batch = call(METHODS[0]);
+                let scalar = call(METHODS[1]);
+                assert_eq!(batch, scalar, "{mode} count {count} fuel {fuel}");
+                let charged = ENTRY_AND_EXIT_FUEL + ITERATION_FUEL * count;
+                if count != 0 && fuel >= charged {
+                    assert!(batch.0.is_ok());
+                    assert_eq!(batch.1, fuel - charged);
+                } else {
+                    assert_eq!(batch.0, Err(Trap::FuelExhausted));
+                }
+            }
+        }
+
+        let mut samples = [Vec::new(), Vec::new()];
+        let mut checksum = 0u32;
+        for sample in 0..SAMPLES + WARMUPS {
+            let seed = sample.wrapping_mul(0x9876_5431);
+            let expected = (1..=COUNT).rev().fold(seed, |x, k| {
+                let t = (x ^ k).rotate_left(5);
+                (x ^ ((t >> 7) + u32::from(t.wrapping_add(1) < x)))
+                    .wrapping_mul(2_654_435_761)
+            });
+            checksum = checksum.rotate_left(1) ^ expected;
+            let mut fuel = [0; 2];
+            let first = sample as usize % METHODS.len();
+            for kind in [first, 1 - first] {
+                guest.rt.limits.fuel = u64::MAX;
+                let args = black_box([seed as u64, COUNT as u64, u32::MAX as u64]);
+                let name = black_box(METHODS[kind]);
+                let start = Instant::now();
+                let actual = black_box(guest.invoke(name, &args));
+                let elapsed = start.elapsed().as_nanos();
+                assert_eq!(actual.unwrap(), [expected as u64]);
+                fuel[kind] = guest.rt.limits.fuel;
+                if sample >= WARMUPS {
+                    samples[kind].push(elapsed);
+                }
+            }
+            assert_eq!(fuel[0], fuel[1]);
+        }
+        assert_eq!(checksum, 0xefba_e5fa);
+        for series in &mut samples {
+            series.sort_unstable();
+        }
+        let median = samples.map(|series| series[SAMPLES as usize / 2] as f64 / f64::from(COUNT));
+        println!(
+            "arith {mode}: batch {:.4}, scalar {:.4} ns/iteration checksum {checksum:#010x}",
+            median[0], median[1],
+        );
+        drop(token);
+    }
+}
