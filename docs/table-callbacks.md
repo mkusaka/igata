@@ -16,6 +16,11 @@ unambiguous type for the chosen signature. Installation calls
 `Host::validate_import`. Execution uses the usual typed indirect-call,
 host-call, and fuel checks.
 
+For `--forward-invoke invoke_i` and `--forward-invoke invoke_ii`, a
+matching declared type can supply the target signature even if only the
+host implements it. The table slot still needs a compatible callback or
+guest function at the time of the call.
+
 Checkpoints carry the table entries and callback definitions together. A
 fork can retain a callback after another branch restores an older
 checkpoint. New installations receive fresh references, so discarded

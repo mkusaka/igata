@@ -18,7 +18,7 @@ fn scalar(ty: ValType) -> Res<char> {
 }
 
 impl Module {
-    pub(super) fn forward_invoke(&mut self, name: &str) -> Res<()> {
+    pub(super) fn forward_invoke(&mut self, name: &str, callbacks: bool) -> Res<()> {
         if self.table_refs.first() != Some(&wasmparser::RefType::FUNCREF)
             || self.table64[0]
             || self.shared_tables.contains(&0)
@@ -99,6 +99,13 @@ impl Module {
             .map(|&t| self.canonical(t));
         let signature = candidates
             .next()
+            .or_else(|| {
+                if callbacks && wrapper.results() == [ValType::I32] {
+                    self.table_callback_signature(params)
+                } else {
+                    None
+                }
+            })
             .ok_or("no matching invoke target signature")?;
         if candidates.any(|other| other != signature) {
             return Err("ambiguous invoke target signature".into());

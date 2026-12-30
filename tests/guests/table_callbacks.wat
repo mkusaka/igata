@@ -10,8 +10,9 @@
   (global $started (mut i32) (i32.const 0))
   (func $boot i32.const 1 global.set $started)
   (start $boot)
-  (func $guest (type $zero) i32.const 7)
-  (func (export "started") (result i32) global.get $started)
+  ;; Only the installed callback implements $zero.
+  (func $guest (type $one) i32.const 7)
+  (func (export "started") (param i32) (result i32) global.get $started)
   (func (export "indirect_zero") (param i32) (result i32)
     local.get 0 call_indirect (type $zero))
   (func (export "indirect_one") (param i32 i32) (result i32)

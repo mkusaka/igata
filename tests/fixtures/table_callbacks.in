@@ -38,7 +38,7 @@ impl Host for Callbacks {
 fn main() {
     use TableCallbackType::{I32, I32ToI32};
     let mut guest = Instance::new(Callbacks::default(), Limits::default()).unwrap();
-    assert_eq!(guest.export_started(), Ok(1));
+    assert_eq!(guest.export_started(0), Ok(1));
     assert_eq!(
         guest.install_table_callback(1, "test", "zero", I32),
         Err(Trap::TableOutOfBounds)
@@ -53,7 +53,7 @@ fn main() {
         guest.install_table_callback(1, "test", "zero", I32ToI32),
         Err(Trap::UnknownImport)
     );
-    assert_eq!(guest.export_indirect_zero(0), Ok(7));
+    assert_eq!(guest.export_indirect_one(0, 0), Ok(7));
     assert_eq!(
         guest.export_indirect_zero(1),
         Err(Trap::UninitializedElement)

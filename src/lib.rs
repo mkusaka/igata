@@ -712,6 +712,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         return Err("floating point and pause disabled by deterministic profile".into());
     }
     private::validate(&m, &bodies, &bytes)?;
+    let dynamic = constructors.values().any(|c| c.bindings().is_some());
     for name in &o.forward_invoke {
         #[cfg(feature = "components")]
         if component_plan.is_some() {
@@ -720,7 +721,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         if capi {
             return Err("invoke forwarding is unavailable for C bindings".into());
         }
-        m.forward_invoke(name)?;
+        m.forward_invoke(name, !dynamic)?;
     }
     #[cfg(feature = "components")]
     if matches!(component_plan, Some((_, true))) {
@@ -740,7 +741,6 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             .collect();
     }
     m.half = half;
-    let dynamic = constructors.values().any(|c| c.bindings().is_some());
     m.wide |= dynamic;
     m.constructors = constructors;
     m.relaxed_dead_code = o.relaxed_dead_code;
