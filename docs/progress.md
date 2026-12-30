@@ -418,3 +418,25 @@ With `b39ede02`, WASI SDK 35 and Rust 1.101.0, the
 the zlib Adler-32 and Lua object-helper recipes. Both built, passed their
 locked integration tests and completed offline Cargo package verification.
 The zlib archive contained 16 files and the Lua archive contained 17.
+
+The in-memory SQLite recipe initialized at `b39ede02` passed the locked build
+checks with WASI SDK 35. The split workspace passed one unit test and
+four API tests. With the packaging change at `92054846`, Cargo verified a single-crate distribution from
+the same lock in 2 minutes 37 seconds. All four API tests also passed
+against the library built from the extracted archive.
+
+At `5edb0d22`, the archives included the runtime's MIT license and
+the bundled recipe descriptions. The Adler-32, Lua helper and SQLite
+archives contained 17, 18 and 31 files respectively. For all three,
+the archived lock matched the recipe lock, the API and Wasm checksums
+matched the recorded digests and the generated manifests had no path
+dependencies. All six integration tests passed against the verified
+package libraries. No crate was published.
+
+### Compact control labels
+
+At `79cfff20`, the translator replayed 4,316 cases with 321 callbacks
+against Wasmtime 51.0.0 using seed 6779. All five profiles passed.
+The [lowering measurements](performance.md#lowering-storage) show the
+separate effect on peak RSS across five pinned Wasm inputs. The Lua
+result still exceeds the 20× target.
