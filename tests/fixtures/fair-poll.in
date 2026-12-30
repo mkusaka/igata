@@ -1,0 +1,10 @@
+use igata_guest::{ComponentValue, Instance, Limits};
+fn main() {
+    for n in [1, 2, 15, 16, 17, 33, 512] {
+        let mut vm = Instance::new((), Limits::default()).unwrap();
+        assert_eq!(vm.invoke_component("run", &[ComponentValue::Unsigned(n)]), Ok(None));
+        let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+        assert_eq!(s.sets.len(), 2);
+        assert_eq!(s.sets.values().map(|set| set.ready.len()).sum::<usize>(), n as usize + 1);
+    }
+}

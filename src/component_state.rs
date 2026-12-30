@@ -28,6 +28,14 @@ pub enum RootCall {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct WaitableSet {
+    pub members: usize,
+    pub cursor: u32,
+    // Unresolved subtasks require polling. Idle channel ends do not.
+    pub ready: BTreeSet<u32>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Scheduler {
     pub roots: BTreeMap<u64, (usize, RootCall, bool)>,
     pub queued_bytes: usize,
@@ -54,9 +62,8 @@ pub struct Scheduler {
     pub legacy_trap_recovery: bool,
     pub discard_error_messages: bool,
     pub adapter_context: Option<[u64; 2]>,
-    pub sets: BTreeSet<u32>,
+    pub sets: BTreeMap<u32, WaitableSet>,
     pub membership: BTreeMap<u32, u32>,
-    by_set: BTreeSet<(u32, u32)>,
     pub tasks: BTreeMap<u32, Subtask>,
     /// Raw flat parameters retained until the callee accepts the task.
     pub starting: BTreeMap<u32, Vec<u64>>,
@@ -73,7 +80,6 @@ pub struct Scheduler {
     pub inputs: BTreeMap<u32, std::collections::VecDeque<ComponentValue>>,
     pub errors: BTreeMap<u32, String>,
     pub error_bytes: usize,
-    pub cursor: u32,
 }
 
 impl ComponentValue {
@@ -93,25 +99,51 @@ impl ComponentValue {
 impl Scheduler {
     /// Keep the reverse index in handle order for fair round-robin polling.
     pub fn join_waitable(&mut self, id: u32, set: u32) {
-        if let Some(previous) = self.membership.insert(id, set) {
-            if previous == set {
-                return;
-            }
-            self.by_set.remove(&(previous, id));
+        if self.membership.get(&id) == Some(&set) {
+            return;
         }
-        self.by_set.insert((set, id));
+        self.leave_waitable(id);
+        self.membership.insert(id, set);
+        let target = self.sets.get_mut(&set).expect("validated waitable set");
+        target.members += 1;
+        if self.tasks.get(&id).is_some_and(|t| !t.delivered)
+            || self.ends.get(&id).is_some_and(|e| e.event.is_some())
+        {
+            target.ready.insert(id);
+        }
     }
 
     pub fn leave_waitable(&mut self, id: u32) {
         if let Some(set) = self.membership.remove(&id) {
-            self.by_set.remove(&(set, id));
+            let old = self.sets.get_mut(&set).expect("joined waitable set");
+            old.members -= 1;
+            old.ready.remove(&id);
         }
     }
 
-    pub fn waitables(&self, set: u32) -> impl Iterator<Item = u32> + '_ {
-        self.by_set
-            .range((set, 0)..=(set, u32::MAX))
-            .map(|&(_, id)| id)
+    // Producers can belong to another component. Update the receiving
+    // scheduler's index at the same time as its event, including on detach.
+    pub fn event_end(&mut self, id: u32, ready: bool) -> Option<&mut Endpoint> {
+        let table = if self.end_owners.is_empty() {
+            self
+        } else {
+            let owner = *self.end_owners.get(&id)?;
+            if owner == self.owner {
+                self
+            } else {
+                &mut self.parked.get_mut(&owner)?.scheduler
+            }
+        };
+        let end = table.ends.get_mut(&id)?;
+        if let Some(set) = table.membership.get(&id) {
+            let pending = &mut table.sets.get_mut(set)?.ready;
+            if ready {
+                pending.insert(id);
+            } else {
+                pending.remove(&id);
+            }
+        }
+        Some(end)
     }
 
     pub fn gc_roots(&self, roots: &mut Vec<u64>) {

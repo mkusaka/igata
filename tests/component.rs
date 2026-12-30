@@ -1023,3 +1023,8 @@ fn error_contexts_obey_language_profile() {
 fn preview_poll_waits_for_timers_without_blocking_cooperative_callers() {
     run_fixture("preview-wait", include_str!("fixtures/preview-wait.in"));
 }
+
+#[test]
+fn interleaved_waitable_sets_have_independent_delivery_order() {
+    run_fixture("fair-poll", include_str!("fixtures/fair-poll.in"));
+}

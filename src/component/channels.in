@@ -83,6 +83,9 @@ impl<H: Host> Instance<H> {
     fn end_mut(&mut self, id: u32) -> R<&mut Endpoint> {
         self.scheduler().peer_mut(id).ok_or(INVALID)
     }
+    fn event_end(&mut self, id: u32, ready: bool) -> R<&mut Endpoint> {
+        self.scheduler().event_end(id, ready).ok_or(INVALID)
+    }
     fn guest_end(&mut self, id: u32, ty: T, write: bool) -> R<Endpoint> {
         let e = self.scheduler().ends.get(&id).copied().ok_or(INVALID)?;
         if e.host || e.write != write || channel_id(channel_type(e)?) != channel_id(ty) {
@@ -246,7 +249,7 @@ impl<H: Host> Instance<H> {
 
     fn take_event(&mut self, id: u32) -> R<Option<Event>> {
         let input = self.scheduler().inputs.contains_key(&id);
-        let e = self.end_mut(id)?;
+        let e = self.event_end(id, false)?;
         let Some(mut payload) = e.event.take() else {
             return Ok(None);
         };
@@ -299,7 +302,7 @@ impl<H: Host> Instance<H> {
             return self.read_input(id, sig, buffer);
         }
         if e.peer == 0 {
-            let end = self.end_mut(id)?;
+            let end = self.event_end(id, false)?;
             end.done = true;
             end.event = None;
             return Ok(1);
@@ -469,7 +472,7 @@ impl<H: Host> Instance<H> {
             } else {
                 id
             };
-            let end = self.end_mut(ready)?;
+            let end = self.event_end(ready, true)?;
             end.event = Some(0);
             end.buffer = None;
             return Ok(());
@@ -521,7 +524,7 @@ impl<H: Host> Instance<H> {
                 .ptr
                 .checked_add(n.checked_mul(stride).ok_or(OOB)?)
                 .ok_or(OOB)?;
-            let end = self.end_mut(index)?;
+            let end = self.event_end(index, true)?;
             end.event = Some(copy_result(ty, buffer.progress));
             end.buffer = (index == peer && buffer.len > 0).then_some(*buffer);
         }
@@ -537,7 +540,7 @@ impl<H: Host> Instance<H> {
         }
         let status = e.event.unwrap_or(0);
         if status & 15 != 1 && (!matches!(ty, T::Future(_)) || e.event.is_none()) {
-            self.end_mut(id)?.event = Some((status & !15) | 2);
+            self.event_end(id, true)?.event = Some((status & !15) | 2);
         }
         Ok(self.take_event(id)?.ok_or(BAD)?[2])
     }
@@ -550,7 +553,7 @@ impl<H: Host> Instance<H> {
             let peer = self.end_mut(e.peer)?;
             peer.peer = 0;
             if !peer.done && peer.event.is_none() {
-                peer.event = Some(1);
+                self.event_end(e.peer, true)?.event = Some(1);
             }
         }
         Ok(())
@@ -593,7 +596,7 @@ impl<H: Host> Instance<H> {
                 self.scheduler().inputs.insert(target, values);
                 if let Some(buffer) = self.endpoint(target)?.buffer {
                     let status = self.read_input(target, copy_sig(buffer)?, buffer)?;
-                    let end = self.end_mut(target)?;
+                    let end = self.event_end(target, true)?;
                     end.done = false;
                     end.buffer = None;
                     end.event = Some(status);
@@ -690,7 +693,7 @@ impl<H: Host> Instance<H> {
             return Ok(Pending);
         };
         if buffer.len == 0 {
-            let e = self.end_mut(writer.peer)?;
+            let e = self.event_end(writer.peer, true)?;
             e.event = Some(0);
             e.buffer = None;
             return Ok(Pending);
@@ -713,7 +716,7 @@ impl<H: Host> Instance<H> {
         buffer.progress += n;
         buffer.len -= n;
         buffer.ptr = next;
-        let dst = self.end_mut(writer.peer)?;
+        let dst = self.event_end(writer.peer, true)?;
         dst.buffer = (buffer.len > 0).then_some(buffer);
         dst.event = Some(copy_result(ty, buffer.progress));
         if future {
@@ -765,7 +768,7 @@ impl<H: Host> Instance<H> {
         if count == 0 {
             // Only the zero-length writer completes this rendezvous. A host
             // read always has positive capacity and still needs data.
-            let writer = self.end_mut(end.peer)?;
+            let writer = self.event_end(end.peer, true)?;
             writer.buffer = None;
             writer.event = Some(0);
             return Ok(Pending);
@@ -830,7 +833,7 @@ impl<H: Host> Instance<H> {
         buffer.len -= count;
         buffer.progress += count;
         buffer.ptr += count * if sig.gc { 1 } else { layout.size };
-        let writer = self.end_mut(end.peer)?;
+        let writer = self.event_end(end.peer, true)?;
         writer.buffer = (buffer.len > 0).then_some(buffer);
         writer.event = Some(copy_result(ty, buffer.progress));
         if future {
