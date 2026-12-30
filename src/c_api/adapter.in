@@ -232,7 +232,7 @@ impl Guest {
 type CellHandle = Arc<Mutex<u128>>;
 type MemoryHandle = Arc<Mutex<Runtime>>;
 struct Registry {
-    globals: BTreeMap<u64, CellHandle>,
+    globals: BTreeMap<u64, (CellHandle,u64)>,
     memories: BTreeMap<u64, MemoryHandle>,
     tables: BTreeMap<u64, BoundTable>,
     last: u64,
@@ -332,14 +332,23 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // becomes callable only after initialization has succeeded.
         drop(registry);
         let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, escaped: None, next_global: 0 };
-        for slot in GLOBAL_SLOTS {
+        for &(slot, local) in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
             if p.count != 1 { return Err(Trap::UnknownImport); }
-            let cell = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
-                .globals.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
-            bindings.globals.push(cell);
+            let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+            let (cell,owner) = registry.globals.get_mut(&p.words[0]).ok_or(Trap::UnknownImport)?;
+            if local && *owner != id {
+                // Mutable guest references are meaningful only to one
+                // instance. Numeric cells can be shared without a lease.
+                let raw = *cell.lock().map_err(|_| Trap::ResourceLimitExceeded)? as u64;
+                if Arc::strong_count(cell) > 1 || (raw != u64::MAX && raw >> 60 != 3) {
+                    return Err(Trap::InvalidReference);
+                }
+                *owner = id;
+            }
+            bindings.globals.push(cell.clone());
         }
         for slot in MEMORY_SLOTS {
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
@@ -449,19 +458,27 @@ pub extern "C" fn igata_abi_global(id: u64, op: u32, lo: u64, hi: u64) -> Words 
         if op == 0 {
             let key = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
             registry.last = key;
-            registry.globals.insert(key, Arc::new(Mutex::new(value)));
+            registry.globals.insert(key, (Arc::new(Mutex::new(value)), 0));
             return Ok(u128::from(key));
         }
         if op == 3 {
             registry.globals.remove(&id);
             return Ok(0);
         }
-        let global = registry.globals.get(&id).cloned().ok_or(Trap::InvalidReference)?;
-        drop(registry);
+        let (global,owner) = registry.globals.get_mut(&id).ok_or(Trap::InvalidReference)?;
         let mut cell = global.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         match op {
             1 => Ok(*cell),
             2 => { *cell = value; Ok(0) }
+            4 => Ok((*cell as u64) as u128 | (u128::from(*owner) << 64)),
+            5 => {
+                if lo != u64::MAX && lo >> 60 != 3 && hi != *owner {
+                    if Arc::strong_count(global) > 1 { return Err(Trap::InvalidReference); }
+                    *owner = hi;
+                }
+                *cell = u128::from(lo);
+                Ok(0)
+            }
             _ => Err(Trap::InvalidArguments),
         }
     };

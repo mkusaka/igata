@@ -301,8 +301,8 @@ static inline wasm_functype_t *wasm_functype_new_3_2(wasm_valtype_t *a0, wasm_va
 static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_globaltype_t *type, const wasm_val_t *value) {
     if (!store || !type || type->kind != WASM_EXTERN_GLOBAL || !value ||
             type->value.kind != value->kind ||
-            (value->kind > IGATA_V128 && (value->kind != WASM_EXTERNREF ||
-                !igata_ref_valid(store, 0, WASM_EXTERNREF, value->of.ref)))) return NULL;
+            (value->kind > IGATA_V128 && (!igata_ref_kind(value->kind) ||
+                !igata_ref_valid(store, 0, value->kind, value->of.ref)))) return NULL;
     wasm_global_t *g = (wasm_global_t *)calloc(1, sizeof *g);
     if (!g) return NULL;
     g->native = (igata_native_t *)calloc(1, sizeof *g->native);
