@@ -197,6 +197,22 @@ pub(super) fn binary(
     p: &mut wasmparser::BinaryReader<'_>,
     relocate: Option<&super::type_link::Relocation>,
 ) -> Res<Option<String>> {
+    bound_binary(prefix, p, |array, index| {
+        if array && let Some(map) = relocate {
+            return Ok(map
+                .index(index)
+                .ok_or("invalid binary16 array type")?
+                .to_string());
+        }
+        Ok(index.to_string())
+    })
+}
+
+pub(super) fn bound_binary(
+    prefix: u8,
+    p: &mut wasmparser::BinaryReader<'_>,
+    target: impl FnOnce(bool, u32) -> Res<String>,
+) -> Res<Option<String>> {
     let op = p.read_var_u32()?;
     if !matches!((prefix, op), (0xfc, 0x30 | 0x31 | 0x80..=0xbb)
         | (0xfd, 0x120..=0x122 | 0x130..=0x14f))
@@ -222,16 +238,17 @@ pub(super) fn binary(
             if flags & !0x61 != 0 || flags & 0x60 == 0x60 {
                 return Err("invalid binary16 memory flags".into());
             }
-            match flags & 0x60 {
-                0x40 => text.push_str(&format!(" {}", p.read_var_u32()?)),
-                0x20 => {
-                    let mut index = p.read_var_u32()?;
-                    if let Some(map) = relocate {
-                        index = map.index(index).ok_or("invalid binary16 array type")?;
-                    }
-                    text.push_str(&format!(" (type {index})"));
-                }
-                _ => {}
+            let index = if flags & 0x60 == 0 {
+                0
+            } else {
+                p.read_var_u32()?
+            };
+            let array = flags & 0x20 != 0;
+            let resolved = target(array, index)?;
+            if array {
+                text.push_str(&format!(" (type {resolved})"));
+            } else {
+                text.push_str(&format!(" {resolved}"));
             }
             text.push_str(&format!(
                 " offset={} align={}",
