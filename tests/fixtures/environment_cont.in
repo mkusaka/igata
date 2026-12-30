@@ -33,7 +33,7 @@ fn main() {
     assert_eq!(run(false, &[0, 208, 0, 227, 0, 0]), Err(NullReference));
     assert_eq!(
         run(false, &[0, 210, 0, 224, 0, 227, 0, 0]),
-        Err(UncaughtException(0))
+        Err(UnhandledSuspension(0))
     );
     assert_eq!(
         run(

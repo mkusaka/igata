@@ -238,6 +238,6 @@ impl Store {
                 }
             }
         }
-        Err(Trap::UncaughtException(tag))
+        Err(Trap::UnhandledSuspension(tag))
     }
 }

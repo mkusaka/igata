@@ -342,6 +342,7 @@ fn error(e: Trap) -> u32 {
         Trap::HostException(_) => 24,
         Trap::Exit(_) => 25,
         Trap::ComponentLocked => 26,
+        Trap::UnhandledSuspension(_) => 27,
     }
 }
 

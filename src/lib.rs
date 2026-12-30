@@ -168,6 +168,7 @@ fn parse_with_bindings<'a>(
     let mut features = core_features();
     match profile {
         "" | "full" => {}
+        "shared-draft" => {}
         "threads-v1" => {
             features = WasmFeatures::WASM1
                 | WasmFeatures::THREADS
@@ -456,14 +457,25 @@ fn parse_with_bindings<'a>(
                             )?;
                             items.len()
                         }
-                        ElementItems::Expressions(_, f) => {
+                        ElementItems::Expressions(element, f) => {
                             let count = f.count() as usize;
                             writeln!(
                                 m.init,
                                 "let mut segment=Vec::<u64>::new();segment.try_reserve_exact({count}).map_err(|_|Trap::ResourceLimitExceeded)?;"
                             )?;
                             for expr in f {
-                                let value = initializers::value(&m, expr?)?;
+                                let expr = expr?;
+                                if profile=="shared-draft" && match element.heap_type() {
+                                    wasmparser::HeapType::Abstract {shared,..} => shared,
+                                    wasmparser::HeapType::Concrete(i) | wasmparser::HeapType::Exact(i) => i.as_module_index().is_some_and(|n|m.shared_types[n as usize]),
+                                } {
+                                    for op in expr.get_operators_reader() {
+                                        if let wasmparser::Operator::GlobalGet {global_index} = op? && !m.global_types[global_index as usize].shared {
+                                            return Err("shared element requires shared global".into());
+                                        }
+                                    }
+                                }
+                                let value = initializers::value(&m, expr)?;
                                 writeln!(m.init, "segment.push({value} as u64);")?;
                             }
                             writeln!(
