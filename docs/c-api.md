@@ -78,6 +78,26 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+## Imported memory
+
+A `wasm_memory_new` handle owns a live host buffer. Pass it as an external
+to `wasm_instance_new`, or as the environment of a null callback in the
+low-level API. Use a type from `wasm_module_imports` to retain the declared
+address width, sharing flag and page size. Types built from
+`wasm_memorytype_new` use private 32-bit addressing and 64 KiB pages.
+Memory import limits must be representable by the C API's 32-bit page
+counts. The current page count must meet the declared minimum. A host
+maximum may be lower than the declared maximum.
+
+The adapter links the buffer before active segments and start. Repeated
+imports share bytes and growth. Re-exports retain an independent handle
+to that buffer. Host callbacks can access imported memory using the
+original handle. Reacquire pointers after growth or a guest call. Shared
+memories support checked reads and writes and have no exposed raw pointer.
+The [C test](../tests/fixtures/c_api_memories.c) covers mixed imports,
+overlapping copies across aliases, callback writes, guest and host growth,
+private wait traps and shared-memory access.
+
 ## Imported globals
 
 `wasm_global_new` creates a store-local mutable or immutable global with
@@ -228,7 +248,7 @@ checks instance isolation.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Runtime compilation, memory, table and tag imports, typed GC references
+Runtime compilation, table and tag imports, typed GC references
 and external object allocation are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension
