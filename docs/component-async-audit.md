@@ -178,3 +178,53 @@ used release guests in baseline, indexed, indexed, baseline order.
 Run `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh roots`
 with both compiler binaries on the search path. The measurement excludes setup,
 compilation, cancellation and guest execution.
+
+## Endpoint routing
+
+After the first switch between components, a store-wide directory maps each
+endpoint ID to its current owner. Before that switch a local store needs only
+its ordinary endpoint table. Reclaim, rollback, forwarding and close update the
+directory together with the handle tables. Guest lookups stay local. A host
+operation validates the endpoint's host flag and the owner's admission state
+before switching. A peer can be resolved across namespaces only after its ID
+was obtained from a checked endpoint. The [pipeline test](../tests/fixtures/pipeline.in)
+checks re-keying, stale IDs, fork isolation, cross-owner close and final cleanup.
+
+The [initial index](https://github.com/mkusaka/igata/actions/runs/52770080687)
+reduced the median time at 512 siblings from 2.00 ms to 117 µs but increased
+the two-sibling time from 39–40 µs to 43 µs. Returning the checked endpoint from
+the selection function removed repeated lookups. The [second paired run](https://github.com/mkusaka/igata/actions/runs/52770895437)
+compared that change plus the index with the original scan. Compare within
+the same run because runner speeds vary. These are microseconds per batch of
+1,024 pending host reads alternating between the last two siblings. Each
+column reports two medians of 31 samples after five warmup batches.
+
+| Siblings | Scan | Indexed with one admission check |
+| ---: | ---: | ---: |
+| 2 | 31.57 / 30.51 | 26.24 / 26.26 |
+| 64 | 144.01 / 145.44 | 49.57 / 49.51 |
+| 512 | 1360.88 / 1348.39 | 61.79 / 61.45 |
+
+Use `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh endpoints`.
+The [workload](../scripts/workloads/component_endpoints.rs) opens and closes all
+pairs outside the timed loop.
+
+## Deterministic profile
+
+The [canonical ABI deterministic rules](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/CanonicalABI.md)
+apply to guest-created error contexts. With `--wasm-profile deterministic`,
+`error-context.new` records an empty message without lifting the string.
+Malformed UTF-8 and invalid linear ranges are ignored even if the host prefers
+to retain messages. The error handle still participates in the normal lifetime
+and resource limits. The full profile keeps the previous diagnostic behavior.
+Call `vm.set_discard_error_messages(true)` to avoid lifting messages there too.
+This preference follows the active instance across component switches. It does
+not redact host-supplied values or change existing contexts.
+
+Under the deterministic profile `thread.available-parallelism` reports one
+and both spawn forms return zero before resolving a closure or reading a table.
+Explicit cooperative thread creation and resumption are separate operations.
+The [linear driver](../tests/fixtures/error-deterministic.in) compares the
+profile against [full execution](../tests/fixtures/error-full.in), including an
+invalid spawn index. The [GC driver](../tests/fixtures/gc-error-deterministic.in)
+checks malformed byte arrays and handle cleanup.
