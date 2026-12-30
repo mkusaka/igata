@@ -108,11 +108,15 @@ fn main() {
             .map(|x| x.parse::<u128>().unwrap())
             .collect::<Vec<_>>();
         let expected = fields.next().unwrap();
-        let hex = name.strip_prefix("call:").unwrap();
+        if name == "get-value" {
+            assert!(matches_value(expected, guest.rt.globals[args[0] as usize] as u128));
+            continue;
+        }
+        let hex = name.strip_prefix("call:").unwrap_or_default();
         let bytes = (0..hex.len()).step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i+2], 16).unwrap())
             .collect::<Vec<_>>();
-        let actual = guest.invoke128(std::str::from_utf8(&bytes).unwrap(), &args);
+        let actual = guest.invoke128(name.strip_prefix("start:").unwrap_or(std::str::from_utf8(&bytes).unwrap()), &args);
         let ok = match expected {
             "integer divide by zero" => actual == Err(Trap::IntegerDivisionByZero),
             "integer overflow" => actual == Err(Trap::IntegerOverflow),

@@ -6,15 +6,32 @@ use wasm_encoder::{Component, InstanceSection, ModuleArg, RawSection};
 /// Instantiate providers in order and expose the final module's exports.
 /// Every provider is instantiated once. Replay its start before later active segments.
 pub fn link_core(providers: &[(&str, &[u8])], consumer: &[u8]) -> Result<Vec<u8>, String> {
-    link_core_named(providers, consumer, false)
+    link(providers, consumer, None).map_err(|e| e.to_string())
 }
 
-/// Optionally expose provider functions as `provider/export` on the same linked instance.
-/// Ambiguous export names are rejected.
-pub fn link_core_named(providers: &[(&str, &[u8])], consumer: &[u8], expose: bool) -> Result<Vec<u8>, String> {
-    link(providers, consumer, expose).map_err(|e| e.to_string())
+/// A linked store whose active segments and start functions are deferred.
+/// Call each nonempty initializer in order, before accessing that instance.
+/// Function exports are named `index/export`. Earlier instances remain
+/// accessible even if a later initializer traps.
+pub struct CoreStore {
+    pub module: Vec<u8>,
+    pub initializers: Vec<Option<String>>,
+    pub globals: BTreeMap<(usize, String), u32>,
 }
-fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], expose: bool) -> Res<Vec<u8>> {
+
+/// Link ordered instances for a host that interleaves calls with instantiation.
+/// Empty registration names are private to the host.
+pub fn link_core_store(instances: &[(&str, &[u8])]) -> Result<CoreStore, String> {
+    let mut store = CoreStore {
+        module: Vec::new(),
+        initializers: Vec::new(),
+        globals: BTreeMap::new(),
+    };
+    store.module = link(instances, b"\0asm\x01\0\0\0", Some(&mut store)).map_err(|e| e.to_string())?;
+    Ok(store)
+}
+
+fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], mut store: Option<&mut CoreStore>) -> Res<Vec<u8>> {
     let mut component = Component::new();
     let mut declarations = InstanceSection::new();
     let mut names = BTreeMap::new();
@@ -70,7 +87,9 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], expose: bool)
         args.push(bindings);
         code.push(module);
         if let Some(&(name, _)) = providers.get(i) {
-            names.insert(name, i as u32);
+            if !name.is_empty() || store.is_none() {
+                names.insert(name, i as u32);
+            }
         }
     }
     component.section(&declarations);
@@ -85,9 +104,20 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], expose: bool)
     }
     let mut linker = Linker::default();
     let mut instances = vec![];
+    linker.after_start = store.is_some();
     for (module, args) in code.into_iter().zip(args) {
         let exports = linker.instantiate(module, &args, &instances)?;
-        if let Some(start) = linker.start.take() {
+        if let Some(store) = store.as_deref_mut() {
+            let index = instances.len();
+            if index < providers.len() {
+                let init = linker.start.take().map(|start| {
+                    let key = format!("init/{index}");
+                    linker.exports.insert(key.clone(), start);
+                    key
+                });
+                store.initializers.push(init);
+            }
+        } else if let Some(start) = linker.start.take() {
             linker.core_starts.push(start);
             linker.after_start = true;
         }
@@ -102,19 +132,21 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], expose: bool)
             linker.public_items.push((e.name, e.kind, sym.defined()?));
         }
     }
-    if expose {
-        let mut used = result.keys().map(|s| s.to_string()).collect::<BTreeSet<_>>();
-        for ((name, module), instance) in providers.iter().zip(&instances) {
+    if let Some(store) = store {
+        for (index, ((_, module), instance)) in providers.iter().zip(&instances).enumerate() {
             for part in Parser::new(0).parse_all(module) {
                 if let Payload::ExportSection(section) = part? {
                     for e in section {
                         let e = e?;
-                        if matches!(e.kind, ExternalKind::Func | ExternalKind::FuncExact) {
-                            let key = format!("{name}/{}", e.name);
-                            if !used.insert(key.clone()) {
-                                return Err("ambiguous linked export".into());
+                        let sym = *instance.get(e.name).ok_or("missing linked export")?;
+                        match e.kind {
+                            ExternalKind::Func | ExternalKind::FuncExact => {
+                                linker.exports.insert(format!("{index}/{}", e.name), sym);
                             }
-                            linker.exports.insert(key, instance[e.name]);
+                            ExternalKind::Global => {
+                                store.globals.insert((index, e.name.to_string()), sym.defined()?);
+                            }
+                            _ => {}
                         }
                     }
                 }

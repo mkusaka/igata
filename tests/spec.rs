@@ -81,7 +81,7 @@ fn link_script(name: &str) -> bool {
         || matches!(
             name,
             "data1"
-                | "global" | "instance" | "data" | "elem" | "imports" | "imports4"
+                | "linking" | "linking1" | "exports" | "global" | "instance" | "data" | "elem" | "imports" | "imports4"
                 | "extern"
                 | "imports0"
                 | "imports2"
@@ -139,11 +139,17 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     let mut providers = Vec::<(&str, Vec<u8>)>::new();
     #[cfg(feature = "components")]
     let mut current = Vec::new();
+    #[cfg(feature = "components")]
+    let staged = matches!(name, "load1" | "store1" | "exports" | "linking" | "elem" | "linking0" | "linking1" | "linking2" | "linking3");
+    #[cfg(feature = "components")]
+    let mut ids = std::collections::BTreeMap::new();
+    #[cfg(feature = "components")]
+    let mut events = Vec::new();
     let mut current_id = None;
     #[cfg(feature = "components")]
     let mut definitions = std::collections::BTreeMap::new();
     #[cfg(feature = "components")]
-    if matches!(name, "global" | "imports" | "imports2" | "imports4" | "data" | "elem" | "table" | "table64" | "linking0" | "linking3") {
+    if matches!(name, "global" | "linking" | "imports" | "imports2" | "imports4" | "data" | "elem" | "table" | "table64" | "linking0" | "linking3") {
         providers.push(("spectest", wat::parse_str(r#"(module
             (memory (export "memory") 1 2)
             (table (export "table") 10 20 funcref)
@@ -168,6 +174,40 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     let mut global_index = None;
     for directive in script.directives {
         let line = directive.span().linecol_in(source).0 + 1;
+        #[cfg(feature = "components")]
+        if staged {
+            let module = match directive {
+                Module(mut module) => {
+                    let id = module.name().map(|id| id.name());
+                    Some((id, module.encode().unwrap(), "invoke"))
+                }
+                AssertTrap { exec: WastExecute::Wat(mut m), message, .. } => {
+                    negative += 1;
+                    Some((None, m.encode().unwrap(), message))
+                }
+                Register { name, module, .. } => {
+                    let i: usize = ids[&module.map(|id| id.name())];
+                    providers[i].0 = name;
+                    continue;
+                }
+                AssertReturn {exec: WastExecute::Get { module, global, .. }, results, ..} => {
+                    let i = ids[&module.map(|id| id.name())];
+                    let [value] = results.try_into().ok().unwrap();
+                    events.push((lines.len(), i, Some(global), expected(value).unwrap(), line));
+                    invoked += 1;
+                    continue;
+                }
+                _ => None,
+            };
+            if let Some((id, bytes, message)) = module {
+                let i = providers.len();
+                if id.is_some() { ids.insert(id, i); }
+                if message == "invoke" { ids.insert(None, i); }
+                events.push((lines.len(), i, None, message.to_owned(), line));
+                providers.push(("", bytes));
+                continue;
+            }
+        }
         let case = match directive {
             Register {
                 name: "test",
@@ -279,10 +319,6 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 continue;
             }
             Module(mut module) => {
-                #[cfg(feature = "components")]
-                if name == "elem" && let Some(id) = current_id && !providers.iter().any(|p| p.0 == id) {
-                    providers.push((id, current.clone()));
-                }
                 current_id = module.name().map(|id| id.name());
                 if out.exists() {
                     execute_module(&out, name, &lines, imported, registration);
@@ -297,7 +333,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                         .iter()
                         .map(|(n, b)| (*n, b.as_slice()))
                         .collect::<Vec<_>>();
-                    igata::component::link_core_named(&inputs, &current, matches!(name, "load1" | "store1" | "linking2" | "elem"))
+                    igata::component::link_core(&inputs, &current)
                         .unwrap_or_else(|e| panic!("{name}:{line}: {e}"))
                 } else {
                     bytes
@@ -369,11 +405,37 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             Some(provider) if Some(provider) != current_id => format!("{provider}/{}", call.name),
             _ => call.name.to_owned(),
         };
+        #[cfg(feature = "components")]
+        let export = if staged {
+            let i = ids[&call.module.map(|id| id.name())];
+            format!("{i}/{}", call.name)
+        } else { export };
         let export = export.as_bytes().iter().fold(String::from("call:"), |mut out, byte| {
             write!(out, "{byte:02x}").unwrap();
             out
         });
         writeln!(lines, "{export}\t{args}\t{result}\t{name}:{line}").unwrap();
+    }
+    #[cfg(feature = "components")]
+    if staged {
+        let inputs = providers.iter().map(|(n, b)| (*n, b.as_slice())).collect::<Vec<_>>();
+        let store = igata::component::link_core_store(&inputs).unwrap();
+        let mut all = String::new();
+        let mut pos = 0;
+        for (at, index, global, expected, line) in events {
+            all.push_str(&lines[pos..at]);
+            pos = at;
+            if let Some(global) = global {
+                let id = store.globals[&(index, global.to_owned())];
+                writeln!(all, "get-value\t{id}\t{expected}").unwrap();
+            } else if let Some(init) = &store.initializers[index] {
+                writeln!(all, "start:{init}\t\t{expected}\t{name}:{line}").unwrap();
+            } else { assert_eq!(expected, "invoke"); }
+        }
+        all.push_str(&lines[pos..]);
+        lines = all;
+        fs::write(&input, store.module).unwrap();
+        igata::generate(&input, &out, &options).unwrap();
     }
     println!(
         "{name}: {invoked} invocations, {negative} negative cases, {unsupported} unsupported directives"
