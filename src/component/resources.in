@@ -329,8 +329,7 @@ impl<H: Host> Instance<H> {
                     if end.host
                         || end.write
                         || end.done
-                        || end.buffer.is_some()
-                        || end.event.is_some() && end.peer != 0
+                        || copy_pending(end, sched.inputs.contains_key(id))
                         || channel_type(end)? != ty
                         || seen.insert(*id, true).is_some()
                     {

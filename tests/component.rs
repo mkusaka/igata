@@ -613,6 +613,22 @@ fn gc_reference_resource_representations_survive_collection() {
     run_fixture("gc-object", include_str!("fixtures/gc-object.in"));
     let tmp = Scratch::new("gc-object-invalid");
     let input = tmp.0.join("invalid.wat");
+    std::fs::write(
+        &input,
+        r#"(component
+          (component $unused
+            (type $r (resource (rep (ref any))))
+            (export $pub "r" (type $r))
+            (core module $m (func (export "f") (param i32)))
+            (core instance $m (instantiate $m))
+            (func (param "x" (tuple (borrow $pub))) (canon lift (core func $m "f"))))
+          (core module $m (func (export "run")))
+          (core instance $m (instantiate $m))
+          (func (export "run") (canon lift (core func $m "run"))))"#,
+    )
+    .unwrap();
+    let err = igata::generate(&input, &tmp.0.join("bad"), &Default::default()).unwrap_err();
+    assert!(err.contains("local reference borrow"), "{err}");
     for (from, to) in [
         ("(rep (ref any))", "(rep (ref null any))"),
         ("(rep (ref any))", "(rep (ref eq))"),
@@ -735,4 +751,14 @@ fn gc_infers_async_shapes_without_core_type_hints() {
 #[test]
 fn forward_finite_inputs_to_pending_cross_instance_reads() {
     run_fixture("gc-forward", include_str!("fixtures/gc-forward.in"));
+}
+
+#[test]
+fn gc_outer_core_type_aliases_preserve_recursive_group_members() {
+    run_fixture("gc-outer", include_str!("fixtures/gc-outer.in"));
+}
+
+#[test]
+fn gc_future_writes_distinguish_packed_and_full_width_flags() {
+    run_fixture("gc-future-bits", include_str!("fixtures/gc-future-bits.in"));
 }

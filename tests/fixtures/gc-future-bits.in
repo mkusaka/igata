@@ -1,0 +1,34 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+use std::task::Poll::Ready;
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for (name, bits, expected) in [
+        ("send-boolean", 42, Some(V::Bool(true))),
+        ("send-small", 0xffff_fff9, Some(N(1))),
+        ("send-large", 0x1_ffff, Some(N(0x1_ffff))),
+        ("send-large", 0x2_0000, None),
+        ("send-unit", 0, Some(V::Product(vec![]))),
+    ] {
+        let Some(V::Handle(id)) = vm.invoke_component(name, &[N(bits)]).unwrap() else {
+            panic!()
+        };
+        vm.rt.collect(&[]).unwrap();
+        if let Some(value) = expected {
+            assert_eq!(
+                vm.component_read(id, 1),
+                Ok(Ready(Some(vec![value]))),
+                "{name}"
+            );
+            assert_eq!(vm.component_read(id, 1), Ok(Ready(None)));
+        } else {
+            assert_eq!(
+                vm.component_read(id, 1),
+                Err(Trap::InvalidArguments),
+                "{name}"
+            );
+        }
+        vm.component_close(id).unwrap();
+    }
+}

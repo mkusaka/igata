@@ -6,6 +6,10 @@ fn main() {
     vm.rt.collect(&[]).unwrap();
     let msg = "hé🙂";
     assert_eq!(
+        vm.invoke_component("invalid", &[V::String(msg.into())]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
         vm.invoke_component("identity", &[V::String(msg.into())]),
         Ok(Some(V::Bool(true)))
     );
@@ -39,7 +43,7 @@ fn main() {
     assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(N(66))));
     assert_eq!(
         vm.invoke_component("send", &[V::String(msg.into())]),
-        blocked
+        Ok(None)
     );
     vm.rt.collect(&[]).unwrap();
     assert_eq!(

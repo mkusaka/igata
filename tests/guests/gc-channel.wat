@@ -24,7 +24,26 @@
   (core func $same-read (canon future.read $ft async gc (core-type $same-read)))
   (core func $fr (canon future.read $ft async gc string-encoding=utf16 (core-type $fr)))
   (core func $fw (canon future.write $ft async gc (core-type $fw)))
+  (component $writer
+    (type $messages (future string))
+    (core func $future (canon future.new $messages))
+    (core func $write (canon future.write $messages async gc))
+    (core module $m
+      (type $text (array i8))
+      (import "" "future" (func $future (result i64)))
+      (import "" "write" (func $write (param i32 (ref $text)) (result i32)))
+      (func (export "start") (param (ref $text)) (result i32) (local i64)
+        call $future local.tee 1 i64.const 32 i64.shr_u i32.wrap_i64 local.get 0
+        call $write i32.const -1 i32.ne if unreachable end local.get 1 i32.wrap_i64))
+    (core instance $i (instantiate $m (with "" (instance
+      (export "future" (func $future)) (export "write" (func $write))))))
+    (func (export "start") (param "s" string) (result $messages)
+      (canon lift (core func $i "start") gc)))
+  (instance $writer (instantiate $writer))
+  (alias export $writer "start" (func $start))
+  (core func $start (canon lower (func $start) gc))
   (core instance $env
+    (export "start" (func $start))
     (export "new" (func $new)) (export "msg" (func $msg)) (export "drop" (func $drop))
     (export "sn" (func $sn)) (export "sr" (func $sr)) (export "sw" (func $sw))
     (export "cancel" (func $cancel))
@@ -36,6 +55,7 @@
     (type $out (array (mut i8)))
     (type $same (struct (field (mut (ref null $text)))))
     (type $cell (struct (field (mut (ref null $wide)))))
+    (import "" "start" (func $start (param (ref $text)) (result i32)))
     (import "" "new" (func $new (param (ref null $text)) (result i32)))
     (import "" "msg" (func $msg (param i32) (result (ref null $wide))))
     (import "" "drop" (func $drop (param i32)))
@@ -66,12 +86,13 @@
     (func (export "read") (result (ref null $out)) (local (ref null $out))
       call $reader i32.const 4 array.new_default $out local.tee 0 i32.const 1 i32.const 2
       call $sr i32.const 32 i32.ne if unreachable end local.get 0)
-    (func (export "send") (param (ref null $text)) (result i32)
-      call $fn global.set $pair call $writer local.get 0 call $fw)
+    (func (export "send") (param (ref null $text))
+      local.get 0 ref.as_non_null call $start i64.extend_i32_u global.set $pair)
+    (func (export "invalid") (param (ref $text))
+      call $fn global.set $pair call $writer local.get 0 call $fw drop
+      call $reader struct.new_default $same call $same-read drop)
     (func (export "identity") (param (ref $text)) (result i32) (local (ref $same))
-      call $fn global.set $pair call $writer local.get 0 call $fw
-      i32.const -1 i32.ne if unreachable end
-      call $reader struct.new_default $same local.tee 1 call $same-read
+      local.get 0 call $start struct.new_default $same local.tee 1 call $same-read
       if unreachable end local.get 1 struct.get $same 0 local.get 0 ref.eq)
     (func (export "get") (result (ref null $wide)) (local (ref null $cell))
       call $reader struct.new_default $cell local.tee 0
@@ -84,6 +105,7 @@
     (canon lift (core func $i "post") gc))
   (func (export "read") (result (list u8)) (canon lift (core func $i "read") gc))
   (func (export "cancel") (result u32) (canon lift (core func $i "cancel") gc))
-  (func (export "send") (param "s" string) (result u32) (canon lift (core func $i "send") gc))
+  (func (export "send") (param "s" string) (canon lift (core func $i "send") gc))
+  (func (export "invalid") (param "s" string) (canon lift (core func $i "invalid") gc))
   (func (export "identity") (param "s" string) (result bool) (canon lift (core func $i "identity") gc))
   (func (export "get") (result string) (canon lift (core func $i "get") gc string-encoding=utf16)))

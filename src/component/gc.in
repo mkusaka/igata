@@ -592,7 +592,9 @@ impl<H: Host> Instance<H> {
             _ => return Err(BAD),
         };
         let ty = element(sig.result)?;
-        if matches!(sig.result, T::Stream(_)) {
+        // future.write passes an unpacked GC storage value. Only packed
+        // i8/i16 fields use flat conversion, including bool and short flags.
+        if matches!(sig.result, T::Stream(_)) || matches!(ty, T::Flags(17..)) {
             Self::gc_stored(&mut self.rt, sig, ty, slot, word, budget)
         } else {
             self.gc_lift(sig, ty, slot, word, budget)

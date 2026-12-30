@@ -28,6 +28,13 @@ fn copy_result(t: T, n: usize) -> u32 {
     }
 }
 
+// An idle endpoint can receive a dropped notification without first
+// issuing a copy. Every other unread completion still owns the copy,
+// even after the peer goes away or the last byte has been written.
+fn copy_pending(end: Endpoint, finite: bool) -> bool {
+    end.buffer.is_some() || end.event.is_some_and(|payload| payload != 1 || finite)
+}
+
 impl<H: Host> Instance<H> {
     fn new_pair(&mut self, binding: usize) -> R<u64> {
         let id = self.reserve_handles(2)?;
@@ -107,6 +114,17 @@ impl<H: Host> Instance<H> {
         if values.len() > MAX_BYTES / std::mem::size_of::<V>() {
             return Err(LIMIT);
         }
+        // Validate every item before cloning the queue or exposing its ID.
+        // A consumer can stop early, leaving even a malformed tail unread.
+        let item = element(t)?;
+        let mut budget = MAX_BYTES;
+        for value in values {
+            if item == T::Unit && matches!(value, V::Product(fields) if fields.is_empty()) {
+                debit(&mut budget, std::mem::size_of::<V>())?;
+            } else {
+                item.check_value(value, &mut budget)?;
+            }
+        }
         let binding = LOWER.len() + CHANNELS.iter().position(|&ty| ty == t).ok_or(BAD)?;
         let id = self.reserve_handles(1)?;
         let s = self.scheduler();
@@ -128,7 +146,7 @@ impl<H: Host> Instance<H> {
         let values = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?;
         if values.is_empty() {
             self.end_mut(id)?.done = true;
-            return Ok(1);
+            return Ok(copy_result(sig.result, buffer.progress) | 1);
         }
         let n = values.len().min(count);
         let values: Vec<_> = values.drain(..n).collect();
@@ -157,7 +175,7 @@ impl<H: Host> Instance<H> {
         if matches!(sig.result, T::Future(_)) {
             self.end_mut(id)?.done = true;
         }
-        Ok(copy_result(sig.result, n))
+        Ok(copy_result(sig.result, buffer.progress + n))
     }
 
     fn take_event(&mut self, id: u32) -> R<Option<Event>> {
@@ -184,8 +202,7 @@ impl<H: Host> Instance<H> {
         let ty = sig.result;
         let e = self.guest_end(id, ty, write)?;
         if e.done
-            || e.buffer.is_some()
-            || (e.event.is_some() && (e.peer != 0 || self.scheduler().inputs.contains_key(&id)))
+            || copy_pending(e, self.scheduler().inputs.contains_key(&id))
             || (!sig.async_ && self.scheduler().membership.contains_key(&id))
         {
             return Err(INVALID);
@@ -216,7 +233,9 @@ impl<H: Host> Instance<H> {
             return self.read_input(id, sig, buffer);
         }
         if e.peer == 0 {
-            self.end_mut(id)?.done = true;
+            let end = self.end_mut(id)?;
+            end.done = true;
+            end.event = None;
             return Ok(1);
         }
         self.end_mut(id)?.buffer = Some(buffer);
@@ -330,6 +349,24 @@ impl<H: Host> Instance<H> {
         if !numeric && !t.channel_payload() {
             return Err(BAD);
         }
+        let (src, dst) = if e.write { (a, b) } else { (b, a) };
+        let bulk = numeric && matches!(ty, T::Stream(_)) && src.gc.is_some() && dst.gc.is_some();
+        let owners = if !numeric || (!bulk && t != T::Unit && (src.gc.is_some() || dst.gc.is_some()))
+        {
+            let (src_id, dst_id) = if e.write { (id, peer) } else { (peer, id) };
+            let scheduler = self.scheduler();
+            let owners = (
+                scheduler.endpoint_owner(src_id).ok_or(INVALID)?,
+                scheduler.endpoint_owner(dst_id).ok_or(INVALID)?,
+            );
+            // The same-instance restriction applies even to readiness probes.
+            if !numeric && owners.0 == owners.1 {
+                return Err(BAD);
+            }
+            Some(owners)
+        } else {
+            None
+        };
         let n = a.len.min(b.len);
         if n == 0 {
             let ready = if a.len > 0 || (!e.write && b.len == 0) {
@@ -342,14 +379,12 @@ impl<H: Host> Instance<H> {
             end.buffer = None;
             return Ok(());
         }
-        let (src, dst) = if e.write { (a, b) } else { (b, a) };
         let size = n
             .checked_mul(t.layout(copy_sig(src)?.word).size)
             .ok_or(OOB)?;
         self.rt.tick(1 + (size as u64 / 64))?;
-        if numeric
+        if bulk
             && t != T::Unit
-            && matches!(ty, T::Stream(_))
             && let (Some(input), Some(output)) = (src.gc, dst.gc)
         {
             // Validation guarantees matching numeric storage widths. Use the
@@ -360,16 +395,7 @@ impl<H: Host> Instance<H> {
             self.rt
                 .heap
                 .array_copy(output, dst.ptr as u64, input, src.ptr as u64, n as u64)?;
-        } else if !numeric || (t != T::Unit && (src.gc.is_some() || dst.gc.is_some())) {
-            let (src_id, dst_id) = if e.write { (id, peer) } else { (peer, id) };
-            let scheduler = self.scheduler();
-            let owners = (
-                scheduler.endpoint_owner(src_id).ok_or(INVALID)?,
-                scheduler.endpoint_owner(dst_id).ok_or(INVALID)?,
-            );
-            if owners.0 == owners.1 && src.gc.is_none() && dst.gc.is_none() {
-                return Err(BAD);
-            }
+        } else if let Some(owners) = owners {
             self.copy_values(ty, src, dst, n, owners)?;
         } else if size > 0 {
             let src_sig = copy_sig(src)?;
@@ -407,12 +433,12 @@ impl<H: Host> Instance<H> {
         let e = self.guest_end(id, ty, write)?;
         if self.has_waiter(id)
             || (!async_ && self.scheduler().membership.contains_key(&id))
-            || (e.buffer.is_none() && e.event.is_none())
+            || !copy_pending(e, self.scheduler().inputs.contains_key(&id))
         {
             return Err(INVALID);
         }
         let status = e.event.unwrap_or(0);
-        if !matches!(ty, T::Future(_)) || e.event.is_none() {
+        if status & 15 != 1 && (!matches!(ty, T::Future(_)) || e.event.is_none()) {
             self.end_mut(id)?.event = Some((status & !15) | 2);
         }
         Ok(self.take_event(id)?.ok_or(BAD)?[2])
@@ -433,8 +459,7 @@ impl<H: Host> Instance<H> {
     }
     fn drop_end(&mut self, id: u32, ty: T, write: bool) -> R<()> {
         let e = self.guest_end(id, ty, write)?;
-        if e.buffer.is_some()
-            || (e.event.is_some() && (e.peer != 0 || self.scheduler().inputs.contains_key(&id)))
+        if copy_pending(e, self.scheduler().inputs.contains_key(&id))
             || (matches!(ty, T::Future(_)) && write && !e.done)
         {
             return Err(INVALID);
@@ -446,8 +471,7 @@ impl<H: Host> Instance<H> {
         let w = self.guest_end(writer, ty, true)?;
         for (id, e) in [(reader, r), (writer, w)] {
             if e.done
-                || e.buffer.is_some()
-                || e.event.is_some()
+                || copy_pending(e, self.scheduler().inputs.contains_key(&id))
                 || self.scheduler().membership.contains_key(&id)
             {
                 return Err(INVALID);

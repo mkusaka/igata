@@ -1,0 +1,12 @@
+use igata_guest::{ComponentValue as V, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for text in ["", "hello", "élève", "🙂"] {
+        let value = V::String(text.into());
+        assert_eq!(
+            vm.invoke_component("run", std::slice::from_ref(&value)),
+            Ok(Some(value))
+        );
+        vm.rt.collect(&[]).unwrap();
+    }
+}

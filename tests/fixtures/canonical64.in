@@ -66,6 +66,10 @@ fn main() {
         vm.invoke_component("local-transfer", &[inputs]),
         Err(Trap::InvalidArguments)
     );
+    assert_eq!(
+        vm.invoke_component("local-transfer", &[L(vec![])]),
+        Err(Trap::InvalidArguments)
+    );
     for export in [
         "bad-pointer",
         "bad-memory",

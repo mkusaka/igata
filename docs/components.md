@@ -196,6 +196,9 @@ remain collector roots, including while their owner is parked. A
 [regression test](../tests/fixtures/gc-channel.in) collects between partial
 reads and transfers a string from a UTF-8 writer to a UTF-16 reader.
 GC-to-GC transfers retain immutable references across matching encodings.
+[Direct future writes](../tests/guests/gc-future-bits.wat) unpack narrow
+storage into flat i32 arguments. Bool and flags with at most 16 labels use
+flat conversion. Wider flags require a valid GC bit pattern.
 Numeric GC streams copy between checked heap slices in bulk. The regression
 test transfers 500,000 bytes without building per-element host values.
 
@@ -330,6 +333,11 @@ Instantiating a definition twice creates two sets of local memories,
 globals, handles, tasks and waitable sets. An explicitly imported core
 object keeps the identity of the original object.
 
+[Outer core type aliases](../tests/guests/gc-outer.wat) can name a GC
+builtin signature directly or supply a field or parameter type to a new
+signature. Validation preserves whole recursion groups and their member
+indices when following aliases across multiple nested components.
+
 | Boundary | Supported bindings |
 |---|---|
 | Root imports | Functions, interface instances, values and types |
@@ -439,7 +447,8 @@ order, including constructors that follow a stackful GC lift.
 [GC-backed resources](../tests/guests/gc-object.wat) use `(rep (ref any))`.
 The defining component keeps a rooted reference and passes an opaque
 `ComponentValue::Handle` token across component or host boundaries.
-A GC lift can borrow the actual object directly. Task-local loans protect
+A GC lift can borrow the actual object directly. A linear lift cannot take
+such a local borrow, even inside a tuple in an unused component. Task-local loans protect
 it during suspension. Both i32 and external-reference handle conventions
 can create an object, recover its representation or drop it. The compiler
 checks that the destructor takes one non-null `(ref any)` argument. The
@@ -584,9 +593,9 @@ uses the ordinary single-agent policy.
 ### Streams, futures and errors
 
 A guest may create, read, write, cancel, forward and drop stream and future
-ends. Numeric transfers copy bytes directly. A nonempty transfer of
-nonnumeric elements between two linear buffers requires distinct component
-instances, even when the ends use separate memories. The runtime lifts a batch in the
+ends. Numeric transfers copy bytes directly. Except for unit and numeric
+elements, a rendezvous requires distinct component instances, even for
+zero-length readiness probes or separate GC buffers. The runtime lifts a batch in the
 writer's scope and lowers it in the reader's scope. The
 [payload fixture](../tests/guests/payloads.wat) moves a tuple containing
 a future and an error context between components and out to a host.
@@ -606,8 +615,11 @@ a new guest handle. A stale guest index cannot access a host-owned end.
 the queue into the receiving component's namespace. If that component
 already issued a read, forwarding fills its saved buffer and queues a
 completion event. Remaining stream items are available to subsequent
-reads. The fixture checks partial batches, an empty stream and a UTF-16
-future across two instances and intervening collections.
+reads. The completion count includes any prefix already transferred before
+forwarding. A dropped stream takes priority over cancellation and retains
+the count. A completed future also wins a race with cancellation. The
+fixture checks these cases and a UTF-16 future across two instances and
+intervening collections.
 
 For a returned `V::Handle(id)`, call `vm.component_read(id, limit)` with a
 positive limit. `Poll::Ready(Some(items))` supplies values,
@@ -646,16 +658,16 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 40
+With `wit` enabled, [the component suite](../tests/component.rs) runs 42
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
 | 18 input and adapter tests | GC signature inference, scalar, reference, flat multi-value records, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
-| 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
+| 4 graph tests | Independent instances, recursive core type aliases, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 6 resource tests | GC reference and 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
-| 5 channel tests | Forwarding finite inputs to pending reads, GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
+| 6 channel tests | Future bit validation, forwarding finite inputs to pending reads, GC arrays, result cells, buffer lifetimes, invalid options, cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 8 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.

@@ -5,7 +5,7 @@
 use super::*;
 use wasm_encoder::{
     self as e,
-    reencode::{Error, Reencode, ReencodeComponent, RoundtripReencoder, component_utils},
+    reencode::{Error, Reencode, ReencodeComponent, component_utils},
 };
 type E = Error<std::io::Error>;
 
@@ -70,25 +70,85 @@ fn declaration(op: &CanonicalFunction) -> Res<Option<u32>> {
     Ok(index)
 }
 
+// A core type alias can refer to one member of an outer recursion group.
+// The validation module has its own type space. Replay the reachable groups
+// once, in declaration order, with all references rebased to that space.
+type Member = (usize, u32);
+
+struct Group {
+    ty: wasmparser::RecGroup,
+    refs: BTreeMap<u32, Member>,
+}
+
+struct Rebase<F>(F);
+impl<F: FnMut(u32) -> Option<u32>> Reencode for Rebase<F> {
+    type Error = std::io::Error;
+    fn type_index(&mut self, i: u32) -> Result<u32, E> {
+        self.0(i).ok_or_else(|| {
+            Error::UserError(std::io::Error::other("unknown core type in GC signature"))
+        })
+    }
+}
+
 #[derive(Default)]
 struct Scope {
-    types: e::TypeSection,
-    count: u32,
+    members: Vec<Option<Member>>,
     exports: BTreeSet<u32>,
     event: bool,
     arrays: BTreeSet<gc_array::Array>,
     handles: BTreeSet<gc_handles::Handle>,
 }
 impl Scope {
-    fn insert(mut self, dst: &mut e::Component) {
+    fn insert(mut self, dst: &mut e::Component, groups: &[Group]) -> Result<(), E> {
+        let mut needed = BTreeSet::new();
+        let mut pending = Vec::new();
+        for i in self
+            .exports
+            .iter()
+            .copied()
+            .chain(self.arrays.iter().flat_map(|a| {
+                [Some(a.dst), (a.tag == 0x43).then_some(a.src)]
+                    .into_iter()
+                    .flatten()
+            }))
+        {
+            let (group, _) = self.members[i as usize].ok_or_else(|| {
+                Error::UserError(std::io::Error::other(
+                    "expected a GC type, found a module type",
+                ))
+            })?;
+            pending.push(group);
+        }
+        while let Some(i) = pending.pop() {
+            if needed.insert(i) {
+                pending.extend(groups[i].refs.values().map(|&(g, _)| g));
+            }
+        }
+        let mut types = e::TypeSection::new();
+        let mut count = 0;
+        let mut base = BTreeMap::new();
+        for i in needed {
+            let group = &groups[i];
+            base.insert(i, count);
+            count += group.ty.types().len() as u32;
+            Rebase(|j| {
+                let (id, offset) = group.refs.get(&j)?;
+                Some(base.get(id)? + offset)
+            })
+            .parse_recursive_type_group(types.ty(), group.ty.clone())?;
+        }
+        let remap = |i: u32| {
+            let (id, offset) = self.members[i as usize].expect("checked GC type");
+            base[&id] + offset
+        };
         let mut module = e::Module::new();
         let mut funcs = e::FunctionSection::new();
         let mut exports = e::ExportSection::new();
         let mut code = e::CodeSection::new();
         let mut declare = |name: String| {
             exports.export(&name, e::ExportKind::Func, funcs.len());
-            funcs.function(self.count);
-            self.count += 1;
+            funcs.function(count);
+            count += 1;
             let mut f = e::Function::new([]);
             f.instruction(&e::Instruction::Unreachable)
                 .instruction(&e::Instruction::End);
@@ -99,7 +159,7 @@ impl Scope {
                 if wide > 0 && !matches!(handle.tag, 2 | 4 | 50 | 52) {
                     break;
                 }
-                handle.signature(&mut self.types, wide);
+                handle.signature(&mut types, wide);
                 declare(handle.name(wide));
             }
         }
@@ -108,38 +168,43 @@ impl Scope {
                 if array.tag == 0x43 && wide {
                     break;
                 }
-                array.signature(&mut self.types, wide);
+                let mut witness = array;
+                witness.dst = remap(array.dst);
+                if array.tag == 0x43 {
+                    witness.src = remap(array.src);
+                }
+                witness.signature(&mut types, wide);
                 declare(array.name(wide));
             }
         }
         if self.event {
-            self.types
-                .ty()
-                .function([e::ValType::I32], [e::ValType::I32; 3]);
+            types.ty().function([e::ValType::I32], [e::ValType::I32; 3]);
             self.exports.insert(u32::MAX);
         }
         for i in self.exports {
             exports.export(&i.to_string(), e::ExportKind::Func, funcs.len());
-            funcs.function(if i == u32::MAX { self.count } else { i });
+            funcs.function(if i == u32::MAX { count } else { remap(i) });
             let mut f = e::Function::new([]);
             f.instruction(&e::Instruction::Unreachable)
                 .instruction(&e::Instruction::End);
             code.function(&f);
         }
         module
-            .section(&self.types)
+            .section(&types)
             .section(&funcs)
             .section(&exports)
             .section(&code);
         let mut instances = e::InstanceSection::new();
         instances.instantiate(0, [] as [(&str, e::ModuleArg); 0]);
         dst.section(&e::ModuleSection(&module)).section(&instances);
+        Ok(())
     }
 }
 
 #[derive(Default)]
 struct Projection {
     scopes: BTreeMap<u64, Scope>,
+    groups: Vec<Group>,
 }
 impl Reencode for Projection {
     type Error = std::io::Error;
@@ -180,7 +245,7 @@ impl ReencodeComponent for Projection {
                     .ok_or_else(|| {
                         Error::UserError(std::io::Error::other("missing component scope"))
                     })?
-                    .insert(dst);
+                    .insert(dst, &self.groups)?;
             }
             Payload::ComponentTypeSection(s) => {
                 let mut types = e::ComponentTypeSection::new();
@@ -270,27 +335,44 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                 for t in s {
                     match t? {
                         CoreType::Rec(g) => {
-                            scope.count += g.types().len() as u32;
-                            RoundtripReencoder.parse_recursive_type_group(scope.types.ty(), g)?;
+                            let id = view.groups.len();
+                            scope
+                                .members
+                                .extend((0..g.types().len() as u32).map(|i| Some((id, i))));
+                            let mut refs = BTreeMap::new();
+                            Rebase(|i: u32| {
+                                refs.insert(i, (*scope.members.get(i as usize)?)?);
+                                Some(i)
+                            })
+                            .parse_recursive_type_group(e::TypeSection::new().ty(), g.clone())?;
+                            view.groups.push(Group { ty: g, refs });
                         }
-                        CoreType::Module(_) => {
-                            scope.count += 1;
-                            scope.types.ty().struct_([]);
-                        }
+                        CoreType::Module(_) => scope.members.push(None),
                     }
                 }
             }
             Payload::ComponentAliasSection(s) => {
                 for a in s {
-                    if matches!(
-                        a?,
-                        ComponentAlias::Outer {
-                            kind: ComponentOuterAliasKind::CoreType,
-                            ..
-                        }
-                    ) {
-                        scope.count += 1;
-                        scope.types.ty().struct_([]);
+                    if let ComponentAlias::Outer {
+                        kind: ComponentOuterAliasKind::CoreType,
+                        count,
+                        index,
+                    } = a?
+                    {
+                        let outer = if count == 0 {
+                            &scope
+                        } else {
+                            let pos = stack
+                                .len()
+                                .checked_sub(count as usize)
+                                .ok_or("invalid outer core type depth")?;
+                            &stack[pos].1
+                        };
+                        let member = *outer
+                            .members
+                            .get(index as usize)
+                            .ok_or("invalid outer core type index")?;
+                        scope.members.push(member);
                     }
                 }
             }
@@ -303,7 +385,8 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                         found = true;
                     }
                     if let Some(array) = gc_array::Array::from(&op) {
-                        if array.dst >= scope.count || array.tag == 0x43 && array.src >= scope.count
+                        if array.dst >= scope.members.len() as u32
+                            || array.tag == 0x43 && array.src >= scope.members.len() as u32
                         {
                             return Err("unknown constructor array type".into());
                         }
@@ -316,7 +399,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
                         found = true;
                     }
                     if let Some(i) = declaration(&op)? {
-                        if i >= scope.count {
+                        if i >= scope.members.len() as u32 {
                             return Err("GC builtin core-type index out of bounds".into());
                         }
                         scope.exports.insert(i);
@@ -358,6 +441,7 @@ pub(super) fn validate_scopes(
         core: u32,
         types: u32,
         resources: BTreeSet<ct::ResourceId>,
+        has_reference_resource: bool,
     }
     let mut stack = vec![];
     let mut s = Indices::default();
@@ -426,6 +510,7 @@ pub(super) fn validate_scopes(
                         if let ct::ComponentAnyTypeId::Resource(resource) =
                             t.component_any_type_at(s.types)
                         {
+                            s.has_reference_resource |= rep == gc_handles::ANY;
                             s.resources.insert(resource.resource());
                             t.shifts.reps.insert(resource.resource(), rep);
                         }
@@ -441,9 +526,9 @@ pub(super) fn validate_scopes(
                         ref options,
                         ..
                     } = item
-                        && gc_lift::candidate(options)
+                        && (gc_lift::candidate(options) || s.has_reference_resource)
                     {
-                        let schema = Schema {
+                        let mut schema = Schema {
                             types: types.get(&s.start).ok_or("unknown async lift scope")?,
                             remaining: 65536,
                             witness,
@@ -453,7 +538,24 @@ pub(super) fn validate_scopes(
                             channels: Default::default(),
                             owner: 0,
                         };
-                        schema.check_gc_call(s.funcs, core_func_index, options, false, s.core)?;
+                        if gc_lift::candidate(options) {
+                            schema.check_gc_call(
+                                s.funcs,
+                                core_func_index,
+                                options,
+                                false,
+                                s.core,
+                            )?;
+                        } else {
+                            // The projection substitutes i32 for a GC resource.
+                            // Check nested borrows before that stand-in can
+                            // legalize a linear lift in an unused component.
+                            schema.lift_borrows = true;
+                            let id = schema.types.component_function_at(s.funcs);
+                            for (_, ty) in &schema.types[id].params {
+                                schema.ty(*ty, 0)?;
+                            }
+                        }
                     }
                     if let Some(handle) = gc_handles::Handle::projected(&item) {
                         handle.check(

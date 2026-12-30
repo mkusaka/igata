@@ -1,25 +1,47 @@
-use igata_guest::{ComponentValue as V, Instance, Limits};
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
-    for values in [vec![4, 9, 210], vec![]] {
+    for (prefix, values) in [
+        (false, vec![4, 9, 210]),
+        (false, vec![]),
+        (true, vec![9, 210]),
+        (true, vec![]),
+    ] {
         let handle = vm.invoke_component("open", &[]).unwrap().unwrap();
         assert_eq!(vm.invoke_component("sink#stream", &[handle]), Ok(None));
         vm.rt.collect(&[]).unwrap();
+        if prefix {
+            assert_eq!(vm.invoke_component("prefix", &[]), Ok(None));
+        }
+        let malformed = V::List(vec![V::Unsigned(1), V::Unsigned(2), V::Unsigned(256)]);
+        assert_eq!(
+            vm.invoke_component("send", &[malformed]),
+            Err(Trap::InvalidArguments)
+        );
         let stream = V::List(values.iter().map(|&n| V::Unsigned(n as u64)).collect());
         assert_eq!(vm.invoke_component("send", &[stream]), Ok(None));
         vm.rt.collect(&[]).unwrap();
-        if values.is_empty() {
+        if prefix && values.is_empty() {
+            assert_eq!(
+                vm.invoke_component("sink#partial", &[]),
+                Ok(Some(V::Unsigned(4)))
+            );
+        } else if values.is_empty() {
             assert_eq!(vm.invoke_component("sink#empty", &[]), Ok(None));
         } else {
             assert_eq!(
                 vm.invoke_component("sink#bytes", &[]),
-                Ok(Some(V::Bytes(values)))
+                Ok(Some(V::Bytes(vec![4, 9, 210])))
             );
         }
     }
     let handle = vm.invoke_component("promise", &[]).unwrap().unwrap();
     assert_eq!(vm.invoke_component("sink#future", &[handle]), Ok(None));
     vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("resolve", &[V::Case(0, Some(Box::new(V::Unsigned(1))))]),
+        Err(Trap::InvalidArguments)
+    );
     let value = V::String("forêt 🌳".into());
     assert_eq!(
         vm.invoke_component("resolve", &[V::Case(0, Some(Box::new(value.clone())))]),
@@ -27,5 +49,35 @@ fn main() {
     );
     vm.rt.collect(&[]).unwrap();
     assert_eq!(vm.invoke_component("sink#text", &[]), Ok(Some(value)));
+    // Stream cancellation preserves progress. Closure outranks cancellation.
+    for (values, expected) in [(vec![], 17), (vec![V::Unsigned(42)], 34)] {
+        let handle = vm.invoke_component("open", &[]).unwrap().unwrap();
+        assert_eq!(vm.invoke_component("sink#stream", &[handle]), Ok(None));
+        assert_eq!(vm.invoke_component("prefix", &[]), Ok(None));
+        assert_eq!(vm.invoke_component("send", &[V::List(values)]), Ok(None));
+        assert_eq!(
+            vm.invoke_component("sink#cancel-stream", &[]),
+            Ok(Some(V::Unsigned(expected)))
+        );
+    }
+    // A completed future wins the race against cancellation.
+    for ready in [true, false] {
+        let handle = vm.invoke_component("promise", &[]).unwrap().unwrap();
+        assert_eq!(vm.invoke_component("sink#future", &[handle]), Ok(None));
+        let future = V::Case(0, Some(Box::new(V::String("x".into()))));
+        if ready {
+            assert_eq!(
+                vm.invoke_component("resolve", std::slice::from_ref(&future)),
+                Ok(None)
+            );
+        }
+        assert_eq!(
+            vm.invoke_component("sink#cancel-future", &[]),
+            Ok(Some(V::Unsigned(if ready { 0 } else { 2 })))
+        );
+        if !ready {
+            assert_eq!(vm.invoke_component("resolve", &[future]), Ok(None));
+        }
+    }
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
 }
