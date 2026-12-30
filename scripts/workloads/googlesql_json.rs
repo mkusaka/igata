@@ -449,6 +449,8 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
         Timestamp(t) => Str(t.to_string().replace(' ', "T").replace("+00", "Z")),
         Date(d) => Str(d.to_string()),
         Enum { name, .. } | Text(name) => Str(name.clone()),
+        Proto(inner) => child(inner)?,
+        Uuid(id) => Str(id.to_string()),
         Bytes(b) => Str(base64(b)),
         Array(values) => List(values.iter().map(child).collect::<ResultOf<_>>()?),
         Struct(fields) => {

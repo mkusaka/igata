@@ -24,6 +24,10 @@ impl Analyzer {
             // Keep the guest signature alive until the catalog is destroyed.
             a.routine_owners.push(owner.clone());
             let stmt = a.read("w_615_9", &owner)?;
+            if *kind == DefinitionKind::Graph {
+                a.register_graph(name, sql, tables)?;
+                continue;
+            }
             if *kind == DefinitionKind::View {
                 if tables.iter().any(|t| t.name.eq_ignore_ascii_case(name)) {
                     return Err(format!("table {name} already exists"));

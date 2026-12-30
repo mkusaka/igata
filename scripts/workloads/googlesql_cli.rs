@@ -60,6 +60,8 @@ fn kind(ty: &str) -> Result<Type, String> {
         "BIGNUMERIC" => Type::BigNumeric,
         "ARRAY<NUMERIC>" => Type::Array(&Type::Numeric),
         "ARRAY<BIGNUMERIC>" => Type::Array(&Type::BigNumeric),
+        "UUID" => Type::Uuid,
+        "ARRAY<UUID>" => Type::Array(&Type::Uuid),
         "BYTES" => Type::Bytes,
         "ARRAY<BYTES>" => Type::Array(&Type::Bytes),
         "STRING" => Type::String,
@@ -92,6 +94,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
             Value::Numeric(Numeric::parse(s, ty == Type::BigNumeric)?)
         }
         Type::Json => Value::Json(unescape(s)?.parse()?),
+        Type::Uuid => Value::Uuid(s.parse()?),
         Type::Bytes => Value::Bytes(from_base64(s)?),
         Type::String => Value::Text(unescape(s)?),
         Type::Struct(_) => return Err("STRUCT inputs require the Rust API".into()),
@@ -177,6 +180,7 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
         let item = if rest.starts_with('"') {
             let text = quoted(&mut rest)?;
             match element {
+                Type::Uuid => Value::Uuid(text.parse()?),
                 Type::Bytes => Value::Bytes(from_base64(&text)?),
                 Type::String => Value::Text(text),
                 Type::Time | Type::DateTime | Type::Timestamp | Type::Interval | Type::Range(_) => {
@@ -227,6 +231,8 @@ fn json(v: &Value) -> String {
             .map_or_else(|| n.to_string(), |s| format!("\"{s}\"")),
         Value::Json(j) => j.to_string(),
         Value::Numeric(n) => n.to_string(),
+        Value::Proto(inner) => json(inner),
+        Value::Uuid(id) => json(&Value::Text(id.to_string())),
         Value::Bytes(b) => json(&Value::Text(base64(b))),
         Value::Time(t) => format!("\"{t}\""),
         Value::DateTime(t) => format!("\"{t}\""),
@@ -411,6 +417,8 @@ fn run() -> Result<(), String> {
                     Value::Double(n) => n.to_string(),
                     Value::Json(j) => escape(&j.to_string()),
                     Value::Numeric(n) => n.to_string(),
+                    Value::Proto(inner) => json(&inner),
+                    Value::Uuid(id) => id.to_string(),
                     Value::Bytes(b) => base64(&b),
                     Value::Time(t) => t.to_string(),
                     Value::DateTime(t) => t.to_string(),

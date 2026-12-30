@@ -352,11 +352,12 @@ impl Analyzer {
                     DefinitionKind::TableFunction,
                 ));
             }
-            42 | 77 | 89 => {
+            42 | 77 | 89 | 224 => {
                 return Ok(Change::Routine(
                     self.single_name("w_993_11", s)?,
                     self.num("w_993_6", s)?,
                     match kind {
+                        224 => DefinitionKind::Graph,
                         42 => DefinitionKind::View,
                         89 => DefinitionKind::TableFunction,
                         _ => DefinitionKind::Function,
@@ -376,6 +377,13 @@ impl Analyzer {
             91 | 41 => return self.create_table(s, kind == 41, rules, db, outer),
             51 => {
                 let ty = string(&self.read("w_1051_17", s)?)?;
+                if ty.eq_ignore_ascii_case("property graph") {
+                    return Ok(Change::Routine(
+                        self.single_name("w_1051_11", s)?,
+                        4 + self.num("w_1051_8", s)?,
+                        DefinitionKind::Graph,
+                    ));
+                }
                 if ty.eq_ignore_ascii_case("view") && self.num("w_1051_6", s)? == 1 {
                     return Ok(Change::Routine(
                         self.single_name("w_1051_11", s)?,
