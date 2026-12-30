@@ -43,8 +43,8 @@ pub struct Packet {
     error: u32,
     tag: u64,
     tag_index: u32,
-    words: [u64; 64],
-    high: [u64; 64],
+    words: [u64; ABI_SLOTS],
+    high: [u64; ABI_SLOTS],
 }
 
 #[repr(C)]
@@ -102,10 +102,10 @@ impl Bindings {
     fn invoke(&mut self, name: &str, n: usize, args: impl Iterator<Item = u128>) -> Result<Packet, Trap> {
         let index = name.parse::<usize>().map_err(|_| Trap::UnknownImport)?;
         let callback = self.callback.ok_or(Trap::UnknownImport)?;
-        if n > 64 {
+        if n > ABI_SLOTS {
             return Err(Trap::InvalidArguments);
         }
-        let mut packet = Packet { count: n as u32, error: 0, tag: 0, tag_index: 0, words: [0; 64], high: [0; 64] };
+        let mut packet = Packet { count: n as u32, error: 0, tag: 0, tag_index: 0, words: [0; ABI_SLOTS], high: [0; ABI_SLOTS] };
         for (i, arg) in args.enumerate() {
             packet.words[i] = arg as u64;
             packet.high[i] = (arg >> 64) as u64;
@@ -114,7 +114,7 @@ impl Bindings {
         let result = callback(self.context, TRAP_SLOT.get(), self.id, index, packet);
         IN_CALLBACK.set(nested);
         match result.error {
-            0 if result.count <= 64 => Ok(result),
+            0 if result.count as usize <= ABI_SLOTS => Ok(result),
             2 => Err(Trap::InvalidReference),
             3 => Err(Trap::UnknownExport),
             4 => Err(Trap::Unreachable),
@@ -138,7 +138,7 @@ impl Bindings {
             24 => {
                 let index = self.tags.iter().position(|&key| key == result.tag)
                     .ok_or(Trap::InvalidException)?;
-                if result.count as usize != TAG_ARITIES[index] || result.count > 64 {
+                if result.count as usize != TAG_ARITIES[index] || result.count as usize > ABI_SLOTS {
                     return Err(Trap::InvalidException);
                 }
                 self.payload = Some(Box::new(result));
@@ -158,11 +158,11 @@ impl Host for Bindings {
     }
 
     fn escaped_exception(&mut self, ex: &igata_guest::GuestException) {
-        if ex.low.len() > 64 || ex.high.len() > 64 { return; }
+        if ex.low.len() > ABI_SLOTS || ex.high.len() > ABI_SLOTS { return; }
         let mut packet = Box::new(Packet {
             count: ex.low.len() as u32, error: 22,
             tag: self.tags.get(ex.tag as usize).copied().unwrap_or(0), tag_index: ex.tag,
-            words: [0; 64], high: [0; 64],
+            words: [0; ABI_SLOTS], high: [0; ABI_SLOTS],
         });
         packet.words[..ex.low.len()].copy_from_slice(&ex.low);
         packet.high[..ex.high.len()].copy_from_slice(&ex.high);

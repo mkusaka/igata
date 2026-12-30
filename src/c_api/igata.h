@@ -12,7 +12,13 @@ extern "C" {
 #endif
 
 typedef struct { uint64_t value; uint32_t error; } igata_status_t;
-typedef struct { uint32_t count, error; uint64_t tag; uint32_t tag_index; uint64_t words[64], high[64]; } igata_packet_t;
+#define IGATA_PACKET_SLOTS /* slots */
+typedef struct {
+    uint32_t count, error;
+    uint64_t tag;
+    uint32_t tag_index;
+    uint64_t words[IGATA_PACKET_SLOTS], high[IGATA_PACKET_SLOTS];
+} igata_packet_t;
 typedef struct {
     uint64_t fuel, timeout_ms;
     size_t max_stack_values;
@@ -402,7 +408,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
         return p;
     }
     if (p.count != sig->inputs) return p;
-    wasm_val_t in[64], out[64];
+    wasm_val_t in[IGATA_PACKET_SLOTS], out[IGATA_PACKET_SLOTS];
     for (size_t i = 0; i < sig->inputs; ++i) {
         in[i].kind = (wasm_valkind_t)sig->params[i];
         if (!igata_unpack(vm->store, id, &p, i, &in[i])) {
@@ -419,7 +425,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
         if (p.error == 24) {
             p.tag = trap->tag;
             p.count = (uint32_t)trap->payload.size;
-            if (trap->payload.size > 64) p.error = 23;
+            if (trap->payload.size > IGATA_PACKET_SLOTS) p.error = 23;
             else for (size_t i = 0; i < trap->payload.size; ++i) {
                 if (!igata_pack(vm->store, id, &p, i, &trap->payload.data[i])) { p.error = 2; break; }
             }

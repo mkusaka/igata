@@ -28,6 +28,7 @@ static size_t measure(wasm_func_t *f, wasm_val_vec_t args, wasm_val_vec_t out) {
 }
 
 int main(void) {
+    assert(IGATA_PACKET_SLOTS == 4 && sizeof(igata_packet_t) <= 88);
     wasm_instance_t *vm = igata_instance_new(1000000, NULL);
     wasm_func_t *add = igata_find(vm, "add", 3), *mix = igata_find(vm, "mix", 3);
     wasm_val_t in[] = {WASM_I32_VAL(40), WASM_I32_VAL(2)}, result[3];

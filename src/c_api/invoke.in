@@ -2,8 +2,8 @@
 // validated function index and copy results out of the reusable registers.
 impl<H:Host> Instance<H> {
     #[doc(hidden)]
-    pub fn invoke_capi(
-        &mut self, id: usize, count: usize, words: &mut [u64; 64], high: &mut [u64; 64],
+    pub fn invoke_capi<const N: usize>(
+        &mut self, id: usize, count: usize, words: &mut [u64; N], high: &mut [u64; N],
     ) -> Result<u32, Trap> {
         let f = FUNCS.get(id).ok_or(Trap::UnknownExport)?;
         if count != f.params || count > words.len() || f.results > words.len() {
