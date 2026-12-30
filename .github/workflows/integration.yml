@@ -1,0 +1,79 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-descriptor-defaults]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          curl -fsSL --retry 3 https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql.wasm -o googlesql.wasm
+          echo "f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c  googlesql.wasm" | sha256sum --check --status
+          mkdir tz
+          cp -r /usr/share/zoneinfo/America tz/
+          cp /usr/share/zoneinfo/UTC tz/
+          node <<'EOF'
+          const {WASI}=require("node:wasi");
+          const wasi=new WASI({version:"preview1",args:[],env:{TZDIR:"/tz"},preopens:{"/tz":"./tz"}});
+          const mod=new WebAssembly.Module(require("node:fs").readFileSync("googlesql.wasm"));
+          const env={};
+          for(let x of WebAssembly.Module.imports(mod))if(x.module!="wasi_snapshot_preview1")env[x.name]=()=>0;
+          const vm=new WebAssembly.Instance(mod,{env,wasmify:env,wasi_snapshot_preview1:wasi.wasiImport});
+          const w=vm.exports;
+          wasi.initialize(vm);
+          if(w.wasm_init()!=0)throw Error('init');
+          function call(name,args=[]){let ptr=args.length?w.wasm_alloc(args.length):0;new Uint8Array(w.memory.buffer,ptr,args.length).set(args);
+          let r=w[name](ptr,args.length);if(ptr)w.wasm_free(ptr);
+          let off=Number(r>>32n),len=Number(r&0xffffffffn);
+          let val=Buffer.from(new Uint8Array(w.memory.buffer,off,len));if(off)w.wasm_free(off);
+          if(val[0]===122)throw Error(field(val).toString());
+          return val;}
+          function vint(n){let b=[];while(n>=128){b.push(128|(n%128));n=Math.floor(n/128)}return [...b,n]}
+          function read(bytes,i){let n=0,k=1;for(;i<bytes.length;i++){n+=(bytes[i]&127)*k;if(bytes[i]<128){i++;break}k*=128}return [n,i]}
+          function field(data){let [n,i]=read(data,1);return data.slice(i,i+n)}
+          function num(name,x){return read(call(name,x),1)[0]}
+          function enc(tag,v){v=Buffer.from(v);return [tag,...vint(v.length),...v]}
+          function args(v,n){return [...v,16,...vint(n)]}
+          let opts=call("w_611_0"),lang=call("w_611_47",enc(10,opts));
+          call("w_742_20",lang);
+          for(let f of [24,14039,202,191,181,14009,14037,14042,14060,14063,14064,14070,14068,14056,29,14058,83,13002,13003,13013,13014,14084,15001,74,120,14044,14127,14133,14115,50,72,106,13020,14105,14137,14036,73,78,14030,14029,13021,14028,14091,14081,14008,14047,14049,14050,14051,13042,13039,14026,14027,14048,14128,13018,14,20,57,107,154,3,23,27,14072,102,136,146,11004,13009,13029,14019,14024,14043,14071,14076,14087,14090,14114,9,10,11,12002,13019,13023,116,117,138,155,174,44,59,69,82,94,99,119,14054,17,42,32,13025,11007,13005,14005,13045,14006,14007,14033,14124,12004,12006,13026,13031,13034,14059,14074,12003,12009,14053,11009,13035,13037,13040,13043,12008,12010,12011,2,13012,14034,13006,63,68,18,13036,7,13032,28,30,41,12012,13,14021,14022,14040,14102,11005,11008,11010,11011,14069,13016,168])call("w_742_6",args(lang,f));
+          call("w_742_9",[...lang,...enc(18,"GRAPH_TABLE"),24,1]);
+          call("w_742_9",[...lang,...enc(18,"MATCH_RECOGNIZE"),24,1]);let fac=call("w_1561_0");
+          let cat=call("w_1482_0",[...enc(10,"catalog"),...enc(18,fac)]);
+          call("w_1482_3",enc(10,cat));
+          
+          function list(k,node){let result=[],b=call(k,node);while(b.length){let[n,i]=read(b,1);result.push(b.slice(0,n+i));b=b.slice(n+i)}return result}
+          function kind(x){return num("w_1293_23",x)}
+          function showExpr(x){let s="expr="+kind(x);if(kind(x)===17){let defaultValue=call("w_1119_8",x);console.log("FIELD",num("w_1119_14",x),num("w_1119_19",x),defaultValue.length?field(call("w_1570_67",defaultValue)).toString():"none");s+=" parent "+showExpr(call("w_1119_10",x));}
+          if(kind(x)===4){let v=call("w_1247_17",x);let t=num("w_1570_158",v);if(t===19){let p=call("w_1572_0");call("w_1570_102",[...v,...enc(18,p)]);s+=" PROTO "+t+" "+field(call("w_10_19",enc(10,p))).toString("hex");}}
+          if([9,10].includes(kind(x))){let fun=call("w_1102_22",x);s+=" "+field(call("w_700_31",fun)).toString();for(let child of list("w_1102_12",x)){s+=" ("+showExpr(child)+")"}}return s}
+          function orders(node){let k=kind(node);console.log("SCAN",k,"ids",list("w_1375_13",node).map(c=>num("w_915_8",c)).join(","));
+          if(k==36){for(let x of list("w_1333_9",node))console.log("COL",num("w_915_8",call("w_929_8",x)),showExpr(call("w_929_10",x)));orders(call("w_1333_13",node))}
+          if(k==266){for(let v of list("w_1277_40",node))console.log("PRED",showExpr(call("w_1279_12",v)));
+          console.log("GROUP_ANALYTICS",list("w_1277_14",node).length);for(let group of list("w_1277_26",node)){let ref=call("w_1281_15",group);console.log("GROUP",ref.length?field(call("w_1275_5",ref)).toString():"all");
+          for(let x of list("w_1281_9",group))console.log("AGG",num("w_915_8",call("w_929_8",x)),showExpr(call("w_929_10",x)))}
+          for(let k of [18,22,24]){let c=call("w_1277_"+k,node);if(c.length)console.log("BINDING",k,num("w_915_8",c))}
+          orders(call("w_1277_20",node))}}
+          const base="SELECT * FROM (SELECT x, MOD(x,2) AS k FROM UNNEST([1,2,3,4,5]) x) MATCH_RECOGNIZE(";
+          
+          function mf(n,no,t){return [...enc(10,n),24,no,32,1,40,t]}
+          const nested=[...enc(10,"TagsEntry"),...enc(18,mf("key",1,9)),...enc(18,mf("value",2,3)),...enc(58,[56,1])];
+          const tags=[...enc(10,"tags"),24,1,32,3,40,11,...enc(50,".Event.TagsEntry")];
+          const message=[...enc(10,"Event"),...enc(18,[...mf("id",1,3),...enc(58,"17")]),...enc(18,mf("name",2,9))];
+          const fd=[...enc(10,"event.proto"),...enc(34,message),...enc(98,"proto2")];
+          for(let v of [4,6,7,17,26]) call("w_611_31",args(enc(10,opts),v)); const pool=call("w_2_0");
+          const proto=call("w_7_0");
+          console.log("DYNAMIC",num("w_10_16",[...enc(10,proto),...enc(18,fd)]));
+          const handle=call("w_2_4",[...enc(10,pool),...enc(18,proto)]);
+          console.log("DYNAMIC file",handle.length);
+          call("w_1482_100",[...enc(10,cat),...enc(18,pool)]);
+          for(let sql of ["SELECT CAST(B'' AS Event).id","SELECT PROTO_DEFAULT_IF_NULL(CAST(B'' AS Event).id)","SELECT PROTO_DEFAULT_IF_NULL(CAST(NULL AS Event).id)","SELECT CAST(B'' AS Event).name","SELECT CAST(B'' AS Event).has_id","SELECT (NEW Event(3 AS id)).id","SELECT PROTO_DEFAULT_IF_NULL((NEW Event()).name)"]){try{let r=call("w_0_2",[...enc(10,sql),...enc(18,opts),...enc(26,cat),...enc(34,fac)]);console.log("SQL",sql,"ok");let stmt=call("w_615_9",enc(10,field(r)));orders(call("w_1335_17",stmt))}catch(e){console.log("SQL",sql,e.message.replace(/\n/g," ").slice(0,190))}}
+          EOF
