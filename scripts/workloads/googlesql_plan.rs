@@ -84,7 +84,7 @@ fn argument(mut req: Handle, mut i: u64) -> Handle {
 
 fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     register(vm, "w_742_20", &language)?;
-    // Pinned wasmify enum values for recursive depth, aggregate HAVING, REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
+    // Pinned wasmify enum values for SAFE calls, week start, recursive depth, aggregate HAVING, REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
     // multiway UNNEST, implicit INSERT columns, type changes, renaming,
     // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
     // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
@@ -92,9 +92,9 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // and combined grouping sets. The final four features enable
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
-        14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63,
-        68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008,
-        11010, 11011,
+        12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012,
+        14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040,
+        14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -210,10 +210,12 @@ impl Analyzer {
         let col = self.read(method, node)?;
         self.num("w_915_8", &col)
     }
-    fn function(&mut self, node: &[u8]) -> ResultOf<(String, Vec<Expr>)> {
-        if self.num("w_1102_20", node)? != 1 {
-            return Err("unsupported function error mode".into());
-        }
+    fn function(&mut self, node: &[u8]) -> ResultOf<(String, Vec<Expr>, bool)> {
+        let safe = match self.num("w_1102_20", node)? {
+            1 => false,
+            2 => true,
+            _ => return Err("unsupported function error mode".into()),
+        };
         let f = self.read("w_1102_22", node)?;
         let name = string(&self.read("w_700_31", &f)?)?;
         let args = self
@@ -221,7 +223,7 @@ impl Analyzer {
             .iter()
             .map(|arg| self.expr(arg))
             .collect::<ResultOf<_>>()?;
-        Ok((name, args))
+        Ok((name, args, safe))
     }
     fn field_names(&mut self, ty: Handle) -> ResultOf<Vec<String>> {
         let st = self.read("w_1559_13", &ty)?;
@@ -390,8 +392,11 @@ impl Analyzer {
                 )
             }
             9 => {
-                let (name, args) = self.function(node)?;
+                let (name, args, safe) = self.function(node)?;
                 if let Some(body) = self.routines.get(&name.to_ascii_lowercase()) {
+                    if safe {
+                        return Err("SAFE SQL function calls unsupported".into());
+                    }
                     return Ok(Expr::User(body.clone(), args));
                 }
                 if !matches!(
@@ -457,10 +462,15 @@ impl Analyzer {
                         | "$greater"
                         | "$greater_or_equal"
                         | "$between"
-                ) {
+                ) && !scalars::supported(&name)
+                {
                     return Err(format!("unsupported function {name}"));
                 }
-                Expr::Function(name, args)
+                if safe {
+                    Expr::Safe(name, args)
+                } else {
+                    Expr::Function(name, args)
+                }
             }
             12 => {
                 let source = self.read("w_905_8", node)?;
@@ -579,7 +589,10 @@ impl Analyzer {
             if self.num("w_1293_23", &expr)? != 11 {
                 return Err("expected analytic call".into());
             }
-            let (name, args) = self.function(&expr)?;
+            let (name, args, safe) = self.function(&expr)?;
+            if safe {
+                return Err("SAFE analytic calls unsupported".into());
+            }
             let distinct = self.num("w_1295_8", &expr)? != 0;
             let ignore_nulls = match self.num("w_1295_10", &expr)? {
                 1 => matches!(name.as_str(), "percentile_cont" | "percentile_disc"),
@@ -808,7 +821,10 @@ impl Analyzer {
                             }
                         }
                         let distinct = self.num("w_1295_8", &agg)? != 0;
-                        let (name, args) = self.function(&agg)?;
+                        let (name, args, safe) = self.function(&agg)?;
+                        if safe {
+                            return Err("SAFE aggregate calls unsupported".into());
+                        }
                         let order = self.order("w_797_34", &agg)?;
                         let limit = self.read("w_797_30", &agg)?;
                         let limit = if limit.is_empty() {

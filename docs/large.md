@@ -418,6 +418,18 @@ output names and reject ambiguous input references. The analyzer keeps
 named and positional parameters in separate collections. Clearing both
 before each analysis prevents stale bindings when switching modes.
 
+[Additional scalar functions](../scripts/workloads/googlesql_scalars.rs)
+include SAFE arithmetic, logarithms, trigonometric functions, shifts,
+RANGE_BUCKET, character-based padding and search, Unicode code point
+conversion and translation. SAFE. suppresses value-domain errors in
+the called scalar itself. Errors in arguments and work or allocation
+limits still propagate. DOUBLE remains restricted to finite values.
+
+DATE arithmetic clips to the last valid day of the target month.
+DATE_DIFF counts boundaries, including custom week starts and ISO years.
+GENERATE_DATE_ARRAY accepts positive and negative intervals. The date
+tests cover leap days, ISO week 53 and year transitions.
+
 The guest resolves GROUP BY ALL and expands ROLLUP, CUBE and combined
 GROUPING SETS into explicit sets of column IDs. The executor computes
 each grouping key once per input row and keeps independent accumulators
@@ -486,14 +498,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 39 invalid inputs. These include
+status, empty stdout and a diagnostic for 40 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Twenty-five valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Twenty-six valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -538,8 +550,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 25 successful CLI invocations and
-39 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 26 successful CLI invocations and
+40 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

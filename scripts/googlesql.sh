@@ -105,7 +105,7 @@ fi
     --entry w_961_34 --entry w_961_39 --entry w_961_64 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -296,3 +296,7 @@ printf 'answer\n7\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE TEMP FUNCTION f(x INT64) AS(x+1)' --execute 'CREATE TEMP FUNCTION f(x INT64) AS(x+2)'
 grep -Fq 'already exists' "$work/err"
+"$cli" "SELECT DATE_ADD(DATE '2024-01-31',INTERVAL 1 MONTH) AS d,LPAD('λ',3,'é') AS padded,SAFE_DIVIDE(3,0) AS safe_ratio" > "$work/out.tsv"
+printf 'd\tpadded\tsafe_ratio\n2024-02-29\tééλ\t\\N\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error "SELECT SAFE.SQRT(1/0)"

@@ -410,7 +410,10 @@ fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
         .ok_or_else(|| format!("unbound resolved column {id}"))
 }
 
+#[path = "googlesql_scalars.rs"]
+mod scalars;
 enum Expr {
+    Safe(String, Vec<Expr>),
     User(Rc<Expr>, Vec<Expr>),
     Literal(Value),
     Struct(Vec<(String, Expr)>),
@@ -607,7 +610,7 @@ impl Expr {
                     _ => Err("unsupported subquery".into()),
                 };
             }
-            Self::Function(name, args) => (name.as_str(), args),
+            Self::Function(name, args) | Self::Safe(name, args) => (name.as_str(), args),
         };
         let eval = |e: &Expr| e.eval(row, tables);
         // Conditional functions must only evaluate selected branches.
@@ -642,6 +645,21 @@ impl Expr {
             _ => {}
         }
         let args = children.iter().map(eval).collect::<ResultOf<Vec<_>>>()?;
+        // SAFE applies to the call itself. Argument evaluation failures and
+        // host resource limits are never converted to SQL NULL.
+        let result = Self::scalar(name, args, tables);
+        match result {
+            Err(message)
+                if matches!(self, Self::Safe(..))
+                    && !message.contains("limit")
+                    && !message.starts_with("unsupported") =>
+            {
+                Ok(Null)
+            }
+            other => other,
+        }
+    }
+    fn scalar(name: &str, args: Vec<Value>, tables: &Execution<'_>) -> ResultOf<Value> {
         let checked = |v: Option<i64>| v.map(Int).ok_or("INT64 arithmetic error");
         Ok(match (name, args.as_slice()) {
             ("$is_null", [v]) => Bool(*v == Null),
@@ -831,7 +849,7 @@ impl Expr {
             ("$greater", [a, b]) => Bool(a > b),
             ("$greater_or_equal", [a, b]) => Bool(a >= b),
             ("$between", [a, b, c]) => Bool(b <= a && a <= c),
-            _ => return Err(format!("unsupported function {name}")),
+            _ => return scalars::eval(name, &args, tables),
         })
     }
 }
@@ -2130,7 +2148,8 @@ mod tests {
         );
         assert!(db.query("SELECT missing FROM sales").is_err());
         assert!(db.query("SELECT SQRT(-1)").is_err());
-        assert!(db.query("SELECT SIN(0.0)").is_err());
+        assert_eq!(db.query("SELECT SIN(0.0)")?.rows, [vec![number(0.)?]]);
+        assert!(db.query("SELECT CURRENT_TIMESTAMP()").is_err());
         check!(
             "SELECT AVG(qty),SUM(1.0+qty),COUNT(*) FROM sales",
             [vec![number(2.25)?, number(13.0)?, Int(5)]]
