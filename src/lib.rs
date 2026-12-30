@@ -758,6 +758,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         )?;
     }
     let mut driver = std::borrow::Cow::Borrowed(include_str!("driver.in"));
+    #[cfg(feature = "components")]
     if component_plan.is_some() {
         driver = std::borrow::Cow::Owned(
             driver
