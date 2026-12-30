@@ -26,6 +26,8 @@ pub use decimal::Numeric;
 #[path = "googlesql_json.rs"]
 mod document;
 pub use document::Json;
+#[path = "googlesql_geography.rs"]
+mod geography;
 #[path = "googlesql_temporal.rs"]
 pub(crate) mod temporal;
 pub use temporal::{CivilDateTime, SqlInterval, SqlRange, SqlTimestamp, TimeOfDay};
@@ -96,6 +98,7 @@ impl<'a> Execution<'a> {
     }
     fn payload(&self, v: &Value) -> ResultOf<()> {
         match v {
+            Geography(wkt) => self.bytes(wkt.len()),
             Value::Json(j) => self.bytes(j.bytes()?),
             Bytes(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
@@ -144,6 +147,7 @@ pub enum Type {
     DateTime,
     Time,
     Bool,
+    Geography,
     Json,
     Numeric,
     BigNumeric,
@@ -167,6 +171,7 @@ pub enum Value {
     Time(TimeOfDay),
     DateTime(CivilDateTime),
     Date(CivilDate),
+    Geography(String),
     Json(Json),
     Numeric(Numeric),
     Bytes(Vec<u8>),
@@ -240,6 +245,7 @@ impl Type {
                 | (Type::Timestamp, Timestamp(_))
                 | (Type::Interval, Interval(_))
                 | (Type::Date, Date(_))
+                | (Type::Geography, Geography(_))
                 | (Type::Json, Value::Json(_))
                 | (Type::Bytes, Bytes(_))
                 | (Type::String, Text(_))
@@ -252,6 +258,7 @@ impl Type {
             Type::Int64 => 3,
             Type::Bool => 6,
             Type::Double => 8,
+            Type::Geography => 23,
             Type::Json => 27,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
@@ -549,6 +556,9 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         (Interval(v), Type::String) => Ok(Text(v.to_string())),
         (Text(v), Type::Interval) => v.parse().map(Interval),
         (v @ Interval(_), Type::Interval) => Ok(v),
+        (Text(s), Type::Geography) => geography::from_text(&s),
+        (v @ Geography(_), Type::Geography) => Ok(v),
+        (v @ Geography(_), Type::String) => geography::eval("st_astext", &[v]),
         (v, Type::Json) => Json::cast(&v),
         (v, Type::Time | Type::Timestamp | Type::DateTime)
         | (v @ (Time(_) | Timestamp(_) | DateTime(_)), _) => temporal::cast(&v, ty),
@@ -843,6 +853,7 @@ impl Expr {
             ("$is_false", [v]) => Bool(*v == Bool(false)),
             ("$make_map", _) => arrays::make_map(&args)?,
             ("$subscript", [Map(m), key]) => m.get(key).ok_or("missing map key")?.clone(),
+            _ if name.starts_with("st_") || name.starts_with("s2_") => return geography::eval(name, &args),
             ("format", _) => return printer::eval(&args, tables),
             ("$make_array", _) => Array(args),
             ("$in_array", [v, Array(items)]) => contains(v, items.iter().cloned()),

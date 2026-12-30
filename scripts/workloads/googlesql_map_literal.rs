@@ -86,6 +86,7 @@ impl Analyzer {
                     f64::from_le_bytes(b[1..].try_into().map_err(|_| "invalid double")?)
                 })
             }
+            Type::Geography => return Err("geography literal requires a constructor".into()),
             Type::Json => Value::Json(string(&self.read("w_1572_88", p)?)?.parse()?),
             Type::Array(ty) => {
                 let array = self.read("w_1572_11", p)?;

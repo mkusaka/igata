@@ -101,6 +101,7 @@ impl Analyzer {
             22 => Type::DateTime,
             24 => Type::Numeric,
             25 => Type::BigNumeric,
+            23 => Type::Geography,
             27 => Type::Json,
             17 => {
                 let array = self.read("w_1559_1", ty)?;

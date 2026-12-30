@@ -663,6 +663,8 @@ impl Analyzer {
                         | "$between"
                 ) && !strings::supported(&name)
                     && !pattern::supported(&name)
+                    && !name.starts_with("st_")
+                    && !name.starts_with("s2_")
                     && !scalars::supported(&name)
                     && !document::supported(&name)
                     && !temporal::supported(&name)
@@ -689,6 +691,7 @@ impl Analyzer {
                     30 => self.declared_type(&ty)?,
                     21 => Type::Time,
                     22 => Type::DateTime,
+                    23 => Type::Geography,
                     27 => Type::Json,
                     24 => Type::Numeric,
                     25 => Type::BigNumeric,
