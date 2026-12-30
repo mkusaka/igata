@@ -32,35 +32,54 @@ impl Database {
         Ok(())
     }
 }
-impl Analyzer {
-    pub(super) fn install_files(&mut self, files: &[Rc<[u8]>]) -> ResultOf<()> {
-        if files.is_empty() {
-            return Ok(());
-        }
-        let mut descriptors = DescriptorPool::new();
-        let pool = register(&mut self.vm, "w_2_0", &[])?;
-        for data in files {
-            descriptors
-                .decode_file_descriptor_proto(data.as_ref())
-                .map_err(|e| format!("invalid file descriptor: {e}"))?;
-            let proto = register(&mut self.vm, "w_7_0", &[])?;
-            let mut req = encode(10, &proto);
-            req.extend(encode(18, data));
-            if self.num("w_10_16", &req)? == 0 {
-                return Err("invalid descriptor encoding".into());
-            }
-            let mut req = encode(10, &pool);
-            req.extend(encode(18, &proto));
-            if self.read("w_2_4", &req)?.is_empty() {
-                return Err("guest rejected descriptor".into());
-            }
-        }
-        let mut req = encode(10, &self.catalog);
-        req.extend(encode(18, &pool));
-        self.read("w_1482_101", &req)?;
-        self.descriptors = descriptors;
-        Ok(())
+pub(super) fn install_files(vm:&mut Vm,catalog:&Handle,factory:&Handle,files:&[Rc<[u8]>])->ResultOf<(DescriptorPool,BTreeMap<String,Handle>)>{
+    let mut messages=BTreeMap::new();
+    let mut descriptors=DescriptorPool::new();
+    if files.is_empty(){return Ok((descriptors,messages))}
+    let pool=register(vm,"w_2_0",&[])?;
+    for data in files{
+        descriptors.decode_file_descriptor_proto(data.as_ref()).map_err(|e|format!("invalid file descriptor: {e}"))?;
+        let proto=register(vm,"w_7_0",&[])?;
+        let mut req=encode(10,&proto);
+        req.extend(encode(18,data));
+        if scalar(&register(vm,"w_10_16",&req)?)?==0{return Err("invalid descriptor encoding".into())}
+        let mut req=encode(10,&pool);
+        req.extend(encode(18,&proto));
+        if register(vm,"w_2_4",&req)?.is_empty(){return Err("guest rejected descriptor".into())}
     }
+    // Resolve the handles before transferring pool ownership to the catalog.
+    for desc in descriptors.all_messages(){
+        if messages.len()>=4096{return Err("protocol type limit exceeded".into())}
+        let name=desc.full_name();
+        let mut req=encode(10,&pool);
+        req.extend(encode(18,name.as_bytes()));
+        let item=register(vm,"w_2_21",&req)?;
+        let mut req=encode(10,factory);
+        req.extend(encode(18,take_field(10,&item)?.0));
+        let reply=register(vm,"w_1561_27",&req)?;
+        messages.insert(name.to_string(),encode(10,take_field(18,&reply)?.0));
+    }
+    let mut req=encode(10,catalog);
+    req.extend(encode(18,&pool));
+    register(vm,"w_1482_101",&req)?;
+    Ok((descriptors,messages))
+}
+
+pub(super) fn validate_message(pool:&DescriptorPool,ty:Type,value:&Value)->ResultOf<()>{
+    match (ty,value){
+        (Type::Message(name),Value::Message(bytes))=>{
+            let desc=pool.get_message_by_name(name).ok_or("unregistered protocol type")?;
+            decode(&desc,bytes)?;
+        }
+        (Type::Array(t),Array(items))=>for v in items{validate_message(pool,*t,v)?},
+        (Type::Struct(fields),Struct(items))=>for ((_,t),(_,v)) in fields.iter().zip(items){validate_message(pool,*t,v)?},
+        (Type::Map(k,t),Map(items))=>for (a,b) in items{validate_message(pool,*k,a)?;validate_message(pool,*t,b)?},
+        _=>{}
+    }
+    Ok(())
+}
+
+impl Analyzer {
     pub(super) fn message_type(&mut self, ty: &[u8]) -> ResultOf<MessageDescriptor> {
         let proto = self.read("w_1559_9", ty)?;
         let desc = self.read("w_778_20", &proto)?;
@@ -107,6 +126,9 @@ impl Analyzer {
 }
 pub(in super::super) enum Action {
     Cast(MessageDescriptor, Expr, bool),
+    Oneof(prost_reflect::OneofDescriptor,Expr),
+    Replace(Expr,Vec<Replacement>),
+    Filter(MessageDescriptor,Expr,Mask),
     Build(MessageDescriptor, Vec<(FieldDescriptor, Expr)>),
     Field(FieldDescriptor, Expr, bool, bool),
     Map(MessageDescriptor, String, Vec<Expr>, bool),
@@ -260,6 +282,43 @@ fn read_field(m: &DynamicMessage, field: &FieldDescriptor) -> ResultOf<Value> {
 impl Action {
     pub(in super::super) fn eval(&self, row: &Row, db: &Execution<'_>) -> ResultOf<Value> {
         match self {
+            Self::Oneof(oneof,expr)=>{
+                let value=expr.eval(row,db)?;
+                if value==Null{return Ok(Null)}
+                let Value::Message(bytes)=value else{return Err("expected protocol message".into())};
+                db.work(bytes.len())?;
+                let message=decode(oneof.parent_message(),&bytes)?;
+                Ok(oneof.fields().find(|field|message.has_field(field)).map_or(Null,|field|Text(field.name().into())))
+            }
+            Self::Replace(expr,items)=>{
+                let mut value=expr.eval(row,db)?;
+                for item in items {
+                    let new=item.expr.eval(row,db)?;
+                    if value==Null{continue}
+                    let mut current=&mut value;
+                    for &i in &item.indices{
+                        let Struct(fields)=current else{return Err("cannot replace field inside NULL struct".into())};
+                        current=&mut fields.get_mut(i).ok_or("missing struct field")?.1;
+                    }
+                    if let Some(field)=item.path.first(){
+                        let Value::Message(bytes)=current else{return Err("cannot replace field inside NULL message".into())};
+                        db.work(bytes.len())?;
+                        let mut message=decode(field.parent_message(),bytes)?;
+                        update(&mut message,&item.path,new)?;
+                        *bytes=message.encode_to_vec()
+                    }else{*current=new}
+                }
+                Ok(value)
+            }
+            Self::Filter(desc,expr,mask)=>{
+                let value=expr.eval(row,db)?;
+                if value==Null{return Ok(Null)}
+                let Value::Message(bytes)=value else{return Err("expected protocol message".into())};
+                db.work(bytes.len())?;
+                let mut message=decode(desc,&bytes)?;
+                mask.retain(&mut message)?;
+                Ok(Value::Message(message.encode_to_vec()))
+            }
             Self::Cast(desc, expr, safe) => {
                 let v = expr.eval(row, db)?;
                 match v {
@@ -426,4 +485,130 @@ fn dynamic_proto_map_changes() -> ResultOf<()> {
     )?;
     assert_eq!(r.rows, [vec![Int(123)]]);
     Ok(())
+}
+
+pub(in super::super) struct Replacement{
+    indices:Vec<usize>,
+    path:Vec<FieldDescriptor>,
+    expr:Expr
+}
+pub(in super::super) struct Mask{
+    include:bool,
+    children:BTreeMap<String,Mask>
+}
+impl Mask{
+    fn new(include:bool)->Self{Self{include,children:BTreeMap::new()}}
+    fn retain(&self,message:&mut DynamicMessage)->ResultOf<()>{
+        let fields=message.fields().map(|(f,_)|f).collect::<Vec<_>>();
+        for field in fields{
+            let Some(child)=self.children.get(field.name())else{
+                if !self.include{message.clear_field(&field)}
+                continue
+            };
+            if child.children.is_empty(){
+                if !child.include{message.clear_field(&field)}
+            }else{
+                child.filter_value(message.get_field_mut(&field))?
+            }
+        }
+        Ok(())
+    }
+    fn filter_value(&self,value:&mut Wire)->ResultOf<()>{
+        match value{
+            Wire::Message(m)=>self.retain(m),
+            Wire::List(values)=>values.iter_mut().try_for_each(|v|self.filter_value(v)),
+            Wire::Map(values)=>values.values_mut().try_for_each(|v|self.filter_value(v)),
+            _=>Err("unexpected scalar in field path".into())
+        }
+    }
+}
+fn update(message:&mut DynamicMessage,path:&[FieldDescriptor],value:Value)->ResultOf<()>{
+    let (field,tail)=path.split_first().ok_or("empty field path")?;
+    if tail.is_empty(){
+        if value==Null{message.clear_field(field)}
+        return assign(message,field,value)
+    }
+    if !message.has_field(field){return Err("cannot replace nested field on an absent message".into())}
+    let Wire::Message(child)=message.get_field_mut(field)else{return Err("expected nested message".into())};
+    update(child,tail,value)
+}
+impl Analyzer{
+ fn descriptor_path(&mut self,method:&str,arg:&[u8])->ResultOf<Vec<FieldDescriptor>>{
+    let raw=self.list(method,arg)?;
+    if raw.len()>32{return Err("field path limit exceeded".into())}
+    raw.into_iter().map(|field|{
+        let full=string(&self.read("w_5_22",&field)?)?;
+        let (name,key)=full.rsplit_once('.').ok_or("invalid field name")?;
+        self.descriptors.get_message_by_name(name).and_then(|m|m.get_field_by_name(key)).ok_or_else(||format!("unknown field {full}"))
+    }).collect()
+ }
+ pub(super) fn message_edit(&mut self,node:&[u8],kind:u64)->ResultOf<Expr>{
+    let input=self.read(match kind{130=>"w_1355_9",131=>"w_1121_8",_=>"w_1083_9"},node)?;
+    let expr=self.expr(&input)?;
+    let action=match kind{
+        130=>{
+            let mut edits=vec![];
+            for arg in self.list("w_1355_15",node)?{
+                let indices=column_offsets(&self.read("w_1356_26",&arg)?)?;
+                let path=self.descriptor_path("w_1356_16",&arg)?;
+                let source=self.read("w_1356_10",&arg)?;
+                edits.push(Replacement{indices,path,expr:self.expr(&source)?});
+            }
+            Action::Replace(expr,edits)
+        }
+        131=>{
+            let raw=self.read("w_1121_12",node)?;
+            let full=string(&self.read("w_11_5",&raw)?)?;
+            let (name,key)=full.rsplit_once('.').ok_or("invalid oneof name")?;
+            let oneof=self.descriptors.get_message_by_name(name).and_then(|m|m.oneofs().find(|o|o.name()==key)).ok_or("unknown oneof")?;
+            Action::Oneof(oneof,expr)
+        }
+        _=>{
+            let ty=self.read("w_1075_10",node)?;
+            let desc=self.message_type(&ty)?;
+            let mut root=None;
+            for arg in self.list("w_1083_11",node)?{
+                let flag=self.num("w_1084_10",&arg)?!=0;
+                let mut mask=root.get_or_insert_with(||Mask::new(!flag));
+                for field in self.descriptor_path("w_1084_6",&arg)?{
+                    let inherit=mask.include;
+                    mask=mask.children.entry(field.name().into()).or_insert_with(||Mask::new(inherit));
+                }
+                mask.include=flag;
+            }
+            Action::Filter(desc,expr,root.ok_or("empty field filter")?)
+        }
+    };
+    Ok(Expr::Dynamic(Box::new(action)))
+ }
+}
+
+#[cfg(test)]
+fn choice_schema()->Vec<u8>{
+ let field=|name:&str,n:u8,t:u8|[encode(10,name.as_bytes()),vec![24,n,32,1,40,t,72,0]].concat();
+ let message=[encode(10,b"Choice"),encode(18,&field("id",1,3)),encode(18,&field("name",2,9)),encode(66,&encode(10,b"record"))].concat();
+ [encode(10,b"choice.proto"),encode(34,&message),encode(98,b"proto2")].concat()
+}
+#[test]
+fn dynamic_proto_catalog_columns_and_parameters()->ResultOf<()>{
+ let mut db=Database::new(vec![])?;
+ db.register_proto_file(&choice_schema())?;
+ db.script("CREATE TABLE items(k INT64, payload Choice); INSERT items VALUES(1,NEW Choice(5 AS id)),(2,NEW Choice('two' AS name)); CREATE TABLE side(x INT64)")?;
+ let r=db.query("SELECT k,EXTRACT(ONEOF_CASE(record) FROM payload) FROM items ORDER BY k")?;
+ assert_eq!(r.rows,[vec![Int(1),Text("id".into())],vec![Int(2),Text("name".into())]]);
+ let p=Parameter::named("event",Type::Message("Choice"),Value::Message(vec![8,9]));
+ assert_eq!(db.query_with("SELECT @event.id",&[p])?.rows,[vec![Int(9)]]);
+ let bad=Parameter::named("event",Type::Message("Choice"),Value::Message(vec![255]));
+ assert!(db.query_with("SELECT @event.id",&[bad]).is_err());
+ Ok(())
+}
+#[test]
+fn dynamic_proto_editing_fields()->ResultOf<()>{
+ let mut db=Database::new(vec![])?;
+ db.register_proto_file(&choice_schema())?;
+ let r=db.query("SELECT REPLACE_FIELDS(NEW Choice(1 AS id), 'abc' AS name).name,FILTER_FIELDS(NEW Choice(2 AS id), +id).id,FILTER_FIELDS(NEW Choice(2 AS id), -id).has_id")?;
+ assert_eq!(r.rows,[vec![Text("abc".into()),Int(2),Bool(false)]]);
+ let r=db.query("SELECT REPLACE_FIELDS(STRUCT(1 AS id, NEW Choice(7 AS id) AS info), 3 AS info.id, 2 AS id)")?;
+ assert_eq!(r.rows,[vec![Struct(vec![("id".into(),Int(2)),("info".into(),Value::Message(vec![8,3]))])]]);
+ Ok(())
 }

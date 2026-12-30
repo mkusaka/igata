@@ -77,6 +77,10 @@ impl Analyzer {
             6 => Type::Bool,
             8 => Type::Double,
             9 => Type::String,
+            19=>{
+                let desc=self.message_type(ty)?;
+                Type::Message(intern(vec![(desc.full_name().into(),Type::Bytes)])?[0].0)
+            }
             33 => Type::Uuid,
             10 => Type::Bytes,
             11 => Type::Date,
