@@ -1,0 +1,21 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(
+        vm.invoke_component("change", &[V::String("abc".into())]),
+        Ok(Some(V::String("Qbc".into())))
+    );
+    let row = V::Product(vec![
+        V::Product(vec![V::Unsigned(42), V::String("🦀".into())]),
+        V::String("東京".into()),
+    ]);
+    assert_eq!(
+        vm.invoke_component("get", std::slice::from_ref(&row)),
+        Ok(Some(row))
+    );
+    assert_eq!(vm.invoke_component("null", &[]), Err(Trap::NullReference));
+    assert_eq!(
+        vm.invoke_component("create", &[]),
+        Ok(Some(V::String("gc".into())))
+    );
+}

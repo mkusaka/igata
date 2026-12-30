@@ -131,7 +131,13 @@ interprets each byte as Latin-1 and rejects a character above U+00FF
 before allocation. Use explicit UTF-16 or UTF-8 for the full Unicode
 range. The [negative tests](../tests/component.rs) check rejection of
 both an abstract array and a 16-bit array in compact mode. The validator
-also rejects GC maps. Shared GC objects remain unsupported.
+also rejects GC maps.
+
+[Shared GC objects](../tests/guests/gc-shared.wat) are allocated and
+read under the same runtime lock as guest operations. A private struct
+can reference a shared struct or array. Reads of nested shared fields
+reuse the active lock. The shared heap has its own allocation limit and
+does not run the private heap's automatic collector.
 
 The [pipeline](../tests/guests/pipeline.wat) relays a stream and future
 through a separate GC component using opaque external references. A null
@@ -447,13 +453,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 20
+With `wit` enabled, [the component suite](../tests/component.rs) runs 21
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 9 input and adapter tests | Scalar, reference, sum and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 10 input and adapter tests | Scalar, reference, sum, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

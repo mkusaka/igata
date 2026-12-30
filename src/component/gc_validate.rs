@@ -24,7 +24,7 @@ impl Check<'_> {
             return false;
         }
         for (case, payload) in group.zip(cases) {
-            if types.supertype_of(case) != Some(base) || self.types[case].composite_type.shared {
+            if types.supertype_of(case) != Some(base) {
                 return false;
             }
             let CompositeInnerType::Struct(s) = &self.types[case].composite_type.inner else {
@@ -96,9 +96,6 @@ impl Check<'_> {
         };
         let Some(id) = id else { return false };
         let core = &self.types[id].composite_type;
-        if core.shared {
-            return false;
-        }
         match (&core.inner, def) {
             (CompositeInnerType::Array(a), D::Primitive(P::String)) => match self.encoding {
                 CanonicalOption::UTF8 | CanonicalOption::CompactUTF16 => {

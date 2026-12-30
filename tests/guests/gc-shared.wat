@@ -1,0 +1,20 @@
+(component
+  (core module $app
+    (type $text (shared (array (mut i8))))
+    (type $row (shared (struct (field i32) (field (ref null $text)))))
+    (type $box (struct (field (ref null $row)) (field (ref null $text))))
+    (func (export "change") (param (ref null $text)) (result (ref null $text))
+      local.get 0 i32.const 0 i32.const 81 array.set $text local.get 0)
+    (func (export "create") (result (ref null $text))
+      i32.const 103 i32.const 99 array.new_fixed $text 2)
+    (func (export "get") (param (ref null $box)) (result (ref null $box))
+      local.get 0 struct.get $box 0 struct.get $row 0 i32.const 42 i32.ne if unreachable end
+      local.get 0)
+    (func (export "null") (result (ref null $text)) ref.null $text))
+  (core instance $i (instantiate $app))
+  (type $bundle (tuple (tuple u32 string) string))
+  (func (export "change") (param "v" string) (result string)
+    (canon lift (core func $i "change") gc))
+  (func (export "create") (result string) (canon lift (core func $i "create") gc))
+  (func (export "get") (param "b" $bundle) (result $bundle) (canon lift (core func $i "get") gc))
+  (func (export "null") (result string) (canon lift (core func $i "null") gc)))

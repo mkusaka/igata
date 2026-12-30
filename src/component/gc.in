@@ -13,7 +13,11 @@ fn gc_handle(ty: T) -> bool {
 const GC_TOKEN: u64 = 0xc001_0000_0000_0000;
 
 impl<H: Host> Instance<H> {
-    fn gc_lift(&self, sig: Sig, ty: T, slot: u32, raw: u64, budget: &mut usize) -> R<V> {
+    fn gc_lift(&mut self, sig: Sig, ty: T, slot: u32, raw: u64, budget: &mut usize) -> R<V> {
+        Self::gc_read(&mut self.rt, sig, ty, slot, raw, budget)
+    }
+
+    fn gc_read(rt: &mut Runtime, sig: Sig, ty: T, slot: u32, raw: u64, budget: &mut usize) -> R<V> {
         if slot == u32::MAX {
             if gc_handle(ty) && raw >> 32 != GC_TOKEN >> 32 {
                 return Err(Trap::InvalidReference);
@@ -21,32 +25,51 @@ impl<H: Host> Instance<H> {
             return lift(ty, &[raw], &[], sig, budget);
         }
         debit(budget, std::mem::size_of::<V>())?;
-        let heap = &self.rt.heap;
+        if *GC_SHARED.get(slot as usize).ok_or(BAD)? {
+            // Hold the same lock as guest field and array operations. Nested
+            // shared reads re-use the scope already installed by entities.
+            return rt.entities(true, |rt| {
+                Self::gc_read_object(rt, sig, ty, slot, raw, budget)
+            });
+        }
+        Self::gc_read_object(rt, sig, ty, slot, raw, budget)
+    }
+
+    fn gc_read_object(
+        rt: &mut Runtime,
+        sig: Sig,
+        ty: T,
+        slot: u32,
+        raw: u64,
+        budget: &mut usize,
+    ) -> R<V> {
         let (array, children) = gc_shape(slot)?;
         let n = if array {
-            usize::try_from(heap.array_len(raw)?).map_err(|_| LIMIT)?
+            usize::try_from(rt.heap.array_len(raw)?).map_err(|_| LIMIT)?
         } else {
             children.len()
         };
-        let at = |i: usize| -> R<u64> {
+        let at = |rt: &Runtime, i: usize| -> R<u64> {
             let x = if array {
-                heap.array_get(raw, i as u64)?
+                rt.heap.array_get(raw, i as u64)?
             } else {
-                heap.struct_get(raw, i as u32)?
+                rt.heap.struct_get(raw, i as u32)?
             };
             Ok(x as u64)
         };
         match ty {
             T::Sum(cases) => {
-                let actual = heap.type_id(raw)?;
+                let actual = rt.heap.type_id(raw)?;
                 let index = actual.checked_sub(slot + 1).ok_or(BAD)?;
                 let case = *cases.get(index as usize).ok_or(BAD)?;
                 let payload = if case == T::Unit {
                     None
                 } else {
                     let (_, fields) = gc_shape(actual)?;
-                    let value = heap.struct_get(raw, 0)? as u64;
-                    Some(Box::new(self.gc_lift(sig, case, fields[0], value, budget)?))
+                    let value = rt.heap.struct_get(raw, 0)? as u64;
+                    Some(Box::new(Self::gc_read(
+                        rt, sig, case, fields[0], value, budget,
+                    )?))
                 };
                 Ok(V::Case(index, payload))
             }
@@ -54,7 +77,7 @@ impl<H: Host> Instance<H> {
                 debit(budget, n.checked_mul(3).ok_or(LIMIT)?)?;
                 let mut units = Vec::with_capacity(n);
                 for i in 0..n {
-                    units.push(at(i)? as u16);
+                    units.push(at(rt, i)? as u16);
                 }
                 Ok(V::String(String::from_utf16(&units).map_err(|_| BAD)?))
             }
@@ -62,7 +85,7 @@ impl<H: Host> Instance<H> {
                 debit(budget, n)?;
                 let mut bytes = Vec::with_capacity(n);
                 for i in 0..n {
-                    bytes.push(at(i)? as u8);
+                    bytes.push(at(rt, i)? as u8);
                 }
                 if ty == T::String && sig.encoding == 2 {
                     debit(budget, n)?;
@@ -90,7 +113,8 @@ impl<H: Host> Instance<H> {
                         _ => return Err(BAD),
                     };
                     let child = children[if array { 0 } else { i }];
-                    fields.push(self.gc_lift(sig, inner, child, at(i)?, budget)?);
+                    let value = at(rt, i)?;
+                    fields.push(Self::gc_read(rt, sig, inner, child, value, budget)?);
                 }
                 Ok(if matches!(ty, T::List(_)) {
                     V::List(fields)
@@ -168,6 +192,15 @@ impl<H: Host> Instance<H> {
             _ => return Err(BAD),
         }
         self.rt.tick(1 + fields.len() as u64 / 64)?;
+        if GC_SHARED[slot as usize] {
+            return self.rt.entities(true, |rt| {
+                if array {
+                    rt.heap.array_fixed(slot, &fields)
+                } else {
+                    rt.heap.struct_new(concrete, &fields)
+                }
+            });
+        }
         if self.rt.heap.pressure(fields.len() as u64) {
             let keep = roots.len();
             roots.extend_from_slice(&self.values);

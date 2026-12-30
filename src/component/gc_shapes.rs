@@ -22,6 +22,7 @@ fn field(t: StorageType) -> u32 {
 pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -> Res<()> {
     let mut funcs = Vec::new();
     let mut shapes = Vec::new();
+    let mut shared = Vec::new();
     let mut lift = vec![u32::MAX; lifts];
     let mut lower = vec![u32::MAX; lowers];
     if !wasm.is_empty() {
@@ -35,6 +36,7 @@ pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -
                 Payload::TypeSection(groups) => {
                     for group in groups {
                         for ty in group?.into_types() {
+                            shared.push(ty.composite_type.shared);
                             let data = match ty.composite_type.inner {
                                 CompositeInnerType::Array(a) => {
                                     (true, vec![field(a.0.element_type)])
@@ -98,6 +100,7 @@ pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -
             }
         }
     }
+    writeln!(out, "static GC_SHARED:&[bool]=&{shared:?};")?;
     writeln!(out, "static GC_LIFTS:&[u32]=&{lift:?};")?;
     writeln!(out, "static GC_LOWERS:&[u32]=&{lower:?};")?;
     out.push_str("static GC_SHAPES:&[(bool,&[u32])]=&[");
