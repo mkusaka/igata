@@ -207,3 +207,23 @@ cases and leaves untested combinations open.
   changes are tested on isolated branches before integration. Continue
   auditing cross-task switching, draft encodings, SQL operator coverage
   and performance on larger workloads independently of CI status.
+
+## Cross-task execution and code size
+
+The dispatcher executes an explicit switch before returning to its caller
+and holds a completed peer result for the original token. The cooperative
+guest checks 4,096 round trips without external polling between switches.
+The [integration run](https://github.com/mkusaka/igata/actions/runs/52724990721)
+also exercised all 44 component tests.
+
+Fusing local tee results reduced generated source enough that the
+[sharding fixture](../tests/sharding.rs) no longer emitted multiple Rust
+packages. The 2,800-addition halves were increased to 6,200 with updated
+result checks. Split assertions, fuel checks and the 180,000-byte group
+target remain unchanged. [All targets](https://github.com/mkusaka/igata/actions/runs/52727897017)
+passed with the larger fixture.
+
+The SQL workload now has its own locked dependencies. Its expanded
+operator inventory, geography semantics and graph support remain under
+test. The [optimization audit](optimization-audit.md) distinguishes
+measured kernels from broader throughput claims.

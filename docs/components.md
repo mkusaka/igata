@@ -499,6 +499,10 @@ checks both orders, including a cancellation delivered by a waitable-set
 poll. Dropping a borrow after either resolution operation is too late,
 even if the core function has not returned yet.
 
+For numeric list and stream representations, see the
+[GC transfer details](component-gc-details.md) and the
+[paired benchmarks](component-gc-performance.md).
+
 ## Async component calls
 
 Use `component_start(name, args)` for cooperative entry. A pending token
@@ -710,7 +714,7 @@ projects split across three Cargo code shards.
 | 18 input and adapter tests | GC signature inference, scalar, reference, flat multi-value records, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 4 graph tests | Independent instances, recursive core type aliases, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 6 resource tests | GC reference and 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
-| 6 channel tests | Future bit validation, forwarding finite inputs to pending reads, GC arrays, result cells, buffer lifetimes, invalid options, cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
+| 7 channel tests | Future bit validation, forwarding finite inputs to pending reads, GC arrays, result cells, buffer lifetimes, invalid options, cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 9 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
