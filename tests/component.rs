@@ -210,6 +210,7 @@ fn channel_payloads_move_nested_handles() {
 
 #[test]
 fn nested_async_calls_resume_across_invocations() {
+    run_fixture("gc-queued", include_str!("fixtures/gc-queued.in"));
     run_fixture("deferred", include_str!("fixtures/deferred.in"));
 }
 

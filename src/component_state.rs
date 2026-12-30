@@ -24,6 +24,8 @@ pub struct Scheduler {
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,
     pub tasks: BTreeMap<u32, Subtask>,
+    /// Raw flat parameters retained until the callee accepts the task.
+    pub starting: BTreeMap<u32, Vec<u64>>,
     pub loans: BTreeMap<u32, Vec<u32>>,
     pub lent: BTreeMap<u32, u32>,
     pub outstanding: usize,
@@ -56,6 +58,11 @@ impl Scheduler {
                 .filter(|t| t.gc && !t.delivered)
                 .map(|t| t.destination),
         );
+        for (id, words) in &self.starting {
+            if self.tasks.get(id).is_some_and(|task| task.gc) {
+                roots.extend_from_slice(words);
+            }
+        }
         roots.extend(self.ends.values().filter_map(|e| e.buffer?.gc));
         if let Some(task) = &self.task
             && task.reuse

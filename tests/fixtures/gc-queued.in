@@ -1,0 +1,12 @@
+use igata_guest::{ComponentValue::Unsigned as N, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for n in [0, 255, 17, 42] {
+        assert_eq!(vm.invoke_component("hold", &[]), Ok(None));
+        assert_eq!(vm.invoke_component("queue", &[N(n)]), Ok(None));
+        vm.rt.collect(&[]).unwrap();
+        assert_eq!(vm.invoke_component("open", &[]), Ok(None));
+        assert_eq!(vm.invoke_component("finish", &[]), Ok(Some(N(n))));
+        assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    }
+}

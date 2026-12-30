@@ -571,6 +571,15 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         }
         let index = name.parse::<usize>().map_err(|_| BAD)?;
+        self.call_binding(index, base, count, None)
+    }
+    fn call_binding(
+        &mut self,
+        index: usize,
+        base: usize,
+        count: usize,
+        queued: Option<u32>,
+    ) -> R<Vec<u64>> {
         let &binding = LOWER.get(index).ok_or(BAD)?;
         if let Lower::Async(op) = binding {
             let args = self.values[base..base + count].to_vec();
@@ -587,6 +596,12 @@ impl<H: Host> Instance<H> {
                 {
                     return Err(BAD);
                 }
+                if queued.is_none()
+                    && (sig.packed || sig.async_ && !sig.gc)
+                    && self.under_pressure(ordinal)?
+                {
+                    return self.queue_start(index, sig, base, count);
+                }
                 ("", "", sig, Some(ordinal))
             }
             _ => {
@@ -597,7 +612,7 @@ impl<H: Host> Instance<H> {
             }
         };
         if sig.gc {
-            return self.gc_import(index, sig, base, count);
+            return self.gc_import(index, sig, base, count, queued);
         }
         let result = sig.result.layout(sig.word);
         let params = T::Product(sig.params);
@@ -646,6 +661,7 @@ impl<H: Host> Instance<H> {
                     dst.map_or(0, |r| r.start as u64),
                     call,
                     loans,
+                    queued,
                 );
             }
             let value = self.bridge(ordinal, &values, false)?;
@@ -653,7 +669,14 @@ impl<H: Host> Instance<H> {
         }
         if sig.async_ {
             let call = self.host.canonical_start(interface, function, &values)?;
-            return self.start_subtask(index, sig, dst.map_or(0, |r| r.start as u64), call, loans);
+            return self.start_subtask(
+                index,
+                sig,
+                dst.map_or(0, |r| r.start as u64),
+                call,
+                loans,
+                None,
+            );
         }
         let value = self.host.canonical(interface, function, &values)?;
         self.lower_result(sig, value, dst)

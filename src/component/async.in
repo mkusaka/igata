@@ -34,6 +34,7 @@ enum Async {
 const INVALID: Trap = Trap::InvalidReference;
 const BLOCKED: u32 = u32::MAX;
 const SUBTASK_RETURNED: u32 = 2;
+const CANCELLED_BEFORE_START: u32 = 3;
 const CANCELLED_BEFORE_RETURN: u32 = 4;
 type Event = [u32; 3];
 
@@ -238,6 +239,69 @@ impl<H: Host> Instance<H> {
             vm.rt.heap.struct_set(destination, 0, word as u128)
         })
     }
+    fn under_pressure(&mut self, ordinal: usize) -> R<bool> {
+        let (owner, _, sig) = *LIFT.get(ordinal).ok_or(BAD)?;
+        let s = self.scheduler();
+        Ok(sig.async_
+            && owner != s.owner
+            && s.parked
+                .get(&owner)
+                .is_some_and(|r| r.scheduler.pressure != 0))
+    }
+    fn queue_start(&mut self, binding: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
+        let id = self.reserve_handles(1)?;
+        let words = self.values[base..base + count].to_vec();
+        let s = self.scheduler();
+        s.starting.insert(id, words);
+        s.tasks.insert(
+            id,
+            Subtask {
+                binding,
+                token: 0,
+                destination: 0,
+                gc: sig.gc,
+                cancelling: false,
+                delivered: false,
+            },
+        );
+        Ok(vec![u64::from(id) << 4])
+    }
+    // An indirect argument record belongs to the caller until STARTED.
+    // Delay lifting and handle transfers so early cancellation consumes neither.
+    fn poll_start(&mut self, id: u32, task: Subtask) -> R<Option<u32>> {
+        let Lower::Guest(ordinal, _) = LOWER[task.binding] else {
+            return Err(BAD);
+        };
+        if task.cancelling {
+            let s = self.scheduler();
+            s.starting.remove(&id);
+            s.tasks.get_mut(&id).ok_or(INVALID)?.delivered = true;
+            return Ok(Some(CANCELLED_BEFORE_START));
+        }
+        if self.under_pressure(ordinal)? {
+            return Ok(None);
+        }
+        let args = self.scheduler().starting.remove(&id).ok_or(INVALID)?;
+        let base = self.values.len();
+        self.values.extend_from_slice(&args);
+        let result = self.call_binding(task.binding, base, args.len(), Some(id));
+        self.values.truncate(base);
+        match result {
+            Ok(status) if status == [SUBTASK_RETURNED as u64] => {
+                self.scheduler()
+                    .tasks
+                    .get_mut(&id)
+                    .ok_or(INVALID)?
+                    .delivered = true;
+                Ok(Some(SUBTASK_RETURNED))
+            }
+            Ok(status) if status == [(u64::from(id) << 4) | 1] => Ok(Some(1)),
+            other => {
+                self.discard_subtask(id)?;
+                Err(other.err().unwrap_or(BAD))
+            }
+        }
+    }
     fn start_subtask(
         &mut self,
         binding: usize,
@@ -245,6 +309,7 @@ impl<H: Host> Instance<H> {
         destination: u64,
         call: ComponentCall,
         loans: Vec<u32>,
+        queued: Option<u32>,
     ) -> R<Vec<u64>> {
         let code = match call {
             ComponentCall::Ready(value) => {
@@ -252,7 +317,10 @@ impl<H: Host> Instance<H> {
                 SUBTASK_RETURNED
             }
             ComponentCall::Pending(token) => {
-                let id = self.reserve_handles(1)?;
+                let id = match queued {
+                    Some(id) => id,
+                    None => self.reserve_handles(1)?,
+                };
                 if !loans.is_empty() {
                     let s = self.scheduler();
                     if s.outstanding + loans.len() > 65536 {
@@ -287,6 +355,9 @@ impl<H: Host> Instance<H> {
             return Ok(None);
         }
         self.rt.tick(1)?;
+        if self.scheduler().starting.contains_key(&id) {
+            return self.poll_start(id, task);
+        }
         let (sig, call) = match *LOWER.get(task.binding).ok_or(BAD)? {
             Lower::Host(_, _, sig) => (sig, self.host.canonical_poll(task.token, task.cancelling)?),
             Lower::Guest(ordinal, sig) => {
@@ -337,6 +408,7 @@ impl<H: Host> Instance<H> {
     fn discard_subtask(&mut self, id: u32) -> R<()> {
         let s = self.scheduler();
         s.tasks.remove(&id);
+        s.starting.remove(&id);
         s.membership.remove(&id);
         self.release_loans(id)
     }
@@ -550,6 +622,7 @@ impl<H: Host> Instance<H> {
                     return Err(INVALID);
                 }
                 s.tasks.remove(&id);
+                s.starting.remove(&id);
                 s.membership.remove(&id);
             }
             CancelSubtask(asynchronous) => {

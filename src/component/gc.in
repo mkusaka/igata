@@ -402,7 +402,14 @@ impl<H: Host> Instance<H> {
         Ok(object)
     }
 
-    fn gc_import(&mut self, index: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
+    fn gc_import(
+        &mut self,
+        index: usize,
+        sig: Sig,
+        base: usize,
+        count: usize,
+        queued: Option<u32>,
+    ) -> R<Vec<u64>> {
         let reuse = matches!(LOWER[index],Lower::Guest(i,_) if LIFT[i].2.gc);
         let sig = Sig { reuse, ..sig };
         let cell = sig.packed && sig.result != T::Unit;
@@ -458,7 +465,7 @@ impl<H: Host> Instance<H> {
                 }
                 _ => return Err(BAD),
             };
-            return self.start_subtask(index, sig, destination, call, loans);
+            return self.start_subtask(index, sig, destination, call, loans, queued);
         }
         let result = match LOWER[index] {
             Lower::Guest(ordinal, _) => self.bridge(ordinal, &args, reuse)?,

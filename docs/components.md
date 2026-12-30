@@ -359,8 +359,12 @@ deferring to the parent. A worker can yield across parent calls while
 its implicit thread is parked. The deferred guest checks this from
 inside two nested core continuations. The stackful
 bridge parks the entire core continuation chain on a deferred wait. Callback waits are handled at the
-callback boundary. Backpressure rejects new async entries without queuing
-them. There is no background executor advancing nested tasks between polls.
+callback boundary. Backpressure queues nested asynchronous lowerings in STARTING.
+The caller retains indirect argument storage until the next progress event.
+A poll after release can report STARTED or immediate completion. Cancellation
+before acceptance returns status 3 without lifting arguments. The [GC
+queue test](../tests/guests/gc-queued.wat) collects while an array argument
+is reachable only through the queue. There is no background executor advancing nested tasks between polls.
 
 The compiler caps expansion at 4,096 component instances, 24 levels and
 512 MiB of cumulative input and lexical environment charges. An instance
@@ -479,7 +483,7 @@ Waitable sets use deterministic round-robin delivery. Polling consumes fuel.
 A waiting guest can pass control to a ready cooperative thread. A wait
 or synchronous channel operation with no possible producer traps. Blocking
 host I/O and concurrent external entry into one component are unsupported.
-Backpressure counters reject new async entry until released. Runtime
+Direct host entry under backpressure returns a resource limit error. Runtime
 cancellation and deadlines remain independent of protocol cancellation.
 The host owns external work and any cleanup of outstanding tokens after
 a hard interrupt. Snapshots cannot rewind an external service.

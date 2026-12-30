@@ -27,6 +27,17 @@ fn main() {
     let ok = |v| Ok(Some(N(v)));
     let depth = vm.rt.limits.max_call_depth;
     let bound = vm.rt.limits.max_stack_values;
+    assert_eq!(vm.invoke_component("hold", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("hold", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("start", &[N(0), N(77)]), ok(0));
+    assert_eq!(vm.invoke_component("cancel", &[]), ok(3));
+    assert_eq!(vm.invoke_component("start", &[N(0), N(5)]), ok(0));
+    assert_eq!(vm.invoke_component("open", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("progress", &[]), ok(0));
+    assert_eq!(vm.invoke_component("open", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("progress", &[]), ok(1));
+    assert_eq!(vm.invoke_component("finish", &[N(1)]), ok(45));
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     for input in 1..21 {
         assert_eq!(vm.invoke_component("deliver", &[N(input)]), Ok(None));
         assert_eq!(vm.invoke_component("finish", &[N(0)]), ok(input));
