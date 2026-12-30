@@ -106,7 +106,7 @@ impl<'a> Execution<'a> {
         match v {
             Value::Json(j) => self.bytes(j.bytes()?),
             Proto(v) => self.payload(v),
-            Bytes(b) => self.bytes(b.len()),
+            Bytes(b) | Message(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
                 self.bytes(std::mem::size_of_val(a.as_slice()))?;
@@ -177,6 +177,7 @@ pub enum Value {
     Enum { number: i64, name: String },
     Uuid(SqlUuid),
     Proto(Box<Value>),
+    Message(Vec<u8>),
     Array(Vec<Value>),
     Struct(Vec<(String, Value)>),
     Double(Float64),
@@ -427,6 +428,7 @@ enum DefinitionKind {
 }
 #[derive(Clone, Default)]
 struct Routines {
+    files: Vec<Rc<[u8]>>,
     session: Rc<Session>,
     definitions: Vec<(String, Rc<str>, DefinitionKind)>,
     procedures: BTreeMap<String, Rc<Procedure>>,
@@ -586,6 +588,7 @@ enum Expr {
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
     ProtoField(Box<Expr>, String, bool),
+    Dynamic(Box<plan::dynamic::Action>),
     Context(Rc<Session>, Box<Expr>),
     Protect(Rc<Session>, String, Vec<Expr>, bool),
     Ref(Column),
@@ -600,6 +603,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         (Null, _) => Ok(Null),
         (v, Type::Int32 | Type::Uint32 | Type::Uint64 | Type::Float32)
         | (v @ (Int32(_) | Uint32(_) | Uint64(_) | Float32(_)), _) => widths::cast(v, ty),
+        (Message(bytes), Type::Bytes) => Ok(Bytes(bytes)),
         (Proto(v), Type::Bytes) => proto::wire(&v).map(Bytes),
         (Uuid(id), Type::String) => Ok(Text(id.to_string())),
         (Uuid(id), Type::Bytes) => Ok(Bytes(id.0.to_vec())),
@@ -766,6 +770,7 @@ impl Expr {
                     _ => Err("expected context key".into()),
                 };
             }
+            Self::Dynamic(action) => return action.eval(row, tables),
             Self::ProtoField(expr, name, has) => {
                 return proto::field(expr.eval(row, tables)?, name, *has);
             }
@@ -2277,10 +2282,15 @@ enum Op {
     Window(Box<Scan>, Vec<Window>),
 }
 
-fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column)> {
+fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column,bool)> {
     let Expr::Function(name, args) = on else {
         return None;
     };
+    if name=="$and"{
+        // A scalar equality bounds the candidate set. Evaluate the complete
+        // predicate again for surviving rows, including residual comparisons.
+        return args.iter().find_map(|test| equality_keys(test,left,right)).map(|(a,b,_)|(a,b,false))
+    }
     if name != "$equal" {
         return None;
     }
@@ -2289,7 +2299,7 @@ fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column
     };
     [(*a, *b), (*b, *a)]
         .into_iter()
-        .find(|(l, r)| left.ids.contains(l) && right.ids.contains(r))
+        .find(|(l, r)| left.ids.contains(l) && right.ids.contains(r)).map(|(l,r)|(l,r,true))
 }
 
 impl Scan {
@@ -2546,10 +2556,10 @@ impl Scan {
                 // Preserve input order and duplicate matches. NULL keys
                 // never compare equal, including NULL on both sides.
                 let keys = equality_keys(on, left, right)
-                    .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_))));
+                    .filter(|(_, key,_)| !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_))));
                 let mut index = BTreeMap::<&Value, Vec<usize>>::new();
                 let mut all = vec![];
-                if let Some((_, key)) = keys {
+                if let Some((_, key,_)) = keys {
                     for (i, row) in rhs.iter().enumerate() {
                         if row[&key] != Null && !nan(&row[&key]) {
                             index.entry(&row[&key]).or_default().push(i);
@@ -2568,7 +2578,7 @@ impl Scan {
                 }
                 for l in lhs {
                     let mut found = false;
-                    let candidates = if let Some((key, _)) = keys {
+                    let candidates = if let Some((key, _,_)) = keys {
                         index.get(&l[&key]).map_or(&[][..], Vec::as_slice)
                     } else {
                         &all
@@ -2577,7 +2587,7 @@ impl Scan {
                     for &i in candidates {
                         let mut row = l.clone();
                         row.0.extend(rhs[i].0.clone());
-                        if keys.is_some() || on.eval(&row, tables)? == Bool(true) {
+                        if keys.is_some_and(|(_,_,exact)|exact) || on.eval(&row, tables)? == Bool(true) {
                             matched[i] = true;
                             found = true;
                             tables.rows(1)?;

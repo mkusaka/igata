@@ -462,7 +462,7 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
         Enum { name, .. } | Text(name) => Str(name.clone()),
         Proto(inner) => child(inner)?,
         Uuid(id) => Str(id.to_string()),
-        Bytes(b) => Str(base64(b)),
+        Bytes(b) | Message(b) => Str(base64(b)),
         Array(values) => List(values.iter().map(child).collect::<ResultOf<_>>()?),
         Struct(fields) => {
             let mut seen = BTreeSet::new();
