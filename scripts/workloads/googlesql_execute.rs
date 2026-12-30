@@ -402,6 +402,7 @@ enum ConstraintKind {
 
 #[derive(Clone, Default)]
 struct TableRules {
+    layout: Vec<Rc<Formula>>,
     value_table: bool,
     columns: Vec<ColumnRule>,
     constraints: Vec<Constraint>,

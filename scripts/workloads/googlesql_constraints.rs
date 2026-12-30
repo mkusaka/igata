@@ -60,6 +60,28 @@ impl TableRules {
                 return Err("unresolved generated column dependency".into());
             }
         }
+        if self.layout.iter().any(|key|!key.inputs.is_subset(&resolved)){
+            return Err("cannot remove a table layout column".into())
+        }
+        Ok(())
+    }
+
+    // Group equal partition keys and cluster within each partition.
+    // Evaluate keys before publishing the new table or changing any row.
+    pub(super) fn arrange(&self, table:&mut Table,db:&Execution<'_>)->ResultOf<()> {
+        if self.layout.is_empty(){return Ok(())}
+        db.work(table.rows.len().saturating_mul(self.columns.len()+self.layout.len()))?;
+        db.bytes(table.rows.len().saturating_mul(self.layout.len()).saturating_mul(std::mem::size_of::<Value>()))?;
+        let mut keyed=Vec::with_capacity(table.rows.len());
+        for values in table.rows.drain(..){
+            let mut row=Row::default();
+            for (col,v) in self.columns.iter().zip(&values){if let Some(id)=col.id{row.insert(id,v.clone())}}
+            let key=self.layout.iter().map(|k|k.expr.eval(&row,db)).collect::<ResultOf<Vec<_>>>()?;
+            for item in &key{db.payload(item)?;}
+            keyed.push((key,values));
+        }
+        keyed.sort_by(|a,b|a.0.cmp(&b.0));
+        table.rows.extend(keyed.into_iter().map(|(_,v)|v));
         Ok(())
     }
     pub(super) fn generate(&self, values: &mut [Value], db: &Execution<'_>) -> ResultOf<()> {
