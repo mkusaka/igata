@@ -337,6 +337,28 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
     })
 }
 
+// Scalars have no side effects. GC fields can use their bits directly
+// without allocating a one-word flattened argument vector.
+#[inline]
+fn scalar_bits(t: T, value: &V) -> Option<u64> {
+    Some(match (t, value) {
+        (T::Bool, V::Bool(x)) => u64::from(*x),
+        (T::U8, V::Unsigned(x)) if *x <= u8::MAX as u64 => *x,
+        (T::U16, V::Unsigned(x)) if *x <= u16::MAX as u64 => *x,
+        (T::U32, V::Unsigned(x)) if *x <= u32::MAX as u64 => *x,
+        (T::U64, V::Unsigned(x)) => *x,
+        (T::Flags(n), V::Unsigned(x)) if *x < 1 << n => *x,
+        (T::S8, V::Signed(x)) if i8::try_from(*x).is_ok() => *x as u32 as u64,
+        (T::S16, V::Signed(x)) if i16::try_from(*x).is_ok() => *x as u32 as u64,
+        (T::S32, V::Signed(x)) if i32::try_from(*x).is_ok() => *x as u32 as u64,
+        (T::S64, V::Signed(x)) => *x as u64,
+        (T::Char, V::Char(x)) => *x as u64,
+        (T::F32, V::F32(x)) => x.to_bits() as u64,
+        (T::F64, V::F64(x)) => x.to_bits(),
+        _ => return None,
+    })
+}
+
 impl<H: Host> Instance<H> {
     // Do not borrow guest memory across a possible realloc. A lowered import
     // can allocate its return buffer while its Wasm caller is suspended.
@@ -435,21 +457,12 @@ impl<H: Host> Instance<H> {
     }
 
     fn lower_value(&mut self, t: T, value: &V, sig: Sig, out: &mut Vec<u64>) -> R<()> {
+        if let Some(raw) = scalar_bits(t, value) {
+            out.push(raw);
+            return Ok(());
+        }
         let end = out.len() + t.layout(sig.word).flat;
         let raw = match (t, value) {
-            (T::Bool, V::Bool(x)) => u64::from(*x),
-            (T::U8, V::Unsigned(x)) if *x <= u8::MAX as u64 => *x,
-            (T::U16, V::Unsigned(x)) if *x <= u16::MAX as u64 => *x,
-            (T::U32, V::Unsigned(x)) if *x <= u32::MAX as u64 => *x,
-            (T::U64, V::Unsigned(x)) => *x,
-            (T::Flags(n), V::Unsigned(x)) if *x < 1 << n => *x,
-            (T::S8, V::Signed(x)) if i8::try_from(*x).is_ok() => *x as u32 as u64,
-            (T::S16, V::Signed(x)) if i16::try_from(*x).is_ok() => *x as u32 as u64,
-            (T::S32, V::Signed(x)) if i32::try_from(*x).is_ok() => *x as u32 as u64,
-            (T::S64, V::Signed(x)) => *x as u64,
-            (T::Char, V::Char(x)) => *x as u64,
-            (T::F32, V::F32(x)) => x.to_bits() as u64,
-            (T::F64, V::F64(x)) => x.to_bits(),
             (T::Stream(_), V::List(values)) => self.feed_end(t, values)? as u64,
             (T::Future(_), V::Case(0, Some(v))) => {
                 self.feed_end(t, std::slice::from_ref(v.as_ref()))? as u64
