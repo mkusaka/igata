@@ -87,7 +87,7 @@ The [canonical ABI](https://github.com/WebAssembly/component-model/blob/5a1a972d
 
 ## Polling sparse waitable sets
 
-A reverse index orders waitable IDs within each set. The scheduler snapshots the members before polling because event delivery can change membership. For up to 16 total memberships the snapshot fits inline and the small table can be scanned directly. The [first indexed implementation](https://github.com/mkusaka/igata/actions/runs/52751538076) reduced the 4,096 unrelated member case from 5.49 ms to 71–74 µs per 1,024 polls, but added about 10% overhead with no unrelated members.
+The first reverse index ordered waitable IDs within each set. The scheduler copied the members before polling because event delivery can change membership. For up to 16 total memberships the snapshot fit inline and the small table could be scanned directly. The [first indexed implementation](https://github.com/mkusaka/igata/actions/runs/52751538076) reduced the 4,096 unrelated member case from 5.49 ms to 71–74 µs per 1,024 polls, but added about 10% overhead with no unrelated members.
 
 A [paired release run](https://github.com/mkusaka/igata/actions/runs/52752580373) compared 0b652f79 with 4f4e5e6c after adding the small-table path. The driver polled one idle member 1,024 times per sample and assigned unrelated members to a second set. Each column gives two medians in microseconds after warmup. The order was baseline, candidate, candidate, baseline.
 
@@ -228,3 +228,65 @@ The [linear driver](../tests/fixtures/error-deterministic.in) compares the
 profile against [full execution](../tests/fixtures/error-full.in), including an
 invalid spawn index. The [GC driver](../tests/fixtures/gc-error-deterministic.in)
 checks malformed byte arrays and handle cleanup.
+
+## Independent waitable sets
+
+A single delivery cursor shared by the entire instance let frequent events in
+one set repeatedly move the next poll of another set back to its first member.
+Each set now has its own cursor and an ordered index of unresolved subtasks and
+endpoints with pending events. Membership counts include idle endpoints so a
+nonempty set still cannot be dropped. Moving a waitable, delivering an event,
+closing an endpoint and forwarding a stream all update the receiving set.
+Diagnostic enumeration still includes idle members.
+
+A poll visits the suffix after the cursor and then wraps to the prefix.
+It copies at most 16 candidate IDs to the stack at a time so polling can reenter
+a sibling without keeping a table borrow. The [interleaved test](../tests/guests/fair-poll.wat)
+rearms each reader immediately and consumes another set between polls.
+The [host driver](../tests/fixtures/fair-poll.in) also tests a group of up to
+512 pending subtasks where only the final member can complete on the first pass.
+
+The [paired release run](https://github.com/mkusaka/igata/actions/runs/52777791162)
+times 1,024 empty polls of one idle reader plus the listed extra members.
+Each cell gives two medians in microseconds after five warmups and 31 measured
+samples in baseline, candidate, candidate, baseline order. Input construction
+and registration are outside the timed loop. The measurement describes idle
+endpoints. Unresolved host subtasks still require actual polling.
+
+| Extra members | Location | Membership scan | Ready index |
+| ---: | --- | ---: | ---: |
+| 0 | None | 32.19 / 31.58 | 28.75 / 29.00 |
+| 64 | Other set | 39.11 / 38.93 | 28.81 / 29.41 |
+| 4,096 | Other set | 43.77 / 43.17 | 28.76 / 28.88 |
+| 64 | Same set | 681.19 / 681.12 | 28.80 / 28.99 |
+| 512 | Same set | 5273.94 / 5344.48 | 28.92 / 28.84 |
+| 4,096 | Same set | 69458.90 / 73807.65 | 28.72 / 28.74 |
+
+Reproduce with `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh wait`.
+
+## Numeric streams across linear memories
+
+Numeric channel transfers between two linear memories used to copy the complete
+payload into a temporary vector. They now call the core memory-copy routine.
+It checks both spans and handles overlap and aliased shared memory. The existing
+cross-memory byte cap and fuel charge are unchanged.
+
+The [round-trip workload](../scripts/workloads/component_memory.wat) transfers a
+byte stream 128 times in both directions between 32-bit and 64-bit memories.
+It clears the final byte before each return trip, checks both event payloads
+and returns the restored value. The [driver](../tests/fixtures/memory-stream.in)
+checks every byte, endpoint cleanup and the first out-of-bounds size.
+
+The [paired release run](https://github.com/mkusaka/igata/actions/runs/52778547967)
+reports two medians in microseconds for 256 copies after five warmups and 31
+samples in baseline, candidate, candidate, baseline order. The two 256 KiB
+baseline results differ substantially, so use the range for that size.
+
+| Bytes per transfer | Staged copy | Core copy |
+| ---: | ---: | ---: |
+| 64 | 59.97 / 58.36 | 57.01 / 57.76 |
+| 4,096 | 81.84 / 80.68 | 68.41 / 65.35 |
+| 65,536 | 356.67 / 354.10 | 208.16 / 211.31 |
+| 262,144 | 2278.69 / 1151.99 | 580.38 / 590.69 |
+
+Reproduce with `IGATA_BASE=baseline-igata IGATA_BIN=candidate-igata bash scripts/perf-component-gc.sh memory`.
