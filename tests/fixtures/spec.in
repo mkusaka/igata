@@ -5,6 +5,14 @@ use igata_guest::{Host, Instance, Limits, Trap};
 struct Spectest(Option<u32>);
 impl Host for Spectest {
     fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+        if module == "spectest" {
+            return match name {
+                "global_i32" | "global_i64" => Ok(666),
+                "global_f32" => Ok(666.6_f32.to_bits() as u64),
+                "global_f64" => Ok(666.6_f64.to_bits()),
+                _ => Err(Trap::UnknownImport),
+            };
+        }
         if (module, name) != ("env", "g") {
             return Err(Trap::UnknownImport);
         }
@@ -31,6 +39,9 @@ impl Host for Spectest {
 }
 
 fn matches_value(expected: &str, actual: u128) -> bool {
+    if expected.contains('|') {
+        return expected.split('|').any(|alternative| matches_value(alternative, actual));
+    }
     if let Some((kind, lanes)) = expected.split_once(':') {
         let width = if kind == "f32" { 32 } else { 64 };
         return lanes
