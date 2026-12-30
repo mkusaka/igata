@@ -640,7 +640,7 @@ static inline bool igata_global_matches(const igata_import_t *decl, const wasm_g
         return type->kind == WASM_EXTERN_GLOBAL && type->flags == decl->flags &&
             type->writable == decl->writable && type->value.kind == kind;
     }
-    if (!g->instance || g->index >= IGATA_EXPORT_COUNT || igata_ref_kind(kind)) return false;
+    if (!g->instance || g->index >= IGATA_EXPORT_COUNT) return false;
     const igata_entity_t *info = &igata_entities[g->index];
     return info->kind == WASM_EXTERN_GLOBAL && info->index == g->raw &&
         info->shared == decl->flags && info->writable == decl->writable && info->value == kind;

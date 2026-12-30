@@ -230,15 +230,16 @@ The [C example](../tests/fixtures/c_api_globals.c) exercises start,
 callback reentry through an imported global, aliases, mutations across
 instances and both halves of a v128.
 
-A matching numeric or vector global defined by a live instance of the
+A matching global defined by a live instance of the
 same archive can also satisfy an import in the same store. The provider
 and consumer access the same cell, including during start, trap unwinding,
 and calls through runtime-defined functions. The [linked global example](../tests/fixtures/c_api_global_links.c)
 checks mutability, type and sharing mismatches, v128 lanes, and concurrent
-updates by a dynamic function and a compiled one. A guest-defined reference
-global cannot be imported across instances.
+updates by a dynamic function and a compiled one. Guest-defined reference
+globals use the same store tokens as linked tables. The example exercises
+function and object identity on both sides of the link.
 
-A mutable funcref or externref cell binds to one live guest at a time.
+A host-created mutable funcref or externref cell binds to one live guest at a time.
 Aliases in that guest share the same storage. The host can read and
 call a guest function stored in the cell and replace it with another
 reference from the same guest. To bind it to a new instance, release

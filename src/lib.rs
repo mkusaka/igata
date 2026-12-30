@@ -780,10 +780,11 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
                     "if let Some(cell) = rt.bound_global(i) {
                         let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
                         if store {
-                            *value = u128::from(x[h-1]) | (u128::from(hi[h-1]) << 64);
+                            *value = rt.encode_global(i,u128::from(x[h-1]) | (u128::from(hi[h-1]) << 64))?;
                         } else {
-                            x[h] = *value as u64;
-                            hi[h] = (*value >> 64) as u64;
+                            let decoded = rt.decode_global(i,*value);
+                            x[h] = decoded as u64;
+                            hi[h] = (decoded >> 64) as u64;
                         }
                         return Ok(());
                     }",
@@ -1007,7 +1008,7 @@ native-simd=[]
     if capi && !m.tags.is_empty() {
         root.push_str("rt.bound_tags=host.bound_tags();");
     }
-    if m.capi_tables > 0 {
+    if m.capi_tables > 0 || !m.capi_global_exports.is_empty() {
         root.push_str("host.bind_tables(&mut rt)?;");
     }
     if m.capi_memories > 0 {
@@ -1022,7 +1023,7 @@ native-simd=[]
         root.push_str("if rt.total_pages()>u64::from(limits.max_pages){return Err(Trap::ResourceLimitExceeded)}");
     }
     if m.capi_globals > 0 {
-        root.push_str("rt.bound_globals = host.bound_globals()?.into_iter().map(Some).collect();");
+        root.push_str("rt.bound_globals = host.bound_globals()?.into_iter().map(Some).collect();rt.bound_links=host.bound_links();");
     }
     root.push_str(&m.init);
     if !m.capi_table_exports.is_empty() {

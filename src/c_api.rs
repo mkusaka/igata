@@ -62,7 +62,7 @@ fn types(values: &[ValType]) -> Res<String> {
 // Keep the ordinary guest runtime free of embedding storage. This method
 // gives imported globals and linkable definitions a cell at their original index.
 pub(super) fn with_globals(runtime: &str) -> String {
-    runtime
+    let mut source = runtime
         .replace(
             "roots.extend_from_slice(&self.globals);",
             "roots.extend_from_slice(&self.globals);
@@ -73,29 +73,20 @@ pub(super) fn with_globals(runtime: &str) -> String {
         .replace(
             "pub trait Host {",
             "pub type GlobalCell = std::sync::Arc<std::sync::Mutex<u128>>;
-             impl Runtime {
-                 pub fn bound_global(&self, index: usize) -> Option<&GlobalCell> {
-                     self.bound_globals.get(index).and_then(Option::as_ref)
-                 }
-                 pub fn bind_exports(&mut self, indices: &[usize]) {
-                     self.bound_globals.resize(self.globals.len(), None);
-                     for &i in indices {
-                         let value = u128::from(self.globals[i]) | (u128::from(self.high_globals[i]) << 64);
-                         self.bound_globals[i] = Some(std::sync::Arc::new(std::sync::Mutex::new(value)));
-                     }
-                 }
-             }
              pub trait Host {
+             fn bound_links(&self) -> Vec<u8> { Vec::new() }
              fn bound_globals(&self) -> Result<Vec<GlobalCell>,Trap> { Err(Trap::UnknownImport) }",
         )
         .replace(
             "// @dynamic-field",
-            "pub bound_globals: Vec<Option<GlobalCell>>,\n    // @dynamic-field",
+            "pub bound_globals: Vec<Option<GlobalCell>>, pub bound_links: Vec<u8>,\n    // @dynamic-field",
         )
         .replace(
             "// @dynamic-init",
-            "bound_globals: Vec::new(),\n            // @dynamic-init",
-        )
+            "bound_globals: Vec::new(), bound_links: Vec::new(),\n            // @dynamic-init",
+        );
+    source.push_str(include_str!("c_api/globals.in"));
+    source
 }
 
 // Hold one cell lock across the complete dynamic atomic update. Clone
@@ -113,11 +104,11 @@ pub(super) fn with_atomic_globals(source: &str) -> String {
         )
         .replace(
             "// @read-global",
-            "Self::Global(_) if bound.is_some() => **bound.as_ref().unwrap() as u64,",
+            "Self::Global(g) if bound.is_some() => rt.decode_global(g.index, **bound.as_ref().unwrap()) as u64,",
         )
         .replace(
             "// @write-global",
-            "Self::Global(_) if bound.is_some() => **bound.as_mut().unwrap() = new as u128,",
+            "Self::Global(g) if bound.is_some() => **bound.as_mut().unwrap() = rt.encode_global(g.index, new as u128)?,",
         )
 }
 
@@ -291,7 +282,7 @@ impl Adapter {
                             TypeRef::Global(g) => {
                                 flags = u8::from(g.shared);
                                 let local = g.mutable && matches!(g.content_type, ValType::Ref(_));
-                                global_slots.push((slot, local));
+                                global_slots.push((slot, local, value_kind(g.content_type)?));
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
                             }
                             TypeRef::Tag(t) => {
@@ -406,10 +397,7 @@ impl Adapter {
                 ExternalKind::Global => {
                     let ty = m.global_types[index];
                     value = value_kind(ty.content_type)?;
-                    if m.capi_globals != 0
-                        && index >= m.capi_globals
-                        && !matches!(ty.content_type, ValType::Ref(_))
-                    {
+                    if m.capi_globals != 0 && index >= m.capi_globals {
                         m.capi_global_exports.push(index);
                     }
                     mutable = ty.mutable;
@@ -544,7 +532,7 @@ impl Adapter {
         )?;
         writeln!(
             functions,
-            "static GLOBAL_SLOTS:&[(usize,bool)]=&{global_slots:?};"
+            "static GLOBAL_SLOTS:&[(usize,bool,u8)]=&{global_slots:?};"
         )?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
         for &ty in &m.tags[tag_arities.len()..] {
@@ -570,9 +558,11 @@ impl Adapter {
         m.capi_global_exports.sort_unstable();
         m.capi_global_exports.dedup();
         functions.push_str(if m.capi_global_exports.is_empty() {
-            "fn linked_global(_: &Runtime, _: usize) -> Option<CellHandle> { None }\n"
+            "fn linked_global(_: &mut Runtime, _: usize, _: u8) -> Result<CellHandle,Trap> { Err(Trap::UnknownImport) }
+             fn access_global(_: &Runtime, _: usize, _: Option<u128>) -> Result<Option<u128>,Trap> { Ok(None) }\n"
         } else {
-            "fn linked_global(rt: &Runtime, i: usize) -> Option<CellHandle> { rt.bound_global(i).cloned() }\n"
+            "fn linked_global(rt: &mut Runtime, i: usize, kind: u8) -> Result<CellHandle,Trap> { rt.link_global(i,kind) }
+             fn access_global(rt: &Runtime, i: usize, write: Option<u128>) -> Result<Option<u128>,Trap> { rt.access_global(i,write) }\n"
         });
         functions.push_str(&resources);
         functions.push_str("];\n");
@@ -629,7 +619,8 @@ igata-guest = { path = ".." }
             format!("{}\n{functions}", include_str!("c_api/adapter.in")).replace(
                 "/* global cells */",
                 if globals {
-                    "fn bound_globals(&self) -> Result<Vec<CellHandle>, Trap> { Ok(self.globals.clone()) }"
+                    "fn bound_globals(&self) -> Result<Vec<CellHandle>, Trap> { Ok(self.globals.clone()) }
+                     fn bound_links(&self) -> Vec<u8> { self.links.clone() }"
                 } else {
                     ""
                 },

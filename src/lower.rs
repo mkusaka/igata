@@ -919,11 +919,11 @@ pub(super) fn lower(
             )?,
             GlobalGet { global_index } if m.bound_global(global_index as usize) => writeln!(
                 out,
-                "let g=*rt.bound_global({global_index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?;x[{h}]=g as u64;if WIDE{{hi[{h}]=(g>>64) as u64;}}"
+                "let g=rt.decode_global({global_index},*rt.bound_global({global_index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?);x[{h}]=g as u64;if WIDE{{hi[{h}]=(g>>64) as u64;}}"
             )?,
             GlobalSet { global_index } if m.bound_global(global_index as usize) => writeln!(
                 out,
-                "*rt.bound_global({global_index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?=x[{a}] as u128 | if WIDE{{(hi[{a}] as u128)<<64}}else{{0}};"
+                "*rt.bound_global({global_index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?=rt.encode_global({global_index},x[{a}] as u128 | if WIDE{{(hi[{a}] as u128)<<64}}else{{0}})?;"
             )?,
             GlobalGet { global_index } => writeln!(
                 out,
