@@ -206,6 +206,48 @@ impl Schema<'_> {
 }
 
 impl Check<'_> {
+    // Oversized GC argument vectors use one immutable struct, with packed
+    // integer storage just like nested component record fields.
+    fn params(
+        &mut self,
+        params: impl ExactSizeIterator<Item = C>,
+        core: &[ValType],
+        limit: usize,
+    ) -> Option<usize> {
+        let n = params.len();
+        if n <= limit || core.len() >= n {
+            return (core.len() >= n
+                && params
+                    .zip(core)
+                    .all(|(ty, v)| self.value(ty, StorageType::Val(*v), 0)))
+            .then_some(n);
+        }
+        let ValType::Ref(r) = core.first()? else {
+            return None;
+        };
+        let HeapType::Concrete(i) = r.heap_type() else {
+            return None;
+        };
+        let id = i.as_core_type_id()?;
+        let ty = &self.types[id];
+        let types = self.types.as_ref();
+        if ty.composite_type.shared
+            || !ty.is_final
+            || !ty.supertype_idxs.is_empty()
+            || types.rec_group_elements(types.rec_group_id_of(id)).len() != 1
+        {
+            return None;
+        }
+        let CompositeInnerType::Struct(s) = &ty.composite_type.inner else {
+            return None;
+        };
+        (s.fields.len() == n
+            && params
+                .zip(&s.fields)
+                .all(|(p, f)| !f.mutable && self.value(p, f.element_type, 1)))
+        .then_some(1)
+    }
+
     // Data flows into a mutable array for stream.read or a one-field
     // struct for future.read. The guest can supply a nullable reference,
     // but a null value traps before registering the pending operation.
@@ -340,16 +382,13 @@ impl Schema<'_> {
             return Err("asynchronous GC lowering requires an async function".into());
         }
         let mut check = self.gc_check(options);
-        if !sig
-            .params
-            .iter()
-            .zip(core.params())
-            .all(|((_, ty), v)| check.value(*ty, StorageType::Val(*v), 0))
+        let n = check
+            .params(sig.params.iter().map(|(_, ty)| *ty), core.params(), 4)
+            .ok_or("invalid GC subtask argument type")?;
+        if n == sig.params.len()
+            && core.params().len() == n
+            && core.results().len() == usize::from(sig.result.is_some())
         {
-            return Err("invalid GC subtask argument type".into());
-        }
-        let n = sig.params.len();
-        if core.params().len() == n && core.results().len() == usize::from(sig.result.is_some()) {
             if let Some(t) = sig.result
                 && !check.value(t, StorageType::Val(core.results()[0]), 0)
             {
@@ -408,12 +447,8 @@ impl Schema<'_> {
         let core = self.types[t.core_function_at(index)].unwrap_func();
         let mut check = self.gc_check(options);
         if !sig.async_
-            || sig.params.len() != core.params().len()
-            || !sig
-                .params
-                .iter()
-                .zip(core.params())
-                .all(|((_, ty), v)| check.value(*ty, StorageType::Val(*v), 0))
+            || check.params(sig.params.iter().map(|(_, ty)| *ty), core.params(), 16)
+                != Some(core.params().len())
         {
             return Err("invalid async GC lift arguments".into());
         }

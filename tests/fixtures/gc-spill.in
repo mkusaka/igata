@@ -1,0 +1,25 @@
+use V::Unsigned as N;
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Sum;
+impl Host for Sum {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "sum");
+        assert_eq!(
+            args,
+            &[N(255), N(65535), N(3), N(4), V::String("幅".into())]
+        );
+        Ok(ComponentCall::Ready(Some(N(99))))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Sum, Limits::default()).unwrap();
+    let mut args = vec![N(255), N(65535), N(3), N(4), V::String("幅".into())];
+    args.extend((6..=17).map(N));
+    for _ in 0..64 {
+        assert_eq!(vm.invoke_component("run", &args), Ok(Some(N(116))));
+        vm.rt.collect(&[]).unwrap();
+    }
+}

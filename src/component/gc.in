@@ -243,18 +243,27 @@ impl<H: Host> Instance<H> {
 
     fn gc_import(&mut self, index: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
         let cell = sig.packed && sig.result != T::Unit;
-        if count != sig.params.len() + usize::from(cell) {
-            return Err(BAD);
-        }
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
         let mut budget = MAX_BYTES;
-        let mut args = Vec::with_capacity(count);
-        for (i, &ty) in sig.params.iter().enumerate() {
-            args.push(self.gc_lift(sig, ty, slots[i], self.values[base + i], &mut budget)?);
-        }
-        let mut values = V::Product(args);
+        let mut values = if count == sig.params.len() + usize::from(cell) {
+            let mut args = Vec::with_capacity(count);
+            for (i, &ty) in sig.params.iter().enumerate() {
+                args.push(self.gc_lift(sig, ty, slots[i], self.values[base + i], &mut budget)?);
+            }
+            V::Product(args)
+        } else if count == 1 + usize::from(cell) && sig.packed {
+            self.gc_lift(
+                sig,
+                T::Product(sig.params),
+                slots[0],
+                self.values[base],
+                &mut budget,
+            )?
+        } else {
+            return Err(BAD);
+        };
         let destination = if cell {
-            let r = self.values[base + sig.params.len()];
+            let r = self.values[base + count - 1];
             self.rt.heap.struct_get(r, 0)?;
             r
         } else {

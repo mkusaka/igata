@@ -207,7 +207,7 @@ impl<H: Host> Instance<H> {
             (_, Some(v)) => v,
         };
         let (_, slots) = gc_shape(GC_LOWERS[binding])?;
-        let (_, fields) = gc_shape(slots[sig.params.len()])?;
+        let (_, fields) = gc_shape(slots[slots.len() - 2])?;
         self.lower_checked(|vm| {
             let mut budget = MAX_BYTES;
             let word = vm.gc_lower(

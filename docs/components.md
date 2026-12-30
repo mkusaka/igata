@@ -109,6 +109,13 @@ use arrays of 16-bit units. Null objects, malformed strings and fixed-length
 arrays of the wrong size trap. The [driver](../tests/fixtures/gc-refs.in)
 forces collections while constructing nested arrays under a 48-slot limit.
 
+[Large argument lists](../tests/guests/gc-spill.wat) can use a single
+reference to an immutable argument struct beyond 16 parameters on an
+async lift or four on an async lower. Packed integers occupy i8 or i16
+fields. Validation checks field order, widths and mutability, and
+requires a final private struct in its own recursion group. The optional
+result cell follows this struct on an async lower.
+
 An [async GC lower](../tests/guests/gc-subtask.wat) with a result cell
 returns the packed subtask status immediately. The extra argument is a
 reference to a final struct with one mutable field, nullable for reference
@@ -532,7 +539,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 31
+With `wit` enabled, [the component suite](../tests/component.rs) runs 32
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -542,7 +549,7 @@ projects split across three Cargo code shards.
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
-| 7 async and threading tests | Memory-free waits and polls, packed GC results, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
+| 8 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's

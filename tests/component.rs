@@ -543,3 +543,19 @@ fn gc_callback_and_stackful_lifts_return_reference_results() {
         assert!(err.contains(expected), "{err}");
     }
 }
+
+#[test]
+fn gc_async_parameters_spill_to_immutable_structs() {
+    run_fixture("gc-spill", include_str!("fixtures/gc-spill.in"));
+    let tmp = Scratch::new("gc-spill-invalid");
+    let input = tmp.0.join("bad.wat");
+    for (from, to) in [
+        ("(field i8 i16", "(field (mut i8) i16"),
+        ("(field i8 i16", "(field i8 i32"),
+        ("(param \"q\" u32)", ""),
+    ] {
+        let text = include_str!("guests/gc-spill.wat").replace(from, to);
+        std::fs::write(&input, text).unwrap();
+        assert!(igata::generate(&input, &tmp.0.join("bad"), &Default::default()).is_err());
+    }
+}
