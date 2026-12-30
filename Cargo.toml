@@ -8,7 +8,7 @@ description = "Compile WebAssembly to standalone sandboxed Rust crates"
 
 [dependencies]
 wit-component = { version = "0.264", default-features = false, optional = true }
-wasm-encoder = { version = "0.264", default-features = false, features = ["wasmparser"], optional = true }
+wasm-encoder = { version = "0.264", default-features = false, features = ["wasmparser"] }
 wasmparser = { version = "0.264", default-features = false, features = ["std", "validate", "features", "prefer-btree-collections", "simd"] }
 wasmprinter = { version = "=0.264.0", default-features = false }
 wat = "1.240"
@@ -25,4 +25,4 @@ codegen-units = 1
 [features]
 wit = ["components", "dep:wit-component"]
 native-simd = []
-components = ["wasmparser/component-model", "dep:wasm-encoder"]
+components = ["wasmparser/component-model"]

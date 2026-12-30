@@ -684,6 +684,48 @@ pub(super) fn lower(
     Ok(text)
 }
 
+// The inserted private declarations follow the public imports. Only the
+// consumer's type-index space needs relocation, including block signatures,
+// GC instruction operands and recursive references within local definitions.
+struct Relocate {
+    public: u32,
+    groups: u32,
+    added: u32,
+}
+impl wasm_encoder::reencode::Reencode for Relocate {
+    type Error = std::io::Error;
+    fn type_index(
+        &mut self,
+        index: u32,
+    ) -> Result<u32, wasm_encoder::reencode::Error<Self::Error>> {
+        if index < self.public {
+            return Ok(index);
+        }
+        index.checked_add(self.added).ok_or_else(|| {
+            wasm_encoder::reencode::Error::UserError(std::io::Error::other("type index overflow"))
+        })
+    }
+    fn parse_type_section(
+        &mut self,
+        to: &mut wasm_encoder::TypeSection,
+        section: TypeSectionReader<'_>,
+    ) -> Result<(), wasm_encoder::reencode::Error<Self::Error>> {
+        for (i, group) in section.into_iter().enumerate() {
+            if i < self.groups as usize {
+                let mut original = Relocate {
+                    public: 0,
+                    groups: 0,
+                    added: 0,
+                };
+                original.parse_recursive_type_group(to.ty(), group?)?;
+            } else {
+                self.parse_recursive_type_group(to.ty(), group?)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
     let mut r = BinaryReader::new(&input[8..], 8);
     let mut out = input[..8].to_vec();
@@ -692,6 +734,7 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
     let mut first = true;
     let mut types = vec![];
     let mut total = 0u32;
+    let mut relocate = None;
     while !r.eof() {
         let id = r.read_u8()?;
         let raw = blob(&mut r)?;
@@ -720,14 +763,23 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
             }
             done(&s)?;
             imports.push(')');
-            let linked = wat::parse_str(type_link::link(&imports, providers)?)?;
+            let (text, added) = type_link::expand(&imports, providers)?;
+            let linked = wat::parse_str(text)?;
             let mut section = BinaryReader::new(&linked[8..], 8);
             if section.read_u8()? != 1 {
                 return Err("missing imported types".into());
             }
             let mut group = section.read_reader()?;
             // The local section counts recursion groups, not individual imports.
+            let public = total;
             total = group.read_var_u32()?;
+            if added != 0 {
+                relocate = Some(Relocate {
+                    public,
+                    groups: total,
+                    added,
+                });
+            }
             types.extend_from_slice(group.read_bytes(group.bytes_remaining())?);
             continue;
         }
@@ -763,6 +815,14 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
         data.append(&mut types);
         out.push(1);
         bytes(&mut out, &data)?;
+    }
+    if let Some(mut pass) = relocate {
+        use wasm_encoder::reencode::Reencode;
+        let mut module = wasm_encoder::Module::new();
+        let mut parser = Parser::new(0);
+        parser.set_features(WasmFeatures::all());
+        pass.parse_core_module(&mut module, parser, &out)?;
+        out = module.finish();
     }
     Validator::new_with_features(WasmFeatures::all()).validate_all(&out)?;
     Ok(wasmprinter::print_bytes(out)?)

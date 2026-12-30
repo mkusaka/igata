@@ -143,7 +143,182 @@ fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
     }
     Ok(exports)
 }
+// A provider may expose an object whose fields refer to private types.
+// Discover only the reachable declarations. Do not give these dependencies
+// public names that the client can use for another import.
+struct Expansion {
+    source: String,
+    providers: BTreeMap<String, String>,
+    hidden: u32,
+}
+fn private_closure(source: &str, providers: &BTreeMap<String, String>) -> Res<Option<Expansion>> {
+    use std::collections::BTreeSet;
+    use std::fmt::Write;
+    let client = fields(source)?;
+    let mut requested = BTreeMap::new();
+    let mut at = 0;
+    let mut count = 0;
+    for field in &client {
+        if let ["(", "import", module, key, "(", "type", ..] = field.tokens.as_slice() {
+            requested
+                .entry(string(module)?)
+                .or_insert((*module, Vec::new()))
+                .1
+                .push(string(key)?);
+            at = field.end;
+            count += 1;
+        }
+    }
+    let mut augmented = None;
+    let mut prefix = "__igata_private".to_owned();
+    while source.contains(&prefix) || providers.values().any(|s| s.contains(&prefix)) {
+        prefix.push('_');
+    }
+    let mut imports = String::new();
+    let mut added = 0u32;
+    for (module, (literal, keys)) in requested {
+        let src = providers.get(&module).ok_or("unknown type provider")?;
+        let public = exports(src)?;
+        let published = public.values().map(|l| l.name).collect::<BTreeSet<_>>();
+        let defs = declarations(&fields(src)?)?;
+        let mut layouts = BTreeMap::new();
+        for def in &defs {
+            if let ["(", "type", id, rest @ .., ")"] = def.as_slice() {
+                layouts.insert(*id, rest);
+            }
+        }
+        let mut work = Vec::new();
+        for k in keys {
+            work.push(public.get(&k).ok_or("unresolved type import")?.name);
+        }
+        let mut seen = BTreeSet::new();
+        let mut extra = String::new();
+        while let Some(id) = work.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let body = layouts.get(id).ok_or("unknown private provider type")?;
+            if !published.contains(id) {
+                let alias = format!("{prefix}_{added}");
+                if public.contains_key(&alias) {
+                    return Err("conflicting private type name".into());
+                }
+                let bound = if body.get(1) == Some(&"func") {
+                    "func"
+                } else {
+                    "any"
+                };
+                write!(extra, r#" (export "{alias}" (type {id}))"#)?;
+                write!(
+                    imports,
+                    r#" (import {literal} "{alias}" (type ${alias} (sub {bound})))"#
+                )?;
+                added += 1;
+            }
+            for pair in body.windows(2) {
+                if pair[1].starts_with('$') && !matches!(pair[0], "field" | "param") {
+                    work.push(pair[1]);
+                }
+            }
+        }
+        if !extra.is_empty() {
+            let end = Lexer::new(src)
+                .iter(0)
+                .filter_map(Result::ok)
+                .filter(|t| t.kind == TokenKind::RParen)
+                .last()
+                .ok_or("missing provider end")?
+                .offset;
+            augmented
+                .get_or_insert_with(|| providers.clone())
+                .get_mut(&module)
+                .unwrap()
+                .insert_str(end, &extra);
+        }
+    }
+    let Some(augmented) = augmented else {
+        return Ok(None);
+    };
+    let mut linked = source[..at].to_owned();
+    linked.push_str(&imports);
+    // Preserve numeric client type references. Name-based references and
+    // other spaces (function, local, field, table etc.) retain their IDs.
+    let mut prev = [""; 2];
+    for token in Lexer::new(&source[at..]).iter(0) {
+        let token = token?;
+        let word = token.src(&source[at..]);
+        let index = matches!(
+            prev[1],
+            "ref"
+                | "null"
+                | "exact"
+                | "ref.null"
+                | "type"
+                | "sub"
+                | "final"
+                | "call_ref"
+                | "return_call_ref"
+                | "cont"
+                | "cont.new"
+                | "cont.bind"
+                | "resume"
+                | "resume_throw"
+                | "switch"
+                | "ref.freeze"
+        ) || prev[1].starts_with("struct.")
+            || prev[1].starts_with("array.")
+            || matches!(
+                prev[0],
+                "array.copy" | "array.new_array" | "cont.bind" | "ref.freeze"
+            );
+        if index && matches!(token.kind, TokenKind::Integer(_)) {
+            let n = word.replace('_', "");
+            let i = if let Some(h) = n.strip_prefix("0x") {
+                u32::from_str_radix(h, 16)?
+            } else {
+                n.parse()?
+            };
+            write!(
+                linked,
+                "{}",
+                if i < count {
+                    i
+                } else {
+                    i.checked_add(added).ok_or("type index overflow")?
+                }
+            )?;
+        } else {
+            linked.push_str(word);
+        }
+        if !matches!(
+            token.kind,
+            TokenKind::Whitespace | TokenKind::BlockComment | TokenKind::LineComment
+        ) {
+            prev = [prev[1], word];
+        }
+    }
+    Ok(Some(Expansion {
+        source: linked,
+        providers: augmented,
+        hidden: added,
+    }))
+}
+
+pub(super) fn expand(source: &str, providers: &BTreeMap<String, String>) -> Res<(String, u32)> {
+    if let Some(expanded) = private_closure(source, providers)? {
+        Ok((
+            link_named(&expanded.source, &expanded.providers)?,
+            expanded.hidden,
+        ))
+    } else {
+        Ok((link_named(source, providers)?, 0))
+    }
+}
 pub fn link(source: &str, providers: &BTreeMap<String, String>) -> Res<String> {
+    Ok(expand(source, providers)?.0)
+}
+
+fn link_named(source: &str, providers: &BTreeMap<String, String>) -> Res<String> {
     let mut catalog = BTreeMap::new();
     for (name, s) in providers {
         catalog.insert(name, exports(s)?);
