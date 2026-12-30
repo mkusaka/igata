@@ -55,6 +55,29 @@ and static functions save an instruction index on the normal frame stack.
 The runtime resumes at that instruction after return. Changing code memory
 in a host callback therefore has no effect on the suspended body.
 
+## Repeated installation
+
+Each instance remembers the four most recently decoded byte sequences.
+A hit requires both the same site and an exact match on a coherent copy
+of every input byte. This avoids parsing and allocating a second
+instruction array. Each successful runtime installation still returns a
+fresh function reference and consumes the same fuel and retained-state
+budget. The cache retains at most four code buffers, reuses their storage
+on eviction, and holds no memory locks during validation. Decoded table
+operations refer directly to immutable environment metadata.
+
+The [installation benchmark](../scripts/workloads/function_env.rs) creates
+12,000 functions per instance. The first workload reuses a 64-byte body.
+The second cycles through 4,096 bodies by varying two immediate values,
+forcing misses. Each checks the last installed function after timing.
+
+```sh
+out=$(mktemp -d)
+cargo +ohm run --offline --locked --bin igata -- compile tests/guests/environment_live.wat -o "$out"
+cp scripts/workloads/function_env.rs "$out/src/main.rs"
+cargo +ohm run --offline --release --manifest-path "$out/Cargo.toml"
+```
+
 ## Memory bindings
 
 An environment can list memory bindings alongside functions and globals.

@@ -17,6 +17,38 @@ fn main() {
         vm.rt.memory[..bytes.len()].copy_from_slice(bytes);
         vm.export_install(i, bytes.len() as i32)
     }
+    // A cache hit shares immutable decode state, never a function identity
+    // or an environment binding. Fuel charges stay the same.
+    let repeated = [0, 32, 0, 16, 0, 11];
+    let start = vm.rt.limits.fuel;
+    install(&mut vm, 2, &repeated).unwrap();
+    let cost = start - vm.rt.limits.fuel;
+    let start = vm.rt.limits.fuel;
+    install(&mut vm, 3, &repeated).unwrap();
+    assert_eq!(cost, start - vm.rt.limits.fuel);
+    assert_ne!(
+        vm.invoke("identity", &[2]).unwrap(),
+        vm.invoke("identity", &[3]).unwrap()
+    );
+    vm.export_alternate(3, repeated.len() as i32).unwrap();
+    assert_eq!(vm.export_apply(2, 14), Ok(28));
+    assert_eq!(vm.export_apply(3, 14), Ok(42));
+    let mut limited = Instance::new(
+        HostState::default(),
+        Limits {
+            max_stack_values: 128,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    for _ in 0..128 / (repeated.len() + 1) {
+        install(&mut limited, 0, &repeated).unwrap();
+    }
+    assert_eq!(
+        install(&mut limited, 0, &repeated),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    assert_eq!(limited.export_apply(0, 21), Ok(42));
     // No static data segments exist. Only the host knows the body.
     // The host import overwrites all code bytes before the resumed add.
     let body = [0, 32, 0, 16, 0, 16, 1, 65, 5, 106, 11];

@@ -128,6 +128,9 @@ pub struct Site {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Store {
     entries: Vec<Arc<Program>>,
+    // Four recent misses cover a small rotating set of producers. The
+    // index points at the first definition, not a reusable guest identity.
+    recent: [Option<(usize, Vec<u8>)>; 4],
     units: usize,
 }
 #[derive(Debug)]
@@ -169,7 +172,7 @@ enum Op {
     Branch(usize, bool),
     Switch(Vec<usize>),
     Call(usize, usize, bool),
-    Indirect(Option<Table>, usize, usize, bool),
+    Indirect(Option<&'static Table>, usize, usize, bool),
     NonNull,
     NullBranch(usize, bool),
     CastBranch(usize, Ty, bool, bool),
@@ -180,7 +183,7 @@ enum Op {
     Pause,
     Wide(u8),
     Discard(usize),
-    Table(u8, Table, Option<Table>),
+    Table(u8, &'static Table, Option<&'static Table>),
     IsNull,
     Local(u8, usize),
     Global(bool, usize, bool),
@@ -285,15 +288,33 @@ pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64
             .ok_or(err)?;
         owned.as_slice()
     } else {
-        rt.memory_at(site.code)
-            .and_then(|m| m.get(a..b))
-            .ok_or(err)?
+        let m = if site.code == 0 {
+            &rt.memory
+        } else {
+            &rt.extra.get(site.code - 1).ok_or(err)?.memory
+        };
+        m.get(a..b).ok_or(err)?
     };
     let units = rt.dynamic.units.checked_add(len + 1).ok_or(LIMIT)?;
     if units > rt.limits.max_stack_values {
         return Err(LIMIT);
     }
-    let p = decode(bytes, site, rt.limits.max_stack_values)?;
+    // Account for every installation, even when its immutable program
+    // can be shared. Compare the entire snapshot and the binding site.
+    let cache = &rt.dynamic;
+    let hit = cache.recent.iter().flatten().find_map(|(i, key)| {
+        let p = &cache.entries[*i];
+        (p.site.id == site.id && key.as_slice() == bytes).then(|| Arc::clone(p))
+    });
+    let missed = hit.is_none();
+    let p = if let Some(p) = hit {
+        if p.slots > rt.limits.max_stack_values {
+            return Err(Trap::StackOverflow);
+        }
+        p
+    } else {
+        Arc::new(decode(bytes, site, rt.limits.max_stack_values)?)
+    };
     let units = units
         .checked_add(p.nullable.len())
         .filter(|&n| n <= rt.limits.max_stack_values)
@@ -303,7 +324,14 @@ pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64
         .checked_add(rt.dynamic.entries.len())
         .ok_or(LIMIT)?;
     rt.dynamic.entries.try_reserve(1).map_err(|_| LIMIT)?;
-    rt.dynamic.entries.push(Arc::new(p));
+    if missed {
+        rt.dynamic.recent.rotate_right(1);
+        let (index, key) = rt.dynamic.recent[0].get_or_insert_with(Default::default);
+        key.clear();
+        key.extend_from_slice(bytes);
+        *index = rt.dynamic.entries.len();
+    }
+    rt.dynamic.entries.push(p);
     rt.dynamic.units = units;
     Ok(id as u64)
 }
@@ -550,9 +578,12 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
         base: local,
         count: sig.results.len(),
     }];
-    let mut code: Vec<(usize, Op)> = vec![];
+    // Avoid repeated growth for small bodies without reserving an
+    // instruction per byte in large tables, immediates or local groups.
+    let initial = r.0.len().min(64);
+    let mut code: Vec<(usize, Op)> = Vec::with_capacity(initial);
     let mut handlers = Vec::new();
-    let mut scopes = Vec::new();
+    let mut scopes = Vec::with_capacity(initial);
     while !s.blocks.is_empty() {
         let outer = s.blocks.last().ok_or(BAD)?.scope;
         scopes.push(outer);
@@ -819,7 +850,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 let ty = layout.function()?;
                 let sig_id = index(layout.ty).ok_or(BAD)?;
                 let table = if op < 20 {
-                    let table = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                    let table = site.tables.get(r.idx()?).ok_or(BAD)?;
                     if !table.callable {
                         return Err(BAD);
                     }
@@ -922,7 +953,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 Op::Wide(n)
             }
             37 | 38 | 0xcf => {
-                let t = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                let t = site.tables.get(r.idx()?).ok_or(BAD)?;
                 let kind = table.unwrap_or(op);
                 let mut source = None;
                 if kind != 16 && !reference(t.element) {
@@ -930,7 +961,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 }
                 match kind {
                     14 => {
-                        let u = *site.tables.get(r.idx()?).ok_or(BAD)?;
+                        let u = site.tables.get(r.idx()?).ok_or(BAD)?;
                         if !subtype(u.element, t.element) {
                             return Err(BAD);
                         }

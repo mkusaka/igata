@@ -471,28 +471,13 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         }
     }
     let mut bindings = BTreeMap::new();
-    let mut descriptors = Vec::new();
     for item in Parser::new(0).parse_all(&bytes) {
-        match item? {
-            Payload::TypeSection(types) => {
-                for group in types {
-                    for ty in group?.into_types() {
-                        descriptors.push(
-                            ty.composite_type
-                                .descriptor_idx
-                                .and_then(|i| i.as_module_index())
-                                .map(|i| concrete(&m, i)),
-                        );
-                    }
-                }
+        if let Payload::ExportSection(exports) = item? {
+            for entry in exports {
+                let entry = entry?;
+                bindings.insert(entry.name, entry.index);
             }
-            Payload::ExportSection(exports) => {
-                for entry in exports {
-                    let entry = entry?;
-                    bindings.insert(entry.name, entry.index);
-                }
-            }
-            _ => {}
+            break;
         }
     }
     let mut bound_types = Vec::new();
@@ -648,7 +633,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 types,
                 "dynamic::Layout{{continuation:{:?},descriptor:{:?},ty:{},signature:{},fields:&[{fields}]}},",
                 target.map(|f| concrete(&m, f)),
-                descriptors[t as usize],
+                m.descriptors[t as usize].map(|i| concrete(&m, i)),
                 concrete(&m, t),
                 signature(&m, &m.types[target.unwrap_or(t) as usize])
             )?;
