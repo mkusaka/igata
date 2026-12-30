@@ -24,6 +24,7 @@ impl Host for Backend {
     }
 }
 fn main() {
+    interrupted_pair_is_not_lowered();
     let mut child = Instance::new(Backend(true), Limits::default()).unwrap();
     assert!(matches!(
         child.component_start("child#cancel-now", &[]),
@@ -102,5 +103,67 @@ fn main() {
             assert!(matches!(vm.component_poll(other, false), Ok(C::Ready(Some(N(v)))) if v == n + 3));
             assert!(matches!(vm.component_start(root, &args), Ok(C::Ready(Some(N(v)))) if v == n + 3));
         }
+    }
+}
+
+fn interrupted_pair_is_not_lowered() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    struct PairHost {
+        cancel: Arc<AtomicBool>,
+        interrupt: bool,
+        fail: bool,
+        polls: usize,
+    }
+
+    impl Host for PairHost {
+        fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+            Err(Trap::UnknownImport)
+        }
+
+        fn canonical_start(&mut self, interface: &str, name: &str, args: &[V]) -> Result<C, Trap> {
+            assert_eq!((interface, name), ("", "pair"));
+            assert_eq!(args, &[N(39)]);
+            Ok(C::Pending(1))
+        }
+
+        fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<C, Trap> {
+            assert_eq!((token, cancel), (1, false));
+            self.polls += 1;
+            if self.interrupt {
+                self.cancel.store(true, Ordering::Relaxed);
+            }
+            if self.fail {
+                return Err(Trap::UnknownImport);
+            }
+            Ok(C::Ready(Some(V::Product(vec![N(39), N(3)]))))
+        }
+    }
+
+    for (interrupt, fail, expected) in [
+        (false, false, Ok(Some(N(42)))),
+        (true, false, Err(Trap::Cancelled)),
+        (true, true, Err(Trap::UnknownImport)),
+    ] {
+        let limits = Limits::default();
+        let host = PairHost {
+            cancel: limits.cancel.clone(),
+            interrupt,
+            fail,
+            polls: 0,
+        };
+        let mut vm = Instance::new(host, limits).unwrap();
+        vm.rt.memory[8..16].fill(0xa5);
+        assert_eq!(vm.invoke_component("pair", &[N(39)]), expected);
+        assert_eq!(vm.host.polls, 1);
+        let written = if interrupt {
+            [0xa5; 8]
+        } else {
+            [39, 0, 0, 0, 3, 0, 0, 0]
+        };
+        assert_eq!(vm.rt.memory[8..16], written);
     }
 }

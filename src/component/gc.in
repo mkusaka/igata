@@ -637,7 +637,10 @@ impl<H: Host> Instance<H> {
                 let mut cancel = false;
                 loop {
                     match call {
-                        ComponentCall::Ready(result) => break result,
+                        ComponentCall::Ready(result) => {
+                            self.rt.tick(0)?;
+                            break result;
+                        }
                         ComponentCall::Cancelled => return Err(Trap::Cancelled),
                         ComponentCall::Pending(token) => {
                             self.rt.tick(1)?;
