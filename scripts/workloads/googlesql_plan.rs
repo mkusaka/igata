@@ -150,7 +150,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
-        14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044, 14127, 14133, 14115,
+        14056,29,14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044, 14127, 14133, 14115,
         50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029, 13021, 14028, 14091, 14081,
         14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048, 14128, 13018, 14, 20,
         57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043,
@@ -371,6 +371,10 @@ impl Analyzer {
                     Uuid(string(&self.read("w_1569_7", &id)?)?.parse()?)
                 }
                 32 => self.map_literal(&v)?,
+                2=>Int32(self.num("w_1570_136",&v)? as i32),
+                4=>Uint32(self.num("w_1570_159",&v)? as u32),
+                5=>Uint64(self.num("w_1570_160",&v)?),
+                7=>widths::decode(&self.read("w_1570_132",&v)?)?,
                 3 => Int(self.num("w_1570_137", &v)? as i64),
                 6 => Bool(self.num("w_1570_118", &v)? != 0),
                 20 => Timestamp(SqlTimestamp::new(self.num("w_1570_113", &v)? as i64)?),
@@ -710,6 +714,10 @@ impl Analyzer {
                 let source = self.read("w_905_8", node)?;
                 let ty = self.read("w_1075_10", node)?;
                 let ty = match self.num("w_1559_96", &ty)? {
+                    2=>Type::Int32,
+                    4=>Type::Uint32,
+                    5=>Type::Uint64,
+                    7=>Type::Float32,
                     3 => Type::Int64,
                     8 => Type::Double,
                     11 => Type::Date,

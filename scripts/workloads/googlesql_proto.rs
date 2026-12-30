@@ -112,6 +112,13 @@ fn integer(out: &mut Vec<u8>, tag: u8, value: i64) {
 pub(super) fn wire(v: &Value) -> ResultOf<Vec<u8>> {
     let mut bytes = vec![];
     match v {
+        Int32(n)=>integer(&mut bytes,8,i64::from(*n)),
+        Uint32(n)=>integer(&mut bytes,8,i64::from(*n)),
+        Uint64(n)=>integer(&mut bytes,8,*n as i64),
+        Float32(f)=>if (f.get() as f32).to_bits()!=0{
+            bytes.push(13);
+            bytes.extend((f.get() as f32).to_le_bytes());
+        },
         Int(n) => integer(&mut bytes, 8, *n),
         Bool(b) => integer(&mut bytes, 8, i64::from(*b)),
         Double(x) => {

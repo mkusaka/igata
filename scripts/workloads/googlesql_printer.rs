@@ -44,6 +44,10 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
     Ok(match v {
         Null => "NULL".into(),
         Bool(b) => b.to_string(),
+        Int32(n)=>n.to_string(),
+        Uint32(n)=>n.to_string(),
+        Uint64(n)=>n.to_string(),
+        Float32(n)=>(n.get() as f32).to_string(),
         Int(n) => n.to_string(),
         Double(d) => {
             let mut s = d.to_string().to_ascii_lowercase();

@@ -10,6 +10,8 @@ mod plan;
 use plan::Analyzer;
 #[path = "googlesql_values.rs"]
 mod values;
+#[path="googlesql_widths.rs"]
+mod widths;
 pub use values::{CivilDate, Float64};
 use values::{arithmetic, ieee, like, nan, number, substring};
 
@@ -136,6 +138,10 @@ type Handle = Vec<u8>;
 /// Supported catalog column types. Every column accepts NULL.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Type {
+    Int32,
+    Uint32,
+    Uint64,
+    Float32,
     Uuid,
     Int64,
     Array(&'static Type),
@@ -161,6 +167,10 @@ pub enum Value {
     Null,
     Bool(bool),
     Int(i64),
+    Int32(i32),
+    Uint32(u32),
+    Uint64(u64),
+    Float32(Float64),
     Enum { number: i64, name: String },
     Uuid(SqlUuid),
     Proto(Box<Value>),
@@ -238,6 +248,10 @@ impl Type {
         matches!(
             (self, v),
             (_, Null)
+                | (Type::Int32,Int32(_))
+                | (Type::Uint32,Uint32(_))
+                | (Type::Uint64,Uint64(_))
+                | (Type::Float32,Float32(_))
                 | (Type::Int64, Int(_))
                 | (Type::Bool, Bool(_))
                 | (Type::Double, Double(_))
@@ -256,7 +270,11 @@ impl Type {
         match self {
             Type::Array(_) => 17,
             Type::Struct(_) => 18,
+            Type::Int32=>2,
             Type::Int64 => 3,
+            Type::Uint32=>4,
+            Type::Uint64=>5,
+            Type::Float32=>7,
             Type::Bool => 6,
             Type::Double => 8,
             Type::Json => 27,
@@ -553,6 +571,8 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (v,Type::Int32|Type::Uint32|Type::Uint64|Type::Float32) |
+        (v @ (Int32(_)|Uint32(_)|Uint64(_)|Float32(_)),_) => widths::cast(v,ty),
         (Proto(v), Type::Bytes) => proto::wire(&v).map(Bytes),
         (Uuid(id), Type::String) => Ok(Text(id.to_string())),
         (Uuid(id), Type::Bytes) => Ok(Bytes(id.0.to_vec())),
@@ -855,6 +875,7 @@ impl Expr {
         }
     }
     fn scalar(name: &str, args: Vec<Value>, tables: &Execution<'_>) -> ResultOf<Value> {
+        if args.iter().take(2).any(|v|matches!(v,Int32(_)|Uint32(_)|Uint64(_))) && let Some(result)=widths::operation(name,&args){return result}
         let checked = |v: Option<i64>| v.map(Int).ok_or("INT64 arithmetic error");
         Ok(match (name, args.as_slice()) {
             ("$is_not_distinct_from", [a, b]) => Bool(a == b),
@@ -1379,7 +1400,12 @@ impl Accumulator {
                 self.decimal.get_or_insert_with(Default::default).push(&v)?
             }
             ("sum" | "avg", Int(n)) => self.integer += i128::from(*n),
-            ("sum" | "avg", Double(n)) => {
+            ("sum" | "avg", Int32(n)) => self.integer+=i128::from(*n),
+            ("sum" | "avg", Uint32(_) | Uint64(_)) => {
+                self.integer+=widths::integer(&v).ok_or("expected unsigned integer")?;
+                self.value=Uint64(0);
+            }
+            ("sum" | "avg", Double(n) | Float32(n)) => {
                 self.special |= !n.get().is_finite();
                 *self.floating.get_or_insert(0.0) += n.get()
             }
@@ -1523,6 +1549,7 @@ impl Accumulator {
                 }))
             }
             "avg" => number(self.floating.unwrap_or(self.integer as f64) / self.count as f64),
+            "sum" if matches!(self.value,Uint64(_))=>self.integer.try_into().map(Uint64).map_err(|_|"UINT64 overflow".into()),
             "sum" => match self.floating {
                 Some(n) => number(n),
                 None => Ok(Int(self
@@ -1852,7 +1879,7 @@ fn prefix_totals(
     let mut state = Accumulator::new();
     for r in rows {
         state.push(func, r, tables)?;
-        if state.floating.is_some() || state.decimal.is_some() || state.interval.is_some() {
+        if matches!(state.value,Uint64(_)) || state.floating.is_some() || state.decimal.is_some() || state.interval.is_some() {
             return Ok(vec![]);
         }
         prefix.push(Totals {
