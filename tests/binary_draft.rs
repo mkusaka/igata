@@ -310,3 +310,27 @@ fn all_string_opcodes_including_gc_and_view_encodings() {
     ]);
     run("stringref", &b, 39);
 }
+
+#[test]
+fn active_and_passive_string_segments_keep_their_declared_table() {
+    let b = module(&[
+        (1, FUNC),
+        (3, &[1, 0]),
+        (4, &[2, 0x70, 0, 0, 0x64, 0, 2]),
+        (7, EXPORT),
+        (
+            9,
+            &[
+                2, 6, 1, 0x41, 0, 0xb, 0x64, 1, 0xd0, 0x64, 0xb, 5, 0x64, 1, 0xd0, 0x64, 0xb,
+            ],
+        ),
+        (
+            10,
+            &code(&[
+                0x41, 1, 0x41, 0, 0x41, 1, 0xfc, 12, 1, 1, 0x41, 0, 0x25, 1, 0xd1, 0x41, 1, 0x25,
+                1, 0xd1, 0x6a,
+            ]),
+        ),
+    ]);
+    run("stringref", &b, 2);
+}

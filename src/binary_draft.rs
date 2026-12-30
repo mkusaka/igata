@@ -429,6 +429,35 @@ impl Draft<'_> {
                         self.expr(&mut r, &mut out, true)?;
                     }
                 }
+                9 => {
+                    let flags = r.read_var_u32()?;
+                    if flags > 7 {
+                        return Err("invalid element segment flags".into());
+                    }
+                    leb(&mut out, flags);
+                    if flags & 3 == 2 {
+                        leb(&mut out, r.read_var_u32()?);
+                    }
+                    if flags & 1 == 0 {
+                        self.expr(&mut r, &mut out, true)?;
+                    }
+                    if flags & 3 != 0 {
+                        if flags & 4 != 0 {
+                            self.val(&mut r, &mut out)?;
+                        } else {
+                            out.push(r.read_u8()?);
+                        }
+                    }
+                    let len = r.read_var_u32()?;
+                    leb(&mut out, len);
+                    for _ in 0..len {
+                        if flags & 4 != 0 {
+                            self.expr(&mut r, &mut out, true)?;
+                        } else {
+                            leb(&mut out, r.read_var_u32()?);
+                        }
+                    }
+                }
                 10 => {
                     let mut b = r.read_reader()?;
                     let mut dst = Vec::new();
@@ -569,7 +598,7 @@ pub(super) fn lower(
         }
         after |= matches!(id, 6..=12);
         out.push(id);
-        if matches!(id, 1 | 2 | 4 | 6 | 10) {
+        if matches!(id, 1 | 2 | 4 | 6 | 10) || (d.string && id == 9) {
             bytes(&mut out, &d.rewrite(id, raw)?)?;
         } else {
             bytes(&mut out, raw)?;
