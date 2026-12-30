@@ -31,6 +31,10 @@ pub enum RootCall {
 pub struct Scheduler {
     pub roots: BTreeMap<u64, (usize, RootCall, bool)>,
     pub queued_bytes: usize,
+    pub handoff: Option<u64>,
+    pub switching: bool,
+    pub completed: BTreeMap<u64, Result<ComponentCall, super::Trap>>,
+    pub background: BTreeMap<u64, usize>,
     pub objects: BTreeMap<u32, ObjectResource>,
     pub owner: u32,
     pub agents: Option<std::sync::Arc<AgentGroup>>,
@@ -73,6 +77,11 @@ impl ComponentValue {
 }
 impl Scheduler {
     pub fn gc_roots(&self, roots: &mut Vec<u64>) {
+        for outcome in self.completed.values() {
+            if let Ok(ComponentCall::Ready(Some(value))) = outcome {
+                value.source_roots(roots);
+            }
+        }
         roots.extend(self.objects.values().map(|r| r.raw));
         roots.extend(
             self.tasks
@@ -118,6 +127,7 @@ impl Scheduler {
     pub fn count(&self) -> usize {
         self.parked_handles
             + self.roots.len()
+            + self.background.len()
             + self.objects.len()
             + self.suspended_handles
             + self.sets.len()
