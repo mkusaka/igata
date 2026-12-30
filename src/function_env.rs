@@ -31,6 +31,45 @@ pub(super) struct Bindings {
     tables: Vec<u32>,
     tags: Vec<u32>,
 }
+// Candidate data is advisory. A restricted language profile may reject a
+// body that was valid in the full profile used to discover specializations.
+// Remove only those private helpers from dispatch. Their indices and offsets
+// must stay stable for other helpers, exports and component relocations.
+pub(super) fn restrict_hints(
+    m: &Module,
+    bodies: &mut [Body<'_>],
+    constructors: &mut constructors::Map,
+    half: &mut half_lower::Sites,
+    deterministic: bool,
+) {
+    let mut accepted = BTreeMap::new();
+    let mut checker = private::BodyChecker::default();
+    for (site, calls) in constructors.values_mut().filter_map(|c| c.dynamic_mut()) {
+        site.hints.retain(|&(_, target)| {
+            *accepted.entry(target).or_insert_with(|| {
+                let body = &mut bodies[target as usize - m.imports.len()];
+                if !(deterministic && half_lower::affected(half, &body.1))
+                    && checker.check(m, body).is_ok()
+                {
+                    return true;
+                }
+                let span = body.1.range();
+                let keys = half
+                    .range(span.start as usize..span.end as usize)
+                    .map(|(&k, _)| k)
+                    .collect::<Vec<_>>();
+                for k in keys {
+                    half.remove(&k);
+                }
+                // A polymorphic trap is valid for any function signature.
+                body.1 = FunctionBody::new(BinaryReader::new(&[0, 0, 11], span.start));
+                false
+            })
+        });
+        calls.retain(|id| accepted.get(id) != Some(&false));
+    }
+}
+
 impl Bindings {
     #[cfg(feature = "components")]
     pub(super) fn relocate(

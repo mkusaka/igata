@@ -270,6 +270,13 @@ invalid targets, nulls and reuse.
 
 ## Validation and limits
 
+The input language profile applies equally to both execution paths. A
+candidate using a disabled instruction is still legal as data. The
+compiler excludes its target from the hint table without changing other
+indices, and installing those bytes traps during validation. The
+[profile test](../tests/proposals.rs) compares matching hints and
+unseen variants with an extra nop under all three profiles.
+
 The `--relaxed-dead-code` option also applies to newly supplied bodies.
 A dead arm can discard its operand types before each instruction, even in a
 nested block. A sibling `else` or exception handler resumes its own checks.
