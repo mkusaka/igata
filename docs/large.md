@@ -623,14 +623,20 @@ use parsed query spans for ANY TABLE and ANY TYPE arguments. Rebinding
 occurs in a local WITH scope. LOOKUPTABLE accepts a literal catalog name.
 VECTOR_SEARCH ranks exact Euclidean, cosine or negative dot product
 distances against a query relation or a single query vector. It supports
-top_k and max_distance. Approximate index options and lexical search are
+top_k and max_distance, including a positional fourth query column.
+A negative top_k keeps every candidate. Approximate index options and lexical search are
 outside this implementation.
 
 The pinned catalog also exposes KMEANS. Its guest resolver requires a
 constant evaluator that the standalone guest does not configure. A typed
 table signature validates the vector projection before a native operator
 runs deterministic farthest-first initialization and up to 100 Lloyd
-iterations. Inputs must contain finite DOUBLE vectors of equal dimension.
+iterations by default. A NEW googlesql.KMeansOptions constructor can
+set num_iterations, num_restarts, min_relative_progress, init_method,
+distance_type and fail_on_invalid_vector. Euclidean distance is the
+supported metric. RANDOM and KMEANSPP sample reproducible seeds, and the
+restart with the least inertia wins. Input vectors must be finite DOUBLE
+arrays of equal dimension. Non-strict mode skips invalid vectors.
 Cluster identifiers start at zero. The work limit applies to distance
 calculations and the row limit applies to cluster output.
 
