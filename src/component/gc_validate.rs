@@ -8,6 +8,7 @@ use wasmparser::{PrimitiveValType as P, types::CoreTypeId};
 struct Check<'a> {
     types: &'a Types,
     remaining: usize,
+    witness: usize,
     encoding: CanonicalOption,
 }
 
@@ -80,6 +81,13 @@ impl Check<'_> {
         let id = match r.heap_type() {
             HeapType::Concrete(i) | HeapType::Exact(i) => i.as_core_type_id(),
             HeapType::Abstract {
+                ty: AbstractHeapType::Array,
+                shared: false,
+            } => {
+                return matches!(def, D::Primitive(P::String))
+                    && self.encoding == CanonicalOption::CompactUTF16;
+            }
+            HeapType::Abstract {
                 ty: AbstractHeapType::Extern,
                 ..
             } => {
@@ -95,6 +103,13 @@ impl Check<'_> {
             _ => None,
         };
         let Some(id) = id else { return false };
+        if self.witness != 0 {
+            let t = self.types.as_ref();
+            if t.rec_group_elements(t.rec_group_id_of(id)).len() == self.witness {
+                return matches!(def, D::Primitive(P::String))
+                    && self.encoding == CanonicalOption::CompactUTF16;
+            }
+        }
         let core = &self.types[id].composite_type;
         match (&core.inner, def) {
             (CompositeInnerType::Array(a), D::Primitive(P::String)) => match self.encoding {
@@ -145,6 +160,7 @@ impl Schema<'_> {
         let mut check = Check {
             types: self.types,
             remaining: self.remaining,
+            witness: self.witness,
             encoding: options
                 .iter()
                 .copied()

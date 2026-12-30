@@ -1,0 +1,38 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Echo;
+impl Host for Echo {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "echo");
+        Ok(ComponentCall::Ready(Some(args[0].clone())))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Echo, Limits::default()).unwrap();
+    for (text, n) in [("", 8), ("a\0éÿ", 8), ("Ā", 16), ("水🌲", 16)] {
+        let args = [V::String(text.into())];
+        assert_eq!(
+            vm.invoke_component("width", &args),
+            Ok(Some(V::Unsigned(n)))
+        );
+        assert_eq!(
+            vm.invoke_component("echo", &args),
+            Ok(Some(args[0].clone()))
+        );
+    }
+    for name in ["bad", "mutable", "wrong"] {
+        assert_eq!(vm.invoke_component(name, &[]), Err(Trap::InvalidArguments));
+    }
+    assert_eq!(vm.invoke_component("null", &[]), Err(Trap::NullReference));
+    assert_eq!(
+        vm.invoke_component("wide", &[]),
+        Ok(Some(V::String("é".into())))
+    );
+    let args = [V::List(vec![V::String("À".into()), V::String("🌲".into())])];
+    assert_eq!(
+        vm.invoke_component("list", &args),
+        Ok(Some(args[0].clone()))
+    );
+}

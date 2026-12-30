@@ -229,6 +229,36 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
     for (source, message) in [
         (
             r#"(component
+                (core module $m (func (export "s") (param arrayref)))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" string) (canon lift (core func $i "s") gc)))"#,
+            "unsupported GC canonical layout",
+        ),
+        (
+            r#"(component
+                (core module $m (func (export "s") (param arrayref)))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" string) (canon lift (core func $i "s") gc string-encoding=latin1+utf16))
+                (core module $bad (func (result f32) i32.const 1)))"#,
+            "type mismatch: expected f32, found i32",
+        ),
+        (
+            r#"(component
+                (core module $m (type $bytes (array i8)) (func (export "s") (param (ref null $bytes))))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" (map u32 u8)) (canon lift (core func $i "s") gc)))"#,
+            "expected to lower component `tuple`",
+        ),
+        (
+            r#"(component
+                (core module $m (func (export "s") (param arrayref)))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" string) (canon lift (core func $i "s") gc string-encoding=latin1+utf16))
+                (type $bad (map f32 u8)))"#,
+            "invalid map key type",
+        ),
+        (
+            r#"(component
                 (import "f" (func $f (param "n" u32)))
                 (core func (canon lower (func $f) gc)))"#,
             "without also specifying a `core-type`",
@@ -266,7 +296,7 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
         ),
         (
             r#"(component
-                (core module $m (func (export "s") (param (ref null array))))
+                (core module $m (func (export "s") (param (ref null struct))))
                 (core instance $i (instantiate $m))
                 (func (export "s") (param "s" string)
                   (canon lift (core func $i "s") gc string-encoding=latin1+utf16)))"#,
@@ -317,4 +347,19 @@ fn gc_shared_arrays_and_nested_structs() {
 #[test]
 fn task_resolution_enforces_borrow_scope_immediately() {
     run_fixture("borrow-scope", include_str!("fixtures/borrow-scope.in"));
+}
+
+#[test]
+fn gc_nested_maps_and_async_lowering() {
+    run_fixture("gc-maps", include_str!("fixtures/gc-maps.in"));
+}
+
+#[test]
+fn gc_compact_string_uses_concrete_width_at_runtime() {
+    run_fixture("gc-compact", include_str!("fixtures/gc-compact.in"));
+}
+
+#[test]
+fn gc_outer_map_alias_uses_compact_text_without_concrete_array_declarations() {
+    run_fixture("gc-map-compact", include_str!("fixtures/gc-map-compact.in"));
 }

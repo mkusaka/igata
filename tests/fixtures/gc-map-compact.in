@@ -1,0 +1,9 @@
+use igata_guest::{ComponentValue as V, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let args = [V::List(vec![V::Product(vec![
+        V::String("é".into()),
+        V::String("🌲".into()),
+    ])])];
+    assert_eq!(vm.invoke_component("id", &args), Ok(Some(args[0].clone())));
+}

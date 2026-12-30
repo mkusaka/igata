@@ -123,15 +123,33 @@ on error-context and channel operations. Those builtins retain their
 memory buffers and integer handles under the pinned validator.
 
 The [draft GC ABI](https://github.com/WebAssembly/component-model/pull/773)
-uses an abstract array reference for compact Latin-1/UTF-16 strings so
-the concrete array can switch between 8-bit and 16-bit elements.
-[wasmparser 0.264](https://github.com/bytecodealliance/wasm-tools/blob/v1.264.0/crates/wasmparser/src/validator/component_types.rs#L256-L289)
-accepts only a concrete byte array for compact strings. The adapter
-interprets each byte as Latin-1 and rejects a character above U+00FF
-before allocation. Use explicit UTF-16 or UTF-8 for the full Unicode
-range. The [negative tests](../tests/component.rs) check rejection of
-both an abstract array and a 16-bit array in compact mode. The validator
-also rejects GC maps.
+passes compact Latin-1/UTF-16 strings through a private `(ref array)` or
+`arrayref`. The [compact guest](../tests/guests/gc-compact.wat) checks the
+concrete type at runtime. Lowering uses an immutable byte array if all
+characters fit in Latin-1. Otherwise it uses an immutable array of UTF-16
+code units. Lifting accepts either canonical array type, checks surrogate
+pairs, and traps on null, mutable or unrelated arrays. For compatibility
+with [wasmparser 0.264](https://github.com/bytecodealliance/wasm-tools/blob/v1.264.0/crates/wasmparser/src/validator/component_types.rs#L256-L289),
+a concrete compact byte-array signature retains its Latin-1-only behavior.
+Use an abstract array to allow either width.
+
+The validator requires a concrete byte array even in compact mode.
+If it reports that mismatch, the compiler independently validates each
+original core module including all bodies, then validates component
+bindings in a separate [type projection](../src/component/gc_compact.rs).
+The projection gives abstract arrays a concrete type in a recursion group
+of unused length. The adapter checks that this type only describes compact
+strings. Core execution uses the original instructions and types. The
+linker appends canonical array types, so the guest needs no explicit
+declaration for either width.
+
+[GC maps](../tests/guests/gc-maps.wat) use arrays of two-field structs.
+Their Rust representation is a list of key/value products. The compiler
+retains each source map declaration for key validation and redirects
+uses to a list of tuples, following the draft desugaring. The
+[combined fixture](../tests/guests/gc-map-compact.wat) imports an outer
+map type through a nested component and passes narrow and wide strings
+in a single entry.
 
 [Shared GC objects](../tests/guests/gc-shared.wat) are allocated and
 read under the same runtime lock as guest operations. A private struct
@@ -459,13 +477,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 22
+With `wit` enabled, [the component suite](../tests/component.rs) runs 25
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 10 input and adapter tests | Scalar, reference, sum, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 13 input and adapter tests | Scalar, reference, sum, map, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

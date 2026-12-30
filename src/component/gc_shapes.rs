@@ -2,7 +2,19 @@
 //! validator already checked each record field and array element type.
 use super::*;
 
+const ARRAY_REF: u32 = u32::MAX - 1;
 fn slot(t: ValType) -> u32 {
+    if let ValType::Ref(r) = t
+        && matches!(
+            r.heap_type(),
+            HeapType::Abstract {
+                ty: AbstractHeapType::Array,
+                shared: false
+            }
+        )
+    {
+        return ARRAY_REF;
+    }
     if let ValType::Ref(r) = t
         && let HeapType::Concrete(i) | HeapType::Exact(i) = r.heap_type()
         && let Some(index) = i.as_module_index()
@@ -19,10 +31,17 @@ fn field(t: StorageType) -> u32 {
     }
 }
 
-pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -> Res<()> {
+pub(super) fn emit(
+    wasm: &[u8],
+    lifts: usize,
+    lowers: usize,
+    compact: bool,
+    out: &mut String,
+) -> Res<()> {
     let mut funcs = Vec::new();
     let mut shapes = Vec::new();
     let mut shared = Vec::new();
+    let mut packed = [u32::MAX; 2];
     let mut lift = vec![u32::MAX; lifts];
     let mut lower = vec![u32::MAX; lowers];
     if !wasm.is_empty() {
@@ -92,14 +111,21 @@ pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -
         let canonical: Vec<_> = (0..types.core_type_count_in_module())
             .map(|i| *seen.entry(types.core_type_at_in_module(i)).or_insert(i))
             .collect();
+        if compact {
+            packed.copy_from_slice(&canonical[canonical.len() - 2..]);
+        }
         for (_, fields) in &mut shapes {
             for child in fields {
-                if *child != u32::MAX {
+                if *child < ARRAY_REF {
                     *child = canonical[*child as usize];
                 }
             }
         }
     }
+    writeln!(
+        out,
+        "const GC_ARRAY_REF:u32={ARRAY_REF};const GC_PACKED:[u32;2]={packed:?};"
+    )?;
     writeln!(out, "static GC_SHARED:&[bool]=&{shared:?};")?;
     writeln!(out, "static GC_LIFTS:&[u32]=&{lift:?};")?;
     writeln!(out, "static GC_LOWERS:&[u32]=&{lower:?};")?;

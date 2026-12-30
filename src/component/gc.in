@@ -25,6 +25,20 @@ impl<H: Host> Instance<H> {
             return lift(ty, &[raw], &[], sig, budget);
         }
         debit(budget, std::mem::size_of::<V>())?;
+        if slot == GC_ARRAY_REF {
+            if ty != T::String || sig.encoding != 2 {
+                return Err(BAD);
+            }
+            let id = rt.heap.type_id(raw)?;
+            let encoding = if id == GC_PACKED[0] {
+                2
+            } else if id == GC_PACKED[1] {
+                1
+            } else {
+                return Err(BAD);
+            };
+            return Self::gc_read_object(rt, Sig { encoding, ..sig }, ty, id, raw, budget);
+        }
         if *GC_SHARED.get(slot as usize).ok_or(BAD)? {
             // Hold the same lock as guest field and array operations. Nested
             // shared reads re-use the scope already installed by entities.
@@ -144,6 +158,18 @@ impl<H: Host> Instance<H> {
             };
             return Ok(if gc_handle(ty) { GC_TOKEN | *raw } else { *raw });
         }
+        let (slot, sig) = if slot == GC_ARRAY_REF {
+            let (T::String, V::String(text), 2) = (ty, v, sig.encoding) else {
+                return Err(BAD);
+            };
+            if text.chars().all(|c| c as u32 <= 255) {
+                (GC_PACKED[0], sig)
+            } else {
+                (GC_PACKED[1], Sig { encoding: 1, ..sig })
+            }
+        } else {
+            (slot, sig)
+        };
         let (array, children) = gc_shape(slot)?;
         let mut fields = Vec::new();
         let mut concrete = slot;
@@ -165,8 +191,7 @@ impl<H: Host> Instance<H> {
                 if sig.encoding == 1 {
                     fields.extend(s.encode_utf16().map(u128::from));
                 } else if sig.encoding == 2 {
-                    // The pinned validator admits only the concrete i8 arm
-                    // of compact strings. Reject widening before allocation.
+                    // A concrete i8 parameter cannot switch to the wide arm.
                     for c in s.chars() {
                         fields.push(u8::try_from(c).map_err(|_| BAD)? as u128);
                     }

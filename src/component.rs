@@ -5,7 +5,12 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
     if !Parser::is_component(bytes) {
         return Err("expected a WebAssembly component".into());
     }
-    Validator::new_with_features(features()).validate_all(bytes)?;
+    if let Err(err) = Validator::new_with_features(features()).validate_all(bytes) {
+        if !gc_extension(&err) && !gc_compact::mismatch(&err) {
+            return Err(err.into());
+        }
+        link(bytes)?;
+    }
     let mut result = Vec::new();
     for payload in Parser::new(0).parse_all(bytes) {
         if let Payload::ModuleSection {
@@ -97,6 +102,7 @@ impl<'a> Interface<'a> {
 struct Schema<'a> {
     types: &'a Types,
     remaining: usize,
+    witness: usize,
     resources: BTreeMap<ct::ResourceId, u32>,
     channels: BTreeSet<String>,
     owner: u32,
@@ -295,6 +301,7 @@ impl Schema<'_> {
                 }
             }
         }
+        linker.compact_strings |= gc && encoding == 2;
         let word = if has_memory && linker.memory64[memory as usize] {
             8
         } else {
@@ -306,10 +313,30 @@ impl Schema<'_> {
     }
 }
 
+mod gc_compact;
+mod gc_maps;
 mod gc_shapes;
 mod gc_validate;
 mod graph;
+fn gc_extension(err: &BinaryReaderError) -> bool {
+    err.message()
+        .contains("GC lowering for component `map` type")
+}
+
 pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
+    match link_inner(bytes) {
+        Err(err)
+            if err
+                .downcast_ref::<BinaryReaderError>()
+                .is_some_and(gc_extension) =>
+        {
+            link_inner(&gc_maps::normalize(bytes)?)
+        }
+        result => result,
+    }
+}
+
+fn link_inner(bytes: &[u8]) -> Res<Linked> {
     let mut graph = graph::Graph::default();
     let exports = graph.build(bytes)?;
     let graph::Graph {
@@ -324,11 +351,13 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     } = graph;
     let mut bindings = String::from("pub mod component {use super::*;\n");
     let gc = linker.gc_abi;
+    let compact = linker.compact_strings;
     let wasm = linker.encode()?;
     gc_shapes::emit(
         if gc { &wasm } else { &[] },
         lifts.len(),
         lowers.len(),
+        compact,
         &mut bindings,
     )?;
     bindings.push_str(include_str!("component/runtime.in"));

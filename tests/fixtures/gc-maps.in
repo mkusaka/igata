@@ -1,0 +1,32 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Change;
+impl Host for Change {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!(name, "change");
+        let [V::List(rows)] = args else { panic!() };
+        let mut rows = rows.clone();
+        rows.reverse();
+        Ok(ComponentCall::Ready(Some(V::List(rows))))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Change, Limits::default()).unwrap();
+    let map = V::List(vec![V::Product(vec![V::Unsigned(42), V::Unsigned(255)])]);
+    let empty = V::List(vec![]);
+    for x in [map.clone(), empty.clone()] {
+        assert_eq!(
+            vm.invoke_component("id", std::slice::from_ref(&x)),
+            Ok(Some(x))
+        );
+    }
+    let a = V::Product(vec![V::String("猫".into()), map]);
+    let b = V::Product(vec![V::String("空".into()), empty]);
+    assert_eq!(
+        vm.invoke_component("change", &[V::List(vec![a.clone(), b.clone()])]),
+        Ok(Some(V::List(vec![b, a])))
+    );
+    assert_eq!(vm.invoke_component("null", &[]), Err(Trap::NullReference));
+}

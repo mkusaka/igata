@@ -18,6 +18,7 @@ pub(super) struct Graph<'a> {
     next_instance: u32,
     expanded: usize,
     schema_cost: usize,
+    witness: usize,
 }
 
 #[derive(Clone)]
@@ -93,7 +94,25 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
 
 impl<'a> Graph<'a> {
     pub fn build(&mut self, bytes: &'a [u8]) -> Res<Fields<'a>> {
-        let types = validate(bytes)?;
+        let types = match validate(bytes) {
+            Err(err)
+                if err
+                    .downcast_ref::<BinaryReaderError>()
+                    .is_some_and(gc_compact::mismatch) =>
+            {
+                let view = gc_compact::project(bytes)?;
+                self.witness = view.arity;
+                let projected = validate(&view.bytes)?;
+                if projected.len() != view.components.len() {
+                    return Err("component validation scope mismatch".into());
+                }
+                view.components
+                    .into_iter()
+                    .zip(projected.into_values())
+                    .collect()
+            }
+            result => result?,
+        };
         self.instantiate(
             &types,
             Definition {
@@ -137,6 +156,7 @@ impl<'a> Graph<'a> {
         let mut schema = Schema {
             types: types.get(&def.start).ok_or("missing validated component")?,
             remaining: 65536,
+            witness: self.witness,
             resources: Default::default(),
             channels: Default::default(),
             owner,

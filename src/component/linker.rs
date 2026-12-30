@@ -38,6 +38,7 @@ pub(super) struct Linker<'a> {
     pub memory64: Vec<bool>,
     pub after_start: bool,
     pub gc_abi: bool,
+    pub compact_strings: bool,
 }
 
 struct Part<'a> {
@@ -218,6 +219,12 @@ impl<'a> Linker<'a> {
                     _ => {}
                 }
             }
+        }
+        if self.compact_strings {
+            // Canonical private immutable array types. Append them after all
+            // relocated definitions, even when guest code only uses arrayref.
+            types.ty().array(&enc::StorageType::I8, false);
+            types.ty().array(&enc::StorageType::I16, false);
         }
         module
             .section(&types)
