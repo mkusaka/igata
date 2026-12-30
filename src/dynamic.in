@@ -12,6 +12,7 @@ const F: u8 = 0x7d;
 const D: u8 = 0x7c;
 const V: u8 = 0x7b;
 const FUNC: u8 = 0x70;
+const EXN: u8 = 0x69;
 
 #[derive(Debug)]
 pub struct Signature {
@@ -53,6 +54,15 @@ struct Program {
     nullable: Vec<usize>,
     code: Vec<(usize, Op)>,
     labels: Vec<Label>,
+    handlers: Vec<Handlers>,
+    // The active chain belongs to the instruction that initiated a
+    // suspended call, not its successor.
+    scopes: Vec<Option<usize>>,
+}
+#[derive(Debug)]
+struct Handlers {
+    outer: Option<usize>,
+    arms: Vec<(Option<u32>, bool, usize)>,
 }
 #[derive(Debug)]
 struct Label {
@@ -72,6 +82,10 @@ enum Op {
     Call(usize, usize, bool),
     Indirect(Table, usize, usize, bool),
     Throw(u32, usize),
+    ThrowRef,
+    Pause,
+    Wide(u8),
+    Discard(usize),
     Table(u8, Table, Option<Table>),
     IsNull,
     Local(u8, usize),
@@ -140,6 +154,10 @@ pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64
         return Err(LIMIT);
     }
     let p = decode(bytes, site, rt.limits.max_stack_values)?;
+    let units = units
+        .checked_add(p.nullable.len())
+        .filter(|&n| n <= rt.limits.max_stack_values)
+        .ok_or(LIMIT)?;
     let id = SIGNATURES
         .len()
         .checked_add(rt.dynamic.entries.len())
@@ -190,11 +208,18 @@ impl Bytes<'_> {
     fn idx(&mut self) -> R<usize> {
         Ok(self.leb(32, false)? as usize)
     }
-    fn memarg(&mut self, site: &Site, max: u8, atomic: bool) -> R<(usize, u8, u64)> {
+    fn memarg(&mut self, site: &Site, max: u8, atomic: Option<u8>) -> R<(usize, u8, u64)> {
         let flags = self.idx()?;
         let i = if flags & 64 != 0 { self.idx()? } else { 0 };
-        let align = flags & !64;
-        if align > max as usize || atomic && align != max as usize {
+        if flags & 16 != 0 {
+            let n = atomic.ok_or(BAD)?;
+            let ordering = self.byte()?;
+            if n < 0x10 || (ordering != 0 && ordering != if n < 0x1e { 1 } else { 0x11 }) {
+                return Err(BAD);
+            }
+        }
+        let align = flags & !(64 | 16);
+        if align > max as usize || atomic.is_some() && align != max as usize {
             return Err(BAD);
         }
         let &(mem, t) = site.memories.get(i).ok_or(BAD)?;
@@ -205,7 +230,7 @@ impl Bytes<'_> {
 
 fn value(t: u8) -> R<u8> {
     match t {
-        I | L | FUNC => Ok(t),
+        I | L | FUNC | EXN => Ok(t),
         F | D if DYNAMIC_PROFILE != "deterministic" => Ok(t),
         V if DYNAMIC_PROFILE != "scalar" => Ok(t),
         _ => Err(BAD),
@@ -213,6 +238,7 @@ fn value(t: u8) -> R<u8> {
 }
 
 struct Block {
+    scope: Option<usize>,
     kind: u8,
     label: usize,
     start: usize,
@@ -279,7 +305,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
         let n = r.idx()?;
         let ty = value(r.byte()?)?;
         let end = locals.len().checked_add(n).ok_or(BAD)?;
-        if end - sig.params.len() > 256 {
+        if end > 50000 {
             return Err(BAD);
         }
         locals.resize(end, ty);
@@ -289,6 +315,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     let mut s = Stack {
         types: vec![],
         blocks: vec![Block {
+            scope: None,
             kind: 0,
             label: 0,
             start: 0,
@@ -304,7 +331,11 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
         count: sig.results.len(),
     }];
     let mut code: Vec<(usize, Op)> = vec![];
+    let mut handlers = Vec::new();
+    let mut scopes = Vec::new();
     while !s.blocks.is_empty() {
+        let outer = s.blocks.last().ok_or(BAD)?.scope;
+        scopes.push(outer);
         let h = local + s.types.len();
         let mut op = r.byte()?;
         let mut table = None;
@@ -313,7 +344,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 n @ 0..=7 => 0xc5 + n as u8,
                 10 => 0xcd,
                 11 => 0xce,
-                sub @ 14..=17 => {
+                sub @ 14..=22 => {
                     table = Some(sub as u8);
                     0xcf
                 }
@@ -328,7 +359,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 Op::Trap
             }
             1 => Op::Nop,
-            2..=4 => {
+            2..=4 | 31 => {
                 if op == 4 {
                     s.pop(I)?;
                 }
@@ -338,7 +369,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                             r.byte()?;
                             (&[], &[])
                         }
-                        I | L | F | D | V | FUNC => {
+                        I | L | F | D | V | FUNC | EXN => {
                             let ty = value(r.byte()?)?;
                             (
                                 &[],
@@ -348,6 +379,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                                     F => &[F],
                                     D => &[D],
                                     V => &[V],
+                                    EXN => &[EXN],
                                     _ => &[FUNC],
                                 },
                             )
@@ -364,7 +396,36 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.consume(params)?;
                 let base = s.types.len();
                 s.types.extend_from_slice(params);
+                let scope = if op == 31 {
+                    let mut arms = Vec::new();
+                    for _ in 0..r.idx()? {
+                        let kind = r.byte()?;
+                        if kind > 3 {
+                            return Err(BAD);
+                        }
+                        let (tag, args): (_, &[u8]) = if kind < 2 {
+                            let (tag, t) = site.tags.get(r.idx()?).ok_or(BAD)?;
+                            (Some(*tag), t.params)
+                        } else {
+                            (None, &[])
+                        };
+                        let (label, types) = s.target(r.idx()?)?;
+                        let by_ref = kind & 1 != 0;
+                        if types.len() != args.len() + usize::from(by_ref)
+                            || !types.starts_with(args)
+                            || by_ref && types.last() != Some(&EXN)
+                        {
+                            return Err(BAD);
+                        }
+                        arms.push((tag, by_ref, label));
+                    }
+                    handlers.push(Handlers { outer, arms });
+                    Some(handlers.len() - 1)
+                } else {
+                    outer
+                };
                 s.blocks.push(Block {
+                    scope,
                     kind: op,
                     label: labels.len(),
                     start: code.len(),
@@ -456,6 +517,11 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.unreachable();
                 Op::Throw(*tag, ty.params.len())
             }
+            10 => {
+                s.pop(EXN)?;
+                s.unreachable();
+                Op::ThrowRef
+            }
             17 | 19 => {
                 let (sig_id, ty) = site.types.get(r.idx()?).ok_or(BAD)?;
                 let table = *site.tables.get(r.idx()?).ok_or(BAD)?;
@@ -509,7 +575,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.pop(I)?;
                 let a = s.pop(ty)?;
                 let b = s.pop(a)?;
-                if b == FUNC && op == 27 {
+                if matches!(b, FUNC | EXN) && op == 27 {
                     return Err(BAD);
                 }
                 s.types.push(b);
@@ -537,6 +603,17 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     s.push(t)?
                 }
                 Op::Global(op == 36, i, shared)
+            }
+            0xcf if table == Some(18) => {
+                let &(i, t) = site.memories.get(r.idx()?).ok_or(BAD)?;
+                s.consume(&[t, t])?;
+                Op::Discard(i)
+            }
+            0xcf if table.is_some_and(|n| n >= 19) => {
+                let n = table.ok_or(BAD)? as u8;
+                s.consume(if n <= 20 { &[L, L, L, L] } else { &[L, L] })?;
+                s.types.extend([L, L]);
+                Op::Wide(n)
             }
             37 | 38 | 0xcf => {
                 let t = *site.tables.get(r.idx()?).ok_or(BAD)?;
@@ -574,14 +651,18 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 Op::Table(kind, t, source)
             }
             0xd0 => {
-                if r.leb(33, true)? as i64 != -16 {
-                    return Err(BAD);
-                }
-                s.push(FUNC)?;
+                let t = match r.leb(33, true)? as i64 {
+                    -16 => FUNC,
+                    -23 => EXN,
+                    _ => return Err(BAD),
+                };
+                s.push(t)?;
                 Op::Const(u64::MAX as u128)
             }
             0xd1 => {
-                s.pop(FUNC)?;
+                if !matches!(s.pop(0)?, 0 | FUNC | EXN) {
+                    return Err(BAD);
+                }
                 s.push(I)?;
                 Op::IsNull
             }
@@ -602,7 +683,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     0x32 | 0x33 | 0x3d => (L, 1),
                     _ => (L, 2),
                 };
-                let (mem, addr, off) = r.memarg(site, align, false)?;
+                let (mem, addr, off) = r.memarg(site, align, None)?;
                 if op >= 0x36 {
                     s.pop(value(t)?)?;
                 }
@@ -662,6 +743,8 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     }
     code.push((local, Op::Return));
     Ok(Program {
+        handlers,
+        scopes,
         site,
         slots,
         locals: local,
@@ -669,7 +752,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
             .iter()
             .enumerate()
             .skip(sig.params.len())
-            .filter_map(|(i, &t)| (t == FUNC).then_some(i))
+            .filter_map(|(i, &t)| matches!(t, FUNC | EXN).then_some(i))
             .collect(),
         code,
         labels,
@@ -732,7 +815,7 @@ fn vector(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
             84..=91 => (op - 84) % 4,
             _ => 2,
         };
-        let (mem, t, offset) = r.memarg(site, align as u8, false)?;
+        let (mem, t, offset) = r.memarg(site, align as u8, None)?;
         let lane = if (84..=91).contains(&op) {
             let n = r.byte()? as usize;
             if n >= 16 >> align {
@@ -798,7 +881,10 @@ fn atomic(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
         return Err(BAD);
     }
     let op = u8::try_from(r.idx()?).map_err(|_| BAD)?;
-    if op == 3 && r.byte()? == 0 {
+    if op == 4 {
+        return Ok(Op::Pause);
+    }
+    if op == 3 && r.byte()? <= 1 {
         return Ok(Op::Fence);
     }
     let (align, ty) = match op {
@@ -809,7 +895,7 @@ fn atomic(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
         }
         _ => return Err(BAD),
     };
-    let (mem, t, off) = r.memarg(site, align, true)?;
+    let (mem, t, off) = r.memarg(site, align, Some(op))?;
     let count = match op {
         0 => {
             s.consume(&[t, I])?;
@@ -846,15 +932,60 @@ fn memory(rt: &mut Runtime, index: usize) -> R<&mut Runtime> {
     }
 }
 
+fn catch(
+    rt: &Runtime,
+    p: &Program,
+    pc: usize,
+    ex: u64,
+    x: &mut [u64],
+    hi: &mut [u64],
+) -> R<Option<usize>> {
+    if ex == u64::MAX {
+        return Err(Trap::NullReference);
+    }
+    let exception = rt.exception(ex)?;
+    let mut scope = pc
+        .checked_sub(1)
+        .and_then(|i| p.scopes.get(i))
+        .copied()
+        .flatten();
+    while let Some(index) = scope {
+        let handler = &p.handlers[index];
+        scope = handler.outer;
+        for &(tag, by_ref, label) in &handler.arms {
+            if tag.is_some_and(|id| id != exception.tag) {
+                continue;
+            }
+            let label = &p.labels[label];
+            let mut at = label.base;
+            if tag.is_some() {
+                let n = label.count - usize::from(by_ref);
+                if exception.low.len() != n {
+                    return Err(Trap::InvalidException);
+                }
+                x[at..at + n].copy_from_slice(&exception.low);
+                hi[at..at + n].fill(0);
+                if exception.high.len() == n {
+                    hi[at..at + n].copy_from_slice(&exception.high);
+                }
+                at += n;
+            }
+            if by_ref {
+                x[at] = ex;
+                hi[at] = 0;
+            }
+            return Ok(Some(label.dest));
+        }
+    }
+    Ok(None)
+}
+
 pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: usize) -> R<Step> {
     let p = Arc::clone(program(rt, id)?);
     if pc == 0 {
         for &i in &p.nullable {
             x[i] = u64::MAX;
         }
-    }
-    if let Some(ex) = rt.pending.take() {
-        return Ok(Step::Unwind(ex));
     }
     macro_rules! get {
         ($i:expr) => {
@@ -869,6 +1000,13 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
         }};
     }
     loop {
+        if let Some(ex) = rt.pending.take() {
+            if let Some(dest) = catch(rt, &p, pc, ex, x, hi)? {
+                pc = dest
+            } else {
+                return Ok(Step::Unwind(ex));
+            }
+        }
         rt.tick(1)?;
         let (height, op) = p.code.get(pc).ok_or(BAD)?;
         pc += 1;
@@ -914,8 +1052,31 @@ pub fn run(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], mut pc: usize, id: u
             }
             Op::IsNull => x[h - 1] = u64::from(x[h - 1] == u64::MAX),
             Op::Throw(tag, n) => {
-                return Ok(Step::Unwind(rt.throw(tag, &x[h - n..h], &hi[h - n..h])?));
+                rt.pending = Some(rt.throw(tag, &x[h - n..h], &hi[h - n..h])?);
             }
+            Op::ThrowRef => rt.pending = Some(x[h - 1]),
+            Op::Pause => std::hint::spin_loop(),
+            Op::Wide(n) => {
+                let at = h - if n <= 20 { 4 } else { 2 };
+                let a = x[at];
+                let b = x[at + 1];
+                let z = if n <= 20 {
+                    let left = u128::from(a) | (u128::from(b) << 64);
+                    let right = u128::from(x[at + 2]) | (u128::from(x[at + 3]) << 64);
+                    if n == 19 {
+                        left.wrapping_add(right)
+                    } else {
+                        left.wrapping_sub(right)
+                    }
+                } else if n == 21 {
+                    ((a as i64 as i128) * (b as i64 as i128)) as u128
+                } else {
+                    u128::from(a) * u128::from(b)
+                };
+                x[at] = z as u64;
+                x[at + 1] = (z >> 64) as u64;
+            }
+            Op::Discard(m) => memory(rt, m)?.discard(x[h - 2], x[h - 1])?,
             Op::Table(kind, t, source) => {
                 let mut access = |rt: &mut Runtime| -> R<()> {
                     match kind {

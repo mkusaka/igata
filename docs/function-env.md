@@ -85,7 +85,11 @@ and type from the environment. It rechecks the selected function's
 signature at runtime. The interpreter also handles indirect tail calls,
 table size, ordinary funcref table reads, writes, growth, copy and fill.
 A throw maps its tag back into the module, so an enclosing compiled
-handler sees the same payload as for a direct throw.
+handler sees the same payload as for a direct throw. The runtime supports
+`try_table`, tagged and catch-all handlers, exception references and
+`throw_ref`. Each call records the handler chain at its instruction
+index. A callee that throws can resume the matching handler in the parent,
+including when that callee uses static guest code.
 
 ## Validation and limits
 
@@ -113,12 +117,16 @@ handler sees the same payload as for a direct throw.
 - The compiler specializes at most 64 site/body pairs with up to 4,096
   bytes per hint. It skips excess hints. Runtime bodies can use up to
   65,536 bytes. Runtime signatures and locals accept scalar and vector
-  types and nullable funcref. Explicit atomic ordering, GC layouts and
+  types, nullable funcref and exnref. The runtime accepts up to 50,000
+  parameters and locals combined. It supports wide arithmetic, memory
+  discard, pause and explicit atomic ordering. The memory lock provides
+  stronger ordering for acquire and release operations. GC layouts and
   data-segment instructions remain outside this subset.
 - Runtime decoding charges one fuel unit per byte. Each executed instruction
   and the final return charge a unit. Live register and call frames obey
   normal limits. Retained decoded programs cost the input length plus one
-  unit per definition against a separate budget of `max_stack_values`.
+  unit per definition and per nullable local against a separate budget of
+  `max_stack_values`.
   Entries live for the instance lifetime, including dropped references.
   Exhausting the budget traps with `ResourceLimitExceeded`.
 

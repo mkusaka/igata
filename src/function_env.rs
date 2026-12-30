@@ -272,6 +272,7 @@ fn value_type(t: ValType) -> u8 {
         ValType::F64 => 0x7c,
         ValType::V128 => 0x7b,
         ValType::Ref(RefType::FUNCREF) => 0x70,
+        ValType::Ref(RefType::EXNREF) => 0x69,
         ValType::Ref(_) => 0,
     }
 }
