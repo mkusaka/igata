@@ -1,0 +1,41 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-binding-ids]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          curl -fsSL --retry 3 https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql_wazero.go -o binding.go
+          echo '1e38d55274b2c5146d19ace4450d9ec893b37f1a72872385fd6dbdca01ea525e  binding.go' | sha256sum --check --status
+          python3 - <<'PY'
+          import re
+          lines=open("binding.go").read().splitlines()
+          pat=r"(?:ResolvedGetProtoField|ResolvedMakeProto|ResolvedFlatten|SimplePropertyGraph|SimpleGraphNodeTable|SimpleGraphEdgeTable|SimpleGraphPropertyDefinition|SimpleGraphPropertyDeclaration|SimpleGraphElementLabel|SimpleCatalog|Googlesql_Type|TypeFactory|Value|ProtoType|FieldDescriptor|Descriptor|UuidValue|ResolvedGraphNodeScan|ResolvedGraphScan|ResolvedGraphTableScan|ResolvedGraphPathScan|ResolvedGraphEdgeScan|ResolvedGraphRefScan|ResolvedGraphLinearScan|ResolvedGraphGetElementProperty|ResolvedGraphElementIdentifier|ResolvedGraphElementTable|ResolvedGetStructField|ResolvedGraphMakeElement|ResolvedGraphMakePath|ResolvedGraphElementScan|ResolvedCreatePropertyGraphStmt)"
+          counts={}
+          for i,l in enumerate(lines):
+              if l.startswith("func "):
+                  f=l.split("{")[0]
+                  if not re.search(r"(?:\*|New)"+pat+r"(?:\)|\(|,| )",f): continue
+                  m=re.search(r"\*(\w+)\) (\w+)\(",f)
+                  if not m: continue
+                  k=m[1] + "." +m[2]
+                  body="\n".join(lines[i+1:i+12])
+                  indices=re.search(r"\b\w+\((?:\w+,\s*)?(\d+),\s*(\d+)\b",body)
+                  if indices: print("METHOD",k,"w_"+indices[1]+"_"+indices[2])
+                  elif k in ["Value.StringValue","Value.Int64Value","ResolvedGetProtoField.Expr","Value.TypeKind","SimpleCatalog.AddPropertyGraph","Value.UuidValue","Value.GeographyValue"]:
+                      print("SAMPLE",k,re.sub(r"[^a-zA-Z_0-9., =():]"," ",body[:370]))
+              if l.startswith("var _names_TypeKind") or l.startswith("var _vals_TypeKind") or ("w_%" in l):
+                  print("MARKER",l[:1500])
+              if not l.startswith("func") and re.search(r"TypeKind.*(?:Uuid|Geography|GraphElement|Proto|Int64)|Feature.*(?:Graph|ArrayOfArray)|Endianness.*(?:Endian|Little|Big)",l):
+                  print("ENUM",l.strip()[:150])
+          PY
