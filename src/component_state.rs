@@ -48,6 +48,7 @@ pub struct Scheduler {
     pub suspended_handles: usize,
     pub pressure: u16,
     pub legacy_wait_cancellation: bool,
+    pub adapter_context: Option<[u64; 2]>,
     pub sets: BTreeSet<u32>,
     pub membership: BTreeMap<u32, u32>,
     by_set: BTreeSet<(u32, u32)>,
