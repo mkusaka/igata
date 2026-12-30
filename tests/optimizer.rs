@@ -19,10 +19,7 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
     assert!(!source.contains("Step::Tail(0,"));
     if name == "multibulk" {
         assert_eq!(source.matches("rt.copy_between(").count(), 4);
-        assert_eq!(
-            source.matches("let last=len.saturating_sub(bytes)").count(),
-            7
-        );
+        assert_eq!(source.matches("let ready=funded.min(available/").count(), 7);
         assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
     }
     if name == "reductions" {
@@ -42,16 +39,13 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         assert_eq!(source.matches("for _ in 0..=extra").count(), 4);
     }
     if matches!(name, "bulk" | "bulk64") {
-        assert_eq!(
-            source.matches("let last=len.saturating_sub(bytes)").count(),
-            2
-        );
+        assert_eq!(source.matches("let ready=funded.min(available/").count(), 2);
         assert_eq!(
             source.matches("let writable=len.saturating_sub(d)").count(),
             4
         );
         assert_eq!(source.matches("rt.tick(64*12)").count(), 4);
-        assert_eq!(source.matches("rt.can_batch_without_poll()").count(), 4);
+        assert_eq!(source.matches("rt.can_batch_without_poll()").count(), 6);
         if name == "bulk64" {
             assert!(!source.contains("min(1<<32)"));
         }

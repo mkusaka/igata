@@ -103,10 +103,13 @@ polls. The translator verifies that the body never writes the countdown
 local. Other local writes, total integer operations, and eligible direct
 leaf calls are allowed. The first iteration pays the original block and
 leaf charges, including frame checks in call order. Only complete further
-iterations that fit in the remaining fuel are prepaid. A batch spans at
+iterations that fit in the remaining fuel are prepaid. An interruptible batch spans at
 most 64 iterations and limits the additional work to fit a 1,024-opcode
 budget including leaf costs. A single larger iteration runs alone.
 Cancellation and deadline checks still occur at each batch boundary.
+With no deadline, external cancellation owner, weak observer or worker
+token, long straight-line loops can prepay all complete iterations. A
+shared or weak cancellation handle always retains bounded polling.
 
 The paired runs below used the same balanced command and parameters.
 The run order was baseline, optimized, optimized, baseline. Each cell is

@@ -117,7 +117,7 @@ pub(super) fn header(
         format!("x[{index}]=(x[{index}] as {kind}).wrapping_add(bytes as {kind}) as u64;")
     };
     let cost = body.len() + 5;
-    let (width, setup, guard, action) = match body.len() {
+    let (width, setup, span, action) = match body.len() {
         7 => {
             let advance_dst = bump(dst, memory.memory64);
             if !advance(&body[3..], dst, width) {
@@ -224,7 +224,7 @@ pub(super) fn header(
                     x[{dst}]=words.iter().fold(x[{dst}] as {kind},|sum,word|{combine}) as u64;
                     {advance_src}"
             );
-            (width, setup, "s<=last".to_string(), action)
+            (width, setup, "len.saturating_sub(s)".to_string(), action)
         }
         _ => {
             let LocalGet { local_index: src } = body[1].0 else {
@@ -252,37 +252,46 @@ pub(super) fn header(
             );
             // A forward loop can see prior writes only within the same
             // memory. Separate memories may also have different widths.
-            let (guard, copy) = if di == index {
+            let (span, copy) = if di == index {
                 (
-                    "s<=last && d<=last && (d<=s || d>=s+bytes)".to_owned(),
+                    "if d<=s {len.saturating_sub(s)} else {len.saturating_sub(d).min(d-s)}"
+                        .to_owned(),
                     format!("{buffer}.copy_within(s as usize..(s+bytes) as usize,d as usize);"),
                 )
             } else {
                 let limit = length_of(di, target.memory64);
                 (
-                    format!("s<=last && d.checked_add(bytes).is_some_and(|end|end<={limit})"),
+                    format!("len.saturating_sub(s).min(({limit}).saturating_sub(d))"),
                     format!("rt.copy_between({di},{index},d,s,bytes)?;"),
                 )
             };
             (
                 width,
                 setup,
-                guard,
+                span,
                 format!("{copy}{advance_src}{advance_dst}"),
             )
         }
     };
-    Some(format!("let extra=((x[{counter}] as u32).wrapping_sub(1) as u64).min({}).min(rt.limits.fuel/{cost});
-        let bytes=(extra+1)*{width};
-        let len={length};
-        let last=len.saturating_sub(bytes);
+    // Moving forward into the source can repeat previous writes. Limit a
+    // single copy to the pointer distance, then re-read the modified bytes.
+    Some(format!(
+        "let len={length};
         {setup}
-        if extra>0 && bytes<=len && {guard} {{
+        let available={span};
+        let funded=((x[{counter}] as u32).wrapping_sub(1) as u64).min(rt.limits.fuel/{cost})+1;
+        let ready=funded.min(available/{width});
+        if ready>1 {{
+            let trips=if ready>=128 && rt.can_batch_without_poll(){{ready}}else{{ready.min({})}};
+            let extra=trips-1;
+            let bytes=trips*{width};
             rt.limits.fuel-=extra*{cost};
             {action}
             x[{counter}]=(x[{counter}] as u32).wrapping_sub((extra+1) as u32) as u64;
             x[{condition}]=x[{counter}];
-        }} else {{", (1024/cost-1).min(63)))
+        }} else {{",
+        (1024 / cost).min(64)
+    ))
 }
 
 fn repeated(value: u64, width: u32) -> Option<String> {

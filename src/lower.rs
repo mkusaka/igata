@@ -154,7 +154,8 @@ fn countdowns(
                 const PER_ITER:u64={cost};
                 let remaining=(x[{counter}] as u32).wrapping_sub(1) as u64;
                 let cap=(1024u64/PER_ITER).saturating_sub(1).min(63);
-                let extra=remaining.min(cap).min(rt.limits.fuel/PER_ITER);
+                let funded=remaining.min(rt.limits.fuel/PER_ITER);
+                let extra=if funded>=128 && rt.can_batch_without_poll(){{funded}}else{{funded.min(cap)}};
                 rt.limits.fuel-=extra*PER_ITER;
                 for _ in 0..(extra+1){{"
             ),

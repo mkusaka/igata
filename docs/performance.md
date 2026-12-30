@@ -654,3 +654,34 @@ shift by 32 ten times. The sum of generated part file lengths fell from
 gave medians of 1,033 and 683 ms respectively. A separate baseline was
 709 ms and the ranges overlapped. The size reduction is reproducible.
 The timings do not establish a general translation speedup.
+
+### Uninterrupted countdowns and contiguous spans
+
+The uninterruptible fill guard also works for pure countdowns, checked
+copies and reductions. For copies, bound the run by remaining source and
+destination bytes. When the destination follows the source in the same
+memory, cap the run at the distance between the two pointers. Repeating
+that copy sees prior writes in the same order as a scalar forward loop.
+An incomplete element always goes through the ordinary trap path.
+
+Two runs of [the comparison script](../scripts/perf-translators.sh) on
+the same x86-64 machine used Ohm, mold and release guests. The entries
+are medians of three process medians in ns per Wasm iteration. Checksums
+matched in every process. The last column uses wasm2rs 0.8.1 as a separate
+executable during the second run.
+
+| Kernel | Earlier Igata | Extended guard | wasm2rs |
+|---|---:|---:|---:|
+| Tail recursion | 0.3884 | 0.2894 | 0.5725 |
+| Pretested scan | 0.3886 | 0.2957 | 0.5724 |
+| Arithmetic | 2.8752 | 2.6148 | 2.6212 |
+| Copy | 0.2091 | 0.1201 | 1.0541 |
+| Fill | 0.0387 | 0.0413 | 0.0376 |
+| Sum | 0.1727 | 0.0951 | 0.5634 |
+
+Tail recursion, pretested scan and fill were unchanged controls. Their
+variation illustrates the effect of other work on this host. In a
+separate alternating trial of the arithmetic loop with nine processes per
+version, medians were 2.8878 and 2.8379. The arithmetic difference is
+small relative to run-to-run variation. The isolated copy and sum trial
+showed larger changes, from 0.2166 to 0.1176 and 0.2215 to 0.0951.
