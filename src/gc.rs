@@ -1,6 +1,10 @@
 //! Bounded, nonmoving storage for Wasm aggregate values.
 //! Handles carry an index and generation. Collection never reuses a live ID.
+extern crate alloc;
+
+use self::alloc::{collections::BTreeMap, vec, vec::Vec};
 use super::Trap;
+use core::{ops::Range, slice};
 
 const I31_TAG: u64 = 1 << 62;
 const OBJECT_TAG: u64 = 1 << 63;
@@ -85,7 +89,7 @@ pub struct Heap {
     limit: usize,
     auto: bool,
     callers: Vec<u64>,
-    pins: std::collections::BTreeMap<u64, usize>,
+    pins: BTreeMap<u64, usize>,
     collections: u64,
 }
 
@@ -391,7 +395,7 @@ impl Heap {
             .ok_or(Trap::ArrayOutOfBounds)? = value;
         Ok(())
     }
-    fn span(&self, r: u64, start: u64, len: u64) -> Result<std::ops::Range<usize>, Trap> {
+    fn span(&self, r: u64, start: u64, len: u64) -> Result<Range<usize>, Trap> {
         let size = self.array_len(r)?;
         let end = start
             .checked_add(len)
@@ -629,7 +633,7 @@ impl Heap {
     /// aliasing and cycles and makes all old handles stale in one commit.
     pub fn freeze(&mut self, root: u64, rules: &[FreezeRule<'_>]) -> Result<u64, Trap> {
         let fail = Trap::InvalidReference;
-        let mut seen = std::collections::BTreeMap::new();
+        let mut seen = BTreeMap::new();
         let mut pending = vec![(root, rules.first().ok_or(fail)?.0)];
         while let Some((r, expected)) = pending.pop() {
             let i = self.index(r)?;
@@ -659,7 +663,7 @@ impl Heap {
                 let fields = if array {
                     &obj.fields[..]
                 } else {
-                    std::slice::from_ref(obj.fields.get(pos).ok_or(fail)?)
+                    slice::from_ref(obj.fields.get(pos).ok_or(fail)?)
                 };
                 for &item in fields {
                     if item as u64 == NULL {
@@ -686,7 +690,7 @@ impl Heap {
                 let fields = if obj.array {
                     &mut obj.fields[..]
                 } else {
-                    std::slice::from_mut(&mut obj.fields[pos])
+                    slice::from_mut(&mut obj.fields[pos])
                 };
                 for f in fields {
                     if *f as u64 != NULL {

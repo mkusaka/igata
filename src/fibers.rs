@@ -1,7 +1,10 @@
 // Non-recursive representation of one-shot continuations. The current
 // activation lives in Instance. Only suspended contexts own saved registers.
+extern crate alloc;
+
+use self::alloc::{collections::BTreeMap, sync::Arc, vec, vec::Vec};
 use super::Trap;
-use std::collections::BTreeMap;
+use core::mem;
 pub type Location = (usize, usize, usize);
 
 #[derive(Clone, Copy, Debug)]
@@ -37,7 +40,7 @@ pub enum Transfer {
 #[derive(Clone, Debug)]
 pub enum Handlers {
     Static(&'static [Handler]),
-    Owned(std::sync::Arc<[Handler]>),
+    Owned(Arc<[Handler]>),
 }
 impl Default for Handlers {
     fn default() -> Self {
@@ -122,7 +125,7 @@ impl Store {
         let id = self.next;
         self.next += 1;
         self.active_depth = 0;
-        self.parked.insert(id, std::mem::take(&mut self.active));
+        self.parked.insert(id, mem::take(&mut self.active));
         Some(id)
     }
     pub fn restore(&mut self, id: Option<u64>) -> Result<(), Trap> {
