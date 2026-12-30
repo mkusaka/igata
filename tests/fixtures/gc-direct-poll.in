@@ -54,6 +54,44 @@ fn main() {
     let limit = vm.rt.limits.max_stack_values;
     let value = V::String("queued 🦀".repeat(128));
     let depth = vm.rt.limits.max_call_depth;
+    let C::Pending(retry) = vm.component_start("echo", std::slice::from_ref(&value)).unwrap() else {
+        panic!()
+    };
+    let parked_depth = vm.rt.limits.max_call_depth;
+    vm.rt.limits.max_call_depth = 0;
+    assert!(matches!(vm.component_poll(retry, false), Err(Trap::StackOverflow)));
+    vm.rt.limits.max_call_depth = parked_depth;
+    vm.rt.limits.deadline = Some(std::time::Instant::now());
+    assert!(matches!(vm.component_poll(retry, false), Err(Trap::DeadlineExceeded)));
+    vm.rt.limits.deadline = None;
+    let fuel = vm.rt.limits.fuel;
+    vm.rt.limits.fuel = 0;
+    assert!(matches!(vm.component_poll(retry, false), Err(Trap::FuelExhausted)));
+    vm.rt.limits.fuel = fuel;
+    assert!(matches!(vm.component_poll(retry, false), Ok(C::Ready(Some(v))) if v == value));
+    assert_eq!(vm.rt.limits.max_stack_values, limit);
+    for blocked in [false, true] {
+        if blocked {
+            assert_eq!(vm.invoke_component("child#block", &[]), Ok(None));
+        }
+        let C::Pending(token) = vm.component_start("echo", std::slice::from_ref(&value)).unwrap() else {
+            panic!()
+        };
+        // Allow entry, then exhaust the budget before a nested poll.
+        let fuel = vm.rt.limits.fuel;
+        vm.rt.limits.fuel = 1;
+        assert!(matches!(vm.component_poll(token, false), Err(Trap::FuelExhausted)));
+        vm.rt.limits.fuel = fuel;
+        assert!(matches!(vm.component_poll(token, false), Err(Trap::InvalidReference)));
+        let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+        assert!(s.direct_starts.is_empty() && s.suspended.is_empty() && s.roots.is_empty());
+        assert!(s.parked.values().all(|r| r.scheduler.suspended.is_empty()));
+        assert_eq!(vm.rt.limits.max_stack_values, limit);
+        assert_eq!(vm.rt.limits.max_call_depth, depth);
+        if blocked {
+            assert_eq!(vm.invoke_component("child#unblock", &[]), Ok(None));
+        }
+    }
     let C::Pending(sibling) = vm.component_start("echo", std::slice::from_ref(&value)).unwrap() else {
         panic!()
     };

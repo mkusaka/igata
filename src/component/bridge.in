@@ -367,8 +367,17 @@ impl<H: Host> Instance<H> {
                 self.root_outcome(ordinal, token, true, cancel, outcome)
             }
             RootCall::Guest => {
-                let outcome = self.poll_bridge(ordinal, token, cancel)?;
-                self.root_outcome(ordinal, token, false, cancel, outcome)
+                match self.poll_bridge(ordinal, token, cancel) {
+                    Ok(outcome) => self.root_outcome(ordinal, token, false, cancel, outcome),
+                    Err(error) => {
+                        // A failed admission, such as an exhausted call-depth
+                        // budget, leaves the original continuation untouched.
+                        if self.scheduler().suspended.contains_key(&token) {
+                            self.scheduler().roots.insert(token, (ordinal, RootCall::Guest, cancel));
+                        }
+                        Err(error)
+                    }
+                }
             }
         }
     }
