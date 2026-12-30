@@ -152,6 +152,9 @@ fn round(v: f64, p: i64, truncate: bool) -> ResultOf<Value> {
 
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     Ok(match (name, args) {
+        ("ln" | "log" | "log10" | "exp" | "pow", [Value::Numeric(_), ..]) => {
+            return decimal::eval(name, args);
+        }
         ("pi", []) => number(std::f64::consts::PI)?,
         ("pi_numeric" | "pi_bignumeric", []) => Value::Numeric(Numeric::parse(
             "3.14159265358979323846264338327950288419716939937510",
@@ -568,6 +571,27 @@ fn advanced_scalar_lazy_handlers() -> ResultOf<()> {
     assert_eq!(
         r.rows,
         [vec![Int(7), Bool(true), Null, Int(1), number(0.)?, Null]]
+    );
+    Ok(())
+}
+
+#[test]
+fn guest_decimal_math() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query("SELECT EXP(NUMERIC '1'), LN(BIGNUMERIC '2'), LOG(NUMERIC '8',NUMERIC '2'), LOG10(NUMERIC '100'), POW(NUMERIC '-2', NUMERIC '-3'), SAFE.LN(NUMERIC '-1')")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Value::Numeric(Numeric::parse("2.718281828", false)?),
+            Value::Numeric(Numeric::parse(
+                "0.69314718055994530941723212145817656808",
+                true
+            )?),
+            Value::Numeric(Numeric::parse("3", false)?),
+            Value::Numeric(Numeric::parse("2", false)?),
+            Value::Numeric(Numeric::parse("-0.125", false)?),
+            Null,
+        ]]
     );
     Ok(())
 }

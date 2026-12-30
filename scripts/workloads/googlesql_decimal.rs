@@ -1,5 +1,7 @@
 //! Decimal coefficients are unsigned, least significant digit first.
 //! Products and aggregate sums stay wide until the final rounding step.
+#[path = "googlesql_decimal_math.rs"]
+mod math;
 use super::{ResultOf, Value};
 use std::{cmp::Ordering, fmt, str::FromStr};
 const MAX_BIG: &str =
@@ -414,6 +416,9 @@ fn calc(name: &str, args: &[Value]) -> ResultOf<Value> {
     let big = is_big(args);
     let scale = scale(big);
     let a = coerce(args.first().ok_or("missing decimal argument")?, big)?;
+    if matches!(name, "exp" | "ln" | "log" | "log10" | "pow") {
+        return math::eval(name, a, args.get(1));
+    }
     let mut d = a.digits;
     let mut neg = a.negative;
     match name {

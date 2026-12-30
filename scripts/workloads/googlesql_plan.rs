@@ -543,10 +543,7 @@ impl Analyzer {
             9 => {
                 let (name, args, safe) = self.function(node)?;
                 if let Some(body) = self.routines.get(&name.to_ascii_lowercase()) {
-                    if safe {
-                        return Err("SAFE SQL function calls unsupported".into());
-                    }
-                    return Ok(Expr::User(body.clone(), args));
+                    return Ok(Expr::User(body.clone(), args, safe));
                 }
                 if matches!(name.as_str(), "zeroifnull" | "nullifzero") {
                     let ty = self.read("w_1075_10", node)?;

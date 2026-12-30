@@ -114,9 +114,11 @@ impl Database {
         sql: &str,
         kind: DefinitionKind,
     ) -> ResultOf<()> {
-        let existing = self.routines.definitions.iter().position(|(n, _, k)| {
-            *k == kind && n.eq_ignore_ascii_case(&name)
-        });
+        let existing = self
+            .routines
+            .definitions
+            .iter()
+            .position(|(n, _, k)| *k == kind && n.eq_ignore_ascii_case(&name));
         // A fresh declaration cannot affect earlier plans. Register it in the
         // current guest unless script constants could leak into its body.
         if existing.is_none()
@@ -130,8 +132,7 @@ impl Database {
                 .register_definitions(&self.tables, std::slice::from_ref(&definition))
             {
                 // Failed registration can leave borrowed guest objects behind.
-                self.analyzer =
-                    Analyzer::with_routines(&self.tables, &self.rules, &self.routines)?;
+                self.analyzer = Analyzer::with_routines(&self.tables, &self.rules, &self.routines)?;
                 return Err(err);
             }
             self.routines.definitions.push(definition);
@@ -436,9 +437,19 @@ fn catalog_appends_across_single_byte_boundary() -> ResultOf<()> {
     assert!(db.execute("DROP FUNCTION f129").is_err());
     assert_eq!(db.query("SELECT v FROM tail")?.rows, [vec![Int(257)]]);
     db.execute("CREATE TABLE items (id INT64)")?;
+    assert_eq!(db.query("SELECT f128(v) FROM tail")?.rows, [vec![Int(385)]]);
+    Ok(())
+}
+
+#[test]
+fn safe_function_evaluates_arguments_outside_handler() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TEMP FUNCTION quotient(x INT64) AS (DIV(12, x))")?;
     assert_eq!(
-        db.query("SELECT f128(v) FROM tail")?.rows,
-        [vec![Int(385)]]
+        db.query("SELECT SAFE.quotient(3), SAFE.quotient(0)")?.rows,
+        [vec![Int(4), Null]]
     );
+    assert!(db.query("SELECT quotient(0)").is_err());
+    assert!(db.query("SELECT SAFE.quotient(DIV(1, 0))").is_err());
     Ok(())
 }

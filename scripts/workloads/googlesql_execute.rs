@@ -529,7 +529,7 @@ mod scalars;
 enum Expr {
     Collection(Box<arrays::Call>),
     Safe(String, Vec<Expr>),
-    User(Rc<Expr>, Vec<Expr>),
+    User(Rc<Expr>, Vec<Expr>, bool),
     Literal(Value),
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
@@ -698,13 +698,13 @@ impl Expr {
                     _ => Err("expected STRUCT".into()),
                 };
             }
-            Self::User(body, args) => {
+            Self::User(body, args, safe) => {
                 let mut local = Row::default();
                 for (i, arg) in args.iter().enumerate() {
                     local.insert(slot(i), arg.eval(row, tables)?)
                 }
                 tables.work(1)?;
-                return body.eval(&local, tables);
+                return Self::call_result(body.eval(&local, tables), *safe);
             }
             Self::Literal(v) => return Ok(v.clone()),
             Self::Ref(id) => return lookup(row, *id),
@@ -818,12 +818,15 @@ impl Expr {
         let args = children.iter().map(eval).collect::<ResultOf<Vec<_>>>()?;
         // SAFE applies to the call itself. Argument evaluation failures and
         // host resource limits are never converted to SQL NULL.
-        let result = Self::scalar(name, args, tables);
+        Self::call_result(
+            Self::scalar(name, args, tables),
+            matches!(self, Self::Safe(..)),
+        )
+    }
+    fn call_result(result: ResultOf<Value>, safe: bool) -> ResultOf<Value> {
         match result {
             Err(message)
-                if matches!(self, Self::Safe(..))
-                    && !message.contains("limit")
-                    && !message.starts_with("unsupported") =>
+                if safe && !message.contains("limit") && !message.starts_with("unsupported") =>
             {
                 Ok(Null)
             }
