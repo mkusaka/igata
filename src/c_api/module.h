@@ -180,7 +180,7 @@ static inline void wasm_extern_vec_copy(wasm_extern_vec_t *out, const wasm_exter
 }
 static inline wasm_functype_t *wasm_functype_new(wasm_valtype_vec_t *params, wasm_valtype_vec_t *results) {
     size_t p = params->size, r = results->size;
-    wasm_functype_t *t = p <= 64 && r <= 64 ? (wasm_functype_t *)malloc(sizeof *t) : NULL;
+    wasm_functype_t *t = p <= 64 && r <= 64 ? (wasm_functype_t *)calloc(1, sizeof *t) : NULL;
     if (t) {
         t->params.size = p; t->params.data = t->refs;
         t->results.size = r; t->results.data = t->refs + p;

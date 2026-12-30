@@ -238,7 +238,8 @@ igata-guest = { path = ".." }
                 .replace("/* imports */", &imports)
                 .replace("/* entities */", &entities)
                 .replace("/* resources */", include_str!("c_api/resources.h"))
-                .replace("/* module */", include_str!("c_api/module.h")),
+                .replace("/* module */", include_str!("c_api/module.h"))
+                .replace("/* types */", include_str!("c_api/types.h")),
         )?;
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())
