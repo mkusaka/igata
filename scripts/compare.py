@@ -20,13 +20,12 @@ def binary(root, wat):
     return source
 
 
-def compare(source, iterations, samples, results, distribution):
+def compare(source, iterations, samples, results, distribution, measure):
     """Measure the same seeds and loop trip counts, then check every return value."""
     cc = os.environ.get("CC", "cc")
     c_runner = source.parent / "native"
-    subprocess.run(
-        [cc, "-std=c11", "-O3", "scripts/compare.c", "-o", c_runner], check=True
-    )
+    build = measure([cc, "-std=c11", "-O3", "scripts/compare.c", "-o", c_runner])
+    build["executable_bytes"] = c_runner.stat().st_size
     node_version = subprocess.check_output(
         ["node", "-p", "process.versions.v8"], text=True
     ).strip()
@@ -71,4 +70,4 @@ def compare(source, iterations, samples, results, distribution):
                 if i >= WARMUPS:
                     readings[key].append(int(elapsed_ns))
         report[case] = {key: distribution(data) for key, data in readings.items()}
-    return report
+    return report, build

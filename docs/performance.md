@@ -103,6 +103,14 @@ A 101-sample balanced regression check after introducing optional counters, with
 
 Optional comparison mode requires a POSIX C11 compiler, Node and the Python `wasmtime` package. Install benchmark tools in an isolated environment before starting offline measurements. Generated crates and the default performance matrix do not depend on these tools.
 
+Each comparison profile reports `native_c_build` with wall time (`ms`), peak RSS
+(`peak_kib`), and executable size (`executable_bytes`). It measures one compile
+and link of the hand-written C reference with `CC -std=c11 -O3` into the fresh
+profile directory. The translated guest's `build` instead measures Cargo's
+release build in a fresh target directory, including its Rust harness. The
+builds use different toolchains and inputs. The external runtime timings
+exclude both builds.
+
 ```sh
 python3 -m venv target/perf-env
 . target/perf-env/bin/activate

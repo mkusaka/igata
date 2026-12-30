@@ -255,8 +255,10 @@ for profile in profiles:
                 report["ns_per_iteration"][case] = distribution([int(r[2]) for r in rows[3:]])
             stats["pgo"] = report
         if compare:
-            stats["external_ns_per_iteration"] = external.compare(
-                source, n, samples, expected, distribution)
+            timings, native_build = external.compare(
+                source, n, samples, expected, distribution, measure)
+            stats["external_ns_per_iteration"] = timings
+            stats["native_c_build"] = native_build
         if aot:
             stats["wasm2c"] = wasm2c_bench.compare(
                 source, n, samples, expected, distribution, measure)
