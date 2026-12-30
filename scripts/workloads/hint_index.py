@@ -18,8 +18,16 @@ fn main() {
         g.rt.limits.fuel = u64::MAX;
         let n = WIDTH;
         g.rt.limits.max_stack_values = (12000 * (n + 2)).max(g.rt.limits.max_stack_values);
-        g.rt.memory[1..n-6].fill(1);
-        g.rt.memory[n-6..n].copy_from_slice(&[32,0,65,0,106,11]);
+        let init = |m: &mut [u8]| {
+            m[1..n-6].fill(1);
+            m[n-6..n].copy_from_slice(&[32,0,65,0,106,11]);
+        };
+        let shared = g.rt.shared_memory(0);
+        if let Some(mem) = &shared {
+            mem.with_bytes(|m| init(m));
+        } else {
+            init(&mut g.rt.memory);
+        }
         let start = Instant::now();
         for i in 0..12000 {
             let byte = match mode {
@@ -27,7 +35,11 @@ fn main() {
                 1 => ((i*17+7)%64) as u8,
                 _ => 127,
             };
-            g.rt.memory[n-3] = byte;
+            if let Some(mem) = &shared {
+                mem.with_bytes(|m| m[n-3] = byte);
+            } else {
+                g.rt.memory[n-3] = byte;
+            }
             let expected = if byte == 127 { 41 } else { 42 + i32::from(byte) };
             assert_eq!(g.export_run(black_box(n) as i32, 42), Ok(expected));
         }
@@ -37,9 +49,10 @@ fn main() {
 """
 
 
-def guest(width):
+def guest(width, shared):
+    memory = "(memory 1 1 shared)" if shared else "(memory 1)"
     fields = [
-        "(module (type $t (func (param i32) (result i32))) (memory 1) (env $e)",
+        f"(module (type $t (func (param i32) (result i32))) {memory} (env $e)",
         '(func (export "run") (param i32 i32) (result i32)',
         "local.get 1 i32.const 0 local.get 0 func.new 0 $t $e call_ref $t)",
     ]
@@ -50,9 +63,9 @@ def guest(width):
     return "\n".join(fields) + ")"
 
 
-def compare(root, compilers, width, repeat):
+def compare(root, compilers, width, repeat, shared):
     source = root / "guest.wat"
-    source.write_text(guest(width))
+    source.write_text(guest(width, shared))
     samples = [[], []]
     artifacts = []
     for pair in range(repeat):
@@ -94,9 +107,11 @@ if __name__ == "__main__":
     parser.add_argument("after", type=Path)
     parser.add_argument("--repeat", type=int, default=7)
     parser.add_argument("--width", type=int, nargs="+", default=[7, 39])
+    parser.add_argument("--shared", action="store_true", help="match under the code memory lock")
     args = parser.parse_args()
     if args.repeat < 1 or any(w < 7 or w > 4096 for w in args.width):
         parser.error("require a positive repeat count and widths between 7 and 4096")
     with tempfile.TemporaryDirectory() as tmp:
         for width in args.width:
-            compare(Path(tmp), [args.before.resolve(), args.after.resolve()], width, args.repeat)
+            compilers = [args.before.resolve(), args.after.resolve()]
+            compare(Path(tmp), compilers, width, args.repeat, args.shared)

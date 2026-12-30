@@ -14,6 +14,20 @@ fn main() {
     assert_eq!(vm.export_run(), Ok(10));
     vm.export_save().unwrap();
     assert_eq!(vm.export_run(), Ok(20));
+    // Force cache eviction, hit the replacement, then invalidate memory.
+    for n in [3, 4, 5, 6, 7, 7, 3, 2, 1] {
+        memory.with_bytes(|m| {
+            m[2] = n;
+            m[9] = n * 8;
+        });
+        vm.export_save().unwrap();
+        memory.with_bytes(|m| m[0] = 255);
+        assert_eq!(vm.export_run(), Ok(i32::from(n) * 9));
+        assert_eq!(vm.export_save(), Err(igata_guest::Trap::Unreachable));
+        assert_eq!(vm.export_run(), Ok(i32::from(n) * 9));
+        memory.with_bytes(|m| m[0] = 0);
+    }
+    memory.with_bytes(|m| m[9] = 9);
     let done = Arc::new(AtomicBool::new(false));
     let stop = done.clone();
     let writer = std::thread::spawn(move || {
