@@ -278,6 +278,13 @@ destruction. The [callback example](../tests/fixtures/c_api_callbacks.c)
 covers same-signature callbacks, indirect calls, typed tail calls,
 vector arguments and results, and mismatched signatures.
 
+A returned `func.new` reference with a representable signature can be
+cast with `wasm_ref_as_func`, inspected with `wasm_func_type` and called
+directly. Its handle retains the defining instance. The
+[shared-global fixture](../tests/fixtures/c_api_shared_globals.c) mutates
+the source bytes and releases both instances before invoking the saved
+body to check snapshot and environment identity.
+
 Call `wasm_val_delete` on owned results from guest calls, C++ `instance::call`
 and global reads. It releases a reference handle and does nothing for a
 numeric or vector value. `wasm_val_vec_new` transfers its elements into an

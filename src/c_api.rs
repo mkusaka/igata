@@ -505,6 +505,8 @@ impl Adapter {
             }
         }
         references.push_str("    {NULL,0,NULL,0,NULL,0}};\n");
+        let sigs: Vec<_> = m.capi_native.iter().map(|&t| m.canonical(t)).collect();
+        writeln!(functions, "static DYNAMIC_SIGS:&[usize]=&{sigs:?};")?;
         writeln!(functions, "const ABI_SLOTS:usize={slots};")?;
         writeln!(
             functions,

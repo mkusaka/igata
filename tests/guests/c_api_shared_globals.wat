@@ -16,4 +16,6 @@
   (export "counter" (global $a))
   (func (export "callback") (param funcref) (result i32)
     local.get 0 ref.cast (ref $word) call_ref $word)
+  (func (export "make") (result funcref)
+    i32.const 0 i32.const 8 func.new 0 $word $scope)
   (data (i32.const 0) "\00\41\07\fe\51\00\00\0b"))

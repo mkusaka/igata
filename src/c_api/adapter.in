@@ -410,6 +410,23 @@ pub extern "C" fn igata_abi_drop(id: u64) {
     }
 }
 
+fn dynamic_type(rt: &Runtime, raw: u64) -> Result<(usize,usize), Trap> {
+    let index = usize::try_from(raw).map_err(|_| Trap::InvalidReference)?;
+    if index < igata_guest::SIGNATURES.len() || raw >> 59 != 0 { return Err(Trap::InvalidReference); }
+    let signature = igata_guest::function_signature(rt,index).ok_or(Trap::InvalidReference)?;
+    let ty = DYNAMIC_SIGS.iter().position(|&s| s == signature).ok_or(Trap::InvalidReference)?;
+    Ok((index,RESOURCES.len()+ty))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_dynamic_type(id:u64, raw:u64) -> Status {
+    status(|| {
+        let guest = instance(id)?;
+        let vm = guest.lock()?;
+        Ok(dynamic_type(&vm.rt,raw)?.1 as u64)
+    })
+}
+
 type Trace = extern "C" fn(usize, usize, u32, usize, usize);
 static TRACE_OFFSETS: &[u8] = include_bytes!("../offsets.bin");
 
@@ -417,11 +434,18 @@ static TRACE_OFFSETS: &[u8] = include_bytes!("../offsets.bin");
 pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot: usize, trace: usize, report: Option<Trace>) -> Packet {
     let _scope = TrapSlot::enter(slot);
     let mut invoke = || {
-        let Some(&Resource::Function(target)) = RESOURCES.get(index) else {
-            return Err(Trap::InvalidArguments);
-        };
         let guest = instance(id)?;
         let mut vm = guest.lock()?;
+        let target = match RESOURCES.get(index) {
+            Some(&Resource::Function(target)) => target,
+            None => {
+                let (target,slot) = dynamic_type(&vm.rt, packet.tag)?;
+                if slot != index { return Err(Trap::InvalidReference); }
+                packet.tag = 0;
+                target
+            }
+            _ => return Err(Trap::InvalidArguments),
+        };
         vm.host.escaped = None;
         let context = vm.host.context;
         let frame = |id:usize, pc:usize| {
