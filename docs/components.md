@@ -627,7 +627,10 @@ Unused fuel is returned at join. The caller drains all descendants before
 returning. The first worker trap interrupts the rest of the group,
 including a parent blocked in an atomic wait.
 
-An agent runs a shared i32 closure resolved by `thread.spawn-ref` or
+The [async ABI audit](component-async-audit.md) covers task termination,
+agent limits, loan lifetimes and verification. Each instance retains the
+first reported parallelism across calls and workers.
+An agent runs a shared i32 or i64 closure resolved by `thread.spawn-ref` or
 `thread.spawn-indirect`. The host remains on the caller thread. Agents
 share declared shared memories, tables, globals and heap entities. Private
 runtime state is cloned, so provision memory for each permitted agent.

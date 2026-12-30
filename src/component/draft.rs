@@ -153,6 +153,7 @@ pub(crate) fn with_providers(
     }
     shell.push_str(&text[at..]);
     let bytes = match wat::parse_str(&shell) {
+        Ok(bytes) if shell.contains("thread.spawn-") => gc_wait::wat(&shell)?.unwrap_or(bytes),
         Ok(bytes) => bytes,
         Err(e) => gc_wait::wat(&shell)?.ok_or(e)?,
     };

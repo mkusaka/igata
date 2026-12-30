@@ -513,3 +513,20 @@ fn runtime_code_and_private_references_use_the_instantiating_module() {
         }
     }"#);
 }
+
+#[test]
+fn draft_core_preserves_implicit_private_thread_types() {
+    let dir = Temp::new("spawn-private");
+    dir.generate(
+        r#"(component
+            (core type $entry (func (param i64)))
+            (core func $spawn (canon thread.spawn-ref $entry))
+            (core module $m
+                (func (export "run") (result i32) pause i32.const 7))
+            (core instance $i (instantiate $m))
+            (alias core export $i "run" (core func $run))
+            (func (export "run") (result u32) (canon lift (core func $run))))"#,
+        &Default::default(),
+    )
+    .unwrap();
+}
