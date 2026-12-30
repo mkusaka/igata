@@ -636,6 +636,17 @@ AS (SELECT id + step AS id FROM src);
 SELECT * FROM bump((SELECT 3 AS id), 4);
 ```
 
+DATE and DATETIME grids use the declared table time column to select the
+bucket function. Table templates project declared input schemas and
+coerce their columns before expanding references to generic parameters.
+
+CAST and SAFE_CAST use guest enum descriptors, including signed enum
+numbers. Array and struct conversions recurse through declared types.
+FORMAT supports byte encodings, temporal models (including AT TIME ZONE)
+and numeric masks. The native model parser supports the common calendar,
+clock, grouping, precision, exponent and sign directives. Unrecognized
+models return errors or NULL under SAFE_CAST.
+
 Moving sums and averages use prefix differences for integer, fixed-point
 and interval inputs. Decimal RANGE bounds compare fixed-point values
 without converting them to binary floats. Unsigned order keys retain
