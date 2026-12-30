@@ -129,10 +129,19 @@ fi
     --entry w_221_0 --entry w_221_7 --entry w_377_0 --entry w_377_1 --entry w_399_3 \
     --entry w_399_6 --entry w_701_39 --entry w_701_54 --entry w_961_19 --entry w_961_28 --entry w_961_48 \
     --entry w_1482_115 --entry w_700_57 --entry w_708_8 \
-    --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
+    --entry w_1255_9 --entry w_1256_16 --entry w_1256_8 --entry w_1559_10 --entry w_1559_7 --entry w_1561_24 \
+    --entry w_1561_31 --entry w_1570_102 --entry w_1570_127 --entry w_1570_138 --entry w_1570_154 --entry w_1572_0 \
+    --entry w_1572_108 --entry w_1572_109 --entry w_1572_11 --entry w_1572_12 --entry w_1572_13 --entry w_1572_14 \
+    --entry w_1572_158 --entry w_1572_159 --entry w_1572_160 --entry w_1572_183 --entry w_1572_2 --entry w_1572_48 \
+    --entry w_1572_49 --entry w_1572_50 --entry w_1572_86 --entry w_1572_87 --entry w_1572_88 --entry w_1572_89 \
+    --entry w_1573_12 --entry w_1573_13 --entry w_1575_10 --entry w_1575_15 --entry w_1576_12 --entry w_1576_13 \
+    --entry w_1577_14 --entry w_1577_25 --entry w_1578_12 --entry w_1578_21 --entry w_1579_12 --entry w_1579_13 \
+    --entry w_737_15 --entry w_737_16 --entry w_737_17 --entry w_737_18 --entry w_746_12 --entry w_746_14 \
+    --entry w_780_7 \
+    --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"

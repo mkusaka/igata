@@ -7,7 +7,7 @@ use std::{
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, TIME, DATETIME, TIMESTAMP, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, TIME, DATETIME, TIMESTAMP, INTERVAL, RANGE<DATE>, RANGE<DATETIME>, RANGE<TIMESTAMP>, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -41,6 +41,14 @@ fn kind(ty: &str) -> Result<Type, String> {
         "TIME" => Type::Time,
         "DATETIME" => Type::DateTime,
         "TIMESTAMP" => Type::Timestamp,
+        "INTERVAL" => Type::Interval,
+        "ARRAY<INTERVAL>" => Type::Array(&Type::Interval),
+        "RANGE<DATE>" => Type::Range(&Type::Date),
+        "RANGE<DATETIME>" => Type::Range(&Type::DateTime),
+        "RANGE<TIMESTAMP>" => Type::Range(&Type::Timestamp),
+        "ARRAY<RANGE<DATE>>" => Type::Array(&Type::Range(&Type::Date)),
+        "ARRAY<RANGE<DATETIME>>" => Type::Array(&Type::Range(&Type::DateTime)),
+        "ARRAY<RANGE<TIMESTAMP>>" => Type::Array(&Type::Range(&Type::Timestamp)),
         "ARRAY<TIME>" => Type::Array(&Type::Time),
         "ARRAY<DATETIME>" => Type::Array(&Type::DateTime),
         "ARRAY<TIMESTAMP>" => Type::Array(&Type::Timestamp),
@@ -73,6 +81,9 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Double => Value::Double(s.parse().map_err(|_| invalid())?),
         Type::Time => Value::Time(s.parse()?),
         Type::Timestamp => Value::Timestamp(s.parse()?),
+        Type::Interval => Value::Interval(s.parse()?),
+        Type::Range(t) => Value::Range(Box::new(igata_googlesql::SqlRange::parse(s, *t)?)),
+        Type::Map(..) => return Err("MAP inputs require the Rust API".into()),
         Type::DateTime => Value::DateTime(s.parse()?),
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
@@ -168,7 +179,9 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
             match element {
                 Type::Bytes => Value::Bytes(from_base64(&text)?),
                 Type::String => Value::Text(text),
-                Type::Time | Type::DateTime | Type::Timestamp => value(element, &text)?,
+                Type::Time | Type::DateTime | Type::Timestamp | Type::Interval | Type::Range(_) => {
+                    value(element, &text)?
+                }
                 Type::Date => Value::Date(text.parse()?),
                 _ => return Err("unexpected string in array".into()),
             }
@@ -217,6 +230,20 @@ fn json(v: &Value) -> String {
         Value::Bytes(b) => json(&Value::Text(base64(b))),
         Value::Time(t) => format!("\"{t}\""),
         Value::DateTime(t) => format!("\"{t}\""),
+        Value::Interval(t) => format!("\"{t}\""),
+        Value::Range(r) => format!(
+            "{{\"start\":{},\"end\":{}}}",
+            json(r.start()),
+            json(r.end())
+        ),
+        Value::Map(entries) => format!(
+            "[{}]",
+            entries
+                .iter()
+                .map(|(k, v)| format!("{{\"key\":{},\"value\":{}}}", json(k), json(v)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
         Value::Timestamp(t) => format!("\"{t}\""),
         Value::Date(d) => format!("\"{d}\""),
         Value::Struct(fields) => format!(
@@ -388,9 +415,11 @@ fn run() -> Result<(), String> {
                     Value::Time(t) => t.to_string(),
                     Value::DateTime(t) => t.to_string(),
                     Value::Timestamp(t) => t.to_string(),
+                    Value::Interval(t) => t.to_string(),
+                    Value::Range(r) => r.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
-                    Value::Array(_) | Value::Struct(_) => json(&v),
+                    Value::Map(_) | Value::Array(_) | Value::Struct(_) => json(&v),
                 })
                 .collect(),
         )?;

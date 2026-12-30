@@ -28,7 +28,7 @@ mod document;
 pub use document::Json;
 #[path = "googlesql_temporal.rs"]
 pub(crate) mod temporal;
-pub use temporal::{CivilDateTime, SqlTimestamp, TimeOfDay};
+pub use temporal::{CivilDateTime, SqlInterval, SqlRange, SqlTimestamp, TimeOfDay};
 type Column = u64;
 // An outer binding can hold the same large array for every UNNEST row.
 // Share immutable cells across row copies, including join candidates.
@@ -103,6 +103,18 @@ impl<'a> Execution<'a> {
                 self.bytes(std::mem::size_of_val(a.as_slice()))?;
                 a.iter().try_for_each(|v| self.payload(v))
             }
+            Range(_) => self.bytes(std::mem::size_of::<SqlRange>()),
+            Map(m) => {
+                self.bytes(
+                    m.len()
+                        .saturating_mul(std::mem::size_of::<(Value, Value)>()),
+                )?;
+                for (k, v) in m {
+                    self.payload(k)?;
+                    self.payload(v)?;
+                }
+                Ok(())
+            }
             Struct(fields) => {
                 self.bytes(std::mem::size_of_val(fields.as_slice()))?;
                 for (name, v) in fields {
@@ -126,6 +138,9 @@ pub enum Type {
     Double,
     Date,
     Timestamp,
+    Interval,
+    Range(&'static Type),
+    Map(&'static Type, &'static Type),
     DateTime,
     Time,
     Bool,
@@ -146,6 +161,9 @@ pub enum Value {
     Struct(Vec<(String, Value)>),
     Double(Float64),
     Timestamp(SqlTimestamp),
+    Interval(SqlInterval),
+    Range(Box<SqlRange>),
+    Map(BTreeMap<Value, Value>),
     Time(TimeOfDay),
     DateTime(CivilDateTime),
     Date(CivilDate),
@@ -175,12 +193,25 @@ impl Type {
         }
         match self {
             Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
+            Type::Range(t) if !matches!(t, Type::Date | Type::DateTime | Type::Timestamp) => {
+                Err("invalid temporal range type".into())
+            }
+            Type::Map(k, v) => {
+                k.validate(depth + 1)?;
+                v.validate(depth + 1)
+            }
             Type::Array(element) => element.validate(depth + 1),
             Type::Struct(fields) => fields.iter().try_for_each(|(_, ty)| ty.validate(depth + 1)),
             _ => Ok(()),
         }
     }
     fn accepts(self, v: &Value) -> bool {
+        if let (Self::Range(t), Range(r)) = (self, v) {
+            return t.accepts(r.start()) && t.accepts(r.end());
+        }
+        if let (Self::Map(k, v), Map(m)) = (self, v) {
+            return m.iter().all(|(x, y)| k.accepts(x) && v.accepts(y));
+        }
         if let (Self::Struct(fields), Struct(values)) = (self, v) {
             return fields.len() == values.len()
                 && fields
@@ -207,6 +238,7 @@ impl Type {
                 | (Type::Time, Time(_))
                 | (Type::DateTime, DateTime(_))
                 | (Type::Timestamp, Timestamp(_))
+                | (Type::Interval, Interval(_))
                 | (Type::Date, Date(_))
                 | (Type::Json, Value::Json(_))
                 | (Type::Bytes, Bytes(_))
@@ -226,6 +258,9 @@ impl Type {
             Type::Bytes => 10,
             Type::String => 9,
             Type::Timestamp => 20,
+            Type::Interval => 28,
+            Type::Range(_) => 30,
+            Type::Map(..) => 32,
             Type::Time => 21,
             Type::DateTime => 22,
             Type::Date => 11,
@@ -508,6 +543,12 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Range(v), Type::String) => Ok(Text(v.to_string())),
+        (Text(v), Type::Range(t)) => SqlRange::parse(&v, *t).map(|r| Range(Box::new(r))),
+        (v @ Range(_), Type::Range(_)) => Ok(v),
+        (Interval(v), Type::String) => Ok(Text(v.to_string())),
+        (Text(v), Type::Interval) => v.parse().map(Interval),
+        (v @ Interval(_), Type::Interval) => Ok(v),
         (v, Type::Json) => Json::cast(&v),
         (v, Type::Time | Type::Timestamp | Type::DateTime)
         | (v @ (Time(_) | Timestamp(_) | DateTime(_)), _) => temporal::cast(&v, ty),
@@ -797,6 +838,9 @@ impl Expr {
             ("$is_null", [v]) => Bool(*v == Null),
             ("$is_true", [v]) => Bool(*v == Bool(true)),
             ("$is_false", [v]) => Bool(*v == Bool(false)),
+            ("$make_map", _) => arrays::make_map(&args)?,
+            ("$subscript", [Map(m), key]) => m.get(key).ok_or("missing map key")?.clone(),
+            ("format", _) => return printer::eval(&args, tables),
             ("$make_array", _) => Array(args),
             ("$in_array", [v, Array(items)]) => contains(v, items.iter().cloned()),
             ("$in", [v, items @ ..]) => contains(v, items.iter().cloned()),
@@ -818,7 +862,7 @@ impl Expr {
             {
                 Bool(false)
             }
-            (_, a) if temporal::handles(name, a) && !a.contains(&Null) => {
+            (_, a) if name == "range" || temporal::handles(name, a) && !a.contains(&Null) => {
                 return temporal::eval(name, a, tables);
             }
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
@@ -1056,6 +1100,10 @@ struct Aggregate {
 
 // One accumulator per aggregate and partition. Prefix windows consume
 // each row once, including peers sharing the same RANGE result.
+#[path = "googlesql_distribution.rs"]
+mod distribution;
+#[path = "googlesql_printer.rs"]
+mod printer;
 #[path = "googlesql_statistics.rs"]
 mod statistics;
 struct Accumulator {
@@ -1063,6 +1111,8 @@ struct Accumulator {
     groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
     best: Option<Box<Value>>,
     decimal: Option<Box<decimal::Total>>,
+    distribution: Option<Box<distribution::State>>,
+    interval: Option<Box<temporal::IntervalTotal>>,
     moments: Option<Box<statistics::Moments>>,
     pending: Vec<Row>,
     seen: BTreeSet<Value>,
@@ -1079,6 +1129,8 @@ impl Accumulator {
             groups: None,
             best: None,
             decimal: None,
+            distribution: None,
+            interval: None,
             moments: None,
             pending: vec![],
             seen: BTreeSet::new(),
@@ -1269,6 +1321,17 @@ impl Accumulator {
             return Err(format!("missing argument for {}", func.name));
         };
         let v = expr.eval(row, tables)?;
+        if distribution::supports(&func.name) {
+            if v == Null && (func.ignore_nulls || func.name.starts_with("elementwise_"))
+                || func.distinct && !self.seen.insert(v.clone())
+            {
+                return Ok(());
+            }
+            return self
+                .distribution
+                .get_or_insert_with(Default::default)
+                .push(func, v, row, tables);
+        }
         if (v == Null && (func.name != "array_agg" || func.ignore_nulls))
             || (func.distinct && !self.seen.insert(v.clone()))
         {
@@ -1277,6 +1340,9 @@ impl Accumulator {
         match (func.name.as_str(), &v) {
             ("count", _) | ("countif", Bool(true)) => {}
             ("countif", Bool(false)) => return Ok(()),
+            ("sum" | "avg", Interval(i)) => {
+                self.interval.get_or_insert_with(Default::default).push(*i)
+            }
             ("sum" | "avg", Value::Numeric(_)) => {
                 self.decimal.get_or_insert_with(Default::default).push(&v)?
             }
@@ -1389,7 +1455,10 @@ impl Accumulator {
                 if func.safe
                     && matches!(
                         e.as_str(),
-                        "INT64 overflow" | "decimal out of range" | "non-finite DOUBLE"
+                        "INT64 overflow"
+                            | "interval out of range"
+                            | "decimal out of range"
+                            | "non-finite DOUBLE"
                     ) =>
             {
                 Ok(Null)
@@ -1399,8 +1468,17 @@ impl Accumulator {
     }
     fn final_value(&self, func: &Aggregate) -> ResultOf<Value> {
         match func.name.as_str() {
+            name if distribution::supports(name) => self
+                .distribution
+                .as_ref()
+                .map_or(Ok(Null), |s| s.finish(name)),
             "$count_star" | "count" | "countif" => Ok(Int(self.count)),
             "sum" | "avg" if self.count == 0 => Ok(Null),
+            "sum" | "avg" if self.interval.is_some() => self
+                .interval
+                .as_ref()
+                .unwrap()
+                .divide(if func.name == "sum" { 1 } else { self.count }),
             "sum" | "avg" if self.decimal.is_some() => {
                 self.decimal.as_ref().unwrap().finish(&func.name)
             }
@@ -1738,7 +1816,7 @@ fn prefix_totals(
     let mut state = Accumulator::new();
     for r in rows {
         state.push(func, r, tables)?;
-        if state.floating.is_some() || state.decimal.is_some() {
+        if state.floating.is_some() || state.decimal.is_some() || state.interval.is_some() {
             return Ok(vec![]);
         }
         prefix.push(Totals {

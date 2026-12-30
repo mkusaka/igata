@@ -103,7 +103,7 @@ target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
 
 The output has columns `item` and `total` with rows `apple`, 7 and `bread`, 2.
 Repeat `--table NAME=FILE` to supply more tables. Use a tab-separated header
-of `name:TYPE` fields with types `TIME`, `DATETIME`, `TIMESTAMP`, `INT64`, `JSON`, `NUMERIC`, `BIGNUMERIC`, `STRING`, `BYTES`, `BOOL`, finite `DOUBLE` or
+of `name:TYPE` fields with types `INTERVAL`, `TIME`, `DATETIME`, `TIMESTAMP`, `INT64`, `JSON`, `NUMERIC`, `BIGNUMERIC`, `STRING`, `BYTES`, `BOOL`, `DOUBLE` or
 `DATE` (YYYY-MM-DD). A one-dimensional `ARRAY<T>` of these types uses a
 JSON array in a single field. Use JSON null for a missing element and
 `\N` for a missing array. String and date elements use JSON double quotes.
@@ -132,14 +132,39 @@ TIMESTAMP_TRUNC across daylight saving, signed intervals, typed inputs and
 GENERATE_TIMESTAMP_ARRAY. CURRENT_TIMESTAMP and its civil equivalents read
 a single clock value per execution context.
 
+[Temporal ranges](../scripts/workloads/googlesql_range.rs) accept DATE,
+DATETIME and TIMESTAMP endpoints. RANGE constructs a half-open interval.
+Unbounded endpoints are distinct from a NULL range. The CLI accepts a
+type such as RANGE<DATE> and a value such as `[2020-01-01, UNBOUNDED)`.
+RANGE_INTERSECT requires overlap. GENERATE_RANGE_ARRAY can omit the
+last partial range.
+
+[Intervals](../scripts/workloads/googlesql_interval.rs) store signed months,
+days and microseconds separately. The CLI accepts YEAR-MONTH DAY HOUR:MINUTE:SECOND
+values such as `1-2 3 4:5:6.770`. Comparisons and fractional arithmetic
+use 30 days per month. Calendar addition clamps the day to the new month.
+Operations include interval literals, MAKE_INTERVAL, extraction, JUSTIFY
+functions, SUM and AVG, subtraction of temporal values and DATE_BUCKET,
+DATETIME_BUCKET and TIMESTAMP_BUCKET. ADD_MONTHS preserves month ends. MONTHS_BETWEEN,
+NEXT_DAY and TIMESTAMP_FROM_UNIX aliases are supported. Default bucket origins use 1950-01-01.
+
 [Temporal formatting](../scripts/workloads/googlesql_format.rs) supports
 PARSE_DATE, PARSE_TIME, PARSE_DATETIME and PARSE_TIMESTAMP and their
 FORMAT counterparts. Tests cover weekday and month names, ISO week dates,
 AM and PM, fixed and variable fractional seconds, numeric offsets and SAFE
 conversion. Unsupported format directives return an error.
 
+[Maps](../scripts/workloads/googlesql_maps.rs) accept guest map literals,
+MAP_FROM_ARRAY, typed catalog columns and Rust parameters. The CLI prints
+arrays of key/value records to preserve key types. Operations include
+lookup, membership, sorted keys, values and entries, filtering, immutable
+insertion, replacement with a lambda and deletion. Folded literals use
+a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
+through ordinary expression evaluation.
+
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
-typed JSON columns, parameters and literals. A JSON null differs from a
+typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
+JSON_EXISTS_ALL test lists of paths. SAFE_TO_JSON handles wide numbers. A JSON null differs from a
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
 element as JSON, including null. SQL constructors, scalar and array
 conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
@@ -575,6 +600,13 @@ count bytes. Replacement text uses backslash-number capture references.
 Each thread retains eight compiled patterns. Patterns use Rust regex
 syntax and Unicode classes, which can differ from RE2.
 
+[FORMAT](../scripts/workloads/googlesql_printer.rs) supports printf
+flags, dynamic widths, precision, integers, floating-point values,
+strings, JSON and typed value descriptions. Decimal fixed-point
+formatting rounds in decimal. Scientific and general decimal formatting
+convert through DOUBLE. The output limit is 1 MiB and the maximum
+precision is 16,384.
+
 [String operations](../scripts/workloads/googlesql_strings.rs) include
 SOUNDEX, UNICODE, SPLIT_SUBSTR, bounded Levenshtein distance and
 Jaro-Winkler similarity. Decimal square and cube roots use integer Newton
@@ -587,6 +619,14 @@ limits.
 Quantified comparisons and LIKE with ANY, SOME and ALL accept lists,
 UNNEST and subqueries. The analyzer rewrites these and TYPEOF to ordinary
 expressions and scans. Chained calls resolve with the same catalog.
+
+[Distribution aggregates](../scripts/workloads/googlesql_distribution.rs)
+use the bounded in-memory input directly. APPROX_COUNT_DISTINCT uses an
+exact set. APPROX_QUANTILES selects rounded ranks from ordered counts.
+APPROX_TOP_COUNT and APPROX_TOP_SUM keep one total per key and partially
+sort the winning keys, using ascending keys to break ties. These results
+may differ from approximate sketches. ELEMENTWISE_SUM and ELEMENTWISE_AVG
+keep independent accumulators for each position of equal-length arrays.
 
 [Vector functions](../scripts/workloads/googlesql_vectors.rs) include L1
 and L2 norms, dot product, Manhattan, cosine and Euclidean distance.
