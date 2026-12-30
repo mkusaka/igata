@@ -213,7 +213,12 @@ def percentiles(values):
 def distribution(values):
     return {name: round(value / n, 4) for name, value in percentiles(values).items()}
 
-fuel_per_sample = {}
+# These kernels each execute the Loop, its final End, the result's
+# local.get and the function End once. The calls loop also charges the
+# six instructions in $piece, including its End, on each iteration.
+fuel_per_sample = {case: 4 + n * cost for case, cost in {
+    "mix": 13, "ring": 23, "calls": 15,
+}.items()}
 for profile in profiles:
     with tempfile.TemporaryDirectory(prefix="igata-perf-") as td:
         root = Path(td)
@@ -298,11 +303,9 @@ for profile in profiles:
                 sys.exit("incomplete timing series")
             expected[case] = [int(row[3]) for row in rows]
             costs = {int(row[4]) for row in rows}
-            if len(costs) != 1 or 0 in costs:
-                sys.exit(f"{profile} {case} did not consistently consume fuel")
-            cost, = costs
-            if fuel_per_sample.setdefault(case, cost) != cost:
-                sys.exit(f"{profile} {case} consumed different fuel than the first profile")
+            expected_fuel = fuel_per_sample[case]
+            if costs != {expected_fuel}:
+                sys.exit(f"{profile} {case} expected {expected_fuel} fuel per sample, got {sorted(costs)}")
             rows = rows[3:]
             reference = distribution([int(row[1]) for row in rows])
             generated_elapsed = [int(row[2]) for row in rows]

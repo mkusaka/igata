@@ -183,7 +183,8 @@ fn folding_preserves_fuel_and_runtime_traps() {
     fs::write(
         &input,
         r#"(module
-   (func (export "fold") (result i32) i32.const -1 i32.const 2 i32.add i32.const 3 i32.mul)
+   (func (export "fold") (result i32) (local i64 i64)
+       i32.const -1 i32.const 2 i32.add i32.const 3 i32.mul)
    (func (export "fail") (result i32) i32.const 1 i32.const 0 i32.div_s))"#,
     )
     .unwrap();

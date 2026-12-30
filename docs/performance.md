@@ -27,10 +27,10 @@ The harness calculates nearest-rank p50, p95 and p99 independently.
 The median ratio divides generated time by native time. Native Rust
 shares the guest's release profile, so compare absolute times as well.
 
-The report includes `fuel_per_sample` for each kernel. Warm-ups and timed
-samples must consume the same positive amount of fuel for that kernel
-across the selected profiles. The harness reads fuel outside the timed
-region. The generated time includes export entry, dispatch, safety checks
+The report includes `fuel_per_sample` for each kernel. Every warm-up
+and timed sample must consume four units plus 13 per iteration for
+`mix`, 23 for `ring` or 15 for `calls`. The harness checks these counts
+across the selected profiles and reads fuel outside the timed region. The generated time includes export entry, dispatch, safety checks
 and fuel accounting, so this ratio cannot isolate fuel overhead.
 
 The harness compares generated file paths, contents and modification times
@@ -649,6 +649,15 @@ These are medians from a contended shared host. The Lua result is still
 above the 20× peak RSS target. Timing varied across workloads, so this
 probe supports the memory comparison without establishing a throughput
 gain.
+
+A follow-up probe stored operand depth at the validator's existing width
+and computed full frame offsets at emission. On source revision `79cfff20`
+with release LTO disabled, five alternating runs per variant produced
+identical file trees for each pinned input. Median peak RSS changed from
+11,972 to 11,676 KiB for Lua, 13,676 to 13,228 KiB for SQLite, 15,656 to
+14,972 KiB for Graphviz, and 17,612 to 16,988 KiB for QuickJS.
+MicroPython rose from 14,612 to 14,668 KiB. Lua remained above the 20×
+target, and timing varied across workloads on the shared host.
 
 ## Parallel generation
 

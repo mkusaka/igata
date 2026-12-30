@@ -146,6 +146,7 @@ fn countdowns(
     ops: &[crate::fold::Instruction<'_>],
     starts: &std::collections::BTreeSet<usize>,
     raw: &[u8],
+    locals: usize,
 ) -> Res<std::collections::BTreeMap<usize, String>> {
     let mut headers = std::collections::BTreeMap::new();
     if m.wide || !m.continuations.is_empty() {
@@ -182,7 +183,13 @@ fn countdowns(
             && counter == local_index
             && matches!((step, *value), (I64Sub, 1) | (I64Add, -1))
             && !ops[start..end].iter().any(|it| it.3)
-            && let Some(header) = bulk::header(m, body, *counter, ops[end - 1].2 - 1, true)
+            && let Some(header) = bulk::header(
+                m,
+                body,
+                *counter,
+                locals + ops[end - 1].2 as usize - 1,
+                true,
+            )
         {
             headers.insert(start, header);
             continue;
@@ -209,7 +216,7 @@ fn countdowns(
         {
             continue;
         }
-        let condition = ops[end - 1].2 - 1;
+        let condition = locals + ops[end - 1].2 as usize - 1;
         if let Some(header) = atomic_batch::header(m, body, *counter, condition, raw, start)
             .or_else(|| bulk::header(m, body, *counter, condition, false))
         {
@@ -224,7 +231,7 @@ fn countdowns(
                 LocalSet { local_index } | LocalTee { local_index } if local_index != *counter => {}
                 Call { function_index } if m.inline[function_index as usize].is_some() => {
                     let callee = m.inline[function_index as usize].unwrap();
-                    let off = h - m.sig(function_index).params().len();
+                    let off = locals + *h as usize - m.sig(function_index).params().len();
                     write!(cost, "+C{callee}")?;
                     // The block entry pays through the first call. Charge
                     // subsequent segments in dispatch order so partial fuel
@@ -330,8 +337,8 @@ pub(super) fn lower(
                 }
             }
         }
-        let top = locals + v.operand_stack_height() as usize;
-        slots = slots.max(top);
+        let depth = v.operand_stack_height();
+        slots = slots.max(locals + depth as usize);
         let dead = v.get_control_frame(0).is_some_and(|x| x.unreachable);
         v.op(pos, &op)?;
         if matches!(op, Nop) && half_lower::padding(&m.half, pos) {
@@ -420,10 +427,10 @@ pub(super) fn lower(
             }
             _ => {}
         }
-        ops.push((op, pos as usize, top, dead));
+        ops.push((op, pos as usize, depth, dead));
     }
     reader.finish()?;
-    let mut batches = countdowns(m, &ops, &starts, raw)?;
+    let mut batches = countdowns(m, &ops, &starts, raw, locals)?;
     if let Some((entry, header)) = pretest::tail(m, id, &ops, &starts, raw)
         && (m.sig(id).params().len()..declared)
             .all(|j| !v.get_local_type(j as u32).unwrap().is_reference_type())
@@ -496,7 +503,8 @@ pub(super) fn lower(
     let mut fallthrough = false;
     let mut in_chain = false;
     stack.push(0);
-    for (i, (op, pos, h, dead)) in ops.into_iter().enumerate() {
+    for (i, (op, pos, depth, dead)) in ops.into_iter().enumerate() {
+        let h = locals + depth as usize;
         if i != 0 && (starts.contains(&i) || (split && i - start >= FRAGMENT && !terminated)) {
             expressions.flush(&mut block)?;
             if !terminated && !fallthrough {

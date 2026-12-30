@@ -4,7 +4,9 @@ use crate::{binary, unary};
 use std::collections::{BTreeMap, BTreeSet};
 use wasmparser::Operator::{self, *};
 
-pub(crate) type Instruction<'a> = (Operator<'a>, usize, usize, bool);
+// The stack depth uses wasmparser's u32 width. Frame locals are constant
+// for a body and are added back only when emitting register accesses.
+pub(crate) type Instruction<'a> = (Operator<'a>, usize, u32, bool);
 
 // Track straight-line copies by the defining instruction of their source.
 // Copy chains collapse to the oldest still-live definition. A source write
