@@ -745,6 +745,11 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             "pub mod dynamic;pub use dynamic::function_signature;pub const DYNAMIC_PROFILE:&str={:?};",
             o.wasm_profile
         )?;
+        writeln!(
+            support,
+            "pub const DYNAMIC_RELAXED:bool={};",
+            m.relaxed_dead_code
+        )?;
         for constructor in m.constructors.values() {
             constructor.declare_dynamic(&m, &mut support)?;
         }
