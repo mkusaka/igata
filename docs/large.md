@@ -1224,8 +1224,11 @@ handle point membership and clip lines against polygons in the local projection.
 Oriented WKT and WKB preserve clockwise exterior rings for large interiors.
 Signed spherical triangles determine area. Point membership uses the winding
 of bearings and distinguishes the antipode. Bounding boxes can cross 180 degrees.
-Full KML documents and general curve overlays remain
-outside the tested subset. Serialized MAP values require ordinary geography
+KML inputs are geometry fragments. Namespace-aware XML parsing rejects
+document type declarations and enforces limits on nodes and nesting.
+Directional line buffers build one strip per segment, join the outside
+of turns and combine the strips in a balanced union. Flat and round ends
+are covered. The projection limits still apply to long arcs. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
 
 ### Sliding frames
