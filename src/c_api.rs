@@ -86,6 +86,8 @@ pub(super) fn with_tables(runtime: &str) -> String {
         .replace(
             "pub trait Host {",
             "pub trait Host {
+             fn callback_exception(&mut self, _:u32, _:&mut Runtime) -> Result<Option<u64>,Trap> { Ok(None) }
+             fn escaped_exception(&mut self, _:&GuestException) {}
              fn bound_tags(&self) -> Vec<u64> { Vec::new() }
              fn bind_tables(&self, _: &mut Runtime) -> Result<(),Trap> { Err(Trap::UnknownImport) }",
         )
@@ -163,6 +165,7 @@ impl Adapter {
         let mut memory_slots = Vec::new();
         let mut table_slots = Vec::new();
         let mut tag_slots = Vec::new();
+        let mut tag_arities = Vec::new();
         let mut slot = 0;
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
@@ -193,6 +196,7 @@ impl Adapter {
                             TypeRef::Tag(t) => {
                                 let ty = &m.types[t.func_type_idx as usize];
                                 tag_slots.push(slot);
+                                tag_arities.push(ty.params().len());
                                 (4, 0, ty.params().to_vec(), ty.results().to_vec())
                             }
                             TypeRef::Table(t) if !t.shared => {
@@ -328,6 +332,7 @@ impl Adapter {
         functions.push_str("];\n");
         writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
+        writeln!(functions, "static TAG_ARITIES:&[usize]=&{tag_arities:?};")?;
         writeln!(functions, "static TAG_SLOTS:&[usize]=&{tag_slots:?};")?;
         writeln!(functions, "static TABLE_SLOTS:&[usize]=&{table_slots:?};")?;
         // The host backing is lock-protected even for ordinary private
@@ -394,7 +399,8 @@ igata-guest = { path = ".." }
                 .replace("/* resources */", include_str!("c_api/resources.h"))
                 .replace("/* module */", include_str!("c_api/module.h"))
                 .replace("/* types */", include_str!("c_api/types.h"))
-                .replace("/* foreign */", include_str!("c_api/foreign.h")),
+                .replace("/* foreign */", include_str!("c_api/foreign.h"))
+                .replace("/* exceptions */", include_str!("c_api/exceptions.h")),
         )?;
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())

@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 typedef struct { uint64_t value; uint32_t error; } igata_status_t;
-typedef struct { uint32_t count, error; uint64_t words[64], high[64]; } igata_packet_t;
+typedef struct { uint32_t count, error; uint64_t tag; uint32_t tag_index; uint64_t words[64], high[64]; } igata_packet_t;
 typedef struct {
     uint64_t fuel, timeout_ms;
     size_t max_stack_values;
@@ -100,7 +100,13 @@ typedef byte_t wasm_byte_t;
 typedef struct { size_t size; byte_t *data; } wasm_byte_vec_t;
 typedef wasm_byte_vec_t wasm_name_t;
 typedef wasm_name_t wasm_message_t;
-typedef struct { uint32_t code; uint8_t owned; wasm_message_t text; uint64_t tag; } wasm_trap_t;
+typedef struct {
+    uint32_t code;
+    uint8_t owned;
+    wasm_message_t text;
+    uint64_t tag, owner;
+    wasm_val_vec_t payload;
+} wasm_trap_t;
 
 typedef struct {
     const char *name;
@@ -183,13 +189,19 @@ static inline const char *igata_error(uint32_t code) {
 }
 static inline wasm_trap_t *igata_trap(uint32_t code) {
     wasm_trap_t *t = (wasm_trap_t *)malloc(sizeof *t);
-    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}, 0};
+    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}, 0, 0, {0, NULL}};
     if (!t) return &allocation_failure;
-    t->code = code; t->owned = 1; t->tag = 0; t->text.size = 0; t->text.data = NULL;
+    memset(t, 0, sizeof *t);
+    t->code = code; t->owned = 1;
     return t;
 }
+static inline void wasm_val_vec_delete(wasm_val_vec_t *);
 static inline void wasm_trap_delete(wasm_trap_t *t) {
-    if (t && t->owned) { free(t->text.data); free(t); }
+    if (t && t->owned) {
+        wasm_val_vec_delete(&t->payload);
+        free(t->text.data);
+        free(t);
+    }
 }
 static inline void wasm_trap_message(const wasm_trap_t *t, wasm_message_t *out) {
     const char *text = t->text.data ? t->text.data : igata_error(t->code);
@@ -358,7 +370,14 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     wasm_trap_t *trap = f->callback(f->env, &args, &results);
     if (trap) {
         p.error = trap->code ? trap->code : 1;
-        if (p.error == 24) p.words[0] = trap->tag;
+        if (p.error == 24) {
+            p.tag = trap->tag;
+            p.count = (uint32_t)trap->payload.size;
+            if (trap->payload.size > 64) p.error = 23;
+            else for (size_t i = 0; i < trap->payload.size; ++i) {
+                if (!igata_pack(vm->store, id, &p, i, &trap->payload.data[i])) { p.error = 2; break; }
+            }
+        }
         if (slot && trap->text.data) {
             wasm_trap_t **target = (wasm_trap_t **)slot;
             wasm_trap_delete(*target);
@@ -583,6 +602,8 @@ static inline const wasm_valtype_vec_t *wasm_functype_results(const wasm_functyp
 
 /* foreign */
 
+/* exceptions */
+
 static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_vec_t *args, wasm_val_vec_t *results) {
     if (wasm_extern_kind(f) != WASM_EXTERN_FUNC || !args || !results ||
         (args->size && !args->data) || (results->size && !results->data)) return igata_trap(1);
@@ -599,6 +620,7 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
     }
     wasm_trap_t *host = NULL;
     p = igata_abi_call(f->id, f->index, p, (uintptr_t)&host);
+    if (p.error == 22 && !host) return igata_escaped(f, &p);
     if (p.error) return host ? host : igata_trap(p.error);
     wasm_trap_delete(host);
     if (p.count != results->size) return igata_trap(1);
