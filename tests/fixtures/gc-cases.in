@@ -1,0 +1,37 @@
+use V::{Case, Unsigned as N};
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn arm(index: u32, payload: V) -> V {
+    Case(index, Some(Box::new(payload)))
+}
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for (name, value) in [
+        ("maybe", Case(0, None)),
+        ("answer", arm(0, N(1 << 42))),
+        ("answer", arm(1, V::String("oops 🌲".into()))),
+        ("kind", Case(0, None)),
+        ("kind", arm(1, N(231))),
+        ("kind", arm(2, Case(0, None))),
+        ("kind", arm(2, arm(1, N(77)))),
+    ] {
+        assert_eq!(
+            vm.invoke_component(name, std::slice::from_ref(&value)),
+            Ok(Some(value)),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        vm.invoke_component("maybe", &[arm(1, N(41))]),
+        Ok(Some(arm(1, N(42))))
+    );
+    assert_eq!(
+        vm.invoke_component("invalid", &[]),
+        Err(Trap::InvalidArguments)
+    );
+    for bad in [Case(1, None), arm(0, N(1)), arm(3, N(0)), arm(1, N(256))] {
+        assert_eq!(
+            vm.invoke_component("kind", &[bad]),
+            Err(Trap::InvalidArguments)
+        );
+    }
+}

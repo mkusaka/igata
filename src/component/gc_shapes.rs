@@ -25,8 +25,13 @@ pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -
     let mut lift = vec![u32::MAX; lifts];
     let mut lower = vec![u32::MAX; lowers];
     if !wasm.is_empty() {
+        let mut validator = Validator::new_with_features(features());
         for payload in Parser::new(0).parse_all(wasm) {
-            match payload? {
+            let payload = payload?;
+            if matches!(payload, Payload::Version { .. } | Payload::TypeSection(_)) {
+                validator.payload(&payload)?;
+            }
+            match payload {
                 Payload::TypeSection(groups) => {
                     for group in groups {
                         for ty in group?.into_types() {
@@ -76,6 +81,20 @@ pub(super) fn emit(wasm: &[u8], lifts: usize, lowers: usize, out: &mut String) -
                     }
                 }
                 _ => {}
+            }
+        }
+        // Wasm instructions allocate using the first equivalent type in
+        // the linked module. Adapters must use those same heap type IDs.
+        let types = validator.types(0).ok_or("missing linked types")?;
+        let mut seen = std::collections::HashMap::new();
+        let canonical: Vec<_> = (0..types.core_type_count_in_module())
+            .map(|i| *seen.entry(types.core_type_at_in_module(i)).or_insert(i))
+            .collect();
+        for (_, fields) in &mut shapes {
+            for child in fields {
+                if *child != u32::MAX {
+                    *child = canonical[*child as usize];
+                }
             }
         }
     }

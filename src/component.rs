@@ -220,27 +220,9 @@ impl Schema<'_> {
             None => Ok("T::Unit".into()),
         }
     }
-    fn gc_type(&self, ty: ct::ComponentValType, depth: usize, budget: &mut usize) -> bool {
-        use ct::ComponentDefinedType as D;
-        if depth > 48 || *budget == 0 {
-            return false;
-        }
-        *budget -= 1;
-        let mut child = |t| self.gc_type(t, depth + 1, budget);
-        match ty {
-            ct::ComponentValType::Primitive(_) => true,
-            ct::ComponentValType::Type(id) => match &self.types[id] {
-                D::Primitive(_) | D::Flags(_) | D::Enum(_) => true,
-                D::List { element, .. } | D::FixedLengthList { element, .. } => child(*element),
-                D::Record(r) => r.fields.values().copied().all(child),
-                D::Tuple(t) => t.types.iter().copied().all(child),
-                D::Own(_) | D::Borrow(_) | D::Future { .. } | D::Stream { .. } => true,
-                _ => false,
-            },
-        }
-    }
     fn signature(
         &mut self,
+        core_index: u32,
         func: u32,
         options: &[CanonicalOption],
         core: &[Vec<Symbol>; 5],
@@ -251,16 +233,7 @@ impl Schema<'_> {
         let gc = options.contains(&CanonicalOption::Gc);
         if gc {
             linker.gc_abi = true;
-            let mut budget = self.remaining;
-            let mut supported = |t| self.gc_type(t, 0, &mut budget);
-            if options
-                .iter()
-                .any(|o| matches!(o, CanonicalOption::Callback(_)))
-                || !sig.params.iter().all(|(_, ty)| supported(*ty))
-                || !sig.result.is_none_or(supported)
-            {
-                return Err("unsupported GC canonical sum type or callback".into());
-            }
+            self.check_gc(func, core_index, options)?;
         }
         let params = sig
             .params
@@ -333,6 +306,7 @@ impl Schema<'_> {
 }
 
 mod gc_shapes;
+mod gc_validate;
 mod graph;
 pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
     let mut graph = graph::Graph::default();

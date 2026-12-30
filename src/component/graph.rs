@@ -416,6 +416,7 @@ impl<'a> Graph<'a> {
                                 ..
                             } => {
                                 let sig = schema.signature(
+                                    core_func_index,
                                     funcs.len() as u32,
                                     &options,
                                     &core,
@@ -433,6 +434,7 @@ impl<'a> Graph<'a> {
                                 options,
                             } => {
                                 let sig = schema.signature(
+                                    core[f].len() as u32,
                                     func_index,
                                     &options,
                                     &core,

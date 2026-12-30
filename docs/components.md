@@ -113,10 +113,18 @@ The pinned validator uses a direct result for `async gc`. A pending host
 import is polled to completion inside its core call, charging fuel and
 checking cancellation on each poll. There is no separately returned subtask
 status. This path does not implement parallel polling of GC imports.
-Callback-based GC adapters and GC variants, options and results are
-rejected. For those sums the validator checks only a reference to an empty
-base struct, which does not identify a case or payload layout. The pinned
-validator also rejects GC maps.
+Callback-based GC adapters, shared GC objects and compact Latin-1/UTF-16
+GC strings are rejected. The pinned validator also rejects GC maps.
+
+[GC cases](../tests/guests/gc-cases.wat) use a constrained layout from the
+[GC ABI proposal discussion](https://github.com/WebAssembly/component-model/issues/525).
+A variant, option or result refers to an empty base struct at the start of
+a recursion group. The remaining members must be its direct struct subtypes
+in case order, with zero fields for an empty case and exactly one correctly
+typed field for a payload. The compiler checks these conditions in addition
+to the validator's empty-base check. At runtime a bare base instance traps.
+This convention is experimental. Arbitrary subtype orders and null-as-none
+encodings are unsupported.
 
 ### Canonical memory32 and memory64
 
@@ -416,13 +424,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 19
+With `wit` enabled, [the component suite](../tests/component.rs) runs 20
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 8 input and adapter tests | Scalar, reference and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 9 input and adapter tests | Scalar, reference, sum and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 2 resource tests | Owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 2 channel tests | Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

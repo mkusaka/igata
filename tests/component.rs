@@ -240,7 +240,29 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
                   (func (export "s") (param (ref null $bytes)) local.get 0 drop))
                 (core instance $i (instantiate $m))
                 (func (export "s") (param "s" (option u32)) (canon lift (core func $i "s") gc)))"#,
-            "unsupported GC canonical sum type or callback",
+            "unsupported GC canonical layout",
+        ),
+        (
+            r#"(component
+                (core module $m
+                  (rec
+                    (type $base (sub (struct)))
+                    (type $none (sub final $base (struct)))
+                    (type $some (sub final $base (struct (field f64)))))
+                  (func (export "s") (param (ref null $base))))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" (option u32)) (canon lift (core func $i "s") gc)))"#,
+            "unsupported GC canonical layout",
+        ),
+        (
+            r#"(component
+                (core module $m
+                  (type $bytes (array i8))
+                  (func (export "s") (param (ref null $bytes))))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" string)
+                  (canon lift (core func $i "s") gc string-encoding=latin1+utf16)))"#,
+            "unsupported GC canonical layout",
         ),
     ] {
         std::fs::write(&input, source).unwrap();
@@ -261,4 +283,9 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
 #[test]
 fn gc_canonical_references_and_async_host() {
     run_fixture("gc-refs", include_str!("fixtures/gc-refs.in"));
+}
+
+#[test]
+fn gc_sum_cases_use_checked_recursion_groups() {
+    run_fixture("gc-cases", include_str!("fixtures/gc-cases.in"));
 }

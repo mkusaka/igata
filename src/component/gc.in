@@ -37,6 +37,19 @@ impl<H: Host> Instance<H> {
             Ok(x as u64)
         };
         match ty {
+            T::Sum(cases) => {
+                let actual = heap.type_id(raw)?;
+                let index = actual.checked_sub(slot + 1).ok_or(BAD)?;
+                let case = *cases.get(index as usize).ok_or(BAD)?;
+                let payload = if case == T::Unit {
+                    None
+                } else {
+                    let (_, fields) = gc_shape(actual)?;
+                    let value = heap.struct_get(raw, 0)? as u64;
+                    Some(Box::new(self.gc_lift(sig, case, fields[0], value, budget)?))
+                };
+                Ok(V::Case(index, payload))
+            }
             T::String if sig.encoding == 1 => {
                 debit(budget, n.checked_mul(3).ok_or(LIMIT)?)?;
                 let mut units = Vec::with_capacity(n);
@@ -106,7 +119,20 @@ impl<H: Host> Instance<H> {
         }
         let (array, children) = gc_shape(slot)?;
         let mut fields = Vec::new();
+        let mut concrete = slot;
         match (ty, v) {
+            (T::Sum(cases), V::Case(i, payload)) => {
+                let case = *cases.get(*i as usize).ok_or(BAD)?;
+                concrete = slot + 1 + *i;
+                match (case, payload) {
+                    (T::Unit, None) => {}
+                    (T::Unit, _) | (_, None) => return Err(BAD),
+                    (_, Some(value)) => {
+                        let (_, slots) = gc_shape(concrete)?;
+                        fields.push(self.gc_lower(sig, case, slots[0], value, budget, roots)? as u128);
+                    }
+                }
+            }
             (T::String, V::String(s)) => {
                 debit(budget, s.len())?;
                 if sig.encoding == 1 {
@@ -142,7 +168,7 @@ impl<H: Host> Instance<H> {
         let object = if array {
             self.rt.heap.array_fixed(slot, &fields)?
         } else {
-            self.rt.heap.struct_new(slot, &fields)?
+            self.rt.heap.struct_new(concrete, &fields)?
         };
         roots.push(object);
         Ok(object)
