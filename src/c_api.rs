@@ -182,7 +182,10 @@ impl Adapter {
                                 (0, 0, params, results)
                             }
                             TypeRef::Global(g)
-                                if !g.shared && !matches!(g.content_type, ValType::Ref(_)) =>
+                                if !g.shared
+                                    && (!matches!(g.content_type, ValType::Ref(_))
+                                        || (!g.mutable
+                                            && g.content_type == ValType::EXTERNREF)) =>
                             {
                                 global_slots.push(slot);
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
@@ -390,7 +393,8 @@ igata-guest = { path = ".." }
                 .replace("/* entities */", &entities)
                 .replace("/* resources */", include_str!("c_api/resources.h"))
                 .replace("/* module */", include_str!("c_api/module.h"))
-                .replace("/* types */", include_str!("c_api/types.h")),
+                .replace("/* types */", include_str!("c_api/types.h"))
+                .replace("/* foreign */", include_str!("c_api/foreign.h")),
         )?;
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())

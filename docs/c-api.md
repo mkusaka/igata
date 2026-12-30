@@ -104,11 +104,12 @@ any re-exports observe the same mutations, including bulk operations,
 growth and host writes during callbacks. Each imported index counts
 toward the aggregate table limit.
 
-Function and external references identify entries in an instance's own
-index space. Consequently each table can bind to one live instance at
+Function and guest-created external references identify entries in an
+instance's own index space. Consequently each table can bind to one live instance at
 a time. Repeated imports within that instance are permitted. To reuse
 a table with another instance, release the first instance and clear all
-entries to null. The [C test](../tests/fixtures/c_api_tables.c) exercises
+guest-local entries to null. Store-owned foreign references may remain.
+The [C test](../tests/fixtures/c_api_tables.c) exercises
 indirect calls, quota checks, callback writes, overlap and copies to and
 from an unexported guest table.
 
@@ -138,7 +139,7 @@ private wait traps and shared-memory access.
 ## Imported globals
 
 `wasm_global_new` creates a store-local mutable or immutable global with
-an initial scalar or v128 value. Pass it through `wasm_global_as_extern`
+an initial scalar, v128 or foreign externref value. Pass it through `wasm_global_as_extern`
 in the same declaration-order vector as imported functions.
 `wasm_instance_new` checks the value kind, mutability and store before
 running initializers. Repeated imports of a single handle share the same
@@ -150,8 +151,10 @@ This lets a callback read an earlier guest write and update the global
 before the guest continues. Writes survive a subsequent trap.
 The [C example](../tests/fixtures/c_api_globals.c) exercises start,
 callback reentry through an imported global, aliases, mutations across
-instances and both halves of a v128. Shared and reference global imports
-are outside this binding.
+instances and both halves of a v128. The adapter accepts immutable
+externref imports containing null or a same-store foreign object. Shared
+globals, mutable reference imports and imported funcref globals are
+outside this binding.
 
 ## Imported functions
 
@@ -181,6 +184,23 @@ private guest rewrites imported function names to ordinal slots.
 The [C](../tests/fixtures/c_api_imports.c) and
 [C++](../tests/fixtures/c_api_imports.cpp) fixtures exercise these rules.
 
+## Host objects
+
+Create an opaque external reference with `wasm_foreign_new(store)`.
+Host objects can travel through function calls and callbacks, tables,
+globals, and any/extern conversions. A foreign object belongs to one
+store. Every guest using the object sees the same opaque token, with no
+host address exposed. Other stores reject that object.
+
+Use `wasm_foreign_set_host_info_with_finalizer` to attach a host pointer
+and a destructor. Copies and guest round trips retain access to the same
+metadata. Replacing the pointer finalizes its previous value. The store
+finalizes the remaining values on deletion, even when a guest held the
+last reference. The host info operations also work on functions, tables,
+memories, globals, tags and external handles created through a store.
+Serialize metadata updates and destroy every dependent instance before
+the store. See the [host object example](../tests/fixtures/c_api_foreign.c).
+
 ## Reference ownership
 
 Nullable funcref and externref values travel as handles in `wasm_val_t.of.ref`.
@@ -189,8 +209,8 @@ for function references and `WASM_REF_VAL(ref)` for external references.
 The incoming reference is borrowed for a function call or a global write.
 Callbacks receive borrowed arguments and transfer ownership of their results.
 Use `wasm_val_copy` when returning an input reference from a callback. Each
-instance has its own identity before start runs. Another instance's references
-and stand-alone native functions cannot be inserted into its tables, globals
+instance has its own identity before start runs. Another instance's guest-local
+references and stand-alone native functions cannot be inserted into its tables, globals
 or calls. The adapter never passes a host address to guest code.
 
 Call `wasm_val_delete` on owned results from guest calls, C++ `instance::call`
@@ -285,9 +305,7 @@ checks instance isolation.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Runtime compilation, typed GC references
-and external object allocation are outside this
-adapter. Each exported signature may contain up to 64 parameters and 64
+Runtime compilation and typed GC references are outside this adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension
 `igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in
 low-to-high lane order. Mixed vector and scalar results retain their

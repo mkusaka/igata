@@ -83,7 +83,7 @@ static inline uint32_t igata_global_get(const wasm_global_t *g, wasm_val_t *out)
     igata_packet_t p;
     p.words[0] = bits.lo; p.high[0] = bits.hi;
     out->kind = g->native ? g->native->type->value.kind : igata_entities[g->index].value;
-    return igata_unpack(g->id, &p, 0, out) ? 0 : 10;
+    return igata_unpack(g->store, g->id, &p, 0, out) ? 0 : 10;
 }
 static inline uint32_t igata_global_set(wasm_global_t *g, const wasm_val_t *v) {
     if (!v || wasm_extern_kind(g) != WASM_EXTERN_GLOBAL) return 1;
@@ -92,7 +92,7 @@ static inline uint32_t igata_global_set(wasm_global_t *g, const wasm_val_t *v) {
     } else if (v->kind != igata_entities[g->index].value) return 1;
     igata_packet_t p;
     p.words[0] = 0; p.high[0] = 0;
-    if (!igata_pack(g->id, &p, 0, v)) return 2;
+    if (!igata_pack(g->store, g->id, &p, 0, v)) return 2;
     if (g->native) return igata_abi_global(g->raw, 2, p.words[0], p.high[0]).error;
     return igata_abi_resource(g->id, g->index, 1, p.words[0], p.high[0]).error;
 }
@@ -168,20 +168,20 @@ static inline wasm_ref_t *wasm_table_get(const wasm_table_t *t, wasm_table_size_
     if (wasm_extern_kind(t) != WASM_EXTERN_TABLE) return NULL;
     if (t->native) {
         igata_words_t value = igata_abi_table(t->raw, 3, i, 0, 0);
-        return value.error ? NULL : igata_reference(value.hi, t->native->type->element.kind, value.lo);
+        return value.error ? NULL : igata_reference(t->store, value.hi, t->native->type->element.kind, value.lo);
     }
     igata_words_t v = igata_abi_resource(t->id, t->index, 1, i, 0);
     if (v.error || v.lo == UINT64_MAX) return NULL;
-    return igata_reference(t->id, igata_entities[t->index].value, v.lo);
+    return igata_reference(t->store, t->id, igata_entities[t->index].value, v.lo);
 }
 static inline bool igata_table_store(wasm_table_t *t, uint32_t op, uint32_t i, const wasm_ref_t *ref) {
     if (wasm_extern_kind(t) != WASM_EXTERN_TABLE) return false;
     if (t->native) {
         uint64_t owner = ref ? ref->id : 0;
-        if (!igata_ref_valid(owner, t->native->type->element.kind, ref)) return false;
+        if (!igata_ref_valid(t->store, owner, t->native->type->element.kind, ref)) return false;
         return !igata_abi_table(t->raw, op + 2, i, ref ? ref->raw : UINT64_MAX, owner).error;
     }
-    if (!igata_ref_valid(t->id, igata_entities[t->index].value, ref)) return false;
+    if (!igata_ref_valid(t->store, t->id, igata_entities[t->index].value, ref)) return false;
     return !igata_abi_resource(t->id, t->index, op, i, ref ? ref->raw : UINT64_MAX).error;
 }
 static inline bool wasm_table_set(wasm_table_t *t, wasm_table_size_t i, wasm_ref_t *ref) {
