@@ -26,4 +26,6 @@
   (func (export "change") async (param "d" $dict) (result $dict)
     (canon lift (core func $i "change") gc async))
   (func (export "id") (param "x" $m) (result $m) (canon lift (core func $i "id") gc))
+  (func (export "pairs") (param "x" (list (tuple u32 u8))) (result (list (tuple u32 u8))) (canon lift (core func $i "id") gc))
+  (func (export "fixed") (param "x" (list (tuple u32 u8) 1)) (result (list (tuple u32 u8) 1)) (canon lift (core func $i "id") gc))
   (func (export "null") (result $m) (canon lift (core func $i "null") gc)))

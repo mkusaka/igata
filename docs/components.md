@@ -181,7 +181,10 @@ retains each source map declaration for key validation and redirects
 uses to a list of tuples, following the draft desugaring. The
 [combined fixture](../tests/guests/gc-map-compact.wat) imports an outer
 map type through a nested component and passes narrow and wide strings
-in a single entry.
+in a single entry. WIT extraction reserves an unused fixed-list length
+in a temporary validation view. It restores maps before printing the
+world, preserving ordinary lists and fixed lists of pairs even when
+their elements share the same key and value types.
 
 [Shared GC objects](../tests/guests/gc-shared.wat) are allocated and
 read under the same runtime lock as guest operations. A private struct

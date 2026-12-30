@@ -20,6 +20,8 @@ struct Scope {
 struct Maps {
     outer: Vec<Scope>,
     scope: Scope,
+    marker: Option<u32>,
+    lengths: std::collections::BTreeSet<u32>,
 }
 
 impl Maps {
@@ -28,6 +30,11 @@ impl Maps {
     }
 
     fn expand(&mut self, t: &ComponentType<'_>) -> Option<[e::ComponentValType; 2]> {
+        if self.marker.is_some()
+            && let ComponentType::Defined(ComponentDefinedType::FixedLengthList(_, n)) = t
+        {
+            self.lengths.insert(*n);
+        }
         let at = self.scope.count;
         self.scope.count += 1;
         let ComponentType::Defined(ComponentDefinedType::Map(k, v)) = t else {
@@ -37,8 +44,21 @@ impl Maps {
         Some([self.component_val_type(*k), self.component_val_type(*v)])
     }
 
-    fn pair_index(&self) -> u32 {
-        self.scope.count + 2 * self.scope.maps.len() as u32 - 2
+    fn list(&self, dst: e::ComponentDefinedTypeEncoder<'_>) {
+        let pair =
+            e::ComponentValType::Type(self.scope.count + 2 * self.scope.maps.len() as u32 - 2);
+        match self.marker {
+            Some(n) => dst.fixed_length_list(pair, n),
+            None => dst.list(pair),
+        }
+    }
+
+    fn encode(&mut self, input: &[u8]) -> Res<Vec<u8>> {
+        let mut dst = e::Component::new();
+        let mut parser = Parser::new(0);
+        parser.set_features(features());
+        self.parse_component(&mut dst, parser, input)?;
+        Ok(dst.finish())
     }
 }
 
@@ -130,9 +150,7 @@ impl ReencodeComponent for Maps {
             self.parse_component_type(dst.ty(), t)?;
             if let Some(pair) = pair {
                 dst.ty().defined_type().tuple(pair);
-                dst.ty()
-                    .defined_type()
-                    .list(e::ComponentValType::Type(self.pair_index()));
+                self.list(dst.ty().defined_type());
             }
         }
         Ok(())
@@ -156,9 +174,7 @@ impl ReencodeComponent for Maps {
         utils::parse_component_type_declaration(self, dst, d)?;
         if let Some(pair) = pair {
             dst.ty().defined_type().tuple(pair);
-            dst.ty()
-                .defined_type()
-                .list(e::ComponentValType::Type(self.pair_index()));
+            self.list(dst.ty().defined_type());
         }
         Ok(())
     }
@@ -180,18 +196,62 @@ impl ReencodeComponent for Maps {
         utils::parse_component_instance_type_declaration(self, dst, d)?;
         if let Some(pair) = pair {
             dst.ty().defined_type().tuple(pair);
-            dst.ty()
-                .defined_type()
-                .list(e::ComponentValType::Type(self.pair_index()));
+            self.list(dst.ty().defined_type());
         }
         Ok(())
     }
 }
 
 pub(super) fn normalize(input: &[u8]) -> Res<Vec<u8>> {
-    let mut dst = e::Component::new();
-    let mut parser = Parser::new(0);
-    parser.set_features(features());
-    Maps::default().parse_component(&mut dst, parser, input)?;
-    Ok(dst.finish())
+    Maps::default().encode(input)
+}
+
+// A fixed list uses the same GC array as a variable list. Reserve an unused
+// length for WIT extraction alone, so structural interning cannot merge a
+// map with a genuine list of pairs. Restore the map before printing.
+#[cfg(feature = "wit")]
+pub(super) fn wit(input: &[u8]) -> Res<wit_component::DecodedWasm> {
+    use wit_parser::{Type, TypeDefKind as Kind};
+    let mut maps = Maps {
+        marker: Some(1),
+        ..Maps::default()
+    };
+    let mut bytes = maps.encode(input)?;
+    let marker = (1..=u32::MAX)
+        .find(|n| !maps.lengths.contains(n))
+        .ok_or("no spare list length")?;
+    if marker != 1 {
+        bytes = Maps {
+            marker: Some(marker),
+            ..Maps::default()
+        }
+        .encode(input)?;
+    }
+    let mut decoded = match wit_component::decode(&bytes) {
+        Ok(d) => d,
+        Err(_) => wit_component::decode(&gc_compact::project(&bytes)?.bytes)
+            .map_err(|e| format!("{e:#}"))?,
+    };
+    let resolve = match &mut decoded {
+        wit_component::DecodedWasm::Component(r, _)
+        | wit_component::DecodedWasm::WitPackage(r, _) => r,
+    };
+    let mut updates = Vec::new();
+    for (id, def) in resolve.types.iter() {
+        if let Kind::FixedLengthList(Type::Id(pair), n) = &def.kind
+            && *n == marker
+        {
+            let Kind::Tuple(t) = &resolve.types[*pair].kind else {
+                return Err("missing map tuple".into());
+            };
+            let [k, v] = t.types.as_slice() else {
+                return Err("invalid map tuple".into());
+            };
+            updates.push((id, *k, *v));
+        }
+    }
+    for (id, k, v) in updates {
+        resolve.types[id].kind = Kind::Map(k, v);
+    }
+    Ok(decoded)
 }

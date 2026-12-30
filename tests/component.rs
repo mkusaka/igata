@@ -352,6 +352,19 @@ fn task_resolution_enforces_borrow_scope_immediately() {
 #[test]
 fn gc_nested_maps_and_async_lowering() {
     run_fixture("gc-maps", include_str!("fixtures/gc-maps.in"));
+    #[cfg(feature = "wit")]
+    {
+        let world =
+            igata::component::wit(std::path::Path::new("tests/guests/gc-maps.wat")).unwrap();
+        for signature in [
+            "import change: async func(v: map<string, map<u32, u8>>)",
+            "export id: func(x: map<u32, u8>) -> map<u32, u8>",
+            "export pairs: func(x: list<tuple<u32, u8>>)",
+            "export fixed: func(x: list<tuple<u32, u8>, 1>)",
+        ] {
+            assert!(world.contains(signature), "{world}");
+        }
+    }
 }
 
 #[test]
@@ -362,6 +375,15 @@ fn gc_compact_string_uses_concrete_width_at_runtime() {
 #[test]
 fn gc_outer_map_alias_uses_compact_text_without_concrete_array_declarations() {
     run_fixture("gc-map-compact", include_str!("fixtures/gc-map-compact.in"));
+    #[cfg(feature = "wit")]
+    {
+        let world =
+            igata::component::wit(std::path::Path::new("tests/guests/gc-map-compact.wat")).unwrap();
+        assert!(
+            world.contains("func(x: map<string, string>) -> map<string, string>"),
+            "{world}"
+        );
+    }
 }
 
 #[test]

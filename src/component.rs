@@ -455,6 +455,12 @@ pub fn wit(input: &Path) -> Result<String, String> {
             let bytes = view.as_ref().map_or(raw.as_ref(), |v| v.0.as_slice());
             match wit_component::decode(bytes) {
                 Ok(decoded) => decoded,
+                Err(e)
+                    if e.downcast_ref::<BinaryReaderError>()
+                        .is_some_and(gc_extension) =>
+                {
+                    gc_maps::wit(bytes).map_err(|e| format!("cannot decode WIT: {e}"))?
+                }
                 Err(_) => {
                     let compact = gc_compact::project(bytes)
                         .map_err(|_| format!("cannot decode WIT: {original:#}"))?;

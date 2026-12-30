@@ -60,6 +60,7 @@ dependencies = [
  "wast",
  "wat",
  "wit-component",
+ "wit-parser",
 ]
 
 [[package]]
