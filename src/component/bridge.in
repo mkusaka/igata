@@ -102,7 +102,7 @@ impl<H: Host> Instance<H> {
                         // worker blocks, the parent can supply its event.
                         group.ready.is_empty()
                     })
-                    && !task.cancelled
+                    && (!task.cancelled || task.cancel_requested)
                     && LIFT
                         .get(task.lift)
                         .is_some_and(|t| t.2.callback.is_none())
@@ -139,15 +139,20 @@ impl<H: Host> Instance<H> {
                 .task
                 .as_ref()
                 .is_some_and(|task| task.pause.is_some() && task.bridge_token == Some(token));
-            // Once task.return has delivered a result, the remaining
-            // continuation belongs to the instance, not the caller.
+            // Once task.return or task.cancel resolves the call, the
+            // remaining continuation belongs to the instance.
             let mut early = None;
             if pending {
-                if !vm.scheduler().background.contains_key(&token)
-                    && let Some(result) = vm.task()?.result.as_mut()
-                {
-                    early = Some(result.take());
-                    vm.scheduler().background.insert(token, ordinal);
+                if !vm.scheduler().background.contains_key(&token) {
+                    let task = vm.task()?;
+                    early = if task.cancelled {
+                        Some(ComponentCall::Cancelled)
+                    } else {
+                        task.result.as_mut().map(|v| ComponentCall::Ready(v.take()))
+                    };
+                    if early.is_some() {
+                        vm.scheduler().background.insert(token, ordinal);
+                    }
                 }
                 vm.rt.resources.as_mut().ok_or(BAD)?.park_task(token);
             }
@@ -180,7 +185,7 @@ impl<H: Host> Instance<H> {
             vm.select_component(caller, false)?;
             let value = outcome?;
             Ok(if let Some(result) = early {
-                ComponentCall::Ready(result)
+                result
             } else if pending {
                 ComponentCall::Pending(token)
             } else {
@@ -427,7 +432,8 @@ impl<H: Host> Instance<H> {
 
 impl<H: Host> Instance<H> {
     /// Run one cooperative turn for each continuation that has already
-    /// returned a result. Returns the number still awaiting progress.
+    /// returned a result or acknowledged cancellation. Returns the number
+    /// still awaiting progress.
     pub fn component_drive(&mut self) -> R<usize> {
         let s = self.scheduler();
         let current = s.owner;

@@ -37,6 +37,27 @@ fn main() {
     vm.rt.collect(&[]).unwrap();
     assert_eq!(vm.component_drive(), Ok(0));
     assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(804))));
+    let C::Pending(call) = vm.component_start("cancel-cb", &[]).unwrap() else { panic!() };
+    assert!(matches!(vm.component_poll(call, true), Ok(C::Cancelled)));
+    assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(804))));
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(805))));
+    vm.set_legacy_wait_cancellation(true);
+    let token = vm.invoke_component("create", &[V::Unsigned(806)]).unwrap().unwrap();
+    let C::Pending(call) = vm.component_start("cancel-later", std::slice::from_ref(&token)).unwrap() else {
+        panic!("cancel-later must yield before cancellation")
+    };
+    assert_eq!(
+        vm.invoke_component("consume", std::slice::from_ref(&token)),
+        Err(Trap::InvalidReference)
+    );
+    assert!(matches!(vm.component_poll(call, true), Ok(C::Cancelled)));
+    vm.set_legacy_wait_cancellation(false);
+    assert_eq!(vm.invoke_component("consume", &[token]), Ok(Some(V::Unsigned(806))));
+    assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(805))));
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(806))));
     for case in 0..3 {
         let value = V::Unsigned(800 + case);
         let owner = vm.invoke_component("create", std::slice::from_ref(&value)).unwrap().unwrap();

@@ -113,7 +113,7 @@ impl<H: Host> Instance<H> {
                 }
                 if !cancelled && matches!(packed & 15, 1 | 2)
                     && self.task()?.bridge_token.is_some()
-                    && !self.task()?.cancelled
+                    && (!self.task()?.cancelled || self.task()?.cancel_requested)
                 {
                     self.task()?.pause = Some(Pause::Callback(packed));
                     return Ok(Vec::new());
