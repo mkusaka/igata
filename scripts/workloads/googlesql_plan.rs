@@ -169,7 +169,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
         140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
-        51, 13008, 13033, 14061,
+        51, 13008, 13033, 14061, // Property graph terminal DML and path modes.
+        161, 187, 190, 197, 14108, 14092, 14093,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
