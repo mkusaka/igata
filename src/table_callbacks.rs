@@ -17,7 +17,7 @@ impl Module {
                 && !self.shared_types[i]
                 && sig.params() == params
                 && sig.results() == [ValType::I32])
-                .then_some(self.signatures[i])
+            .then_some(self.signatures[i])
         });
         let signature = candidates.next()?;
         candidates
@@ -30,8 +30,8 @@ impl Module {
         root: &mut String,
         support: &mut String,
     ) -> Res<bool> {
-        let types = [&[][..], &[ValType::I32][..]]
-            .map(|params| self.table_callback_signature(params));
+        let types =
+            [&[][..], &[ValType::I32][..]].map(|params| self.table_callback_signature(params));
         if types == [None, None] {
             return Ok(false);
         }
