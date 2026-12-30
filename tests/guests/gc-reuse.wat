@@ -12,9 +12,12 @@
       (type $words (array i32))
       (type $options (array (ref $tagged)))
       (type $bytes (array i8))
+      (type $parcel (struct (field (ref $bytes) i32)))
+      (type $parcels (array (ref $parcel)))
       (type $mut (array (mut i8)))
       (type $pair (struct (field (ref null $bytes) i32)))
       (import "" "ret" (func $ret (param (ref null $bytes))))
+      (func (export "pass") (param (ref $parcels)) (result (ref $parcels)) local.get 0)
       (func (export "words") (param (ref $words)) (result (ref $words)) local.get 0)
       (func (export "options") (param (ref $options)) (result (ref $options)) local.get 0)
       (func (export "option") (param (ref $tagged)) (result (ref $tagged)) local.get 0)
@@ -24,6 +27,9 @@
         local.get 0 i32.const 0 i32.const 55 array.set $mut local.get 0)
       (func (export "pair") (param (ref null $pair)) (result (ref null $pair)) local.get 0))
     (core instance $lib (instantiate $lib (with "" (instance $env))))
+    (type $items (list (tuple (list u8) (stream u8))))
+    (func (export "pass") (param "items" $items) (result $items)
+      (canon lift (core func $lib "pass") gc))
     (func (export "words") (param "v" (list u32)) (result (list u32))
       (canon lift (core func $lib "words") gc))
     (func (export "options") (param "v" (list (option u32))) (result (list (option u32)))
@@ -51,6 +57,11 @@
   (core type $p (func (param (ref null $pair)) (result (ref null $pair))))
   (core type $cell (struct (field (mut (ref null $bytes)))))
   (core type $async (func (param (ref null $bytes) (ref $cell)) (result i32)))
+  (type $stream (stream u8))
+  (core func $new (canon stream.new $stream))
+  (core func $drop-r (canon stream.drop-readable $stream))
+  (core func $drop-w (canon stream.drop-writable $stream))
+  (core func $pass (canon lower (func $c "pass") gc))
   (core func $words (canon lower (func $c "words") gc))
   (core func $options (canon lower (func $c "options") gc))
   (core func $option (canon lower (func $c "option") gc (core-type $o)))
@@ -60,6 +71,9 @@
   (core func $changed (canon lower (func $c "changed") gc (core-type $b)))
   (core func $pair (canon lower (func $c "pair") gc (core-type $p)))
   (core instance $api
+    (export "new" (func $new))
+    (export "drop-r" (func $drop-r)) (export "drop-w" (func $drop-w))
+    (export "pass" (func $pass))
     (export "words" (func $words))
     (export "options" (func $options))
     (export "option" (func $option))
@@ -77,6 +91,12 @@
     (type $options (array (ref $tagged)))
     (type $words (array i32))
     (type $cell (struct (field (mut (ref null $bytes)))))
+    (type $parcel (struct (field (ref $bytes) i32)))
+    (type $parcels (array (ref $parcel)))
+    (import "" "new" (func $new (result i64)))
+    (import "" "drop-r" (func $drop-r (param i32)))
+    (import "" "drop-w" (func $drop-w (param i32)))
+    (import "" "pass" (func $pass (param (ref $parcels)) (result (ref $parcels))))
     (import "" "words" (func $words (param (ref $words)) (result (ref $words))))
     (import "" "options" (func $options (param (ref $options)) (result (ref $options))))
     (import "" "option" (func $option (param (ref $tagged)) (result (ref $tagged))))
@@ -90,6 +110,8 @@
       local.get 1 ref.eq i32.eqz if unreachable end)
     (func (export "run") (param i32)
       (local $cell (ref $cell))
+      (local $ends i64) (local $parcel (ref $parcel)) (local $received (ref $parcel))
+      (local $sent (ref $parcels)) (local $back (ref $parcels))
       (local $b (ref $bytes)) (local $p (ref $pair)) (local $m (ref $mut))
       (local $opt (ref $tagged)) (local $opts (ref $options))
       i32.const 1 local.get 0 struct.new $present local.tee $opt call $option
@@ -98,6 +120,16 @@
       local.tee $opts call $options local.get $opts ref.eq i32.eqz if unreachable end
       local.get 0 array.new_default $bytes local.tee $b call $id local.get $b
       ref.eq i32.eqz if unreachable end
+      ;; A stream index belongs to the receiving component. Both ancestors
+      ;; must be rebuilt, while the nested immutable byte array keeps identity.
+      local.get $b call $new local.tee $ends i32.wrap_i64 struct.new $parcel
+      local.tee $parcel array.new_fixed $parcels 1 local.tee $sent
+      call $pass local.tee $back local.get $sent ref.eq if unreachable end
+      local.get $back i32.const 0 array.get $parcels local.tee $received
+      local.get $parcel ref.eq if unreachable end
+      local.get $received struct.get $parcel 0 local.get $b ref.eq i32.eqz if unreachable end
+      local.get $received struct.get $parcel 1 call $drop-r
+      local.get $ends i64.const 32 i64.shr_u i32.wrap_i64 call $drop-w
       local.get $b struct.new_default $cell local.tee $cell call $complete
       i32.const 2 i32.ne if unreachable end
       local.get $cell struct.get $cell 0 local.get $b ref.eq i32.eqz if unreachable end

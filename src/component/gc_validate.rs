@@ -213,6 +213,11 @@ impl Check<'_> {
                         .zip(t.types.iter())
                         .all(|(f, t)| self.value(*t, f.element_type, depth + 1))
             }
+            // Variants always inhabit a case subtype. An exact reference
+            // to the base struct cannot hold any of those objects.
+            (CompositeInnerType::Struct(_), _) if matches!(r.heap_type(), HeapType::Exact(_)) => {
+                false
+            }
             (CompositeInnerType::Struct(_), _) => match def {
                 D::Variant(v) => self.cases(id, v.cases.values().map(|case| case.ty), depth),
                 D::Option { ty, .. } => self.cases(id, [None, Some(*ty)].into_iter(), depth),
