@@ -79,7 +79,10 @@ ownership changes to native handles and release all store-local objects
 before deleting their store.
 
 The standard `wasm_instance_new` path supports `wasm_instance_copy` and
-instance reference casts. Exported guest functions, resources and
+instance reference casts. Module and trap references also support
+identity comparison, store metadata and owned copies through
+`wasm_ref_copy`. The generic copy retains the module or the trap’s
+message, payload and frames. Exported guest functions, resources and
 guest-owned reference handles keep the instance callable until the last
 copy is released. Imported host resources retain their own underlying
 storage. Copies of an instance refer to the same mutable guest. Release

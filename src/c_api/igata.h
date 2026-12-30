@@ -124,7 +124,10 @@ static inline wasm_instance_t *wasm_instance_copy(const wasm_instance_t *instanc
     return copy;
 }
 /* frames */
+enum { IGATA_TRAP_REF = 253, IGATA_MODULE_REF = 254 };
+typedef struct { wasm_ref_t identity; } wasm_module_t;
 typedef struct {
+    wasm_ref_t identity;
     uint32_t code;
     uint8_t owned;
     wasm_message_t text;
@@ -209,6 +212,20 @@ static inline wasm_val_t igata_ref_value(wasm_valkind_t kind, wasm_ref_t *ref) {
 #define WASM_F32_VAL(x) igata_f32(x)
 #define WASM_F64_VAL(x) igata_f64(x)
 
+static inline void wasm_val_init_ptr(wasm_val_t *out, void *ptr) {
+#if UINTPTR_MAX == UINT32_MAX
+    *out = WASM_I32_VAL((int32_t)(intptr_t)ptr);
+#else
+    *out = WASM_I64_VAL((int64_t)(intptr_t)ptr);
+#endif
+}
+static inline void *wasm_val_ptr(const wasm_val_t *v) {
+#if UINTPTR_MAX == UINT32_MAX
+    return (void *)(intptr_t)v->of.i32;
+#else
+    return (void *)(intptr_t)v->of.i64;
+#endif
+}
 static inline const char *igata_error(uint32_t code) {
     static const char *const names[] = {
         "OK", "InvalidArguments", "InvalidReference", "UnknownExport",
@@ -224,9 +241,12 @@ static inline const char *igata_error(uint32_t code) {
 }
 static inline wasm_trap_t *igata_trap(uint32_t code) {
     wasm_trap_t *t = (wasm_trap_t *)malloc(sizeof *t);
-    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}, 0, 0, {0, NULL}, {0, NULL}};
+    static wasm_trap_t allocation_failure = {{NULL, NULL, 0, SIZE_MAX, 0, IGATA_TRAP_REF, NULL}, 10, 0, {0, NULL}, 0, 0, {0, NULL}, {0, NULL}};
     if (!t) return &allocation_failure;
     memset(t, 0, sizeof *t);
+    t->identity.index = SIZE_MAX;
+    t->identity.kind = IGATA_TRAP_REF;
+    t->identity.raw = igata_abi_identity().value;
     t->code = code; t->owned = 1;
     return t;
 }
@@ -273,7 +293,12 @@ static inline wasm_instance_t *igata_retain_guest(wasm_store_t *store, uint64_t 
         if (vm->id == id) return wasm_instance_copy(vm);
     return NULL;
 }
+static inline wasm_trap_t *wasm_trap_copy(const wasm_trap_t *);
+static inline void wasm_module_delete(wasm_module_t *);
+static inline wasm_module_t *wasm_module_copy(const wasm_module_t *);
 static inline void wasm_extern_delete(wasm_extern_t *e) {
+    if (e && e->kind == IGATA_TRAP_REF) { wasm_trap_delete((wasm_trap_t *)e); return; }
+    if (e && e->kind == IGATA_MODULE_REF) { wasm_module_delete((wasm_module_t *)e); return; }
     if (e && e->native && --e->native->refs == 0) {
         if (e->native->finalize) e->native->finalize(e->native->env);
         if (e->native->type->kind == WASM_EXTERN_GLOBAL) (void)igata_abi_global(e->raw, 3, 0, 0);
@@ -290,6 +315,8 @@ static inline void wasm_extern_delete(wasm_extern_t *e) {
 static inline igata_limits_t igata_limits_default(void) { return igata_abi_defaults(); }
 static inline wasm_extern_t *wasm_extern_copy(const wasm_extern_t *e) {
     if (!e) return NULL;
+    if (e->kind == IGATA_TRAP_REF) return (wasm_ref_t *)wasm_trap_copy((const wasm_trap_t *)e);
+    if (e->kind == IGATA_MODULE_REF) return (wasm_ref_t *)wasm_module_copy((const wasm_module_t *)e);
     wasm_extern_t *out = (wasm_extern_t *)malloc(sizeof *out);
     if (out) {
         *out = *e;
@@ -713,6 +740,7 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
     p = igata_abi_call(f->id, f->index, p, (uintptr_t)&host, (uintptr_t)&trace, igata_record_frame);
     if (p.error) {
         wasm_trap_t *trap = host ? host : p.error == 22 ? igata_escaped(f, &p) : igata_trap(p.error);
+        if (trap->owned && !trap->identity.store) trap->identity.store = f->store;
         if (trap->owned && !trap->trace.size) {
             wasm_frame_vec_delete(&trap->trace);
             trap->trace = trace.frames;

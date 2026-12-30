@@ -100,3 +100,34 @@ IGATA_HOST_INFO(table)
 IGATA_HOST_INFO(tag)
 IGATA_HOST_INFO(extern)
 #undef IGATA_HOST_INFO
+
+/* A module or trap begins with its identity. Copy and delete on a
+ * generic reference preserve the complete enclosing object. */
+#define IGATA_OBJECT_REF(name, tag) \
+static inline wasm_ref_t *wasm_##name##_as_ref(wasm_##name##_t *obj) { \
+    return obj ? &obj->identity : NULL; \
+} \
+static inline const wasm_ref_t *wasm_##name##_as_ref_const(const wasm_##name##_t *obj) { \
+    return obj ? &obj->identity : NULL; \
+} \
+static inline wasm_##name##_t *wasm_ref_as_##name(wasm_ref_t *r) { \
+    return r && r->kind == tag ? (wasm_##name##_t *)r : NULL; \
+} \
+static inline const wasm_##name##_t *wasm_ref_as_##name##_const(const wasm_ref_t *r) { \
+    return r && r->kind == tag ? (const wasm_##name##_t *)r : NULL; \
+} \
+static inline bool wasm_##name##_same(const wasm_##name##_t *a, const wasm_##name##_t *b) { \
+    return wasm_ref_same(wasm_##name##_as_ref_const(a), wasm_##name##_as_ref_const(b)); \
+} \
+static inline void *wasm_##name##_get_host_info(const wasm_##name##_t *obj) { \
+    return wasm_ref_get_host_info(wasm_##name##_as_ref_const(obj)); \
+} \
+static inline void wasm_##name##_set_host_info(wasm_##name##_t *obj, void *data) { \
+    wasm_ref_set_host_info(wasm_##name##_as_ref(obj), data); \
+} \
+static inline void wasm_##name##_set_host_info_with_finalizer(wasm_##name##_t *obj, void *data, void (*drop)(void *)) { \
+    wasm_ref_set_host_info_with_finalizer(wasm_##name##_as_ref(obj), data, drop); \
+}
+IGATA_OBJECT_REF(module, IGATA_MODULE_REF)
+IGATA_OBJECT_REF(trap, IGATA_TRAP_REF)
+#undef IGATA_OBJECT_REF
