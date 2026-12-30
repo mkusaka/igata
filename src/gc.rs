@@ -581,7 +581,8 @@ impl Heap {
 
 /// A checked source/destination type pair, layout and reference edges.
 /// Edges record a field index, whether null is allowed and the source type.
-/// Array elements share the rule at index zero.
+/// Array elements share the rule at index zero. A type of u32::MAX
+/// requires only a null check on an opaque value outside the GC heap.
 pub type FreezeRule<'a> = (u32, u32, bool, &'a [(usize, bool, u32)]);
 
 impl Heap {
@@ -608,7 +609,7 @@ impl Heap {
             if array != obj.array {
                 return Err(fail);
             }
-            seen.insert(r, (i, dst));
+            seen.insert(r, (i, dst, edges));
             for &(pos, nullable, ty) in edges {
                 let fields = if array {
                     &obj.fields[..]
@@ -620,17 +621,19 @@ impl Heap {
                         if !nullable {
                             return Err(Trap::NullReference);
                         }
-                    } else {
+                    } else if ty != u32::MAX {
                         pending.push((item as u64, ty))
                     }
                 }
             }
         }
-        for (i, dst) in seen.values().copied() {
+        for (i, dst, edges) in seen.values().copied() {
             let slot = &mut self.slots[i];
             let obj = slot.object.as_mut().unwrap();
-            let edges = rules.iter().find(|r| r.0 == obj.ty).unwrap().3;
-            for &(pos, _, _) in edges {
+            for &(pos, _, ty) in edges {
+                if ty == u32::MAX {
+                    continue;
+                }
                 let fields = if obj.array {
                     &mut obj.fields[..]
                 } else {

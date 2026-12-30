@@ -5,7 +5,7 @@ use std::string::String;
 use wast::lexer::{Lexer, TokenKind::*};
 fn idx(t: ValType) -> Res<usize> {
     if let ValType::Ref(r) = t
-        && let HeapType::Concrete(i) = r.heap_type()
+        && let HeapType::Concrete(i) | HeapType::Exact(i) = r.heap_type()
         && let Some(j) = i.as_module_index()
     {
         return Ok(j as usize);
@@ -44,6 +44,35 @@ fn rules(m: &Module, a: usize, b: usize) -> Res<String> {
             }
             match (from.ty.element_type, to.ty.element_type) {
                 (StorageType::Val(x @ ValType::Ref(_)), StorageType::Val(y @ ValType::Ref(r))) => {
+                    let ValType::Ref(input) = x else {
+                        unreachable!()
+                    };
+                    // Values outside the object heap do not carry generations.
+                    // A nullable-to-required conversion still needs a null check.
+                    if input.heap_type() == r.heap_type()
+                        && match r.heap_type() {
+                            HeapType::Abstract { ty, .. } => matches!(
+                                ty,
+                                AbstractHeapType::I31
+                                    | AbstractHeapType::Func
+                                    | AbstractHeapType::NoFunc
+                                    | AbstractHeapType::Extern
+                                    | AbstractHeapType::NoExtern
+                                    | AbstractHeapType::None
+                            ),
+                            HeapType::Concrete(_) | HeapType::Exact(_) => !m.object[idx(x)?],
+                        }
+                    {
+                        if input.is_nullable() && !r.is_nullable() {
+                            write!(text, "({i},false,u32::MAX),")?;
+                        }
+                        continue;
+                    }
+                    if matches!(r.heap_type(), HeapType::Exact(_))
+                        && !matches!(input.heap_type(), HeapType::Exact(_))
+                    {
+                        return Err("freeze cannot make an inexact edge exact".into());
+                    }
                     let edge = idx(x)?;
                     queue.push((edge, idx(y)?));
                     write!(

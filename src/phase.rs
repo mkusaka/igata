@@ -132,6 +132,8 @@ pub fn lower(text: &str) -> Res<String> {
     let mut bodies = Vec::new();
     let mut out = String::from("(module ");
     let mut helpers = String::new();
+    let mut promotions = BTreeMap::<u32, Vec<_>>::new();
+    let mut locals = String::new();
     let mut transitions = BTreeMap::<u32, String>::new();
     for field in &fields {
         let (phase, tokens) = split(&field.tokens)?;
@@ -212,14 +214,15 @@ pub fn lower(text: &str) -> Res<String> {
                     helpers,
                     "(func {prefix}_read{n} (result (ref {ty})) global.get {id} ref.as_non_null)"
                 )?;
-                let step = transitions.entry(phase).or_default();
-                write!(step, "global.get {source} ")?;
                 if src == ty {
-                    step.push_str("ref.as_non_null ");
+                    let step = transitions.entry(phase).or_default();
+                    write!(step, "global.get {source} ref.as_non_null global.set {id} ")?;
                 } else {
-                    write!(step, "ref.freeze {ty} {src} ")?;
+                    promotions
+                        .entry(phase)
+                        .or_default()
+                        .push((*source, *src, *id, *ty));
                 }
-                write!(step, "global.set {id} ")?;
             }
             [
                 "(",
@@ -233,6 +236,41 @@ pub fn lower(text: &str) -> Res<String> {
             }
             _ => return Err("unsupported declaration in phased module".into()),
         }
+    }
+    // Roots can share a child or even alias one another. Freeze them in
+    // one graph walk to avoid retiring an alias before its own transition.
+    for (phase, roots) in promotions {
+        let step = transitions.entry(phase).or_default();
+        if let [(source, src, id, ty)] = roots.as_slice() {
+            write!(
+                step,
+                "global.get {source} ref.freeze {ty} {src} global.set {id} "
+            )?;
+            continue;
+        }
+        let tmp = format!("{prefix}_roots{phase}");
+        let old = format!("{tmp}_src");
+        let new = format!("{tmp}_dst");
+        write!(out, "(type {old} freezable (struct ")?;
+        for (source, src, _, _) in &roots {
+            write!(out, "(field (ref null {src}))")?;
+            write!(step, "global.get {source} ")?;
+        }
+        write!(out, "))(type {new} (freeze {old}) (struct ")?;
+        write!(locals, "(local {tmp} (ref null {new})) ")?;
+        write!(
+            step,
+            "struct.new {old} ref.freeze {new} {old} local.set {tmp} "
+        )?;
+        for (i, (_, _, id, ty)) in roots.iter().enumerate() {
+            write!(out, "(field (ref {ty}))")?;
+            write!(
+                step,
+                "local.get {tmp} struct.get {new} {i} global.set {id} "
+            )?;
+        }
+        out.push_str("))");
+        write!(step, "ref.null {new} local.set {tmp} ")?;
     }
     for (kind, id, export) in exports {
         if kind == "global" && sources.contains_key(id) {
@@ -298,7 +336,7 @@ pub fn lower(text: &str) -> Res<String> {
         }
     }
     out.push_str(&helpers);
-    write!(out, "(func {prefix}_start ")?;
+    write!(out, "(func {prefix}_start {locals}")?;
     let mut phases = transitions.keys().chain(starts.keys()).collect::<Vec<_>>();
     phases.sort_unstable();
     phases.dedup();

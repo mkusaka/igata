@@ -136,7 +136,10 @@ draft binary encodings are outside these tests.
   of retired globals. Named nullable source globals
   default to phase zero and retire at the end of their declared phase.
   Same-type promotion seals the binding and checks for null. Changing to
-  a frozen layout additionally validates the graph. Direct calls and
+  a frozen layout additionally validates the graph. Roots converted at
+  the same boundary share one traversal through a temporary record, so
+  an alias remains an alias. Function, i31 and external references keep
+  their bits when the destination removes nullability. Direct calls and
   references to later phases fail translation. For [indirect entry](../tests/frozen_values.rs),
   including tail calls and typed function references, an entry guard checks
   that the target phase has begun. Element segments cannot refer to private

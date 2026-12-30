@@ -89,3 +89,42 @@ fn element_segments_cannot_select_generated_helpers() {
         assert!(igata::compile(&path, &root.0.join("out")).is_err());
     }
 }
+
+#[test]
+fn opaque_fields_preserve_bits_and_require_non_null_values() {
+    execute(
+        "frozen-opaque",
+        r#"(module
+        (type $src freezable (struct (field (mut i31ref)) (field (mut funcref)) (field externref)))
+        (type $dst (freeze $src) (struct (field (ref i31)) (field (ref func)) (field externref)))
+        (type $f (func (result i32)))
+        (func $answer (type $f) i32.const 19)
+        (elem declare func $answer)
+        (func (export "run") (param i32) (result i32) (local $o (ref $dst))
+            local.get 0 if (result i31ref) i32.const 23 ref.i31 else ref.null i31 end
+            ref.func $answer ref.null extern struct.new $src ref.freeze $dst $src
+            local.tee $o struct.get $dst 0 i31.get_u
+            local.get $o struct.get $dst 1 ref.cast (ref $f) call_ref $f i32.add))"#,
+        "let mut vm=vm.unwrap();assert_eq!(vm.export_run(0), Err(igata_guest::Trap::NullReference));assert_eq!(vm.export_run(1), Ok(42));",
+    );
+}
+
+#[test]
+fn phased_roots_freeze_one_graph_and_preserve_identity() {
+    execute(
+        "frozen-roots",
+        r#"(module
+      (type $builder freezable (struct (field (mut i32))))
+      (type $finished (freeze $builder) (struct (field i32)))
+      (global $a (mut (ref null $builder)) freezable (ref.null $builder))
+      (global $b (mut (ref null $builder)) freezable (ref.null $builder))
+      (global $x (ref $finished) (freeze $a) (phase 1))
+      (global $y (ref $finished) (freeze $b) (phase 1))
+      (func $setup i32.const 42 struct.new $builder global.set $a global.get $a global.set $b)
+      (func $run (export "run") (phase 1) (result i32)
+        global.get $x global.get $y ref.eq
+        if (result i32) global.get $y struct.get $finished 0 else unreachable end)
+      (start $setup (phase 0)))"#,
+        "assert_eq!(vm.unwrap().export_run(),Ok(42));",
+    );
+}
