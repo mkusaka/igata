@@ -1,0 +1,26 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+
+struct Provider;
+impl Host for Provider {
+    fn call(&mut self, module: &str, name: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        assert_eq!(module, "provider");
+        match name {
+            "exact" => Ok(vec![11]),
+            "plain" => Ok(vec![12]),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
+
+fn main() {
+    let mut g = Instance::new(Provider, Limits::default()).unwrap();
+    assert_eq!(g.export_exact(0, 4), Ok(42));
+    assert_eq!(g.export_exact(8, 4), Ok(11));
+    assert_eq!(g.export_exact(16, 4), Err(Trap::Unreachable));
+    assert_eq!(g.export_general(16, 4), Ok(12));
+    for (at, n) in [(24, 4), (32, 6), (40, 7), (48, 9), (64, 13), (80, 13)] {
+        assert_eq!(g.export_general(at, n), Ok(42), "offset {at}");
+    }
+    assert_eq!(g.export_general(96, 13), Err(Trap::Unreachable));
+    assert_eq!(g.export_exact(112, 4), Err(Trap::Unreachable));
+}

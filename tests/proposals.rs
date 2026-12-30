@@ -189,6 +189,8 @@ fn language_profiles_filter_advisory_hints_at_installation() {
         (data $code_pause "\00\fe\04\41\09\0b")
         (data $code_half "\00\43\00\00\00\00\fd\a0\02\1a\41\0a\0b")
         (data $code_round "\00\43\00\00\00\00\fc\80\01\1a\41\0b\0b")
+        (data $code_shared "\00\d0\65\6c\1a\41\0c\0b")
+        (data $code_shared_select "\00\d0\65\6c\d0\65\6c\41\00\1c\01\65\6c\1a\41\0d\0b")
         (func (export "run") (param i32) (result i32)
           i32.const 0 local.get 0 func.new 0 $t $e call_ref $t))"#,
     )
@@ -216,6 +218,8 @@ fn language_profiles_filter_advisory_hints_at_installation() {
                 (&[0,254,4,65,9,11], 9, !deterministic),
                 (&[0,67,0,0,0,0,253,160,2,26,65,10,11], 10, !scalar && !deterministic),
                 (&[0,67,0,0,0,0,252,128,1,26,65,11,11], 11, !deterministic),
+                (&[0,208,101,108,26,65,12,11], 12, !deterministic),
+                (&[0,208,101,108,208,101,108,65,0,28,1,101,108,26,65,13,11], 13, !deterministic),
             ] {
                 let expected = if allowed { Ok(value) } else { Err(Trap::Unreachable) };
                 g.rt.memory[..bytes.len()].copy_from_slice(bytes);
@@ -452,6 +456,7 @@ fn function_environments_decode_without_candidate_hints() {
     for (fixture, driver) in [
         ("environment", include_str!("fixtures/environment.in")),
         ("environment_gc", include_str!("fixtures/environment_gc.in")),
+        ("environment_exact", include_str!("fixtures/environment_exact.in")),
         (
             "environment_phase",
             include_str!("fixtures/environment_phase.in"),
@@ -523,6 +528,11 @@ fn function_environments_snapshot_shared_code_before_validation() {
         "environment_shared",
         include_str!("fixtures/environment_shared.in"),
     );
+}
+
+#[test]
+fn function_environments_preserve_exact_imports_and_covariant_results() {
+    check("environment_exact", include_str!("fixtures/environment_exact.in"));
 }
 
 #[test]

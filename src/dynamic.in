@@ -76,6 +76,10 @@ fn subtype(actual: Ty, expected: Ty) -> bool {
         || kind(expected) == EQ && matches!(kind(actual), I31 | STRUCT | ARRAY)
 }
 
+fn compatible(src: &[Ty], dst: &[Ty]) -> bool {
+    src.len() == dst.len() && src.iter().zip(dst).all(|(&a, &b)| subtype(a, b))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Field {
     pub ty: Ty,
@@ -472,6 +476,9 @@ impl Bytes<'_> {
                 EXACT
             }
             Some(0x65) => {
+                if DYNAMIC_PROFILE == "deterministic" {
+                    return Err(BAD);
+                }
                 self.byte()?;
                 SHARED
             }
@@ -496,7 +503,7 @@ impl Bytes<'_> {
             Ok(self.heap(site)? | if t == 0x64 { REQUIRED } else { 0 })
         } else if t == 0x65 {
             let abstract_type = self.byte()? as Ty;
-            if !reference(abstract_type) {
+            if !reference(abstract_type) || DYNAMIC_PROFILE == "deterministic" {
                 return Err(BAD);
             }
             Ok(abstract_type | SHARED)
@@ -607,6 +614,17 @@ impl Stack {
         let block = self.blocks.last_mut().unwrap();
         self.types.truncate(block.base);
         block.dead = true;
+    }
+    // Each br_table destination must accept the same stack suffix.
+    // Different reference supertypes can accept the same actual operand.
+    fn accepts_label(&self, expected: &[Ty]) -> bool {
+        let Some(block) = self.blocks.last() else {
+            return false;
+        };
+        let operands = &self.types[block.base..];
+        (block.dead || operands.len() >= expected.len())
+            && operands.iter().rev().zip(expected.iter().rev())
+                .all(|(&actual, &wanted)| actual == 0 || subtype(actual, wanted))
     }
     fn target(&self, depth: usize) -> R<(usize, &[Ty])> {
         let block = self.blocks.iter().rev().nth(depth).ok_or(BAD)?;
@@ -832,7 +850,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     handlers[b.legacy.ok_or(BAD)?].outer = target.scope;
                 }
                 if b.kind == 4 {
-                    if op == 11 && result != b.params {
+                    if op == 11 && !compatible(b.params, &result) {
                         return Err(BAD);
                     }
                     code[b.start].1 = Op::If(code.len() + 1);
@@ -908,7 +926,9 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         r.idx()?
                     };
                     let (id, ts) = s.target(d)?;
-                    if types.is_some_and(|previous: &[Ty]| previous != ts) {
+                    if types.is_some_and(|previous: &[Ty]| {
+                        previous.len() != ts.len() || !s.accepts_label(previous)
+                    }) {
                         return Err(BAD);
                     }
                     types = Some(ts);
@@ -970,7 +990,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     value(t)?;
                 }
                 if matches!(op, 19 | 21) {
-                    if ty.results != sig.results {
+                    if !compatible(ty.results, sig.results) {
                         return Err(BAD);
                     }
                     s.unreachable();
@@ -986,7 +1006,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     value(ty)?;
                 }
                 if op == 18 {
-                    if call.results != sig.results {
+                    if !compatible(call.results, sig.results) {
                         return Err(BAD);
                     }
                     s.unreachable();
