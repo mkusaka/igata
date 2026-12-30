@@ -60,6 +60,17 @@ and static functions save an instruction index on the normal frame stack.
 The runtime resumes at that instruction after return. Changing code memory
 in a host callback therefore has no effect on the suspended body.
 
+### Bound control flow
+
+The [binding fixture](../tests/guests/environment_bindings.wat) exercises
+twenty candidate bodies with nonzero module indices. The translator
+resolves indexed block signatures, reference locals, casts, indirect and
+typed tail calls, table access and bulk operations, exception tags and
+catch destinations before validation. The same assertions run again
+after removing candidate names, including traps for null table entries,
+incorrect signatures and out-of-range accesses. An invalid binding in
+a candidate disqualifies only that body.
+
 ## Repeated installation
 
 Each instance remembers the four most recently decoded byte sequences.

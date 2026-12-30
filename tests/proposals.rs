@@ -320,6 +320,10 @@ fn function_environments_decode_without_candidate_hints() {
     for (fixture, driver) in [
         ("environment", include_str!("fixtures/environment.in")),
         (
+            "environment_bindings",
+            include_str!("fixtures/environment_bindings.in"),
+        ),
+        (
             "environment_numeric",
             include_str!("fixtures/environment_numeric.in"),
         ),
