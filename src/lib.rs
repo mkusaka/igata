@@ -14,6 +14,9 @@ pub mod gc;
 pub mod half;
 mod half_lower;
 mod half_text;
+pub mod legacy_text;
+mod custom_metadata;
+pub use custom_metadata::validate_metadata;
 mod initializers;
 mod lower;
 mod metadata;
@@ -164,6 +167,29 @@ fn parse_with_bindings<'a>(
     let mut features = core_features();
     match profile {
         "" | "full" => {}
+        "threads-v1" => features = WasmFeatures::WASM1 | WasmFeatures::THREADS | WasmFeatures::MULTI_VALUE | WasmFeatures::MUTABLE_GLOBAL,
+        "legacy-eh" => {
+            'scan: for section in Parser::new(0).parse_all(bytes) {
+                if let Payload::CodeSectionEntry(body) = section? {
+                    let mut ops = body.get_operators_reader()?;
+                    while !ops.eof() {
+                        if matches!(ops.read()?, wasmparser::Operator::Try { .. } | wasmparser::Operator::Rethrow { .. }) {
+                            features.remove(WasmFeatures::WIDE_ARITHMETIC | WasmFeatures::COMPACT_IMPORTS);
+                            // EXCEPTIONS also gates tags and throw, shared by both
+                            // dialects. Check all typed immediates, including locals,
+                            // heap types and unreachable code, on printer output.
+                            let printed = wasmprinter::print_bytes(bytes)?;
+                            for token in wast::lexer::Lexer::new(&printed).iter(0) {
+                                if matches!(token?.src(&printed), "try_table" | "throw_ref" | "exn" | "noexn" | "exnref" | "nullexnref") {
+                                    return Err("legacy and standard exception handling in one module".into());
+                                }
+                            }
+                            break 'scan;
+                        }
+                    }
+                }
+            }
+        }
         "core3" => features = WasmFeatures::WASM3,
         "scalar" => features.remove(WasmFeatures::SIMD | WasmFeatures::RELAXED_SIMD),
         "deterministic" => features.remove(

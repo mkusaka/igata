@@ -23,6 +23,8 @@ pub fn read_with_globals(
         return Ok((input, BTreeMap::new()));
     }
     let text = std::str::from_utf8(&input)?;
+    let normalized = super::legacy_text::normalize(text)?;
+    let text = normalized.as_ref();
     match wat::Parser::new().parse_str(Some(path), text) {
         Ok(bytes) => {
             #[cfg(feature = "components")]
