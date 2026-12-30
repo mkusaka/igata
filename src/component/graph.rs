@@ -675,12 +675,13 @@ impl<'a> Graph<'a> {
                                 self.lowers.push(format!("Lower::{kind}({ty})"));
                             }
                             builtin => {
-                                self.threads |= matches!(
-                                    builtin,
-                                    CanonicalFunction::ThreadNewIndirect { .. }
-                                        | CanonicalFunction::ThreadSpawnRef { .. }
-                                        | CanonicalFunction::ThreadSpawnIndirect { .. }
-                                );
+                                self.threads |= gc_wait::local_spawn(&builtin).is_some()
+                                    || matches!(
+                                        builtin,
+                                        CanonicalFunction::ThreadNewIndirect { .. }
+                                            | CanonicalFunction::ThreadSpawnRef { .. }
+                                            | CanonicalFunction::ThreadSpawnIndirect { .. }
+                                    );
                                 core[f].push(Symbol::Import(self.lowers.len()));
                                 self.lowers.push(schema.intrinsic(
                                     builtin,

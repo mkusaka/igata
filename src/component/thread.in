@@ -131,9 +131,9 @@ impl<H: Host> Instance<H> {
                 group.waiting.insert(group.active, request);
                 // Thread handles start at one. No worker owns the dispatch stack.
                 group.active = 0;
-                task.pause = Some(Box::new(Pause::Threads));
+                task.pause = Some(Pause::Threads);
             } else {
-                task.pause = Some(Box::new(Pause::Stack(request, thread)));
+                task.pause = Some(Pause::Stack(Box::new((request, thread))));
             }
             return Ok(ThreadReturn::Finish(Vec::new()));
         }
@@ -172,7 +172,7 @@ impl<H: Host> Instance<H> {
                 let Some(next) = g.ready.pop_front() else {
                     if !g.waiting.is_empty() && self.can_defer() {
                         g.active = 0;
-                        self.task()?.pause = Some(Box::new(Pause::Threads));
+                        self.task()?.pause = Some(Pause::Threads);
                         return Ok(ThreadReturn::Finish(Vec::new()));
                     }
                     if !g.parked.is_empty() {
@@ -205,11 +205,11 @@ impl<H: Host> Instance<H> {
                 return Ok(ThreadReturn::Resume(id, base, pc));
             }
             if CAN_SWITCH && self.rt.fibers.depth() != 0 {
-                let (id, base, pc) = self.return_fiber(1)?;
+                let (id, base, pc) = self.return_fiber(thread.results)?;
                 return Ok(ThreadReturn::Resume(id, base, pc));
             }
-            // A tail call of a switching intrinsic resumes by returning 0.
-            results = 1;
+            // A tail call can resume with a GC event or direct host result.
+            results = thread.results;
         }
     }
 }
@@ -219,7 +219,7 @@ impl<H: Host> Instance<H> {
     // alias one another even when different kinds of wait coexist.
     fn has_waiter(&self, id: u32) -> bool {
         let matches = |wait: ThreadWait| match wait {
-            ThreadWait::Yield => false,
+            ThreadWait::Yield | ThreadWait::HostGc { .. } => false,
             ThreadWait::GcSet(x)
             | ThreadWait::Set(x, ..)
             | ThreadWait::Copy(x)
@@ -230,9 +230,9 @@ impl<H: Host> Instance<H> {
         scheduler.task.iter().chain(scheduler.suspended.values()).any(|task| {
             // A task can yield its implicit thread directly to the host,
             // without leaving a waiter in an explicit thread group.
-            let paused = match task.pause.as_deref() {
+            let paused = match task.pause.as_ref() {
                 Some(Pause::Callback(packed)) => packed & 15 == 2 && packed >> 4 == id,
-                Some(Pause::Stack((_, wait), _)) => matches(*wait),
+                Some(Pause::Stack(stack)) => matches((stack.0).1),
                 _ => false,
             };
             paused
@@ -274,12 +274,31 @@ impl<H: Host> Instance<H> {
         loop {
             let mut pending = false;
             let mut signalled = Vec::new();
-            for (&id, &(base, wait)) in &g.waiting {
+            for (&id, (base, wait)) in &mut g.waiting {
+                let base = *base;
                 if id == g.active {
                     continue;
                 }
                 self.rt.tick(1)?;
-                let status = match wait {
+                let status = match *wait {
+                    ThreadWait::HostGc { .. } => {
+                        let Some(words) = self.poll_direct_gc(wait)? else {
+                            pending = true;
+                            continue;
+                        };
+                        let thread = g.parked.get_mut(&id).ok_or(BAD)?;
+                        thread.results = words.len();
+                        thread.values.get_mut(base..base + words.len()).ok_or(BAD)?
+                            .copy_from_slice(&words);
+                        for r in words {
+                            if HAS_HEAP && self.rt.heap.type_id(r).is_ok() {
+                                self.rt.heap.pin(r)?;
+                                thread.pins.push(r);
+                            }
+                        }
+                        signalled.push(id);
+                        continue;
+                    }
                     ThreadWait::Yield => 0,
                     ThreadWait::Set(set, ..) | ThreadWait::GcSet(set) => {
                         let event = self.wait_event(set, false)?;
@@ -290,11 +309,12 @@ impl<H: Host> Instance<H> {
                             });
                             continue;
                         }
-                        if let ThreadWait::Set(_, memory, p) = wait {
+                        if let ThreadWait::Set(_, memory, p) = *wait {
                             self.store_wait(memory, p, event)?
                         } else {
-                            let values = &mut g.parked.get_mut(&id).ok_or(BAD)?.values;
-                            values
+                            let thread = g.parked.get_mut(&id).ok_or(BAD)?;
+                            thread.results = 3;
+                            thread.values
                                 .get_mut(base..base + 3)
                                 .ok_or(BAD)?
                                 .copy_from_slice(&event.map(u64::from));
@@ -376,6 +396,7 @@ impl<H: Host> Instance<H> {
             frames: std::mem::take(&mut self.frames),
             resume,
             pins,
+            results: 1,
             context: self.task()?.context,
         })
     }
