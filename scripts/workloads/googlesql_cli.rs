@@ -1,11 +1,11 @@
 //! A typed TSV frontend. Guest code never receives a host path.
-use igata_googlesql::{Database, Parameter, ResultSet, Table, Type, Value};
+use igata_googlesql::{Database, Parameter, ResultSet, Table, Type, Value, base64, from_base64};
 use std::{
     env, fs,
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -38,6 +38,8 @@ fn kind(ty: &str) -> Result<Type, String> {
         "DOUBLE" => Type::Double,
         "DATE" => Type::Date,
         "BOOL" => Type::Bool,
+        "BYTES" => Type::Bytes,
+        "ARRAY<BYTES>" => Type::Array(&Type::Bytes),
         "STRING" => Type::String,
         "ARRAY<STRING>" => Type::Array(&Type::String),
         "ARRAY<INT64>" => Type::Array(&Type::Int64),
@@ -58,6 +60,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
         Type::Bool => Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?),
+        Type::Bytes => Value::Bytes(from_base64(s)?),
         Type::String => Value::Text(unescape(s)?),
         Type::Struct(_) => return Err("STRUCT inputs require the Rust API".into()),
         Type::Array(element) => array(*element, s)?,
@@ -135,6 +138,7 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
         let item = if rest.starts_with('"') {
             let text = quoted(&mut rest)?;
             match element {
+                Type::Bytes => Value::Bytes(from_base64(&text)?),
                 Type::String => Value::Text(text),
                 Type::Date => Value::Date(text.parse()?),
                 _ => return Err("unexpected string in array".into()),
@@ -173,6 +177,7 @@ fn json(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::Enum { name, .. } => json(&Value::Text(name.clone())),
         Value::Double(n) => n.to_string(),
+        Value::Bytes(b) => json(&Value::Text(base64(b))),
         Value::Date(d) => format!("\"{d}\""),
         Value::Struct(fields) => format!(
             "{{{}}}",
@@ -337,6 +342,7 @@ fn run() -> Result<(), String> {
                     Value::Int(i) => i.to_string(),
                     Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),
+                    Value::Bytes(b) => base64(&b),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
                     Value::Array(_) | Value::Struct(_) => json(&v),

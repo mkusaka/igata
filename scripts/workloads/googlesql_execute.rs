@@ -13,6 +13,9 @@ mod values;
 pub use values::{CivilDate, Float64};
 use values::{like, number, substring};
 
+#[path = "googlesql_bytes.rs"]
+mod binary;
+pub use binary::{base64, from_base64};
 type Column = u64;
 // An outer binding can hold the same large array for every UNNEST row.
 // Share immutable cells across row copies, including join candidates.
@@ -76,6 +79,7 @@ impl<'a> Execution<'a> {
     }
     fn payload(&self, v: &Value) -> ResultOf<()> {
         match v {
+            Bytes(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
                 self.bytes(std::mem::size_of_val(a.as_slice()))?;
@@ -104,6 +108,7 @@ pub enum Type {
     Double,
     Date,
     Bool,
+    Bytes,
     String,
 }
 
@@ -117,6 +122,7 @@ pub enum Value {
     Struct(Vec<(String, Value)>),
     Double(Float64),
     Date(CivilDate),
+    Bytes(Vec<u8>),
     Text(String),
 }
 use Value::*;
@@ -163,6 +169,7 @@ impl Type {
                 | (Type::Bool, Bool(_))
                 | (Type::Double, Double(_))
                 | (Type::Date, Date(_))
+                | (Type::Bytes, Bytes(_))
                 | (Type::String, Text(_))
         )
     }
@@ -173,6 +180,7 @@ impl Type {
             Type::Int64 => 3,
             Type::Bool => 6,
             Type::Double => 8,
+            Type::Bytes => 10,
             Type::String => 9,
             Type::Date => 11,
         }
@@ -431,6 +439,11 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Bytes(b), Type::String) => String::from_utf8(b)
+            .map(Text)
+            .map_err(|_| "invalid UTF-8".into()),
+        (Text(s), Type::Bytes) => Ok(Bytes(s.into_bytes())),
+        (v @ Bytes(_), Type::Bytes) => Ok(v),
         (Enum { name, .. }, Type::String) => Ok(Text(name)),
         (Enum { number, .. }, Type::Int64) => Ok(Int(number)),
         (Double(n), Type::String) => Ok(Text(n.to_string())),
@@ -700,6 +713,26 @@ impl Expr {
                 Bool(false)
             }
             (_, a) if a.contains(&Null) => Null,
+            (_, a)
+                if binary::supported(name)
+                    || (a.iter().any(|v| matches!(v, Bytes(_)))
+                        && !matches!(
+                            name,
+                            "$equal"
+                                | "$not_equal"
+                                | "$less"
+                                | "$less_or_equal"
+                                | "$greater"
+                                | "$greater_or_equal"
+                                | "$between"
+                                | "least"
+                                | "greatest"
+                                | "$array_at_offset"
+                                | "$array_at_ordinal"
+                        )) =>
+            {
+                return binary::eval(name, a, tables);
+            }
             ("$and", _) => Bool(true),
             ("$or", _) => Bool(false),
             ("$not", [Bool(b)]) => Bool(!b),
@@ -1116,6 +1149,21 @@ impl Accumulator {
                     items.push(v)
                 } else {
                     self.value = Array(vec![v])
+                }
+            }
+            ("string_agg", Bytes(next)) => {
+                if let Bytes(current) = &mut self.value {
+                    if let Some(delim) = func.args.get(1) {
+                        let Bytes(sep) = delim.eval(row, tables)? else {
+                            return Err("expected byte delimiter".into());
+                        };
+                        current.extend_from_slice(&sep)
+                    } else {
+                        current.push(b',')
+                    }
+                    current.extend_from_slice(next)
+                } else {
+                    self.value = v;
                 }
             }
             ("string_agg", Text(next)) => {

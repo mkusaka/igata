@@ -270,6 +270,14 @@ impl Analyzer {
             match self.num("w_1570_158", &v)? {
                 3 => Int(self.num("w_1570_137", &v)? as i64),
                 6 => Bool(self.num("w_1570_118", &v)? != 0),
+                10 => {
+                    let data = self.read("w_1570_119", &v)?;
+                    Bytes(if data.is_empty() {
+                        vec![]
+                    } else {
+                        take_field(10, &data)?.0.to_vec()
+                    })
+                }
                 9 => Text(string(&self.read("w_1570_155", &v)?)?),
                 8 => {
                     let bytes = self.read("w_1570_123", &v)?;
@@ -505,6 +513,7 @@ impl Analyzer {
                         | "$greater_or_equal"
                         | "$between"
                 ) && !scalars::supported(&name)
+                    && !binary::supported(&name)
                 {
                     return Err(format!("unsupported function {name}"));
                 }
@@ -522,6 +531,7 @@ impl Analyzer {
                     8 => Type::Double,
                     11 => Type::Date,
                     6 => Type::Bool,
+                    10 => Type::Bytes,
                     9 => Type::String,
                     16 if string(&self.read("w_1559_89", &argument(ty.clone(), 0))?)?
                         == "ARRAY_ZIP_MODE" =>

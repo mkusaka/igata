@@ -182,6 +182,7 @@ impl Analyzer {
             3 => &Type::Int64,
             6 => &Type::Bool,
             8 => &Type::Double,
+            10 => &Type::Bytes,
             9 => &Type::String,
             11 => &Type::Date,
             _ => return Err("unsupported table column type".into()),

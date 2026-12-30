@@ -108,9 +108,10 @@ fi
     --entry w_1433_16 --entry w_1433_18 --entry w_1433_25 --entry w_1433_41 --entry w_1433_45 --entry w_742_9 \
     --entry w_797_14 \
     --entry w_1099_11 --entry w_1099_22 --entry w_1099_28 --entry w_1102_24 --entry w_1233_10 --entry w_1233_14 \
+    --entry w_1570_119 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -313,3 +314,7 @@ expect_error 'SELECT * FROM (SELECT 1 a,TRUE b) UNPIVOT (v FOR label IN (a,b))'
 printf 'a\tz\n[4,6]\t[4,null]\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error "SELECT ARRAY_FIRST(ARRAY<INT64>[])"
+"$cli" --param data:BYTES=/wA= 'SELECT @data AS b,TO_HEX(@data) AS h,SAFE_CAST(@data AS STRING) AS s' > "$work/out.tsv"
+printf 'b\th\ts\n/wA=\tff00\t\\N\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param data:BYTES=A 'SELECT @data'
