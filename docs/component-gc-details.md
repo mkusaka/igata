@@ -135,3 +135,12 @@ to the outer future, poll the guest, then supply items to the inner writer.
 The [driver](../tests/fixtures/live-input.in) exercises this sequence,
 cross-component delivery, invalid writes, close events, and 32 concurrent
 future reads using GC result cells with collections between deliveries.
+
+The same driver races cancellation against a pending GC stream read. The
+guest detaches the endpoint from the waitable set and checks the result of
+`stream.cancel-read` before acknowledging `task.cancel`. With one item
+copied, cancellation reports `18` (one item and status 2). With two items
+copied before the writer closes, closure reports `33` (two items and
+status 1), even if a cancellation event arrived first. A separate bulk
+case delivers one live input through a 257-element GC read and then a
+513-element linear read, retrying the suffix only after polling the guest.

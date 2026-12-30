@@ -124,6 +124,34 @@ fn main() {
         }
     }
 
+    let (r, w) = vm.component_channel("bulk", 0).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("bulk", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    let values = (1..=770).map(N).collect::<Vec<_>>();
+    assert_eq!(vm.component_write(w, &values), Ok(Ready(Some(257))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.component_write(w, &values[257..]), Ok(Ready(Some(513))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(1286)))));
+    vm.component_close(w).unwrap();
+
+    for (i, s) in ["ÿé", "🙂🌲", "", "abc"].into_iter().enumerate() {
+        let (r, w) = vm.component_channel("wide", 0).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("wide", &[Handle(r)]).unwrap() else {
+            panic!()
+        };
+        let text = V::String(s.into());
+        if i == 0 {
+            assert_eq!(vm.component_write(w, std::slice::from_ref(&text)), Err(Trap::MemoryOutOfBounds));
+            assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+        }
+        assert_eq!(vm.component_write(w, std::slice::from_ref(&text)), Ok(Ready(Some(1))));
+        assert!(matches!(vm.component_poll(token, false).unwrap(),
+            ComponentCall::Ready(Some(value)) if value == text));
+        vm.component_close(w).unwrap();
+    }
+
     // Allocate every destination before filling any. A collection must keep
     // both empty cells and populated cells reachable through parked tasks.
     let mut tasks = Vec::new();

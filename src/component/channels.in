@@ -1,3 +1,8 @@
+enum NumericInput<'a> {
+    Queue(u32, usize),
+    Live(&'a [V]),
+}
+
 fn channel_type(end: Endpoint) -> R<T> {
     if end.binding >= LOWER.len() {
         return CHANNELS.get(end.binding - LOWER.len()).copied().ok_or(BAD);
@@ -135,30 +140,30 @@ impl<H: Host> Instance<H> {
         Ok(id)
     }
 
-    // feed_end checked all the scalar values. A numeric stream never calls
-    // guest realloc or a host function, so the queue can stay borrowed until
-    // the entire write succeeds, including bounds and fuel checks.
-    fn read_numeric_input(
+    // Numeric inputs never call guest realloc or a host function. Borrow
+    // either source until the complete write succeeds, then commit progress.
+    fn store_numeric_input(
         &mut self,
-        id: u32,
+        input: NumericInput<'_>,
         sig: Sig,
         ty: T,
         buffer: Buffer,
-        n: usize,
     ) -> R<()> {
-        let queue = self.rt.resources.as_ref().ok_or(INVALID)?
-            .scheduler.inputs.get(&id).ok_or(INVALID)?;
-        let mut values = queue.iter().take(n);
+        let values = match input {
+            NumericInput::Live(slice) => slice,
+            NumericInput::Queue(id, n) => self.rt.resources.as_mut().ok_or(INVALID)?
+                .scheduler.inputs.get_mut(&id).ok_or(INVALID)?
+                .make_contiguous().get(..n).ok_or(BAD)?,
+        };
         if let Some(array) = buffer.gc {
             let mut words = [0u128; 128];
             let mut pos = buffer.ptr;
-            while values.len() != 0 {
-                let count = values.len().min(words.len());
-                for (word, value) in words[..count].iter_mut().zip(&mut values) {
+            for chunk in values.chunks(words.len()) {
+                for (word, value) in words.iter_mut().zip(chunk) {
                     *word = gc_field_bits(ty, scalar_bits(ty, value).ok_or(BAD)?);
                 }
-                self.rt.heap.array_write_slice(array, pos as u64, &words[..count])?;
-                pos += count;
+                self.rt.heap.array_write_slice(array, pos as u64, &words[..chunk.len()])?;
+                pos += chunk.len();
             }
         } else {
             let mem: &mut [u8] = if sig.memory == 0 {
@@ -167,13 +172,12 @@ impl<H: Host> Instance<H> {
                 &mut self.rt.extra.get_mut(sig.memory - 1).ok_or(OOB)?.memory
             };
             let width = numeric_width(ty);
-            let range = span(mem.len(), buffer.ptr, n * width, width)?;
-            for (dst, value) in mem[range].chunks_exact_mut(width).zip(values) {
-                let word = scalar_bits(ty, value).ok_or(BAD)?;
-                dst.copy_from_slice(&word.to_le_bytes()[..width]);
-            }
+            let range = span(mem.len(), buffer.ptr, values.len() * width, width)?;
+            store_numeric_memory(ty, &mut mem[range], values)?;
         }
-        self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?.drain(..n);
+        if let NumericInput::Queue(id, n) = input {
+            self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?.drain(..n);
+        }
         Ok(())
     }
 
@@ -188,7 +192,7 @@ impl<H: Host> Instance<H> {
         let n = values.len().min(count);
         self.rt.tick(n as u64)?;
         if matches!(sig.result, T::Stream(_)) && numeric_width(ty) != 0 {
-            self.read_numeric_input(id, sig, ty, buffer, n)?;
+            self.store_numeric_input(NumericInput::Queue(id, n), sig, ty, buffer)?;
             return Ok(copy_result(sig.result, buffer.progress + n));
         }
         let values: Vec<_> = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?.drain(..n).collect();
@@ -202,6 +206,9 @@ impl<H: Host> Instance<H> {
     fn store_input(&mut self, sig: Sig, buffer: Buffer, values: &[V]) -> R<()> {
         let ptr = buffer.ptr;
         let ty = element(sig.result)?;
+        if matches!(sig.result, T::Stream(_)) && numeric_width(ty) != 0 {
+            return self.store_numeric_input(NumericInput::Live(values), sig, ty, buffer);
+        }
         let layout = ty.layout(sig.word);
         self.lower_checked(|vm| {
             if sig.gc {

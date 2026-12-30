@@ -7,6 +7,7 @@
   (alias core export $heap "mem" (core memory $mem))
   (core func $take (canon future.read $pipe (memory $mem)))
   (core func $drop-p (canon future.drop-readable $pipe))
+  (core func $gc-read (canon stream.read $items gc))
   (core func $pending (canon stream.read $items async gc))
   (core func $stop (canon stream.cancel-read $items async))
   (core func $new (canon waitable-set.new))
@@ -28,6 +29,7 @@
     (import "" "mem" (memory 1))
     (import "" "take" (func $take (param i32 i32) (result i32)))
     (import "" "drop-p" (func $drop-p (param i32)))
+    (import "" "gc-read" (func $gc-read (param i32 (ref $values) i32 i32) (result i32)))
     (import "" "pending" (func $pending (param i32 (ref $values) i32 i32) (result i32)))
     (import "" "stop" (func $stop (param i32) (result i32)))
     (import "" "new" (func $new (result i32)))
@@ -61,6 +63,14 @@
       local.get $status local.get $expected i32.ne if unreachable end
       local.get $id call $drop-s
       local.get $dst i32.const 1 array.get $values call $return-gc)
+    (func (export "bulk") (param i32) (local $dst (ref $values))
+      local.get 0 i32.const 259 array.new_default $values local.tee $dst
+      i32.const 1 i32.const 257 call $gc-read i32.const 4112 i32.ne if unreachable end
+      local.get 0 i32.const 64 i32.const 513 call $receive i32.const 8208 i32.ne if unreachable end
+      local.get 0 call $drop-s
+      local.get $dst i32.const 1 array.get $values
+      local.get $dst i32.const 257 array.get $values i32.add
+      i32.const 64 i32.load i32.add i32.const 2112 i32.load i32.add call $return)
     (func (export "probe") (param i32)
       local.get 0 i32.const 16 i32.const 0 call $receive if unreachable end
       local.get 0 i32.const 16 i32.const 1 call $receive i32.const 16 i32.ne if unreachable end
@@ -86,6 +96,7 @@
   (core instance $app (instantiate $app (with "" (instance
     (export "mem" (memory $mem))
     (export "take" (func $take)) (export "drop-p" (func $drop-p))
+    (export "gc-read" (func $gc-read))
     (export "pending" (func $pending)) (export "stop" (func $stop))
     (export "new" (func $new)) (export "join" (func $join))
     (export "wait" (func $wait)) (export "release" (func $release))
@@ -98,6 +109,8 @@
     (canon lift (core func $app "wait") gc async))
   (func (export "pipe") async (param "input" $pipe) (result u32)
     (canon lift (core func $app "pipe") async))
+  (func (export "bulk") async (param "items" $items) (result u32)
+    (canon lift (core func $app "bulk") async))
   (func (export "probe") async (param "items" $items) (result u32)
     (canon lift (core func $app "probe") async))
   (func (export "sum") async (param "items" $items) (result u32)
@@ -128,4 +141,38 @@
       (canon lift (core func $i "run") async)))
   (instance $sibling (instantiate $sibling))
   (alias export $sibling "run" (func $nested))
-  (export "nested" (func $nested)))
+  (export "nested" (func $nested))
+  (component $wide
+    (type $messages (stream string))
+    (core module $heap
+      (memory (export "mem") i64 1)
+      (global $first (mut i32) (i32.const 1))
+      (func (export "alloc") (param i64 i64 i64 i64) (result i64)
+        ;; Reject the first allocation by returning an unaligned address.
+        global.get $first if i32.const 0 global.set $first i64.const 3 return end
+        i64.const 128))
+    (core instance $heap (instantiate $heap))
+    (alias core export $heap "mem" (core memory $mem))
+    (alias core export $heap "alloc" (core func $alloc))
+    (core func $read (canon stream.read $messages string-encoding=latin1+utf16
+      (memory $mem) (realloc $alloc)))
+    (core func $drop (canon stream.drop-readable $messages))
+    (core func $finish (canon task.return (result string) string-encoding=latin1+utf16
+      (memory $mem)))
+    (core module $m
+      (import "" "mem" (memory i64 1))
+      (import "" "read" (func $read (param i32 i64 i64) (result i64)))
+      (import "" "drop" (func $drop (param i32)))
+      (import "" "finish" (func $finish (param i64 i64)))
+      (func (export "run") (param i32)
+        local.get 0 i64.const 16 i64.const 1 call $read i64.const 16 i64.ne if unreachable end
+        local.get 0 call $drop
+        i64.const 16 i64.load i64.const 24 i64.load call $finish))
+    (core instance $i (instantiate $m (with "" (instance
+      (export "mem" (memory $mem)) (export "read" (func $read))
+      (export "drop" (func $drop)) (export "finish" (func $finish))))))
+    (func (export "run") async (param "messages" $messages) (result string)
+      (canon lift (core func $i "run") async string-encoding=latin1+utf16 (memory $mem))))
+  (instance $wide (instantiate $wide))
+  (alias export $wide "run" (func $wide))
+  (export "wide" (func $wide)))
