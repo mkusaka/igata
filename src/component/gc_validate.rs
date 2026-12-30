@@ -320,8 +320,10 @@ impl Schema<'_> {
         let mut check = self.gc_check(options);
         let msg = C::Primitive(P::String);
         let ok = match (op, sig.params(), sig.results()) {
-            (ErrorContextNew { .. }, [v], [I32])
-            | (ErrorContextDebugMessage { .. }, [I32], [v]) => {
+            (ErrorContextNew { .. }, [v], [h]) | (ErrorContextDebugMessage { .. }, [h], [v])
+                if *h == I32
+                    || matches!(h,ValType::Ref(r) if !r.is_nullable()&& matches!(r.heap_type(),HeapType::Abstract{shared:false,ty:AbstractHeapType::Extern})) =>
+            {
                 check.value(msg, StorageType::Val(*v), 0)
             }
             (

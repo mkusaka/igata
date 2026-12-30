@@ -335,6 +335,7 @@ impl Schema<'_> {
 mod gc_array;
 mod gc_builtins;
 mod gc_compact;
+mod gc_handles;
 mod gc_lift;
 mod gc_maps;
 mod gc_shapes;

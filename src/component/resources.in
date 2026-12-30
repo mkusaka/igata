@@ -3,6 +3,9 @@ enum Lower {
     Async(Async),
     Guest(usize, Sig),
     Host(&'static str, &'static str, Sig),
+    GcNew(u32),
+    GcRep(u32),
+    GcDrop(u32),
     New(u32),
     Rep(u32),
     Drop(u32),
@@ -64,12 +67,26 @@ impl<H: Host> Instance<H> {
         }
         Ok(id)
     }
-    fn resource_call(&mut self, op: Lower, id: u32) -> R<Vec<u64>> {
-        if let Lower::New(ty) = op {
+    fn resource_call(&mut self, op: Lower, raw: u64) -> R<Vec<u64>> {
+        let id = raw as u32;
+        let op = match op {
+            Lower::GcRep(_) | Lower::GcDrop(_) if raw >> 32 != GC_TOKEN >> 32 => {
+                return Err(INVALID);
+            }
+            Lower::GcRep(ty) => Lower::Rep(ty),
+            Lower::GcDrop(ty) => Lower::Drop(ty),
+            other => other,
+        };
+        if let Lower::New(ty) | Lower::GcNew(ty) = op {
             if local(ty).is_none() || self.scheduler().owner != ty >> 20 {
                 return Err(Trap::InvalidReference);
             }
-            return Ok(vec![self.insert_handle(ty, id, true)? as u64]);
+            let tag = if matches!(op, Lower::GcNew(_)) {
+                GC_TOKEN
+            } else {
+                0
+            };
+            return Ok(vec![tag | self.insert_handle(ty, id, true)? as u64]);
         }
         let table = self.rt.resources.as_mut().ok_or(Trap::InvalidReference)?;
         let &(ty, rep, owned) = table.entries.get(&id).ok_or(Trap::InvalidReference)?;

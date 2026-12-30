@@ -575,7 +575,7 @@ impl<H: Host> Instance<H> {
                 if count != 1 {
                     return Err(BAD);
                 }
-                return self.resource_call(binding, self.values[base] as u32);
+                return self.resource_call(binding, self.values[base]);
             }
         };
         if sig.gc {

@@ -26,6 +26,19 @@ impl Schema<'_> {
     ) -> Res<String> {
         use CanonicalFunction::*;
         let memory = |i: u32| core[ExternalKind::Memory as usize][i as usize].defined();
+        if let Some(handle) = gc_handles::Handle::from(&op) {
+            linker.gc_abi = true;
+            if handle.tag == 0x1e {
+                return Ok("Lower::Async(Async::ErrorDrop(true))".into());
+            }
+            let kind = match handle.tag {
+                2 => "GcNew",
+                3 => "GcDrop",
+                _ => "GcRep",
+            };
+            let id = self.resource_at(handle.resource)?;
+            return Ok(format!("Lower::{kind}({id})"));
+        }
         if let Some(array) = gc_array::Array::from(&op) {
             let (width, shared_table) = array.check(self.types, self.witness)?;
             let src = match array.tag {
@@ -46,6 +59,22 @@ impl Schema<'_> {
             )?;
             linker.gc_abi = true;
             true
+        } else {
+            false
+        };
+        let boxed = if projected
+            && matches!(op, ErrorContextNew { .. } | ErrorContextDebugMessage { .. })
+        {
+            let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
+            let f = self.types[self.types.as_ref().core_function_at(idx)].unwrap_func();
+            matches!(
+                if matches!(op, ErrorContextNew { .. }) {
+                    f.results()[0]
+                } else {
+                    f.params()[0]
+                },
+                ValType::Ref(_)
+            )
         } else {
             false
         };
@@ -139,12 +168,15 @@ impl Schema<'_> {
                 format!("DropEnd({},true)", self.channel(ty)?)
             }
             ErrorContextNew { options } => {
-                format!("ErrorNew({})", sig("T::String".into(), &options)?)
+                format!("ErrorNew({},{boxed})", sig("T::String".into(), &options)?)
             }
             ErrorContextDebugMessage { options } => {
-                format!("ErrorMessage({})", sig("T::String".into(), &options)?)
+                format!(
+                    "ErrorMessage({},{boxed})",
+                    sig("T::String".into(), &options)?
+                )
             }
-            ErrorContextDrop => "ErrorDrop".into(),
+            ErrorContextDrop => "ErrorDrop(false)".into(),
             Lift { .. }
             | Lower { .. }
             | ResourceNew { .. }

@@ -14,7 +14,11 @@ pub(super) fn is_event(op: &CanonicalFunction) -> bool {
 }
 
 pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
-    if !text.contains("waitable-set.") && !text.contains("array.new-") {
+    if !text.contains("waitable-set.")
+        && !text.contains("array.new-")
+        && !text.contains("resource.")
+        && !text.contains("error-context.drop")
+    {
         return Ok(None);
     }
     let mut prev = [""; 3];
@@ -23,11 +27,13 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
     let mut count = 0;
     let lexer = Lexer::new(text);
     let mut tokens=lexer.iter(0).filter(|t| !matches!(t,Ok(t) if matches!(t.kind,TokenKind::Whitespace|TokenKind::LineComment|TokenKind::BlockComment)));
+    let mut canon_start = 0;
     let mut tables = std::collections::VecDeque::new();
     while let Some(tok) = tokens.next() {
         let tok = tok?;
         let word = tok.src(text);
         if prev[1..] == ["(", "canon"] {
+            canon_start = tok.offset;
             match word {
                 // Resolve operands in their original index spaces with wast.
                 "thread.new-indirect" => tables.push_back(false),
@@ -56,6 +62,26 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
                     count += 1;
                 }
                 _ => {}
+            }
+        }
+        if word == "gc" {
+            let handle = match prev {
+                ["canon", "resource.new", ty] => Some((2, ty)),
+                ["canon", "resource.drop", ty] => Some((3, ty)),
+                ["canon", "resource.rep", ty] => Some((4, ty)),
+                ["(", "canon", "error-context.drop"] => Some((30, "0")),
+                _ => None,
+            };
+            if let Some((tag, ty)) = handle
+                && canon_start >= at
+            {
+                out.push_str(&text[at..canon_start]);
+                write!(
+                    out,
+                    "future.read {ty} (core-type 4294967295) (core-type {tag})"
+                )?;
+                at = tok.offset + word.len();
+                count += 1;
             }
         }
         if matches!(
@@ -135,7 +161,24 @@ fn canonical<'a>(
     for _ in 0..n {
         let start = reader.original_position() as usize;
         let tag = reader.clone().read_u8()?;
-        if encode.is_none() && matches!(tag, 0x43..=0x45) {
+        if encode.is_none() && tag == 0x48 {
+            reader.read_u8()?;
+            if reader.read_var_u32()? != 1 || reader.read_u8()? != 8 {
+                return Err("expected GC option on canonical handle".into());
+            }
+            let op = reader.read_u8()?;
+            let ty = match op {
+                2..=4 => reader.read_var_u32()?,
+                0x1e => 0,
+                _ => return Err("invalid add-opts instruction".into()),
+            };
+            output.extend_from_slice(&raw[at..start]);
+            output.push(0x16);
+            ty.encode(&mut output);
+            output.extend_from_slice(&[2, 8]);
+            SENTINEL.encode(&mut output);
+            output.extend_from_slice(&[8, op]);
+        } else if encode.is_none() && matches!(tag, 0x43..=0x45) {
             reader.read_u8()?;
             let dst = reader.read_var_u32()?;
             let src = reader.read_var_u32()?;
@@ -170,7 +213,16 @@ fn canonical<'a>(
                     }),
                 _ => gc_array::Array::from(&op),
             };
-            if let Some(array) = array {
+            if let Some(handle) = gc_handles::Handle::from(&op) {
+                if encode.is_none() {
+                    return Err("invalid canonical handle marker".into());
+                }
+                output.extend_from_slice(&raw[at..start]);
+                output.extend_from_slice(&[0x48, 1, 8, handle.tag]);
+                if handle.tag != 0x1e {
+                    handle.resource.encode(&mut output);
+                }
+            } else if let Some(array) = array {
                 if encode.is_none() {
                     return Err("invalid array constructor marker".into());
                 }

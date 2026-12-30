@@ -27,9 +27,9 @@ enum Async {
     CancelCopy(T, bool, bool),
     DropEnd(T, bool),
     Forward(T),
-    ErrorNew(Sig),
-    ErrorMessage(Sig),
-    ErrorDrop,
+    ErrorNew(Sig, bool),
+    ErrorMessage(Sig, bool),
+    ErrorDrop(bool),
 }
 const INVALID: Trap = Trap::InvalidReference;
 const BLOCKED: u32 = u32::MAX;
@@ -556,7 +556,7 @@ impl<H: Host> Instance<H> {
                     std::thread::yield_now();
                 }
             }
-            ErrorNew(sig) => {
+            ErrorNew(sig, boxed) => {
                 let mut budget = MAX_BYTES;
                 let value = if sig.gc {
                     let (_, slots) = gc_shape(GC_LOWERS[index])?;
@@ -567,9 +567,17 @@ impl<H: Host> Instance<H> {
                 let V::String(msg) = value else {
                     return Err(BAD);
                 };
-                return one(self.new_error(msg)?);
+                let id = self.new_error(msg)?;
+                return Ok(vec![if boxed {
+                    GC_TOKEN | id as u64
+                } else {
+                    id as u64
+                }]);
             }
-            ErrorMessage(sig) => {
+            ErrorMessage(_, true) | ErrorDrop(true) if args[0] >> 32 != GC_TOKEN >> 32 => {
+                return Err(INVALID);
+            }
+            ErrorMessage(sig, _) => {
                 let msg = self.scheduler().errors.get(&id).ok_or(INVALID)?.clone();
                 if sig.gc {
                     let (_, slots) = gc_shape(GC_LOWERS[index])?;
@@ -589,7 +597,7 @@ impl<H: Host> Instance<H> {
                     Some(V::String(msg)),
                 )?;
             }
-            ErrorDrop => {
+            ErrorDrop(_) => {
                 let s = self.scheduler();
                 let msg = s.errors.remove(&id).ok_or(INVALID)?;
                 s.error_bytes -= msg.len();

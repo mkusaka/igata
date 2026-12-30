@@ -70,6 +70,7 @@ struct Scope {
     exports: BTreeSet<u32>,
     event: bool,
     arrays: BTreeSet<gc_array::Array>,
+    handles: BTreeSet<u8>,
 }
 impl Scope {
     fn insert(mut self, dst: &mut e::Component) {
@@ -77,6 +78,20 @@ impl Scope {
         let mut funcs = e::FunctionSection::new();
         let mut exports = e::ExportSection::new();
         let mut code = e::CodeSection::new();
+        for tag in self.handles {
+            gc_handles::Handle::signature(tag, &mut self.types);
+            exports.export(
+                &gc_handles::Handle::name(tag),
+                e::ExportKind::Func,
+                funcs.len(),
+            );
+            funcs.function(self.count);
+            self.count += 1;
+            let mut f = e::Function::new([]);
+            f.instruction(&e::Instruction::Unreachable)
+                .instruction(&e::Instruction::End);
+            code.function(&f);
+        }
         for array in self.arrays {
             for wide in [false, true] {
                 if array.tag == 0x43 && wide {
@@ -173,6 +188,9 @@ impl ReencodeComponent for Projection {
                     };
                     let name = gc_array::Array::from(&op)
                         .map(|a| a.name(false))
+                        .or_else(|| {
+                            gc_handles::Handle::from(&op).map(|h| gc_handles::Handle::name(h.tag))
+                        })
                         .or_else(|| index.map(|i| i.to_string()));
                     if let Some(name) = name {
                         let mut aliases = e::ComponentAliasSection::new();
@@ -249,6 +267,10 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
             Payload::ComponentCanonicalSection(s) => {
                 for op in s {
                     let op = op?;
+                    if let Some(handle) = gc_handles::Handle::from(&op) {
+                        scope.handles.insert(handle.tag);
+                        found = true;
+                    }
                     if let Some(array) = gc_array::Array::from(&op) {
                         if array.dst >= scope.count || array.tag == 0x43 && array.src >= scope.count
                         {
@@ -304,6 +326,7 @@ pub(super) fn validate_scopes(
         funcs: u32,
         core: u32,
         types: u32,
+        resources: BTreeSet<ct::ResourceId>,
     }
     let mut stack = vec![];
     let mut s = Indices::default();
@@ -354,7 +377,22 @@ pub(super) fn validate_scopes(
                     }
                 }
             }
-            Payload::ComponentTypeSection(items) => s.types += items.count(),
+            Payload::ComponentTypeSection(items) => {
+                for ty in items {
+                    if let ComponentType::Resource { rep, .. } = ty? {
+                        let t = types.get(&s.start).ok_or("missing resource scope")?;
+                        if rep != ValType::I32 {
+                            return Err("only i32 resource representations are supported".into());
+                        }
+                        if let ct::ComponentAnyTypeId::Resource(resource) =
+                            t.component_any_type_at(s.types)
+                        {
+                            s.resources.insert(resource.resource());
+                        }
+                    }
+                    s.types += 1;
+                }
+            }
             Payload::ComponentCanonicalSection(items) => {
                 for item in items {
                     let item = item?;
@@ -374,6 +412,13 @@ pub(super) fn validate_scopes(
                             owner: 0,
                         };
                         schema.check_async_lift(s.funcs, core_func_index, options, s.core)?;
+                    }
+                    if let Some(handle) = gc_handles::Handle::from(&item) {
+                        handle.check(
+                            types.get(&s.start).ok_or("unknown GC handle scope")?,
+                            s.types,
+                            &s.resources,
+                        )?;
                     }
                     if let Some(array) = gc_array::Array::from(&item) {
                         array.check(

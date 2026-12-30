@@ -349,6 +349,15 @@ Handles from failed argument lowering are discarded. Leaked borrowed handles
 are revoked on return or trap. For a borrow of a locally defined type the
 guest receives the representation directly.
 
+The [GC handle guest](../tests/guests/gc-handles.wat) uses the draft
+`0x48` option prefix for `resource.new`, `resource.rep`, `resource.drop`
+and `error-context.drop`. The WAT form appends `gc` after the resource
+type or drop operation. The corresponding handles are non-null external
+references. Type checks reject construction of imported resources.
+Runtime checks reject forged tags, wrong resource identities and repeated
+drops. GC error creation and debug-message retrieval also accept explicit
+core signatures with a non-null external reference.
+
 Local i32 resources support `resource.new`, `resource.rep` and `resource.drop`.
 Dropping an owner removes the entry before invoking the optional guest
 destructor, even when that call traps. Nested calls reuse the original
@@ -539,7 +548,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 32
+With `wit` enabled, [the component suite](../tests/component.rs) runs 33
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -547,7 +556,7 @@ projects split across three Cargo code shards.
 |---|---|
 | 14 input and adapter tests | Scalar, reference, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
-| 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
+| 4 resource tests | GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
 | 8 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 

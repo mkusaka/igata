@@ -559,3 +559,27 @@ fn gc_async_parameters_spill_to_immutable_structs() {
         assert!(igata::generate(&input, &tmp.0.join("bad"), &Default::default()).is_err());
     }
 }
+
+#[test]
+fn gc_resource_and_error_context_refs() {
+    run_fixture("gc-handles", include_str!("fixtures/gc-handles.in"));
+    let tmp = Scratch::new("gc-handle-binary");
+    let input = tmp.0.join("gc-handles.wasm");
+    let bytes =
+        igata::component::read_component(std::path::Path::new("tests/guests/gc-handles.wat"))
+            .unwrap();
+    for code in [2, 3, 4, 0x1e] {
+        assert!(bytes.windows(4).any(|v| v == [0x48, 1, 8, code]));
+    }
+    let start = bytes.windows(4).position(|v| v == [0x48, 1, 8, 2]).unwrap();
+    for (offset, value) in [(1, 2), (2, 7), (3, 5), (4, 3)] {
+        let mut malformed = bytes.clone();
+        malformed[start + offset] = value;
+        std::fs::write(&input, malformed).unwrap();
+        assert!(igata::generate(&input, &tmp.0.join("bad"), &Default::default()).is_err());
+    }
+    let foreign = tmp.0.join("foreign.wat");
+    std::fs::write(&foreign,r#"(component (import "r" (type $r (sub resource))) (core func (canon resource.new $r gc)))"#).unwrap();
+    let err = igata::generate(&foreign, &tmp.0.join("foreign"), &Default::default()).unwrap_err();
+    assert!(err.contains("local GC resource"), "{err}");
+}
