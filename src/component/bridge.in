@@ -101,10 +101,10 @@ impl<H: Host> Instance<H> {
                         // worker blocks, the parent can supply its event.
                         group.ready.is_empty()
                     })
-                    && task.result.is_none()
+                    && !task.cancelled
                     && LIFT
                         .get(task.lift)
-                        .is_some_and(|t| t.2.async_ && t.2.callback.is_none())
+                        .is_some_and(|t| t.2.callback.is_none())
             })
         })
     }
@@ -124,6 +124,10 @@ impl<H: Host> Instance<H> {
         let &(owner, _, _) = LIFT.get(ordinal).ok_or(BAD)?;
         self.with_suspended(false, |vm| {
             let caller = vm.select_component(owner, true)?;
+            if resume && let Some(done) = vm.scheduler().completed.remove(&token) {
+                vm.select_component(caller, false)?;
+                return done;
+            }
             if resume && let Err(error) = vm.rt.resources.as_mut().ok_or(BAD)?.unpark_task(token) {
                 vm.select_component(caller, false)?;
                 return Err(error);
@@ -134,12 +138,49 @@ impl<H: Host> Instance<H> {
                 .task
                 .as_ref()
                 .is_some_and(|task| task.pause.is_some() && task.bridge_token == Some(token));
+            // Once task.return has delivered a result, the remaining
+            // continuation belongs to the instance, not the caller.
+            let mut early = None;
             if pending {
+                if !vm.scheduler().background.contains_key(&token)
+                    && let Some(result) = vm.task()?.result.as_mut()
+                {
+                    early = Some(result.take());
+                    vm.scheduler().background.insert(token, ordinal);
+                }
                 vm.rt.resources.as_mut().ok_or(BAD)?.park_task(token);
+            }
+            // Drive explicit thread handoffs before returning to the
+            // embedder. The inner turn only parks its successor. The
+            // outer loop owns all subsequent switches at constant depth.
+            if pending && !vm.scheduler().switching {
+                vm.scheduler().switching = true;
+                while let Some(peer) = vm.scheduler().handoff.take() {
+                    let Some(lift) = vm.scheduler().suspended.get(&peer).map(|t| t.lift) else {
+                        continue;
+                    };
+                    let cleanup = vm.scheduler().background.contains_key(&peer);
+                    let next = vm.poll_bridge(lift, peer, false);
+                    if !matches!(next, Ok(ComponentCall::Pending(_))) {
+                        if cleanup {
+                            vm.scheduler().background.remove(&peer);
+                            if let Err(error) = next {
+                                vm.scheduler().switching = false;
+                                vm.select_component(caller, false)?;
+                                return Err(error);
+                            }
+                        } else {
+                            vm.scheduler().completed.insert(peer, next);
+                        }
+                    }
+                }
+                vm.scheduler().switching = false;
             }
             vm.select_component(caller, false)?;
             let value = outcome?;
-            Ok(if pending {
+            Ok(if let Some(result) = early {
+                ComponentCall::Ready(result)
+            } else if pending {
                 ComponentCall::Pending(token)
             } else {
                 ComponentCall::Ready(value)
@@ -267,11 +308,11 @@ impl<H: Host> Instance<H> {
         let ordinal = exported(name)?;
         let (owner, _, sig) = LIFT[ordinal];
         self.select_component(owner, true)?;
-        if !sig.async_ {
+        if !sig.async_ && FORWARDS.binary_search_by_key(&ordinal, |x| x.0).is_ok() {
             return self.invoke_lift(ordinal, args).map(ComponentCall::Ready);
         }
         let token = self.reserve_handles(1)? as u64;
-        if self.scheduler().pressure != 0 {
+        if sig.async_ && self.scheduler().pressure != 0 {
             let mut budget = MAX_BYTES.checked_sub(self.scheduler().queued_bytes).ok_or(LIMIT)?;
             let initial = budget;
             if sig.params.len() != args.len() {
@@ -364,5 +405,40 @@ impl<H: Host> Instance<H> {
                 self.root_outcome(ordinal, token, false, cancel, outcome)
             }
         }
+    }
+}
+
+impl<H: Host> Instance<H> {
+    /// Run one cooperative turn for each continuation that has already
+    /// returned a result. Returns the number still awaiting progress.
+    pub fn component_drive(&mut self) -> R<usize> {
+        let s = self.scheduler();
+        let current = s.owner;
+        let mut batch = Vec::new();
+        for table in std::iter::once(&*s).chain(s.parked.values().map(|r| &r.scheduler)) {
+            batch.extend(table.background.iter().map(|(&token, &ordinal)| (token, ordinal)));
+        }
+        for (token, ordinal) in batch {
+            let owner = LIFT[ordinal].0;
+            let s = self.scheduler();
+            let table = if owner == s.owner {
+                &*s
+            } else {
+                &s.parked.get(&owner).ok_or(BAD)?.scheduler
+            };
+            if !table.background.contains_key(&token) || table.completed.contains_key(&token) {
+                continue;
+            }
+            self.rt.tick(1)?;
+            let next = self.poll_bridge(ordinal, token, false);
+            self.select_component(LIFT[ordinal].0, true)?;
+            if !self.scheduler().suspended.contains_key(&token) {
+                self.scheduler().background.remove(&token);
+            }
+            self.select_component(current, false)?;
+            next?;
+        }
+        let s = self.scheduler();
+        Ok(s.background.len() + s.parked.values().map(|r| r.scheduler.background.len()).sum::<usize>())
     }
 }

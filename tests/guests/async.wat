@@ -172,6 +172,17 @@
       local.get 2 i32.const 2 call $check
       local.get 1 call $finish global.get $w call $drop
       i32.const 8 i32.load call $get i32.add call $resolve i32.const 0)
+    (global $done (mut i32) (i32.const 0))
+    (func (export "completed") (result i32) global.get $done)
+    (func (export "early") (param i32)
+      local.get 0 call $resolve
+      call $yield drop
+      call $yield drop
+      global.get $done i32.const 1 i32.add global.set $done)
+    (func (export "early-callback") (param i32) (result i32)
+      local.get 0 call $resolve i32.const 1)
+    (func (export "after") (param i32 i32 i32) (result i32)
+      global.get $done i32.const 1 i32.add global.set $done i32.const 0)
     (func (export "pause") (param i32) (result i32) local.get 0 call $set i32.const 1)
     (func (export "direct") (param i32) (local $id i32)
       local.get 0 i32.const 8 call $compute i32.const 4 i32.shr_u local.set $id
@@ -285,6 +296,12 @@
   (func (export "collect") (result u32) (canon lift (core func $collect)))
   (func (export "bad-read") (param "n" u32) (canon lift (core func $bad-read)))
   (func (export "bad-set") (canon lift (core func $bad-set)))
+  (alias core export $a "after" (core func $after))
+  (func (export "early") async (param "n" u32) (result u32)
+    (canon lift (core func $a "early") async))
+  (func (export "early-callback") async (param "n" u32) (result u32)
+    (canon lift (core func $a "early-callback") async (callback $after)))
+  (func (export "completed") (result u32) (canon lift (core func $a "completed")))
   (alias core export $a "callback" (core func $app-callback))
   (alias core export $a "start" (core func $app-start))
   (func (export "start") async (param "n" u32) (result u32)
