@@ -1067,8 +1067,11 @@ Name coverage does not certify every overload. Coordinates are longitude
 and latitude in degrees. Distances use meters and default to a sphere.
 The spheroidal distance option operates on points. Topology uses a
 gnomonic projection and requires a common open hemisphere. The covering
-uses a bounding cap. It can include excess cells. Buffers currently start
-from points. Non-default repair, planar edge interpretation, complex KML,
+uses a bounding cap. It can include excess cells. Point buffers use spherical destinations. Lines, polygons and collections
+use a local gnomonic projection, so distances become approximate away from
+the projection center. Negative distances erode polygons. KML input accepts
+nested MultiGeometry collections with a depth limit of 32. Non-default
+repair, planar edge interpretation, full KML documents,
 large oriented polygon interiors and some mixed-dimension overlays remain
 outside the tested subset. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
