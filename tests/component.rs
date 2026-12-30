@@ -268,6 +268,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn static_exports_keep_lexical_scopes_and_fresh_instances() {
+    run_fixture("static-exports", include_str!("fixtures/static-exports.in"));
+}
+
+#[test]
 fn task_return_checks_structural_result_identity() {
     run_fixture("task-result", include_str!("fixtures/task-result.in"));
 }

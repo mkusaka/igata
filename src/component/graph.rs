@@ -4,7 +4,7 @@ use super::*;
 use std::rc::Rc;
 use wasmparser::{Encoding, FuncValidatorAllocations, ValidPayload};
 
-type Fields<'a> = BTreeMap<Cow<'a, str>, Func<'a>>;
+type Fields<'a> = BTreeMap<Cow<'a, str>, LinkedItem<'a>>;
 
 #[derive(Default)]
 pub(super) struct Graph<'a> {
@@ -24,7 +24,7 @@ pub(super) struct Graph<'a> {
 }
 
 #[derive(Clone)]
-struct Definition<'a> {
+pub(super) struct Definition<'a> {
     bytes: &'a [u8],
     start: u64,
     parent: Option<Rc<Scope<'a>>>,
@@ -51,7 +51,7 @@ impl Scope<'_> {
 
 #[derive(Clone)]
 enum Argument<'a> {
-    Func(Func<'a>),
+    Func(LinkedItem<'a>),
     Instance(Interface<'a>),
     Module(&'a [u8]),
     Component(Definition<'a>),
@@ -221,7 +221,7 @@ impl<'a> Graph<'a> {
             self.charge(path.len() + name.len() + 64)?;
             let member = match item.ty {
                 ct::ComponentEntityType::Func(_) => {
-                    Func::Imported(Cow::Owned(path.to_string()), Cow::Owned(name.clone()))
+                    LinkedItem::Imported(Cow::Owned(path.to_string()), Cow::Owned(name.clone()))
                 }
                 ct::ComponentEntityType::Value(ty) => {
                     let slot = self.starts.len();
@@ -229,7 +229,7 @@ impl<'a> Graph<'a> {
                     let full = format!("{path}#{name}");
                     self.starts
                         .push(format!("Init::Value({owner},{full:?},{ty})"));
-                    Func::Value(slot)
+                    LinkedItem::Value(slot)
                 }
                 ct::ComponentEntityType::Instance(child) => {
                     let next = format!("{path}#{name}");
@@ -373,7 +373,7 @@ impl<'a> Graph<'a> {
                         }
                         match imp.ty {
                             ComponentTypeRef::Func(_) => {
-                                funcs.push(Func::Imported("".into(), imp.name.full_name()))
+                                funcs.push(LinkedItem::Imported("".into(), imp.name.full_name()))
                             }
                             ComponentTypeRef::Instance(_) => {
                                 let path = imp.name.full_name();
@@ -473,7 +473,7 @@ impl<'a> Graph<'a> {
                                         K::Value => {
                                             fields.insert(
                                                 item.name.full_name(),
-                                                Func::Value(values[item.index as usize]),
+                                                LinkedItem::Value(values[item.index as usize]),
                                             );
                                         }
                                         K::Func => {
@@ -486,14 +486,19 @@ impl<'a> Graph<'a> {
                                             if let Some(id) = schema.resource_type(item.index) {
                                                 fields.insert(
                                                     item.name.full_name(),
-                                                    Func::Resource(id),
+                                                    LinkedItem::Resource(id),
                                                 );
                                             }
                                         }
-                                        _ => {
-                                            return Err(
-                                                "unsupported component instance member".into()
+                                        K::Module => {
+                                            fields.insert(
+                                                item.name.full_name(),
+                                                LinkedItem::Module(scope.modules[item.index as usize]),
                                             );
+                                        }
+                                        K::Component => {
+                                            let def = scope.components[item.index as usize].clone();
+                                            fields.insert(item.name.full_name(), LinkedItem::Component(def));
                                         }
                                     }
                                 }
@@ -567,7 +572,7 @@ impl<'a> Graph<'a> {
                                 instance_index,
                                 name,
                             } => {
-                                let Func::Value(slot) =
+                                let LinkedItem::Value(slot) =
                                     instances[instance_index as usize].get(name)?
                                 else {
                                     return Err("expected a linked component value".into());
@@ -586,7 +591,7 @@ impl<'a> Graph<'a> {
                             } => {
                                 if let Interface::Local(fields) =
                                     &instances[instance_index as usize]
-                                    && let Some(Func::Resource(id)) = fields.get(name)
+                                    && let Some(LinkedItem::Resource(id)) = fields.get(name)
                                 {
                                     schema.bind_resource(type_count, *id)?;
                                 }
@@ -616,7 +621,30 @@ impl<'a> Graph<'a> {
                                     }
                                 }
                             }
-                            _ => return Err("unsupported component alias".into()),
+                            ComponentAlias::InstanceExport {
+                                kind: K::Module,
+                                instance_index,
+                                name,
+                            } => {
+                                let LinkedItem::Module(module) =
+                                    instances[instance_index as usize].get(name)?
+                                else {
+                                    return Err("expected a linked core module".into());
+                                };
+                                scope.modules.push(module);
+                            }
+                            ComponentAlias::InstanceExport {
+                                kind: K::Component,
+                                instance_index,
+                                name,
+                            } => {
+                                let LinkedItem::Component(def) =
+                                    instances[instance_index as usize].get(name)?
+                                else {
+                                    return Err("expected a linked component definition".into());
+                                };
+                                scope.components.push(def);
+                            }
                         }
                     }
                 }
@@ -640,7 +668,7 @@ impl<'a> Graph<'a> {
                                 self.linker
                                     .exports
                                     .insert(name.clone(), core[f][core_func_index as usize]);
-                                funcs.push(Func::Lifted(self.lifts.len()));
+                                funcs.push(LinkedItem::Lifted(self.lifts.len()));
                                 self.lifts.push(format!("({owner},{name:?},{sig})"));
                             }
                             CanonicalFunction::Lower {
@@ -657,11 +685,11 @@ impl<'a> Graph<'a> {
                                 )?;
                                 core[f].push(Symbol::Import(self.lowers.len()));
                                 self.lowers.push(match &funcs[func_index as usize] {
-                                    Func::Imported(interface, name) => {
+                                    LinkedItem::Imported(interface, name) => {
                                         format!("Lower::Host({interface:?},{name:?},{sig})")
                                     }
-                                    Func::Lifted(index) => format!("Lower::Guest({index},{sig})"),
-                                    Func::Resource(_) | Func::Value(_) => {
+                                    LinkedItem::Lifted(index) => format!("Lower::Guest({index},{sig})"),
+                                    _ => {
                                         return Err("expected a function binding".into());
                                     }
                                 });
@@ -702,7 +730,7 @@ impl<'a> Graph<'a> {
                         match exp.kind {
                             K::Value => {
                                 let slot = values[exp.index as usize];
-                                exports.insert(exp.name.full_name(), Func::Value(slot));
+                                exports.insert(exp.name.full_name(), LinkedItem::Value(slot));
                                 values.push(slot);
                             }
                             K::Func => {
@@ -726,7 +754,7 @@ impl<'a> Graph<'a> {
                                             .map(|(name, _)| {
                                                 (
                                                     Cow::Owned(name.clone()),
-                                                    Func::Imported(
+                                                    LinkedItem::Imported(
                                                         path.clone(),
                                                         Cow::Owned(name.clone()),
                                                     ),
@@ -746,11 +774,22 @@ impl<'a> Graph<'a> {
                             }
                             K::Type => {
                                 if let Some(id) = schema.resource_type(exp.index) {
-                                    exports.insert(exp.name.full_name(), Func::Resource(id));
+                                    exports.insert(exp.name.full_name(), LinkedItem::Resource(id));
                                 }
                                 type_count += 1;
                             }
-                            _ => return Err("unsupported component export".into()),
+                            K::Module => {
+                                let module = scope.modules[exp.index as usize];
+                                exports.insert(exp.name.full_name(), LinkedItem::Module(module));
+                                scope.modules.push(module);
+                            }
+                            K::Component => {
+                                // Preserve the lexical scope of the definition. A later
+                                // instantiation may use an outer alias into that scope.
+                                let def = scope.components[exp.index as usize].clone();
+                                exports.insert(exp.name.full_name(), LinkedItem::Component(def.clone()));
+                                scope.components.push(def);
+                            }
                         }
                     }
                 }
@@ -762,8 +801,8 @@ impl<'a> Graph<'a> {
                         .collect::<Vec<_>>();
                     let result = start.results == 1;
                     let action = match &funcs[start.func_index as usize] {
-                        Func::Lifted(id) => format!("Init::Lift({id},&{args:?},{result})"),
-                        Func::Imported(interface, name) => {
+                        LinkedItem::Lifted(id) => format!("Init::Lift({id},&{args:?},{result})"),
+                        LinkedItem::Imported(interface, name) => {
                             let ty = if result {
                                 schema.ty(schema.types.value_at(values.len() as u32), 0)?
                             } else {
@@ -786,7 +825,7 @@ impl<'a> Graph<'a> {
         // can still be lowered by its parent with different ABI options.
         if level == 0 {
             for (key, entry) in &mut exports {
-                let Func::Imported(interface, name) = entry else {
+                let LinkedItem::Imported(interface, name) = entry else {
                     continue;
                 };
                 let mut path = key.split('#');
@@ -828,7 +867,7 @@ impl<'a> Graph<'a> {
                 self.forwards
                     .push((ordinal, interface.to_string(), name.to_string()));
                 self.lifts.push(format!("({owner},\"\",{sig})"));
-                *entry = Func::Lifted(ordinal);
+                *entry = LinkedItem::Lifted(ordinal);
             }
         }
         self.linker

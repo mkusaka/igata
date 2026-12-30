@@ -1,0 +1,13 @@
+use igata_guest::component::{COMPONENT_EXPORTS, MODULE_EXPORTS};
+use igata_guest::{ComponentValue as V, Instance, Limits};
+
+fn main() {
+    assert_eq!(MODULE_EXPORTS, &["bundle#counter", "direct"]);
+    assert_eq!(COMPONENT_EXPORTS, &["bundle#worker", "worker"]);
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for n in 41..=128 {
+        for name in ["a", "b", "x#next", "y#next"] {
+            assert_eq!(vm.invoke_component(name, &[]), Ok(Some(V::Unsigned(n))));
+        }
+    }
+}

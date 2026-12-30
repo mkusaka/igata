@@ -76,7 +76,9 @@ pub(super) struct Linked {
 }
 
 #[derive(Clone)]
-enum Func<'a> {
+enum LinkedItem<'a> {
+    Module(&'a [u8]),
+    Component(graph::Definition<'a>),
     Imported(Cow<'a, str>, Cow<'a, str>),
     Lifted(usize),
     Resource(u32),
@@ -86,12 +88,12 @@ enum Func<'a> {
 #[derive(Clone)]
 enum Interface<'a> {
     Imported(Cow<'a, str>),
-    Local(BTreeMap<Cow<'a, str>, Func<'a>>),
+    Local(BTreeMap<Cow<'a, str>, LinkedItem<'a>>),
 }
 impl<'a> Interface<'a> {
-    fn get(&self, name: &'a str) -> Res<Func<'a>> {
+    fn get(&self, name: &'a str) -> Res<LinkedItem<'a>> {
         Ok(match self {
-            Self::Imported(iface) => Func::Imported(iface.clone(), name.into()),
+            Self::Imported(iface) => LinkedItem::Imported(iface.clone(), name.into()),
             Self::Local(fields) => fields
                 .get(name)
                 .ok_or("missing component function")?
@@ -447,23 +449,24 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
         "static FORWARDS:&[(usize,&str,&str)]=&{forwards:?};"
     )?;
     let mut values = Vec::new();
+    let mut modules = Vec::new();
+    let mut components = Vec::new();
     bindings.push_str("static EXPORTED:&[(&str,usize)]=&[");
     for (name, func) in exports {
-        if let Func::Value(slot) = func {
-            values.push((name, slot));
-            continue;
+        match func {
+            LinkedItem::Module(_) => modules.push(name),
+            LinkedItem::Component(_) => components.push(name),
+            LinkedItem::Value(slot) => values.push((name, slot)),
+            LinkedItem::Resource(_) => {}
+            LinkedItem::Lifted(binding) => writeln!(bindings, "({name:?},{binding}),")?,
+            LinkedItem::Imported(..) => return Err("unresolved forwarded function".into()),
         }
-        if matches!(func, Func::Resource(_)) {
-            continue;
-        }
-        let Func::Lifted(binding) = func else {
-            return Err("cannot directly export a host function".into());
-        };
-        writeln!(bindings, "({name:?},{binding}),")?;
     }
     writeln!(
         bindings,
-        "];\nstatic VALUES:&[(&str,usize)]=&{values:?};\n}}"
+        "];\nstatic VALUES:&[(&str,usize)]=&{values:?};\n\
+         pub static MODULE_EXPORTS:&[&str]=&{modules:?};\n\
+         pub static COMPONENT_EXPORTS:&[&str]=&{components:?};\n}}"
     )?;
     Ok(Linked {
         overlay,
