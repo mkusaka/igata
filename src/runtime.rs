@@ -606,7 +606,7 @@ impl Runtime {
             };
         }
         if index == 0 {
-            self.grow(delta)
+            self.grow_private(delta)
         } else {
             self.extra
                 .get_mut(index - 1)
@@ -707,9 +707,13 @@ impl Runtime {
     }
 
     pub fn grow(&mut self, delta: u64) -> u64 {
-        if self.growth_budget.is_some() {
-            return self.grow_group(0, delta);
+        if self.growth_budget.is_some() || !self.extra.is_empty() {
+            return self.grow_at(0, delta);
         }
+        self.grow_private(delta)
+    }
+
+    fn grow_private(&mut self, delta: u64) -> u64 {
         if self.shared.is_some() {
             return self.grow_failed;
         }

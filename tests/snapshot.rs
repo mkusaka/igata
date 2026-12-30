@@ -273,3 +273,46 @@ fn consuming_round_trip_allows_a_non_clone_host() {
     let restored = vm.into_snapshot().into_instance();
     assert_eq!(restored.host.0.get(), 17);
 }
+
+#[test]
+fn restored_imported_memory_growth_obeys_live_page_limit() {
+    let mut host = Runtime::new(Limits::default(), 1, 4, 0, 0).unwrap();
+    host.publish_import(true).unwrap();
+
+    let mut live = instance();
+    let mut imported = Runtime::new(Limits::default(), 1, 4, 0, 0).unwrap();
+    imported.bind_import(&host).unwrap();
+    live.rt.extra.push(imported.clone());
+    live.rt.extra.push(imported);
+    live.rt.share_memories(&[]).unwrap();
+    let saved = live.snapshot();
+
+    live.rt.limits.max_pages = 4;
+    live.restore(&saved).unwrap();
+    assert_eq!(live.rt.total_pages(), 3);
+    assert_eq!(live.rt.grow_at(1, 1), u64::from(u32::MAX));
+    assert_eq!(live.rt.total_pages(), 3);
+    assert_eq!(host.size(), 1);
+
+    live.rt.limits.max_pages = 5;
+    assert_eq!(live.rt.grow_at(1, 1), 1);
+    assert_eq!(live.rt.total_pages(), 5);
+    assert_eq!(host.size(), 2);
+}
+
+#[test]
+fn primary_growth_accounts_for_all_private_memories() {
+    for (wide, failed) in [(false, u64::from(u32::MAX)), (true, u64::MAX)] {
+        let mut rt = Runtime::with_layout(Limits::default(), (1, 4), (0, 0), wide, 16).unwrap();
+        rt.extra.push(instance().rt);
+        rt.limits.max_pages = 3;
+        assert_eq!(rt.grow(1), 1);
+        assert_eq!(rt.total_pages(), 3);
+        assert_eq!(rt.grow(1), failed);
+        assert_eq!(rt.grow_at(0, 1), failed);
+        assert_eq!(rt.grow_at(1, 1), u64::from(u32::MAX));
+        assert_eq!(rt.grow(0), 2);
+        assert_eq!(rt.total_pages(), 3);
+        assert_eq!(rt.extra[0].memory[64], b'A');
+    }
+}

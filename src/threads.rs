@@ -81,7 +81,15 @@ impl Shared {
     // A host buffer can be mounted at multiple indices and by independent
     // instances. Lock budgets in the same order for every backing buffer.
     // A dropped instance immediately stops limiting the host's memory.
-    fn grow_import(&mut self, cap: u32, delta: u64, failed: u64, page_size: usize) -> u64 {
+    fn grow_import(
+        &mut self,
+        cap: u32,
+        delta: u64,
+        failed: u64,
+        page_size: usize,
+        active_budget: &Arc<Mutex<Vec<u64>>>,
+        live_max: u64,
+    ) -> u64 {
         let Some(pages) = ((self.bytes.len() / page_size) as u64).checked_add(delta) else {
             return failed;
         };
@@ -95,18 +103,26 @@ impl Shared {
             .collect::<Vec<_>>();
         let mut locks = budgets
             .iter()
-            .map(|(p, b)| (p.lock().unwrap_or_else(|e| e.into_inner()), *b))
+            .map(|(p, b)| {
+                // The initiating runtime may have tightened its cap since registration.
+                let limit = if Arc::ptr_eq(p, active_budget) {
+                    b.limit.min(live_max)
+                } else {
+                    b.limit
+                };
+                (p.lock().unwrap_or_else(|e| e.into_inner()), *b, limit)
+            })
             .collect::<Vec<_>>();
-        for (peaks, b) in &locks {
+        for (peaks, b, limit) in &locks {
             let total = peaks.iter().sum::<u64>();
             let added = delta.saturating_mul(b.indices.len() as u64);
-            if total.saturating_add(added) > b.limit {
+            if total.saturating_add(added) > *limit {
                 return failed;
             }
         }
         let old = grow_buffer(&mut self.bytes, cap, delta, failed, page_size);
         if old != failed {
-            for (peaks, b) in &mut locks {
+            for (peaks, b, _) in &mut locks {
                 for &i in &b.indices {
                     peaks[i] = pages;
                 }
@@ -385,7 +401,7 @@ impl Runtime {
         if let Some(shared) = &mut state
             && !shared.imports.is_empty()
         {
-            return shared.grow_import(cap, delta, mem.grow_failed, mem.page_size);
+            return shared.grow_import(cap, delta, mem.grow_failed, mem.page_size, &budget, max);
         }
         let bytes = state.as_mut().map_or(&mut mem.memory, |s| &mut s.bytes);
         let mut peaks = budget.lock().unwrap_or_else(|e| e.into_inner());
