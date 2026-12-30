@@ -1440,15 +1440,16 @@ fn closest_to(p: P, g: &G) -> ResultOf<(f64, P)> {
             }
             Ok(best)
         }
-        _ => {
+        G::MultiPoint(_) | G::MultiLineString(_) | G::MultiPolygon(_) | G::GeometryCollection(_) => {
             let mut flat = vec![];
             parts(g, &mut flat);
             let mut best = (f64::INFINITY, p);
-            for member in flat {
+            for member in flat.into_iter().filter(|member| member.coords_count() != 0) {
                 best = nearer(best, closest_to(p, &member)?);
             }
             Ok(best)
         }
+        _ => Err("unsupported closest-point geometry".into()),
     }
 }
 fn distance_to(p: P, g: &G) -> ResultOf<f64> {
@@ -1474,6 +1475,38 @@ fn closest_point_on_polygons_and_collections() -> ResultOf<()> {
     assert_eq!(r.rows, [vec![Bool(true), number(2.)?, Bool(true), Bool(true)]]);
     Ok(())
 }
+
+#[test]
+fn closest_point_in_polygon_hole() -> ResultOf<()> {
+    let g = parse("POLYGON((-5 -5,5 -5,5 5,-5 5,-5 -5),(-1 -2,-1 2,3 2,3 -2,-1 -2))")?;
+    let (distance, nearest) = closest_to(point(0., 0.)?, &g)?;
+    assert!((111_000.0..112_000.0).contains(&distance));
+    assert!((nearest.x() + 1.).abs() < 1e-9);
+    assert!(nearest.y().abs() < 1e-9);
+    Ok(())
+}
+
+#[test]
+fn closest_point_collection_skips_empty_members_and_keeps_tie_order() -> ResultOf<()> {
+    let origin = point(0., 0.)?;
+    let west = point(-1., 0.)?;
+    let east = point(1., 0.)?;
+    let far = point(5., 0.)?;
+    let empty = G::MultiLineString(geo::MultiLineString(vec![LineString(vec![])]));
+    for (first, second) in [(west, east), (east, west)] {
+        let group = G::GeometryCollection(geo::GeometryCollection(vec![
+            G::Point(far),
+            empty.clone(),
+            G::Point(first),
+            G::Point(second),
+        ]));
+        assert_eq!(closest_to(origin, &group)?.1, first);
+    }
+    let unsupported = G::Line(geo::Line::new(west.0, east.0));
+    assert!(closest_to(origin, &unsupported).is_err());
+    Ok(())
+}
+
 fn metric(name: &str, a: &G, b: &G, directed: bool) -> ResultOf<f64> {
     if a.coords_count().saturating_mul(b.coords_count()) > 2_000_000 {
         return Err("geographic comparison budget exceeded".into());
