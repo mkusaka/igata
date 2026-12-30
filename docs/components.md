@@ -122,8 +122,22 @@ a callback before completing and also explicitly returns a string. The
 on error-context and channel operations. Those builtins retain their
 memory buffers and integer handles under the pinned validator.
 
-Shared GC objects and compact Latin-1/UTF-16 GC strings are rejected.
-The pinned validator also rejects GC maps.
+The [draft GC ABI](https://github.com/WebAssembly/component-model/pull/773)
+uses an abstract array reference for compact Latin-1/UTF-16 strings so
+the concrete array can switch between 8-bit and 16-bit elements.
+[wasmparser 0.264](https://github.com/bytecodealliance/wasm-tools/blob/v1.264.0/crates/wasmparser/src/validator/component_types.rs#L256-L289)
+accepts only a concrete byte array for compact strings. The adapter
+interprets each byte as Latin-1 and rejects a character above U+00FF
+before allocation. Use explicit UTF-16 or UTF-8 for the full Unicode
+range. The [negative tests](../tests/component.rs) check rejection of
+both an abstract array and a 16-bit array in compact mode. The validator
+also rejects GC maps. Shared GC objects remain unsupported.
+
+The [pipeline](../tests/guests/pipeline.wat) relays a stream and future
+through a separate GC component using opaque external references. A null
+end traps. The [reference guest](../tests/guests/gc-refs.wat) passes both
+readable ends together in a GC struct, calls an async UTF-16 child from
+a UTF-8 parent and checks that a cancelled import permits the next call.
 
 [GC cases](../tests/guests/gc-cases.wat) use a constrained layout from the
 [GC ABI proposal discussion](https://github.com/WebAssembly/component-model/issues/525).

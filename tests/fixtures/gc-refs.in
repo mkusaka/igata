@@ -12,6 +12,9 @@ impl Host for Change {
     }
     fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
         assert_eq!((token, cancel), (5, false));
+        if self.0 == "CANCEL" {
+            return Ok(ComponentCall::Cancelled);
+        }
         Ok(ComponentCall::Ready(Some(V::String(self.0.clone()))))
     }
 }
@@ -19,11 +22,16 @@ fn main() {
     let mut vm = Instance::new(Change(String::new()), Limits::default()).unwrap();
     assert_eq!(vm.invoke_component("yield", &[]), Ok(Some(V::Unsigned(42))));
     let text = V::String("árbol 🌲".into());
+    assert_eq!(
+        vm.invoke_component("latin", std::slice::from_ref(&text)),
+        Err(Trap::InvalidArguments)
+    );
     let row = V::Product(vec![V::Unsigned(241), text.clone()]);
     for (name, value) in [
         ("text", text.clone()),
         ("finish", text.clone()),
         ("wide", text.clone()),
+        ("latin", V::String("éçÀÿ".into())),
         ("context", text.clone()),
         ("bytes", V::Bytes(vec![0, 1, 255])),
         (
@@ -41,6 +49,14 @@ fn main() {
         );
     }
     assert_eq!(
+        vm.invoke_component("via", &[V::String("cancel".into())]),
+        Err(Trap::Cancelled)
+    );
+    assert_eq!(
+        vm.invoke_component("via", std::slice::from_ref(&text)),
+        Ok(Some(V::String("ÁRBOL 🌲".into())))
+    );
+    assert_eq!(
         vm.invoke_component("call", &[text]),
         Ok(Some(V::String("ÁRBOL 🌲".into())))
     );
@@ -53,6 +69,25 @@ fn main() {
         vm.invoke_component("short", &[]),
         Err(Trap::InvalidArguments)
     );
+    let bytes = V::Bytes(vec![0, 254, 42]);
+    let message = V::String("ready".into());
+    let bundle = V::Product(vec![
+        V::List(vec![bytes.clone()]),
+        V::Case(0, Some(Box::new(message.clone()))),
+    ]);
+    let Some(V::Product(ends)) = vm.invoke_component("bundle", &[bundle]).unwrap() else {
+        panic!()
+    };
+    for (end, value) in ends.iter().zip([bytes, message]) {
+        let V::Handle(id) = *end else { panic!() };
+        assert_eq!(
+            vm.component_read(id, 1),
+            Ok(std::task::Poll::Ready(Some(vec![value])))
+        );
+        assert_eq!(vm.component_read(id, 1), Ok(std::task::Poll::Ready(None)));
+        vm.component_close(id).unwrap();
+        assert_eq!(vm.component_read(id, 1), Err(Trap::InvalidReference));
+    }
     vm.rt.collect(&[]).unwrap();
     vm.rt.heap.set_limit(48).unwrap();
     vm.rt.heap.set_automatic(true);

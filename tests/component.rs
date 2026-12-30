@@ -257,12 +257,31 @@ fn reject_invalid_or_unsupported_gc_bindings_before_emission() {
         (
             r#"(component
                 (core module $m
-                  (type $bytes (array i8))
+                  (type $bytes (array i16))
                   (func (export "s") (param (ref null $bytes))))
                 (core instance $i (instantiate $m))
                 (func (export "s") (param "s" string)
                   (canon lift (core func $i "s") gc string-encoding=latin1+utf16)))"#,
-            "unsupported GC canonical layout",
+            "expected to lower component `string`",
+        ),
+        (
+            r#"(component
+                (core module $m (func (export "s") (param (ref null array))))
+                (core instance $i (instantiate $m))
+                (func (export "s") (param "s" string)
+                  (canon lift (core func $i "s") gc string-encoding=latin1+utf16)))"#,
+            "expected to lower component `string`",
+        ),
+        (
+            r#"(component
+                (core module $m
+                  (func (export "cb") (param i32 i32 i32) (result i32) i32.const 0)
+                  (func (export "s") (result i64) i64.const 1))
+                (core instance $i (instantiate $m))
+                (alias core export $i "cb" (core func $cb))
+                (func (export "s") async (result u64)
+                  (canon lift (core func $i "s") async gc (callback $cb))))"#,
+            "GC callback requires a single i32 control result",
         ),
     ] {
         std::fs::write(&input, source).unwrap();

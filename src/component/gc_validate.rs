@@ -101,7 +101,9 @@ impl Check<'_> {
         }
         match (&core.inner, def) {
             (CompositeInnerType::Array(a), D::Primitive(P::String)) => match self.encoding {
-                CanonicalOption::UTF8 => a.0.element_type == StorageType::I8,
+                CanonicalOption::UTF8 | CanonicalOption::CompactUTF16 => {
+                    a.0.element_type == StorageType::I8
+                }
                 CanonicalOption::UTF16 => a.0.element_type == StorageType::I16,
                 _ => false,
             },

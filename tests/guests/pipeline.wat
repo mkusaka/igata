@@ -67,6 +67,28 @@
     (func (export "messages") (result $messages) (canon lift (core func $messages)))
     (func (export "number") (result $number) (canon lift (core func $number)))
     (func (export "finish") (result u32) (canon lift (core func $finish))))
+  ;; Forward both read ends as opaque GC references through a third instance.
+  (component $relay
+    (type $messages (stream string))
+    (type $number (future u32))
+    (import "messages" (func $messages (result $messages)))
+    (import "number" (func $number (result $number)))
+    (core type $get (func (result externref)))
+    (core func $messages (canon lower (func $messages) gc (core-type $get)))
+    (core func $number (canon lower (func $number) gc (core-type $get)))
+    (core instance $env
+      (export "messages" (func $messages))
+      (export "number" (func $number)))
+    (core module $app
+      (import "env" "messages" (func $messages (result externref)))
+      (import "env" "number" (func $number (result externref)))
+      (func (export "messages") (result externref) call $messages)
+      (func (export "number") (result externref) call $number)
+      (func (export "null") (result externref) ref.null extern))
+    (core instance $a (instantiate $app (with "env" (instance $env))))
+    (func (export "messages") (result $messages) (canon lift (core func $a "messages") gc))
+    (func (export "number") (result $number) (canon lift (core func $a "number") gc))
+    (func (export "null") (result $number) (canon lift (core func $a "null") gc)))
   (component $consumer
     (type $messages (stream string))
     (type $number (future u32))
@@ -117,7 +139,12 @@
   (instance $p (instantiate $producer))
   (alias export $p "messages" (func $messages))
   (alias export $p "number" (func $number))
-  (instance $c (instantiate $consumer
+  (instance $r (instantiate $relay
     (with "messages" (func $messages)) (with "number" (func $number))))
+  (alias export $r "messages" (func $via-messages))
+  (alias export $r "number" (func $via-number))
+  (instance $c (instantiate $consumer
+    (with "messages" (func $via-messages)) (with "number" (func $via-number))))
+  (export "relay" (instance $r))
   (export "source" (instance $p))
   (export "sink" (instance $c)))

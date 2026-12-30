@@ -2,6 +2,10 @@ use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
 use std::task::Poll::Ready;
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(
+        vm.invoke_component("relay#null", &[]),
+        Err(Trap::InvalidReference)
+    );
     let text = V::String("β🌲".into());
     let value = |n| Ok(Some(V::Unsigned(n)));
     for _ in 0..32 {
