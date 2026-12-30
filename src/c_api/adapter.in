@@ -22,7 +22,7 @@ pub extern "C" fn igata_abi_module_size() -> usize {
 #[derive(Clone, Copy)]
 #[allow(dead_code)]
 enum Resource {
-    Function,
+    Function(usize),
     Global(usize, bool, bool),
     Table(usize, bool),
     Memory(usize, bool),
@@ -383,43 +383,19 @@ pub extern "C" fn igata_abi_drop(id: u64) {
 pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot: usize) -> Packet {
     let _scope = TrapSlot::enter(slot);
     let mut invoke = || {
-        let &(name, params, results, vector) = FUNCTIONS.get(index).ok_or(Trap::UnknownExport)?;
-        if !matches!(RESOURCES.get(index), Some(Resource::Function)) {
+        let Some(&Resource::Function(target)) = RESOURCES.get(index) else {
             return Err(Trap::InvalidArguments);
-        }
-        if params != packet.count as usize {
-            return Err(Trap::InvalidArguments);
-        }
+        };
         let guest = instance(id)?;
         let mut vm = guest.lock()?;
         vm.host.escaped = None;
-        let capture = |vm: &mut Instance<Bindings>, e: Trap, packet: &mut Packet| {
-            if let Some(p) = vm.host.escaped.take() { *packet = *p; }
-            e
-        };
-        if vector {
-            let mut args = [0u128; 64];
-            for (i, a) in args[..params].iter_mut().enumerate() {
-                *a = u128::from(packet.words[i]) | (u128::from(packet.high[i]) << 64);
+        match vm.invoke_capi(target, packet.count as usize, &mut packet.words, &mut packet.high) {
+            Ok(n) => packet.count = n,
+            Err(e) => {
+                if let Some(p) = vm.host.escaped.take() { packet = *p; }
+                return Err(e);
             }
-            let values = vm.invoke128(name, &args[..params])
-                .map_err(|e| capture(&mut vm, e, &mut packet))?;
-            if values.len() != results {
-                return Err(Trap::InvalidArguments);
-            }
-            for (i, v) in values.into_iter().enumerate() {
-                packet.words[i] = v as u64;
-                packet.high[i] = (v >> 64) as u64;
-            }
-        } else {
-            let values = vm.invoke(name, &packet.words[..params])
-                .map_err(|e| capture(&mut vm, e, &mut packet))?;
-            if values.len() != results {
-                return Err(Trap::InvalidArguments);
-            }
-            packet.words[..values.len()].copy_from_slice(&values);
         }
-        packet.count = results as u32;
         Ok(())
     };
     match invoke() {

@@ -147,7 +147,20 @@ pub(super) fn with_tables(runtime: &str) -> String {
     source
 }
 
+fn reference_expr(
+    expr: wasmparser::ConstExpr<'_>,
+    refs: &mut std::collections::BTreeSet<u32>,
+) -> Res<()> {
+    for op in expr.get_operators_reader() {
+        if let wasmparser::Operator::RefFunc { function_index } = op? {
+            refs.insert(function_index);
+        }
+    }
+    Ok(())
+}
+
 pub(super) struct Adapter {
+    references: String,
     globals: bool,
     module: Vec<u8>,
     descriptors: String,
@@ -159,6 +172,8 @@ pub(super) struct Adapter {
 impl Adapter {
     pub(super) fn new(m: &mut super::Module, bytes: &[u8], module: Vec<u8>) -> Res<Self> {
         let mut exports = Vec::new();
+        let mut refs = std::collections::BTreeSet::new();
+        let mut exposes_refs = false;
         let mut tables = Vec::new();
         let mut imports = String::new();
         let mut global_slots = Vec::new();
@@ -221,6 +236,8 @@ impl Adapter {
                             }
                             _ => return Err("unsupported C import kind".into()),
                         };
+                        exposes_refs |= params.contains(&ValType::FUNCREF)
+                            || results.contains(&ValType::FUNCREF);
                         writeln!(
                             imports,
                             "    {{{}, {}, {{{}, {}, {}, {}, {}, {}}}, {kind}, {writable}, {{{min}u, {max}u}}, {flags}, {page}}},",
@@ -238,7 +255,32 @@ impl Adapter {
                 }
                 Payload::TableSection(section) => {
                     for table in section {
-                        tables.push(table?.ty);
+                        let table = table?;
+                        if let wasmparser::TableInit::Expr(expr) = table.init {
+                            reference_expr(expr, &mut refs)?;
+                        }
+                        tables.push(table.ty);
+                    }
+                }
+                Payload::GlobalSection(section) => {
+                    for global in section {
+                        reference_expr(global?.init_expr, &mut refs)?;
+                    }
+                }
+                Payload::ElementSection(section) => {
+                    for element in section {
+                        match element?.items {
+                            wasmparser::ElementItems::Functions(items) => {
+                                for item in items {
+                                    refs.insert(item?);
+                                }
+                            }
+                            wasmparser::ElementItems::Expressions(_, items) => {
+                                for expr in items {
+                                    reference_expr(expr?, &mut refs)?;
+                                }
+                            }
+                        }
                     }
                 }
                 Payload::ExportSection(section) => {
@@ -258,7 +300,7 @@ impl Adapter {
         let mut descriptors = String::new();
         let mut entities = String::new();
         let mut resources = String::from("static RESOURCES:&[Resource]=&[\n");
-        let mut functions = String::from("static FUNCTIONS:&[(&str,usize,usize,bool)]=&[\n");
+        let mut functions = String::new();
         for export in exports {
             let index = export.index as usize;
             let name = export.name;
@@ -270,7 +312,10 @@ impl Adapter {
             let mut max = None;
             let mut page = 0;
             let (kind, descriptor, signature) = match export.kind {
-                ExternalKind::Func => (0, "Function".into(), Some(m.sig(export.index))),
+                ExternalKind::Func => {
+                    refs.remove(&export.index);
+                    (0, format!("Function({index})"), Some(m.sig(export.index)))
+                }
                 ExternalKind::Global => {
                     let ty = m.global_types[index];
                     value = value_kind(ty.content_type)?;
@@ -307,8 +352,9 @@ impl Adapter {
                 signature.map_or((&[][..], &[][..]), |ty| (ty.params(), ty.results()));
             let p = params.len();
             let r = results.len();
-            let vector = params.contains(&ValType::V128) || results.contains(&ValType::V128);
-            writeln!(functions, "({name:?},{p},{r},{vector}),")?;
+            exposes_refs |= value == 129
+                || params.contains(&ValType::FUNCREF)
+                || results.contains(&ValType::FUNCREF);
             writeln!(resources, "Resource::{descriptor},")?;
             writeln!(
                 entities,
@@ -329,7 +375,41 @@ impl Adapter {
                 r
             )?;
         }
-        functions.push_str("];\n");
+        let mut references = String::from("static const igata_signature_t igata_ref_types[]={\n");
+        let mut ids = String::new();
+        if exposes_refs {
+            // ref.func requires a declaration. Element segments, globals and
+            // table initializers can expose private functions to the caller.
+            let mut seen = std::collections::BTreeMap::new();
+            for id in refs {
+                let ty = m.sig(id);
+                let key = m.canonical(m.funcs[id as usize]);
+                let entry = if let Some(&entry) = seen.get(&key) {
+                    entry
+                } else {
+                    let (Ok(args), Ok(results)) = (types(ty.params()), types(ty.results())) else {
+                        continue;
+                    };
+                    let entry = seen.len();
+                    seen.insert(key, entry);
+                    writeln!(
+                        references,
+                        "    {{NULL,0,{args},{},{results},{}}},",
+                        ty.params().len(),
+                        ty.results().len()
+                    )?;
+                    entry
+                };
+                writeln!(ids, "    {{{id}u,{entry}u}},")?;
+                writeln!(resources, "Resource::Function({id}),")?;
+                m.capi_refs.push(id);
+            }
+        }
+        references.push_str(
+            "    {NULL,0,NULL,0,NULL,0}};\nstatic const igata_ref_slot_t igata_ref_slots[]={\n",
+        );
+        references.push_str(&ids);
+        references.push_str("    {UINT32_MAX,0}};\n");
         writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
         writeln!(functions, "static TAG_ARITIES:&[usize]=&{tag_arities:?};")?;
@@ -343,6 +423,7 @@ impl Adapter {
         functions.push_str(&resources);
         functions.push_str("];\n");
         Ok(Self {
+            references,
             globals: m.capi_globals > 0,
             module,
             descriptors,
@@ -353,6 +434,7 @@ impl Adapter {
     }
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
+            references,
             globals,
             module,
             descriptors,
@@ -394,6 +476,7 @@ igata-guest = { path = ".." }
             &dir.join("igata.h"),
             include_str!("c_api/igata.h")
                 .replace("/* signatures */", &descriptors)
+                .replace("/* references */", &references)
                 .replace("/* imports */", &imports)
                 .replace("/* entities */", &entities)
                 .replace("/* resources */", include_str!("c_api/resources.h"))

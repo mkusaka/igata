@@ -53,6 +53,7 @@ struct Module {
     capi_globals: usize,
     capi_memories: usize,
     capi_tables: usize,
+    capi_refs: Vec<u32>,
     shared_tables: Vec<usize>,
     wide: bool,
     continuations: std::collections::BTreeMap<u32, u32>,
@@ -870,6 +871,7 @@ native-simd=[]
     )?;
     writeln!(root, "const HOST_NEEDS_MEMORY:bool={};", !capi)?;
     if capi {
+        root.push_str(include_str!("c_api/invoke.in"));
         driver = std::borrow::Cow::Owned(
             driver
                 .replace(
@@ -1452,6 +1454,7 @@ pub fn inspect(path: &Path) -> Result<(), String> {
 // may target any matching function. Only identical, typed bodies share code.
 fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<Vec<Option<usize>>> {
     let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
+    pending.extend_from_slice(&m.capi_refs);
     for calls in m.constructors.values().filter_map(|c| c.bindings()) {
         pending.extend_from_slice(calls);
     }
