@@ -1526,7 +1526,12 @@ impl Accumulator {
                             .len()
                             .saturating_mul(std::mem::size_of::<Accumulator>()),
                     )?;
-                    v.insert(level.inner.iter().map(|_| Self::new()).collect())
+                    let states = level
+                        .inner
+                        .iter()
+                        .map(|(_, agg)| agg.accumulator(v.key(), tables))
+                        .collect::<ResultOf<_>>()?;
+                    v.insert(states)
                 }
             };
             for ((_, agg), state) in level.inner.iter().zip(states) {
@@ -1619,7 +1624,10 @@ impl Accumulator {
             tables.work(user.inner.len().max(1))?;
             let mut states = self.inner.into_iter();
             for (id, agg) in &user.inner {
-                let state = states.next().unwrap_or_else(Self::new);
+                let state = match states.next() {
+                    Some(state) => state,
+                    None => agg.accumulator(&scope, tables)?,
+                };
                 let result = state.finish_group(agg, tables, agg.limit(&scope, tables)?, &scope)?;
                 scope.insert(*id, result);
             }
@@ -1658,7 +1666,11 @@ impl Accumulator {
                         .len()
                         .saturating_mul(std::mem::size_of::<Accumulator>()),
                 )?;
-                self.inner.resize_with(user.inner.len(), Self::new);
+                self.inner = user
+                    .inner
+                    .iter()
+                    .map(|(_, agg)| agg.accumulator(&scope, tables))
+                    .collect::<ResultOf<_>>()?;
             }
             for (state, (_, agg)) in self.inner.iter_mut().zip(&user.inner) {
                 state.push_group(agg, &scope, tables, agg.limit(&scope, tables)?)?;
@@ -1910,6 +1922,18 @@ impl Accumulator {
 }
 
 impl Aggregate {
+    // A separator is a non-aggregate argument. Validate it when a group
+    // or partition is created, even if no two values are ever joined.
+    fn accumulator(&self, scope: &Row, tables: &Execution<'_>) -> ResultOf<Accumulator> {
+        if self.name == "string_agg"
+            && self.user.is_none()
+            && let Some(separator) = self.args.get(1)
+            && separator.eval(scope, tables)? == Null
+        {
+            return Err("Illegal NULL separator in STRING_AGG".into());
+        }
+        Ok(Accumulator::new())
+    }
     fn limit(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<usize> {
         match &self.limit {
             None => Ok(usize::MAX),
@@ -2469,7 +2493,7 @@ impl Window {
                 .iter()
                 .map(|(_, func, frame)| {
                     Ok((
-                        Accumulator::new(),
+                        func.accumulator(&rows[0], tables)?,
                         prefix_totals(func, frame, &rows, tables)?,
                         Sliding::default(),
                         non_null_positions(func, &rows, tables)?,
@@ -3071,12 +3095,6 @@ impl Scan {
                     .iter()
                     .map(|(_, agg)| agg.limit(outer, tables))
                     .collect::<ResultOf<Vec<_>>>()?;
-                let initial = || {
-                    aggregates
-                        .iter()
-                        .map(|_| Accumulator::new())
-                        .collect::<Vec<_>>()
-                };
                 let track_groups = sets.len() > 1
                     || aggregates
                         .iter()
@@ -3090,7 +3108,10 @@ impl Scan {
                                 .saturating_mul(std::mem::size_of::<Accumulator>()),
                         )?;
                     }
-                    Ok(initial())
+                    aggregates
+                        .iter()
+                        .map(|(_, agg)| agg.accumulator(outer, tables))
+                        .collect::<ResultOf<Vec<_>>>()
                 };
                 // Keep one map per occurrence, even when two grouping sets
                 // have identical columns or all the key values are NULL.
@@ -3510,7 +3531,7 @@ fn sqlite_differential() -> ResultOf<()> {
         assert_eq!(result, expected, "{sql}");
         count += 1;
     }
-    assert_eq!(count, 128);
+    assert_eq!(count, 136);
     Ok(())
 }
 
@@ -4057,6 +4078,43 @@ fn grouping_sets_subtotals_and_nulls() -> ResultOf<()> {
         db.query("SELECT GROUPING(v) FROM metrics GROUP BY ROLLUP(a)")
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn string_agg_validates_bound_separator_before_joining_values() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let binding = [Parameter::named("sep", Type::String, Text(String::new()))];
+    for sql in [
+        "SELECT STRING_AGG(x, @sep) FROM UNNEST(['a']) x",
+        "SELECT STRING_AGG(x, @sep) FROM UNNEST(['a']) x WHERE FALSE",
+        "SELECT STRING_AGG(x, @sep) FROM UNNEST([CAST(NULL AS STRING)]) x",
+        "SELECT STRING_AGG(x, @sep) FROM UNNEST(['a']) x GROUP BY x",
+        "SELECT STRING_AGG(x, @sep) OVER (ORDER BY i ROWS BETWEEN 1 PRECEDING AND 1 PRECEDING)
+         FROM UNNEST(['a']) x WITH OFFSET i",
+    ] {
+        let plan = db.prepare_with(sql, &binding)?;
+        assert_eq!(
+            plan.execute_with(&[], &[Null]).unwrap_err(),
+            "Illegal NULL separator in STRING_AGG",
+            "{sql}"
+        );
+        assert_eq!(plan.execute(&[])?.rows.len(), 1);
+    }
+    let empty = db.prepare_with(
+        "SELECT STRING_AGG(x, @sep) FROM UNNEST(['a']) x WHERE FALSE GROUP BY x",
+        &binding,
+    )?;
+    assert!(empty.execute_with(&[], &[Null])?.rows.is_empty());
+    let bytes = db.prepare_with(
+        "SELECT STRING_AGG(x, @sep) FROM UNNEST([b'a']) x",
+        &[Parameter::named("sep", Type::Bytes, Bytes(vec![]))],
+    )?;
+    assert_eq!(
+        bytes.execute_with(&[], &[Null]).unwrap_err(),
+        "Illegal NULL separator in STRING_AGG"
+    );
+    assert_eq!(bytes.execute(&[])?.rows, [vec![Bytes(vec![b'a'])]]);
     Ok(())
 }
 

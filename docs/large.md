@@ -132,6 +132,7 @@ Tests cover the pre-epoch rounding of UNIX_SECONDS, calendar boundaries,
 TIMESTAMP_TRUNC across daylight saving, signed intervals, typed inputs and
 GENERATE_TIMESTAMP_ARRAY. CURRENT_TIMESTAMP and its civil equivalents read
 a single clock value per execution context.
+TIME_SUB wraps within the day, including for the minimum INT64 interval.
 
 [Temporal ranges](../scripts/workloads/googlesql_range.rs) accept DATE,
 DATETIME and TIMESTAMP endpoints. RANGE constructs a half-open interval.
@@ -144,10 +145,19 @@ last partial range.
 days and microseconds separately. The CLI accepts YEAR-MONTH DAY HOUR:MINUTE:SECOND
 values such as `1-2 3 4:5:6.770`. Comparisons and fractional arithmetic
 use 30 days per month. Calendar addition clamps the day to the new month.
+DATE and DATETIME interval shifts validate the calendar result after applying
+months and days, before applying the clock component.
 Operations include interval literals, MAKE_INTERVAL, extraction, JUSTIFY
-functions, SUM and AVG, subtraction of temporal values and DATE_BUCKET,
-DATETIME_BUCKET and TIMESTAMP_BUCKET. ADD_MONTHS preserves month ends. MONTHS_BETWEEN,
-NEXT_DAY and TIMESTAMP_FROM_UNIX aliases are supported. Default bucket origins use 1950-01-01.
+functions, SUM and AVG, and subtraction of temporal values. ADD_MONTHS
+preserves month ends. MONTHS_BETWEEN, NEXT_DAY and TIMESTAMP_FROM_UNIX
+aliases are supported.
+
+Bucket widths use one positive interval field. DATE_BUCKET accepts months
+or days. DATETIME_BUCKET also accepts microseconds, and TIMESTAMP_BUCKET
+accepts days or microseconds. Monthly buckets use the origin day and time
+to choose the boundary before clamping its day to the target month.
+When the input and origin are both month ends, their days compare as equal.
+The default bucket origin is 1950-01-01.
 
 [Temporal formatting](../scripts/workloads/googlesql_format.rs) supports
 PARSE_DATE, PARSE_TIME, PARSE_DATETIME and PARSE_TIMESTAMP and their
@@ -1037,10 +1047,11 @@ which can require quadratic work. This also preserves the accumulation
 order of floating-point sums.
 
 A [Python oracle](../scripts/workloads/googlesql_oracle.py) independently
-runs 128 queries in the SQLite and GoogleSQL common subset. The Rust tests
-compare all 5,018 fields across 2,270 ordered rows, including NULLs, ties,
-missing join matches, group keys and empty results. SQLite is a test-only
-dependency and is never called by the generated library or CLI.
+runs 136 queries in the SQLite and GoogleSQL common subset. The Rust tests
+compare all 5,402 fields across 2,462 ordered rows, including NULLs, ties,
+missing join matches, group keys, empty results and three-valued NOT IN
+predicates. SQLite is a test-only dependency and is never called by the
+generated library or CLI.
 
 The [initial translated library run](https://github.com/mkusaka/igata/actions/runs/52600245251/job/162764146890)
 built the generated packages in 7 minutes 40 seconds. Its three Rust tests

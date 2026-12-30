@@ -198,16 +198,17 @@ impl Total {
     }
 }
 pub(super) fn shift(v: &Value, step: SqlInterval) -> ResultOf<Value> {
-    let delta = step.days * DAY + step.micros;
     if let Timestamp(t) = v {
         if step.months != 0 {
             return Err("timestamp interval cannot include months".into());
         }
+        let delta = step.days * DAY + step.micros;
         return SqlTimestamp::new(t.0 + delta).map(Timestamp);
     }
     let dt = civil(v, Zone::Fixed(0))?;
-    let date = dt.date().add(step.months, 2)?;
-    CivilDateTime::new(CivilDateTime::build(date, dt.time()).0 + delta).map(DateTime)
+    // Validate the calendar steps before applying the clock component.
+    let date = dt.date().add(step.months, 2)?.add(step.days, 3)?;
+    CivilDateTime::new(CivilDateTime::build(date, dt.time()).0 + step.micros).map(DateTime)
 }
 fn bucket(v: &Value, width: SqlInterval, origin: Option<&Value>) -> ResultOf<Value> {
     let start = match origin {
@@ -221,18 +222,34 @@ fn bucket(v: &Value, width: SqlInterval, origin: Option<&Value>) -> ResultOf<Val
         micros,
     } = width;
     let result = if months > 0 && days == 0 && micros == 0 && !matches!(v, Timestamp(_)) {
-        let n = t.date().diff(start.date(), 2)?.div_euclid(months) * months;
-        let candidate =
-            |n| Ok::<_, String>(CivilDateTime::build(start.date().add(n, 2)?, start.time()));
-        let base = candidate(n)?;
-        if base > t {
-            candidate(n - months)?
-        } else {
-            base
+        let (date, origin_date) = (t.date(), start.date());
+        let delta = date.diff(origin_date, 2)?;
+        let mut n = delta.div_euclid(months) * months;
+        if delta == n {
+            let origin_day = origin_date.components().2;
+            // Compare days before clamping a boundary to a shorter month.
+            // Month ends compare as equal when the origin is also a month end.
+            let day = if origin_date == origin_date.truncate(2, true)?
+                && date == date.truncate(2, true)?
+            {
+                origin_day
+            } else {
+                date.components().2
+            };
+            if (day, t.time()) < (origin_day, start.time()) {
+                n -= months;
+            }
         }
+        CivilDateTime::build(origin_date.add(n, 2)?, start.time())
     } else {
         let size = days * DAY + micros;
-        if months != 0 || size <= 0 || matches!(v, Date(_)) && micros != 0 {
+        if months != 0
+            || days < 0
+            || micros < 0
+            || days != 0 && micros != 0
+            || size == 0
+            || matches!(v, Date(_)) && micros != 0
+        {
             return Err("invalid bucket width".into());
         }
         CivilDateTime::new(t.0 - (t.0 - start.0).rem_euclid(size))?
@@ -347,6 +364,102 @@ fn interval_literals_operators_and_casts() -> ResultOf<()> {
     );
     Ok(())
 }
+#[test]
+fn month_buckets_compare_unclamped_origin_day_and_time() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "month_inputs".into(),
+        columns: vec![("t".into(), Type::DateTime)],
+        rows: vec![
+            vec![DateTime("2024-02-29 09:59:59.999999".parse()?)],
+            vec![DateTime("2024-02-29 10:00:00".parse()?)],
+        ],
+    }])?;
+    let r = db.query(
+        "SELECT DATE_BUCKET(DATE(t), INTERVAL 1 MONTH, DATE '2024-01-30'),
+           DATE_BUCKET(DATE(t), INTERVAL 1 MONTH, DATE '2024-03-30'),
+           DATETIME_BUCKET(t, INTERVAL 1 MONTH, DATETIME '2024-01-31 10:00:00')
+         FROM month_inputs ORDER BY t",
+    )?;
+    let jan = Date("2024-01-30".parse()?);
+    assert_eq!(
+        r.rows,
+        [
+            vec![
+                jan.clone(),
+                jan.clone(),
+                DateTime("2024-01-31 10:00:00".parse()?),
+            ],
+            vec![
+                jan.clone(),
+                jan,
+                DateTime("2024-02-29 10:00:00".parse()?),
+            ],
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn month_bucket_emits_origin_day_and_floors_negative_offsets() -> ResultOf<()> {
+    for (date, origin, width, expected) in [
+        ("2023-03-28", "2023-02-28", 1, "2023-03-28"),
+        ("2023-03-30", "2023-02-28", 1, "2023-03-28"),
+        ("2023-03-31", "2023-02-28", 1, "2023-03-28"),
+        ("2024-02-29", "2024-05-30", 3, "2023-11-30"),
+        ("2024-03-28", "2024-05-30", 3, "2024-02-29"),
+        ("9999-12-31", "9999-11-30", 1, "9999-12-30"),
+    ] {
+        assert_eq!(
+            bucket(
+                &Date(date.parse()?),
+                SqlInterval::new(width, 0, 0)?,
+                Some(&Date(origin.parse()?)),
+            )?,
+            Date(expected.parse()?),
+            "{date}, {origin}, {width}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn temporal_bucket_width_rejects_mixed_day_and_clock_fields() -> ResultOf<()> {
+    for value in [
+        DateTime("2024-06-02 01:23:45.123456".parse()?),
+        Timestamp("2024-06-02 01:23:45.123456+00".parse()?),
+    ] {
+        for (days, micros) in [(1, SECOND), (1, -SECOND), (-1, 2 * DAY)] {
+            let result = bucket(&value, SqlInterval::new(0, days, micros)?, None);
+            assert_eq!(result.unwrap_err(), "invalid bucket width");
+        }
+        for (days, micros) in [(1, 0), (0, DAY)] {
+            let result = bucket(&value, SqlInterval::new(0, days, micros)?, None)?;
+            assert_eq!(civil(&result, Zone::Fixed(0))?.time(), TimeOfDay(0));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn civil_interval_shift_checks_day_boundary_before_clock_correction() -> ResultOf<()> {
+    let upper = SqlInterval::new(0, 1, -HOUR)?;
+    for value in [
+        Date("9999-12-31".parse()?),
+        DateTime("9999-12-31 00:00:00".parse()?),
+    ] {
+        assert!(shift(&value, upper).is_err());
+    }
+    let lower = SqlInterval::new(0, -1, HOUR)?;
+    let value = DateTime("0001-01-01 23:30:00".parse()?);
+    assert!(shift(&value, lower).is_err());
+    let value = DateTime("9999-12-30 00:00:00".parse()?);
+    assert_eq!(
+        shift(&value, upper)?,
+        DateTime("9999-12-30 23:00:00".parse()?)
+    );
+    Ok(())
+}
+
 #[test]
 fn interval_bucket_and_shift() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;

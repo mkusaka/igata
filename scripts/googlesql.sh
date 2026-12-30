@@ -285,6 +285,13 @@ expect_error --param 'bad:JSON=[1,]' 'SELECT @bad'
 printf 'utc\tlocal_time\tepoch\n2023-12-31 15:00:00+00\t00:00:00\t-1\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param t:TIME=24:00:00 'SELECT @t'
+bucket_query='SELECT DATETIME_BUCKET(@sample, @width) AS bucket'
+bucket_sample='sample:DATETIME=2024-06-02 01:23:45.123456'
+"$cli" --param "$bucket_sample" --param 'width:INTERVAL=0-0 1 0:0:0' "$bucket_query" > "$work/out.tsv"
+printf 'bucket\n2024-06-02 00:00:00\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param "$bucket_sample" --param 'width:INTERVAL=0-0 1 0:0:1' "$bucket_query"
+grep -Fq 'invalid bucket width' "$work/err"
 "$cli" --execute 'CREATE PROCEDURE inc(INOUT i INT64) BEGIN SET i=i+1; END' --script 'DECLARE x INT64 DEFAULT 8; CALL inc(x); SELECT x;' > "$work/out.tsv"
 printf 'x\n9\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"

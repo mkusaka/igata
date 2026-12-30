@@ -158,9 +158,14 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             )
         }
         ("$bitwise_left_shift" | "$bitwise_right_shift", [Bytes(b), Int(n)]) => {
-            let n = usize::try_from(*n).map_err(|_| "negative shift")?;
+            let n = u64::try_from(*n).map_err(|_| "negative shift")?;
+            let bits = 8 * b.len();
             let mut result = vec![0u8; b.len()];
-            for i in 0..(8 * b.len()).saturating_sub(n) {
+            if n >= bits as u64 {
+                return Ok(Bytes(result));
+            }
+            let n = n as usize;
+            for i in 0..bits - n {
                 let (from, to) = if name == "$bitwise_left_shift" {
                     (i + n, i)
                 } else {
@@ -178,6 +183,32 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         ) => narrow(Expr::scalar(name, args.iter().map(widen).collect(), db)?),
         _ => return Err(format!("unsupported byte function {name}")),
     })
+}
+
+#[test]
+fn bytes_shifts_accept_large_nonnegative_int64_counts() -> ResultOf<()> {
+    let input = Bytes(vec![0x80, 0x01]);
+    let mut db = Database::new(vec![Table {
+        name: "byte_shifts".into(),
+        columns: vec![("b".into(), Type::Bytes), ("n".into(), Type::Int64)],
+        rows: [15, 16, 1_i64 << 32, i64::MAX]
+            .into_iter()
+            .map(|n| vec![input.clone(), Int(n)])
+            .collect(),
+    }])?;
+    let zero = Bytes(vec![0, 0]);
+    assert_eq!(
+        db.query("SELECT b << n, b >> n FROM byte_shifts ORDER BY n")?.rows,
+        [
+            vec![Bytes(vec![0x80, 0]), Bytes(vec![0, 1])],
+            vec![zero.clone(), zero.clone()],
+            vec![zero.clone(), zero.clone()],
+            vec![zero.clone(), zero],
+        ]
+    );
+    assert!(db.query("SELECT b << -n FROM byte_shifts").is_err());
+    assert!(db.query("SELECT b >> -n FROM byte_shifts").is_err());
+    Ok(())
 }
 
 #[test]
