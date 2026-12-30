@@ -45,6 +45,7 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
     }
     if name == "identities" {
+        assert!(source.contains("=(if x[2] as u32 != 0 {x[0]} else {x[1]}) as u32 as u64;"));
         assert!(source.contains(concat!(
             "if x[5] as u32 != 0 {if x[3] as u32 != 0 {x[0]} else {x[1]}}",
             " else {if x[4] as u32 != 0 {x[1]} else {x[2]}}",

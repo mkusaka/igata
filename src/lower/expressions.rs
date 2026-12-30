@@ -10,6 +10,7 @@ enum Value {
     Bits(u64),
     Term(String),
     Choice(String),
+    WordChoice(String),
 }
 
 impl Display for Value {
@@ -19,6 +20,8 @@ impl Display for Value {
             Self::Word(i) => write!(f, "(x[{i}] as u32 as u64)"),
             Self::Bits(bits) => write!(f, "{bits}u64"),
             // A complete branch or assignment RHS needs no grouping.
+            Self::WordChoice(text) if !f.alternate() => write!(f, "(({text}) as u32 as u64)"),
+            Self::WordChoice(text) => write!(f, "({text}) as u32 as u64"),
             Self::Choice(text) if !f.alternate() => write!(f, "({text})"),
             Self::Term(text) | Self::Choice(text) => f.write_str(text),
         }
@@ -189,7 +192,7 @@ impl Reduction {
                 // Terms producing i32 already truncate to the low word.
                 match v {
                     Value::Slot(i) if word => Value::Word(i),
-                    Value::Choice(_) if word => Value::Term(format!("({v} as u32 as u64)")),
+                    Value::Choice(text) if word => Value::WordChoice(text),
                     Value::Bits(n) if word => Value::Bits(n as u32 as u64),
                     _ => v,
                 }

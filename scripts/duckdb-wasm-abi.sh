@@ -3,12 +3,14 @@ set -euo pipefail
 
 run_feature=0
 query_abi=0
+query_check=0
 case ${1:-} in
     --run-feature) run_feature=1; shift ;;
+    --check-query) query_check=1; shift ;;
     --query-abi) query_abi=1; shift ;;
 esac
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s [--run-feature|--query-abi] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature|--query-abi|--check-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -47,8 +49,20 @@ verify().catch(error => {
 JS
 
 tar -xOf "$archive" package/dist/duckdb-mvp.wasm > "$wasm"
-if (( query_abi )); then
+if (( query_abi || query_check )); then
     node "$repo/scripts/workloads/duckdb-query-abi.cjs" "$wasm"
+    if (( query_check )); then
+        exports=(
+            __wasm_apply_data_relocs __wasm_call_ctors
+            duckdb_web_open duckdb_web_connect duckdb_web_query_run_buffer
+            duckdb_web_clear_response duckdb_web_disconnect malloc free
+        )
+        args=()
+        for name in "${exports[@]}"; do args+=(--entry "$name"); done
+        "$bin" compile "$wasm" --split-crates 256 -o "$work/guest" "${args[@]}"
+        CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 "${CARGO:-cargo}" check \
+            --offline -j1 --manifest-path "$work/guest/Cargo.toml"
+    fi
     exit
 fi
 

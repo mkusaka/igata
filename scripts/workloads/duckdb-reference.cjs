@@ -80,12 +80,70 @@ function traceLoader(browser, bytes, output) {
     };
 }
 
+function traceImportCalls(browser, bytes) {
+    const wasm = runInContext('WebAssembly', browser);
+    const declarations = wasm.Module.imports(new wasm.Module(bytes));
+    const functions = new Set(declarations.filter(({ kind }) => kind === 'function')
+        .map(({ module, name }) => `${module}.${name}`));
+    const phases = new Map([
+        'core start', 'feature export', 'worker initialization', 'connect', 'first query', 'disconnect',
+    ].map(name => [name, new Map()]));
+    const instantiate = wasm.instantiateStreaming;
+    let phase = phases.get('core start');
+    let streamed = false;
+
+    wasm.instantiateStreaming = async (input, imports, ...options) => {
+        assert.ok(!streamed, 'Expected a single streamed DuckDB module');
+        streamed = true;
+        const observed = new Proxy({}, {
+            get(_, namespace) {
+                const original = imports[namespace];
+                if (original == null) return original;
+                return new Proxy({}, {
+                    get(_, name) {
+                        const item = original[name];
+                        const key = `${namespace}.${name}`;
+                        if (typeof item !== 'function' || !functions.has(key)) return item;
+                        return new Proxy(item, {
+                            apply(fn, receiver, args) {
+                                phase.set(key, (phase.get(key) ?? 0) + 1);
+                                return Reflect.apply(fn, receiver, args);
+                            },
+                        });
+                    },
+                });
+            },
+        });
+        const result = await instantiate(input, observed, ...options);
+        assert.deepEqual(wasm.Module.imports(result.module), declarations);
+        phase = phases.get('feature export');
+        // Probe after native core start, before Emscripten receives the instance.
+        assert.equal(result.instance.exports.duckdb_web_get_feature_flags(), 16);
+        phase = phases.get('worker initialization');
+        return result;
+    };
+
+    return {
+        setPhase(name) { phase = phases.get(name); },
+        report() {
+            assert.ok(streamed, 'The DuckDB worker did not stream the main module');
+            for (const [name, counts] of phases) {
+                const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+                console.log('Direct Wasm import calls', JSON.stringify({
+                    phase: name, total, counts: Object.fromEntries(counts),
+                }));
+            }
+        },
+    };
+}
+
 async function main(args) {
     const output = args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
     const trace = args[0] === '--trace-imports' || Boolean(output);
-    const [archive, ...rest] = trace ? args.slice(1) : args;
+    const inventory = args[0] === '--trace-import-calls';
+    const [archive, ...rest] = trace || inventory ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--trace-import-calls] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -113,6 +171,7 @@ async function main(args) {
         },
     });
     const reportBindings = trace ? traceLoader(browser, wasm, output) : undefined;
+    const calls = inventory ? traceImportCalls(browser, wasm) : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
     runInContext(member(filename).toString('utf8'), browser, { filename });
@@ -135,15 +194,19 @@ async function main(args) {
     }
     await request('INSTANTIATE', [url, null]);
     reportBindings?.();
+    calls?.setPhase('connect');
     const connection = await request('CONNECT', null, 'CONNECTION_INFO');
     try {
+        calls?.setPhase('first query');
         const sql = "SELECT CASE WHEN sum(i) = 42 THEN 42 ELSE error('wrong sum') END AS total FROM (VALUES (10), (11), (21)) AS t(i)";
         const result = await request('RUN_QUERY', [connection, sql], 'QUERY_RESULT');
         assert.equal(Buffer.from(result).subarray(0, 6).toString(), 'ARROW1');
         console.log('Official DuckDB-Wasm SQL assertion and Arrow file header passed');
     } finally {
+        calls?.setPhase('disconnect');
         await request('DISCONNECT', connection);
     }
+    calls?.report();
 }
 
 main(process.argv.slice(2)).catch(error => {

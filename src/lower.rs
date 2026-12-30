@@ -1168,16 +1168,12 @@ pub(super) fn lower(
                 } else {
                     check
                 };
-                let invert = if matches!(op, BrOnCastFail { .. }) {
-                    "!"
+                let condition = if matches!(op, BrOnCastFail { .. }) {
+                    format!("!({check})")
                 } else {
-                    ""
+                    check
                 };
-                writeln!(
-                    out,
-                    "if {invert}({check}){{{}}}",
-                    jump(label(relative_depth), h)
-                )?;
+                writeln!(out, "if {condition}{{{}}}", jump(label(relative_depth), h))?;
             }
             _ if tag == 0xfb || tag == 0xd3 => crate::objects::lower(m, &op, h, out)?,
             _ if tag == 0xfe => atomic(m, out, &raw[pos + 1..], h)?,

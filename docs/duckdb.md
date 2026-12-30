@@ -112,3 +112,18 @@ linking metadata describes how much memory and table space to reserve and
 their required alignment. The loader chooses the actual offsets and
 resolves the symbols. See the
 [WebAssembly dynamic linking conventions](https://github.com/WebAssembly/tool-conventions/blob/main/DynamicLinking.md).
+
+## Checking the query entry points
+
+Run `bash scripts/duckdb-wasm-abi.sh --check-query duckdb-wasm-1.32.0.tgz`
+to verify the query ABI, translate nine entry points and run an offline
+Cargo check with one build job. The selection includes data relocations,
+constructors, allocation and release, opening the database, connecting,
+executing a query, releasing the response and disconnecting. The probe
+removes its temporary Cargo project on exit.
+
+See the [SQL import inventory](duckdb-sql-imports.md) for the host calls
+observed in the official worker.
+
+The compiler at `eb1ecb82` emitted 394,627,436 bytes of Rust for the
+256-way split. Type checking does not exercise the loader or run SQL.
