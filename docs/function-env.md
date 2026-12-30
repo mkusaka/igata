@@ -79,6 +79,13 @@ Rebinding happens before validation, including for acquire-release
 loads, stores, read-modify-write operations and fences. Phase-guarded
 atomic globals continue to use the runtime validator.
 
+The [continuation fixture](../tests/guests/environment_cont.wat) covers
+every stack-switching instruction, including switch and label handlers,
+in both modes. The batch validator shares its nominal type set and
+reuses function validation storage. Each specialization lists only
+the bound targets named by its `ref.func` instructions, so large
+environments need no duplicate declaration list per candidate.
+
 ## Repeated installation
 
 Each instance remembers the four most recently decoded byte sequences.
