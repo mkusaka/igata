@@ -175,7 +175,13 @@ in milliseconds, excluding agent setup.
 
 This measures contended addition with a fixed address. It includes
 checkpoint and dispatch savings and does not isolate the hardware
-instruction. Reproduce with `cargo test --test atomic_loops generated_shared_rmw_cost -- --ignored --nocapture`.
+instruction. Run
+`cargo test --locked --test atomic_loops generated_shared_rmw_cost -- --ignored --nocapture`
+to compare that layout with agents using separate addresses 64 bytes apart
+in the same shared memory. The latter removes contention on the guest
+word while retaining the runtime's shared memory synchronization. Both
+layouts use the same total operation count and check each target word
+outside the measured interval.
 
 ### Reusing a proven private memory range
 

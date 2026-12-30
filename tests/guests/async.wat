@@ -183,6 +183,18 @@
       local.get 0 call $resolve i32.const 1)
     (func (export "after") (param i32 i32 i32) (result i32)
       global.get $done i32.const 1 i32.add global.set $done i32.const 0)
+    (func (export "cancel-cleanup") (param i32 i32 i32) (result i32)
+      local.get 0 i32.const 6 i32.eq if call $cancel i32.const 1 return end
+      local.get 0 i32.const 0 call $check
+      global.get $done i32.const 1 i32.add global.set $done i32.const 0)
+    (func (export "cancel-stack-cleanup") (local $set i32)
+      call $yield drop
+      call $new local.set $set
+      local.get $set i32.const 16 call $poll i32.const 6 call $check
+      local.get $set call $drop
+      call $cancel
+      call $yield drop
+      global.get $done i32.const 1 i32.add global.set $done)
     (func (export "pause") (param i32) (result i32) local.get 0 call $set i32.const 1)
     (func (export "direct") (param i32) (local $id i32)
       local.get 0 i32.const 8 call $compute i32.const 4 i32.shr_u local.set $id
@@ -309,6 +321,11 @@
   (alias core export $a "pause" (core func $app-pause))
   (func (export "pause") async (param "n" u32) (result u32)
     (canon lift (core func $app-pause) async (callback $app-callback)))
+  (alias core export $a "cancel-cleanup" (core func $cancel-cleanup))
+  (func (export "cancel-cleanup") async (param "n" u32) (result u32)
+    (canon lift (core func $app-pause) async (callback $cancel-cleanup)))
+  (func (export "cancel-stack-cleanup") async
+    (canon lift (core func $a "cancel-stack-cleanup") async))
   (alias core export $a "direct" (core func $app-direct))
   (func (export "direct") async (param "n" u32) (result u32)
     (canon lift (core func $app-direct) async))

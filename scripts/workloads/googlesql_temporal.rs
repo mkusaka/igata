@@ -623,7 +623,11 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             ],
         ) => add(
             v,
-            if name.ends_with("sub") {
+            if name == "time_sub" && *n == i64::MIN {
+                // Remove whole days before negating the interval.
+                let units_per_day = DAY / magnitude(part).ok_or(RANGE)?;
+                -(*n % units_per_day)
+            } else if name.ends_with("sub") {
                 n.checked_neg().ok_or(RANGE)?
             } else {
                 *n
@@ -687,6 +691,56 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         }
         _ => return Err(format!("unsupported temporal call {name}")),
     })
+}
+
+#[test]
+fn time_sub_wraps_minimum_int64_interval() -> ResultOf<()> {
+    let input = Time("12:34:56.123456".parse()?);
+    let mut db = Database::new(vec![Table {
+        name: "time_offsets".into(),
+        columns: vec![
+            ("id".into(), Type::Int64),
+            ("t".into(), Type::Time),
+            ("n".into(), Type::Int64),
+        ],
+        rows: vec![
+            vec![Int(1), input.clone(), Int(i64::MIN)],
+            vec![Int(2), input.clone(), Int(i64::MIN + 1)],
+            vec![Int(3), input, Null],
+            vec![Int(4), Null, Int(i64::MIN)],
+        ],
+    }])?;
+    let r = db.query(
+        "SELECT TIME_SUB(t, INTERVAL n HOUR), TIME_SUB(t, INTERVAL n MINUTE),
+           TIME_SUB(t, INTERVAL n SECOND), TIME_SUB(t, INTERVAL n MILLISECOND),
+           TIME_SUB(t, INTERVAL n MICROSECOND)
+         FROM time_offsets ORDER BY id",
+    )?;
+    let times = |row: [&str; 5]| -> ResultOf<Vec<Value>> {
+        row.into_iter().map(|time| time.parse().map(Time)).collect()
+    };
+    assert_eq!(
+        r.rows,
+        [
+            times([
+                "20:34:56.123456",
+                "06:42:56.123456",
+                "04:05:04.123456",
+                "19:47:51.931456",
+                "16:35:50.899264",
+            ])?,
+            times([
+                "19:34:56.123456",
+                "06:41:56.123456",
+                "04:05:03.123456",
+                "19:47:51.930456",
+                "16:35:50.899263",
+            ])?,
+            vec![Null; 5],
+            vec![Null; 5],
+        ]
+    );
+    Ok(())
 }
 
 #[test]

@@ -92,6 +92,36 @@ fn main() {
     assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(16))));
     assert_eq!(vm.component_drive(), Ok(0));
     assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(32))));
+    for (explicit, completed) in [(true, 32), (false, 33)] {
+        let ComponentCall::Pending(token) = vm.component_start("cancel-cleanup", &[N(0)]).unwrap()
+        else {
+            panic!("cancellation callback did not yield on entry");
+        };
+        vm.host.cancel = !explicit;
+        assert!(matches!(
+            vm.component_poll(token, explicit),
+            Ok(ComponentCall::Cancelled)
+        ));
+        assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(completed))));
+        assert_eq!(vm.component_drive(), Ok(0));
+        assert_eq!(
+            vm.invoke_component("completed", &[]),
+            Ok(Some(N(completed + 1)))
+        );
+        vm.host.cancel = false;
+    }
+    vm.set_legacy_wait_cancellation(true);
+    let ComponentCall::Pending(token) = vm.component_start("cancel-stack-cleanup", &[]).unwrap()
+    else {
+        panic!("stackful cancellation guest did not yield on entry");
+    };
+    vm.host.cancel = true;
+    assert!(matches!(vm.component_poll(token, false), Ok(ComponentCall::Cancelled)));
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(34))));
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(35))));
+    vm.host.cancel = false;
+    vm.set_legacy_wait_cancellation(false);
     assert_eq!(vm.rt.limits.max_stack_values, stack);
     let mut pending = vec![];
     for n in 0..64 {

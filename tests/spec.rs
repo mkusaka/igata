@@ -1,5 +1,5 @@
 //! Run selected, pinned WebAssembly specification scripts on generated code.
-use std::{fmt::Write, fs, path::Path, process::Command};
+use std::{collections::BTreeMap, fmt::Write, fs, path::Path, process::Command};
 use wast::{
     Wast, WastArg, WastDirective, WastExecute, WastRet,
     core::{
@@ -188,12 +188,12 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             | "linking3"
     );
     #[cfg(feature = "components")]
-    let mut ids = std::collections::BTreeMap::new();
+    let mut ids = BTreeMap::new();
     #[cfg(feature = "components")]
     let mut events = Vec::new();
     let mut current_id = None;
     #[cfg(feature = "components")]
-    let mut definitions = std::collections::BTreeMap::new();
+    let mut definitions = BTreeMap::new();
     #[cfg(feature = "components")]
     if matches!(
         name,
@@ -240,7 +240,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     let mut registration = None;
     let mut exported = None;
     let mut imported = None;
-    let mut global_index = None;
+    let mut globals = BTreeMap::new();
     for directive in script.directives {
         let line = directive.span().linecol_in(source).0 + 1;
         #[cfg(feature = "components")]
@@ -317,7 +317,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 writeln!(
                     lines,
                     "register-global\t{}",
-                    global_index.expect("missing global export")
+                    globals.get("g").expect("missing global export")
                 )
                 .unwrap();
                 continue;
@@ -386,31 +386,16 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 continue;
             }
             AssertReturn {
-                exec:
-                    WastExecute::Get {
-                        module: None,
-                        global,
-                        ..
-                    },
+                exec: WastExecute::Get { module, global, .. },
                 results,
                 ..
-            } => {
+            } if module.is_none() || module.map(|id| id.name()) == current_id => {
                 assert_eq!(results.len(), 1);
                 let value = expected(results.into_iter().next().unwrap()).unwrap();
-                let bytes = fs::read(&input).unwrap();
-                let mut found = false;
-                for part in wasmparser::Parser::new(0).parse_all(&bytes) {
-                    if let wasmparser::Payload::ExportSection(s) = part.unwrap() {
-                        for e in s {
-                            let e = e.unwrap();
-                            if e.kind == wasmparser::ExternalKind::Global && e.name == global {
-                                writeln!(lines, "get-value\t{}\t{value}", e.index).unwrap();
-                                found = true;
-                            }
-                        }
-                    }
-                }
-                assert!(found);
+                let index = globals
+                    .get(global)
+                    .unwrap_or_else(|| panic!("{name}:{line}: unknown global {global}"));
+                writeln!(lines, "get-value\t{index}\t{value}").unwrap();
                 invoked += 1;
                 continue;
             }
@@ -440,8 +425,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     igata::validate_metadata(&bytes)
                         .unwrap_or_else(|e| panic!("{name}:{line}: {e}"));
                 }
-                let (tag_export, tag_import, global) = fixture_bindings(&bytes);
-                global_index = global;
+                let (tag_export, tag_import) = fixture_bindings(&bytes, &mut globals);
                 exported = tag_export;
                 imported = registered.then_some(tag_import.unwrap_or(u32::MAX));
                 fs::write(&input, bytes).unwrap();
@@ -598,8 +582,12 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
 
 // This fixture models a single stateless no-argument throwing import.
 // Resolve its identity from each guest's own tag namespace.
-fn fixture_bindings(bytes: &[u8]) -> (Option<u32>, Option<u32>, Option<u32>) {
-    let mut global = None;
+fn fixture_bindings(
+    bytes: &[u8],
+    globals: &mut BTreeMap<String, u32>,
+) -> (Option<u32>, Option<u32>) {
+    // Negative directives reuse the input file without replacing the active guest.
+    globals.clear();
     use wasmparser::{ExternalKind, Parser, Payload, TypeRef};
     let mut index = 0;
     let mut imported = None;
@@ -620,8 +608,8 @@ fn fixture_bindings(bytes: &[u8]) -> (Option<u32>, Option<u32>, Option<u32>) {
             Payload::ExportSection(exports) => {
                 for export in exports {
                     let e = export.unwrap();
-                    if e.kind == ExternalKind::Global && e.name == "g" {
-                        global = Some(e.index);
+                    if e.kind == ExternalKind::Global {
+                        globals.insert(e.name.to_owned(), e.index);
                     }
                     if e.kind == ExternalKind::Tag && e.name == "e0" {
                         exported = Some(e.index);
@@ -631,7 +619,7 @@ fn fixture_bindings(bytes: &[u8]) -> (Option<u32>, Option<u32>, Option<u32>) {
             _ => {}
         }
     }
-    (exported, imported, global)
+    (exported, imported)
 }
 
 fn execute_module(
@@ -674,7 +662,7 @@ fn mixed_reference_results() {
     let dir = std::env::temp_dir().join(format!("igata-spec-mixed-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let source = r#"
-        (module
+        (module $active
           (type $s (struct))
           (global (export "n") i32 (i32.const 42))
           (global (export "lanes") v128 (v128.const i64x2 7 -2))
@@ -682,11 +670,12 @@ fn mixed_reference_results() {
             i32.const 7
             i32.const 3 ref.i31
             struct.new $s))
-        (assert_return (get "n") (i32.const 42))
+        (assert_invalid (module (func (result i32))) "type mismatch")
+        (assert_return (get $active "n") (i32.const 42))
         (assert_return (get "lanes") (v128.const i64x2 7 -2))
         (assert_return (invoke "mixed") (i32.const 7) (ref.i31) (ref.struct))
     "#;
-    assert_eq!(script(&dir, "mixed", source), (3, 0));
+    assert_eq!(script(&dir, "mixed", source), (3, 1));
     fs::remove_dir_all(dir).unwrap();
 }
 
