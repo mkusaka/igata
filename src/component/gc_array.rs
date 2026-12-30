@@ -106,7 +106,7 @@ pub(super) fn constructor<'a>(s: &ComponentAliasSectionReader<'a>) -> Option<&'a
         .or_else(|| name.strip_prefix("handle-"))
         .or_else(|| {
             name.strip_prefix("spawn-")
-                .filter(|s| s.starts_with("table-"))
+                .filter(|s| s.starts_with("table-") || s.starts_with("local-"))
         })
 }
 pub(super) fn wide(
@@ -138,6 +138,13 @@ pub(super) fn wide(
             types.memory_at(scope.memory(src)).memory64
         }
         Some("69") if src < types.table_count() => types.table_at(src).table64,
+        Some("local") if src < types.table_count() => {
+            let table = types.table_at(src);
+            if table.shared || table.element_type != wasmparser::RefType::FUNCREF {
+                return Err("cooperative spawn requires a private function table".into());
+            }
+            table.table64
+        }
         Some("table") if src < types.table_count() => {
             let table = types.table_at(src);
             if !table.shared || Some(table.element_type) != wasmparser::RefType::FUNCREF.shared() {

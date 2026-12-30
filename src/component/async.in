@@ -9,6 +9,7 @@ enum Async {
     ThreadIndex,
     Parallelism,
     Spawn(Option<usize>, u8),
+    Cooperative(Option<usize>, u8),
     ThreadNew(usize, u8),
     ResumeLater,
     Switch(bool, bool, bool),
@@ -533,6 +534,19 @@ impl<H: Host> Instance<H> {
             }
             ThreadIndex => return one(self.thread_group()?.active),
             Parallelism => return one(self.scheduler().agents.as_ref().map_or(1, |g| g.limit)),
+            Cooperative(table, bits) => {
+                let index = *args.first().ok_or(BAD)?;
+                let capture = *args.get(1).ok_or(BAD)?;
+                let entry = match table {
+                    Some(t) => self.rt.table_get_at(t, index)?,
+                    None => index,
+                };
+                let thread = self.new_closure(entry, bits, capture)?;
+                if thread != u32::MAX {
+                    self.resume_later(thread)?;
+                }
+                return one(thread);
+            }
             Spawn(table, bits) => {
                 let index = *args.first().ok_or(BAD)?;
                 let capture = *args.get(1).ok_or(BAD)?;
