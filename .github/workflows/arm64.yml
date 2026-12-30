@@ -5,12 +5,16 @@ on:
     branches: [main]
     paths:
       - .github/workflows/arm64.yml
+      - src/lib.rs
+      - src/lower.rs
       - src/simd*
       - src/simd/**
       - src/component/graph.rs
       - tests/simd.rs
       - tests/flex.rs
       - tests/fixtures/simd.cjs
+      - tests/fixtures/vectors.in
+      - tests/guests/vectors.wat
       - tests/fixtures/root-values.in
       - tests/guests/root-values.wat
       - tests/fixtures/reexport.in
@@ -39,6 +43,9 @@ jobs:
           rustc --print cfg | grep -Fx 'target_feature="neon"'
           node --version
       - name: Compare SIMD with V8 and portable arithmetic
+        timeout-minutes: 20
+        env:
+          IGATA_SIMD_PROFILE_MATRIX: "1"
         run: cargo test --locked --features native-simd --lib --test simd --test flex
       - name: Run generated component guests
         run: cargo test --locked --features components --test component component_start_order_and_traps -- --exact

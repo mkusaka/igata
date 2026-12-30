@@ -85,7 +85,6 @@ fn generated_guest_preserves_high_bits_and_traps() {
             .as_nanos()
     ));
     fs::create_dir(&root).unwrap();
-    let dir = root.join("guest");
     let input = root.join("vectors.wat");
     let mut wat = include_str!("guests/vectors.wat")
         .trim_end()
@@ -95,38 +94,46 @@ fn generated_guest_preserves_high_bits_and_traps() {
     wat.push_str(&specialized_functions());
     wat.push(')');
     fs::write(&input, wat).unwrap();
-    igata::generate(
-        &input,
-        &dir,
-        &igata::Options {
-            split_crates: 3,
-            ..Default::default()
-        },
-    )
-    .unwrap();
     let runner = include_str!("fixtures/vectors.in")
         .trim_end()
         .strip_suffix('}')
         .unwrap();
-    fs::write(
-        dir.join("src/main.rs"),
-        format!("{runner}{SPECIALIZED_CHECKS}}}"),
-    )
-    .unwrap();
-    assert!(
-        Command::new(env!("CARGO"))
+    let driver = format!("{runner}{SPECIALIZED_CHECKS}}}");
+    let profiles: &[&str] = if std::env::var_os("IGATA_SIMD_PROFILE_MATRIX").is_some() {
+        &["dev", "fast-build", "balanced", "speed", "size"]
+    } else {
+        &["dev"]
+    };
+    for &profile in profiles {
+        let dir = root.join(profile);
+        let release = profile != "dev";
+        igata::generate(
+            &input,
+            &dir,
+            &igata::Options {
+                split_crates: 3,
+                profile: if release { profile.into() } else { String::new() },
+                ..Default::default()
+            },
+        )
+        .unwrap_or_else(|err| panic!("could not generate {profile} SIMD guest: {err}"));
+        fs::write(dir.join("src/main.rs"), &driver).unwrap();
+
+        let mut cargo = Command::new(env!("CARGO"));
+        cargo
             .args(["run", "--quiet", "-j1", "--offline", "--manifest-path"])
             .arg(dir.join("Cargo.toml"))
-            .args(if cfg!(feature = "native-simd") {
-                &["--features", "native-simd"][..]
-            } else {
-                &[]
-            })
             .env("CARGO_PROFILE_DEV_PANIC", "abort")
-            .status()
-            .unwrap()
-            .success()
-    );
+            .env("CARGO_PROFILE_RELEASE_PANIC", "abort");
+        if cfg!(feature = "native-simd") {
+            cargo.args(["--features", "native-simd"]);
+        }
+        if release {
+            cargo.arg("--release");
+        }
+        let status = cargo.status().unwrap();
+        assert!(status.success(), "{profile} SIMD guest exited with {status}");
+    }
     fs::remove_dir_all(root).unwrap();
 }
 
