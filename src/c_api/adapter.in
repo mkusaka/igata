@@ -25,7 +25,7 @@ enum Resource {
     Function(usize),
     Global(usize, bool, bool),
     Table(usize, bool),
-    Memory(usize, bool),
+    Memory(usize, bool, bool),
     Tag,
 }
 
@@ -70,7 +70,7 @@ pub type Callback = extern "C" fn(usize, usize, u64, usize, Packet) -> Packet;
 #[derive(Clone)]
 struct Bindings {
     globals: Vec<CellHandle>,
-    memories: Vec<MemoryHandle>,
+    memories: Vec<MemorySource>,
     tables: Vec<BoundTable>,
     tags: Vec<u64>,
     payload: Option<Box<Packet>>,
@@ -212,10 +212,18 @@ impl Host for Bindings {
     fn bind_tables(&self, rt: &mut Runtime) -> Result<(), Trap> {
         rt.bind_tables(self.id, &self.tables)
     }
-    fn bind_memory(&self, index: usize, memory: &mut Runtime) -> Result<(), Trap> {
-        let handle = self.memories.get(index).ok_or(Trap::UnknownImport)?;
-        let host = handle.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
-        memory.bind_import(&host)
+    fn bind_memory(&self, index: usize, target: &mut Runtime) -> Result<(), Trap> {
+        match self.memories.get(index).ok_or(Trap::UnknownImport)? {
+            MemorySource::Host(handle) => {
+                let host = handle.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+                target.bind_import(&host)
+            }
+            MemorySource::Guest(id, index) => {
+                let source = instance(*id)?;
+                let mut vm = source.lock()?;
+                target.bind_import(memory(&mut vm.rt, *index)?)
+            }
+        }
     }
     fn global128(&mut self, _: &str, _: &str) -> Result<u128, Trap> {
         let cell = self.globals.get(self.next_global).ok_or(Trap::UnknownImport)?;
@@ -257,6 +265,11 @@ impl Guest {
 
 type CellHandle = Arc<Mutex<u128>>;
 type MemoryHandle = Arc<Mutex<Runtime>>;
+#[derive(Clone)]
+enum MemorySource {
+    Host(MemoryHandle),
+    Guest(u64, usize),
+}
 struct Registry {
     globals: BTreeMap<u64, (CellHandle,u64)>,
     memories: BTreeMap<u64, MemoryHandle>,
@@ -380,7 +393,11 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         for slot in MEMORY_SLOTS {
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
             if p.count != 1 { return Err(Trap::UnknownImport); }
-            bindings.memories.push(host_memory(p.words[0])?);
+            bindings.memories.push(if p.high[0] == 0 {
+                MemorySource::Host(host_memory(p.words[0])?)
+            } else {
+                MemorySource::Guest(p.high[0], usize::try_from(p.words[0]).map_err(|_| Trap::UnknownImport)?)
+            });
         }
         for slot in TABLE_SLOTS {
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
@@ -583,7 +600,7 @@ pub extern "C" fn igata_abi_resource(id: u64, slot: usize, op: u32, a: u64, b: u
                 };
                 if shared { rt.entities(false, access) } else { access(rt) }
             }
-            Resource::Memory(index, wide) => {
+            Resource::Memory(index, wide, _) => {
                 let value = match op {
                     0 => memory(rt, index)?.size(),
                     1 => {
@@ -703,15 +720,11 @@ pub extern "C" fn igata_abi_data(id: u64, slot: usize) -> *mut u8 {
             let mut mem = handle.lock().ok()?;
             return mem.with_memory_mut(|buf| (!buf.is_empty()).then(|| buf.as_mut_ptr()));
         }
-        let Resource::Memory(index, _) = *RESOURCES.get(slot)? else { return None; };
+        let Resource::Memory(index, _, false) = *RESOURCES.get(slot)? else { return None; };
         let guest = instance(id).ok()?;
         let mut vm = guest.lock().ok()?;
         let mem = memory(&mut vm.rt, index).ok()?;
-        if mem.shared_memory(0).is_some() || mem.memory.is_empty() {
-            None
-        } else {
-            Some(mem.memory.as_mut_ptr())
-        }
+        mem.with_memory_mut(|buf| (!buf.is_empty()).then(|| buf.as_mut_ptr()))
     };
     borrow().unwrap_or(std::ptr::null_mut())
 }
@@ -737,7 +750,7 @@ pub extern "C" fn igata_abi_memory(
             vm = guest.lock()?;
             let index = if slot == usize::MAX {
                 0
-            } else if let Some(Resource::Memory(i, _)) = RESOURCES.get(slot) {
+            } else if let Some(Resource::Memory(i, _, _)) = RESOURCES.get(slot) {
                 *i
             } else {
                 return Err(Trap::InvalidArguments);

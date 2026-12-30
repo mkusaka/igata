@@ -1,0 +1,20 @@
+
+// An exported memory can be mounted by another instance. Charge the
+// provider alongside each importer and preserve the original wait rules
+// even when an ordinary private buffer uses the shared lock for aliasing.
+impl Runtime {
+    #[doc(hidden)]
+    pub fn register_export(&mut self, index: usize, shared: bool) -> Result<(), Trap> {
+        let mem = if index == 0 { &*self } else {
+            self.extra.get(index - 1).ok_or(Trap::InvalidArguments)?
+        };
+        let mut state = mem.shared.as_ref().ok_or(Trap::InvalidArguments)?.lock();
+        state.private = !shared;
+        state.register_import(
+            self.growth_budget.as_ref().ok_or(Trap::InvalidArguments)?,
+            index,
+            u64::from(self.limits.max_pages),
+            mem.page_size,
+        )
+    }
+}

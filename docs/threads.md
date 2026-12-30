@@ -47,6 +47,18 @@ protected sum of 110,592, joins all workers, and reports success through
 WASI stdout. The host checks the exit status, the output and child traps.
 A local Ohm and mold run passed 64 repeats of this generated test.
 
+## Ordered memory operations
+
+The AOT reader and the runtime `func.new` decoder accept explicit `seqcst`
+and `acqrel` orderings after a memory index. Read-modify-write operations
+encode the acquire and release halves in separate nibbles. Execution uses
+the stronger sequential ordering in both cases. Offsets are unsigned 64-bit
+LEBs, including padded encodings. For a memory32 or an array, validation
+also constrains the decoded value to fit in 32 bits. The [ordering
+matrix](../tests/atomic_ordering.rs) compares all 63 scalar opcodes on
+memory32 and memory64 against an integer model, including short-width
+compare-exchange, bad orderings and traps.
+
 ## Shared globals, tables and managed objects
 
 Instances publish declared shared entities after initialization. Forks share
