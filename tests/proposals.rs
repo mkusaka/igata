@@ -176,6 +176,69 @@ fn flexible_vectors() {
 }
 
 #[test]
+fn language_profiles_filter_advisory_hints_at_installation() {
+    let temp = Temp::new("profile-hints");
+    let input = temp.0.join("hints.wat");
+    fs::write(
+        &input,
+        r#"(module
+        (type $t (func (result i32))) (memory 1) (env $e)
+        (data $code_ok "\00\41\2a\0b")
+        (data $code_float "\00\43\00\00\00\00\1a\41\07\0b")
+        (data $code_simd "\00\41\00\fd\0f\1a\41\08\0b")
+        (data $code_pause "\00\fe\04\41\09\0b")
+        (data $code_half "\00\43\00\00\00\00\fd\a0\02\1a\41\0a\0b")
+        (data $code_round "\00\43\00\00\00\00\fc\80\01\1a\41\0b\0b")
+        (func (export "run") (param i32) (result i32)
+          i32.const 0 local.get 0 func.new 0 $t $e call_ref $t))"#,
+    )
+    .unwrap();
+    for profile in ["scalar", "deterministic", "full"] {
+        let out = temp.0.join(profile);
+        igata::generate(
+            &input,
+            &out,
+            &igata::Options {
+                wasm_profile: profile.into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let driver = r#"use igata_guest::{Instance, Limits, Trap};
+        fn main() {
+            let mut g = Instance::new((), Limits::default()).unwrap();
+            let scalar = "PROFILE" == "scalar";
+            let deterministic = "PROFILE" == "deterministic";
+            for (bytes, value, allowed) in [
+                (&[0,65,42,11][..], 42, true),
+                (&[0,67,0,0,0,0,26,65,7,11], 7, !deterministic),
+                (&[0,65,0,253,15,26,65,8,11], 8, !scalar),
+                (&[0,254,4,65,9,11], 9, !deterministic),
+                (&[0,67,0,0,0,0,253,160,2,26,65,10,11], 10, !scalar && !deterministic),
+                (&[0,67,0,0,0,0,252,128,1,26,65,11,11], 11, !deterministic),
+            ] {
+                let expected = if allowed { Ok(value) } else { Err(Trap::Unreachable) };
+                g.rt.memory[..bytes.len()].copy_from_slice(bytes);
+                assert_eq!(g.export_run(bytes.len() as i32),expected,"hint {value}");
+                // Insert a nop so this call cannot match the precompiled body.
+                g.rt.memory[2..=bytes.len()].copy_from_slice(&bytes[1..]);
+                g.rt.memory[1] = 1;
+                assert_eq!(g.export_run(bytes.len() as i32 + 1),expected,"fallback {value}");
+            }
+        }"#;
+        fs::write(out.join("src/main.rs"), driver.replace("PROFILE", profile)).unwrap();
+        assert!(
+            Command::new(env!("CARGO"))
+                .args(["run", "--offline", "--quiet", "-j1"])
+                .current_dir(&out)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+}
+
+#[test]
 fn language_profiles() {
     let tmp = Temp::new("language");
     for (i, (profile, body, valid)) in [
