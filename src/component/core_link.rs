@@ -6,9 +6,15 @@ use wasm_encoder::{Component, InstanceSection, ModuleArg, RawSection};
 /// Instantiate providers in order and expose the final module's exports.
 /// Every provider is instantiated once. Replay its start before later active segments.
 pub fn link_core(providers: &[(&str, &[u8])], consumer: &[u8]) -> Result<Vec<u8>, String> {
-    link(providers, consumer).map_err(|e| e.to_string())
+    link_core_named(providers, consumer, false)
 }
-fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8>> {
+
+/// Optionally expose provider functions as `provider/export` on the same linked instance.
+/// Ambiguous export names are rejected.
+pub fn link_core_named(providers: &[(&str, &[u8])], consumer: &[u8], expose: bool) -> Result<Vec<u8>, String> {
+    link(providers, consumer, expose).map_err(|e| e.to_string())
+}
+fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], expose: bool) -> Res<Vec<u8>> {
     let mut component = Component::new();
     let mut declarations = InstanceSection::new();
     let mut names = BTreeMap::new();
@@ -94,6 +100,25 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
             linker.exports.insert(e.name.into(), sym);
         } else {
             linker.public_items.push((e.name, e.kind, sym.defined()?));
+        }
+    }
+    if expose {
+        let mut used = result.keys().map(|s| s.to_string()).collect::<BTreeSet<_>>();
+        for ((name, module), instance) in providers.iter().zip(&instances) {
+            for part in Parser::new(0).parse_all(module) {
+                if let Payload::ExportSection(section) = part? {
+                    for e in section {
+                        let e = e?;
+                        if matches!(e.kind, ExternalKind::Func | ExternalKind::FuncExact) {
+                            let key = format!("{name}/{}", e.name);
+                            if !used.insert(key.clone()) {
+                                return Err("ambiguous linked export".into());
+                            }
+                            linker.exports.insert(key, instance[e.name]);
+                        }
+                    }
+                }
+            }
         }
     }
     let bytes = linker.encode()?;

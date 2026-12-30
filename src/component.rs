@@ -34,7 +34,7 @@ mod core_link;
 pub(crate) mod draft;
 mod linker;
 mod result_types;
-pub use core_link::link_core;
+pub use core_link::{link_core, link_core_named};
 fn features() -> WasmFeatures {
     WasmFeatures::default()
         | WasmFeatures::COMPONENT_MODEL
