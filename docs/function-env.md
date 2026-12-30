@@ -71,6 +71,12 @@ both operands of `memory.copy` independently. Address types, alignment
 limits and offset widths are checked before a candidate becomes eligible.
 The usual runtime bounds checks and growth limits apply when executing it.
 
+Multibyte array addresses instead carry a type binding and consume the
+array reference before the byte address. Scalar, SIMD and lane operations
+can span packed or unpacked elements. The runtime checks bounds before
+writing any byte, rejects stores to immutable arrays, and uses the shared
+entity lock for shared array types.
+
 ## Types, tables and tags
 
 The six [environment import kinds](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md#environment-section)
@@ -88,8 +94,10 @@ table size, typed reference table reads, writes, growth, copy and fill.
 A throw maps its tag back into the module, so an enclosing compiled
 handler sees the same payload as for a direct throw. The runtime supports
 `try_table`, tagged and catch-all handlers, exception references and
-`throw_ref`. Each call records the handler chain at its instruction
-index. A callee that throws can resume the matching handler in the parent,
+`throw_ref`. Legacy `try`, `catch`, `catch_all`, `delegate` and `rethrow`
+use the same exception store. Each active catch keeps its exception in
+a protected register below its operands. Each call records the handler
+chain at its instruction index. A callee that throws can resume the matching handler in the parent,
 including when that callee uses static guest code.
 
 ## Runtime heap values
@@ -150,9 +158,10 @@ invalid targets, nulls and reuse.
   The runtime accepts up to 50,000
   parameters and locals combined. It supports wide arithmetic, memory
   discard, pause and explicit atomic ordering. The memory lock provides
-  stronger ordering for acquire and release operations. Nested function
-  environments are outside the current decoder. The draft defines no environment imports for data or element
-  segments, so segment-index instructions are rejected.
+  stronger ordering for acquire and release operations. The draft has no
+  import kind for an environment, data segment or element segment.
+  A nested `func.new` and segment-index instructions therefore have no
+  valid target and fail validation.
 - Runtime decoding charges one fuel unit per byte. Each executed instruction
   and the final return charge a unit. Live register and call frames obey
   normal limits. Retained decoded programs cost the input length plus one

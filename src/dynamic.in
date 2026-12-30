@@ -145,6 +145,7 @@ struct Program {
 }
 #[derive(Debug)]
 struct Handlers {
+    legacy: bool,
     outer: Option<usize>,
     arms: Vec<(Option<u32>, bool, usize)>,
 }
@@ -175,6 +176,7 @@ enum Op {
     RefEq,
     Throw(u32, usize),
     ThrowRef,
+    Rethrow(usize),
     Pause,
     Wide(u8),
     Discard(usize),
@@ -186,7 +188,7 @@ enum Op {
     Const(u128),
     Unary(u8),
     Binary(u8),
-    Access(u8, usize, u64),
+    Access(u8, Address, u64),
     Size(usize),
     Grow(usize),
     Fill(usize),
@@ -194,7 +196,51 @@ enum Op {
     Atomic(u8, usize, u64, usize),
     Fence,
     Vector(u32, usize, u128),
-    VecMem(u32, usize, u64, usize),
+    VecMem(u32, Address, u64, usize),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Address {
+    Memory(usize, Ty),
+    Array(Ty, usize),
+}
+impl Address {
+    fn validate(self, s: &mut Stack) -> R<()> {
+        match self {
+            Self::Memory(_, t) => {
+                s.pop(t)?;
+            }
+            Self::Array(t, _) => s.consume(&[t, I])?,
+        }
+        Ok(())
+    }
+    fn base(self, i: usize) -> usize {
+        i - usize::from(matches!(self, Self::Array(..)))
+    }
+    fn access<T>(
+        self,
+        rt: &mut Runtime,
+        x: &[u64],
+        i: usize,
+        off: u64,
+        write: bool,
+        f: impl FnOnce(&mut [u8], u64, u64) -> R<T>,
+    ) -> R<T> {
+        match self {
+            Self::Memory(m, _) => memory(rt, m)?.with_memory_mut(|bytes| f(bytes, x[i], off)),
+            Self::Array(t, width) => {
+                let access = |rt: &mut Runtime| {
+                    rt.heap
+                        .array_bytes(x[i - 1], width, x[i], off, write, |bytes| f(bytes, 0, 0))
+                };
+                if t & SHARED != 0 {
+                    rt.entities(true, access)
+                } else {
+                    access(rt)
+                }
+            }
+        }
+    }
 }
 
 fn program(rt: &Runtime, id: usize) -> R<&Arc<Program>> {
@@ -339,8 +385,36 @@ impl Bytes<'_> {
             value(t as Ty)
         }
     }
-    fn memarg(&mut self, site: &Site, max: u8, atomic: Option<u8>) -> R<(usize, Ty, u64)> {
+    fn memarg(
+        &mut self,
+        site: &Site,
+        max: u8,
+        atomic: Option<u8>,
+        write: bool,
+    ) -> R<(Address, u64)> {
         let flags = self.idx()?;
+        if flags & 32 != 0 {
+            if atomic.is_some() || flags & !32 > max as usize {
+                return Err(BAD);
+            }
+            let t = site.types.get(self.idx()?).ok_or(BAD)?;
+            if kind(t.ty) != ARRAY {
+                return Err(BAD);
+            }
+            let field = t.fields.first().ok_or(BAD)?;
+            if write && !field.mutable {
+                return Err(BAD);
+            }
+            let width = match (field.ty, field.bits) {
+                (I, 8) => 1,
+                (I, 16) => 2,
+                (I | F, 0) => 4,
+                (L | D, 0) => 8,
+                (V, 0) => 16,
+                _ => return Err(BAD),
+            };
+            return Ok((Address::Array(t.ty, width), self.leb(32, false)?));
+        }
         let i = if flags & 64 != 0 { self.idx()? } else { 0 };
         if flags & 16 != 0 {
             let n = atomic.ok_or(BAD)?;
@@ -355,7 +429,7 @@ impl Bytes<'_> {
         }
         let &(mem, t) = site.memories.get(i).ok_or(BAD)?;
         let off = self.leb(if t == I { 32 } else { 64 }, false)?;
-        Ok((mem, t, off))
+        Ok((Address::Memory(mem, t), off))
     }
 }
 
@@ -370,6 +444,7 @@ fn value(t: Ty) -> R<Ty> {
 }
 
 struct Block {
+    legacy: Option<usize>,
     init_height: usize,
     scope: Option<usize>,
     kind: u8,
@@ -456,6 +531,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     let mut s = Stack {
         types: vec![],
         blocks: vec![Block {
+            legacy: None,
             init_height: 0,
             scope: None,
             kind: 0,
@@ -501,7 +577,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 Op::Trap
             }
             1 => Op::Nop,
-            2..=4 | 31 => {
+            2..=4 | 6 | 31 => {
                 if op == 4 {
                     s.pop(I)?;
                 }
@@ -526,7 +602,14 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.consume(params)?;
                 let base = s.types.len();
                 s.types.extend_from_slice(params);
-                let scope = if op == 31 {
+                let scope = if op == 6 {
+                    handlers.push(Handlers {
+                        legacy: true,
+                        outer,
+                        arms: Vec::new(),
+                    });
+                    Some(handlers.len() - 1)
+                } else if op == 31 {
                     let mut arms = Vec::new();
                     for _ in 0..r.idx()? {
                         let kind = r.byte()?;
@@ -545,20 +628,25 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         let (label, types) = s.target(r.idx()?)?;
                         let by_ref = kind & 1 != 0;
                         if types.len() != args.len() + usize::from(by_ref)
-                            || !types.starts_with(args)
-                            || by_ref && types.last() != Some(&EXN)
+                            || !args.iter().zip(types).all(|(&a, &t)| subtype(a, t))
+                            || by_ref && !subtype(EXN | REQUIRED, types[args.len()])
                         {
                             return Err(BAD);
                         }
                         arms.push((tag, by_ref, label));
                     }
-                    handlers.push(Handlers { outer, arms });
+                    handlers.push(Handlers {
+                        legacy: false,
+                        outer,
+                        arms,
+                    });
                     Some(handlers.len() - 1)
                 } else {
                     outer
                 };
                 let count = if op == 3 { params.len() } else { result.len() };
                 s.blocks.push(Block {
+                    legacy: if op == 6 { scope } else { None },
                     init_height: writes.len(),
                     scope,
                     kind: op,
@@ -576,7 +664,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 });
                 if op == 4 { Op::If(0) } else { Op::Nop }
             }
-            5 | 11 => {
+            5 | 7 | 11 | 24 | 25 => {
                 let result = s.blocks.last().ok_or(BAD)?.result.clone();
                 s.consume(&result)?;
                 let mut b = s.blocks.pop().ok_or(BAD)?;
@@ -586,13 +674,56 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 if s.types.len() != b.base {
                     return Err(BAD);
                 }
+                let caught = matches!(b.kind, 7 | 25);
+                if caught {
+                    // Each legacy catch keeps the exception in one hidden
+                    // register below its operand stack, surviving calls.
+                    b.base -= 1;
+                    s.types.truncate(b.base);
+                }
+                if op == 24 {
+                    if b.kind != 6 {
+                        return Err(BAD);
+                    }
+                    let target = s.blocks.iter().rev().nth(r.idx()?).ok_or(BAD)?;
+                    handlers[b.legacy.ok_or(BAD)?].outer = target.scope;
+                }
                 if b.kind == 4 {
                     if op == 11 && result != b.params {
                         return Err(BAD);
                     }
                     code[b.start].1 = Op::If(code.len() + 1);
                 }
-                if op == 5 {
+                if matches!(op, 7 | 25) {
+                    if !matches!(b.kind, 6 | 7) {
+                        return Err(BAD);
+                    }
+                    let handler = &mut handlers[b.legacy.ok_or(BAD)?];
+                    let (tag, args): (_, &[Ty]) = if op == 7 {
+                        let (tag, ty) = site.tags.get(r.idx()?).ok_or(BAD)?;
+                        if !ty.results.is_empty() {
+                            return Err(BAD);
+                        }
+                        (Some(*tag), ty.params)
+                    } else {
+                        (None, &[])
+                    };
+                    handler.arms.push((tag, false, labels.len()));
+                    b.scope = handler.outer;
+                    b.kind = op;
+                    b.dead = false;
+                    b.base += 1;
+                    s.types.push(EXN | REQUIRED);
+                    s.types.extend_from_slice(args);
+                    labels.push(Label {
+                        dest: code.len() + 1,
+                        base: local + b.base,
+                        count: args.len(),
+                    });
+                    let label = b.label;
+                    s.blocks.push(b);
+                    Op::Branch(label, false)
+                } else if op == 5 {
                     if b.kind != 4 {
                         return Err(BAD);
                     }
@@ -610,7 +741,11 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                         labels[b.label].dest = code.len() + 1;
                     }
                     s.types.extend_from_slice(&result);
-                    Op::Nop
+                    if caught {
+                        Op::Branch(b.label, false)
+                    } else {
+                        Op::Nop
+                    }
                 }
             }
             12..=15 => {
@@ -657,6 +792,15 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.consume(ty.params)?;
                 s.unreachable();
                 Op::Throw(*tag, ty.params.len())
+            }
+            9 => {
+                let target = s.blocks.iter().rev().nth(r.idx()?).ok_or(BAD)?;
+                if !matches!(target.kind, 7 | 25) {
+                    return Err(BAD);
+                }
+                let slot = local + target.base - 1;
+                s.unreachable();
+                Op::Rethrow(slot)
             }
             10 => {
                 s.pop(EXN)?;
@@ -872,11 +1016,11 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     0x32 | 0x33 | 0x3d => (L, 1),
                     _ => (L, 2),
                 };
-                let (mem, addr, off) = r.memarg(site, align, None)?;
+                let (mem, off) = r.memarg(site, align, None, op >= 0x36)?;
                 if op >= 0x36 {
                     s.pop(value(t)?)?;
                 }
-                s.pop(addr)?;
+                mem.validate(&mut s)?;
                 if op < 0x36 {
                     s.push(t)?;
                 }
@@ -1042,7 +1186,7 @@ fn vector(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
             84..=91 => (op - 84) % 4,
             _ => 2,
         };
-        let (mem, t, offset) = r.memarg(site, align as u8, None)?;
+        let (mem, offset) = r.memarg(site, align as u8, None, matches!(op, 11 | 88..=91))?;
         let lane = if (84..=91).contains(&op) {
             let n = r.byte()? as usize;
             if n >= 16 >> align {
@@ -1055,7 +1199,7 @@ fn vector(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
         if matches!(op, 11 | 84..=91) {
             s.pop(V)?;
         }
-        s.pop(t)?;
+        mem.validate(s)?;
         if !matches!(op, 11 | 88..=91) {
             s.push(V)?;
         }
@@ -1125,7 +1269,9 @@ fn atomic(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
         }
         _ => return Err(BAD),
     };
-    let (mem, t, off) = r.memarg(site, align, Some(op))?;
+    let (Address::Memory(mem, t), off) = r.memarg(site, align, Some(op), false)? else {
+        return Err(BAD);
+    };
     let count = match op {
         0 => {
             s.consume(&[t, I])?;
@@ -1188,6 +1334,10 @@ fn catch(
             }
             let label = &p.labels[label];
             let mut at = label.base;
+            if handler.legacy {
+                x[at - 1] = ex;
+                hi[at - 1] = 0;
+            }
             if tag.is_some() {
                 let n = label.count - usize::from(by_ref);
                 if exception.low.len() != n {
@@ -1340,6 +1490,7 @@ pub fn run(
             Op::Throw(tag, n) => {
                 rt.pending = Some(rt.throw(tag, &x[h - n..h], &hi[h - n..h])?);
             }
+            Op::Rethrow(i) => rt.pending = Some(x[i]),
             Op::ThrowRef => rt.pending = Some(x[h - 1]),
             Op::Pause => std::hint::spin_loop(),
             Op::Wide(n) => {
@@ -1430,11 +1581,14 @@ pub fn run(
             Op::Unary(n) => x[h - 1] = unary(n, x[h - 1])?,
             Op::Binary(n) => x[h - 2] = binary(n, x[h - 2], x[h - 1])?,
             Op::Access(n, m, off) => {
-                let mem = memory(rt, m)?;
                 if n < 0x36 {
-                    x[h - 1] = mem.with_memory(|buf| Runtime::load_from(buf, n, x[h - 1], off))?;
+                    x[m.base(h - 1)] = m.access(rt, x, h - 1, off, false, |buf, addr, off| {
+                        Runtime::load_from(buf, n, addr, off)
+                    })?;
                 } else {
-                    mem.with_memory_mut(|buf| Runtime::store_to(buf, n, x[h - 2], off, x[h - 1]))?;
+                    m.access(rt, x, h - 2, off, true, |buf, addr, off| {
+                        Runtime::store_to(buf, n, addr, off, x[h - 1])
+                    })?;
                 }
             }
             Op::Size(m) => x[h] = memory(rt, m)?.size(),
@@ -1465,9 +1619,13 @@ pub fn run(
                 let input = matches!(n, 11 | 84..=91);
                 let i = if input { h - 2 } else { h - 1 };
                 let v = if input { get!(i + 1) } else { 0 };
-                let result = memory(rt, m)?
-                    .with_memory_mut(|bytes| vector_memory(bytes, n, x[i], off, lane, v))?;
-                set!(i, result);
+                let write = matches!(n, 11 | 88..=91);
+                let result = m.access(rt, x, i, off, write, |bytes, addr, off| {
+                    vector_memory(bytes, n, addr, off, lane, v)
+                })?;
+                if !write {
+                    set!(m.base(i), result);
+                }
             }
         }
         if let Some((i, top)) = branch {
