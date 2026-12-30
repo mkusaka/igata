@@ -177,6 +177,15 @@ visits all 64 values. These measurements cover the dense, equal-length
 case and include removal of the old guest matcher function. They do not
 predict speedups for unrelated code or guests without hints.
 
+The [shared-memory run](https://github.com/mkusaka/igata/actions/runs/52726715194)
+used the same 12,000 calls and seven alternating pairs, including a locked
+byte write on every call. The fixed, rotating and repeated decoder cases for
+seven bytes took 2.029, 2.036 and 2.226 ms with an eager snapshot and
+2.084, 1.972 and 2.054 ms with lookup under the lock. For 39 bytes these
+were 2.088, 2.065 and 3.400 ms versus 2.018, 1.937 and 3.204 ms.
+These single-threaded measurements include both improvements and a small
+slowdown in the seven-byte fixed case. They do not measure lock contention.
+
 ## Memory bindings
 
 An environment can list memory bindings alongside functions and globals.
@@ -314,6 +323,16 @@ invalid targets, nulls and reuse.
   Exhausting the budget traps with `ResourceLimitExceeded`.
 
 ## Verification
+
+The [operator audit](../src/function_env.rs) gets its expected catalog
+from `wasmparser::for_each_operator!` and probes wire codes independently.
+With wasmparser 0.264 it checks 628 variants. Each of 619 representable
+operators must round-trip through candidate translation and WAT encoding
+with the same opcode and operands. Eight instructions need data or
+element indices, which have no environment binding. The remaining
+multi-result select variant is invalid in this version. All nine must
+fail candidate translation. This checks encoding coverage separately
+from the type, control-flow and execution tests.
 
 ```sh
 cargo +ohm test --locked -j1 --lib function_env
