@@ -52,6 +52,8 @@ pub struct Scheduler {
     pub tasks: BTreeMap<u32, Subtask>,
     /// Raw flat parameters retained until the callee accepts the task.
     pub starting: BTreeMap<u32, Vec<u64>>,
+    /// Deferred direct GC lowers have no guest-visible subtask handle.
+    pub direct_starts: BTreeMap<u32, Vec<u64>>,
     pub loans: BTreeMap<u32, Vec<u32>>,
     pub lent: BTreeMap<u32, u32>,
     pub outstanding: usize,
@@ -90,6 +92,9 @@ impl Scheduler {
                 .filter(|t| t.gc && !t.delivered)
                 .map(|t| t.destination),
         );
+        for words in self.direct_starts.values() {
+            roots.extend_from_slice(words);
+        }
         for (id, words) in &self.starting {
             if self.tasks.get(id).is_some_and(|task| task.gc) {
                 roots.extend_from_slice(words);
@@ -133,6 +138,7 @@ impl Scheduler {
             + self.suspended_handles
             + self.sets.len()
             + self.tasks.len()
+            + self.direct_starts.len()
             + self
                 .task
                 .as_ref()

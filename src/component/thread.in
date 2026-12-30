@@ -139,7 +139,7 @@ impl<H: Host> Instance<H> {
     fn release_threads(&mut self, group: ThreadGroup) -> R<()> {
         for (_, wait) in group.waiting.into_values() {
             if let ThreadWait::DirectGc { loan, .. } = wait {
-                self.release_loans(loan)?;
+                self.finish_direct_gc(loan)?;
             }
             if let ThreadWait::Copy(id) = wait
                 && let Some(e) = self.scheduler().ends.get_mut(&id)
@@ -180,7 +180,7 @@ impl<H: Host> Instance<H> {
                 Ok(thread) => thread,
                 Err(error) => {
                     if let ThreadWait::DirectGc { loan, .. } = request.1 {
-                        self.release_loans(loan)?;
+                        self.finish_direct_gc(loan)?;
                     }
                     return Err(error);
                 }

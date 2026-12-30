@@ -48,6 +48,26 @@ fn main() {
         Limits::default(),
     ).unwrap();
     let limit = vm.rt.limits.max_stack_values;
+    let value = V::String("queued 🦀".repeat(128));
+    assert_eq!(vm.invoke_component("child#block", &[]), Ok(None));
+    for cancel in [true, false] {
+        let C::Pending(token) = vm.component_start("echo", std::slice::from_ref(&value)).unwrap() else {
+            panic!()
+        };
+        for _ in 0..3 {
+            vm.rt.collect(&[]).unwrap();
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Pending(t)) if t == token));
+        }
+        if cancel {
+            assert!(matches!(vm.component_poll(token, true), Ok(C::Cancelled)));
+        } else {
+            assert_eq!(vm.invoke_component("child#unblock", &[]), Ok(None));
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Pending(t)) if t == token));
+            vm.rt.collect(&[]).unwrap();
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(v))) if v == value));
+        }
+        assert!(vm.rt.resources.as_ref().unwrap().scheduler.direct_starts.is_empty());
+    }
     let C::Pending(token) = vm.component_start("nested", &[]).unwrap() else { panic!() };
     assert!(matches!(vm.component_poll(token, false), Ok(C::Pending(t)) if t == token));
     assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(v))) if v == answer()));

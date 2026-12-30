@@ -496,6 +496,44 @@ impl<H: Host> Instance<H> {
         Ok(object)
     }
 
+    fn gc_arguments(rt: &mut Runtime, sig: Sig, slots: &[u32], words: &[u64]) -> R<V> {
+        let cell = sig.packed && sig.result != T::Unit;
+        let count = words.len();
+        let mut budget = MAX_BYTES;
+        let values = if !sig.spill {
+            let mut args = Vec::with_capacity(sig.params.len());
+            let mut pos = 0;
+            for (i, &ty) in sig.params.iter().enumerate() {
+                args.push(Self::gc_flat_value(
+                    rt,
+                    sig,
+                    ty,
+                    sig.form(i),
+                    slots,
+                    words,
+                    &mut pos,
+                    &mut budget,
+                )?);
+            }
+            if pos + usize::from(cell) != count {
+                return Err(BAD);
+            }
+            V::Product(args)
+        } else if count == 1 + usize::from(cell) {
+            Self::gc_read_object(
+                rt,
+                sig,
+                T::Product(sig.params),
+                slots[0],
+                words[0],
+                &mut budget,
+            )?
+        } else {
+            return Err(BAD);
+        };
+        Ok(values)
+    }
+
     fn gc_import(
         &mut self,
         index: usize,
@@ -508,38 +546,22 @@ impl<H: Host> Instance<H> {
         let sig = Sig { reuse, ..sig };
         let cell = sig.packed && sig.result != T::Unit;
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
-        let mut budget = MAX_BYTES;
-        let mut values = if !sig.spill {
-            let mut args = Vec::with_capacity(sig.params.len());
-            let mut pos = 0;
-            for (i, &ty) in sig.params.iter().enumerate() {
-                args.push(Self::gc_flat_value(
-                    &mut self.rt,
-                    sig,
-                    ty,
-                    sig.form(i),
-                    slots,
-                    &self.values[base..base + count],
-                    &mut pos,
-                    &mut budget,
-                )?);
-            }
-            if pos + usize::from(cell) != count {
-                return Err(BAD);
-            }
-            V::Product(args)
-        } else if count == 1 + usize::from(cell) {
-            Self::gc_read_object(
-                &mut self.rt,
-                sig,
-                T::Product(sig.params),
-                slots[0],
-                self.values[base],
-                &mut budget,
-            )?
-        } else {
-            return Err(BAD);
-        };
+        let defer = !sig.packed && sig.async_ && (self.has_ready_thread() || self.can_defer());
+        if defer
+            && let Lower::Guest(ordinal, _) = LOWER[index]
+            && self.under_pressure(ordinal)?
+        {
+            // A direct lower has no status output. Keep the original GC
+            // arguments rooted and delay all handle transfers until entry.
+            let loan = self.reserve_handles(1)?;
+            let words = self.values[base..base + count].to_vec();
+            self.park_wait(base, ThreadWait::DirectGc {
+                binding: index, count, token: 0, cancel: false, loan,
+            })?;
+            self.scheduler().direct_starts.insert(loan, words);
+            return Ok(vec![0; slots.len() - count]);
+        }
+        let mut values = Self::gc_arguments(&mut self.rt, sig, slots, &self.values[base..base + count])?;
         let destination = if cell {
             let r = self.values[base + count - 1];
             self.rt.heap.struct_get(r, 0)?;
@@ -550,7 +572,6 @@ impl<H: Host> Instance<H> {
         if sig.packed {
             return self.start_subtask(index, sig, destination, values, queued);
         }
-        let defer = sig.async_ && (self.has_ready_thread() || self.can_defer());
         let loans = self.take_handles(T::Product(sig.params), &mut values, defer)?;
         let V::Product(args) = values else {
             return Err(BAD);
@@ -600,6 +621,34 @@ impl<H: Host> Instance<H> {
         self.gc_direct_result(sig, &slots[count..], result)
     }
 
+    fn finish_direct_gc(&mut self, loan: u32) -> R<()> {
+        if loan != 0 {
+            self.scheduler().direct_starts.remove(&loan);
+            self.release_loans(loan)?;
+        }
+        Ok(())
+    }
+
+    fn start_direct_gc(&mut self, id: u32, binding: usize, ordinal: usize, sig: Sig) -> R<ComponentCall> {
+        if self.under_pressure(ordinal)? {
+            return Ok(ComponentCall::Pending(0));
+        }
+        let words = self.scheduler().direct_starts.remove(&id).ok_or(BAD)?;
+        let (_, slots) = gc_shape(GC_LOWERS[binding])?;
+        let mut values = Self::gc_arguments(&mut self.rt, sig, slots, &words)?;
+        let loans = self.take_handles(T::Product(sig.params), &mut values, true)?;
+        let V::Product(args) = values else { return Err(BAD) };
+        // Preserve source references during a zero-copy guest handoff.
+        let base = self.values.len();
+        self.values.extend_from_slice(&words);
+        let result = self.start_bridge(ordinal, &args, sig.reuse);
+        self.values.truncate(base);
+        if matches!(result, Ok(ComponentCall::Pending(_))) {
+            self.retain_loans(id, loans);
+        }
+        result
+    }
+
     fn poll_direct_gc(&mut self, wait: &mut ThreadWait) -> R<Option<Vec<u64>>> {
         let ThreadWait::DirectGc { binding, count, token, cancel, loan } = wait else {
             return Err(BAD);
@@ -610,14 +659,21 @@ impl<H: Host> Instance<H> {
             match LOWER[*binding] {
                 Lower::Host(_, _, sig) => Ok((sig, self.host.canonical_poll(*token, *cancel)?)),
                 Lower::Guest(ordinal, sig) => {
-                    let reuse = LIFT[ordinal].2.gc;
-                    Ok((Sig { reuse, ..sig }, self.poll_bridge(ordinal, *token, *cancel)?))
+                    let sig = Sig { reuse: LIFT[ordinal].2.gc, ..sig };
+                    let call = if *token != 0 {
+                        self.poll_bridge(ordinal, *token, *cancel)?
+                    } else if *cancel {
+                        ComponentCall::Cancelled
+                    } else {
+                        self.start_direct_gc(*loan, *binding, ordinal, sig)?
+                    };
+                    Ok((sig, call))
                 }
                 _ => Err(BAD),
             }
         })();
         if !matches!(reply, Ok((_, ComponentCall::Pending(_)))) {
-            self.release_loans(*loan)?;
+            self.finish_direct_gc(*loan)?;
         }
         let (sig, call) = reply?;
         match call {
