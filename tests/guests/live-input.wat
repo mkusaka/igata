@@ -13,6 +13,7 @@
   (core func $new (canon waitable-set.new))
   (core func $join (canon waitable.join))
   (core func $wait (canon waitable-set.wait gc))
+  (core func $wait-mem (canon waitable-set.wait (memory $mem)))
   (core func $release (canon waitable-set.drop))
   (core func $cancel (canon task.cancel))
   (core func $receive (canon stream.read $items (memory $mem)))
@@ -34,6 +35,7 @@
     (import "" "stop" (func $stop (param i32) (result i32)))
     (import "" "new" (func $new (result i32)))
     (import "" "join" (func $join (param i32 i32)))
+    (import "" "wait-mem" (func $wait-mem (param i32 i32) (result i32)))
     (import "" "wait" (func $wait (param i32) (result i32 i32 i32)))
     (import "" "release" (func $release (param i32)))
     (import "" "cancel" (func $cancel))
@@ -44,6 +46,25 @@
     (import "" "return" (func $return (param i32)))
     (import "" "return-gc" (func $return-gc (param i32)))
     (import "" "return-text" (func $return-text (param (ref $text))))
+    (global $held (mut i32) (i32.const 0))
+    (global $active-reader (mut i32) (i32.const 0))
+    (func (export "drop-held") global.get $held call $release)
+    (func (export "steal-read") global.get $active-reader call $stop drop)
+    (func (export "move-read") global.get $active-reader i32.const 0 call $join)
+    (func $ack (param i32)
+      local.get 0 i32.const 6 i32.ne if unreachable end
+      global.get $held call $release call $cancel)
+    (func (export "stack-wait")
+      call $new global.set $held
+      global.get $held call $wait drop drop call $ack)
+    (func (export "linear-wait")
+      call $new global.set $held
+      global.get $held i32.const 48 call $wait-mem call $ack)
+    (func (export "callback-wait") (result i32)
+      call $new global.set $held
+      global.get $held i32.const 4 i32.shl i32.const 2 i32.or)
+    (func (export "callback") (param i32 i32 i32) (result i32)
+      local.get 0 call $ack i32.const 0)
     (func (export "wait") (param $id i32) (param $expected i32)
       (local $dst (ref $values)) (local $set i32) (local $kind i32)
       (local $source i32) (local $status i32)
@@ -81,6 +102,7 @@
       local.get 0 call $drop-p
       i32.const 8 i32.load call $sum)
     (func $sum (export "sum") (param i32) (local $status i32)
+      local.get 0 global.set $active-reader
       local.get 0 i32.const 16 i32.const 3 call $receive local.set $status
       local.get 0 call $drop-s
       local.get $status i32.const 4 i32.shr_u i32.const 3 i32.eq
@@ -99,12 +121,21 @@
     (export "gc-read" (func $gc-read))
     (export "pending" (func $pending)) (export "stop" (func $stop))
     (export "new" (func $new)) (export "join" (func $join))
+    (export "wait-mem" (func $wait-mem))
     (export "wait" (func $wait)) (export "release" (func $release))
     (export "cancel" (func $cancel))
     (export "receive" (func $receive)) (export "await" (func $await))
     (export "drop-s" (func $drop-s)) (export "drop-f" (func $drop-f))
     (export "return-gc" (func $return-gc))
     (export "return" (func $return)) (export "return-text" (func $return-text))))))
+  (func (export "drop-held") (canon lift (core func $app "drop-held")))
+  (func (export "steal-read") (canon lift (core func $app "steal-read")))
+  (func (export "move-read") (canon lift (core func $app "move-read")))
+  (func (export "stack-wait") async (canon lift (core func $app "stack-wait") async gc))
+  (func (export "linear-wait") async (canon lift (core func $app "linear-wait") async))
+  (alias core export $app "callback" (core func $callback))
+  (func (export "callback-wait") async
+    (canon lift (core func $app "callback-wait") async (callback $callback)))
   (func (export "wait") async (param "items" $items) (param "status" u32) (result u32)
     (canon lift (core func $app "wait") gc async))
   (func (export "pipe") async (param "input" $pipe) (result u32)

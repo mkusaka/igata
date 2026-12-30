@@ -4,6 +4,16 @@ use V::{Handle, Unsigned as N};
 
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
+    for name in ["stack-wait", "linear-wait", "callback-wait"] {
+        let ComponentCall::Pending(token) = vm.component_start(name, &[]).unwrap() else {
+            panic!("{name} should suspend")
+        };
+        for _ in 0..2 {
+            assert_eq!(vm.invoke_component("drop-held", &[]), Err(Trap::InvalidReference), "{name}");
+            assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+        }
+        assert!(matches!(vm.component_poll(token, true).unwrap(), ComponentCall::Cancelled));
+    }
     assert_eq!(vm.component_channel("sum", 1), Err(Trap::InvalidArguments));
     assert_eq!(vm.component_channel("missing", 0), Err(Trap::UnknownExport));
     let (r, w) = vm.component_channel("sum", 0).unwrap();
@@ -14,6 +24,8 @@ fn main() {
         panic!("read should suspend")
     };
     assert_eq!(vm.component_close(r), Err(Trap::InvalidReference));
+    assert_eq!(vm.invoke_component("steal-read", &[]), Err(Trap::InvalidReference));
+    assert_eq!(vm.invoke_component("move-read", &[]), Err(Trap::InvalidReference));
     assert_eq!(vm.component_write(w, &[]), Err(Trap::InvalidArguments));
     assert_eq!(vm.component_write(w, &[N(1), N(1 << 32)]), Err(Trap::InvalidArguments));
     assert_eq!(vm.component_write(w, &[N(1)]), Ok(Ready(Some(1))));
