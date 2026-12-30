@@ -685,3 +685,37 @@ separate alternating trial of the arithmetic loop with nine processes per
 version, medians were 2.8878 and 2.8379. The arithmetic difference is
 small relative to run-to-run variation. The isolated copy and sum trial
 showed larger changes, from 0.2166 to 0.1176 and 0.2215 to 0.0951.
+
+## Instabox translator comparison
+
+[Run 52722788191](https://github.com/mkusaka/igata/actions/runs/52722788191)
+built the audited wasm2rs 0.8.1 archive after verifying its SHA-256.
+The [comparison script](../scripts/perf-translators.sh) uses the same WAT
+input and Rust release harness on one runner. The compiler and generated
+guests have no dependency on the comparison tool. Each number is the
+median of three round medians in nanoseconds per iteration. Round two
+reversed execution order. All 18 pairs of checksums matched.
+
+| Kernel | Igata | wasm2rs 0.8.1 |
+| --- | ---: | ---: |
+| Self tail recursion | 0.1965 | 0.4552 |
+| Pre-tested scan | 0.1948 | 0.4543 |
+| Arithmetic | 2.0409 | 2.0445 |
+| Copy | 0.0464 | 0.4557 |
+| Byte fill | 0.0112 | 0.0138 |
+| Integer sum | 0.0626 | 0.2291 |
+
+Arithmetic timings overlap across rounds. The very small per-element
+costs of contiguous operations reflect batching on cache-resident data.
+The results do not predict end-to-end latency for an arbitrary module.
+
+### Multi-byte fill coverage
+
+The subsequent wide-fill change extends the guarded path to invariant
+two-, four- and eight-byte operands, including negative zero and NaN bits.
+Repeated bytes retain slice fill. Other values use exact-width chunks
+with little-endian bytes. The [differential tests](../tests/optimizer.rs)
+exercise memory32 and memory64, offsets, partial writes, interrupts and
+remaining fuel against equal-cost scalar code. [The first run](https://github.com/mkusaka/igata/actions/runs/52723395258)
+passed all twelve optimizer tests. The byte-fill row above predates this
+change and does not measure the new path.
