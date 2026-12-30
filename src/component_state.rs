@@ -47,6 +47,7 @@ pub struct Scheduler {
     pub suspended: BTreeMap<u64, Task>,
     pub suspended_handles: usize,
     pub pressure: u16,
+    pub waiting_to_enter: usize,
     pub legacy_wait_cancellation: bool,
     pub adapter_context: Option<[u64; 2]>,
     pub sets: BTreeSet<u32>,
@@ -55,8 +56,9 @@ pub struct Scheduler {
     pub tasks: BTreeMap<u32, Subtask>,
     /// Raw flat parameters retained until the callee accepts the task.
     pub starting: BTreeMap<u32, Vec<u64>>,
-    /// Deferred direct GC lowers have no guest-visible subtask handle.
-    pub direct_starts: BTreeMap<u32, Vec<u64>>,
+    /// Direct lowers have no guest-visible subtask handle. Keep the target
+    /// lift and whether the original arguments may contain GC references.
+    pub direct_starts: BTreeMap<u32, (usize, bool, Vec<u64>)>,
     pub loans: BTreeMap<u32, Vec<u32>>,
     pub lent: BTreeMap<u32, u32>,
     pub outstanding: usize,
@@ -118,8 +120,10 @@ impl Scheduler {
                 .filter(|t| t.gc && !t.delivered)
                 .map(|t| t.destination),
         );
-        for words in self.direct_starts.values() {
-            roots.extend_from_slice(words);
+        for (_, gc, words) in self.direct_starts.values() {
+            if *gc {
+                roots.extend_from_slice(words);
+            }
         }
         for (id, words) in &self.starting {
             if self.tasks.get(id).is_some_and(|task| task.gc) {
@@ -287,14 +291,21 @@ pub struct GuestThread {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum DirectSlot {
+    Gc(usize),
+    Flat,
+    Indirect(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub enum ThreadWait {
     Yield,
     Set(u32, usize, usize),
     GcSet(u32),
-    DirectGc {
+    Direct {
         loan: u32,
         binding: usize,
-        count: usize,
+        slot: DirectSlot,
         token: u64,
         cancel: bool,
     },

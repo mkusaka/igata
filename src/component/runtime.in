@@ -48,6 +48,9 @@ struct Sig {
     output: Form,
     spill: bool,
     packed: bool,
+    // The component type controls admission. The canonical option controls
+    // flattening and whether the caller gets a subtask handle.
+    async_type: bool,
     async_: bool,
     callback: Option<&'static str>,
 }
@@ -791,7 +794,7 @@ impl<H: Host> Instance<H> {
                 }
                 if queued.is_none()
                     && (sig.packed || sig.async_ && !sig.gc)
-                    && self.under_pressure(ordinal)?
+                    && self.under_pressure(ordinal, true)?
                 {
                     return self.queue_start(index, sig, base, count);
                 }
@@ -807,10 +810,45 @@ impl<H: Host> Instance<H> {
         if sig.gc {
             return self.gc_import(index, sig, base, count, queued);
         }
+        let direct = sig.async_type && !sig.async_;
+        let defer = direct && (self.has_ready_thread() || self.can_defer());
+        if direct && let Some(ordinal) = guest && self.under_pressure(ordinal, true)? {
+            if !defer {
+                return Err(LIMIT);
+            }
+            let slot = if sig.result.layout(sig.word).flat > 1 {
+                DirectSlot::Indirect(sig.index(*self.values[base..base + count].last().ok_or(BAD)?)?)
+            } else {
+                DirectSlot::Flat
+            };
+            return self.queue_direct(index, base, count, slot);
+        }
+        let (mut lifted, dst) = self.linear_import_values(sig, &self.values[base..base + count])?;
+        if direct {
+            let slot = dst.map_or(DirectSlot::Flat, |range| DirectSlot::Indirect(range.start));
+            return self.direct_import(index, sig, base, slot, lifted, defer);
+        }
+        let params = T::Product(sig.params);
+        if sig.async_ {
+            let destination = dst.map_or(0, |r| r.start as u64);
+            return self.start_subtask(index, sig, destination, lifted, queued);
+        }
+        self.transfer_handles(params, &mut lifted)?;
+        let V::Product(values) = lifted else {
+            return Err(BAD);
+        };
+        if let Some(ordinal) = guest {
+            let value = self.bridge(ordinal, &values, false)?;
+            return self.lower_result(sig, value, dst);
+        }
+        let value = self.host.canonical(interface, function, &values)?;
+        self.lower_result(sig, value, dst)
+    }
+
+    fn linear_import_values(&self, sig: Sig, args: &[u64]) -> R<(V, Option<std::ops::Range<usize>>)> {
         let result = sig.result.layout(sig.word);
         let params = T::Product(sig.params);
         let layout = params.layout(sig.word);
-        let args = &self.values[base..base + count];
         let mem = self.mem(sig)?;
         let (args, dst) = if result.flat > 1 || (sig.async_ && sig.result != T::Unit) {
             let (&ptr, args) = args.split_last().ok_or(BAD)?;
@@ -840,21 +878,7 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         }
         let mut budget = MAX_BYTES;
-        let mut lifted = lift(params, args, mem, sig, &mut budget)?;
-        if sig.async_ {
-            let destination = dst.map_or(0, |r| r.start as u64);
-            return self.start_subtask(index, sig, destination, lifted, queued);
-        }
-        self.transfer_handles(params, &mut lifted)?;
-        let V::Product(values) = lifted else {
-            return Err(BAD);
-        };
-        if let Some(ordinal) = guest {
-            let value = self.bridge(ordinal, &values, false)?;
-            return self.lower_result(sig, value, dst);
-        }
-        let value = self.host.canonical(interface, function, &values)?;
-        self.lower_result(sig, value, dst)
+        Ok((lift(params, args, mem, sig, &mut budget)?, dst))
     }
 
     fn lower_result(
@@ -909,7 +933,9 @@ impl<H: Host> Instance<H> {
         if args.len() != sig.params.len() {
             return Err(BAD);
         }
-        if sig.async_ && self.scheduler().pressure != 0 {
+        if sig.async_type && (self.scheduler().pressure != 0
+            || bridge_token.is_none() && self.scheduler().waiting_to_enter != 0)
+        {
             return Err(LIMIT);
         }
         let object_borrows = object_borrows(sig, args)?;

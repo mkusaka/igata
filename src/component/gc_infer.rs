@@ -211,7 +211,7 @@ impl Builder<'_> {
                     return Err("unknown inferred GC function".into());
                 }
                 let sig = &types[types.component_function_at(func_index)];
-                if sig.async_ != asynchronous {
+                if asynchronous && !sig.async_ {
                     return Err("GC function async mismatch".into());
                 }
                 let limit = if asynchronous { 4 } else { 16 };

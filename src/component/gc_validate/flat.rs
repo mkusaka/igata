@@ -149,12 +149,13 @@ impl Schema<'_> {
         let core = self.types[self.types.func(index)].unwrap_func();
         let mut flags = 0;
         let mut callback = false;
+        let async_abi = options.contains(&Async);
         for option in options {
             let bit = match option {
                 UTF8 | UTF16 | CompactUTF16 => 1,
                 Gc => 2,
                 Async => 4,
-                Callback(i) if !lower && sig.async_ && *i < limit => {
+                Callback(i) if !lower && async_abi && *i < limit => {
                     let f = self.types[self.types.func(*i)].unwrap_func();
                     if f.params() != [ValType::I32; 3] || f.results() != [ValType::I32] {
                         return Err("invalid GC callback signature".into());
@@ -162,7 +163,7 @@ impl Schema<'_> {
                     callback = true;
                     8
                 }
-                PostReturn(i) if !lower && !sig.async_ && *i < limit => {
+                PostReturn(i) if !lower && !async_abi && *i < limit => {
                     let f = self.types[self.types.func(*i)].unwrap_func();
                     if f.params() != core.results() || !f.results().is_empty() {
                         return Err("invalid GC post-return signature".into());
@@ -177,12 +178,12 @@ impl Schema<'_> {
             }
             flags |= bit;
         }
-        if sig.async_ != options.contains(&Async) {
+        if async_abi && !sig.async_ {
             return Err("GC function async mismatch".into());
         }
         let mut check = self.gc_check(options);
         check.lift_params = !lower;
-        let asynchronous = lower && sig.async_;
+        let asynchronous = lower && async_abi;
         let max = if asynchronous { 4 } else { 16 };
         if asynchronous && core.results() == [ValType::I32] {
             let params = match (sig.result, core.params().split_last()) {
@@ -200,7 +201,7 @@ impl Schema<'_> {
             }
         }
         let Some(mut plan) = check.arguments(sig, core.params(), max)? else {
-            if sig.async_ {
+            if async_abi {
                 return Err("invalid async GC lift arguments".into());
             }
             for (_, ty) in &sig.params {
@@ -217,7 +218,7 @@ impl Schema<'_> {
             if core.results() != [ValType::I32] {
                 return Err("GC callback requires a single i32 control result".into());
             }
-        } else if lower || !sig.async_ || !core.results().is_empty() {
+        } else if lower || !async_abi || !core.results().is_empty() {
             plan.result = check.returns(sig.result, core.results())?;
         }
         Ok(plan)

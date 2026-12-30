@@ -265,18 +265,39 @@ impl<H: Host> Instance<H> {
             vm.rt.heap.struct_set(destination, 0, gc_field_bits(sig.result, word))
         })
     }
-    fn under_pressure(&mut self, ordinal: usize) -> R<bool> {
+    // Waiting calls belong to the callee, even when their argument words
+    // are retained in a different component. Fresh calls must queue behind
+    // residual pressure. Polling an existing call ignores that count.
+    fn admission(&mut self, ordinal: usize) -> R<&mut Scheduler> {
+        let owner = LIFT.get(ordinal).ok_or(BAD)?.0;
+        let s = self.scheduler();
+        if owner == s.owner {
+            return Ok(s);
+        }
+        Ok(&mut s.parked.get_mut(&owner).ok_or(BAD)?.scheduler)
+    }
+
+    fn leave_queue(&mut self, ordinal: usize) -> R<()> {
+        let n = &mut self.admission(ordinal)?.waiting_to_enter;
+        *n = n.checked_sub(1).ok_or(BAD)?;
+        Ok(())
+    }
+
+    fn under_pressure(&mut self, ordinal: usize, fresh: bool) -> R<bool> {
         let (owner, _, sig) = *LIFT.get(ordinal).ok_or(BAD)?;
         let s = self.scheduler();
-        Ok(sig.async_
+        Ok(sig.async_type
             && owner != s.owner
             && s.parked
                 .get(&owner)
-                .is_some_and(|r| r.scheduler.pressure != 0))
+                .is_some_and(|r| r.scheduler.pressure != 0
+                    || fresh && r.scheduler.waiting_to_enter != 0))
     }
     fn queue_start(&mut self, binding: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
         let id = self.reserve_handles(1)?;
         let words = self.values[base..base + count].to_vec();
+        let Lower::Guest(ordinal, _) = LOWER[binding] else { return Err(BAD) };
+        self.admission(ordinal)?.waiting_to_enter += 1;
         let s = self.scheduler();
         s.starting.insert(id, words);
         s.tasks.insert(
@@ -299,14 +320,16 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         };
         if task.cancelling {
+            self.leave_queue(ordinal)?;
             let s = self.scheduler();
             s.starting.remove(&id);
             s.tasks.get_mut(&id).ok_or(INVALID)?.delivered = true;
             return Ok(Some(CANCELLED_BEFORE_START));
         }
-        if self.under_pressure(ordinal)? {
+        if self.under_pressure(ordinal, false)? {
             return Ok(None);
         }
+        self.leave_queue(ordinal)?;
         let args = self.scheduler().starting.remove(&id).ok_or(INVALID)?;
         let base = self.values.len();
         self.values.extend_from_slice(&args);

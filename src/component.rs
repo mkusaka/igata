@@ -276,7 +276,11 @@ impl Schema<'_> {
         self.lift_borrows = false;
         let result = self.optional(sig.result, 0)?;
         let value = sig.result;
+        let async_type = sig.async_;
         let mut sig = Self::descriptor(params, result, options, core, linker, gc)?;
+        if async_type && !options.contains(&CanonicalOption::Async) {
+            sig = format!("Sig{{async_type:true,..{sig}}}");
+        }
         if !lower && options.contains(&CanonicalOption::Async) {
             sig = self.stamp_result(value, sig);
         }
@@ -342,7 +346,7 @@ impl Schema<'_> {
             4
         };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},result_id:0,memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},input:&[],output:Form::One,spill:false,reuse:false,packed:false,async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},result_id:0,memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},input:&[],output:Form::One,spill:false,reuse:false,packed:false,async_type:{async_},async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

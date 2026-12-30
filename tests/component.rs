@@ -273,6 +273,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn synchronous_abi_blocks_on_async_component_types() {
+    run_fixture("mixed-async", include_str!("fixtures/mixed-async.in"));
+}
+
+#[test]
 fn static_exports_keep_lexical_scopes_and_fresh_instances() {
     run_fixture("static-exports", include_str!("fixtures/static-exports.in"));
 }
