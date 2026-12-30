@@ -1,0 +1,47 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-tink-registry]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          mkdir -p target/liblock/src
+          touch target/liblock/src/lib.rs
+          cat > target/liblock/Cargo.toml <<'TOML'
+          [package]
+          name = "igata-googlesql"
+          version = "0.1.0"
+          edition = "2024"
+          publish = false
+          [workspace]
+          [dependencies]
+          regex = "=1.13.2"
+          md-5 = "=0.10.6"
+          sha1 = "=0.10.6"
+          sha2 = "=0.10.9"
+          farmhash = "=1.1.5"
+          getrandom = "=0.3.4"
+          zstd = "=0.13.3"
+          geo = { version = "=0.31.0", default-features = false }
+          wkt = "=0.14.0"
+          geojson = { version = "=0.24.2", features = ["geo-types"] }
+          s2 = "=0.0.13"
+          tink-core = { version = "=0.3.0", features = ["insecure"] }
+          tink-daead = "=0.3.0"
+          TOML
+          cp scripts/workloads/googlesql_deps.lock target/liblock/Cargo.lock
+          cargo fetch --manifest-path target/liblock/Cargo.toml
+          echo IGATA_LOCK_BEGIN
+          cat target/liblock/Cargo.lock
+          echo IGATA_LOCK_END
+          cargo check --locked --manifest-path target/liblock/Cargo.toml
