@@ -125,3 +125,5 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y mold unzip curl nodejs
       - run: rustup default stable
       - run: IGATA_LARGE_JOBS=2 bash scripts/${{ matrix.guest }}.sh
+        env:
+          IGATA_SQL_TIMINGS: "1"

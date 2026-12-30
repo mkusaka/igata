@@ -348,3 +348,10 @@ if [[ $(getconf LONG_BIT) == 64 ]]; then
     printf 'last_key\tmissing_key\n8\ttrue\n' > "$work/expected.tsv"
     cmp "$work/expected.tsv" "$work/out.tsv"
 fi
+
+if [[ ${IGATA_SQL_TIMINGS:-0} == 1 ]]; then
+    echo 'GoogleSQL timings using the same generated guest and test profile'
+    for test in time_prepared_plans time_native_projections; do
+        cargo "${flags[@]}" test "${cargo_args[@]}" --lib "$test" -- --ignored --nocapture --test-threads=1
+    done
+fi
