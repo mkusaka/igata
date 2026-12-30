@@ -466,6 +466,11 @@ fn parse_profile<'a>(
         || m.global_types.iter().any(|g| g.shared);
     Ok((m, bodies))
 }
+/// Decode a named type provider supplied as WAT or a type-imports draft binary.
+pub fn type_provider(input: &[u8]) -> Result<String, String> {
+    binary_draft::provider(input).map_err(|e| e.to_string())
+}
+
 pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
     generate(input, output, &Options::default())
 }
@@ -501,7 +506,12 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
 fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std::path::PathBuf>> {
     let mut literals = string_text::Globals::new();
     let (bytes, constructors) = if !o.binary_draft.is_empty() {
-        let text = binary_draft::lower(&std::fs::read(input)?, &o.binary_draft, &o.type_providers)?;
+        let text = binary_draft::lower(
+            &std::fs::read(input)?,
+            &o.binary_draft,
+            &o.type_providers,
+            &mut literals,
+        )?;
         match wat::parse_str(&text) {
             Ok(bytes) => (bytes, constructors::Map::new()),
             Err(e) => half_text::fallback(&text, &mut literals, e)?,

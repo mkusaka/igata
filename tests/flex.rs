@@ -151,9 +151,161 @@ fn function(ty: &str, op: &str, w: usize) -> String {
     )
 }
 
+fn binary_opcode(lane: usize, op: &str) -> u8 {
+    let key = if lane >= 4 && matches!(op, "neg" | "abs" | "add" | "sub" | "mul") {
+        format!("float.{op}")
+    } else {
+        op.to_owned()
+    };
+    match key.as_str() {
+        "length" => 0x0,
+        "splat" => 0x10,
+        "extract_lane_imm_u" => 0x11,
+        "extract_lane_imm_s" => 0x12,
+        "replace_lane_imm" => 0x13,
+        "extract_lane_u" => 0x14,
+        "extract_lane_s" => 0x15,
+        "replace_lane" => 0x16,
+        "extract_lane_mod_u" => 0x17,
+        "extract_lane_mod_s" => 0x18,
+        "replace_lane_mod" => 0x19,
+        "lshl" => 0x20,
+        "lshr" => 0x21,
+        "concat_lower_lower" => 0x22,
+        "concat_lower_upper" => 0x23,
+        "concat_upper_lower" => 0x24,
+        "concat_upper_upper" => 0x25,
+        "concat_even" => 0x26,
+        "concat_odd" => 0x27,
+        "oddeven" => 0x28,
+        "reverse" => 0x29,
+        "dup_odd" => 0x2a,
+        "add" => 0x30,
+        "sub" => 0x31,
+        "mul" => 0x32,
+        "neg" => 0x33,
+        "min_u" => 0x34,
+        "min_s" => 0x35,
+        "max_u" => 0x36,
+        "max_s" => 0x37,
+        "avgr_u" => 0x38,
+        "abs" => 0x39,
+        "add_sat_u" => 0x40,
+        "add_sat_s" => 0x41,
+        "sub_sat_u" => 0x42,
+        "sub_sat_s" => 0x43,
+        "shl" => 0x50,
+        "shr_u" => 0x51,
+        "shr_s" => 0x52,
+        "and" => 0x53,
+        "or" => 0x54,
+        "xor" => 0x55,
+        "not" => 0x56,
+        "andnot" => 0x57,
+        "bitselect" => 0x58,
+        "any_true" => 0x60,
+        "all_true" => 0x61,
+        "eq" => 0x70,
+        "ne" => 0x71,
+        "lt_u" => 0x72,
+        "lt_s" => 0x73,
+        "lt" => 0x74,
+        "le_u" => 0x75,
+        "le_s" => 0x76,
+        "le" => 0x77,
+        "gt_s" => 0x78,
+        "gt_u" => 0x79,
+        "gt" => 0x7a,
+        "ge_u" => 0x7b,
+        "ge_s" => 0x7c,
+        "ge" => 0x7d,
+        "load" => 0x80,
+        "store" => 0x87,
+        "float.neg" => 0x90,
+        "float.abs" => 0x91,
+        "pmin" => 0x92,
+        "pmax" => 0x93,
+        "float.add" => 0x94,
+        "float.sub" => 0x95,
+        "div" => 0x96,
+        "float.mul" => 0x97,
+        "sqrt" => 0x98,
+        "convert_s" => 0xa0,
+        "narrow_s" => 0xa1,
+        "narrow_u" => 0xa2,
+        "widen_low_u" => 0xa3,
+        "widen_low_s" => 0xa4,
+        "widen_high_u" => 0xa5,
+        "widen_high_s" => 0xa6,
+        _ => panic!("missing {op}"),
+    }
+}
+
+// Assemble an independent matrix. Only the placeholder NOPs in code
+// bodies are replaced. Names, indices and memory immediates stay intact.
+fn binary_matrix() -> Vec<u8> {
+    let mut source = String::from("(module (memory 1)\n");
+    let mut patches = vec![];
+    let types = ["i8", "i16", "i32", "i64", "f32", "f64"];
+    for (lane, ty) in types.iter().enumerate() {
+        let w = ty[1..].parse().unwrap();
+        for op in operations(ty) {
+            let mut func = function(ty, op, w);
+            let code = binary_opcode(lane, op);
+            let mut seq = vec![0x7a - lane as u8, code];
+            if code >= 128 {
+                seq.push(1)
+            }
+            let mut keyword = format!("vec.{ty}.{op}");
+            if op.contains("_imm") {
+                write!(&mut keyword, " {}", 128 / w - 1).unwrap();
+                seq.push((128 / w - 1) as u8);
+            }
+            func = func.replace(&keyword, &"nop ".repeat(seq.len()));
+            for name in types {
+                func = func.replace(&format!("vec.{name}"), "v128");
+            }
+            source.push_str(&func);
+            patches.push(seq);
+        }
+    }
+    source.push(')');
+    let mut bytes = wat::parse_str(source).unwrap();
+    let mut offsets = vec![];
+    for p in wasmparser::Parser::new(0).parse_all(&bytes) {
+        if let wasmparser::Payload::CodeSectionEntry(body) = p.unwrap() {
+            let mut reader = body.get_operators_reader().unwrap();
+            while !reader.eof() {
+                let (op, at) = reader.read_with_offset().unwrap();
+                if matches!(op, wasmparser::Operator::Nop) {
+                    offsets.push(at as usize);
+                    break;
+                }
+            }
+        }
+    }
+    assert_eq!(offsets.len(), 311);
+    for (at, patch) in offsets.into_iter().zip(patches) {
+        let dst = &mut bytes[at..at + patch.len()];
+        assert!(dst.iter().all(|&b| b == 1));
+        dst.copy_from_slice(&patch);
+    }
+    bytes
+}
+
+#[test]
+fn full_binary_flexible_vector_table() {
+    matrix(true)
+}
+
 #[test]
 fn full_flexible_vector_table() {
-    let dir = std::env::temp_dir().join(format!("igata-flex-table-{}", std::process::id()));
+    matrix(false)
+}
+
+fn matrix(binary: bool) {
+    let dir =
+        std::env::temp_dir().join(format!("igata-flex-table-{binary}-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let input = dir.join("table.wat");
     let out = dir.join("out");
@@ -168,11 +320,20 @@ fn full_flexible_vector_table() {
     }
     assert_eq!(names.lines().count(), 311);
     wat.push(')');
-    fs::write(&input, wat).unwrap();
+    if binary {
+        fs::write(&input, binary_matrix()).unwrap()
+    } else {
+        fs::write(&input, wat).unwrap()
+    }
     igata::generate(
         &input,
         &out,
         &igata::Options {
+            binary_draft: if binary {
+                "flexible-vectors".into()
+            } else {
+                String::new()
+            },
             split_crates: 4,
             split: 12,
             jobs: 4,

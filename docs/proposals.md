@@ -57,6 +57,44 @@ tag and global imports. This fallback requires matching global types,
 checks table element identity and applies memory and table limits.
 This API does not join already running instances.
 
+## Opt-in binary drafts
+
+```sh
+igata compile lanes.wasm --binary-draft flexible-vectors -o lanes
+igata compile names.wasm --binary-draft stringref -o names
+igata compile dynamic.wasm --binary-draft jit-interface -o dynamic
+igata compile client.wasm --binary-draft type-imports --type-provider p=types.wasm -o client
+```
+
+The compiler never infers a draft from bytes. Some vector prefixes overlap
+integer operations. Old string reference codes overlap GC types, two drafts
+use section 14 and the type import kind overlaps exact function imports.
+Select one dialect per input. The [decoder](../src/binary_draft.rs) reads
+instructions and immediates before printing an intermediate core module with
+`wasmprinter`. It resolves draft sites by lexical token, then uses the same
+lowering passes as the text compiler. The printer runs only during generation.
+The default binary pipeline and the generated project have no printer calls.
+This conversion does not retain custom sections, original instruction byte
+offsets or source names. Do not reuse offset-based profiles across dialects.
+
+| Mode | Encoding and interpretation |
+|---|---|
+| [flexible-vectors](https://github.com/WebAssembly/flexible-vectors/blob/5761d26589e0cc130634ff3b9f94d772a746f9b4/proposals/flexible-vectors/BinaryFlexibleVectors.md) | The 311 first-tier assignments use six lane prefixes and unsigned LEB opcodes. Lane immediates are bounds checked. All six types currently target v128. |
+| [stringref](https://github.com/WebAssembly/stringref/blob/a64917cd5346f8704e614c4825ebf05737ac5e64/proposals/stringref/Overview.md) | String section 14, all 39 instruction assignments, function signatures, global literals, locals and views. Decode and check WTF-8 even for unused literals. Expanded literals have a 32 MiB ceiling. |
+| [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function and global imports and subopcode 39. Data segments supply candidate bodies. The same AOT limits as for text apply. |
+| [type-imports](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md) | An initial kind-5 import section precedes defined types. Each external provider may be WAT or a binary with kind-5 type exports. Imported closed layouts occupy the first type indices. |
+
+The [binary execution suite](../tests/binary_draft.rs) assembles inputs
+from bytes and executes the resulting Rust. The [vector matrix](../tests/flex.rs)
+runs the same scalar oracle against text and binary forms. Separate tests
+cover data bytes, literal indices, operand truncation, bad lane indices,
+reserved flags, duplicate sections and invalid reference types.
+
+The [frozen values](https://github.com/WebAssembly/frozen-values/blob/b7328e6b4c1af89157e0739d00f41c8416e7a279/proposals/frozen-values/Overview.md) and
+[additional array constructors](https://github.com/WebAssembly/more-array-constructors/blob/21c84a3f41404a074a50d01f2719a2f0247635b8/proposals/more-array-constructors/Overview.md) drafts
+do not assign binary opcodes in these revisions. They use their published
+text syntax. No private instruction numbers are allocated.
+
 ## Text experiments
 
 The following draft extensions use WAT. Keep experimental syntax separate
@@ -86,8 +124,8 @@ draft binary encodings are outside these tests.
   use externref transport. The core validator cannot distinguish the view
   types from each other. The arena charges UTF-16 units and iterator
   records against a per-instance budget. Global `string.const` initializers run in declaration
-  order and use the same arena budget as body literals. Old overlapping
-  binary type codes are unsupported.
+  order and use the same arena budget as body literals. The old binary type codes require
+  explicit selection of the stringref dialect.
 - [Frozen values](../tests/guests/freeze.wat) accepts named freezable and
   frozen types and `ref.freeze`. The runtime validates a graph before
   updating generations, preserving cycles and rejecting stale aliases.
@@ -117,7 +155,7 @@ draft binary encodings are outside these tests.
   final end opcode. The emitter checks register types, remaps only permitted
   references and validates candidates before producing Rust. Runtime lookup
   checks the memory bytes and length. An unknown or invalid body traps.
-  The subset includes integer locals, arithmetic, control and direct calls.
+  See the [function environment notes](function-env.md) for instruction coverage.
   The compiler limits candidates to 4 KiB each and 64 site/body combinations.
   Shared code memories, arbitrary runtime code and dynamic environments
   require a different execution tier.

@@ -20,7 +20,10 @@ fn code(ops: &[u8]) -> Vec<u8> {
 }
 
 fn run(mode: &str, b: &[u8], expected: i32) {
-    let dir = std::env::temp_dir().join(format!("igata-binary-{mode}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "igata-binary-{mode}-{expected}-{}",
+        std::process::id()
+    ));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join("guest.wasm");
     fs::write(&path, b).unwrap();
@@ -33,10 +36,10 @@ fn run(mode: &str, b: &[u8], expected: i32) {
         .arg("-o")
         .arg(&out);
     if mode == "type-imports" {
-        let p = dir.join("types.wat");
+        let p = dir.join("types.wasm");
         fs::write(
             &p,
-            r#"(module (type $t (struct (field i32))) (export "r" (type $t)))"#,
+            module(&[(1, &[1, 0x5f, 1, 0x7f, 0]), (7, &[1, 1, b'r', 5, 0])]),
         )
         .unwrap();
         cmd.arg("--type-provider").arg(format!("p={}", p.display()));
@@ -125,4 +128,69 @@ fn import_precedes_local_type_indices() {
         (10, &code(&[0x41, 23, 0xfb, 0, 0, 0xfb, 2, 0, 0])),
     ]);
     run("type-imports", &b, 23);
+}
+
+#[test]
+fn reject_truncated_sections_and_ambiguous_or_unassigned_operands() {
+    let dir = std::env::temp_dir().join(format!("igata-malformed-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("input.wasm");
+    let out = dir.join("out");
+    let reject = |mode: &str, b: Vec<u8>| {
+        fs::write(&path, b).unwrap();
+        let opts = igata::Options {
+            binary_draft: mode.to_string(),
+            ..Default::default()
+        };
+        assert!(igata::generate(&path, &out, &opts).is_err());
+        assert!(!out.join("Cargo.toml").exists());
+    };
+    let guest = |ops: &[u8]| module(&[(1, FUNC), (3, &[1, 0]), (7, EXPORT), (10, &code(ops))]);
+    for op in [
+        &[0x7a, 0x11, 16][..],
+        &[0x78, 0x84, 1],
+        &[0x76, 0x32],
+        &[0x79, 0x80, 0x80, 0x80, 0x80, 0x80],
+    ] {
+        reject("flexible-vectors", guest(op));
+    }
+    for bad in [
+        &[0, 1, 1, 0xff][..],
+        &[0, 1, 18],
+        &[1, 0],
+        &[0, 0, 0],
+        &[0, 1, 6, 0xed, 0xa0, 0x80, 0xed, 0xb0, 0x80],
+    ] {
+        reject("stringref", module(&[(14, bad)]));
+    }
+    reject("stringref", module(&[(14, &[0, 0]), (14, &[0, 0])]));
+    reject("stringref", guest(&[0xfb, 0x82, 1, 0]));
+    reject("stringref", guest(&[0x10, 0xff, 0xff, 0xff, 0xff, 0x0f]));
+    reject("jit-interface", guest(&[0xfb, 39, 1, 0, 0, 0]));
+    reject("jit-interface", guest(&[0xfb, 39, 0, 0, 0, 0]));
+    reject("type-imports", guest(&[0x41, 1]));
+    reject("unknown", guest(&[0x41, 1]));
+    reject("stringref", b"(module)".to_vec());
+    assert!(igata::type_provider(&module(&[(7, &[1, 1, b'x', 5, 0])])).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn data_and_ordinary_immediates_are_never_rewritten() {
+    // 0x7a is also the signed one-byte encoding of -6. The data bytes
+    // contain an invalid vector instruction and the word "call".
+    let b = module(&[
+        (1, FUNC),
+        (3, &[1, 0]),
+        (5, &[1, 0, 1]),
+        (7, EXPORT),
+        (10, &code(&[0x41, 0x7a])),
+        (
+            11,
+            &[
+                1, 0, 0x41, 0, 0x0b, 7, 0x7a, 0xff, 0xff, b'c', b'a', b'l', b'l',
+            ],
+        ),
+    ]);
+    run("flexible-vectors", &b, -6);
 }

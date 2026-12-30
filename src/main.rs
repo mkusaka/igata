@@ -32,13 +32,14 @@ fn run() -> Result<(), String> {
                     }
                     "--profile-funcs" => o.profile_funcs = true,
                     "--type-provider" => {
-                        let (key, path) = value()?
-                            .split_once('=')
-                            .ok_or("expected NAME=PROVIDER.wat")?;
+                        let (key, path) =
+                            value()?.split_once('=').ok_or("expected NAME=PROVIDER")?;
                         if o.type_providers
                             .insert(
                                 key.to_owned(),
-                                std::fs::read_to_string(path).map_err(|e| e.to_string())?,
+                                igata::type_provider(
+                                    &std::fs::read(path).map_err(|e| e.to_string())?,
+                                )?,
                             )
                             .is_some()
                         {
@@ -118,7 +119,7 @@ fn run() -> Result<(), String> {
         Some("component") => runner::run(&args),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER.wat] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
+            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata capi INPUT [-o DIR]
 igata inspect INPUT
 igata reflect INPUT [--esm]

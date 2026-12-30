@@ -151,6 +151,8 @@ struct Draft<'a> {
     // them only in call operands, never in a string, comment or data byte.
     calls: Vec<String>,
     expanded: usize,
+    globals: string_text::Globals,
+    max_source_func: Option<u32>,
 }
 impl Draft<'_> {
     fn val(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
@@ -170,11 +172,63 @@ impl Draft<'_> {
     }
 
     fn types(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
-        if r.clone().read_u8()? != 0x60 {
-            let mut p = r.clone();
-            r.read::<RecGroup>()?;
-            out.extend_from_slice(p.read_bytes(p.bytes_remaining() - r.bytes_remaining())?);
-            return Ok(());
+        if r.clone().read_u8()? == 0x4e {
+            out.push(r.read_u8()?);
+            let count = r.read_var_u32()?;
+            leb(out, count);
+            for _ in 0..count {
+                self.subtype(r, out)?;
+            }
+            Ok(())
+        } else {
+            self.subtype(r, out)
+        }
+    }
+
+    fn subtype(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        let mut start = r.clone();
+        if matches!(r.clone().read_u8()?, 0x4f | 0x50) {
+            out.push(r.read_u8()?);
+            let count = r.read_var_u32()?;
+            leb(out, count);
+            for _ in 0..count {
+                leb(out, r.read_var_u32()?);
+            }
+            start = r.clone();
+        }
+        if r.clone().read_u8()? == 0x65 {
+            out.push(r.read_u8()?);
+            start = r.clone();
+        }
+        match r.clone().read_u8()? {
+            0x5e | 0x5f => {
+                let form = r.read_u8()?;
+                out.push(form);
+                let count = if form == 0x5f {
+                    let count = r.read_var_u32()?;
+                    leb(out, count);
+                    count
+                } else {
+                    1
+                };
+                for _ in 0..count {
+                    if matches!(r.clone().read_u8()?, 0x77 | 0x78) && !self.flex {
+                        out.push(r.read_u8()?);
+                    } else {
+                        self.val(r, out)?;
+                    }
+                    out.push(r.read_u8()?);
+                }
+                return Ok(());
+            }
+            0x60 => {}
+            _ => {
+                r.read::<CompositeType>()?;
+                out.extend_from_slice(
+                    start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
+                );
+                return Ok(());
+            }
         }
         out.push(r.read_u8()?);
         for _ in 0..2 {
@@ -268,6 +322,12 @@ impl Draft<'_> {
                 *r = p;
                 continue;
             }
+            if matches!(tag, 0x10 | 0x12 | 0xd2) {
+                let mut index = r.clone();
+                index.read_u8()?;
+                let id = index.read_var_u32()?;
+                self.max_source_func = self.max_source_func.max(Some(id));
+            }
             if let Some(text) = site {
                 out.push(0x10);
                 leb(out, u32::MAX - self.calls.len() as u32);
@@ -290,19 +350,37 @@ impl Draft<'_> {
         Ok(())
     }
 
+    fn table(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        self.val(r, out)?;
+        let mut start = r.clone();
+        let flags = r.read_u8()?;
+        r.read_var_u64()?;
+        if flags & 1 == 1 {
+            r.read_var_u64()?;
+        }
+        out.extend_from_slice(start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?);
+        Ok(())
+    }
+
     fn rewrite(&mut self, id: u8, raw: &[u8]) -> Res<Vec<u8>> {
         let mut r = BinaryReader::new(raw, 0);
         let mut out = vec![];
         let n = r.read_var_u32()?;
         leb(&mut out, n);
-        for _ in 0..n {
+        for ordinal in 0..n {
             match id {
                 1 => self.types(&mut r, &mut out)?,
                 2 => {
                     let mut start = r.clone();
                     r.read_string()?;
                     r.read_string()?;
-                    if r.read_u8()? == 3 {
+                    let kind = r.read_u8()?;
+                    if kind == 1 {
+                        out.extend_from_slice(
+                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
+                        );
+                        self.table(&mut r, &mut out)?;
+                    } else if kind == 3 {
                         out.extend_from_slice(
                             start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
                         );
@@ -316,10 +394,40 @@ impl Draft<'_> {
                         );
                     }
                 }
+                4 => {
+                    let expr = r.clone().read_u8()? == 0x40;
+                    if expr {
+                        out.extend_from_slice(r.read_bytes(2)?);
+                    }
+                    self.table(&mut r, &mut out)?;
+                    if expr {
+                        self.expr(&mut r, &mut out, true)?;
+                    }
+                }
                 6 => {
+                    let original = r.clone().read_u8()?;
                     self.val(&mut r, &mut out)?;
                     out.push(r.read_u8()?);
-                    self.expr(&mut r, &mut out, true)?;
+                    let mut p = r.clone();
+                    if self.string && p.read_u8()? == 0xfb && p.read_var_u32()? == 0x82 {
+                        if original != 0x64 {
+                            return Err("string.const requires a string global".into());
+                        }
+                        let lit = self.literal(&mut p)?;
+                        let total = self.expanded.saturating_add(lit.len());
+                        if total > 32 << 20 {
+                            return Err("expanded string literals exceed 32 MiB".into());
+                        }
+                        if p.read_u8()? != 0x0b {
+                            return Err("expected a single literal initializer".into());
+                        }
+                        self.globals.insert(ordinal as usize, lit.to_vec());
+                        self.expanded = total;
+                        r = p;
+                        out.extend_from_slice(&[0xd0, 0x6f, 0x0b]);
+                    } else {
+                        self.expr(&mut r, &mut out, true)?;
+                    }
                 }
                 10 => {
                     let mut b = r.read_reader()?;
@@ -390,7 +498,12 @@ fn at_insert(out: &mut String, text: &str, at: &mut usize, end: usize) {
     *at = end;
 }
 
-pub(super) fn lower(input: &[u8], mode: &str, providers: &Providers) -> Res<String> {
+pub(super) fn lower(
+    input: &[u8],
+    mode: &str,
+    providers: &Providers,
+    globals: &mut string_text::Globals,
+) -> Res<String> {
     if !Parser::is_core_wasm(input) {
         return Err("expected a core binary module".into());
     }
@@ -456,13 +569,34 @@ pub(super) fn lower(input: &[u8], mode: &str, providers: &Providers) -> Res<Stri
         }
         after |= matches!(id, 6..=12);
         out.push(id);
-        if matches!(id, 1 | 2 | 6 | 10) {
+        if matches!(id, 1 | 2 | 4 | 6 | 10) {
             bytes(&mut out, &d.rewrite(id, raw)?)?;
         } else {
             bytes(&mut out, raw)?;
         }
     }
-    d.render(&out)
+    // Check original section order, exports, start, indices and initializers
+    // before printing. Bodies are validated with their true stack effects by
+    // the ordinary compiler once the placeholder calls have been resolved.
+    let mut validator = Validator::new_with_features(WasmFeatures::all());
+    let mut parser = Parser::new(0);
+    parser.set_features(WasmFeatures::all());
+    for part in parser.parse_all(&out) {
+        let part = part?;
+        if matches!(part, Payload::CodeSectionStart { .. }) {
+            let n = validator
+                .types(0)
+                .ok_or("missing module types")?
+                .function_count();
+            if d.max_source_func.is_some_and(|i| i >= n) {
+                return Err("source function index out of bounds".into());
+            }
+        }
+        validator.payload(&part)?;
+    }
+    let text = d.render(&out)?;
+    *globals = d.globals;
+    Ok(text)
 }
 
 fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
@@ -548,4 +682,76 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
     }
     Validator::new_with_features(WasmFeatures::all()).validate_all(&out)?;
     Ok(wasmprinter::print_bytes(out)?)
+}
+
+// Read only the declared layouts and exported type names. Provider code is
+// never instantiated. Kind 5 is interpreted only in this provider path.
+pub(super) fn provider(input: &[u8]) -> Res<String> {
+    if !Parser::is_core_wasm(input) {
+        return Ok(std::str::from_utf8(input)?.to_owned());
+    }
+    let mut r = BinaryReader::new(&input[8..], 8);
+    let mut module = input[..8].to_vec();
+    let mut exports = BTreeMap::new();
+    let mut seen = false;
+    while !r.eof() {
+        let id = r.read_u8()?;
+        let raw = blob(&mut r)?;
+        if id == 1 {
+            module.push(1);
+            bytes(&mut module, raw)?;
+        } else if id == 7 {
+            if seen {
+                return Err("duplicate provider export section".into());
+            }
+            seen = true;
+            let mut s = BinaryReader::new(raw, 0);
+            for _ in 0..s.read_var_u32()? {
+                let name = s.read_string()?;
+                match s.read_u8()? {
+                    5 => {
+                        let idx = usize::try_from(s.read_var_s33()?)?;
+                        if exports.insert(name, idx).is_some() {
+                            return Err("duplicate type export".into());
+                        }
+                    }
+                    0..=4 => {
+                        s.read_var_u32()?;
+                    }
+                    _ => return Err("unexpected export kind".into()),
+                }
+            }
+            done(&s)?;
+        }
+    }
+    Validator::new_with_features(WasmFeatures::all()).validate_all(&module)?;
+    let text = wasmprinter::print_bytes(module)?;
+    let fields = type_link::fields(&text)?;
+    let mut result = String::from("(module ");
+    for (i, f) in fields.iter().enumerate() {
+        let ["(", "type", body @ .., ")"] = f.tokens.as_slice() else {
+            return Err("expected a closed type declaration".into());
+        };
+        write!(result, "(type $provider_{i} ")?;
+        for token in body {
+            if token.parse::<usize>() == Ok(i) {
+                write!(result, "$provider_{i} ")?
+            } else {
+                write!(result, "{token} ")?
+            }
+        }
+        result.push(')');
+    }
+    for (name, index) in exports {
+        if index >= fields.len() {
+            return Err("type export out of bounds".into());
+        }
+        write!(
+            result,
+            "(export {} (type $provider_{index}))",
+            quoted(name.as_bytes())
+        )?;
+    }
+    result.push(')');
+    Ok(result)
 }
