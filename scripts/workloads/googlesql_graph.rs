@@ -90,7 +90,25 @@ impl Analyzer {
             }
             let mut labels = vec![];
             let mut properties = BTreeMap::new();
+            let mut measures = BTreeMap::new();
+            let dynamic = n
+                .find("GraphDynamicProperties")
+                .map(|node| node.span.to_string());
+            let dynamic_label = n.find("GraphDynamicLabel").map(|node| {
+                let is_array = table
+                    .columns
+                    .iter()
+                    .any(|(col, ty)| eq(col, node.span) && matches!(ty, Type::Array(_)));
+                if is_array {
+                    format!("IFNULL({},ARRAY<STRING>[])", node.span)
+                } else {
+                    format!("IF({0} IS NULL,ARRAY<STRING>[],[{0}])", node.span)
+                }
+            });
             for pair in n.all("GraphElementLabelAndProperties") {
+                if pair.span.is_empty() && dynamic_label.is_some() {
+                    continue;
+                }
                 labels.push(
                     pair.find("Identifier")
                         .map(|i| i.id.clone())
@@ -114,7 +132,34 @@ impl Analyzer {
                     } else {
                         expr.key()?
                     };
-                    properties.insert(field, expr.span.into());
+                    if expr.kind == "FunctionCall"
+                        && eq(expr.get("PathExpression")?.span, "measure")
+                    {
+                        let body = expr.children.get(1).ok_or("missing measure expression")?;
+                        let mut refs = vec![];
+                        for path in body.all("PathExpression") {
+                            let Some(name) = path.ids().into_iter().next() else {
+                                continue;
+                            };
+                            if table.columns.iter().any(|(c, _)| eq(c, &name)) {
+                                let start =
+                                    path.span.as_ptr() as usize - body.span.as_ptr() as usize;
+                                refs.push((
+                                    start..start + path.get("Identifier")?.span.len(),
+                                    name,
+                                ));
+                            }
+                        }
+                        measures.insert(
+                            field.to_ascii_lowercase(),
+                            Measure {
+                                sql: body.span.into(),
+                                refs,
+                            },
+                        );
+                    } else {
+                        properties.insert(field, expr.span.into());
+                    }
                 }
             }
             let mut refs = vec![];
@@ -137,6 +182,9 @@ impl Analyzer {
                     keys,
                     labels,
                     properties,
+                    dynamic,
+                    dynamic_label,
+                    measures,
                     refs,
                 },
             );
@@ -190,7 +238,43 @@ struct Element {
     keys: Vec<String>,
     labels: Vec<String>,
     properties: BTreeMap<String, String>,
+    measures: BTreeMap<String, Measure>,
+    dynamic: Option<String>,
+    dynamic_label: Option<String>,
     refs: Vec<Link>,
+}
+struct Measure {
+    sql: String,
+    refs: Vec<(std::ops::Range<usize>, String)>,
+}
+impl Measure {
+    fn aggregate(&self, var: &str) -> String {
+        let mut sql = self.sql.clone();
+        for (range, name) in self.refs.iter().rev() {
+            sql.replace_range(range.clone(), &key_field(var, name));
+        }
+        format!("({sql})")
+    }
+}
+fn dynamic_props(var: &str) -> String {
+    quote(&format!("__igata_graph_data_{var}"))
+}
+fn dynamic_labels(var: &str) -> String {
+    quote(&format!("__igata_graph_labels_{var}"))
+}
+impl Element {
+    fn is_dynamic(&self, key: &str) -> bool {
+        self.dynamic.is_some() && !self.properties.keys().any(|k| eq(k, key))
+    }
+    fn label_test(&self, var: &str, label: &str) -> String {
+        if self.labels.iter().any(|x| eq(x, label)) {
+            "TRUE".into()
+        } else if self.dynamic_label.is_some() {
+            format!("({} IN UNNEST({}))", literal(label), dynamic_labels(var))
+        } else {
+            "FALSE".into()
+        }
+    }
 }
 pub(super) struct Graph {
     elements: BTreeMap<String, Element>,
@@ -235,11 +319,16 @@ impl<'a> Pattern<'a> {
             e.refs.is_empty() != edge
                 && label
                     .as_ref()
-                    .is_none_or(|l| e.labels.iter().any(|x| eq(x, l)))
+                    .is_none_or(|l| e.dynamic_label.is_some() || e.labels.iter().any(|x| eq(x, l)))
         });
         let element = matches.next().ok_or("no matching graph label")?;
         if matches.next().is_some() {
             return Err("ambiguous graph label".into());
+        }
+        if let Some(label) = label
+            && element.dynamic_label.is_some()
+        {
+            self.conditions.push(element.label_test(&alias, &label));
         }
         if let Some(old) = self.vars.insert(alias.clone(), element) {
             if old.alias != element.alias {
@@ -254,7 +343,17 @@ impl<'a> Pattern<'a> {
                 .map(|(name, expr)| format!("({expr}) AS {}", quote(name)))
                 .collect::<Vec<_>>()
                 .join(",");
+            let mut extra = String::new();
+            if let Some(expr) = &element.dynamic {
+                extra.push_str(&format!(",({expr}) AS {}", dynamic_props(&alias)));
+            }
+            if let Some(expr) = &element.dynamic_label {
+                extra.push_str(&format!(",({expr}) AS {}", dynamic_labels(&alias)));
+            }
             let mut keys = element.keys.clone();
+            for measure in element.measures.values() {
+                keys.extend(measure.refs.iter().map(|(_, name)| name.clone()))
+            }
             for link in &element.refs {
                 keys.extend(link.edge.iter().cloned())
             }
@@ -277,7 +376,7 @@ impl<'a> Pattern<'a> {
                 .collect::<Vec<_>>()
                 .join(",");
             self.sources.push(format!(
-                "(SELECT STRUCT({props}) AS {},STRUCT({keys}) AS {} FROM {})",
+                "(SELECT STRUCT({props}) AS {},STRUCT({keys}) AS {}{extra} FROM {})",
                 quote(&alias),
                 quote(&key_alias(&alias)),
                 quote(&element.source)
@@ -285,8 +384,17 @@ impl<'a> Pattern<'a> {
         }
         for p in node.all("GraphPropertyNameAndValue") {
             let expr = p.children.get(1).ok_or("missing property value")?;
-            self.conditions
-                .push(format!("{}=({})", field(&alias, &p.key()?), expr.span));
+            let name = p.key()?;
+            if element.is_dynamic(&name) {
+                let lhs = format!("{}[{}]", dynamic_props(&alias), literal(&name));
+                self.conditions.push(format!(
+                    "({lhs} IS NOT NULL AND TO_JSON_STRING({lhs})=TO_JSON_STRING({}))",
+                    expr.span
+                ));
+            } else {
+                self.conditions
+                    .push(format!("{}=({})", field(&alias, &name), expr.span));
+            }
         }
         Ok(alias)
     }
@@ -475,14 +583,39 @@ impl<'a> Pattern<'a> {
         }
     }
     fn special(&self, n: &Node) -> ResultOf<Option<String>> {
+        if n.kind == "PathExpression" {
+            let ids = n.ids();
+            if let [var, key] = ids.as_slice()
+                && self
+                    .vars
+                    .get(&var.to_ascii_lowercase())
+                    .is_some_and(|e| e.is_dynamic(key))
+            {
+                return Ok(Some(format!(
+                    "{}[{}]",
+                    dynamic_props(&var.to_ascii_lowercase()),
+                    literal(key)
+                )));
+            }
+        }
+        if n.kind == "ArrayElement"
+            && let [var, _, key] = n.children.as_slice()
+        {
+            let var = var.span.to_ascii_lowercase();
+            if self.vars.get(&var).is_some_and(|e| e.dynamic.is_some()) {
+                return Ok(Some(format!("{}[{}]", dynamic_props(&var), key.span)));
+            }
+        }
         if n.kind == "GraphIsLabeledPredicate" {
             let var = n.get("PathExpression")?.span.to_ascii_lowercase();
             let label = n.get("GraphElementLabel")?.key()?;
             let e = self.vars.get(&var).ok_or("unknown labeled element")?;
-            let yes = e.labels.iter().any(|l| eq(l, &label));
-            return Ok(Some(
-                (yes ^ n.span.split_whitespace().any(|x| eq(x, "not"))).to_string(),
-            ));
+            let test = e.label_test(&var, &label);
+            return Ok(Some(if n.span.split_whitespace().any(|x| eq(x, "not")) {
+                format!("NOT {test}")
+            } else {
+                test
+            }));
         }
         if n.kind == "BinaryExpression"
             && let [a, e] = &n.children[..]
@@ -536,6 +669,19 @@ impl<'a> Pattern<'a> {
             return Ok(None);
         };
         let key = arg.span.to_ascii_lowercase();
+        if func == "agg" {
+            let ids = arg.ids();
+            let [var, name] = ids.as_slice() else {
+                return Err("expected graph measure reference".into());
+            };
+            let var = var.to_ascii_lowercase();
+            let measure = self
+                .vars
+                .get(&var)
+                .and_then(|e| e.measures.get(&name.to_ascii_lowercase()))
+                .ok_or("unknown graph measure")?;
+            return Ok(Some(measure.aggregate(&var)));
+        }
         if matches!(func.as_str(), "same" | "all_different") {
             let names = args
                 .iter()
@@ -570,16 +716,35 @@ impl<'a> Pattern<'a> {
         let Some(e) = self.vars.get(&key) else {
             return Ok(None);
         };
-        let properties = e.properties.keys().cloned().collect::<Vec<_>>();
+        let properties = e
+            .properties
+            .keys()
+            .chain(e.measures.keys())
+            .cloned()
+            .collect::<Vec<_>>();
+        let names = if e.dynamic.is_some() {
+            format!(
+                "ARRAY_CONCAT({},IFNULL(JSON_KEYS({},1),ARRAY<STRING>[]))",
+                array(&properties),
+                dynamic_props(&key)
+            )
+        } else {
+            array(&properties)
+        };
         Ok(Some(match func.as_str() {
             "element_id" => self.id(&key)?,
+            "labels" if e.dynamic_label.is_some() => format!(
+                "ARRAY_CONCAT({},{})",
+                array(&e.labels),
+                dynamic_labels(&key)
+            ),
             "labels" => array(&e.labels),
             "element_definition_name" => literal(&e.alias),
-            "property_names" => array(&properties),
+            "property_names" => names,
             "property_exists" | "element_definition_name_is" => {
                 let rhs = args.get(1).ok_or("missing graph argument")?.span;
                 if func == "property_exists" {
-                    format!("({rhs} IN UNNEST({}))", array(&properties))
+                    format!("({rhs} IN UNNEST({names}))")
                 } else {
                     format!("({rhs}={})", literal(&e.alias))
                 }
@@ -758,5 +923,46 @@ fn graph_derived_property_projection() -> ResultOf<()> {
         db.query("GRAPH projected MATCH (a:Person) RETURN a.name AS hidden")
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn graph_dynamic_labels_and_properties() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script(r#"CREATE TABLE items(id INT64,labels ARRAY<STRING>,props JSON);
+        INSERT items VALUES (1,['Active','Fruit'],JSON '{"name":"apple","price":3}'),(2,['Fruit'],JSON '{"name":"pear","price":4}');
+        CREATE PROPERTY GRAPH catalog NODE TABLES(items KEY(id) LABEL Product PROPERTIES(id) DYNAMIC LABEL(labels) DYNAMIC PROPERTIES(props));"#)?;
+    let r=db.query("GRAPH catalog MATCH (p:Fruit {name:'apple'}) RETURN p.id AS id, STRING(p.name) AS item, INT64(p['price']) AS price,p IS LABELED Active AS active,PROPERTY_EXISTS(p,'name') AS known")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Int(1),
+            Text("apple".into()),
+            Int(3),
+            Bool(true),
+            Bool(true)
+        ]]
+    );
+    let r = db.query("GRAPH catalog MATCH (p:Active) RETURN LABELS(p) AS labels")?;
+    assert_eq!(
+        r.rows,
+        [vec![Array(vec![
+            Text("Product".into()),
+            Text("Active".into()),
+            Text("Fruit".into())
+        ])]]
+    );
+    Ok(())
+}
+#[test]
+fn graph_aggregate_measure() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script("CREATE TABLE sales(id INT64, amount INT64);
+        INSERT sales VALUES(1,20),(2,30),(3,15);
+        CREATE PROPERTY GRAPH report NODE TABLES(sales KEY(id) LABEL Sale PROPERTIES(id,MEASURE(SUM(amount)) AS total, MEASURE(COUNT(*)) AS n));")?;
+    let r = db.query(
+        "GRAPH report MATCH (s:Sale) WHERE s.id>1 RETURN AGG(s.total) AS total,AGG(s.n) AS n",
+    )?;
+    assert_eq!(r.rows, [vec![Int(45), Int(2)]]);
     Ok(())
 }

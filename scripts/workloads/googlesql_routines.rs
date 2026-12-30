@@ -10,6 +10,7 @@ impl Analyzer {
     ) -> ResultOf<Self> {
         let mut a = Self::new(tables, rules)?;
         a.session = routines.session.clone();
+        a.install_files(&routines.files)?;
         a.register_definitions(tables, &routines.definitions)?;
         Ok(a)
     }

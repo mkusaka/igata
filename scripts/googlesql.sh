@@ -148,11 +148,13 @@ fi
     --entry w_1277_22 --entry w_1277_24 --entry w_1277_26 --entry w_1277_32 --entry w_1277_36 --entry w_1277_37 \
     --entry w_1277_38 --entry w_1277_40 --entry w_1279_12 --entry w_1279_8 --entry w_1281_15 --entry w_1281_9 \
     --entry w_1301_10 --entry w_1301_21 \
+    --entry w_10_16 --entry w_1259_9 --entry w_1260_10 --entry w_1260_8 --entry w_1482_101 --entry w_1559_9 \
+    --entry w_1_24 --entry w_2_0 --entry w_2_4 --entry w_5_22 --entry w_778_20 --entry w_7_0 \
     --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
 python3 scripts/workloads/googlesql_unicode.py "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths,recognize,protection}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths,recognize,protection,dynamic}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -178,6 +180,8 @@ geojson = { version = "=0.24.2", features = ["geo-types"] }
 s2 = "=0.0.13"
 tink-core = { version = "=0.3.0", features = ["insecure"] }
 tink-daead = "=0.3.0"
+prost-reflect = "=0.16.2"
+prost = "=0.14.1"
 
 [workspace]
 exclude = ["guest"]

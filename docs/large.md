@@ -200,6 +200,18 @@ be represented by a protobuf Duration. ENUM_VALUE_DESCRIPTOR_PROTO exposes
 name, number and the serialized descriptor. UUID values support generated and
 cast inputs, canonical string output and UUID table columns.
 
+[Dynamic messages](../scripts/workloads/googlesql_dynamic.rs) use
+`Database::register_proto_file`, `Database::register_proto_files` or
+repeated `--proto-file FILE.pb` options. Supply binary FileDescriptorProto
+messages in dependency order, up to 256 files and 1 MiB combined. The
+guest validates registered types while the Rust plan owns the descriptors.
+Registration is atomic, including reanalysis of existing definitions.
+Use CAST from BYTES or a NEW constructor to build a message. Field access,
+KEY and SAFE_KEY, PROTO_MAP_CONTAINS_KEY and PROTO_MODIFY_MAP operate on
+typed fields. Casting back to BYTES or printing a message uses the encoded
+wire form, with base64 for CLI output. Direct table and parameter schemas
+for arbitrary PROTO types remain outside the scalar Type API.
+
 [Property graphs](../scripts/workloads/googlesql_graph.rs) retain
 CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH
 MATCH and GRAPH_TABLE use the guest's query AST to turn directed paths
@@ -209,8 +221,11 @@ filters, derived properties, scalar WHERE clauses, endpoint and label
 predicates, explicit PATH construction, concatenation, length and identity
 tests. Public projections exclude the internal endpoint key fields.
 Identifiers are derived from table aliases and JSON-encoded keys.
-Variable length paths, ambiguous labels, dynamic properties and graph
-writes are outside this subset.
+DYNAMIC LABEL and DYNAMIC PROPERTIES read labels and JSON objects from
+the source table. Graph property declarations can use MEASURE expressions.
+AGG evaluates the declared measure over matching rows. Dynamic equality
+filters compare the JSON representation of the property and operand.
+Ambiguous labels, unbounded paths and graph writes are outside this subset.
 
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
