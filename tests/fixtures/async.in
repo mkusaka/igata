@@ -80,6 +80,17 @@ fn await_result<F: std::future::Future>(future: F) -> F::Output {
 }
 fn main() {
     let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
+    let stack = vm.rt.limits.max_stack_values;
+    for n in 0..32 {
+        let name = if n % 2 == 0 { "early" } else { "early-callback" };
+        assert!(matches!(vm.component_start(name, &[N(n)]), Ok(ComponentCall::Ready(Some(N(x)))) if x == n));
+    }
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(0))));
+    assert_eq!(vm.component_drive(), Ok(16));
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(16))));
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.invoke_component("completed", &[]), Ok(Some(N(32))));
+    assert_eq!(vm.rt.limits.max_stack_values, stack);
     let mut pending = vec![];
     for n in 0..64 {
         let ComponentCall::Pending(token) = vm.component_start("pause", &[N(n)]).unwrap() else { panic!() };
