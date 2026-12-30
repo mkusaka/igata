@@ -1,14 +1,5 @@
 /* The kind tag is checked before casting. Casts borrow their input.
  * Copying produces an independently allocated handle to the same export. */
-static inline wasm_extern_t *wasm_extern_copy(const wasm_extern_t *e) {
-    if (!e) return NULL;
-    wasm_extern_t *out = (wasm_extern_t *)malloc(sizeof *out);
-    if (out) {
-        *out = *e;
-        if (out->native) ++out->native->refs;
-    }
-    return out;
-}
 static inline bool wasm_extern_same(const wasm_extern_t *a, const wasm_extern_t *b) {
     if (a && b && (a->native || b->native)) return a->native == b->native;
     return a && b && a->id == b->id && a->raw == b->raw && wasm_extern_kind(a) == wasm_extern_kind(b);
@@ -89,14 +80,13 @@ static inline uint32_t igata_global_get(const wasm_global_t *g, wasm_val_t *out)
     igata_packet_t p;
     p.words[0] = bits.lo; p.high[0] = bits.hi;
     out->kind = igata_entities[g->index].value;
-    igata_unpack(&p, 0, out);
-    return 0;
+    return igata_unpack(g->id, &p, 0, out) ? 0 : 10;
 }
 static inline uint32_t igata_global_set(wasm_global_t *g, const wasm_val_t *v) {
     if (!v || wasm_extern_kind(g) != WASM_EXTERN_GLOBAL || v->kind != igata_entities[g->index].value) return 1;
     igata_packet_t p;
     p.words[0] = 0; p.high[0] = 0;
-    igata_pack(&p, 0, v);
+    if (!igata_pack(g->id, &p, 0, v)) return 2;
     return igata_abi_resource(g->id, g->index, 1, p.words[0], p.high[0]).error;
 }
 static inline void wasm_global_get(const wasm_global_t *g, wasm_val_t *out) { (void)igata_global_get(g, out); }
@@ -162,23 +152,11 @@ static inline wasm_ref_t *wasm_table_get(const wasm_table_t *t, wasm_table_size_
     if (wasm_extern_kind(t) != WASM_EXTERN_TABLE) return NULL;
     igata_words_t v = igata_abi_resource(t->id, t->index, 1, i, 0);
     if (v.error || v.lo == UINT64_MAX) return NULL;
-    wasm_ref_t *r = (wasm_ref_t *)malloc(sizeof *r);
-    if (!r) return NULL;
-    r->native = NULL; r->id = t->id; r->raw = v.lo; r->kind = igata_entities[t->index].value;
-    r->index = SIZE_MAX;
-    if (r->kind == WASM_FUNCREF) {
-        for (size_t slot = 0; slot < IGATA_EXPORT_COUNT; ++slot) {
-            if (igata_entities[slot].kind == WASM_EXTERN_FUNC && igata_entities[slot].index == r->raw) {
-                r->index = slot;
-                break;
-            }
-        }
-    }
-    return r;
+    return igata_reference(t->id, igata_entities[t->index].value, v.lo);
 }
 static inline bool igata_table_store(wasm_table_t *t, uint32_t op, uint32_t i, const wasm_ref_t *ref) {
     if (wasm_extern_kind(t) != WASM_EXTERN_TABLE) return false;
-    if (ref && (ref->id != t->id || ref->kind != igata_entities[t->index].value)) return false;
+    if (!igata_ref_valid(t->id, igata_entities[t->index].value, ref)) return false;
     return !igata_abi_resource(t->id, t->index, op, i, ref ? ref->raw : UINT64_MAX).error;
 }
 static inline bool wasm_table_set(wasm_table_t *t, wasm_table_size_t i, wasm_ref_t *ref) {

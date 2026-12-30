@@ -291,10 +291,13 @@ static inline wasm_trap_t *igata_native_dispatch(void *context, const wasm_val_v
     for (size_t i = 0; i < results->size; ++i) temp[i].kind = UINT8_MAX;
     wasm_val_vec_t out = {results->size, temp};
     wasm_trap_t *trap = f->plain ? f->plain(args, &out) : f->callback(f->env, args, &out);
-    if (trap) return trap;
-    if (out.data != temp || out.size != results->size) return igata_trap(1);
-    for (size_t i = 0; i < out.size; ++i)
-        if (temp[i].kind != type->results.data[i]->kind) return igata_trap(1);
+    bool valid = !trap && out.data == temp && out.size == results->size;
+    for (size_t i = 0; valid && i < out.size; ++i)
+        valid = temp[i].kind == type->results.data[i]->kind;
+    if (!valid) {
+        igata_delete_values(temp, results->size);
+        return trap ? trap : igata_trap(1);
+    }
     if (out.size) memcpy(results->data, temp, out.size * sizeof *temp);
     return NULL;
 }
