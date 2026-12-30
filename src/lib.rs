@@ -874,6 +874,12 @@ native-simd=[]
         driver = std::borrow::Cow::Owned(
             driver
                 .replace(
+                    "// @register-import",
+                    "let regs=&mut self.values[base..base+f.slots];
+                    let hi=if WIDE{&mut self.high[base..base+f.slots]}else{&mut [][..]};
+                    if let Some(result)=self.host.register_import(n,f.params,f.results,regs,hi){return result;}",
+                )
+                .replace(
                     "// @callback-exception",
                     "if let Some(ex)=self.host.callback_exception(tag,&mut self.rt)? { Step::Unwind(ex) } else",
                 )
