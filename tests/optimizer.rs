@@ -25,6 +25,16 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         );
         assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
     }
+    if name == "reductions" {
+        assert_eq!(
+            source.matches("let words=").count()
+                + fs::read_to_string(out.join("src/part1.rs"))
+                    .unwrap()
+                    .matches("let words=")
+                    .count(),
+            72
+        );
+    }
     if name == "rotations" {
         assert_eq!(source.matches("let prefix=extra").count(), 24);
     }
@@ -751,4 +761,72 @@ fn integer_identities_preserve_traps_and_word_width() {
     }"#
     .replace("CASES", &calls);
     guest("identities", &module, &driver, false);
+}
+
+#[test]
+fn integer_memory_reductions_extend_before_combining() {
+    let mut wat = String::from("(module (memory i64 1)");
+    for (i, (ty, load, width)) in [
+        ("i32", "8_s", 1),
+        ("i32", "16_s", 2),
+        ("i32", "8_u", 1),
+        ("i32", "16_u", 2),
+        ("i32", "", 4),
+        ("i64", "8_s", 1),
+        ("i64", "16_s", 2),
+        ("i64", "32_s", 4),
+        ("i64", "8_u", 1),
+        ("i64", "16_u", 2),
+        ("i64", "32_u", 4),
+        ("i64", "", 8),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for op in ["add", "sub", "mul", "and", "or", "xor"] {
+            for (prefix, step) in [("", "i32.const 1"), ("slow", "local.get 3")] {
+                wat.push_str(&format!(
+                    r#"
+                (func (export "{prefix}{op}{i}") (param {ty} i64 i32 i32) (result {ty} i64)
+                  loop
+                    local.get 0 local.get 1 {ty}.load{load} offset=3 {ty}.{op} local.set 0
+                    local.get 1 i64.const {width} i64.add local.set 1
+                    local.get 2 {step} i32.sub local.tee 2 br_if 0
+                  end local.get 0 local.get 1)"#
+                ));
+            }
+        }
+    }
+    wat.push(')');
+    guest(
+        "reductions",
+        &wat,
+        r#"
+        use igata_guest::{Instance, Limits};
+        fn main(){
+            let mut vm=Instance::new((),Limits::default()).unwrap();
+            for (i,v) in vm.rt.memory.iter_mut().enumerate(){ *v=(i*31+127) as u8 | 1; }
+            for i in 0..12 {
+                for op in ["add","sub","mul","and","or","xor"] {
+                    let name=format!("{op}{i}");
+                    let slow=format!("slow{name}");
+                    for p in [3,65504,65530,u64::MAX-2,1<<32] {
+                        for n in [0,1,2,63,64,65,130] {
+                            for fuel in [0,14,32,895,896,897,920,2048] {
+                                let args=[if i<5 {0xdeadc0de} else {0xabcdeffedcba9876},p,n,1];
+                                vm.rt.limits.fuel=fuel;
+                                let value=vm.invoke(&name,&args);
+                                let left=vm.rt.limits.fuel;
+                                vm.rt.limits.fuel=fuel;
+                                let expected=vm.invoke(&slow,&args);
+                                assert_eq!((value,left),(expected,vm.rt.limits.fuel),"{name} {args:?} {fuel}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    "#,
+        false,
+    );
 }

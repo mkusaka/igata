@@ -175,25 +175,55 @@ pub(super) fn header(
 
             if src == counter
                 || src == dst
-                || !matches!(body[3].0, I32Add)
                 || !matches!(body[4].0, LocalSet{local_index:i} if i==dst)
                 || !advance(&body[5..], src, width)
             {
                 return None;
             }
-            let read = match body[2].0 {
-                I32Load8U { .. } => "word[0] as u32",
-                I32Load16U { .. } => "u16::from_le_bytes(*word) as u32",
-                I32Load { .. } => "u32::from_le_bytes(*word)",
+            // Validation ensures the reduction and load agree on the
+            // accumulator type. Extend before arithmetic, including for
+            // narrower negative operands in a 64-bit recurrence.
+            let kind = match body[2].0 {
+                I32Load8U { .. }
+                | I32Load8S { .. }
+                | I32Load16U { .. }
+                | I32Load16S { .. }
+                | I32Load { .. } => "u32",
+                I64Load8U { .. }
+                | I64Load8S { .. }
+                | I64Load16U { .. }
+                | I64Load16S { .. }
+                | I64Load32U { .. }
+                | I64Load32S { .. }
+                | I64Load { .. } => "u64",
+                _ => return None,
+            };
+            let signed = matches!(
+                body[2].0,
+                I32Load8S { .. }
+                    | I32Load16S { .. }
+                    | I64Load8S { .. }
+                    | I64Load16S { .. }
+                    | I64Load32S { .. }
+            );
+            let storage = if signed { 'i' } else { 'u' };
+            let read = format!("{storage}{}::from_le_bytes(*word) as {kind}", width * 8);
+            let combine = match body[3].0 {
+                I32Add | I64Add => format!("sum.wrapping_add({read})"),
+                I32Sub | I64Sub => format!("sum.wrapping_sub({read})"),
+                I32Mul | I64Mul => format!("sum.wrapping_mul({read})"),
+                I32And | I64And => format!("sum & {read}"),
+                I32Or | I64Or => format!("sum | {read}"),
+                I32Xor | I64Xor => format!("sum ^ {read}"),
                 _ => return None,
             };
             let setup = format!("let s=x[{src}].saturating_add({offset});");
             let advance_src = bump(src, memory.memory64);
             let action = format!(
-                    "let words={buffer}[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
-                    x[{dst}]=words.iter().fold(x[{dst}] as u32,|sum,word|sum.wrapping_add({read})) as u64;
+                "let words={buffer}[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
+                    x[{dst}]=words.iter().fold(x[{dst}] as {kind},|sum,word|{combine}) as u64;
                     {advance_src}"
-                );
+            );
             (width, setup, "s<=last".to_string(), action)
         }
         _ => {

@@ -59,3 +59,13 @@ invoke external tools in temporary directories.
   against wasm2c and wasm2rs use different kernel sets. Runtime checks,
   optimizer settings and host interfaces differ, so these experiments do
   not establish a general throughput ranking.
+
+### Integer load reductions
+
+The count-controlled path also accepts ADD, SUB, MUL, AND, OR and XOR
+with any of the twelve integer loads. The generator extends signed loads
+before applying the operation in the accumulator's own width. A checked
+span covers unaligned little-endian elements. The existing per-block
+fuel calculation and scalar fallback still apply. A memory64 differential
+guest compares the two paths on 20,160 combinations of load, operation,
+address, count and fuel, including partial spans and overflowing offsets.
