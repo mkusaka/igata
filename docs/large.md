@@ -164,6 +164,20 @@ insertion, replacement with a lambda and deletion. Folded literals use
 a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
 through ordinary expression evaluation.
 
+[Row pattern matching](../scripts/workloads/googlesql_recognize.rs) uses
+the guest MATCH_RECOGNIZE plan. A prioritized instruction sequence handles
+anchors, concatenation, alternatives, reluctant and greedy repetition.
+The executor supports PARTITION BY, ORDER BY, DEFINE with PREV and NEXT,
+named and unqualified aggregate measures, FIRST, LAST, MATCH_NUMBER,
+MATCH_ROW_NUMBER, CLASSIFIER, AFTER MATCH SKIP and use_longest_match.
+It deduplicates instruction and row pairs during each search and bounds
+the compiled program to 65,536 instructions. IS_FIRST and IS_LAST work
+as analytic functions with OVER.
+
+`Database::with_context(tables, user, attributes)` supplies SESSION_USER()
+and SECURE_CONTEXT(key) without consulting the host environment.
+An absent attribute returns NULL. Prepared plans retain their context.
+
 [Additional numeric widths](../scripts/workloads/googlesql_widths.rs)
 retain INT32, UINT32, UINT64 and FLOAT in literal decoding, table schemas,
 CLI input and output, bit casts, JSON scalar and array conversions.

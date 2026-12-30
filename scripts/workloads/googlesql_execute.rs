@@ -424,21 +424,25 @@ enum DefinitionKind {
 }
 #[derive(Clone, Default)]
 struct Routines {
-    session:Rc<Session>,
+    session: Rc<Session>,
     definitions: Vec<(String, Rc<str>, DefinitionKind)>,
     procedures: BTreeMap<String, Rc<Procedure>>,
 }
 #[derive(Default)]
-struct Session{
-    user:String,
-    attributes:BTreeMap<String,String>,
+struct Session {
+    user: String,
+    attributes: BTreeMap<String, String>,
 }
 impl Database {
     /// Set SQL-visible caller attributes without consulting the host environment.
-    pub fn with_context(tables:Vec<Table>,user:String,attributes:BTreeMap<String,String>)->ResultOf<Self>{
-        let mut db=Self::new(tables)?;
-        db.routines.session=Rc::new(Session{user,attributes});
-        db.analyzer.session=db.routines.session.clone();
+    pub fn with_context(
+        tables: Vec<Table>,
+        user: String,
+        attributes: BTreeMap<String, String>,
+    ) -> ResultOf<Self> {
+        let mut db = Self::new(tables)?;
+        db.routines.session = Rc::new(Session { user, attributes });
+        db.analyzer.session = db.routines.session.clone();
         Ok(db)
     }
     pub fn new(tables: Vec<Table>) -> ResultOf<Self> {
@@ -574,7 +578,7 @@ enum Expr {
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
     ProtoField(Box<Expr>, String, bool),
-    Context(Rc<Session>,Box<Expr>),
+    Context(Rc<Session>, Box<Expr>),
     Ref(Column),
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
@@ -739,12 +743,12 @@ impl Expr {
                         .collect::<ResultOf<_>>()?,
                 ));
             }
-            Self::Context(session,key)=>{
-                return match key.eval(row,tables)?{
-                    Text(k)=>Ok(session.attributes.get(&k).cloned().map_or(Null,Text)),
-                    Null=>Ok(Null),
-                    _=>Err("expected context key".into())
-                }
+            Self::Context(session, key) => {
+                return match key.eval(row, tables)? {
+                    Text(k) => Ok(session.attributes.get(&k).cloned().map_or(Null, Text)),
+                    Null => Ok(Null),
+                    _ => Err("expected context key".into()),
+                };
             }
             Self::ProtoField(expr, name, has) => {
                 return proto::field(expr.eval(row, tables)?, name, *has);
@@ -1775,9 +1779,15 @@ impl Position<'_> {
                 };
                 Int((bucket + 1) as i64)
             }
-            "is_first"|"is_last"=>{
-                let Some(limit)=self.offset(func,0)? else{return Ok(Null)};
-                Bool(if func.name=="is_first"{self.i<limit}else{n-self.i<=limit})
+            "is_first" | "is_last" => {
+                let Some(limit) = self.offset(func, 0)? else {
+                    return Ok(Null);
+                };
+                Bool(if func.name == "is_first" {
+                    self.i < limit
+                } else {
+                    n - self.i <= limit
+                })
             }
             "lead" | "lag" | "prev" | "next" => {
                 let d = if func.args.len() > 1 {
@@ -1788,7 +1798,7 @@ impl Position<'_> {
                 } else {
                     1
                 };
-                let target = if matches!(func.name.as_str(),"lag"|"prev") {
+                let target = if matches!(func.name.as_str(), "lag" | "prev") {
                     self.i.checked_sub(d)
                 } else {
                     self.i.checked_add(d)
@@ -2245,7 +2255,7 @@ enum Op {
     Limit(Box<Scan>, Expr, Expr),
     Remap(Rc<Scan>),
     Set(Vec<(Scan, Vec<Column>)>, u64),
-    Match(Box<Scan>,Box<plan::recognize::Match>),
+    Match(Box<Scan>, Box<plan::recognize::Match>),
     Window(Box<Scan>, Vec<Window>),
 }
 
@@ -2748,7 +2758,9 @@ impl Scan {
                 .iter()
                 .map(|r| remap(r, &src.ids))
                 .collect::<ResultOf<_>>()?,
-            Op::Match(input,pattern)=>pattern.run(input.rows_with(tables,outer,recursive)?,outer,tables)?,
+            Op::Match(input, pattern) => {
+                pattern.run(input.rows_with(tables, outer, recursive)?, outer, tables)?
+            }
             Op::Window(input, windows) => {
                 let mut rows = input.rows_with(tables, outer, recursive)?;
                 for window in windows {

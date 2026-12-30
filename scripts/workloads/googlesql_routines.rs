@@ -9,7 +9,7 @@ impl Analyzer {
         routines: &Routines,
     ) -> ResultOf<Self> {
         let mut a = Self::new(tables, rules)?;
-        a.session=routines.session.clone();
+        a.session = routines.session.clone();
         a.register_definitions(tables, &routines.definitions)?;
         Ok(a)
     }
