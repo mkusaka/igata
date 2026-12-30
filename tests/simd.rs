@@ -134,6 +134,70 @@ fn specialized_functions() -> String {
     use std::fmt::Write;
     let mut wat = String::new();
     let ops = [
+        (0x41, "f32x4.eq"),
+        (0x42, "f32x4.ne"),
+        (0x43, "f32x4.lt"),
+        (0x44, "f32x4.gt"),
+        (0x45, "f32x4.le"),
+        (0x46, "f32x4.ge"),
+        (0x47, "f64x2.eq"),
+        (0x48, "f64x2.ne"),
+        (0x49, "f64x2.lt"),
+        (0x4a, "f64x2.gt"),
+        (0x4b, "f64x2.le"),
+        (0x4c, "f64x2.ge"),
+        (0x5e, "f32x4.demote_f64x2_zero"),
+        (0x5f, "f64x2.promote_low_f32x4"),
+        (0x67, "f32x4.ceil"),
+        (0x68, "f32x4.floor"),
+        (0x69, "f32x4.trunc"),
+        (0x6a, "f32x4.nearest"),
+        (0x74, "f64x2.ceil"),
+        (0x75, "f64x2.floor"),
+        (0x7a, "f64x2.trunc"),
+        (0x94, "f64x2.nearest"),
+        (0xe0, "f32x4.abs"),
+        (0xe1, "f32x4.neg"),
+        (0xe3, "f32x4.sqrt"),
+        (0xe4, "f32x4.add"),
+        (0xe5, "f32x4.sub"),
+        (0xe6, "f32x4.mul"),
+        (0xe7, "f32x4.div"),
+        (0xe8, "f32x4.min"),
+        (0xe9, "f32x4.max"),
+        (0xea, "f32x4.pmin"),
+        (0xeb, "f32x4.pmax"),
+        (0xec, "f64x2.abs"),
+        (0xed, "f64x2.neg"),
+        (0xef, "f64x2.sqrt"),
+        (0xf0, "f64x2.add"),
+        (0xf1, "f64x2.sub"),
+        (0xf2, "f64x2.mul"),
+        (0xf3, "f64x2.div"),
+        (0xf4, "f64x2.min"),
+        (0xf5, "f64x2.max"),
+        (0xf6, "f64x2.pmin"),
+        (0xf7, "f64x2.pmax"),
+        (0xf8, "i32x4.trunc_sat_f32x4_s"),
+        (0xf9, "i32x4.trunc_sat_f32x4_u"),
+        (0xfa, "f32x4.convert_i32x4_s"),
+        (0xfb, "f32x4.convert_i32x4_u"),
+        (0xfc, "i32x4.trunc_sat_f64x2_s_zero"),
+        (0xfd, "i32x4.trunc_sat_f64x2_u_zero"),
+        (0xfe, "f64x2.convert_low_i32x4_s"),
+        (0xff, "f64x2.convert_low_i32x4_u"),
+        (0x101, "i32x4.relaxed_trunc_f32x4_s"),
+        (0x102, "i32x4.relaxed_trunc_f32x4_u"),
+        (0x103, "i32x4.relaxed_trunc_f64x2_s_zero"),
+        (0x104, "i32x4.relaxed_trunc_f64x2_u_zero"),
+        (0x109, "i8x16.relaxed_laneselect"),
+        (0x10a, "i16x8.relaxed_laneselect"),
+        (0x10b, "i32x4.relaxed_laneselect"),
+        (0x10c, "i64x2.relaxed_laneselect"),
+        (0x10d, "f32x4.relaxed_min"),
+        (0x10e, "f32x4.relaxed_max"),
+        (0x10f, "f64x2.relaxed_min"),
+        (0x110, "f64x2.relaxed_max"),
         (0x23, "i8x16.eq"),
         (0x24, "i8x16.ne"),
         (0x25, "i8x16.lt_s"),
@@ -237,7 +301,7 @@ fn specialized_functions() -> String {
 const SPECIALIZED_CHECKS: &str = r#"
     let mut count = 0;
     let mut x = 0xfedcba9876543210_0123456789abcdefu128;
-    for id in 0..256 {
+    for id in 0..=0x110 {
         let name = id.to_string();
         if g.invoke128(&name, &[0, 0, 0]) == Err(Trap::UnknownExport) {
             continue;
@@ -254,5 +318,5 @@ const SPECIALIZED_CHECKS: &str = r#"
             x ^= x << 17;
         }
     }
-    assert_eq!(count, 84);
+    assert_eq!(count, 148);
 "#;

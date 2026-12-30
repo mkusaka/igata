@@ -1236,7 +1236,18 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
                 0x4f => format!("{}&!{}", arg(0), arg(1)),
                 0x50 => format!("{}|{}", arg(0), arg(1)),
                 0x51 => format!("{}^{}", arg(0), arg(1)),
-                0x52 => format!("({}&{})|({}&!{})", arg(0), arg(2), arg(1), arg(2)),
+                0x52 | 0x109..=0x10c => format!("({}&{})|({}&!{})", arg(0), arg(2), arg(1), arg(2)),
+                0x41..=0x4c
+                | 0x5e..=0x5f
+                | 0x67..=0x6a
+                | 0x74
+                | 0x75
+                | 0x7a
+                | 0x94
+                | 0xe0..=0x104
+                | 0x10d..=0x110 => {
+                    format!("simd::float_lanes::<{op}>({},{})?", arg(0), arg(1))
+                }
                 0x53 => format!("({}!=0) as u128", arg(0)),
                 _ if simd::specialized_unary(op) => {
                     format!("simd::unary_integer::<{op}>({})?", arg(0))

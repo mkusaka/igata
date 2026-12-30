@@ -131,3 +131,18 @@ fn measure(name: &str, module: &str, driver: &str) {
         portable / native
     );
 }
+
+#[test]
+#[ignore = "release benchmark of floating-point SIMD conversions and arithmetic"]
+fn generated_floating_loop() {
+    let module = MODULE.replace(
+        "local.get $x local.get $y i32x4.add",
+        "local.get $x f32x4.convert_i32x4_u local.get $y f32x4.convert_i32x4_u
+        f32x4.add f32x4.sqrt v128.const f32x4 11 13 17 19 f32x4.mul i32x4.trunc_sat_f32x4_u",
+    );
+    let driver = DRIVER.replace(
+        "x[k].wrapping_add(y[k])",
+        "(((x[k] as f32 + y[k] as f32).sqrt() * [11., 13., 17., 19.][k]) as u32)",
+    );
+    measure("float", &module, &driver);
+}

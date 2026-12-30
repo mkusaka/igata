@@ -675,6 +675,17 @@ pub fn eval(op: u32, a: u128, b: u128, c: u128, imm: u128) -> Result<u128, Trap>
 // Reuse scalar floating-point rules, including ties-to-even, signed zero,
 // saturation and signaling NaNs. The pseudo-min/max instructions are ordered
 // comparisons and always select an original bit pattern.
+#[inline(always)]
+pub fn float_lanes<const OP: u32>(a: u128, b: u128) -> Result<u128, Trap> {
+    let op = match OP {
+        0x101..=0x104 => [0xf8, 0xf9, 0xfc, 0xfd][(OP - 0x101) as usize],
+        0x10d..=0x110 => [0xe8, 0xe9, 0xf4, 0xf5][(OP - 0x10d) as usize],
+        _ => OP,
+    };
+    floating(op, a, b)
+}
+
+#[inline(always)]
 fn floating(op: u32, a: u128, b: u128) -> Result<u128, Trap> {
     let (input, output, scalar): (u32, u32, u8) = match op {
         0x41..=0x46 => (32, 32, 0x5b + (op - 0x41) as u8),
