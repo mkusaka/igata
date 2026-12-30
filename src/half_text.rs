@@ -18,27 +18,18 @@ pub fn read_with_globals(
     path: &Path,
     globals: &mut super::string_text::Globals,
 ) -> Res<(Vec<u8>, super::constructors::Map)> {
-    match wat::parse_file(path) {
+    let input = std::fs::read(path)?;
+    if input.starts_with(b"\0asm") {
+        return Ok((input, BTreeMap::new()));
+    }
+    let text = std::str::from_utf8(&input)?;
+    match wat::Parser::new().parse_str(Some(path), text) {
         Ok(bytes) => {
-            // Legacy wat also accepts unqualified private spawns, but loses
-            // their sharedness. Resolve those before discarding text syntax.
             #[cfg(feature = "components")]
-            if wasmparser::Parser::is_component(&bytes)
-                && let Ok(text) = std::fs::read_to_string(path)
-                && !text.starts_with('\0')
-                && text.contains("thread.spawn-")
-                && let Some(adapted) = super::component::gc_wait::wat(&text)?
-            {
-                return Ok((adapted, BTreeMap::new()));
-            }
+            let bytes = super::component::gc_wait::parsed_wat(text, bytes)?;
             Ok((bytes, BTreeMap::new()))
         }
-        Err(e) => {
-            let Ok(text) = std::fs::read_to_string(path) else {
-                return Err(e.into());
-            };
-            fallback(&text, globals, e)
-        }
+        Err(e) => fallback(text, globals, e),
     }
 }
 

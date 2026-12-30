@@ -268,6 +268,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn direct_lifts_without_a_core_module() {
+    run_fixture("direct-lifts", include_str!("fixtures/direct-lifts.in"));
+}
+
+#[test]
 fn bounded_parallel_component_agents() {
     run_fixture("agents", include_str!("fixtures/agents.in"));
 }
