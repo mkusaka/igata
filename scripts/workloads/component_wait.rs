@@ -4,9 +4,9 @@ use std::time::Instant;
 
 fn main() {
     let label = std::env::args().nth(1).expect("benchmark label");
-    for size in [0, 64, 4096] {
+    for (size, same) in [(0, 0), (64, 0), (4096, 0), (64, 1), (512, 1), (4096, 1)] {
         let mut vm = Instance::new((), Limits::default()).unwrap();
-        vm.invoke_component("prepare", &[V::Unsigned(size)])
+        vm.invoke_component("prepare", &[V::Unsigned(size), V::Unsigned(same)])
             .unwrap();
         let args = [V::Unsigned(1024)];
         let mut nanos = [0; 31];
@@ -22,7 +22,7 @@ fn main() {
         }
         nanos.sort_unstable();
         println!(
-            "{label} unrelated={size} median_ns={}",
+            "{label} extra={size} same_set={same} median_ns={}",
             nanos[nanos.len() / 2]
         );
     }

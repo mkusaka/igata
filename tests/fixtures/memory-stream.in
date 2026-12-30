@@ -1,0 +1,13 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for n in [1, 3, 64, 65536, 262144] {
+        let args = [V::Unsigned(n), V::Unsigned(3)];
+        assert_eq!(vm.invoke_component("run", &args), Ok(Some(V::Unsigned(91))));
+        assert!(vm.rt.memory[..n as usize].iter().all(|&b| b == 91));
+        assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    }
+    let args = [V::Unsigned(262145), V::Unsigned(1)];
+    assert_eq!(vm.invoke_component("run", &args), Err(Trap::MemoryOutOfBounds));
+    assert!(vm.is_component_locked_down());
+}
