@@ -19,6 +19,11 @@ fn main() {
                 assert_eq!(vm.invoke_component(&name, &[V::String(text.into())]), Ok(Some(V::Unsigned(len))));
                 let memory = vm.rt.memory_at(usize::from(bits == 64)).unwrap();
                 assert_eq!(&memory[16..16 + bytes.len()], bytes);
+                if method != "utf8" {
+                    let args = [V::String(text.into())];
+                    assert_eq!(vm.invoke_component(&format!("echo-{name}"), &args), Ok(Some(args[0].clone())));
+                    assert_eq!(vm.invoke_component(&format!("get-{name}"), &[]), Ok(Some(args[0].clone())));
+                }
             }
         }
     }
@@ -45,6 +50,15 @@ fn main() {
             let len = if scalar == 'ÿ' { bytes.len() as u64 } else { (1 << 31) | (bytes.len() / 2) as u64 };
             assert_eq!(vm.invoke_component("compact-m32", &[V::String(text)]), Ok(Some(V::Unsigned(len))));
             assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+        }
+    }
+    // A non-ASCII code unit in any lane must take the validating path.
+    for n in 1..=12 {
+        for bad in [0xd800u16, 0xdc00u16] {
+            let mut probe = Instance::new((), Limits::default()).unwrap();
+            probe.invoke_component("echo-utf16-m32", &[V::String("A".repeat(n))]).unwrap();
+            probe.rt.memory[16 + (n - 1) * 2..16 + n * 2].copy_from_slice(&bad.to_le_bytes());
+            assert_eq!(probe.invoke_component("get-utf16-m32", &[]), Err(Trap::InvalidArguments));
         }
     }
     let large = V::String("a".repeat((8 << 20) + 1));

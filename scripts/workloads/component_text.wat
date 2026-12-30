@@ -1,9 +1,19 @@
 (component
   (core module $app
-    (memory (export "memory32") 32)
+    (memory $m32 (export "memory32") 32)
+    (func (export "echo32") (param i32 i32) (result i32)
+      i32.const 0 local.get 0 i32.store $m32
+      i32.const 4 local.get 1 i32.store $m32
+      i32.const 0)
+    (func (export "get32") (result i32) i32.const 0)
     (func (export "alloc32") (param i32 i32 i32 i32) (result i32) i32.const 16)
     (func (export "length32") (param i32 i32) (result i32) local.get 1)
-    (memory (export "memory64") i64 32)
+    (memory $m64 (export "memory64") i64 32)
+    (func (export "echo64") (param i64 i64) (result i64)
+      i64.const 0 local.get 0 i64.store $m64
+      i64.const 8 local.get 1 i64.store $m64
+      i64.const 0)
+    (func (export "get64") (result i64) i64.const 0)
     (func (export "alloc64") (param i64 i64 i64 i64) (result i64) i64.const 16)
     (func (export "length64") (param i64 i64) (result i64) local.get 1)
   )
@@ -26,4 +36,20 @@
     (canon lift (core func $length64) string-encoding=utf16 (memory $m64) (realloc $alloc64)))
   (func (export "compact-m64") (param "s" string) (result u64)
     (canon lift (core func $length64) string-encoding=latin1+utf16 (memory $m64) (realloc $alloc64)))
+  (func (export "echo-utf16-m32") (param "s" string) (result string)
+    (canon lift (core func $i "echo32") string-encoding=utf16 (memory $m32) (realloc $alloc32)))
+  (func (export "get-utf16-m32") (result string)
+    (canon lift (core func $i "get32") string-encoding=utf16 (memory $m32)))
+  (func (export "echo-compact-m32") (param "s" string) (result string)
+    (canon lift (core func $i "echo32") string-encoding=latin1+utf16 (memory $m32) (realloc $alloc32)))
+  (func (export "get-compact-m32") (result string)
+    (canon lift (core func $i "get32") string-encoding=latin1+utf16 (memory $m32)))
+  (func (export "echo-utf16-m64") (param "s" string) (result string)
+    (canon lift (core func $i "echo64") string-encoding=utf16 (memory $m64) (realloc $alloc64)))
+  (func (export "get-utf16-m64") (result string)
+    (canon lift (core func $i "get64") string-encoding=utf16 (memory $m64)))
+  (func (export "echo-compact-m64") (param "s" string) (result string)
+    (canon lift (core func $i "echo64") string-encoding=latin1+utf16 (memory $m64) (realloc $alloc64)))
+  (func (export "get-compact-m64") (result string)
+    (canon lift (core func $i "get64") string-encoding=latin1+utf16 (memory $m64)))
 )

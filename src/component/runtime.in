@@ -411,14 +411,24 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
                 if encoding == 0 { 1 } else { 2 },
             )?];
             V::String(if wide {
-                let units = bytes.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes);
-                let mut text = String::with_capacity(n);
-                for c in char::decode_utf16(units) {
-                    text.push(c.map_err(|_| BAD)?);
+                let (words, tail) = bytes.as_chunks::<8>();
+                let units = bytes.as_chunks::<2>().0;
+                if words.iter().all(|&x| u64::from_le_bytes(x) & 0xff80_ff80_ff80_ff80 == 0)
+                    && tail.as_chunks::<2>().0.iter().all(|&x| u16::from_le_bytes(x) < 128)
+                {
+                    let ascii = units.iter().map(|x| x[0]).collect();
+                    String::from_utf8(ascii).map_err(|_| BAD)?
+                } else {
+                    let mut text = String::with_capacity(n);
+                    for c in char::decode_utf16(units.iter().copied().map(u16::from_le_bytes)) {
+                        text.push(c.map_err(|_| BAD)?);
+                    }
+                    text
                 }
+            } else if encoding == 2 && !bytes.is_ascii() {
+                let mut text = String::with_capacity(bytes.len() * 2);
+                text.extend(bytes.iter().copied().map(char::from));
                 text
-            } else if encoding == 2 {
-                bytes.iter().map(|&b| b as char).collect()
             } else {
                 String::from_utf8(bytes.to_vec()).map_err(|_| BAD)?
             })
