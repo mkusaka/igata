@@ -61,6 +61,7 @@ pub(super) struct Linker<'a> {
     pub start: Option<Symbol>,
     pub memory64: Vec<bool>,
     pub after_start: bool,
+    pub staged_limits: bool,
     pub core_starts: Vec<Symbol>,
     pub gc_abi: bool,
     pub compact_strings: bool,
@@ -119,6 +120,10 @@ impl<'a> Linker<'a> {
                         let sym = *instances[inst.index as usize]
                             .get(name)
                             .ok_or("missing core instance export")?;
+                        if self.staged_limits {
+                            part.barrier |= matches!(ty, TypeRef::Table(t) if t.initial != 0)
+                                || matches!(ty, TypeRef::Memory(m) if m.initial != 0);
+                        }
                         let kind = match ty {
                             TypeRef::Func(t) | TypeRef::FuncExact(t) => {
                                 if let Symbol::Import(i) = sym {
@@ -288,6 +293,34 @@ impl<'a> Linker<'a> {
                         }
                     }
                     Payload::FunctionSection(s) => map.parse_function_section(&mut functions, s)?,
+                    Payload::ImportSection(s) if self.staged_limits => {
+                        use enc::Instruction as I;
+                        let (mut table, mut memory) = (0, 0);
+                        for import in s.into_imports() {
+                            let (size, min, wide) = match import?.ty {
+                                wasmparser::TypeRef::Memory(m) => {
+                                    let id = map.memory_index(memory)?;
+                                    memory += 1;
+                                    (I::MemorySize(id), m.initial, m.memory64)
+                                }
+                                wasmparser::TypeRef::Table(t) => {
+                                    let id = map.table_index(table)?;
+                                    table += 1;
+                                    (I::TableSize(id), t.initial, t.table64)
+                                }
+                                _ => continue,
+                            };
+                            if min != 0 {
+                                init.instruction(&size);
+                                if wide {
+                                    init.instruction(&I::I64Const(min as i64)).instruction(&I::I64LtU);
+                                } else {
+                                    init.instruction(&I::I32Const(min as i32)).instruction(&I::I32LtU);
+                                }
+                                init.instruction(&I::If(enc::BlockType::Empty)).instruction(&I::Unreachable).instruction(&I::End);
+                            }
+                        }
+                    }
                     Payload::TableSection(s) => {
                         for table in s {
                             let table = table?;

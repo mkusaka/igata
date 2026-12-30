@@ -97,7 +97,7 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], mut store: Op
     if let Err(error) = validator.validate_all(&component.finish()) {
         // Component type checking loses precision on inexact re-exports.
         // Core instantiation instead checks the original function object.
-        if !dynamic_functions(providers, consumer)? {
+        if !dynamic_functions(providers, consumer, store.is_some())? {
             return Err(error.into());
         }
         validator = Validator::new_with_features(WasmFeatures::all());
@@ -105,6 +105,7 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], mut store: Op
     let mut linker = Linker::default();
     let mut instances = vec![];
     linker.after_start = store.is_some();
+    linker.staged_limits = store.is_some();
     for (module, args) in code.into_iter().zip(args) {
         let exports = linker.instantiate(module, &args, &instances)?;
         if let Some(store) = store.as_deref_mut() {
@@ -159,7 +160,7 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], mut store: Op
     Ok(bytes)
 }
 
-fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<bool> {
+fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8], staged: bool) -> Res<bool> {
     use wasmparser::{TypeRef, types::EntityType};
     let mut validator = Validator::new_with_features(WasmFeatures::all());
     let mut instances = BTreeMap::<_, BTreeMap<_, EntityType>>::new();
@@ -205,10 +206,39 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
                                     }
                                     _ => t.entity_type_from_import(&imp).ok_or("unknown import")?,
                                 };
-                                if !compatible(actual, expected) {
-                                    return Ok(false);
+                                if compatible(actual, expected) {
+                                    continue;
                                 }
-                                continue;
+                                if staged && match (actual, expected) {
+                                    (EntityType::Memory(_), EntityType::Memory(mut b)) => {
+                                        b.initial = 0;
+                                        compatible(actual, EntityType::Memory(b))
+                                    }
+                                    (EntityType::Table(_), EntityType::Table(mut b)) => {
+                                        b.initial = 0;
+                                        compatible(actual, EntityType::Table(b))
+                                    }
+                                    _ => false,
+                                } {
+                                    needs_core_rules = true;
+                                    continue;
+                                }
+                                if let (EntityType::Global(a), EntityType::Global(b)) = (actual, expected)
+                                    && !a.mutable && !b.mutable && a.shared == b.shared
+                                    && let (wasmparser::ValType::Ref(x), wasmparser::ValType::Ref(y)) = (a.content_type, b.content_type)
+                                    && (!x.is_nullable() || y.is_nullable())
+                                {
+                                    use wasmparser::{HeapType, CompositeInnerType};
+                                    let mut subtype = x.heap_type() == y.heap_type();
+                                    if y.heap_type() == HeapType::FUNC &&
+                                        let HeapType::Concrete(idx) = x.heap_type() && let Some(id) = idx.as_core_type_id() &&
+                                        matches!(t[id].composite_type.inner, CompositeInnerType::Func(_)) && !t[id].composite_type.shared { subtype = true; }
+                                    if subtype {
+                                        needs_core_rules = true;
+                                        continue;
+                                    }
+                                }
+                                return Ok(false);
                             }
                         };
                         let EntityType::Func(actual) = actual else {

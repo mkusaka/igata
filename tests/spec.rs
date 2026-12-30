@@ -140,7 +140,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     let mut current = Vec::new();
     #[cfg(feature = "components")]
-    let staged = matches!(name, "load1" | "store1" | "exports" | "linking" | "elem" | "linking0" | "linking1" | "linking2" | "linking3");
+    let staged = matches!(name, "imports4" | "table_grow" | "load1" | "store1" | "exports" | "linking" | "elem" | "linking0" | "linking1" | "linking2" | "linking3");
     #[cfg(feature = "components")]
     let mut ids = std::collections::BTreeMap::new();
     #[cfg(feature = "components")]
