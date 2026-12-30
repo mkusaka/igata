@@ -9,7 +9,9 @@ static wasm_trap_t *touch(void *env, const wasm_val_vec_t *in, wasm_val_vec_t *o
     return NULL;
 }
 int main(void) {
-    wasm_engine_t *engine = wasm_engine_new();
+    wasm_config_t *config = wasm_config_new();
+    config->max_pages = 7;
+    wasm_engine_t *engine = wasm_engine_new_with_config(config);
     wasm_store_t *store = wasm_store_new(engine);
     wasm_module_t *module = igata_module_new(store);
     wasm_importtype_vec_t types;
@@ -44,6 +46,7 @@ int main(void) {
     assert(wasm_memory_size(a) == 2 && wasm_memory_grow(a, 1));
     assert(!wasm_func_call(e[4], &empty, &out) && value.of.i32 == -1);
     assert(wasm_memory_data_size(e[1]) == 3 * 65536);
+    assert(!wasm_memory_grow(s, 1));
     assert(!wasm_func_call(e[5], &empty, &empty));
     assert(igata_memory_read_at(s, 0, 4).value == 42);
     trap = wasm_func_call(e[6], &empty, &out);
@@ -53,6 +56,7 @@ int main(void) {
     wasm_memory_delete(a);
     wasm_memory_delete(s);
     wasm_instance_delete(vm);
+    assert(wasm_memory_grow(e[2], 1));
     assert(wasm_memory_data(e[0])[1] == 42);
     wasm_extern_vec_delete(&exports);
     wasm_module_delete(module);
