@@ -561,6 +561,15 @@ IS NOT DISTINCT FROM, LIMIT expressions and LIMIT ALL. INNER and LEFT
 LATERAL joins run the right input with bindings from the current left row.
 An unmatched LEFT LATERAL input produces one row with NULL right columns.
 
+Top-level TABLE statements and pipe IF, ASSERT, LOG, STATIC_DESCRIBE,
+DESCRIBE, FORK, TEE and FINISH use the same planner. The guest resolves
+constant IF branches before execution. FORK and TEE materialize shared
+input once, so each branch sees the same values of volatile expressions.
+Use Database::query_results or Query::execute_results to collect multiple
+results in execution order. LOG and STATIC_DESCRIBE append result sets
+without sending data to process logs. The single-result methods return
+the final query result. FINISH consumes its input without emitting rows.
+
 ```sql
 FROM sales
 |> WHERE qty >= 3

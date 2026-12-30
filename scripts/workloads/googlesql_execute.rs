@@ -70,6 +70,8 @@ struct Execution<'a> {
     expr_depth: Cell<usize>,
     work: Cell<usize>,
     relations: std::cell::RefCell<Vec<BTreeMap<usize, Relation>>>,
+    pipe_results: std::cell::RefCell<Vec<ResultSet>>,
+    pipe_sources: std::cell::RefCell<Vec<Vec<Row>>>,
     now: std::cell::OnceCell<SqlTimestamp>,
     bytes: Cell<usize>,
 }
@@ -78,6 +80,8 @@ impl<'a> Execution<'a> {
         Self {
             tables,
             relations: Default::default(),
+            pipe_results: Default::default(),
+            pipe_sources: Default::default(),
             now: Default::default(),
             rows: Cell::new(1_000_000),
             depth: Cell::new(0),
@@ -536,6 +540,15 @@ impl Database {
     pub fn prepare_with(&mut self, sql: &str, parameters: &[Parameter]) -> ResultOf<Query> {
         self.analyzer.prepare(sql, &self.tables, parameters)
     }
+    /// Run pipes including LOG and FORK without writing row data to stdout.
+    pub fn query_results(
+        &mut self,
+        sql: &str,
+        parameters: &[Parameter],
+    ) -> ResultOf<Vec<ResultSet>> {
+        self.prepare_with(sql, parameters)?
+            .execute_results(&self.tables)
+    }
     pub fn query_with(&mut self, sql: &str, parameters: &[Parameter]) -> ResultOf<ResultSet> {
         self.prepare_with(sql, parameters)?.run(&self.tables, None)
     }
@@ -584,7 +597,24 @@ impl Query {
         }
         Ok(())
     }
+    /// Return diagnostic and fork outputs in execution order followed by
+    /// the primary result. FINISH emits no result set.
+    pub fn execute_results(&self, tables: &[Table]) -> ResultOf<Vec<ResultSet>> {
+        self.validate_schema(tables)?;
+        let (primary, mut results) = self.run_all(tables, None)?;
+        if !primary.columns.is_empty() {
+            results.push(primary)
+        }
+        Ok(results)
+    }
     fn run(&self, tables: &[Table], values: Option<&[Value]>) -> ResultOf<ResultSet> {
+        self.run_all(tables, values).map(|(result, _)| result)
+    }
+    fn run_all(
+        &self,
+        tables: &[Table],
+        values: Option<&[Value]>,
+    ) -> ResultOf<(ResultSet, Vec<ResultSet>)> {
         if values.is_some_and(|v| v.len() != self.parameters.len()) {
             return Err("parameter count mismatch".into());
         }
@@ -613,10 +643,13 @@ impl Query {
                     .collect()
             })
             .collect::<ResultOf<_>>()?;
-        Ok(ResultSet {
-            columns: self.output.iter().map(|(s, _)| s.clone()).collect(),
-            rows,
-        })
+        Ok((
+            ResultSet {
+                columns: self.output.iter().map(|(s, _)| s.clone()).collect(),
+                rows,
+            },
+            execution.pipe_results.into_inner(),
+        ))
     }
 }
 
@@ -2456,6 +2489,7 @@ struct TableFunction {
     columns: Vec<Column>,
 }
 enum Op {
+    Pipeline(Box<plan::pipeline::Operator>),
     Sample(Box<plan::sample::Sample>),
     Relation(usize),
     Clusters(Box<Scan>, Column, Expr, Vec<usize>),
@@ -2644,6 +2678,7 @@ impl Scan {
                     })
                     .collect::<ResultOf<_>>()?
             }
+            Op::Pipeline(pipe) => pipe.run(tables, outer, recursive)?,
             Op::RecursiveRef => {
                 let (ids, rows) = recursive.ok_or("missing recursive input")?;
                 rows.iter()
