@@ -1,29 +1,36 @@
 //! Native array functions, including guest-resolved inline lambdas.
 use super::*;
+#[path = "googlesql_vectors.rs"]
+mod vectors;
 
 pub(super) fn supports(name: &str) -> bool {
-    matches!(
-        name,
-        "array_first"
-            | "array_last"
-            | "array_min"
-            | "array_max"
-            | "array_avg"
-            | "array_sum"
-            | "array_slice"
-            | "array_distinct"
-            | "array_is_distinct"
-            | "array_filter"
-            | "array_transform"
-            | "array_includes"
-            | "array_includes_any"
-            | "array_includes_all"
-            | "array_find"
-            | "array_offset"
-            | "array_find_all"
-            | "array_offsets"
-            | "array_zip"
-    )
+    vectors::supports(name)
+        || matches!(
+            name,
+            "array_first"
+                | "array_first_n"
+                | "array_last_n"
+                | "array_remove_first_n"
+                | "array_remove_last_n"
+                | "array_last"
+                | "array_min"
+                | "array_max"
+                | "array_avg"
+                | "array_sum"
+                | "array_slice"
+                | "array_distinct"
+                | "array_is_distinct"
+                | "array_filter"
+                | "array_transform"
+                | "array_includes"
+                | "array_includes_any"
+                | "array_includes_all"
+                | "array_find"
+                | "array_offset"
+                | "array_find_all"
+                | "array_offsets"
+                | "array_zip"
+        )
 }
 
 pub(super) struct Call {
@@ -53,7 +60,12 @@ impl Call {
                         "empty array"
                             | "INT64 arithmetic error"
                             | "STRICT requires equal array lengths"
+                            | "negative array length"
                             | "non-finite DOUBLE"
+                            | "zero cosine vector"
+                            | "invalid vector element"
+                            | "duplicate sparse dimension"
+                            | "vector length mismatch"
                     ) =>
             {
                 Ok(Null)
@@ -66,6 +78,9 @@ impl Call {
         let Some(Array(items)) = args.first() else {
             return Err("expected array argument".into());
         };
+        if vectors::supports(name) {
+            return vectors::eval(name, args, tables);
+        }
         let mut scope = row.clone();
         let mut invoke = |values: &[&Value]| -> ResultOf<Value> {
             let (ids, body) = self.lambda.as_ref().ok_or("missing lambda")?;
@@ -124,6 +139,23 @@ impl Call {
         tables.work(items.len())?;
         let values = items.iter().filter(|v| **v != Null);
         Ok(match (name, args) {
+            (
+                "array_first_n" | "array_last_n" | "array_remove_first_n" | "array_remove_last_n",
+                [_, Int(n)],
+            ) => {
+                let n = usize::try_from(*n)
+                    .map_err(|_| "negative array length")?
+                    .min(items.len());
+                Array(
+                    match name {
+                        "array_first_n" => &items[..n],
+                        "array_last_n" => &items[items.len() - n..],
+                        "array_remove_first_n" => &items[n..],
+                        _ => &items[..items.len() - n],
+                    }
+                    .to_vec(),
+                )
+            }
             ("array_first", _) => items.first().ok_or("empty array")?.clone(),
             ("array_last", _) => items.last().ok_or("empty array")?.clone(),
             ("array_min" | "array_max", _) if items.iter().any(values::nan) => {
@@ -306,5 +338,32 @@ fn collection_special_doubles() -> ResultOf<()> {
         ]]
     );
     assert!(db.query("SELECT ARRAY_SUM([1e308,1e308])").is_err());
+    Ok(())
+}
+
+#[test]
+fn collection_prefix_suffix() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ARRAY_FIRST_N([1,2],3),ARRAY_LAST_N([1,2],1),ARRAY_REMOVE_FIRST_N([1,2],1),ARRAY_REMOVE_LAST_N([1,2],0),SAFE.ARRAY_FIRST_N([1],-1)")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Array(vec![Int(1), Int(2)]),
+            Array(vec![Int(2)]),
+            Array(vec![Int(2)]),
+            Array(vec![Int(1), Int(2)]),
+            Null
+        ]]
+    );
+    Ok(())
+}
+#[test]
+fn collection_chained_calls() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ('ab').UPPER().REVERSE(), ([1,2,3]).ARRAY_LAST_N(2).ARRAY_SUM(), SAFE.ARRAY_TRANSFORM([1,2],x->x*2)")?;
+    assert_eq!(
+        r.rows,
+        [vec![Text("BA".into()), Int(5), Array(vec![Int(2), Int(4)])]]
+    );
     Ok(())
 }

@@ -129,13 +129,14 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019,
-        14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117,
-        138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005,
-        13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003,
-        12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034,
-        13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102,
-        11005, 11008, 11010, 11011,
+        14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048,
+        14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029,
+        14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023,
+        116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007,
+        13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059,
+        14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2,
+        13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
+        14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -1309,5 +1310,49 @@ fn builtin_inventory() -> ResultOf<()> {
         println!("{entry}")
     }
     assert_eq!((functions.len(), entries.len()), (577, 1118));
+    Ok(())
+}
+
+#[test]
+fn quantifiers_lists_and_arrays() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT 2=ANY(1,2,NULL), 3<>ALL(1,2,NULL), 3>ALL UNNEST([1,2]), 3=SOME UNNEST(ARRAY<INT64>[]), 3>=ALL UNNEST(ARRAY<INT64>[]), 3<ANY(SELECT x FROM UNNEST([2,4]) x)")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Bool(true),
+            Null,
+            Bool(true),
+            Bool(false),
+            Bool(true),
+            Bool(true)
+        ]]
+    );
+    Ok(())
+}
+#[test]
+fn quantifiers_patterns_and_nulls() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT 'abc' LIKE ANY ('d%','a%'), 'abc' NOT LIKE ALL ('a%','d%'), 'abc' NOT LIKE SOME ('a%','d%'), 'abc' LIKE ALL(SELECT p FROM UNNEST(['a%',NULL]) p), b'abc' LIKE ANY UNNEST([b'a%',b'b%'])")?;
+    assert_eq!(
+        r.rows,
+        [vec![Bool(true), Bool(false), Bool(true), Null, Bool(true)]]
+    );
+    Ok(())
+}
+#[test]
+fn quantifiers_typeof() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT TYPEOF(1),TYPEOF(1.2),TYPEOF(STRUCT(1 AS n)),TYPEOF([TRUE]),TYPEOF(CAST(NULL AS STRING))")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Text("INT64".into()),
+            Text("DOUBLE".into()),
+            Text("STRUCT<n INT64>".into()),
+            Text("ARRAY<BOOL>".into()),
+            Text("STRING".into())
+        ]]
+    );
     Ok(())
 }

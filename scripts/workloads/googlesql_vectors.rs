@@ -1,0 +1,167 @@
+//! Dense vectors stream without allocation. Sparse pairs use a sorted
+//! union of dimensions with implicit zeros for missing coordinates.
+use super::*;
+pub(super) fn supports(name: &str) -> bool {
+    matches!(
+        name,
+        "cosine_distance"
+            | "euclidean_distance"
+            | "manhattan_distance"
+            | "dot_product"
+            | "l1_norm"
+            | "l2_norm"
+            | "approx_cosine_distance"
+            | "approx_euclidean_distance"
+            | "approx_dot_product"
+    )
+}
+fn component(v: &Value) -> ResultOf<f64> {
+    match v {
+        Int(n) => Ok(*n as f64),
+        Double(d) => Ok(d.get()),
+        _ => Err("invalid vector element".into()),
+    }
+}
+fn sparse(items: &[Value]) -> ResultOf<BTreeMap<&Value, f64>> {
+    let mut points = BTreeMap::new();
+    for v in items {
+        let Struct(fields) = v else {
+            return Err("invalid vector element".into());
+        };
+        let [(_, key), (_, n)] = fields.as_slice() else {
+            return Err("invalid vector element".into());
+        };
+        if *key == Null {
+            return Err("invalid vector element".into());
+        }
+        if points.insert(key, component(n)?).is_some() {
+            return Err("duplicate sparse dimension".into());
+        }
+    }
+    Ok(points)
+}
+
+pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
+    let name = name.strip_prefix("approx_").unwrap_or(name);
+    let (a, b) = match args {
+        [Array(a)] => (&a[..], None),
+        [Array(a), Array(b)] | [Array(a), Array(b), Value::Json(_)] => (&a[..], Some(&b[..])),
+        _ => return Err("invalid vector arguments".into()),
+    };
+    db.work(a.len() + b.map_or(0, <[Value]>::len))?;
+    let mut sum = 0.0f64;
+    let mut compensation = 0.0;
+    let mut norm_a = 0.0f64;
+    let mut norm_b = 0.0f64;
+    let mut scales = [0.0f64; 2];
+    let mut special = false;
+    let mut add = |x: f64, y: f64| {
+        special |= !x.is_finite() || !y.is_finite();
+        let term = match name {
+            "l2_norm" | "euclidean_distance" => {
+                sum = sum.hypot(x - y);
+                return;
+            }
+            "l1_norm" | "manhattan_distance" => (x - y).abs(),
+            "cosine_distance" => {
+                // Renormalize the partial dot product whenever an axis
+                // reaches a larger scale. Products stay bounded even for
+                // inputs close to the ends of the DOUBLE exponent range.
+                let mut scale = |n: f64, i: usize, norm: &mut f64| {
+                    if n.abs() > scales[i] {
+                        let ratio = scales[i] / n.abs();
+                        *norm *= ratio;
+                        sum *= ratio;
+                        compensation *= ratio;
+                        scales[i] = n.abs();
+                    }
+                    let scaled = if n == 0.0 { 0.0 } else { n / scales[i] };
+                    *norm = norm.hypot(scaled);
+                    scaled
+                };
+                scale(x, 0, &mut norm_a) * scale(y, 1, &mut norm_b)
+            }
+            _ => x * y,
+        };
+        let next = sum + term;
+        if next.is_finite() {
+            compensation += if sum.abs() >= term.abs() {
+                (sum - next) + term
+            } else {
+                (term - next) + sum
+            };
+        }
+        sum = next;
+    };
+    if let Some(b) = b {
+        if matches!(a.first(), Some(Struct(_))) || matches!(b.first(), Some(Struct(_))) {
+            let left = sparse(a)?;
+            let mut right = sparse(b)?;
+            for (key, x) in left {
+                add(x, right.remove(key).unwrap_or(0.0));
+            }
+            for y in right.into_values() {
+                add(0.0, y);
+            }
+        } else {
+            if a.len() != b.len() {
+                return Err("vector length mismatch".into());
+            }
+            for (x, y) in a.iter().zip(b) {
+                add(component(x)?, component(y)?);
+            }
+        }
+    } else {
+        for x in a {
+            add(component(x)?, 0.0);
+        }
+    }
+    sum += compensation;
+    if name == "cosine_distance" {
+        if norm_a == 0.0 || norm_b == 0.0 {
+            return Err("zero cosine vector".into());
+        }
+        sum = 1.0 - sum / norm_a / norm_b;
+    }
+    if special {
+        Ok(values::ieee(sum))
+    } else {
+        number(sum)
+    }
+}
+#[test]
+fn vectors_dense_and_sparse() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT L1_NORM([3,-4]), L2_NORM([3,-4]), DOT_PRODUCT([1,2],[3,4]), MANHATTAN_DISTANCE([2,3],[4,1]), EUCLIDEAN_DISTANCE([0.0,0.0],[3.0,4.0]), COSINE_DISTANCE([1.0,0.0],[0.0,1.0])")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            number(7.)?,
+            number(5.)?,
+            number(11.)?,
+            number(4.)?,
+            number(5.)?,
+            number(1.)?
+        ]]
+    );
+    let r =
+        db.query("SELECT COSINE_DISTANCE([1e308],[1e308]), COSINE_DISTANCE([1e-280],[1e-280])")?;
+    assert_eq!(r.rows, [vec![number(0.)?, number(0.)?]]);
+    let r=db.query("SELECT EUCLIDEAN_DISTANCE([('a',3.0)],[('b',4.0)]),COSINE_DISTANCE([(1,3.0)],[(1,2.0)]),SAFE.COSINE_DISTANCE([0.0],[1.0])")?;
+    assert_eq!(r.rows, [vec![number(5.)?, number(0.)?, Null]]);
+    for query in [
+        "SELECT EUCLIDEAN_DISTANCE([(1,1.0),(1,2.0)],[(1,3.0)])",
+        "SELECT L1_NORM([1,NULL])",
+        "SELECT DOT_PRODUCT([1,2],[3])",
+    ] {
+        assert!(db.query(query).is_err(), "{query}")
+    }
+    Ok(())
+}
+#[test]
+fn vectors_approx_exact_fallback() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT APPROX_COSINE_DISTANCE([1.0],[2.0]),APPROX_DOT_PRODUCT([3],[4]),APPROX_EUCLIDEAN_DISTANCE([1.0],[2.0])")?;
+    assert_eq!(r.rows, [vec![number(0.)?, number(12.)?, number(1.)?]]);
+    Ok(())
+}

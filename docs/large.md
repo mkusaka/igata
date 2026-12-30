@@ -575,6 +575,19 @@ count bytes. Replacement text uses backslash-number capture references.
 Each thread retains eight compiled patterns. Patterns use Rust regex
 syntax and Unicode classes, which can differ from RE2.
 
+Quantified comparisons and LIKE with ANY, SOME and ALL accept lists,
+UNNEST and subqueries. The analyzer rewrites these and TYPEOF to ordinary
+expressions and scans. Chained calls resolve with the same catalog.
+
+[Vector functions](../scripts/workloads/googlesql_vectors.rs) include L1
+and L2 norms, dot product, Manhattan, cosine and Euclidean distance.
+Dense inputs stream through the evaluator. Sparse cosine and Euclidean
+inputs use key unions and reject duplicate dimensions. Cosine accumulation
+rescales each axis to avoid overflowing or underflowing the dot product.
+The APPROX variants compute exact distances and products, ignoring tuning
+options. Arrays support ARRAY_FIRST_N, ARRAY_LAST_N and their REMOVE
+variants with explicit negative-length diagnostics.
+
 The regression suite covers integer and floating-point calculations,
 calendar dates, UTF-8 string operations, LIKE, three-valued Boolean
 logic, projection, filtering, inner and outer joins, grouping, HAVING,
@@ -738,8 +751,8 @@ use protobuf varints. The wide catalog test projects column 129 of table
 The analyzer and guest memory still limit schema size. Direct arrays of
 arrays and general GoogleSQL library coverage are outside this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
-materialized and can be large. The generated CLI uses only the standard
-library and the local generated guest crates. The guest has a 128 MiB
+materialized and can be large. The generated CLI links the generated
+guest crates and regex. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
