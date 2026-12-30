@@ -172,6 +172,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         // Lateral references, aggregate UDF nesting, typed literals, angle and
         // lambda overloads, geography parsers, and extended networking.
+        14055,14120,93,
         11002,13027,13028,14035,14014,14015,
         178,175,14119,14117,14046,13015,13011,144,14032,14103,14104,198,14110,183,26,13024,14131,
         13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
@@ -801,6 +802,7 @@ impl Analyzer {
                         | "new_uuid"
                         | "parse_numeric"
                         | "parse_bignumeric"
+                        | "$with_side_effects"
                         | "if"
                         | "nullif"
                         | "ifnull"
@@ -1104,6 +1106,7 @@ impl Analyzer {
             calls.push((
                 id,
                 Aggregate {
+                    deferred:None,
                     collated:self.collated_call(&expr)?,
                     group_rows:None,
                     safe,
@@ -1143,10 +1146,18 @@ impl Analyzer {
         node: &[u8],
         depth: u8,
     ) -> ResultOf<Vec<(Column, Aggregate)>> {
-        self.computed(method, node)?
-            .into_iter()
-            .map(|(id, expr)| Ok((id, self.aggregate(&expr, depth)?)))
-            .collect()
+        self.list(method,node)?.iter().map(|column|{
+            let (key,value,side)=match self.num("w_1293_23",column)?{
+                33=>("w_929_8","w_929_10",None),
+                256=>("w_1017_8","w_1017_10",Some(self.column("w_1017_18",column)?)),
+                _=>return Err("unsupported computed aggregate".into())
+            };
+            let id=self.column(key,column)?;
+            let call=self.read(value,column)?;
+            let mut agg=self.aggregate(&call,depth)?;
+            agg.deferred=side;
+            Ok((id,agg))
+        }).collect()
     }
     fn aggregate(&mut self, agg: &[u8], depth: u8) -> ResultOf<Aggregate> {
         if depth >= 16 {
@@ -1154,6 +1165,7 @@ impl Analyzer {
         }
         match self.num("w_1293_23", agg)? {
             18=>return Ok(Aggregate{
+                deferred:None,
                 collated:false,
                 group_rows:Some(Box::new(self.expr(agg)?)),
                 safe:false,user:None,level:None,filter:None,pivot:None,name:"group_rows".into(),args:vec![],
@@ -1212,6 +1224,7 @@ impl Analyzer {
         };
 
         Ok(Aggregate {
+            deferred:None,
             collated:self.collated_call(agg)?,
             group_rows:None,
             safe,
@@ -1590,7 +1603,19 @@ impl Analyzer {
         request.extend(encode(18, &self.options));
         request.extend(encode(26, &self.catalog));
         request.extend(encode(34, &self.factory));
-        let response = register(&mut self.vm, method, &request)?;
+        let response=match register(&mut self.vm,method,&request){
+            // This guest cannot yet encode a deferred analytic call. Retain
+            // its ordinary analytic lowering for those statements only.
+            Err(message) if message.contains("Analytic functions in side effect scopes")=>{
+                let lang=self.read("w_611_47",&encode(10,&self.options))?;
+                let feature=argument(lang,14055);
+                self.read("w_742_4",&feature)?;
+                let result=register(&mut self.vm,method,&request);
+                self.read("w_742_6",&feature)?;
+                result?
+            }
+            other=>other?
+        };
         Ok(encode(10, take_field(18, &response)?.0))
     }
 
@@ -1666,7 +1691,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for entry in &entries {
         println!("{entry}")
     }
-    assert_eq!((functions.len(), entries.len()), (595, 1166));
+    assert_eq!((functions.len(), entries.len()), (596, 1168));
     Ok(())
 }
 
