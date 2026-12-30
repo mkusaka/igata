@@ -121,6 +121,14 @@ impl Scheduler {
         }
     }
 
+    /// Enumerate all members for diagnostics, including idle endpoints.
+    /// Dispatch uses the per-set ready index instead of this full scan.
+    pub fn waitables(&self, set: u32) -> impl Iterator<Item = u32> + '_ {
+        self.membership
+            .iter()
+            .filter_map(move |(&id, &owner)| (owner == set).then_some(id))
+    }
+
     // Producers can belong to another component. Update the receiving
     // scheduler's index at the same time as its event, including on detach.
     pub fn event_end(&mut self, id: u32, ready: bool) -> Option<&mut Endpoint> {
