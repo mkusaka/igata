@@ -77,6 +77,69 @@ pub(super) fn operation(name: &str, args: &[Value]) -> Option<ResultOf<Value>> {
         .strip_prefix("safe_")
         .unwrap_or(name)
         .trim_start_matches('$');
+    if op == "between"
+        && let [value, lower, upper] = args
+        && let Some(x) = integer(value)
+    {
+        let lo = integer(lower);
+        let hi = integer(upper);
+        return Some(Ok(
+            if lo.is_some_and(|l| x < l) || hi.is_some_and(|h| x > h) {
+                Bool(false)
+            } else if lo.is_none() || hi.is_none() {
+                Null
+            } else {
+                Bool(true)
+            },
+        ));
+    }
+    if matches!(op, "bitwise_left_shift" | "bitwise_right_shift")
+        && let [v, Int(count)] = args
+    {
+        if *count < 0 {
+            return Some(Err("negative shift count".into()));
+        }
+        let n = u32::try_from(*count).unwrap_or(u32::MAX);
+        let shift = |x: u64| {
+            if op == "bitwise_left_shift" {
+                x.checked_shl(n)
+            } else {
+                x.checked_shr(n)
+            }
+            .unwrap_or(0)
+        };
+        return Some(Ok(match v {
+            Uint64(x) => Uint64(shift(*x)),
+            Uint32(x) => Uint32(shift(u64::from(*x)) as u32),
+            Int32(x) => Int32(shift(u64::from(*x as u32)) as i32),
+            _ => return None,
+        }));
+    }
+    if let [Int32(x)] = args {
+        return Some(Ok(match op {
+            "abs" => match x.checked_abs() {
+                Some(y) => Int32(y),
+                None => return Some(Err(OUT.into())),
+            },
+            "sign" => Int32(x.signum()),
+            "negate" => x.checked_neg().map_or(Null, Int32),
+            "unary_minus" => match x.checked_neg() {
+                Some(y) => Int32(y),
+                None => return Some(Err(OUT.into())),
+            },
+            "bit_count" => Int(x.count_ones().into()),
+            "bitwise_not" => Int32(!x),
+            _ => return None,
+        }));
+    }
+    if let [Uint32(x)] = args {
+        return Some(Ok(match op {
+            "abs" => Uint32(*x),
+            "sign" => Uint32(u32::from(*x != 0)),
+            "bitwise_not" => Uint32(!x),
+            _ => return None,
+        }));
+    }
     if let [a, b] = args
         && let (Some(a), Some(b)) = (integer(a), integer(b))
     {
@@ -91,6 +154,18 @@ pub(super) fn operation(name: &str, args: &[Value]) -> Option<ResultOf<Value>> {
         };
         if let Some(result) = cmp {
             return Some(Ok(Bool(result)));
+        }
+    }
+    if matches!(op, "bitwise_or" | "bitwise_and" | "bitwise_xor") {
+        let apply = |a: u32, b: u32| match op {
+            "bitwise_or" => a | b,
+            "bitwise_and" => a & b,
+            _ => a ^ b,
+        };
+        match args {
+            [Int32(a), Int32(b)] => return Some(Ok(Int32(apply(*a as u32, *b as u32) as i32))),
+            [Uint32(a), Uint32(b)] => return Some(Ok(Uint32(apply(*a, *b)))),
+            _ => (),
         }
     }
     if let [Uint64(a), Uint64(b)] = args {
@@ -169,5 +244,53 @@ fn guest_width_column_aggregate() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     let r=db.script("CREATE TABLE widths(i UINT64); INSERT widths VALUES(CAST(1 AS UINT64)),(CAST(3 AS UINT64)); SELECT SUM(i),AVG(i),MAX(i),COUNTIF(i>2) FROM widths;")?;
     assert_eq!(r.rows, [vec![Uint64(4), number(2.0)?, Uint64(3), Int(1)]]);
+    Ok(())
+}
+
+#[test]
+fn width_unary_and_bitwise() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ABS(CAST(-17 AS INT32)), SIGN(CAST(7 AS UINT32)), CAST(-1 AS INT32)>>1, CAST(1 AS UINT32)<<32, CAST(1 AS UINT64)<<63, BIT_COUNT(CAST(-2 AS INT32)), CAST(2 AS INT32)|CAST(1 AS INT32),SAFE_NEGATE(CAST(-2147483648 AS INT32))")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Int32(17),
+            Uint32(1),
+            Int32(i32::MAX),
+            Uint32(0),
+            Uint64(1 << 63),
+            Int(31),
+            Int32(3),
+            Null
+        ]]
+    );
+    let r=db.query("SELECT CAST(1 AS UINT64) BETWEEN -1 AND 5, CAST(1 AS UINT64) BETWEEN 2 AND 5, ZEROIFNULL(CAST(NULL AS UINT32)), NULLIFZERO(CAST(0 AS FLOAT))")?;
+    assert_eq!(r.rows, [vec![Bool(true), Bool(false), Uint32(0), Null]]);
+    Ok(())
+}
+#[test]
+fn width_float_and_vectors() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT CEIL(CAST(1.25 AS FLOAT)), ROUND(CAST(-1.5 AS FLOAT)), IEEE_DIVIDE(CAST(3 AS FLOAT),CAST(2 AS FLOAT)), L2_NORM(ARRAY<FLOAT>[3,4]),ARRAY_SUM(ARRAY<UINT32>[2,3]),ARRAY_AVG(ARRAY<INT32>[1,2])")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            float(2.),
+            float(-2.),
+            float(1.5),
+            number(5.)?,
+            Uint64(5),
+            number(1.5)?
+        ]]
+    );
+    let r =
+        db.query("SELECT ELEMENTWISE_SUM(ARRAY<UINT64>[2,3]),ELEMENTWISE_AVG(ARRAY<FLOAT>[1,2])")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Array(vec![Uint64(2), Uint64(3)]),
+            Array(vec![number(1.)?, number(2.)?])
+        ]]
+    );
     Ok(())
 }

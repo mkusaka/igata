@@ -627,7 +627,11 @@ impl Analyzer {
                 if matches!(name.as_str(), "zeroifnull" | "nullifzero") {
                     let ty = self.read("w_1075_10", node)?;
                     let zero = match self.num("w_1559_96", &ty)? {
+                        2 => Int32(0),
                         3 => Int(0),
+                        4 => Uint32(0),
+                        5 => Uint64(0),
+                        7 => widths::float(0.0),
                         8 => number(0.0)?,
                         k @ (24 | 25) => Value::Numeric(Numeric::parse("0", k == 25)?),
                         _ => return Err("unsupported zero type".into()),

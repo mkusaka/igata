@@ -16,6 +16,7 @@ pub(super) fn supports(name: &str) -> bool {
 struct Total {
     count: i64,
     integer: i128,
+    unsigned: bool,
     floating: Option<f64>,
     special: bool,
     decimal: Option<Box<decimal::Total>>,
@@ -26,7 +27,12 @@ impl Total {
         match v {
             Null => return Ok(()),
             Int(n) => self.integer += i128::from(*n),
-            Double(f) => {
+            Int32(n) => self.integer += i128::from(*n),
+            Uint32(_) | Uint64(_) => {
+                self.unsigned = true;
+                self.integer += widths::integer(v).unwrap()
+            }
+            Double(f) | Float32(f) => {
                 self.special |= !f.get().is_finite();
                 *self.floating.get_or_insert(0.) += f.get();
             }
@@ -58,6 +64,13 @@ impl Total {
         }
         if average {
             return number(self.integer as f64 / n as f64);
+        }
+        if self.unsigned {
+            return self
+                .integer
+                .try_into()
+                .map(Uint64)
+                .map_err(|_| "UINT64 overflow".into());
         }
         self.integer
             .try_into()
@@ -140,6 +153,7 @@ impl State {
             let weight = func.args.get(1).ok_or("missing weight")?.eval(row, db)?;
             if match &weight {
                 Int(n) => *n < 0,
+                Uint64(_) => false,
                 Double(n) => n.get() < 0.0 || n.get().is_nan(),
                 Value::Numeric(n) => *n < Numeric::parse("0", n.big())?,
                 _ => false,

@@ -921,9 +921,34 @@ impl Expr {
         }
     }
     fn scalar(name: &str, args: Vec<Value>, tables: &Execution<'_>) -> ResultOf<Value> {
+        if matches!(args.first(), Some(Float32(_)))
+            && matches!(
+                name,
+                "abs"
+                    | "sign"
+                    | "safe_negate"
+                    | "$unary_minus"
+                    | "round"
+                    | "ceil"
+                    | "floor"
+                    | "trunc"
+                    | "ieee_divide"
+            )
+        {
+            let promoted = args
+                .into_iter()
+                .map(|v| if let Float32(f) = v { Double(f) } else { v })
+                .collect();
+            let result = Self::scalar(name, promoted, tables)?;
+            return if result == Null {
+                Ok(Null)
+            } else {
+                widths::cast(result, Type::Float32)
+            };
+        }
         if args
             .iter()
-            .take(2)
+            .take(3)
             .any(|v| matches!(v, Int32(_) | Uint32(_) | Uint64(_)))
             && let Some(result) = widths::operation(name, &args)
         {
@@ -1100,6 +1125,7 @@ impl Expr {
                         .collect(),
                 )
             }
+            ("generate_array", values)=>return arrays::generate(values,tables),
             ("$add", [Double(a), Double(b)]) => arithmetic(a.get() + b.get(), &args)?,
             ("$subtract", [Double(a), Double(b)]) => arithmetic(a.get() - b.get(), &args)?,
             ("$multiply", [Double(a), Double(b)]) => arithmetic(a.get() * b.get(), &args)?,
@@ -2282,6 +2308,17 @@ enum Op {
     Window(Box<Scan>, Vec<Window>),
 }
 
+fn join_index_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column, bool)> {
+    if let Expr::Function(name, args) = on
+        && name == "$and"
+    {
+        return args
+            .iter()
+            .find_map(|test| join_index_keys(test, left, right))
+            .map(|(l, r, _)| (l, r, false));
+    }
+    equality_keys(on, left, right).map(|(l, r)| (l, r, true))
+}
 fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column)> {
     let Expr::Function(name, args) = on else {
         return None;
@@ -2550,11 +2587,12 @@ impl Scan {
                 let rhs = right.rows_with(tables, outer, recursive)?;
                 // Preserve input order and duplicate matches. NULL keys
                 // never compare equal, including NULL on both sides.
-                let keys = equality_keys(on, left, right)
-                    .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_))));
+                let keys = join_index_keys(on, left, right).filter(|(_, key, _)| {
+                    !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_)))
+                });
                 let mut index = BTreeMap::<&Value, Vec<usize>>::new();
                 let mut all = vec![];
-                if let Some((_, key)) = keys {
+                if let Some((_, key, _)) = keys {
                     for (i, row) in rhs.iter().enumerate() {
                         if row[&key] != Null && !nan(&row[&key]) {
                             index.entry(&row[&key]).or_default().push(i);
@@ -2573,7 +2611,7 @@ impl Scan {
                 }
                 for l in lhs {
                     let mut found = false;
-                    let candidates = if let Some((key, _)) = keys {
+                    let candidates = if let Some((key, _, _)) = keys {
                         index.get(&l[&key]).map_or(&[][..], Vec::as_slice)
                     } else {
                         &all
@@ -2582,7 +2620,9 @@ impl Scan {
                     for &i in candidates {
                         let mut row = l.clone();
                         row.0.extend(rhs[i].0.clone());
-                        if keys.is_some() || on.eval(&row, tables)? == Bool(true) {
+                        if keys.is_some_and(|(_, _, exact)| exact)
+                            || on.eval(&row, tables)? == Bool(true)
+                        {
                             matched[i] = true;
                             found = true;
                             tables.rows(1)?;
