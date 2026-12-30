@@ -2282,10 +2282,15 @@ enum Op {
     Window(Box<Scan>, Vec<Window>),
 }
 
-fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column)> {
+fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column,bool)> {
     let Expr::Function(name, args) = on else {
         return None;
     };
+    if name=="$and"{
+        // A scalar equality bounds the candidate set. Evaluate the complete
+        // predicate again for surviving rows, including residual comparisons.
+        return args.iter().find_map(|test| equality_keys(test,left,right)).map(|(a,b,_)|(a,b,false))
+    }
     if name != "$equal" {
         return None;
     }
@@ -2294,7 +2299,7 @@ fn equality_keys(on: &Expr, left: &Scan, right: &Scan) -> Option<(Column, Column
     };
     [(*a, *b), (*b, *a)]
         .into_iter()
-        .find(|(l, r)| left.ids.contains(l) && right.ids.contains(r))
+        .find(|(l, r)| left.ids.contains(l) && right.ids.contains(r)).map(|(l,r)|(l,r,true))
 }
 
 impl Scan {
@@ -2551,10 +2556,10 @@ impl Scan {
                 // Preserve input order and duplicate matches. NULL keys
                 // never compare equal, including NULL on both sides.
                 let keys = equality_keys(on, left, right)
-                    .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_))));
+                    .filter(|(_, key,_)| !rhs.iter().any(|r| matches!(r[key], Struct(_) | Array(_))));
                 let mut index = BTreeMap::<&Value, Vec<usize>>::new();
                 let mut all = vec![];
-                if let Some((_, key)) = keys {
+                if let Some((_, key,_)) = keys {
                     for (i, row) in rhs.iter().enumerate() {
                         if row[&key] != Null && !nan(&row[&key]) {
                             index.entry(&row[&key]).or_default().push(i);
@@ -2573,7 +2578,7 @@ impl Scan {
                 }
                 for l in lhs {
                     let mut found = false;
-                    let candidates = if let Some((key, _)) = keys {
+                    let candidates = if let Some((key, _,_)) = keys {
                         index.get(&l[&key]).map_or(&[][..], Vec::as_slice)
                     } else {
                         &all
@@ -2582,7 +2587,7 @@ impl Scan {
                     for &i in candidates {
                         let mut row = l.clone();
                         row.0.extend(rhs[i].0.clone());
-                        if keys.is_some() || on.eval(&row, tables)? == Bool(true) {
+                        if keys.is_some_and(|(_,_,exact)|exact) || on.eval(&row, tables)? == Bool(true) {
                             matched[i] = true;
                             found = true;
                             tables.rows(1)?;
