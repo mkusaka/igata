@@ -1,0 +1,91 @@
+use igata_guest::{Instance, Limits, Trap};
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    vm.rt.limits.fuel = u64::MAX;
+    const START: u64 = 0xbcaf_f0f1_fffe_ffff;
+    const REPLACE: u64 = 0x2ac3_5f4e_bf2a_cdf5;
+    for mem in 1..=2 {
+        let memory = vm.rt.shared_memory(mem).unwrap();
+        for index in 0..63u8 {
+            let name = format!("a{mem}_{index}");
+            let action = index / 7;
+            let align = [2,3,0,1,0,1,2][(index % 7) as usize];
+            let narrow = matches!(index % 7, 0 | 2 | 3);
+            let mut body = vec![0, 0x20, 0];
+            if mem == 1 {
+                body.push(0xa7);
+            }
+            for i in 1..=match action { 0 => 0, 8 => 2, _ => 1 } {
+                body.extend([0x20, i]);
+                if narrow {
+                    body.push(0xa7);
+                }
+            }
+            body.extend([0xfe, 0x10 + index, 0x50 | align, mem as u8]);
+            let ordering = body.len();
+            body.push(0);
+            // Offset 128 padded to the full u64 LEB width, even on memory32.
+            body.extend([0x80, 0x81, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0]);
+            if action == 1 {
+                body.extend([0x42, 0]);
+            } else if narrow {
+                body.push(0xad);
+            }
+            body.push(0x0b);
+
+            let mask = u64::MAX >> (64 - (8 << align));
+            let old = START & mask;
+            for operand in [START, 0x1234567800039u64, !mask | old] {
+                let next = match action {
+                    0 => old,
+                    1 | 7 => operand,
+                    2 => old.wrapping_add(operand),
+                    3 => old.wrapping_sub(operand),
+                    4 => old & operand,
+                    5 => old | operand,
+                    6 => old ^ operand,
+                    8 if operand & mask == old => REPLACE,
+                    8 => old,
+                    _ => unreachable!(),
+                };
+                let expected = (if action == 1 {0} else {old}, (START & !mask) | (next & mask));
+                let acqrel = if action <= 1 {1} else {0x11};
+                for code in [None, Some(0), Some(acqrel)] {
+                    memory.with_bytes(|b| b[128..136].copy_from_slice(&START.to_le_bytes()));
+                    let mut call = |addr| {
+                        if let Some(order) = code {
+                            body[ordering] = order;
+                            vm.rt.memory[..body.len()].copy_from_slice(&body);
+                            vm.export_dynamic(addr as i64, operand as i64, REPLACE as i64, body.len() as i32).map(|v| v as u64)
+                        } else {
+                            vm.invoke(&name, &[addr, operand, REPLACE]).map(|v| v[0])
+                        }
+                    };
+                    assert_eq!(call(65408), Err(Trap::MemoryOutOfBounds), "{name} {code:?}");
+                    if align != 0 {
+                        assert_eq!(call(1), Err(Trap::UnalignedAtomic), "{name} {code:?}");
+                    }
+                    let result = call(0).unwrap();
+                    let saved = memory.with_bytes(|b| u64::from_le_bytes(b[128..136].try_into().unwrap()));
+                    assert_eq!((result, saved), expected, "{name} {code:?}");
+                }
+            }
+            for bad_order in [if action <= 1 {0x11} else {1}, 0x10, 2, 0xff] {
+                body[ordering] = bad_order;
+                vm.rt.memory[..body.len()].copy_from_slice(&body);
+                assert_eq!(vm.export_dynamic(0, 0, 0, body.len() as i32), Err(Trap::Unreachable));
+            }
+            body[ordering] = 0;
+            // The same numeric offset is invalid in memory32 and valid but
+            // out of bounds in memory64. Overlong LEBs always fail validation.
+            for (last, trap) in [(0x10, if mem == 1 { Trap::Unreachable } else { Trap::MemoryOutOfBounds }), (0x90, Trap::Unreachable)] {
+                body[ordering+5] = last;
+                if last == 0x10 { body.drain(ordering+6..ordering+11); }
+                vm.rt.memory[..body.len()].copy_from_slice(&body);
+                assert_eq!(vm.export_dynamic(0, 0, 0, body.len() as i32), Err(trap));
+                if last == 0x10 { body.splice(ordering+6..ordering+6, [0x80; 5]); }
+            }
+        }
+    }
+}
