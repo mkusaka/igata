@@ -1,5 +1,7 @@
 //! Decode the pinned wasmify ABI into an owned query plan.
 use super::*;
+#[path = "googlesql_cluster.rs"]
+pub(super) mod cluster;
 #[path = "googlesql_dynamic.rs"]
 pub(super) mod dynamic;
 #[path = "googlesql_graph.rs"]
@@ -16,6 +18,8 @@ mod reshape;
 pub(super) mod sample;
 #[path = "googlesql_template.rs"]
 mod template;
+#[path = "googlesql_tvfs.rs"]
+mod tvfs;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -152,6 +156,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Integer and floating point bit casts to and from BYTES.
         181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
+        // WITH in table-valued subqueries and query-constant frame expressions.
+        11003,15002,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -200,6 +206,8 @@ pub(super) struct Analyzer {
     views: BTreeMap<usize, Rc<TableFunction>>,
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     templates: BTreeMap<String, template::Template>,
+    table_templates: BTreeMap<String, tvfs::TableTemplate>,
+    native_clusters: bool,
     graphs: BTreeMap<String, graph::Graph>,
     pub(super) session: Rc<Session>,
     routines: BTreeMap<String, Rc<Expr>>,
@@ -288,6 +296,8 @@ impl Analyzer {
             views: BTreeMap::new(),
             table_functions: BTreeMap::new(),
             templates: BTreeMap::new(),
+            table_templates: BTreeMap::new(),
+            native_clusters: false,
             graphs: BTreeMap::new(),
             session: Rc::default(),
             routines: BTreeMap::new(),
@@ -1359,7 +1369,10 @@ impl Analyzer {
             sql
         };
         let expansion;
-        let sql = if self.templates.is_empty() {
+        let sql = if self.templates.is_empty()
+            && self.table_templates.is_empty()
+            && !tvfs::contains_builtin(sql)
+        {
             sql
         } else {
             expansion = self.expand_templates(sql, method == "w_0_0")?;

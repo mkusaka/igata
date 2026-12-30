@@ -1534,11 +1534,18 @@ impl Accumulator {
                 | "corr",
                 _,
             ) => {
-                let y=match func.args.get(1){
-                    None=>None,
-                    Some(expr)=>match expr.eval(row,tables)?{Null=>return Ok(()),v=>Some(v)},
+                let y = match func.args.get(1) {
+                    None => None,
+                    Some(expr) => match expr.eval(row, tables)? {
+                        Null => return Ok(()),
+                        v => Some(v),
+                    },
                 };
-                self.moments.get_or_insert_with(Default::default).push(&v,y.as_ref(),self.count+1)?;
+                self.moments.get_or_insert_with(Default::default).push(
+                    &v,
+                    y.as_ref(),
+                    self.count + 1,
+                )?;
             }
             ("array_agg", _) => {
                 if let Array(items) = &mut self.value {
@@ -2259,6 +2266,7 @@ struct TableFunction {
 enum Op {
     Sample(Box<plan::sample::Sample>),
     Relation(usize),
+    Clusters(Box<Scan>, Column, Expr, Vec<usize>),
     Call(Rc<TableFunction>, Vec<Argument>, Vec<Column>),
     Recursive {
         seed: (Box<Scan>, Vec<Column>),
@@ -2390,6 +2398,18 @@ impl Scan {
                     .iter()
                     .map(|row| remap(row, &relation.ids))
                     .collect::<ResultOf<_>>()?
+            }
+            Op::Clusters(scan, id, k, indices) => {
+                let rows = scan.rows_with(tables, outer, recursive)?;
+                plan::cluster::rows(
+                    rows,
+                    *id,
+                    k.eval(outer, tables)?,
+                    indices,
+                    data_ids,
+                    outer,
+                    tables,
+                )?
             }
             Op::Call(body, args, columns) => {
                 let mut inputs = Row::default();

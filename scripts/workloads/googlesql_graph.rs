@@ -2,28 +2,28 @@
 //! supplies every AST boundary and validates the resulting expression types.
 use super::*;
 
-struct Node<'s> {
-    kind: String,
-    span: &'s str,
-    id: String,
-    children: Vec<Node<'s>>,
+pub(super) struct Node<'s> {
+    pub(super) kind: String,
+    pub(super) span: &'s str,
+    pub(super) id: String,
+    pub(super) children: Vec<Node<'s>>,
 }
 impl<'s> Node<'s> {
-    fn find(&self, kind: &str) -> Option<&Self> {
+    pub(super) fn find(&self, kind: &str) -> Option<&Self> {
         self.children.iter().find(|c| c.kind == kind)
     }
-    fn get(&self, kind: &str) -> ResultOf<&Self> {
+    pub(super) fn get(&self, kind: &str) -> ResultOf<&Self> {
         self.find(kind)
             .ok_or_else(|| format!("missing {kind} in {}", self.kind))
     }
-    fn ids(&self) -> Vec<String> {
+    pub(super) fn ids(&self) -> Vec<String> {
         self.children
             .iter()
             .filter(|c| c.kind == "Identifier")
             .map(|c| c.id.clone())
             .collect()
     }
-    fn key(&self) -> ResultOf<String> {
+    pub(super) fn key(&self) -> ResultOf<String> {
         Ok(self.get("Identifier")?.id.clone())
     }
     fn descend<'a>(&'a self, kind: &str, out: &mut Vec<&'a Self>) {
@@ -35,7 +35,7 @@ impl<'s> Node<'s> {
             c.descend(kind, out)
         }
     }
-    fn all(&self, kind: &str) -> Vec<&Self> {
+    pub(super) fn all(&self, kind: &str) -> Vec<&Self> {
         let mut out = vec![];
         self.descend(kind, &mut out);
         out
@@ -43,7 +43,12 @@ impl<'s> Node<'s> {
 }
 
 impl Analyzer {
-    fn graph_node<'s>(&mut self, sql: &'s str, node: &[u8], depth: u8) -> ResultOf<Node<'s>> {
+    pub(super) fn graph_node<'s>(
+        &mut self,
+        sql: &'s str,
+        node: &[u8],
+        depth: u8,
+    ) -> ResultOf<Node<'s>> {
         if depth >= 64 {
             return Err("graph nesting limit".into());
         }
@@ -212,7 +217,7 @@ impl Analyzer {
 fn eq(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
-fn quote(s: &str) -> String {
+pub(super) fn quote(s: &str) -> String {
     format!("`{}`", s.replace('\\', "\\\\").replace('`', "\\`"))
 }
 fn literal(s: &str) -> String {

@@ -38,7 +38,7 @@ impl Analyzer {
                 continue;
             }
             if *kind == DefinitionKind::TableFunction {
-                a.register_table_function(name, &stmt)?;
+                a.register_table_function(name, &stmt, sql)?;
                 continue;
             }
             if a.num("w_1293_23", &stmt)? != 77
@@ -228,7 +228,7 @@ fn routine_script_and_transactions() -> ResultOf<()> {
 }
 
 impl Analyzer {
-    fn register_table_function(&mut self, name: &str, stmt: &[u8]) -> ResultOf<()> {
+    fn register_table_function(&mut self, name: &str, stmt: &[u8], sql: &str) -> ResultOf<()> {
         if self.num("w_1293_23", stmt)? != 89
             || !matches!(self.num("w_993_8", stmt)?, 1 | 4)
             || string(&self.read("w_999_24", stmt)?)? != "SQL"
@@ -243,7 +243,7 @@ impl Analyzer {
             .collect::<ResultOf<_>>()?;
         let query = self.read("w_999_37", stmt)?;
         if query.is_empty() {
-            return Err("expected non-templated SQL table function".into());
+            return self.register_table_template(name, sql);
         }
         let input = self.scan(&query)?;
         self.arguments.clear();
@@ -269,6 +269,9 @@ impl Analyzer {
     pub(in super::super) fn tvf_call(&mut self, node: &[u8]) -> ResultOf<Op> {
         let f = self.read("w_1417_35", node)?;
         let name = string(&self.read("w_1551_15", &f)?)?.to_ascii_lowercase();
+        if self.native_clusters && cluster::matches(&name) {
+            return self.cluster_input(node);
+        }
         let body = self
             .table_functions
             .get(&name)
