@@ -941,3 +941,14 @@ to 24 functions and added the AST accessor and cleanup exports.
 These are source sizes, not measurements of peak process memory.
 `cargo test --test sharding` exercises a single guest body across two
 crates, direct calls, signed arithmetic, branches and a fuel trap.
+
+### Sliding frames
+
+Bounded MIN, MAX, BIT_AND, BIT_OR, BIT_XOR, LOGICAL_AND and LOGICAL_OR
+over plain columns or constants use two stacks of partial reductions.
+Each row moves between stacks at most once for monotone frame endpoints.
+The implementation resets the stacks on a backward boundary. It charges
+the query for retained values and preserves NULL on empty frames.
+The [window regression](../scripts/workloads/googlesql_execute.rs) checks
+10,000 ordered rows with up to 4,021 inputs per output and compares
+the transition points with independent integer reductions.

@@ -501,6 +501,23 @@ even if the core function has not returned yet.
 
 ## Async component calls
 
+Use `component_start(name, args)` for cooperative entry. A pending token
+identifies a single call on that instance. Pass it to
+`component_poll(token, cancel)` until it returns a result or acknowledges
+cancellation. Multiple calls may be outstanding. A poll consumes a completed
+token. Hosts keep their own token namespace, and forwarding preserves
+the public token even when the host changes its internal token. Cancellation
+remains requested over successive polls.
+
+An export can publish its result with `task.return` and then suspend.
+The caller receives the result once. Call `component_drive()` to advance
+each such continuation by one turn, including work in nested instances.
+The return value counts continuations still awaiting progress. A pending
+I/O operation may require external input before this count decreases.
+No native worker runs implicitly. The [root tests](../tests/fixtures/async.in)
+check 32 early returns and 64 outstanding callbacks. The
+[nested tests](../tests/fixtures/deferred.in) check cleanup in a child.
+
 The compiler validates the async encodings understood by wasmparser 0.264.
 The generated runtime implements the synchronous, stackful async and callback
 calling conventions in the [Canonical ABI](https://github.com/WebAssembly/component-model/blob/main/design/mvp/CanonicalABI.md).
@@ -589,7 +606,11 @@ Both context slots use the same integer width, i32 or i64. Each thread owns its
 active core continuation chain. Switching away retains the caller roots
 and stack reservations. The cooperative and deferred guests exercise
 8,192 yields, nested resumes, tail calls to yield, traps and recovery.
-A thread owned by another task cannot be resumed.
+Threads can wake a suspended peer in another task of the same instance.
+The peer executes when the embedder polls its task. The
+[cooperative fixture](../tests/fixtures/cooperative.in) alternates two
+tasks for 2,048 rounds and pairs synchronous and asynchronous exports.
+Use cooperative entry when the peer must run before the caller resumes.
 
 ### Shared component threads
 
