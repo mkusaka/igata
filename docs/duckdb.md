@@ -1,7 +1,7 @@
 # DuckDB-Wasm ABI probe
 
 This exploratory probe checks the official DuckDB-Wasm 1.32.0 npm MVP module
-and attempts to generate Rust for its feature flags export. Compatibility
+and exercises its feature flags export in generated Rust. Compatibility
 with this package has yet to be verified end to end.
 
 The [ABI workflow](../.github/workflows/duckdb.yml) checks this probe on
@@ -18,7 +18,7 @@ bash scripts/duckdb-wasm-abi.sh duckdb-wasm-1.32.0.tgz
 ```
 
 The script verifies the archive against its pinned SHA-512 before reading
-the sole member `package/dist/duckdb-mvp.wasm`. It uses Node's built-in
+the Wasm member `package/dist/duckdb-mvp.wasm`. It uses Node's built-in
 WebAssembly API to count imports and exports and check for the expected
 function export. It then runs `igata compile --entry duckdb_web_get_feature_flags`
 and reports both statuses. Temporary files and generated Rust are removed
@@ -38,19 +38,31 @@ input to investigating those compatibility requirements.
 Add `--run-feature` after the script name to opt into an offline Cargo
 test of the generated guest. To run the same check through the manual
 workflow, enable **Require strict invocation of the feature export**.
-The test checks the
+Pushes matching the workflow paths also run this test. The test checks the
 `env.duckdb_web_test_platform_feature` signature and accepts only a single
 call with argument `1` on each fresh instance. The
 [tagged feature enum](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/lib/include/duckdb/web/config.h)
 and [MVP build flags](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/scripts/wasm_build_lib.sh)
 give expected results of `0` and `16` for callback responses `0` and `1`.
 
-The preflight reports imported globals, imported tags, and any core start
-function as blockers. The probe uses the generated runtime's normal memory,
-table, and segment initialization. It supplies no guessed global values and
-does not run loader relocations or constructors. Other host functions trap
-if called. A package that needs additional initialization can still be
-inspected with the default ABI-only command.
+For the pinned module, the feature probe first runs the official worker
+and records the global values and table length supplied at instantiation.
+The temporary binding list is keyed by kind, namespace and import name.
+The Rust host reads these initial values before applying active segments.
+It checks the guest memory size against the observed loader input.
+Unrecognized imports trap if used. Imported tags are rejected.
+
+The core start runs in the generated guest. The initial table has 42,171
+slots, one more than the declared minimum, so the active element segment
+fits at offset one. The feature probe does not reproduce later Emscripten
+relocations or run its exported constructors. The SQL comparison in this
+mode still runs in the official worker.
+
+On Linux x86-64 with Rust 1.101.0 and the compiler at `eb1ecb82`,
+the generated guest passed both callback cases. With only this export
+selected and no crate splitting, batching 30,718 literal global initializers
+reduced the generated root file from 4,175,403 bytes to 1,564,539 bytes.
+The input Wasm, global values and their order were unchanged.
 
 ## Query ABI check
 

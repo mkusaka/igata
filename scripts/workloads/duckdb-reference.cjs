@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { createHash, webcrypto } = require('node:crypto');
-const { readFileSync } = require('node:fs');
+const { readFileSync, writeFileSync } = require('node:fs');
 const { createContext, runInContext } = require('node:vm');
 
-function traceLoader(browser, bytes) {
+function traceLoader(browser, bytes, output) {
     const wasm = runInContext('WebAssembly', browser);
     const module = new wasm.Module(bytes);
     const counts = new Map();
@@ -12,7 +12,7 @@ function traceLoader(browser, bytes) {
     for (const { module: namespace, name, kind } of wasm.Module.imports(module)) {
         const category = `${namespace} ${kind}`;
         counts.set(category, (counts.get(category) ?? 0) + 1);
-        if (kind !== 'function') bindings.set(`${namespace}.${name}`, { kind });
+        if (kind !== 'function') bindings.set(`${namespace}.${name}`, { namespace, name, kind });
     }
     console.log('Declared Wasm imports', JSON.stringify(Object.fromEntries(counts)));
 
@@ -55,6 +55,16 @@ function traceLoader(browser, bytes) {
     });
 
     return () => {
+        if (output) {
+            const lines = [];
+            for (const { namespace, name, kind, initial } of bindings.values()) {
+                assert.ok(Number.isSafeInteger(initial) && initial >= 0);
+                assert.doesNotMatch(namespace + name, /[\t\r\n]/);
+                lines.push([kind, namespace, name, initial].join('\t'));
+            }
+            assert.equal(lines.length, 287);
+            writeFileSync(output, lines.join('\n') + '\n', { flag: 'wx' });
+        }
         let changedFunctions = 0;
         for (const [name, { kind, item, initial }] of bindings) {
             assert.notEqual(item, undefined, `No loader binding observed for ${name}`);
@@ -71,10 +81,11 @@ function traceLoader(browser, bytes) {
 }
 
 async function main(args) {
-    const trace = args[0] === '--trace-imports';
+    const output = args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
+    const trace = args[0] === '--trace-imports' || Boolean(output);
     const [archive, ...rest] = trace ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -101,7 +112,7 @@ async function main(args) {
             }
         },
     });
-    const reportBindings = trace ? traceLoader(browser, wasm) : undefined;
+    const reportBindings = trace ? traceLoader(browser, wasm, output) : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
     runInContext(member(filename).toString('utf8'), browser, { filename });

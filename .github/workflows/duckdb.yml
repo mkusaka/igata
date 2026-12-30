@@ -34,7 +34,7 @@ jobs:
           curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
           bash scripts/duckdb-wasm-abi.sh --query-abi "$archive"
       - name: Run the official DuckDB-Wasm SQL reference
-        if: github.event_name == 'workflow_dispatch' && inputs.run_reference
+        if: github.event_name == 'workflow_dispatch' && inputs.run_reference && !inputs.run_feature
         run: node scripts/workloads/duckdb-reference.cjs "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
       - name: Build the compiler
         run: |
@@ -45,8 +45,10 @@ jobs:
           cargo build --locked --release --bin igata
       - name: Verify the package and translate the feature flags export
         env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
           IGATA_BIN: target/release/igata
-          RUN_FEATURE: ${{ github.event_name == 'workflow_dispatch' && inputs.run_feature && '1' || '0' }}
+          RUN_FEATURE: ${{ (github.event_name == 'push' || inputs.run_feature) && '1' || '0' }}
         run: |
           archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
           args=()

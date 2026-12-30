@@ -78,38 +78,21 @@ if (!imports.length || !exports.some(item => item.name === entry && item.kind ==
 }
 
 if (runFeature === '1') {
-    const featureImports = imports.filter(item => item.name === 'duckdb_web_test_platform_feature');
+    const featureImports = imports.filter(item => item.kind === 'function' && item.name === 'duckdb_web_test_platform_feature');
     const [feature] = featureImports;
-    if (featureImports.length !== 1 || feature.module !== 'env' || feature.kind !== 'function') {
+    if (featureImports.length !== 1 || feature.module !== 'env') {
         console.error('Strict invocation requires exactly one env.duckdb_web_test_platform_feature function import');
         process.exitCode = 1;
     }
-    for (const item of imports) {
-        if (item.kind === 'global' || item.kind === 'tag') {
-            console.error(`Strict invocation has no verified binding for ${item.kind} ${item.module}.${item.name}`);
-            process.exitCode = 1;
-        }
-    }
-    // The Node module constructor validated the section framing above.
-    for (let pos = 8; pos < wasm.length;) {
-        const id = wasm[pos++];
-        let size = 0;
-        let shift = 0;
-        let byte;
-        do {
-            byte = wasm[pos++];
-            size += (byte & 0x7f) * 2 ** shift;
-            shift += 7;
-        } while (byte & 0x80);
-        if (id === 8) {
-            console.error('Strict invocation has no verified core start function');
-            process.exitCode = 1;
-            break;
-        }
-        pos += size;
+    if (imports.some(item => item.kind === 'tag')) {
+        throw new Error('Unexpected imported tag in the pinned MVP module');
     }
 }
 JS
+
+if (( run_feature )); then
+    node "$repo/scripts/workloads/duckdb-reference.cjs" --capture-bindings "$work/loader.tsv" "$archive"
+fi
 
 printf 'Attempting Igata compilation of %s\n' "$entry"
 compile_status=0
@@ -123,6 +106,7 @@ if (( abi_status != 0 )); then
 fi
 if (( run_feature )); then
     mkdir -p "$work/guest/tests"
+    cp "$work/loader.tsv" "$work/guest/tests/"
     cp "$repo/scripts/workloads/duckdb-features.rs" "$work/guest/tests/features.rs"
     "${CARGO:-cargo}" test --offline --manifest-path "$work/guest/Cargo.toml" --test features
 fi
