@@ -179,11 +179,11 @@ impl Constructor {
             None
         }
     }
-    pub fn freeze(rules: String) -> Self {
+    pub fn freeze(shared: bool, rules: String) -> Self {
         Self {
             dst: 0,
             source: Source::Freeze(rules),
-            shared: false,
+            shared,
         }
     }
     pub fn vector(site: flex::Site) -> Self {
@@ -214,7 +214,15 @@ impl Constructor {
             return Ok(());
         }
         if let Source::Freeze(rules) = &self.source {
-            writeln!(out, "x[{0}]=rt.heap.freeze(x[{0}],{rules})?;", h - 1)?;
+            if self.shared {
+                writeln!(
+                    out,
+                    "x[{0}]=rt.entities(true,|rt|rt.heap.freeze(x[{0}],{rules}))?;",
+                    h - 1
+                )?;
+            } else {
+                writeln!(out, "x[{0}]=rt.heap.freeze(x[{0}],{rules})?;", h - 1)?;
+            }
             return Ok(());
         }
         if let Source::Vector(s) = &self.source {

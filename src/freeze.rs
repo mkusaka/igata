@@ -31,8 +31,8 @@ fn rules(m: &Module, a: usize, b: usize) -> Res<String> {
         if !m.object[s]
             || !m.object[d]
             || src.len() != dst.len()
-            || m.shared_types[s]
-            || m.shared_types[d]
+            || m.shared_types[s] != m.shared_types[a]
+            || m.shared_types[d] != m.shared_types[a]
             || array != m.arrays.contains_key(&d)
         {
             return Err("incompatible frozen layout".into());
@@ -175,11 +175,10 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         let sig = m.sig(f.index);
         map.insert(
             f.index,
-            constructors::Constructor::freeze(rules(
-                &m,
-                idx(sig.params()[0])?,
-                idx(sig.results()[0])?,
-            )?),
+            constructors::Constructor::freeze(
+                m.shared_types[idx(sig.params()[0])?],
+                rules(&m, idx(sig.params()[0])?, idx(sig.results()[0])?)?,
+            ),
         );
     }
     Ok((bytes, map))

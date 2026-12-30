@@ -136,7 +136,8 @@ draft binary encodings are outside these tests.
   The implementation requires equal layouts with immutable destination
   fields. Descriptor edges participate in the same traversal as ordinary
   references. The destination must also have a compatible descriptor.
-  Pinned objects and shared layouts are rejected.
+  Shared graphs are promoted under one entity lock. A promotion cannot
+  move objects between heaps or invalidate a pinned host reference.
   [Phased globals](../tests/guests/phases.wat) use named functions. The compiler orders starts by phase, freezes source globals
   before running each destination phase and traps later reads or writes
   of retired globals. Named nullable source globals

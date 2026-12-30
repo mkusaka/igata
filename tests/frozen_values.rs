@@ -146,3 +146,22 @@ fn frozen_descriptor_shares_the_ordinary_graph_edge() {
         "assert_eq!(vm.unwrap().export_value(), Ok(42));",
     );
 }
+
+#[test]
+fn shared_frozen_graph_keeps_namespace_and_retires_aliases() {
+    execute(
+        "freeze-shared",
+        r#"(module
+ (type $src freezable (shared (array (mut i32))))
+ (type $dst (freeze $src) (shared (array i32)))
+ (type $wrap freezable (shared (struct (field (mut (ref $src))))))
+ (type $seal (freeze $wrap) (shared (struct (field (ref $dst)))))
+ (global $alias (mut (ref null $src)) (ref.null $src))
+ (func (export "value") (result i32) (local $a (ref $src))
+    i32.const 41 i32.const 42 array.new_fixed $src 2 local.tee $a global.set $alias
+    local.get $a struct.new $wrap ref.freeze $seal $wrap struct.get $seal 0
+    i32.const 1 array.get $dst)
+ (func (export "old") (result i32) global.get $alias i32.const 0 array.get $src))"#,
+        "let mut vm=vm.unwrap();assert_eq!(vm.export_value(), Ok(42));assert!(vm.export_old().is_err());",
+    );
+}
