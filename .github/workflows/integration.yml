@@ -1,0 +1,25 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-graph-property-removal]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          rustfmt --edition 2024 --config skip_children=true scripts/workloads/googlesql_graph.rs
+          echo IGATA_FMT_BEGIN
+          git diff --no-color -U0 -- scripts/workloads/googlesql_graph.rs
+          echo IGATA_FMT_END
+          sed '/^cargo .* test /,$d' scripts/googlesql.sh > scripts/sql-check.sh
+          IGATA_LARGE_JOBS=2 bash scripts/sql-check.sh --output target/sql >sql-output.log 2>&1 || { tail -n 60 sql-output.log; exit 1; }
+          export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+          cargo test --offline -j2 --manifest-path target/sql/Cargo.toml --target-dir target/sql/target --lib -- --test-threads=2 graph_
