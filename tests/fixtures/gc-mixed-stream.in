@@ -1,6 +1,15 @@
 use igata_guest::{ComponentValue as V, Instance, Limits};
 
 fn main() {
+    for n in [1, 127, 128, 129, 1025, 100_000] {
+        let mut vm = Instance::new((), Limits::default()).unwrap();
+        let word = |i: u64| i.wrapping_mul(0xa56e38f18d32c471);
+        let input = V::List((1..=2 * n).map(|i| V::Unsigned(word(i))).collect());
+        assert_eq!(
+            vm.invoke_component("feed", &[input, V::Unsigned(n)]),
+            Ok(Some(V::Unsigned(word(n) ^ word(n + 1))))
+        );
+    }
     for n in [1, 127, 128, 129, 1025, 250_000] {
         let mut vm = Instance::new((), Limits::default()).unwrap();
         let items = (0..n).map(|i| V::Unsigned((i as u64 + 1).wrapping_mul(0xd29a4f78fc0d521b)));

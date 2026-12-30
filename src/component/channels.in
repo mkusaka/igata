@@ -135,6 +135,48 @@ impl<H: Host> Instance<H> {
         Ok(id)
     }
 
+    // feed_end checked all the scalar values. A numeric stream never calls
+    // guest realloc or a host function, so the queue can stay borrowed until
+    // the entire write succeeds, including bounds and fuel checks.
+    fn read_numeric_input(
+        &mut self,
+        id: u32,
+        sig: Sig,
+        ty: T,
+        buffer: Buffer,
+        n: usize,
+    ) -> R<()> {
+        let queue = self.rt.resources.as_ref().ok_or(INVALID)?
+            .scheduler.inputs.get(&id).ok_or(INVALID)?;
+        let mut values = queue.iter().take(n);
+        if let Some(array) = buffer.gc {
+            let mut words = [0u128; 128];
+            let mut pos = buffer.ptr;
+            while values.len() != 0 {
+                let count = values.len().min(words.len());
+                for (word, value) in words[..count].iter_mut().zip(&mut values) {
+                    *word = gc_field_bits(ty, scalar_bits(ty, value).ok_or(BAD)?);
+                }
+                self.rt.heap.array_write_slice(array, pos as u64, &words[..count])?;
+                pos += count;
+            }
+        } else {
+            let mem: &mut [u8] = if sig.memory == 0 {
+                &mut self.rt.memory
+            } else {
+                &mut self.rt.extra.get_mut(sig.memory - 1).ok_or(OOB)?.memory
+            };
+            let width = numeric_width(ty);
+            let range = span(mem.len(), buffer.ptr, n * width, width)?;
+            for (dst, value) in mem[range].chunks_exact_mut(width).zip(values) {
+                let word = scalar_bits(ty, value).ok_or(BAD)?;
+                dst.copy_from_slice(&word.to_le_bytes()[..width]);
+            }
+        }
+        self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?.drain(..n);
+        Ok(())
+    }
+
     fn read_input(&mut self, id: u32, sig: Sig, buffer: Buffer) -> R<u32> {
         let (ptr, count) = (buffer.ptr, buffer.len);
         let ty = element(sig.result)?;
@@ -145,8 +187,12 @@ impl<H: Host> Instance<H> {
             return Ok(copy_result(sig.result, buffer.progress) | 1);
         }
         let n = values.len().min(count);
-        let values: Vec<_> = values.drain(..n).collect();
         self.rt.tick(n as u64)?;
+        if matches!(sig.result, T::Stream(_)) && numeric_width(ty) != 0 {
+            self.read_numeric_input(id, sig, ty, buffer, n)?;
+            return Ok(copy_result(sig.result, buffer.progress + n));
+        }
+        let values: Vec<_> = self.scheduler().inputs.get_mut(&id).ok_or(INVALID)?.drain(..n).collect();
         self.lower_checked(|vm| {
             if sig.gc {
                 return vm.gc_buffer_store(buffer, sig, &values);
