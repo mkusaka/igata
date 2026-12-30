@@ -2,7 +2,9 @@
 // defined once in this adapter and must not be linked twice.
 use igata_guest::{Instance, Limits, Trap};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 #[repr(C)]
 #[derive(Default)]
@@ -16,9 +18,32 @@ pub struct Packet {
     count: u32,
     error: u32,
     words: [u64; 64],
+    high: [u64; 64],
 }
 
-type Guest = Arc<Mutex<Instance<()>>>;
+#[repr(C)]
+pub struct Config {
+    fuel: u64,
+    timeout_ms: u64,
+    max_stack_values: usize,
+    max_pages: u32,
+    max_table: u32,
+    max_call_depth: u32,
+}
+
+fn deadline(ms: u64) -> Result<Option<Instant>, Trap> {
+    if ms == u64::MAX {
+        Ok(None)
+    } else {
+        Ok(Some(Instant::now().checked_add(Duration::from_millis(ms)).ok_or(Trap::InvalidArguments)?))
+    }
+}
+
+#[derive(Clone)]
+struct Guest {
+    vm: Arc<Mutex<Instance<()>>>,
+    cancel: Arc<AtomicBool>,
+}
 struct Registry {
     last: u64,
     handles: BTreeMap<u64, Guest>,
@@ -51,7 +76,19 @@ fn error(e: Trap) -> u32 {
         Trap::ResourceLimitExceeded => 10,
         Trap::InvalidConversionToInteger => 11,
         Trap::TableOutOfBounds => 12,
-        _ => 13,
+        Trap::DeadlineExceeded => 13,
+        Trap::Cancelled => 14,
+        Trap::NullReference => 15,
+        Trap::ArrayOutOfBounds => 16,
+        Trap::UnalignedAtomic => 17,
+        Trap::WaitOnUnsharedMemory => 18,
+        Trap::IndirectCallTypeMismatch => 19,
+        Trap::UninitializedElement => 20,
+        Trap::UnknownImport => 21,
+        Trap::UncaughtException(_) => 22,
+        Trap::InvalidException => 23,
+        Trap::HostException(_) => 24,
+        Trap::Exit(_) => 25,
     }
 }
 
@@ -66,23 +103,61 @@ fn status(f: impl FnOnce() -> Result<u64, Trap>) -> Status {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_new(fuel: u64) -> Status {
+pub extern "C" fn igata_abi_defaults() -> Config {
+    let l = Limits::default();
+    Config {
+        fuel: l.fuel,
+        timeout_ms: u64::MAX,
+        max_stack_values: l.max_stack_values,
+        max_pages: l.max_pages,
+        max_table: l.max_table,
+        max_call_depth: l.max_call_depth,
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_new(config: Config) -> Status {
     status(|| {
-        let vm = Instance::new(
-            (),
-            Limits {
-                fuel,
-                ..Limits::default()
-            },
-        )?;
+        let limits = Limits {
+            fuel: config.fuel,
+            deadline: deadline(config.timeout_ms)?,
+            max_stack_values: config.max_stack_values,
+            max_pages: config.max_pages,
+            max_table: config.max_table,
+            max_call_depth: config.max_call_depth,
+            ..Limits::default()
+        };
+        let cancel = limits.cancel.clone();
+        let vm = Instance::new((), limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         let id = registry
             .last
             .checked_add(1)
             .ok_or(Trap::ResourceLimitExceeded)?;
         registry.last = id;
-        registry.handles.insert(id, Arc::new(Mutex::new(vm)));
+        registry.handles.insert(id, Guest { vm: Arc::new(Mutex::new(vm)), cancel });
         Ok(id)
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_control(id: u64, op: u32, value: u64) -> Status {
+    status(|| {
+        let guest = instance(id)?;
+        // An interrupt must not wait for the guest execution lock.
+        if op == 3 {
+            guest.cancel.store(true, Ordering::Release);
+            return Ok(0);
+        }
+        let mut vm = guest.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        match op {
+            0 => return Ok(vm.rt.limits.fuel),
+            1 => vm.rt.limits.fuel = value,
+            2 => vm.rt.limits.deadline = deadline(value)?,
+            4 => guest.cancel.store(false, Ordering::Release),
+            _ => return Err(Trap::InvalidArguments),
+        }
+        Ok(0)
     })
 }
 
@@ -95,25 +170,38 @@ pub extern "C" fn igata_abi_drop(id: u64) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet) -> Packet {
-    let invoke = || {
-        let &(name, params, results) = FUNCTIONS.get(index).ok_or(Trap::UnknownExport)?;
+    let mut invoke = || {
+        let &(name, params, results, vector) = FUNCTIONS.get(index).ok_or(Trap::UnknownExport)?;
         if params != packet.count as usize {
             return Err(Trap::InvalidArguments);
         }
         let guest = instance(id)?;
-        let mut vm = guest.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
-        let values = vm.invoke(name, &packet.words[..params])?;
-        if values.len() != results {
-            return Err(Trap::InvalidArguments);
-        }
-        Ok(values)
-    };
-    match invoke() {
-        Ok(values) => {
-            packet.error = 0;
-            packet.count = values.len() as u32;
+        let mut vm = guest.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        if vector {
+            let mut args = [0u128; 64];
+            for (i, a) in args[..params].iter_mut().enumerate() {
+                *a = u128::from(packet.words[i]) | (u128::from(packet.high[i]) << 64);
+            }
+            let values = vm.invoke128(name, &args[..params])?;
+            if values.len() != results {
+                return Err(Trap::InvalidArguments);
+            }
+            for (i, v) in values.into_iter().enumerate() {
+                packet.words[i] = v as u64;
+                packet.high[i] = (v >> 64) as u64;
+            }
+        } else {
+            let values = vm.invoke(name, &packet.words[..params])?;
+            if values.len() != results {
+                return Err(Trap::InvalidArguments);
+            }
             packet.words[..values.len()].copy_from_slice(&values);
         }
+        packet.count = results as u32;
+        Ok(())
+    };
+    match invoke() {
+        Ok(()) => packet.error = 0,
         Err(e) => {
             packet.count = 0;
             packet.error = error(e);
@@ -133,7 +221,7 @@ pub extern "C" fn igata_abi_memory(
 ) -> Status {
     status(|| {
         let guest = instance(id)?;
-        let mut vm = guest.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let mut vm = guest.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         if size == 0 && write == 2 {
             return Ok(vm.rt.with_memory(|buf| buf.len() as u64));
         }

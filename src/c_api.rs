@@ -30,7 +30,8 @@ fn types(values: &[ValType]) -> Res<String> {
             ValType::I64 => 1,
             ValType::F32 => 2,
             ValType::F64 => 3,
-            _ => return Err("C adapter requires numeric scalar export types".into()),
+            ValType::V128 => 4,
+            _ => return Err("C adapter requires numeric export types".into()),
         })
     }
     Ok(literal(&codes))
@@ -55,12 +56,14 @@ impl Adapter {
             return Err("expected an exported function".into());
         }
         let mut descriptors = String::new();
-        let mut functions = String::from("static FUNCTIONS:&[(&str,usize,usize)]=&[\n");
+        let mut functions = String::from("static FUNCTIONS:&[(&str,usize,usize,bool)]=&[\n");
         for (name, index) in &m.exports {
             let ty = m.sig(*index);
             let p = ty.params().len();
             let r = ty.results().len();
-            writeln!(functions, "({name:?},{p},{r}),")?;
+            let vector =
+                ty.params().contains(&ValType::V128) || ty.results().contains(&ValType::V128);
+            writeln!(functions, "({name:?},{p},{r},{vector}),")?;
             writeln!(
                 descriptors,
                 "    {{{}, {}, {}, {}, {}, {}}},",
