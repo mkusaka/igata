@@ -41,6 +41,7 @@ struct Execution<'a> {
     tables: &'a [Table],
     rows: Cell<usize>,
     depth: Cell<usize>,
+    expr_depth: Cell<usize>,
     work: Cell<usize>,
     bytes: Cell<usize>,
 }
@@ -50,6 +51,7 @@ impl<'a> Execution<'a> {
             tables,
             rows: Cell::new(1_000_000),
             depth: Cell::new(0),
+            expr_depth: Cell::new(0),
             work: Cell::new(20_000_000),
             bytes: Cell::new(256 << 20),
         }
@@ -280,10 +282,12 @@ struct TableRules {
 /// A translated analyzer and its registered in-memory tables.
 pub struct Database {
     analyzer: Analyzer,
+    routines: Routines,
     rules: Vec<TableRules>,
     tables: Vec<Table>,
 }
 
+type Routines = Vec<(String, Rc<str>)>;
 impl Database {
     pub fn new(tables: Vec<Table>) -> ResultOf<Self> {
         let rules = tables
@@ -293,12 +297,17 @@ impl Database {
                 ..Default::default()
             })
             .collect();
-        Self::from_catalog(tables, rules)
+        Self::from_catalog(tables, rules, vec![])
     }
-    fn from_catalog(tables: Vec<Table>, rules: Vec<TableRules>) -> ResultOf<Self> {
+    fn from_catalog(
+        tables: Vec<Table>,
+        rules: Vec<TableRules>,
+        routines: Routines,
+    ) -> ResultOf<Self> {
         validate(&tables)?;
         Ok(Self {
-            analyzer: Analyzer::new(&tables, &rules)?,
+            analyzer: Analyzer::with_routines(&tables, &rules, &routines)?,
+            routines,
             rules,
             tables,
         })
@@ -402,6 +411,7 @@ fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
 }
 
 enum Expr {
+    User(Rc<Expr>, Vec<Expr>),
     Literal(Value),
     Struct(Vec<(String, Expr)>),
     Field(Box<Expr>, usize),
@@ -498,7 +508,14 @@ fn contains(value: &Value, mut list: impl Iterator<Item = Value>) -> Value {
 
 impl Expr {
     fn eval(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
-        let value = self.eval_inner(row, tables)?;
+        let depth = tables.expr_depth.get();
+        if depth >= 48 {
+            return Err("expression call depth exceeded".into());
+        }
+        tables.expr_depth.set(depth + 1);
+        let result = self.eval_inner(row, tables);
+        tables.expr_depth.set(depth);
+        let value = result?;
         tables.payload(&value)?;
         Ok(value)
     }
@@ -522,6 +539,14 @@ impl Expr {
                         .ok_or_else(|| "field index out of range".into()),
                     _ => Err("expected STRUCT".into()),
                 };
+            }
+            Self::User(body, args) => {
+                let mut local = Row::default();
+                for (i, arg) in args.iter().enumerate() {
+                    local.insert(slot(i), arg.eval(row, tables)?)
+                }
+                tables.work(1)?;
+                return body.eval(&local, tables);
             }
             Self::Literal(v) => return Ok(v.clone()),
             Self::Ref(id) => return lookup(row, *id),

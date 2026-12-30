@@ -6,6 +6,8 @@ use super::*;
 mod constraints;
 #[path = "googlesql_nested.rs"]
 mod nested;
+#[path = "googlesql_routines.rs"]
+mod routines;
 #[path = "googlesql_script.rs"]
 mod script;
 use constraints::*;
@@ -59,6 +61,7 @@ fn insert_template(
 }
 
 enum Change {
+    Routine(String, u64),
     Catalog(Vec<Table>, usize),
     Data(usize, Table, usize),
 }
@@ -101,11 +104,15 @@ impl Database {
         a.ctes.clear();
         a.read("w_615_12", &owner)?;
         match result? {
+            Change::Routine(name, action) => {
+                self.change_routine(name, action, sql)?;
+                Ok((0, None))
+            }
             Change::Catalog(tables, count) => {
                 if tables.len() != rules.len() {
                     return Err("catalog metadata mismatch".into());
                 }
-                let next = Self::from_catalog(tables, rules)?;
+                let next = Self::from_catalog(tables, rules, self.routines.clone())?;
                 check_catalog(&next.tables, &next.rules, None)?;
                 *self = next;
                 Ok((count, returned))
@@ -121,7 +128,11 @@ impl Database {
 
     /// Run a transaction on a private snapshot. Only an Ok return commits.
     pub fn transaction<T>(&mut self, f: impl FnOnce(&mut Self) -> ResultOf<T>) -> ResultOf<T> {
-        let mut staged = Self::from_catalog(self.tables.clone(), self.rules.clone())?;
+        let mut staged = Self::from_catalog(
+            self.tables.clone(),
+            self.rules.clone(),
+            self.routines.clone(),
+        )?;
         let result = f(&mut staged)?;
         *self = staged;
         Ok(result)
@@ -346,6 +357,19 @@ impl Analyzer {
     ) -> ResultOf<Change> {
         let kind = self.num("w_1293_23", s)?;
         let getter = match kind {
+            77 => {
+                return Ok(Change::Routine(
+                    self.single_name("w_993_11", s)?,
+                    self.num("w_993_6", s)?,
+                ));
+            }
+            81 => {
+                self.reject_clauses(s, &["w_1037_9", "w_1037_27"])?;
+                return Ok(Change::Routine(
+                    self.single_name("w_1037_14", s)?,
+                    4 + self.num("w_1037_11", s)?,
+                ));
+            }
             116 => return self.alter(s, db, rules),
             102 => return self.merge(s, db, outer, rules),
             91 | 41 => return self.create_table(s, kind == 41, rules, db, outer),

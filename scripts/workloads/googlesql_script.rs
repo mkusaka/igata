@@ -398,7 +398,7 @@ struct Script<'a> {
     db: &'a mut Database,
     parameters: &'a [Parameter],
     variables: Vec<(String, VariableType, Value)>,
-    transaction: Option<(Vec<Table>, Rules, bool)>,
+    transaction: Option<(Vec<Table>, Rules, Routines, bool)>,
     last: Option<ResultSet>,
     remaining: usize,
     message: Option<String>,
@@ -426,9 +426,10 @@ impl Database {
             message: None,
         };
         let result = state.block(&statements);
-        if let Some((tables, rules, _)) = state.transaction.take() {
+        if let Some((tables, rules, routines, _)) = state.transaction.take() {
             state.db.tables = tables;
             state.db.rules = rules;
+            state.db.routines = routines;
             state.reload()?;
             result?;
             return Err("unclosed transaction rolled back".into());
@@ -461,7 +462,8 @@ impl Script<'_> {
         }
     }
     fn reload(&mut self) -> ResultOf<()> {
-        self.db.analyzer = Analyzer::new(&self.db.tables, &self.db.rules)?;
+        self.db.analyzer =
+            Analyzer::with_routines(&self.db.tables, &self.db.rules, &self.db.routines)?;
         self.install()
     }
     fn install(&mut self) -> ResultOf<()> {
@@ -545,16 +547,18 @@ impl Script<'_> {
         // arguments cross the boundary, always via parameter slots.
         let result = match statements.as_slice() {
             [Statement::Query(query)] => {
-                let mut analyzer = Analyzer::new(&self.db.tables, &self.db.rules)?;
+                let mut analyzer =
+                    Analyzer::with_routines(&self.db.tables, &self.db.rules, &self.db.routines)?;
                 analyzer
                     .prepare(query, &self.db.tables, &params)?
                     .run(&self.db.tables, None)?
             }
             [Statement::Write(write)] if names.is_empty() => {
-                if matches!(self.transaction, Some((_, _, true))) {
+                if matches!(self.transaction, Some((_, _, _, true))) {
                     return Err("write in read-only transaction".into());
                 }
-                self.db.analyzer = Analyzer::new(&self.db.tables, &self.db.rules)?;
+                self.db.analyzer =
+                    Analyzer::with_routines(&self.db.tables, &self.db.rules, &self.db.routines)?;
                 let result = self.db.execute_returning_with(write, &params);
                 self.install()?;
                 let (n, r) = result?;
@@ -635,21 +639,26 @@ impl Script<'_> {
                     if self.transaction.is_some() {
                         return Err("transaction already active".into());
                     }
-                    self.transaction =
-                        Some((self.db.tables.clone(), self.db.rules.clone(), *read_only));
+                    self.transaction = Some((
+                        self.db.tables.clone(),
+                        self.db.rules.clone(),
+                        self.db.routines.clone(),
+                        *read_only,
+                    ));
                 }
                 Commit | Rollback => {
-                    let (tables, rules, _) =
+                    let (tables, rules, routines, _) =
                         self.transaction.take().ok_or("no active transaction")?;
                     if matches!(stmt, Rollback) {
                         self.db.tables = tables;
                         self.db.rules = rules;
+                        self.db.routines = routines;
                         self.reload()?;
                     }
                 }
                 Query(sql) => self.last = Some(self.db.query_with(sql, self.parameters)?),
                 Write(sql) => {
-                    if matches!(self.transaction, Some((_, _, true))) {
+                    if matches!(self.transaction, Some((_, _, _, true))) {
                         return Err("write in read-only transaction".into());
                     }
                     let (count, rows) = self.db.execute_returning_with(sql, self.parameters)?;

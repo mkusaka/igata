@@ -322,6 +322,28 @@ For the sales fixture, both apple rows gain one unit, the bread row is
 removed and the pear row is inserted. The output rows are apple 4,
 apple 5 and pear 4.
 
+### SQL functions
+
+`CREATE [TEMP] FUNCTION` declares a scalar SQL expression with named,
+typed arguments in the in-memory database. The [routine catalog](../scripts/workloads/googlesql_routines.rs)
+registers each resolved signature with the guest, which checks argument
+types at call sites. Calls evaluate arguments once. Prepared plans retain
+the function body they were prepared against, even if the database later
+replaces or drops a definition.
+
+```sh
+target/sql/target/debug/igata-googlesql \
+  --execute 'CREATE TEMP FUNCTION plus_two(x INT64) AS (x+2)' \
+  'SELECT plus_two(5) AS answer'
+```
+
+A function can refer to earlier declarations. OR REPLACE and DROP FUNCTION
+rebuild the catalog before committing the change, so unresolved dependencies
+leave the previous definitions in place. Transaction rollback restores
+functions alongside tables. The catalog supports up to 127 functions with
+a single signature per name and 48 nested expression evaluations.
+Remote and templated implementations are unsupported.
+
 ### Scripts and transaction control
 
 Use `Database::script`, `Database::script_with` or `--script` for a batch.
@@ -464,14 +486,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 38 invalid inputs. These include
+status, empty stdout and a diagnostic for 39 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Fourteen
+invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
-failures, failed assertions, row count mismatches, dynamic script rejection and negative aggregate limits.
-Twenty-four valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
+Twenty-five valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -516,8 +538,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 24 successful CLI invocations and
-38 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 25 successful CLI invocations and
+39 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

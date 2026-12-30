@@ -111,6 +111,9 @@ pub(super) struct Analyzer {
     depth: usize,
     named: BTreeMap<String, usize>,
     variables: BTreeMap<String, Value>,
+    routines: BTreeMap<String, Rc<Expr>>,
+    arguments: Vec<String>,
+    routine_owners: Vec<Handle>,
     handler_message: Option<String>,
     inputs: Option<BTreeSet<Column>>,
 }
@@ -118,6 +121,9 @@ pub(super) struct Analyzer {
 impl Drop for Analyzer {
     fn drop(&mut self) {
         let _ = invoke(&mut self.vm, "w_1482_129", &encode(10, &self.catalog));
+        for owner in &self.routine_owners {
+            let _ = invoke(&mut self.vm, "w_615_12", owner);
+        }
         for t in &self.tables {
             let _ = invoke(&mut self.vm, "w_1520_30", &encode(10, t));
         }
@@ -173,6 +179,9 @@ impl Analyzer {
             depth: 0,
             named: BTreeMap::new(),
             variables: BTreeMap::new(),
+            routines: BTreeMap::new(),
+            arguments: vec![],
+            routine_owners: vec![],
             handler_message: None,
             inputs: None,
         })
@@ -319,6 +328,15 @@ impl Analyzer {
                         .ok_or("outside exception handler")?,
                 )
             }
+            79 => {
+                let name = string(&self.read("w_881_7", node)?)?;
+                let i = self
+                    .arguments
+                    .iter()
+                    .position(|n| n.eq_ignore_ascii_case(&name))
+                    .ok_or("unbound function argument")?;
+                Expr::Ref(slot(i))
+            }
             104 => {
                 let constant = self.read("w_941_5", node)?;
                 let name = string(&self.read("w_663_5", &constant)?)?.to_ascii_lowercase();
@@ -373,6 +391,9 @@ impl Analyzer {
             }
             9 => {
                 let (name, args) = self.function(node)?;
+                if let Some(body) = self.routines.get(&name.to_ascii_lowercase()) {
+                    return Ok(Expr::User(body.clone(), args));
+                }
                 if !matches!(
                     name.as_str(),
                     "if" | "nullif"

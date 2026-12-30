@@ -100,9 +100,12 @@ fi
     --entry w_212_0 --entry w_212_1 --entry w_915_13 \
     --entry w_354_0 \
     --entry w_1339_12 --entry w_1339_20 --entry w_1339_8 --entry w_799_11 --entry w_799_9 \
+    --entry w_1037_11 --entry w_1037_14 --entry w_1037_27 --entry w_1037_9 --entry w_1482_12 --entry w_700_1 \
+    --entry w_881_7 --entry w_961_11 --entry w_961_15 --entry w_961_26 --entry w_961_30 --entry w_961_32 \
+    --entry w_961_34 --entry w_961_39 --entry w_961_64 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -288,3 +291,8 @@ grep -Fq 'requires one SQL statement' "$work/err"
 "$cli" 'WITH RECURSIVE r AS (SELECT 2 n UNION ALL SELECT n+2 FROM r) WITH DEPTH AS d BETWEEN 1 AND 3 SELECT d,n,PERCENTILE_CONT(n,0.5) OVER() AS median FROM r ORDER BY d' > "$work/out.tsv"
 printf 'd\tn\tmedian\n1\t4\t6\n2\t6\t6\n3\t8\t6\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
+"$cli" --execute 'CREATE TEMP FUNCTION plus_two(x INT64) AS (x+2)' 'SELECT plus_two(5) AS answer' > "$work/out.tsv"
+printf 'answer\n7\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TEMP FUNCTION f(x INT64) AS(x+1)' --execute 'CREATE TEMP FUNCTION f(x INT64) AS(x+2)'
+grep -Fq 'already exists' "$work/err"
