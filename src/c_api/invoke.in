@@ -1,0 +1,30 @@
+// The C ABI already owns fixed-size input and output storage. Enter by
+// validated function index and copy results out of the reusable registers.
+impl<H:Host> Instance<H> {
+    #[doc(hidden)]
+    pub fn invoke_capi(
+        &mut self, id: usize, count: usize, words: &mut [u64; 64], high: &mut [u64; 64],
+    ) -> Result<u32, Trap> {
+        let f = FUNCS.get(id).ok_or(Trap::UnknownExport)?;
+        if count != f.params || count > words.len() || f.results > words.len() {
+            return Err(Trap::InvalidArguments);
+        }
+        self.frames.clear();
+        self.values.clear();
+        self.values.extend_from_slice(&words[..count]);
+        if WIDE {
+            self.high.clear();
+            self.high.resize(count, 0);
+            for &i in f.vector_params { self.high[i] = high[i]; }
+        }
+        let result = self.dispatch_mode::<true>(id, 0, 0);
+        let returned = self.finish_execution(result)?;
+        let low = if returned.is_empty() { &self.values[..f.results] } else { &returned[..] };
+        if low.len() != f.results { return Err(Trap::InvalidArguments); }
+        words[..f.results].copy_from_slice(low);
+        if WIDE {
+            for &i in f.vectors { high[i] = self.high[i]; }
+        }
+        Ok(f.results as u32)
+    }
+}

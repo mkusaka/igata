@@ -160,6 +160,16 @@ static const igata_signature_t igata_exports[] = {
 /* signatures */
 };
 #define IGATA_EXPORT_COUNT (sizeof igata_exports / sizeof igata_exports[0])
+typedef struct { uint32_t function, signature; } igata_ref_slot_t;
+/* references */
+static inline size_t igata_ref_count(void) {
+    return sizeof igata_ref_slots / sizeof igata_ref_slots[0] - 1;
+}
+static inline const igata_signature_t *igata_function_signature(const wasm_func_t *f) {
+    if (f->index < IGATA_EXPORT_COUNT) return &igata_exports[f->index];
+    size_t i = f->index - IGATA_EXPORT_COUNT;
+    return i < igata_ref_count() ? &igata_ref_types[igata_ref_slots[i].signature] : NULL;
+}
 
 #define IGATA_VAL(ty, field, kind_) \
     static inline wasm_val_t igata_##field(ty x) { \
@@ -287,6 +297,16 @@ static inline wasm_ref_t *igata_reference(wasm_store_t *store, uint64_t id, wasm
     if (igata_is_foreign(r)) r->id = 0;
     r->instance = igata_retain_guest(store, r->id);
     if (r->kind == WASM_FUNCREF) {
+        size_t lo = 0, hi = igata_ref_count();
+        while (lo < hi) {
+            size_t mid = lo + (hi - lo) / 2;
+            if (igata_ref_slots[mid].function < raw) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo < igata_ref_count() && igata_ref_slots[lo].function == raw) {
+            r->index = IGATA_EXPORT_COUNT + lo;
+            return r;
+        }
         for (size_t slot = 0; slot < IGATA_EXPORT_COUNT; ++slot) {
             if (igata_entities[slot].kind == WASM_EXTERN_FUNC && igata_entities[slot].index == r->raw) {
                 r->index = slot;
@@ -573,6 +593,8 @@ static inline void igata_init_handle(wasm_extern_t *f, uint64_t id, size_t slot)
 }
 static inline wasm_externkind_t wasm_extern_kind(const wasm_extern_t *e) {
     if (e && e->native) return e->native->type->kind;
+    if (e && e->kind == WASM_FUNCREF && e->index >= IGATA_EXPORT_COUNT &&
+            e->index - IGATA_EXPORT_COUNT < igata_ref_count()) return WASM_EXTERN_FUNC;
     return e && e->index < IGATA_EXPORT_COUNT ? igata_entities[e->index].kind : (wasm_externkind_t)UINT8_MAX;
 }
 static inline void wasm_extern_vec_delete(wasm_extern_vec_t *v) {
@@ -626,8 +648,8 @@ static inline wasm_func_t *igata_find(const wasm_instance_t *vm, const char *nam
     return NULL;
 }
 
-static inline size_t wasm_func_param_arity(const wasm_func_t *f) { return f->native ? f->native->type->params.size : igata_exports[f->index].inputs; }
-static inline size_t wasm_func_result_arity(const wasm_func_t *f) { return f->native ? f->native->type->results.size : igata_exports[f->index].outputs; }
+static inline size_t wasm_func_param_arity(const wasm_func_t *f) { return f->native ? f->native->type->params.size : igata_function_signature(f)->inputs; }
+static inline size_t wasm_func_result_arity(const wasm_func_t *f) { return f->native ? f->native->type->results.size : igata_function_signature(f)->outputs; }
 static inline wasm_valkind_t wasm_valtype_kind(const wasm_valtype_t *v) { return v->kind; }
 static inline wasm_functype_t *igata_signature_type(const igata_signature_t *s) {
     wasm_functype_t *t = (wasm_functype_t *)calloc(1, sizeof *t);
@@ -658,7 +680,7 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
     if (wasm_extern_kind(f) != WASM_EXTERN_FUNC || !args || !results ||
         (args->size && !args->data) || (results->size && !results->data)) return igata_trap(1);
     if (f->native) return igata_native_dispatch(f->native, args, results);
-    const igata_signature_t *s = &igata_exports[f->index];
+    const igata_signature_t *s = igata_function_signature(f);
     if (args->size != s->inputs || results->size != s->outputs) return igata_trap(1);
     igata_packet_t p;
     memset(&p, 0, sizeof p);

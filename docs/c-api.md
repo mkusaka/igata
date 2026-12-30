@@ -274,8 +274,9 @@ checks instance isolation.
   `wasm_table_size`, `wasm_table_get`, `wasm_table_set` and `wasm_table_grow`.
   A null value represents a null reference. Non-null results of
   `wasm_table_get` are owned and need `wasm_ref_delete`. Each is tied to
-  the originating instance. `wasm_ref_as_func` requires the referenced
-  function to have a named export.
+  the originating instance. `wasm_ref_as_func` can call a private guest
+  function when its signature fits the C ABI. Such a function remains
+  absent from named lookup and the module's export vector.
 - `wasm_memory_size` reports pages. `wasm_memory_data_size` reports bytes.
   `wasm_memory_grow` enforces the guest maximum and host quota. Use
   `igata_memory_read_at` and `igata_memory_write_at` with the actual memory
@@ -315,6 +316,25 @@ checks instance isolation.
   it. The low-level `igata_instance_*` constructors give the caller explicit
   lifetime control. Their guest function handles trap once the last instance
   handle is deleted. Instance IDs are monotonic and local to the linked library.
+
+## Dispatch and allocation measurements
+
+The generated adapter resolves a function handle to a prevalidated index.
+Calls reuse the guest register buffers and return values through the
+caller's packet. Private functions declared in element segments and
+constant expressions stay reachable when the guest exposes funcref
+values. Their signatures are stored once per canonical function type.
+
+The [allocation probe](../tests/fixtures/c_api_alloc.c) wraps malloc,
+calloc, realloc and posix_memalign at link time with mold. It runs one
+warmup and then 4,096 calls to each of two functions. The Linux GNU
+[baseline](https://github.com/mkusaka/igata/actions/runs/52750510565)
+recorded 4,096 allocations for integer addition and 12,288 for a mixed
+SIMD call. The [indexed path](https://github.com/mkusaka/igata/actions/runs/52750746288)
+recorded zero for both. The test asserts both counts. This measurement
+covers the warm scalar and vector fixtures in the debug archive.
+Handle creation, traps, reference results, growing register buffers
+and guest resource allocation can still allocate.
 
 ## Scope
 
