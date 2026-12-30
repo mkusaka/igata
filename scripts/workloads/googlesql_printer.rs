@@ -164,7 +164,7 @@ fn fractional(s: &str, n: usize) -> String {
         format!("{whole}.{part:0<n$}")
     }
 }
-fn float(x: f64, c: char, p: usize, alternate: bool) -> String {
+pub(super) fn float(x: f64, c: char, p: usize, alternate: bool) -> String {
     let mut body = if x.is_finite() {
         let general = matches!(c, 'g' | 'G');
         let digits = if general { p.max(1) - 1 } else { p };
@@ -237,7 +237,7 @@ impl Spec {
                 }
                 text
             }
-            ('f' | 'F' | 'e' | 'E' | 'g' | 'G', Double(d)) => {
+            ('f' | 'F' | 'e' | 'E' | 'g' | 'G', Double(d) | Float32(d)) => {
                 let x = d.get();
                 negative = x.is_sign_negative();
                 float(x.abs(), c, self.precision.unwrap_or(6), self.alternate)
@@ -402,6 +402,40 @@ fn printer_width_sign_precision() -> ResultOf<()> {
     );
     Ok(())
 }
+#[test]
+fn printer_formats_float_columns() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "float_values".into(),
+        columns: vec![("id".into(), Type::Int64), ("f".into(), Type::Float32)],
+        rows: vec![
+            vec![Int(0), widths::float(0.25)],
+            vec![Int(1), widths::float(1_000_000.0)],
+            vec![Int(2), Null],
+        ],
+    }])?;
+    let result = db.query(
+        "SELECT FORMAT('%g', f), FORMAT('%+.2f', f), FORMAT('%.2E', f)
+         FROM float_values ORDER BY id",
+    )?;
+    assert_eq!(
+        result.rows,
+        [
+            vec![
+                Text("0.25".into()),
+                Text("+0.25".into()),
+                Text("2.50E-01".into()),
+            ],
+            vec![
+                Text("1e+06".into()),
+                Text("+1000000.00".into()),
+                Text("1.00E+06".into()),
+            ],
+            vec![Null; 3],
+        ],
+    );
+    Ok(())
+}
+
 #[test]
 fn printer_decimal_compound_and_errors() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;

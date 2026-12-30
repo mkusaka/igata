@@ -777,7 +777,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         (v @ Bytes(_), Type::Bytes) => Ok(v),
         (Enum { name, .. }, Type::String) => Ok(Text(name)),
         (Enum { number, .. }, Type::Int64) => Ok(Int(number)),
-        (Double(n), Type::String) => Ok(Text(n.to_string())),
+        (Double(n), Type::String) => Ok(Text(widths::double_string(n.get()))),
         (Date(d), Type::String) => Ok(Text(d.to_string())),
         (Text(s), Type::Date) => s.parse().map(Date),
         (Text(s), Type::Double) => s.parse().map(Double),

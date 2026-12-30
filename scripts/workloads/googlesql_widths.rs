@@ -26,6 +26,40 @@ pub(super) fn integer(v: &Value) -> Option<i128> {
         _ => None,
     }
 }
+// Match the guest's RoundTripFloatToString and RoundTripDoubleToString.
+fn floating_string(value: f64, single_precision: bool) -> String {
+    if value == 0.0 {
+        return "0".into();
+    }
+    if value.is_nan() {
+        return "nan".into();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() { "-inf" } else { "inf" }.into();
+    }
+
+    let digits = if single_precision { 6 } else { 15 };
+    // Near f64::MAX a low-precision decimal can exceed the representable
+    // range. The guest skips its short-format probe in that region.
+    const DOUBLE_PRECISION_CHECK_MAX: f64 = f64::MAX / 1.000000000000001;
+    if single_precision || value.abs() <= DOUBLE_PRECISION_CHECK_MAX {
+        let short = printer::float(value, 'g', digits, false);
+        let parsed = if single_precision {
+            short.parse::<f32>().ok().map(f64::from)
+        } else {
+            short.parse::<f64>().ok()
+        };
+        if parsed == Some(value) {
+            return short;
+        }
+    }
+    printer::float(value, 'g', digits + 2, false)
+}
+
+pub(super) fn double_string(value: f64) -> String {
+    floating_string(value, false)
+}
+
 pub(super) fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     if let Type::Float32 = ty {
         let x = match v {
@@ -40,10 +74,13 @@ pub(super) fn cast(v: Value, ty: Type) -> ResultOf<Value> {
         }
         return Ok(float(small));
     }
-    if let Float32(d) = v
-        && !matches!(ty, Type::Int32 | Type::Uint32 | Type::Uint64)
-    {
-        return super::cast(Double(d), ty);
+    if let Float32(d) = v {
+        if ty == Type::String {
+            return Ok(Text(floating_string(d.get(), true)));
+        }
+        if !matches!(ty, Type::Int32 | Type::Uint32 | Type::Uint64) {
+            return super::cast(Double(d), ty);
+        }
     }
     let n = match &v {
         Text(t) => t.parse::<i128>().map_err(|_| OUT)?,
@@ -292,6 +329,85 @@ fn width_float_and_vectors() -> ResultOf<()> {
             Array(vec![number(1.)?, number(2.)?])
         ]]
     );
+    Ok(())
+}
+
+#[test]
+fn float_to_string_matches_guest_float_width() -> ResultOf<()> {
+    // Expected strings follow C %g at precision 6, falling back to 8
+    // when reading the first format as FLOAT would change its value.
+    let cases = [
+        (0.1_f32, "0.1"),
+        (1.0000001, "1.0000001"),
+        (0.0001, "0.0001"),
+        (0.00001, "1e-05"),
+        (0.00009999999, "9.999999e-05"),
+        (999_999.0, "999999"),
+        (999_999.94, "999999.94"),
+        (1_000_000.0, "1e+06"),
+        (f32::MAX, "3.4028235e+38"),
+        (f32::MIN_POSITIVE, "1.1754944e-38"),
+        (f32::from_bits(1), "1.4013e-45"),
+        (0.0, "0"),
+        (-0.0, "0"),
+        (f32::INFINITY, "inf"),
+        (f32::NEG_INFINITY, "-inf"),
+        (f32::from_bits(0x7fc0_0000), "nan"),
+        (f32::from_bits(0xffc0_0000), "nan"),
+    ];
+    let mut db = Database::new(vec![Table {
+        name: "float_casts".into(),
+        columns: vec![("id".into(), Type::Int64), ("f".into(), Type::Float32)],
+        rows: cases
+            .iter()
+            .enumerate()
+            .map(|(i, &(value, _))| vec![Int(i as i64), float(value)])
+            .collect(),
+    }])?;
+    let result = db.query("SELECT CAST(f AS STRING) FROM float_casts ORDER BY id")?;
+    let expected = cases.map(|(_, text)| vec![Text(text.into())]);
+    assert_eq!(result.rows, expected);
+    assert_eq!(
+        floating_string(f64::from_bits(0xfff8_0000_0000_0000), true),
+        "nan"
+    );
+    Ok(())
+}
+
+#[test]
+fn double_to_string_matches_guest_double_width() -> ResultOf<()> {
+    let cases = [
+        (0.1, "0.1"),
+        (1.0000000000000002, "1.0000000000000002"),
+        (0.0001, "0.0001"),
+        (0.00001, "1e-05"),
+        (1e14, "100000000000000"),
+        (1e15, "1e+15"),
+        (1.123e25, "1.123e+25"),
+        (f64::MIN_POSITIVE, "2.2250738585072014e-308"),
+        (f64::from_bits(1), "4.94065645841247e-324"),
+        (f64::from_bits(0x7fef_ffff_ffff_fff5), "1.7976931348623137e+308"),
+        (f64::from_bits(0x7fef_ffff_ffff_fff6), "1.7976931348623139e+308"),
+        (f64::MAX, "1.7976931348623157e+308"),
+        (0.0, "0"),
+        (-0.0, "0"),
+        (f64::INFINITY, "inf"),
+        (f64::NEG_INFINITY, "-inf"),
+        (f64::from_bits(0x7ff8_0000_0000_0000), "nan"),
+        (f64::from_bits(0xfff8_0000_0000_0000), "nan"),
+    ];
+    let mut db = Database::new(vec![Table {
+        name: "double_casts".into(),
+        columns: vec![("id".into(), Type::Int64), ("d".into(), Type::Double)],
+        rows: cases
+            .iter()
+            .enumerate()
+            .map(|(i, &(value, _))| vec![Int(i as i64), ieee(value)])
+            .collect(),
+    }])?;
+    let result = db.query("SELECT CAST(d AS STRING) FROM double_casts ORDER BY id")?;
+    let expected = cases.map(|(_, text)| vec![Text(text.into())]);
+    assert_eq!(result.rows, expected);
     Ok(())
 }
 
