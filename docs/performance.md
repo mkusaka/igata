@@ -378,16 +378,22 @@ RUSTUP_TOOLCHAIN=ohm bash scripts/perf-translators.sh
 
 Each translator receives the same Wasm file. Independent temporary Cargo
 projects compile the output with the same release toolchain and mold.
-The external runner adapts the fixture to call the reference translator's
-typed functions directly. Igata uses `Instance::invoke` with its ordinary
-fuel, cancellation and trap machinery. Both use checked memory.
+The external runner calls the reference translator's typed functions by
+Wasm export name. Each named wrapper forwards once per benchmark invocation
+to the same numbered function. Its call overhead depends on release
+optimization. Igata uses `Instance::invoke` with its ordinary fuel,
+cancellation and trap machinery. Both use checked memory.
 No external translator code ships in Igata or its generated guests.
 
 The script runs both executables three times, reversing the order for
 the middle pair. The fixture verifies all 104 invocations against Rust,
-including final page contents in the memory tests. The script additionally
-requires identical checksums across translators. All six checksums matched
-in all rounds. Each number below is the median of the three reported
+including final page contents in the memory tests. The script requires one
+well-formed timing line for each kernel in fixture order and checks the
+result checksums across translators.
+
+The historical wasm2rs measurements in this document used direct calls
+to numbered functions. All six kernel checksums in the comparison below
+matched in every round. Each number is the median of the three reported
 medians in nanoseconds per iteration on the shared x86-64 host.
 
 | Loop | Igata before pre-test batching | wasm2rs in first run | Igata after batching and moves | wasm2rs in second run |

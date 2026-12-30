@@ -6,6 +6,9 @@ fn main() {
     let original = vm.rt.memory.clone();
     assert_eq!(vm.export_run(0, 12, 0), Ok(0x4433_2211));
     assert_eq!(vm.export_run(0, 12, 65518), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(vm.export_run(1152, 28, 0), Ok(1));
+    assert_eq!(&vm.rt.globals[..], &[1, 13]);
+    assert_eq!(&vm.rt.high_globals[..], &[0, (-3_i64) as u64]);
     for x in [i32::MIN, -7, 0, 1, 0x1234_5678, i32::MAX] {
         assert_eq!(vm.export_run(64, 18, x), Ok(x.wrapping_mul(2)));
         assert_eq!(vm.export_run(128, 20, x), Ok(x));

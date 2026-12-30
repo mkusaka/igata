@@ -1789,10 +1789,12 @@ pub fn run(
                 g.check(rt)?;
                 let (i, shared) = (g.index, g.shared);
                 let mut access = |rt: &mut Runtime| -> R<()> {
+                    // A scalar may reuse a stack slot previously occupied by a vector.
+                    let high = if store && g.ty == V { hi[h - 1] } else { 0 };
                     // @bound-globals
                     if store {
                         rt.globals[i] = x[h - 1];
-                        rt.high_globals[i] = hi[h - 1];
+                        rt.high_globals[i] = high;
                     } else {
                         x[h] = rt.globals[i];
                         hi[h] = rt.high_globals[i];

@@ -787,11 +787,36 @@ pub(super) fn lower(
                 )?
             }
             Operator::BrTable { targets } => {
-                write!(out, "match x[{a}] as u32{{")?;
-                for (k, d) in targets.targets().enumerate() {
-                    write!(out, "{k}=>{{{}}},", jump(label(d?), a))?
+                // A single br_table can dominate the size of a generated function.
+                // Adjacent equal depths share a jump. Default entries need no arm.
+                let default = targets.default();
+                let mut iter = targets.targets().enumerate().peekable();
+                let mut has_arms = false;
+                while let Some((first, depth)) = iter.next() {
+                    let depth = depth?;
+                    if depth == default {
+                        continue;
+                    }
+                    if !has_arms {
+                        write!(out, "match x[{a}] as u32{{")?;
+                        has_arms = true;
+                    }
+                    let mut last = first;
+                    let target = Some(&depth);
+                    while let Some((i, _)) = iter.next_if(|(_, d)| d.as_ref().ok() == target) {
+                        last = i;
+                    }
+                    write!(out, "{first}")?;
+                    if last != first {
+                        write!(out, "..={last}")?;
+                    }
+                    write!(out, "=>{{{}}},", jump(label(depth), a))?;
                 }
-                write!(out, "_=>{{{}}}}}", jump(label(targets.default()), a))?;
+                if has_arms {
+                    write!(out, "_=>{{{}}}}}", jump(label(default), a))?;
+                } else {
+                    out.push_str(&jump(label(default), a));
+                }
                 terminated = true
             }
             Return => {
@@ -944,18 +969,32 @@ pub(super) fn lower(
                 out,
                 "let g=rt.decode_global({global_index},*rt.bound_global({global_index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?);x[{h}]=g as u64;if WIDE{{hi[{h}]=(g>>64) as u64;}}"
             )?,
-            GlobalSet { global_index } if m.bound_global(global_index as usize) => writeln!(
-                out,
-                "*rt.bound_global({global_index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?=rt.encode_global({global_index},x[{a}] as u128 | if WIDE{{(hi[{a}] as u128)<<64}}else{{0}})?;"
-            )?,
             GlobalGet { global_index } => writeln!(
                 out,
                 "x[{h}]=rt.globals[{global_index}];if WIDE{{hi[{h}]=rt.high_globals[{global_index}];}}"
             )?,
-            GlobalSet { global_index } => writeln!(
-                out,
-                "rt.globals[{global_index}]=x[{a}];if WIDE{{rt.high_globals[{global_index}]=hi[{a}];}}"
-            )?,
+            GlobalSet { global_index } => {
+                // Scalar producers can reuse a slot whose upper half still holds SIMD bits.
+                let index = global_index as usize;
+                let vector = m.global_types[index].content_type == ValType::V128;
+                if m.bound_global(index) {
+                    let mut value = format!("x[{a}] as u128");
+                    if vector {
+                        write!(value, " | ((hi[{a}] as u128)<<64)")?;
+                    }
+                    writeln!(
+                        out,
+                        "*rt.bound_global({index}).ok_or(Trap::UnknownImport)?.lock().map_err(|_|Trap::ResourceLimitExceeded)?=rt.encode_global({index},{value})?;"
+                    )?;
+                } else {
+                    writeln!(out, "rt.globals[{index}]=x[{a}];")?;
+                    if vector {
+                        writeln!(out, "rt.high_globals[{index}]=hi[{a}];")?;
+                    } else if m.wide {
+                        writeln!(out, "rt.high_globals[{index}]=0;")?;
+                    }
+                }
+            }
             F32Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
             F64Const { value } => writeln!(out, "x[{h}]={};", value.bits())?,
             RefNull { .. } => writeln!(out, "x[{h}]=u64::MAX;")?,

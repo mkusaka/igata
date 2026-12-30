@@ -65,6 +65,21 @@ invoke external tools in temporary directories.
   optimizer settings and host interfaces differ, so these experiments do
   not establish a general throughput ranking.
 
+### Branch table ranges
+
+The emitter combines adjacent `br_table` entries at the same target depth
+into a Rust range arm. Entries at the default depth use the wildcard arm.
+A table containing only the default depth jumps directly after evaluating
+the selector. Target argument moves and fuel accounting retain their
+ordinary behavior.
+
+The decoder still visits every entry. Nonadjacent runs at the same depth
+retain separate arms, so alternating targets can still generate large
+matches. The [regression](../tests/large_branch_tables.rs) checks dispatch
+and selector traps and caps the generated body file for a 2,054-entry
+fixture below 16 KiB. That cap is a regression threshold. Compile time
+and peak memory are separate measurements.
+
 ### Integer load reductions
 
 The count-controlled path also accepts ADD, SUB, MUL, AND, OR and XOR

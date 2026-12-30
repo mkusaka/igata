@@ -3,7 +3,9 @@
   (memory $code 1)
   (memory $shared 1 1 shared)
   (memory $values 1)
-  (env $e (memory $shared $values))
+  (global $count (mut i32) (i32.const 0))
+  (global $lanes (mut v128) (v128.const i64x2 0 0))
+  (env $e (memory $shared $values) (global $count $lanes))
   (func (export "run") (param i32 i32 i32) (result i32)
     local.get 2 local.get 0 local.get 1 func.new $code $word $e call_ref $word)
   (data (memory $values) (i32.const 3) "\11\22\33\44")
@@ -25,4 +27,6 @@
   (data $code_unaligned (i32.const 960) "\00\20\00\fe\10\01\00\0b")
   (data $code_atomic_unbound (i32.const 1024) "\00\20\00\fe\10\42\02\00\0b")
   (data $code_shared_vector (i32.const 1088) "\00\41\00\fd\00\04\00\fd\1b\01\0b")
+  ;; v128.const 13 -3, global.set 1, memory.size 1, global.set 0, global.get 0.
+  (data $code_global_widths (i32.const 1152) "\00\fd\0c\0d\00\00\00\00\00\00\00\fd\ff\ff\ff\ff\ff\ff\ff\24\01\3f\01\24\00\23\00\0b")
 )

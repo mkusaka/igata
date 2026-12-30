@@ -664,8 +664,11 @@ fn mixed_reference_results() {
     let source = r#"
         (module $active
           (type $s (struct))
-          (global (export "n") i32 (i32.const 42))
-          (global (export "lanes") v128 (v128.const i64x2 7 -2))
+          (global $n (export "n") (mut i32) (i32.const 42))
+          (global $lanes (export "lanes") (mut v128) (v128.const i64x2 7 -2))
+          (func (export "update")
+            v128.const i64x2 13 -3 global.set $lanes
+            i32.const 23 global.set $n)
           (func (export "mixed") (result i32 i31ref structref)
             i32.const 7
             i32.const 3 ref.i31
@@ -673,9 +676,12 @@ fn mixed_reference_results() {
         (assert_invalid (module (func (result i32))) "type mismatch")
         (assert_return (get $active "n") (i32.const 42))
         (assert_return (get "lanes") (v128.const i64x2 7 -2))
+        (assert_return (invoke "update"))
+        (assert_return (get "n") (i32.const 23))
+        (assert_return (get "lanes") (v128.const i64x2 13 -3))
         (assert_return (invoke "mixed") (i32.const 7) (ref.i31) (ref.struct))
     "#;
-    assert_eq!(script(&dir, "mixed", source), (3, 1));
+    assert_eq!(script(&dir, "mixed", source), (6, 1));
     fs::remove_dir_all(dir).unwrap();
 }
 

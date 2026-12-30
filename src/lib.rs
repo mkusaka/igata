@@ -840,7 +840,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
                     "if let Some(cell) = rt.bound_global(i) {
                         let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
                         if store {
-                            *value = rt.encode_global(i,u128::from(x[h-1]) | (u128::from(hi[h-1]) << 64))?;
+                            *value = rt.encode_global(i,u128::from(x[h-1]) | (u128::from(high) << 64))?;
                         } else {
                             let decoded = rt.decode_global(i,*value);
                             x[h] = decoded as u64;
