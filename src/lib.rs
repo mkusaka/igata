@@ -597,6 +597,8 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
 
     #[cfg(not(feature = "components"))]
     let mut bytes = bytes;
+    // Record the input code before applying validation-only substitutions.
+    let capi_module = capi.then(|| c_api::core_sections(&bytes)).transpose()?;
     let mut half = half_lower::decode(&mut bytes)?;
     let (mut m, mut bodies) = parse_profile(&bytes, &o.wasm_profile, &literals)?;
     if matches!(o.wasm_profile.as_str(), "scalar" | "deterministic") {
@@ -652,8 +654,8 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     }
     m.hot.extend(&o.hot_funcs);
     let dir = out.join("src");
-    let adapter = capi
-        .then(|| c_api::Adapter::new(&mut m, &bytes))
+    let adapter = capi_module
+        .map(|module| c_api::Adapter::new(&mut m, &bytes, module))
         .transpose()?;
     let mut output = output::Output::new(out)?;
     if let Some(adapter) = adapter {

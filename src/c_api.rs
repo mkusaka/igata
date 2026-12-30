@@ -10,6 +10,22 @@ pub fn generate(input: &Path, out: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+// Preserve the executable binary for matching an AOT module handle. Do not
+// copy producer, name, source map or DWARF sections into the C archive.
+pub(super) fn core_sections(bytes: &[u8]) -> Res<Vec<u8>> {
+    let mut output = bytes.get(..8).ok_or("missing core module header")?.to_vec();
+    let mut reader = wasmparser::BinaryReader::new(&bytes[8..], 8);
+    while !reader.eof() {
+        let start = reader.original_position() as usize;
+        let id = reader.read_u8()?;
+        reader.read_reader()?;
+        if id != 0 {
+            output.extend_from_slice(&bytes[start..reader.original_position() as usize]);
+        }
+    }
+    Ok(output)
+}
+
 fn literal(bytes: &[u8]) -> String {
     let mut s = String::from("\"");
     for byte in bytes {
@@ -42,6 +58,7 @@ fn types(values: &[ValType]) -> Res<String> {
 }
 
 pub(super) struct Adapter {
+    module: Vec<u8>,
     descriptors: String,
     entities: String,
     imports: String,
@@ -49,7 +66,7 @@ pub(super) struct Adapter {
 }
 
 impl Adapter {
-    pub(super) fn new(m: &mut super::Module, bytes: &[u8]) -> Res<Self> {
+    pub(super) fn new(m: &mut super::Module, bytes: &[u8], module: Vec<u8>) -> Res<Self> {
         let mut exports = Vec::new();
         let mut tables = Vec::new();
         for payload in Parser::new(0).parse_all(bytes) {
@@ -176,6 +193,7 @@ impl Adapter {
         functions.push_str(&resources);
         functions.push_str("];\n");
         Ok(Self {
+            module,
             descriptors,
             entities,
             imports,
@@ -184,12 +202,15 @@ impl Adapter {
     }
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
+            module,
             descriptors,
             entities,
             imports,
             functions,
         } = self;
         let dir = out.join("capi");
+        files.put(&dir.join("module.wasm"), module)?;
+        files.put(&dir.join("wasm.h"), "#include \"igata.h\"\n")?;
         files.put(
             &dir.join("Cargo.toml"),
             r#"[package]
@@ -216,7 +237,8 @@ igata-guest = { path = ".." }
                 .replace("/* signatures */", &descriptors)
                 .replace("/* imports */", &imports)
                 .replace("/* entities */", &entities)
-                .replace("/* resources */", include_str!("c_api/resources.h")),
+                .replace("/* resources */", include_str!("c_api/resources.h"))
+                .replace("/* module */", include_str!("c_api/module.h")),
         )?;
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())

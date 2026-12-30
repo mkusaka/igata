@@ -3,11 +3,14 @@
 static inline wasm_extern_t *wasm_extern_copy(const wasm_extern_t *e) {
     if (!e) return NULL;
     wasm_extern_t *out = (wasm_extern_t *)malloc(sizeof *out);
-    if (out) *out = *e;
+    if (out) {
+        *out = *e;
+        if (out->native) ++out->native->refs;
+    }
     return out;
 }
-static inline void wasm_extern_delete(wasm_extern_t *e) { free(e); }
 static inline bool wasm_extern_same(const wasm_extern_t *a, const wasm_extern_t *b) {
+    if (a && b && (a->native || b->native)) return a->native == b->native;
     return a && b && a->id == b->id && a->raw == b->raw && wasm_extern_kind(a) == wasm_extern_kind(b);
 }
 #define IGATA_CAST(name, kind_) \
@@ -31,7 +34,20 @@ IGATA_CAST(table, WASM_EXTERN_TABLE)
 IGATA_CAST(tag, WASM_EXTERN_TAG)
 #undef IGATA_CAST
 
+static inline wasm_functype_t *wasm_functype_copy(const wasm_functype_t *src) {
+    if (!src) return NULL;
+    wasm_functype_t *t = (wasm_functype_t *)malloc(sizeof *t);
+    if (!t) return NULL;
+    t->params.size = src->params.size; t->results.size = src->results.size;
+    t->params.data = t->refs; t->results.data = t->refs + t->params.size;
+    for (size_t i = 0; i < t->params.size + t->results.size; ++i) {
+        t->kinds[i] = src->kinds[i];
+        t->refs[i] = &t->kinds[i];
+    }
+    return t;
+}
 static inline wasm_functype_t *wasm_func_type(const wasm_func_t *f) {
+    if (f && f->native) return wasm_functype_copy(f->native->type);
     return wasm_extern_kind(f) == WASM_EXTERN_FUNC ? igata_signature_type(f) : NULL;
 }
 typedef wasm_functype_t wasm_tagtype_t;
@@ -102,7 +118,7 @@ static inline bool wasm_memory_grow(wasm_memory_t *m, wasm_memory_pages_t delta)
 static inline size_t wasm_memory_data_size(const wasm_memory_t *m) {
     return (size_t)igata_abi_memory(m->id, m->index, 0, 0, 2, 0).value;
 }
-static inline uint8_t *wasm_memory_data(wasm_memory_t *m) { return igata_abi_data(m->id, m->index); }
+static inline byte_t *wasm_memory_data(wasm_memory_t *m) { return (byte_t *)igata_abi_data(m->id, m->index); }
 static inline igata_status_t igata_memory_read_at(const wasm_memory_t *m, uint64_t offset, uint32_t n) {
     return igata_abi_memory(m->id, m->index, offset, n, 0, 0);
 }
@@ -124,8 +140,9 @@ static inline const wasm_ref_t *wasm_func_as_ref_const(const wasm_func_t *f) { r
 static inline wasm_func_t *wasm_ref_as_func(wasm_ref_t *r) { return wasm_extern_as_func(r); }
 static inline const wasm_func_t *wasm_ref_as_func_const(const wasm_ref_t *r) { return wasm_extern_as_func_const(r); }
 static inline wasm_ref_t *wasm_ref_copy(const wasm_ref_t *r) { return wasm_extern_copy(r); }
-static inline void wasm_ref_delete(wasm_ref_t *r) { free(r); }
+static inline void wasm_ref_delete(wasm_ref_t *r) { wasm_extern_delete(r); }
 static inline bool wasm_ref_same(const wasm_ref_t *a, const wasm_ref_t *b) {
+    if (a && b && (a->native || b->native)) return a->native == b->native;
     return a == b || (a && b && a->id == b->id && a->raw == b->raw && a->kind == b->kind);
 }
 static inline wasm_ref_t *wasm_table_get(const wasm_table_t *t, wasm_table_size_t i) {
@@ -134,7 +151,7 @@ static inline wasm_ref_t *wasm_table_get(const wasm_table_t *t, wasm_table_size_
     if (v.error || v.lo == UINT64_MAX) return NULL;
     wasm_ref_t *r = (wasm_ref_t *)malloc(sizeof *r);
     if (!r) return NULL;
-    r->id = t->id; r->raw = v.lo; r->kind = igata_entities[t->index].value;
+    r->native = NULL; r->id = t->id; r->raw = v.lo; r->kind = igata_entities[t->index].value;
     r->index = SIZE_MAX;
     if (r->kind == WASM_FUNCREF) {
         for (size_t slot = 0; slot < IGATA_EXPORT_COUNT; ++slot) {
