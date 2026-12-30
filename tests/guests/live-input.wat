@@ -141,4 +141,38 @@
       (canon lift (core func $i "run") async)))
   (instance $sibling (instantiate $sibling))
   (alias export $sibling "run" (func $nested))
-  (export "nested" (func $nested)))
+  (export "nested" (func $nested))
+  (component $wide
+    (type $messages (stream string))
+    (core module $heap
+      (memory (export "mem") i64 1)
+      (global $first (mut i32) (i32.const 1))
+      (func (export "alloc") (param i64 i64 i64 i64) (result i64)
+        ;; Reject the first allocation by returning an unaligned address.
+        global.get $first if i32.const 0 global.set $first i64.const 3 return end
+        i64.const 128))
+    (core instance $heap (instantiate $heap))
+    (alias core export $heap "mem" (core memory $mem))
+    (alias core export $heap "alloc" (core func $alloc))
+    (core func $read (canon stream.read $messages string-encoding=latin1+utf16
+      (memory $mem) (realloc $alloc)))
+    (core func $drop (canon stream.drop-readable $messages))
+    (core func $finish (canon task.return (result string) string-encoding=latin1+utf16
+      (memory $mem)))
+    (core module $m
+      (import "" "mem" (memory i64 1))
+      (import "" "read" (func $read (param i32 i64 i64) (result i64)))
+      (import "" "drop" (func $drop (param i32)))
+      (import "" "finish" (func $finish (param i64 i64)))
+      (func (export "run") (param i32)
+        local.get 0 i64.const 16 i64.const 1 call $read i64.const 16 i64.ne if unreachable end
+        local.get 0 call $drop
+        i64.const 16 i64.load i64.const 24 i64.load call $finish))
+    (core instance $i (instantiate $m (with "" (instance
+      (export "mem" (memory $mem)) (export "read" (func $read))
+      (export "drop" (func $drop)) (export "finish" (func $finish))))))
+    (func (export "run") async (param "messages" $messages) (result string)
+      (canon lift (core func $i "run") async string-encoding=latin1+utf16 (memory $mem))))
+  (instance $wide (instantiate $wide))
+  (alias export $wide "run" (func $wide))
+  (export "wide" (func $wide)))
