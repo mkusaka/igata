@@ -5,7 +5,7 @@ use std::{
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--expr] SQL\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr] SQL]\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -258,22 +258,29 @@ fn run() -> Result<(), String> {
         .collect::<Result<Vec<_>, _>>()?
         .into_iter();
     let mut params = vec![];
+    let mut writes = vec![];
     let mut expression = false;
     let mut tables = vec![];
     let mut remaining = 32 << 20;
     let sql = loop {
-        let arg = args.next().ok_or(USAGE)?;
+        let Some(arg) = args.next() else {
+            if writes.is_empty() || !params.is_empty() {
+                return Err(USAGE.into());
+            }
+            break None;
+        };
         match arg.as_str() {
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return Ok(());
             }
+            "--execute" => writes.push((args.next().ok_or(USAGE)?, std::mem::take(&mut params))),
             "--param" => params.push(parameter(&args.next().ok_or(USAGE)?)?),
             "--expr" => {
                 expression = true;
-                break args.next().ok_or(USAGE)?;
+                break Some(args.next().ok_or(USAGE)?);
             }
-            "--" => break args.next().ok_or(USAGE)?,
+            "--" => break Some(args.next().ok_or(USAGE)?),
             "--table" => {
                 let spec = args.next().ok_or(USAGE)?;
                 let (name, path) = spec.split_once('=').ok_or(USAGE)?;
@@ -286,20 +293,29 @@ fn run() -> Result<(), String> {
                 tables.push(table(name, &contents)?);
             }
             s if s.starts_with("--") => return Err(USAGE.into()),
-            _ => break arg,
+            _ => break Some(arg),
         }
     };
     if args.next().is_some() {
         return Err(USAGE.into());
     }
     let mut db = Database::new(tables)?;
-    let result = if expression {
-        ResultSet {
+    // The CLI owns a private in-memory catalog. Nothing is printed or
+    // written back to the input files until all statements succeed.
+    let mut affected = 0;
+    for (statement, bindings) in writes {
+        affected = db.execute_with(&statement, &bindings)?;
+    }
+    let result = match sql {
+        Some(sql) if expression => ResultSet {
             columns: vec!["value".into()],
             rows: vec![vec![db.evaluate(&sql, &params)?]],
-        }
-    } else {
-        db.query_with(&sql, &params)?
+        },
+        Some(sql) => db.query_with(&sql, &params)?,
+        None => ResultSet {
+            columns: vec!["affected_rows".into()],
+            rows: vec![vec![Value::Int(affected as i64)]],
+        },
     };
     let mut output = io::BufWriter::new(io::stdout().lock());
     let mut line =

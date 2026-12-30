@@ -1126,7 +1126,11 @@ impl Position<'_> {
             let lo = indices.partition_point(|&i| i < a);
             let hi = indices.partition_point(|&i| i < b);
             let within = &indices[lo..hi];
-            let index = if last { within.last() } else { within.get(offset) };
+            let index = if last {
+                within.last()
+            } else {
+                within.get(offset)
+            };
             index.map(|&i| &self.rows[i])
         } else if last {
             rows.last()
@@ -1145,7 +1149,10 @@ fn non_null_positions(
     tables: &Execution<'_>,
 ) -> ResultOf<Option<Vec<usize>>> {
     if !func.ignore_nulls
-        || !matches!(func.name.as_str(), "first_value" | "last_value" | "nth_value")
+        || !matches!(
+            func.name.as_str(),
+            "first_value" | "last_value" | "nth_value"
+        )
     {
         return Ok(None);
     }

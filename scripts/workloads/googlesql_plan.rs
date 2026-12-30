@@ -1,5 +1,7 @@
 //! Decode the pinned wasmify ABI into an owned query plan.
 use super::*;
+#[path = "googlesql_mutation.rs"]
+mod mutation;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -107,12 +109,14 @@ impl Analyzer {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
+        register(&mut vm, "w_742_20", &language)?;
         // Pinned wasmify enum values for analytics, recursive WITH,
-        // multiway UNNEST, ROLLUP, GROUPING, GROUPING SETS, GROUP BY ALL
+        // multiway UNNEST, implicit INSERT columns, ROLLUP, GROUPING,
+        // GROUPING SETS, GROUP BY ALL
         // and combined grouping sets. The final four features enable
         // aggregate ordering, limits and analytic/aggregate NULL handling.
         for feature in [
-            2, 13012, 14034, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+            2, 13012, 14034, 13006, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
         ] {
             register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
         }
@@ -136,6 +140,7 @@ impl Analyzer {
                 let mut req = encode(10, table.name.as_bytes());
                 req.extend(encode(18, name.as_bytes()));
                 req.extend(encode(26, take_field(10, &ty)?.0));
+                req.extend([40, 1]); // SimpleColumn.is_writable_column
                 let col = register(&mut vm, "w_1485_0", &req)?;
                 let mut req = encode(10, &t);
                 req.extend(encode(18, &col));

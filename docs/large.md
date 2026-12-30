@@ -91,6 +91,7 @@ after generation.
 
 ```sh
 export RUSTUP_TOOLCHAIN=ohm
+mkdir -p target
 bash scripts/googlesql.sh --output target/sql
 printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > target/sales.tsv
 target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
@@ -162,6 +163,67 @@ columns and parameters, use `Type::Array(&Type::Int64)` with values such as
 `Value::Struct(vec![("id".into(), Value::Int(7))])`. The names, types
 and order must match the declaration. Input schemas may nest up to 32
 levels, including arrays of structs.
+
+### In-memory DDL, DML and transactions
+
+Pass each write as one `--execute` argument. Options bind in command-line
+order. Each statement consumes the parameters immediately preceding it.
+After all writes, the CLI runs the optional final query or expression.
+Without a final query it prints one `affected_rows` field for the last
+statement. The CLI keeps changes in memory and leaves TSV files untouched.
+It prints no result if any statement fails.
+
+```sh
+target/sql/target/debug/igata-googlesql \
+  --execute 'CREATE TABLE cart(item STRING, qty INT64)' \
+  --execute "INSERT INTO cart VALUES ('apple',3),('bread',2)" \
+  --param extra:INT64=4 \
+  --execute "UPDATE cart SET qty=qty+@extra WHERE item='apple'" \
+  --execute 'CREATE TABLE large_orders AS SELECT * FROM cart WHERE qty>5' \
+  'SELECT item,qty FROM large_orders'
+```
+
+This returns `apple` and `7`. The library also supports transactions
+spanning multiple DDL and DML statements.
+
+```rust
+use igata_googlesql::{Database, Value};
+
+fn main() -> Result<(), String> {
+    let mut db = Database::new(vec![])?;
+    db.transaction(|tx| {
+        tx.execute("CREATE TABLE inventory(id INT64, qty INT64)")?;
+        tx.execute("INSERT inventory VALUES (1,10),(2,5)")?;
+        tx.execute("DELETE inventory WHERE id=2")?;
+        Ok(())
+    })?;
+    assert_eq!(db.query("SELECT qty FROM inventory")?.rows, [vec![Value::Int(10)]]);
+    Ok(())
+}
+```
+
+`Database::execute_with` accepts the same typed parameters as `query_with`.
+`Database::tables()` exposes an immutable catalog snapshot view. Each
+statement resolves through the translated guest. The [mutation executor](../scripts/workloads/googlesql_mutation.rs)
+evaluates target column IDs, predicates and expressions against the old
+rows, then validates and replaces the result. This permits self-inserts
+and simultaneous assignments. A failed statement changes no rows.
+DDL rebuilds the analyzer catalog. A transaction clones the in-memory
+database and commits only if its closure returns `Ok`. Propagate errors
+with `?` to roll back the entire transaction. Copies can temporarily
+multiply memory use. There is no persistent storage or concurrent access
+protocol.
+
+Supported statements include CREATE TABLE with scalar or one-dimensional
+scalar array columns, CREATE TABLE AS SELECT, IF NOT EXISTS, OR REPLACE,
+INSERT VALUES and INSERT SELECT with optional target columns, UPDATE,
+DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
+INSERT column receives NULL. CREATE AS SELECT reports the number of rows
+created. TRUNCATE reports the number removed. Other schema changes report
+zero. Use one unqualified table name. Constraints, defaults, generated
+columns, partitioned tables, nested update targets, UPDATE FROM, RETURNING,
+MERGE and ALTER TABLE are outside this subset. Use the closure API for
+transactions instead of submitting a multi-statement SQL script.
 
 ### Execution model and limits
 
@@ -244,12 +306,12 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 25 invalid inputs. These include
+status, empty stdout and a diagnostic for 27 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Five
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins and negative
-aggregate limits. Thirteen valid calls compare exact TSV, including the
+aggregate limits. Fifteen valid calls compare exact TSV, including the
 signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
@@ -288,7 +350,7 @@ precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
 and 127 columns per table. Direct arrays of arrays, recursion depth
-modifiers, DML, DDL and general GoogleSQL library coverage are outside
+modifiers and general GoogleSQL library coverage are outside
 this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI uses only the standard

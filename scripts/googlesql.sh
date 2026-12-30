@@ -58,9 +58,20 @@ fi
     --entry w_1450_11 --entry w_1559_89 \
     --entry w_1215_12 --entry w_1215_8 --entry w_1217_9 --entry w_802_26 \
     --entry w_1295_10 --entry w_1570_67 \
+    --entry w_1001_10 --entry w_1001_12 --entry w_1001_16 --entry w_1001_20 --entry w_1002_13 --entry w_1002_17 \
+    --entry w_1002_19 --entry w_1002_23 --entry w_1002_24 --entry w_1002_26 --entry w_1002_30 --entry w_1002_32 \
+    --entry w_1002_35 --entry w_1002_39 --entry w_1015_12 --entry w_1023_11 --entry w_1023_28 --entry w_1023_38 \
+    --entry w_1023_42 --entry w_1023_44 --entry w_1051_11 --entry w_1051_17 --entry w_1051_6 --entry w_1051_8 \
+    --entry w_1237_13 --entry w_1241_100 --entry w_1241_102 --entry w_1241_18 --entry w_1241_28 --entry w_1241_32 \
+    --entry w_1241_36 --entry w_1241_49 --entry w_1241_51 --entry w_1241_52 --entry w_1241_77 --entry w_1241_79 \
+    --entry w_1425_14 --entry w_1425_16 --entry w_1441_38 --entry w_1441_40 --entry w_1447_14 --entry w_1447_20 \
+    --entry w_1447_42 --entry w_1447_56 --entry w_1447_58 --entry w_1447_66 --entry w_1447_70 --entry w_1559_1 \
+    --entry w_651_14 --entry w_742_20 --entry w_915_9 --entry w_920_13 --entry w_920_15 --entry w_920_17 \
+    --entry w_920_19 --entry w_920_33 --entry w_920_9 --entry w_993_11 --entry w_993_6 --entry w_993_8 \
+    --entry w_996_11 --entry w_996_15 --entry w_996_19 --entry w_996_23 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -171,3 +182,18 @@ printf 'top\n[3,2]\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param n:INT64=-1 'SELECT ARRAY_AGG(x ORDER BY x LIMIT @n) FROM UNNEST([1,2]) x'
 grep -Fq 'aggregate LIMIT' "$work/err"
+"$cli" --execute 'CREATE TABLE pairs(a INT64, b INT64)' \
+    --execute 'INSERT pairs VALUES (1,2),(3,4)' \
+    --execute 'UPDATE pairs SET a=b,b=a WHERE a=3' \
+    --execute 'DELETE pairs WHERE a=1' \
+    --execute 'CREATE TABLE snapshot AS SELECT * FROM pairs' \
+    --execute 'DROP TABLE pairs' 'SELECT * FROM snapshot' > "$work/out.tsv"
+printf 'a\tb\n4\t3\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE TABLE t(x INT64)' --execute "INSERT t VALUES ('abc')" 'SELECT * FROM t'
+expect_error --execute 'DROP TABLE missing' 'SELECT 1'
+"$cli" --table "sales=$work/sales.tsv" --param min:INT64=3 \
+    --execute 'DELETE sales WHERE qty>=@min' > "$work/out.tsv"
+printf 'affected_rows\n2\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' | cmp - "$work/sales.tsv"
