@@ -47,9 +47,11 @@ would only save the reference. Memory changes cannot alter a previously
 created function.
 
 The runtime stores an immutable instruction array in an instance-local
-registry. A fresh runtime definition gets a distinct reference. A
-precompiled candidate keeps its static identity. Snapshot and fork clone
-the registry with shared immutable entries. Execution uses the ordinary
+registry. Every installation gets a distinct reference. When a candidate
+matches, the registry stores the index of its translated implementation
+and dispatches straight to the compiled function. All matches at a site
+share a single registration path. Snapshot and fork clone the registry
+with shared immutable entries. Execution uses the ordinary
 guest register stack, including the upper vector lanes. Calls to imported
 and static functions save an instruction index on the normal frame stack.
 The runtime resumes at that instruction after return. Changing code memory
@@ -77,6 +79,27 @@ cargo +ohm run --offline --locked --bin igata -- compile tests/guests/environmen
 cp scripts/workloads/function_env.rs "$out/src/main.rs"
 cargo +ohm run --offline --release --manifest-path "$out/Cargo.toml"
 ```
+
+### Installation measurements
+
+A local Ohm release build compared the decoder at `f7ea825` with the
+cache and compact table references at `596d4d7`. The harness linked
+both implementations into one process and alternated the order for
+21 pairs of samples. Median wall times for 12,000 installations follow.
+
+| Workload | Initial decoder | Cached decoder |
+|---|---:|---:|
+| Identical bytes | 48.788 ms | 1.703 ms |
+| Changing bytes | 56.554 ms | 31.868 ms |
+
+These are installation costs for one guest before the compiled alias
+change. The miss path benefited from reusing cache buffers, reserving
+space for the first 64 instructions and using references to table
+metadata in the decoded instruction format. In separate processes,
+peak resident memory for the same two workloads fell from about 87 MiB
+to 62 MiB. Separate-process timings on the shared worker varied widely
+and sometimes reversed the ordering for misses. The cache provides a
+clearer gain for identical bodies.
 
 ## Memory bindings
 
@@ -194,7 +217,7 @@ invalid targets, nulls and reuse.
   and the final return charge a unit. Live register and call frames obey
   normal limits. Retained decoded programs cost the input length plus one
   unit per definition and per nullable local against a separate budget of
-  `max_stack_values`.
+  `max_stack_values`. A precompiled installation consumes one registry unit.
   Entries live for the instance lifetime, including dropped references.
   Exhausting the budget traps with `ResourceLimitExceeded`.
 

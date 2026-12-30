@@ -4,7 +4,12 @@ fn dispatch_target(rt: &Runtime, id: usize) -> Result<Func, Trap> {
     if let Some(&f) = FUNCS.get(id) {
         return Ok(f);
     }
-    let (params, results, slots) = dynamic::layout(rt, id)?;
+    let (params, results, slots) = match dynamic::layout(rt, id)? {
+        dynamic::LayoutOf::Compiled(target) => {
+            return FUNCS.get(target).copied().ok_or(Trap::InvalidReference);
+        }
+        dynamic::LayoutOf::Decoded(p, r, s) => (p, r, s),
+    };
     Ok(Func {
         params,
         results,
@@ -25,8 +30,11 @@ fn dispatch_code(
     base: usize,
     id: usize,
 ) -> Result<Step, Trap> {
+    if let Some(code) = code {
+        return code(rt, x, hi, pc, base);
+    }
     if id < FUNCS.len() {
-        return code.ok_or(Trap::UnknownImport)?(rt, x, hi, pc, base);
+        return Err(Trap::UnknownImport);
     }
     dynamic::run(rt, x, hi, pc, id, base)
 }

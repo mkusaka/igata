@@ -16,6 +16,7 @@
   (table 1 (ref null $ty))
   (func (export "save") (param i32 i32)
     i32.const 0 local.get 0 local.get 1 func.new $m $ty $e table.set 0)
+  (func (export "identity") (result funcref) i32.const 0 table.get 0)
   (func (export "saved") (param i32) (result i32)
     local.get 0 i32.const 0 table.get 0 call_ref $ty)
   (data $code_rotate (i32.const 32) "\00\20\00\41\05\77\41\03\73\0b")

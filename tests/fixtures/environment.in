@@ -30,6 +30,13 @@ fn main() {
     }
     assert_eq!(vm.export_run(288, 7, 9), Ok(1));
     vm.export_save(32, 10).unwrap();
+    let first = vm.invoke("identity", &[]).unwrap();
+    let snapshot = vm.snapshot();
+    vm.export_save(32, 10).unwrap();
+    assert_ne!(vm.invoke("identity", &[]).unwrap(), first);
+    assert_eq!(vm.fork().export_saved(5), Ok(5i32.rotate_left(5) ^ 3));
+    vm.restore(&snapshot).unwrap();
+    assert_eq!(vm.invoke("identity", &[]).unwrap(), first);
     for k in 0..10 {
         vm.rt.memory[32 + k] ^= 0x80;
         assert_eq!(vm.export_run(32, 10, 5), Err(Trap::Unreachable));

@@ -207,7 +207,8 @@ impl Constructor {
         if let Source::Dynamic(site, _) = &self.source {
             writeln!(
                 out,
-                "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}])?;",
+                "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}],x[{2}])?;",
+                h - 3,
                 h - 2,
                 h - 1
             )?;

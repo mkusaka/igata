@@ -513,7 +513,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         let at = memory.index_type();
         write!(
             s,
-            "(func {prefix}{i} (param {at} {at}) (result (ref {ty})) "
+            "(func {prefix}{i} (param {at} {at}) (result (ref {ty})) local.get 0 local.get 1 "
         )?;
         // Independent loads cannot establish a consistent snapshot of
         // shared code. The runtime takes a single lock for such sites.
@@ -522,6 +522,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         } else {
             &candidates[..]
         };
+        let mut matching = false;
         for (j, data) in hints.iter().enumerate() {
             let Ok(code) = body(data, env) else { continue };
             let label = format!("{prefix}{i}_{j}");
@@ -544,6 +545,12 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 continue;
             }
             funcs.push_str(&f);
+            // Branch out of the equality and length guards with the
+            // selected target. Every candidate shares one registry site.
+            if !matching {
+                matching = true;
+                s.push_str("block (result funcref) ");
+            }
             write!(
                 s,
                 "local.get 1 {at}.const {} {at}.eq if i32.const 1 ",
@@ -567,7 +574,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                     "local.get 0 i32.load8_u {mem} offset={k} i32.const {byte} i32.eq i32.and "
                 )?;
             }
-            write!(s, "if ref.func {label} return end end ")?;
+            write!(s, "if ref.func {label} br 2 end end ")?;
         }
         // Preserve environment-local indices, including repeated names.
         let k = envs
@@ -707,10 +714,14 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             (m.imports.len() + offset + sites.len() + i) as u32,
             constructors::Constructor::dynamic(decl, calls),
         );
-        write!(s, "local.get 0 local.get 1 call {prefix}decode{i})")?;
+        s.push_str("ref.null func ");
+        if matching {
+            s.push_str("end ");
+        }
+        write!(s, "call {prefix}decode{i})")?;
         write!(
             stubs,
-            "(func {prefix}decode{i} (param {at} {at}) (result (ref {ty})) unreachable)"
+            "(func {prefix}decode{i} (param {at} {at} funcref) (result (ref {ty})) unreachable)"
         )?;
     }
     s.push_str(&stubs);

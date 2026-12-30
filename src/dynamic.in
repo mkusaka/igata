@@ -127,11 +127,16 @@ pub struct Site {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Store {
-    entries: Vec<Arc<Program>>,
+    entries: Vec<Definition>,
     // Four recent misses cover a small rotating set of producers. The
     // index points at the first definition, not a reusable guest identity.
     recent: [Option<(usize, Vec<u8>)>; 4],
     units: usize,
+}
+#[derive(Debug, Clone)]
+enum Definition {
+    Compiled(usize),
+    Decoded(Arc<Program>),
 }
 #[derive(Debug)]
 struct Program {
@@ -248,29 +253,65 @@ impl Address {
     }
 }
 
-fn program(rt: &Runtime, id: usize) -> R<&Arc<Program>> {
+fn definition(rt: &Runtime, id: usize) -> R<&Definition> {
     id.checked_sub(SIGNATURES.len())
         .and_then(|n| rt.dynamic.entries.get(n))
         .ok_or(Trap::InvalidReference)
 }
-
 pub fn function_signature(rt: &Runtime, id: usize) -> Option<usize> {
     SIGNATURES
         .get(id)
         .copied()
-        .or_else(|| Some(program(rt, id).ok()?.site.ty))
+        .or_else(|| match definition(rt, id).ok()? {
+            Definition::Compiled(target) => SIGNATURES.get(*target).copied(),
+            Definition::Decoded(p) => Some(p.site.ty),
+        })
 }
 
-pub fn layout(rt: &Runtime, id: usize) -> R<(usize, usize, usize)> {
-    let p = program(rt, id)?;
-    Ok((
-        p.site.signature.params.len(),
-        p.site.signature.results.len(),
-        p.slots,
-    ))
+pub enum LayoutOf {
+    Compiled(usize),
+    Decoded(usize, usize, usize),
+}
+pub fn layout(rt: &Runtime, id: usize) -> R<LayoutOf> {
+    Ok(match definition(rt, id)? {
+        Definition::Compiled(target) => LayoutOf::Compiled(*target),
+        Definition::Decoded(p) => LayoutOf::Decoded(
+            p.site.signature.params.len(),
+            p.site.signature.results.len(),
+            p.slots,
+        ),
+    })
 }
 
-pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64> {
+impl Store {
+    fn publish(&mut self, entry: Definition, units: usize) -> R<u64> {
+        let id = SIGNATURES
+            .len()
+            .checked_add(self.entries.len())
+            .ok_or(LIMIT)?;
+        self.entries.try_reserve(1).map_err(|_| LIMIT)?;
+        self.entries.push(entry);
+        self.units = units;
+        Ok(id as u64)
+    }
+}
+
+pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64, candidate: u64) -> R<u64> {
+    // The matcher has already checked every code byte. Give each match
+    // a fresh handle while sharing its compiled implementation.
+    if candidate != u64::MAX {
+        let target = usize::try_from(candidate).map_err(|_| BAD)?;
+        if SIGNATURES.get(target) != Some(&site.ty) {
+            return Err(BAD);
+        }
+        let units = rt
+            .dynamic
+            .units
+            .checked_add(1)
+            .filter(|&n| n <= rt.limits.max_stack_values)
+            .ok_or(LIMIT)?;
+        return rt.dynamic.publish(Definition::Compiled(target), units);
+    }
     let err = Trap::MemoryOutOfBounds;
     let a = usize::try_from(addr).map_err(|_| err)?;
     let b = usize::try_from(addr.checked_add(n).ok_or(err)?).map_err(|_| err)?;
@@ -303,7 +344,9 @@ pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64
     // can be shared. Compare the entire snapshot and the binding site.
     let cache = &rt.dynamic;
     let hit = cache.recent.iter().flatten().find_map(|(i, key)| {
-        let p = &cache.entries[*i];
+        let Definition::Decoded(p) = &cache.entries[*i] else {
+            return None;
+        };
         (p.site.id == site.id && key.as_slice() == bytes).then(|| Arc::clone(p))
     });
     let missed = hit.is_none();
@@ -319,21 +362,16 @@ pub fn create(rt: &mut Runtime, site: &'static Site, addr: u64, n: u64) -> R<u64
         .checked_add(p.nullable.len())
         .filter(|&n| n <= rt.limits.max_stack_values)
         .ok_or(LIMIT)?;
-    let id = SIGNATURES
-        .len()
-        .checked_add(rt.dynamic.entries.len())
-        .ok_or(LIMIT)?;
-    rt.dynamic.entries.try_reserve(1).map_err(|_| LIMIT)?;
+    let index = rt.dynamic.entries.len();
+    let id = rt.dynamic.publish(Definition::Decoded(p), units)?;
     if missed {
         rt.dynamic.recent.rotate_right(1);
-        let (index, key) = rt.dynamic.recent[0].get_or_insert_with(Default::default);
+        let (slot, key) = rt.dynamic.recent[0].get_or_insert_with(Default::default);
         key.clear();
         key.extend_from_slice(bytes);
-        *index = rt.dynamic.entries.len();
+        *slot = index;
     }
-    rt.dynamic.entries.push(p);
-    rt.dynamic.units = units;
-    Ok(id as u64)
+    Ok(id)
 }
 
 struct Bytes<'a>(&'a [u8]);
@@ -1454,7 +1492,10 @@ pub fn run(
     id: usize,
     base: usize,
 ) -> R<Step> {
-    let p = Arc::clone(program(rt, id)?);
+    let Definition::Decoded(program) = definition(rt, id)? else {
+        return Err(BAD);
+    };
+    let p = Arc::clone(program);
     if pc == 0 {
         for &i in &p.nullable {
             x[i] = u64::MAX;
