@@ -180,6 +180,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         153,114,121,126,113,14099,129,132,165,
         // WITH expressions and ROUNDING_MODE syntax.
         14001,77,14107,
+        // Pipe INSERT and CREATE TABLE, table calls and joined deletes.
+        131,134,14106,186,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -1449,6 +1451,11 @@ impl Analyzer {
         if sql.len() > 1 << 20 {
             return Err("SQL text exceeds 1 MiB".into());
         }
+        let lowered;
+        let sql=if method=="w_0_2"&&pipeline::may_rewrite(sql){
+            lowered=self.expand_pipe_targets(sql)?;
+            lowered.as_str()
+        }else{sql};
         let graph_sql;
         let sql = if !self.graphs.is_empty()
             && method == "w_0_2"

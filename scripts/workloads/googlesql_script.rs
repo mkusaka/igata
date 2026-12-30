@@ -180,8 +180,8 @@ impl Analyzer {
                 "CallStatement" => self.procedure_call(sql, n)?,
                 "QueryStatement" => {
                     let text = self.span(sql, n)?;
-                    if text.to_ascii_lowercase().contains("graph")
-                        && self.graph_node(sql, n, 0)?.has_graph_write()
+                    if (text.to_ascii_lowercase().contains("graph")||pipeline::may_rewrite(text))
+                        && self.graph_node(sql, n, 0)?.has_write()
                     {
                         Write(text)
                     } else {
