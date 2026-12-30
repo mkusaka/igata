@@ -55,6 +55,7 @@ fn kind(ty: &str) -> Result<Type, String> {
         "DATE" => Type::Date,
         "BOOL" => Type::Bool,
         "ARRAY<JSON>" => Type::Array(&Type::Json),
+        "GEOGRAPHY" => Type::Geography,
         "JSON" => Type::Json,
         "NUMERIC" => Type::Numeric,
         "BIGNUMERIC" => Type::BigNumeric,
@@ -91,6 +92,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Numeric | Type::BigNumeric => {
             Value::Numeric(Numeric::parse(s, ty == Type::BigNumeric)?)
         }
+        Type::Geography => Value::Geography(unescape(s)?),
         Type::Json => Value::Json(unescape(s)?.parse()?),
         Type::Bytes => Value::Bytes(from_base64(s)?),
         Type::String => Value::Text(unescape(s)?),
@@ -225,6 +227,7 @@ fn json(v: &Value) -> String {
         Value::Double(n) => n
             .special()
             .map_or_else(|| n.to_string(), |s| format!("\"{s}\"")),
+        Value::Geography(wkt) => wkt.clone(),
         Value::Json(j) => j.to_string(),
         Value::Numeric(n) => n.to_string(),
         Value::Bytes(b) => json(&Value::Text(base64(b))),
@@ -409,6 +412,7 @@ fn run() -> Result<(), String> {
                     Value::Int(i) => i.to_string(),
                     Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),
+                    Value::Geography(wkt) => escape(&wkt),
                     Value::Json(j) => escape(&j.to_string()),
                     Value::Numeric(n) => n.to_string(),
                     Value::Bytes(b) => base64(&b),
