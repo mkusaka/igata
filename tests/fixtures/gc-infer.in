@@ -25,6 +25,10 @@ fn main() {
         );
         for v in [V::Case(0, None), V::Case(1, Some(Box::new(V::Unsigned(n))))] {
             assert_eq!(
+                vm.invoke_component("direct", std::slice::from_ref(&v)),
+                Ok(Some(v.clone()))
+            );
+            assert_eq!(
                 vm.invoke_component("maybe", std::slice::from_ref(&v)),
                 Ok(Some(v))
             );

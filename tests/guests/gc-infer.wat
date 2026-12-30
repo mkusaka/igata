@@ -73,6 +73,14 @@
       i32.const 0 i32.const 1 call $pull i32.const 16 i32.ne if unreachable end
       local.get $dst i32.const 0 array.get_u $bytes))
   (core instance $i (instantiate $m (with "" (instance $env))))
+  (core rec
+    (type $tag (sub (struct (field i8))))
+    (type $absent (sub final $tag (struct (field i8))))
+    (type $present (sub final $tag (struct (field i8 i32)))))
+  (core type $identity (func (param (ref $tag)) (result (ref $tag))))
+  (core func $direct (canon lower (func $echo) gc (core-type $identity)))
+  (func (export "direct") (param "v" (option u32)) (result (option u32))
+    (canon lift (core func $direct) gc))
   (func (export "run") async (param "n" u32) (result string)
     (canon lift (core func $i "run") async gc))
   (func (export "maybe") (param "v" (option u32)) (result (option u32))

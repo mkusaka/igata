@@ -6,6 +6,7 @@ use wasm_encoder::{
     self as enc,
     reencode::{Error, Reencode},
 };
+mod direct;
 type Failure = Error<std::io::Error>;
 
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +33,7 @@ pub(super) struct Linker<'a> {
     data_count: u32,
     element_count: u32,
     imports: BTreeMap<usize, (u32, u32)>,
+    direct: Vec<direct::Direct>,
     pub exports: BTreeMap<String, Symbol>,
     pub public_items: Vec<(&'a str, ExternalKind, u32)>,
     pub start: Option<Symbol>,
@@ -177,7 +179,7 @@ impl<'a> Linker<'a> {
         Ok(result)
     }
 
-    pub fn encode(self) -> Res<Vec<u8>> {
+    pub fn encode(mut self) -> Res<Vec<u8>> {
         use enc::{EntityType, ExportKind};
         let mut module = enc::Module::new();
         let mut types = enc::TypeSection::new();
@@ -191,6 +193,7 @@ impl<'a> Linker<'a> {
         let mut elements = enc::ElementSection::new();
         let mut code = enc::CodeSection::new();
         let mut data = enc::DataSection::new();
+        let direct = self.direct_groups()?;
         let mut lowered = self.imports.iter().collect::<Vec<_>>();
         lowered.sort_unstable_by_key(|(_, pair)| pair.0);
         for (i, &(_, ty)) in lowered {
@@ -202,7 +205,7 @@ impl<'a> Linker<'a> {
                 .imports
                 .get(&i)
                 .map(|x| x.0)
-                .ok_or("a lifted host import requires a core instance"),
+                .ok_or("missing validated canonical function signature"),
         };
         for (name, &symbol) in &self.exports {
             exports.export(name, ExportKind::Func, resolve(symbol)?);
@@ -284,6 +287,9 @@ impl<'a> Linker<'a> {
                 functions.function(init_type);
                 code.function(&init);
             }
+        }
+        for group in direct {
+            types.ty().rec(group);
         }
         let mut driver = None;
         if !self.core_starts.is_empty() {
