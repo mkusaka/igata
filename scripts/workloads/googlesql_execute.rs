@@ -382,6 +382,7 @@ struct ColumnRule {
 // Each statement works on a cloned catalog, including its sequence cursors.
 #[derive(Clone)]
 struct Identity {
+    start: i128,
     next: Cell<Option<i128>>,
     step: i128,
     min: i128,
