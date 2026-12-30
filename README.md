@@ -46,6 +46,10 @@ fn main() -> Result<(), Trap> {
 | Record and consume call counts | `igata run guest.wasm --profile-funcs counts.txt`, then `igata compile guest.wasm --hot-funcs counts.txt` |
 | Build a vector guest with optional SSE2 or NEON | `cargo build --release --features native-simd --manifest-path guest/Cargo.toml` |
 | Benchmark a single export | `igata bench tests/guests/counter.wat count 1 --iterations 1000` |
+| Select a [draft binary encoding](docs/proposals.md#opt-in-binary-drafts) | `igata compile names.wasm --binary-draft stringref` |
+| Build the [GoogleSQL CLI and library](docs/large.md#build-a-local-googlesql-cli-and-library) | `bash scripts/googlesql.sh --output target/sql` |
+| Execute [transactional SQL](docs/large.md#in-memory-ddl-dml-and-transactions) | `target/sql/target/debug/igata-googlesql --execute 'CREATE TABLE t AS SELECT 7 AS n' 'SELECT n FROM t'` |
+| Exercise [asynchronous and GC components](docs/components.md#gc-canonical-abi) | `cargo test --locked --features wit --test component` |
 | Translate from a build tool | `igata::compile` or `igata::generate` |
 | Bind host imports | Implement `Host` or pass `wasi::Wasi::default()` |
 | Call an arbitrary export | `invoke` with raw scalar bits, or `invoke128` for vector signatures |

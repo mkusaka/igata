@@ -75,3 +75,27 @@ GC canonical ABI fixture.
   [later implementation](performance.md) bounds a whole writable prefix,
   retains a check every 64 elements and uses fixed-length stores between
   checks. The external translator still won the isolated fill kernel.
+
+## Binary, database and component interoperability
+
+- [Binary drafts](proposals.md#opt-in-binary-drafts) share the validated
+  compiler with WAT. Explicit dialect selection prevents ambiguous integer
+  instructions from changing meaning. The text and binary vector suites each
+  execute 311 operations with 64 inputs per operation. Binary provider and
+  consumer fixtures check type ordering. Malformed inputs exercise section
+  boundaries, invalid indices and lane limits.
+- [SQL mutations](large.md#in-memory-ddl-dml-and-transactions) run over
+  snapshots of typed in-memory tables. A failed statement does not expose a
+  partially modified table. Transaction tests include a successful first
+  statement followed by a failing statement. MERGE and ALTER use the same
+  resolved column identities as queries.
+- [GC canonical calls](components.md#gc-canonical-abi) use the validated
+  guest heap layout for each core signature. Reference roots are protected
+  across nested allocation, host polls and callback scheduling. A direct
+  asynchronous result and a callback status have different meanings. Tests
+  exercise both, including an explicitly typed task return.
+- A [private memory fill](performance.md) can advance the whole funded
+  prefix when there is no deadline, worker cancellation token or other
+  owner of the cancellation handle. The interruptible path keeps the
+  previous polling interval. Isolated comparison with wasm2rs now puts
+  both implementations in the same range for this kernel.
