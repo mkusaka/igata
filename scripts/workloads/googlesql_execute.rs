@@ -1335,6 +1335,10 @@ impl Accumulator {
             return Err(format!("missing argument for {}", func.name));
         };
         let v = expr.eval(row, tables)?;
+        if func.name=="st_nearest_neighbors"{
+            let [_,left,right,k]=func.args.as_slice() else{return Err("invalid nearest neighbor arguments".into())};
+            return geography::neighbor(&mut self.value,v,left.eval(row,tables)?,right.eval(row,tables)?,k.eval(row,tables)?,tables);
+        }
         if distribution::supports(&func.name) {
             if v == Null && (func.ignore_nulls || func.name.starts_with("elementwise_"))
                 || func.distinct && !self.seen.insert(v.clone())
@@ -1518,7 +1522,7 @@ impl Accumulator {
                 Some(moments) => moments.finish(&func.name, self.count),
                 None => Ok(Null),
             },
-            "any_value" | "array_concat_agg" | "min" | "max" | "bit_and" | "bit_or" | "bit_xor"
+            "st_nearest_neighbors" | "any_value" | "array_concat_agg" | "min" | "max" | "bit_and" | "bit_or" | "bit_xor"
             | "logical_and" | "logical_or" | "string_agg" | "array_agg" => Ok(self.value.clone()),
             _ => Err(format!("unsupported aggregate {}", func.name)),
         }

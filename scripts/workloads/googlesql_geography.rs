@@ -676,3 +676,32 @@ fn geographic_formats()->ResultOf<()>{
     assert_eq!(r.rows,[vec![number(2.)?,Int(2),Bool(true)]]);
     Ok(())
 }
+
+pub(super) fn neighbor(out:&mut Value,v:Value,left:Value,right:Value,k:Value,db:&Execution<'_>)->ResultOf<()>{
+    let Int(k)=k else{return Err("invalid neighbor count".into())};
+    if k<0{return Err("negative neighbor count".into())}
+    if left==Null||right==Null{return Ok(())}
+    let a=read(&left)?;let b=read(&right)?;
+    if a.coords_count()==0||b.coords_count()==0{return Ok(())}
+    db.work(a.coords_count().saturating_mul(b.coords_count()))?;
+    let d=number(metric("st_distance",&a,&b,false)?)?;
+    if *out==Null{*out=Array(vec![])}
+    let Array(items)=out else{return Err("invalid neighbor state".into())};
+    let pos=items.partition_point(|item|matches!(item,Struct(fields) if fields[1].1<=d));
+    if pos<k as usize{
+        db.work(items.len()-pos)?;
+        let item=Struct(vec![("neighbor".into(),v),("distance".into(),d)]);
+        db.payload(&item)?;
+        items.insert(pos,item);items.truncate(k as usize)
+    }
+    Ok(())
+}
+#[test]
+fn geographic_neighbors()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ST_NEAREST_NEIGHBORS(x,ST_GEOGPOINT(x,0),ST_GEOGPOINT(1,0),2) FROM UNNEST([5,2,1]) x")?;
+    let Array(items)=&r.rows[0][0] else{panic!()};
+    assert_eq!(items.len(),2);
+    for (i,item) in items.iter().enumerate(){let Struct(v)=item else{panic!()};assert_eq!(v[0].1,Int(i as i64+1))}
+    Ok(())
+}
