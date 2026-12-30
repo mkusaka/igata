@@ -29,6 +29,11 @@ public:
         vm.reset(igata_instance_with_limits(limits, &t));
         check(t);
     }
+    instance(igata_limits_t limits, const std::vector<igata_host_func_t>& bindings) {
+        wasm_trap_t *t = nullptr;
+        vm.reset(igata_instance_with_imports(limits, bindings.data(), bindings.size(), &t));
+        check(t);
+    }
     wasm_instance_t *get() const { return vm.get(); }
     void cancel() const { check_status(igata_cancel(get())); }
     void reset_cancel() const { check_status(igata_reset_cancel(get())); }
