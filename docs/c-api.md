@@ -78,15 +78,35 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+## Imported globals
+
+`wasm_global_new` creates a store-local mutable or immutable global with
+an initial scalar or v128 value. Pass it through `wasm_global_as_extern`
+in the same declaration-order vector as imported functions.
+`wasm_instance_new` checks the value kind, mutability and store before
+running initializers. Repeated imports of a single handle share the same
+storage across names and instances. A re-export of an imported global
+retains that storage, including after the instance is released.
+
+Each guest global.get and global.set observes the host cell directly.
+This lets a callback read an earlier guest write and update the global
+before the guest continues. Writes survive a subsequent trap.
+The [C example](../tests/fixtures/c_api_globals.c) exercises start,
+callback reentry through an imported global, aliases, mutations across
+instances and both halves of a v128. Shared and reference global imports
+are outside this binding.
+
 ## Imported functions
 
-Bind one `igata_host_func_t` per function import in declaration order using
+Bind one `igata_host_func_t` per import in declaration order using
 `igata_instance_with_imports(limits, bindings, count, &trap)`. The generated
 `igata_imports` table contains module and field byte lengths plus input and
 result kinds. Duplicate module and field names remain independent. The
 C++ constructor accepts a limits value and a vector of bindings.
 
-Every slot needs a callback before the start function runs. The instance
+Every function slot needs a callback before the start function runs.
+For a global slot set the callback to null and set the environment
+to a live host global created by `wasm_global_new`. The instance
 copies the binding records, and the caller keeps each environment pointer
 valid until all calls and the instance have finished. A callback writes
 all its results, including their kinds, to the supplied vector and returns
@@ -208,8 +228,8 @@ checks instance isolation.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Runtime compilation, non-function imports, typed GC references
-and host object allocation are outside this
+Runtime compilation, memory, table and tag imports, typed GC references
+and external object allocation are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension
 `igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in

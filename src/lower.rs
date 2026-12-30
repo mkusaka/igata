@@ -903,6 +903,14 @@ pub(super) fn lower(
                 out,
                 "x[{local_index}]=x[{a}];if WIDE{{hi[{local_index}]=hi[{a}];}}"
             )?,
+            GlobalGet { global_index } if (global_index as usize) < m.capi_globals => writeln!(
+                out,
+                "let g=*rt.bound_globals[{global_index}].lock().map_err(|_|Trap::ResourceLimitExceeded)?;x[{h}]=g as u64;if WIDE{{hi[{h}]=(g>>64) as u64;}}"
+            )?,
+            GlobalSet { global_index } if (global_index as usize) < m.capi_globals => writeln!(
+                out,
+                "*rt.bound_globals[{global_index}].lock().map_err(|_|Trap::ResourceLimitExceeded)?=x[{a}] as u128 | if WIDE{{(hi[{a}] as u128)<<64}}else{{0}};"
+            )?,
             GlobalGet { global_index } => writeln!(
                 out,
                 "x[{h}]=rt.globals[{global_index}];if WIDE{{hi[{h}]=rt.high_globals[{global_index}];}}"

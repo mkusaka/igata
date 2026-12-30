@@ -1,0 +1,18 @@
+(module
+  (import "env" "same" (global $seed i32))
+  (import "env" "same" (global $a (mut i32)))
+  (import "env" "touch" (func $touch))
+  (import "env" "same" (global $alias (mut i32)))
+  (import "env" "wide" (global $wide (mut v128)))
+  (global $initial i32 (global.get $seed))
+  (func $start global.get $initial global.set $a)
+  (start $start)
+  (export "cell" (global $a))
+  (export "alias" (global $alias))
+  (func (export "run") (result i32)
+    global.get $a i32.const 1 i32.add global.set $a
+    call $touch global.get $alias)
+  (func (export "read") (result i32) global.get $a)
+  (func (export "swap") (param v128) (result v128)
+    global.get $wide local.get 0 global.set $wide)
+  (func (export "fail") i32.const 99 global.set $alias unreachable))

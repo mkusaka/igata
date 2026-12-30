@@ -50,6 +50,7 @@ struct Module {
     shared_types: Vec<bool>,
     has_entities: bool,
     global_types: Vec<GlobalType>,
+    capi_globals: usize,
     shared_tables: Vec<usize>,
     wide: bool,
     continuations: std::collections::BTreeMap<u32, u32>,
@@ -747,7 +748,27 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     }
     support.push_str(&dispatch);
     if dynamic {
-        output.put(&dir.join("dynamic.rs"), include_str!("dynamic.in"))?;
+        let source = include_str!("dynamic.in");
+        if m.capi_globals > 0 {
+            output.put(
+                &dir.join("dynamic.rs"),
+                source.replace(
+                    "// @bound-globals",
+                    "if let Some(cell) = rt.bound_globals.get(i) {
+                        let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+                        if store {
+                            *value = u128::from(x[h-1]) | (u128::from(hi[h-1]) << 64);
+                        } else {
+                            x[h] = *value as u64;
+                            hi[h] = (*value >> 64) as u64;
+                        }
+                        return Ok(());
+                    }",
+                ),
+            )?;
+        } else {
+            output.put(&dir.join("dynamic.rs"), source)?;
+        }
         output.put(
             &dir.join("dynamic/continuation.rs"),
             include_str!("dynamic_cont.in"),
@@ -925,6 +946,9 @@ native-simd=[]
     }
     if m.entities() {
         root.push_str("rt.prepare_entities();");
+    }
+    if m.capi_globals > 0 {
+        root.push_str("rt.bound_globals = host.bound_globals()?;");
     }
     root.push_str(&m.init);
     if m.entities() {
@@ -1204,6 +1228,13 @@ native-simd=[]
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
     output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
     let runtime = include_str!("runtime.rs");
+    let bound;
+    let runtime = if m.capi_globals > 0 {
+        bound = c_api::with_globals(runtime);
+        bound.as_str()
+    } else {
+        runtime
+    };
     if dynamic {
         output.put(
             &dir.join("runtime.rs"),
