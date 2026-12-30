@@ -215,6 +215,12 @@ flat conversion. Wider flags require a valid GC bit pattern.
 Numeric GC streams copy between checked heap slices in bulk. The regression
 test transfers 500,000 bytes without building per-element host values.
 
+Canonical lowering writes scalar fields without a temporary vector per
+element and transfers the finished allocation to the heap. For example,
+an array of 4,096 items avoids a second 65,536-byte field allocation and
+copy. The [heap test](../tests/gc.rs) checks allocation identity, header
+accounting and the original quota boundary.
+
 The pinned validator always requires linear memory for those builtins.
 A [validation-only module](../src/component/gc_builtins.rs) supplies
 function types to validate the surrounding imports, aliases and instances.

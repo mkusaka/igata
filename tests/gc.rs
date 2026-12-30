@@ -243,3 +243,23 @@ fn table_arrays_retain_references_after_table_mutation() {
     }
     assert_eq!(rt.array_new_table(5, 2, 0, 0), Err(Trap::TableOutOfBounds));
 }
+
+#[test]
+fn prepared_component_arrays_retain_their_allocation_and_obey_heap_limits() {
+    let mut heap = Heap::new(4099);
+    let fields = vec![17_u128; 4096];
+    let ptr = fields.as_ptr();
+    let array = heap.aggregate_owned(8, true, fields).unwrap();
+    assert_eq!(heap.array_slice(array, 0, 4096).unwrap().as_ptr(), ptr);
+    assert_eq!(heap.used_values(), 4097);
+    assert_eq!(
+        heap.aggregate_owned(9, false, vec![0, 1]),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    assert_eq!(heap.used_values(), 4097);
+    let obj = heap.aggregate_owned(9, false, vec![42]).unwrap();
+    assert_eq!(heap.struct_get(obj, 0), Ok(42));
+    assert_eq!(heap.used_values(), 4099);
+    heap.collect(&[obj]).unwrap();
+    assert_eq!(heap.used_values(), 2);
+}

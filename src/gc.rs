@@ -224,6 +224,13 @@ impl Heap {
         Ok(self.object(r)?.ty)
     }
 
+    fn check_size(&self, n: usize) -> Result<(), Trap> {
+        if n >= self.limit - self.used || n > u32::MAX as usize {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        Ok(())
+    }
+
     fn allocate(
         &mut self,
         ty: u32,
@@ -231,14 +238,29 @@ impl Heap {
         n: usize,
         fill: impl FnOnce(&Self, &mut Vec<u128>),
     ) -> Result<u64, Trap> {
-        if n >= self.limit - self.used || n > u32::MAX as usize {
-            return Err(Trap::ResourceLimitExceeded);
-        }
+        self.check_size(n)?;
         let mut fields = Vec::new();
         fields
             .try_reserve_exact(n)
             .map_err(|_| Trap::ResourceLimitExceeded)?;
         fill(self, &mut fields);
+        self.commit_fields(ty, array, fields)
+    }
+
+    /// Adopt fields prepared by the canonical ABI without a second allocation.
+    #[doc(hidden)]
+    pub fn aggregate_owned(
+        &mut self,
+        ty: u32,
+        array: bool,
+        fields: Vec<u128>,
+    ) -> Result<u64, Trap> {
+        self.check_size(fields.len())?;
+        self.commit_fields(ty, array, fields)
+    }
+
+    fn commit_fields(&mut self, ty: u32, array: bool, fields: Vec<u128>) -> Result<u64, Trap> {
+        let n = fields.len();
         let i = if let Some(i) = self.free {
             self.free = self.slots[i].next_free.take();
             i

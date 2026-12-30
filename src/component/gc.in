@@ -349,6 +349,9 @@ impl<H: Host> Instance<H> {
             return self.gc_lower(sig, ty, slot, &copy, budget, roots);
         }
         debit(budget, std::mem::size_of::<V>())?;
+        if slot == u32::MAX && let Some(bits) = scalar_bits(ty, v) {
+            return Ok(bits);
+        }
         if slot == u32::MAX || slot == GC_EXTERN_REF {
             let mut words = Vec::new();
             self.lower_value(ty, v, sig, &mut words)?;
@@ -395,6 +398,7 @@ impl<H: Host> Instance<H> {
             (T::Sum(cases), V::Case(i, payload)) => {
                 let case = *cases.get(*i as usize).ok_or(BAD)?;
                 concrete = slot + 1 + *i;
+                fields.reserve_exact(children.len() + usize::from(payload.is_some()));
                 if !children.is_empty() {
                     fields.push(u128::from(*i));
                 }
@@ -416,28 +420,42 @@ impl<H: Host> Instance<H> {
             }
             (T::String, V::String(s)) => {
                 debit(budget, s.len())?;
-                if sig.encoding == 1 {
+                if sig.encoding == 0 || s.is_ascii() {
+                    fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
+                    fields.extend(s.bytes().map(u128::from));
+                } else if sig.encoding == 1 {
+                    fields
+                        .try_reserve_exact(s.encode_utf16().count())
+                        .map_err(|_| LIMIT)?;
                     fields.extend(s.encode_utf16().map(u128::from));
-                } else if sig.encoding == 2 {
+                } else {
                     // A concrete i8 parameter cannot switch to the wide arm.
+                    fields.try_reserve_exact(s.chars().count()).map_err(|_| LIMIT)?;
                     for c in s.chars() {
                         fields.push(u8::try_from(c).map_err(|_| BAD)? as u128);
                     }
-                } else {
-                    fields.extend(s.bytes().map(u128::from));
                 }
             }
             (T::List(&T::U8), V::Bytes(bytes)) => {
                 debit(budget, bytes.len())?;
+                fields.try_reserve_exact(bytes.len()).map_err(|_| LIMIT)?;
                 fields.extend(bytes.iter().copied().map(u128::from));
             }
             (T::Product(ts), V::Product(vs)) if ts.len() == vs.len() => {
+                if vs.len() > *budget / std::mem::size_of::<V>() {
+                    return Err(LIMIT);
+                }
+                fields.try_reserve_exact(vs.len()).map_err(|_| LIMIT)?;
                 for (i, (&t, value)) in ts.iter().zip(vs).enumerate() {
                     let child = children[if array { 0 } else { i }];
                     fields.push(self.gc_lower(sig, t, child, value, budget, roots)? as u128);
                 }
             }
             (T::List(t), V::List(vs)) => {
+                if vs.len() > *budget / std::mem::size_of::<V>() {
+                    return Err(LIMIT);
+                }
+                fields.try_reserve_exact(vs.len()).map_err(|_| LIMIT)?;
                 for value in vs {
                     fields.push(self.gc_lower(sig, *t, children[0], value, budget, roots)? as u128);
                 }
@@ -447,11 +465,7 @@ impl<H: Host> Instance<H> {
         self.rt.tick(1 + fields.len() as u64 / 64)?;
         if GC_SHARED[slot as usize] {
             return self.rt.entities(true, |rt| {
-                if array {
-                    rt.heap.array_fixed(slot, &fields)
-                } else {
-                    rt.heap.struct_new(concrete, &fields)
-                }
+                rt.heap.aggregate_owned(concrete, array, fields)
             });
         }
         if self.rt.heap.pressure(fields.len() as u64) {
@@ -460,11 +474,7 @@ impl<H: Host> Instance<H> {
             self.rt.collect(roots)?;
             roots.truncate(keep);
         }
-        let object = if array {
-            self.rt.heap.array_fixed(slot, &fields)?
-        } else {
-            self.rt.heap.struct_new(concrete, &fields)?
-        };
+        let object = self.rt.heap.aggregate_owned(concrete, array, fields)?;
         roots.push(object);
         Ok(object)
     }
