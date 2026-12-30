@@ -1188,7 +1188,7 @@ native-simd=[]
     // Profiled split builds keep cold and hot code in separate files
     // so stable Cargo can choose optimization levels per package.
     let guided = shards > 1 && !m.hot.is_empty() && matches!(o.profile.as_str(), "" | "balanced");
-    let mut buffers = [String::new(), String::new()];
+    let mut buffers: [Option<output::SourcePart>; 2] = [None, None];
     let mut file_sizes = Vec::new();
     let mut hot_files = std::collections::BTreeSet::new();
     let mut dispatchers = String::new();
@@ -1337,7 +1337,13 @@ native-simd=[]
             }
             let hot = guided && m.hot.contains(&id);
             if lowered.groups.is_empty() {
-                buffers[usize::from(hot)].push_str(&lowered.function);
+                if !lowered.function.is_empty() {
+                    let buffer = &mut buffers[usize::from(hot)];
+                    if buffer.is_none() {
+                        *buffer = Some(output.source_part()?);
+                    }
+                    buffer.as_mut().unwrap().push(&lowered.function)?;
+                }
             } else {
                 dispatchers.push_str(&lowered.function);
                 for group in lowered.groups {
@@ -1350,19 +1356,18 @@ native-simd=[]
             }
             id += 1;
             let boundary = (id - m.imports.len()).is_multiple_of(split) || id == m.funcs.len();
-            for (kind, code) in buffers.iter_mut().enumerate() {
-                if !code.is_empty()
-                    && (boundary || code.len() > if shards > 1 { 300_000 } else { 2_000_000 })
-                {
+            for (kind, buffer) in buffers.iter_mut().enumerate() {
+                if buffer.as_ref().is_some_and(|part| {
+                    boundary || part.len > if shards > 1 { 300_000 } else { 2_000_000 }
+                }) {
+                    let part = buffer.take().unwrap();
                     if kind == 1 {
                         hot_files.insert(file_sizes.len());
                     }
-                    output.put(
-                        &dir.join(format!("part{}.rs", file_sizes.len())),
-                        code.as_bytes(),
-                    )?;
-                    file_sizes.push(code.len());
-                    code.clear();
+                    let len = part.len;
+                    output
+                        .put_source_part(&dir.join(format!("part{}.rs", file_sizes.len())), part)?;
+                    file_sizes.push(len);
                 }
             }
         }
