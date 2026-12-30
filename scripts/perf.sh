@@ -307,14 +307,15 @@ for profile in profiles:
             if costs != {expected_fuel}:
                 sys.exit(f"{profile} {case} expected {expected_fuel} fuel per sample, got {sorted(costs)}")
             rows = rows[3:]
-            reference = distribution([int(row[1]) for row in rows])
+            reference_elapsed = [int(row[1]) for row in rows]
             generated_elapsed = [int(row[2]) for row in rows]
-            generated = distribution(generated_elapsed)
+            reference_median = median_low(reference_elapsed)
+            generated_median = median_low(generated_elapsed)
             if compare:
-                igata_p50_ns[case] = median_low(generated_elapsed)
+                igata_p50_ns[case] = generated_median
             stats["ns_per_iteration"][case] = dict(
-                native=reference, generated=generated,
-                median_ratio=round(generated["p50"]/reference["p50"], 3) if reference["p50"] else None)
+                native=distribution(reference_elapsed), generated=distribution(generated_elapsed),
+                median_ratio=round(generated_median/reference_median, 3) if reference_median else None)
         stats["fuel_per_sample"] = fuel_per_sample
         if guided:
             optimized, report = pgo.train(out / "Cargo.toml", root / "pgo", ["train"])
