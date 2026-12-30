@@ -385,6 +385,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     let graph::Graph {
         linker,
         resource_types,
+        forwards,
         starts,
         threads,
         lowers,
@@ -430,6 +431,10 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
         bindings,
         "static LIFT:&[(u32,&str,Sig)]=&[{}];",
         lifts.join(",")
+    )?;
+    writeln!(
+        bindings,
+        "static FORWARDS:&[(usize,&str,&str)]=&{forwards:?};"
     )?;
     let mut values = Vec::new();
     bindings.push_str("static EXPORTED:&[(&str,usize)]=&[");

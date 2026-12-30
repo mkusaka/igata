@@ -13,6 +13,7 @@ pub(super) struct Graph<'a> {
     pub starts: Vec<String>,
     pub threads: bool,
     pub lifts: Vec<String>,
+    pub forwards: Vec<(usize, String, String)>,
     pub channels: BTreeSet<String>,
     pub resource_types: Vec<(u32, bool, Option<String>)>,
     next_instance: u32,
@@ -580,8 +581,29 @@ impl<'a> Graph<'a> {
                             }
                             K::Instance => {
                                 let group = instances[exp.index as usize].clone();
-                                let Interface::Local(members) = &group else {
-                                    return Err("re-exported imports are unsupported".into());
+                                let imported;
+                                let members = match &group {
+                                    Interface::Local(items) => items,
+                                    Interface::Imported(path) => {
+                                        let id = schema.types.component_instance_at(exp.index);
+                                        imported = schema.types[id]
+                                            .exports
+                                            .iter()
+                                            .filter(|(_, item)| {
+                                                matches!(item.ty, ct::ComponentEntityType::Func(_))
+                                            })
+                                            .map(|(name, _)| {
+                                                (
+                                                    Cow::Owned(name.clone()),
+                                                    Func::Imported(
+                                                        path.clone(),
+                                                        Cow::Owned(name.clone()),
+                                                    ),
+                                                )
+                                            })
+                                            .collect();
+                                        &imported
+                                    }
                                 };
                                 for (name, func) in members {
                                     exports.insert(
@@ -627,6 +649,55 @@ impl<'a> Graph<'a> {
                     self.linker.after_start = true;
                 }
                 _ => {}
+            }
+        }
+        // Keep host imports as imports until the root. A nested re-export
+        // can still be lowered by its parent with different ABI options.
+        if level == 0 {
+            for (key, entry) in &mut exports {
+                let Func::Imported(interface, name) = entry else {
+                    continue;
+                };
+                let mut path = key.split('#');
+                let mut entity = schema
+                    .types
+                    .component_item_for_export(path.next().unwrap())
+                    .ok_or("missing forwarded export")?
+                    .ty;
+                for segment in path {
+                    let ct::ComponentEntityType::Instance(id) = entity else {
+                        return Err("expected interface".into());
+                    };
+                    entity = schema.types[id]
+                        .exports
+                        .get(segment)
+                        .ok_or("unknown forwarded member")?
+                        .ty;
+                }
+                let ct::ComponentEntityType::Func(id) = entity else {
+                    return Err("expected forwarded function".into());
+                };
+                let ty = &schema.types[id];
+                schema.lift_borrows = true;
+                let params = ty
+                    .params
+                    .iter()
+                    .map(|(_, t)| schema.ty(*t, 0))
+                    .collect::<Res<Vec<_>>>()?
+                    .join(",");
+                schema.lift_borrows = false;
+                let result = schema.optional(ty.result, 0)?;
+                let opts = if ty.async_ {
+                    &[CanonicalOption::Async][..]
+                } else {
+                    &[]
+                };
+                let sig = Schema::descriptor(params, result, opts, &core, &mut self.linker, false)?;
+                let ordinal = self.lifts.len();
+                self.forwards
+                    .push((ordinal, interface.to_string(), name.to_string()));
+                self.lifts.push(format!("({owner},\"\",{sig})"));
+                *entry = Func::Lifted(ordinal);
             }
         }
         self.channels.extend(schema.channels);

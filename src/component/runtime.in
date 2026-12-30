@@ -690,6 +690,10 @@ impl<H: Host> Instance<H> {
     }
 
     fn invoke_lift(&mut self, ordinal: usize, args: &[V]) -> R<Option<V>> {
+        if let Ok(index) = FORWARDS.binary_search_by_key(&ordinal, |x| x.0) {
+            let (_, interface, name) = FORWARDS[index];
+            return self.forward_host(interface, name, LIFT[ordinal].2, args);
+        }
         self.begin_lift(ordinal, args, None, false)
     }
     fn begin_lift(

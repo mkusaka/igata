@@ -1,0 +1,54 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+#[derive(Default)]
+struct Forward(u32, bool);
+impl Host for Forward {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, i: &str, n: &str, v: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!((i, n), ("", "calc"));
+        assert_eq!(v, &[V::Unsigned(41)]);
+        self.0 += 1;
+        Ok(Some(V::Unsigned(if self.0 == 1 { 42 } else { 1 << 32 })))
+    }
+    fn canonical_start(&mut self, i: &str, n: &str, v: &[V]) -> Result<ComponentCall, Trap> {
+        assert_eq!((i, n), ("api", "later"));
+        assert_eq!(v, &[V::String("key".into())]);
+        Ok(ComponentCall::Pending(7))
+    }
+    fn canonical_cancel_requested(&mut self) -> bool {
+        self.1
+    }
+    fn canonical_poll(&mut self, id: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert_eq!(id, 7);
+        if cancel {
+            return Ok(ComponentCall::Cancelled);
+        }
+        Ok(ComponentCall::Ready(Some(V::String("answer".into()))))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Forward::default(), Limits::default()).unwrap();
+    assert_eq!(
+        vm.invoke_component("evaluate", &[V::Unsigned(256)]),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        vm.invoke_component_text("evaluate", &["41".into()]),
+        Ok(Some(V::Unsigned(42)))
+    );
+    assert_eq!(
+        vm.invoke_component("evaluate", &[V::Unsigned(41)]),
+        Err(Trap::InvalidArguments)
+    );
+    let args = [V::String("key".into())];
+    assert_eq!(
+        vm.invoke_component("service#later", &args),
+        Ok(Some(V::String("answer".into())))
+    );
+    vm.host.1 = true;
+    assert_eq!(
+        vm.invoke_component("service#later", &args),
+        Err(Trap::Cancelled)
+    );
+}

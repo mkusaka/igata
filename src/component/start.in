@@ -126,3 +126,46 @@ impl T {
         Ok(())
     }
 }
+
+impl<H: Host> Instance<H> {
+    fn forward_host(&mut self, interface: &str, name: &str, sig: Sig, args: &[V]) -> R<Option<V>> {
+        if sig.params.len() != args.len() {
+            return Err(BAD);
+        }
+        let mut budget = MAX_BYTES;
+        for (t, v) in sig.params.iter().zip(args) {
+            t.check_value(v, &mut budget)?
+        }
+        self.rt.tick(1)?;
+        let result = if sig.async_ {
+            if self.scheduler().pressure != 0 {
+                return Err(LIMIT);
+            }
+            let mut outcome = self.host.canonical_start(interface, name, args)?;
+            let mut cancel = false;
+            loop {
+                match outcome {
+                    ComponentCall::Ready(v) => break v,
+                    ComponentCall::Cancelled => return Err(Trap::Cancelled),
+                    ComponentCall::Pending(token) => {
+                        self.rt.tick(1)?;
+                        cancel |= self.host.canonical_cancel_requested();
+                        outcome = self.host.canonical_poll(token, cancel)?;
+                        if matches!(outcome, ComponentCall::Pending(_)) {
+                            std::thread::yield_now();
+                        }
+                    }
+                }
+            }
+        } else {
+            self.host.canonical(interface, name, args)?
+        };
+        if let Some(v) = &result {
+            let mut budget = MAX_BYTES;
+            sig.result.check_value(v, &mut budget)?;
+        } else if sig.result != T::Unit {
+            return Err(BAD);
+        }
+        Ok(result)
+    }
+}
