@@ -408,6 +408,18 @@ reduced both counts to zero. It reads arguments and writes results using
 the existing register slices. Ordinary Rust host imports also copy vector
 results directly out of their returned values.
 
+The register path selects callbacks through a generated array of import
+slots indexed by Wasm function ID. This removes decimal parsing on each
+callback. The [paired release probe](../tests/fixtures/c_api_dispatch.c)
+times one million calls per sample after 50,000 warmup calls.
+An [Instabox run](https://github.com/mkusaka/igata/actions/runs/52761235419)
+compared nine alternating samples per variant using process CPU time.
+The medians for slots 0 and 127 were 29.631 and 29.830 ns with decimal
+parsing, and 29.166 and 29.270 ns with indexed dispatch. The ranges
+overlap. The test checks computed values and reports timings without
+enforcing a speed threshold. Run `cargo test --test c_api callback_slot_dispatch_cost -- --ignored --nocapture`
+on a GNU Linux host with mold to repeat the comparison.
+
 Handle creation, traps, reference results, growing register buffers
 and guest resource allocation can still allocate.
 

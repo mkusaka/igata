@@ -165,17 +165,16 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
-    fn register_import(&mut self, name: &str, id: usize, params: usize, results: usize, words: &mut [u64], high: &mut [u64])
+    fn register_import(&mut self, _name: &str, id: usize, params: usize, results: usize, words: &mut [u64], high: &mut [u64])
         -> Option<Result<(), Trap>>
     {
         let args = words[..params].iter().enumerate().map(|(i, &lo)| {
             u128::from(lo) | (u128::from(high.get(i).copied().unwrap_or_default()) << 64)
         });
-        let result = if name.is_empty() {
-            self.invoke_slot(id, params, args)
-        } else {
-            self.invoke(name, params, args)
-        };
+        // Imported functions use dense Wasm indices. A native funcref
+        // already carries the store's callback token in its dispatch ID.
+        let slot = FUNCTION_SLOTS.get(id).map_or(id, |&i| i as usize);
+        let result = self.invoke_slot(slot, params, args);
         Some(result.and_then(|packet| {
             if packet.count as usize != results { return Err(Trap::InvalidArguments); }
             words[..results].copy_from_slice(&packet.words[..results]);
