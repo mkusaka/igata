@@ -6,6 +6,8 @@ mod mutation;
 mod reshape;
 #[path = "googlesql_sample.rs"]
 pub(super) mod sample;
+#[path = "googlesql_template.rs"]
+mod template;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -127,13 +129,13 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043,
-        14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174,
-        44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006,
-        14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053,
-        11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18,
-        13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010,
-        11011,
+        14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024,
+        14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138,
+        155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005,
+        13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003,
+        12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034,
+        13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102,
+        11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -157,6 +159,7 @@ pub(super) struct Analyzer {
     user_aggregates: BTreeMap<String, Rc<UserAggregate>>,
     views: BTreeMap<usize, Rc<TableFunction>>,
     table_functions: BTreeMap<String, Rc<TableFunction>>,
+    templates: BTreeMap<String, template::Template>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
@@ -239,6 +242,7 @@ impl Analyzer {
             user_aggregates: BTreeMap::new(),
             views: BTreeMap::new(),
             table_functions: BTreeMap::new(),
+            templates: BTreeMap::new(),
             routines: BTreeMap::new(),
             arguments: vec![],
             routine_owners: vec![],
@@ -347,7 +351,7 @@ impl Analyzer {
                     } else {
                         return Err("invalid DOUBLE encoding".into());
                     };
-                    number(f)?
+                    values::ieee(f)
                 }
                 11 => Date(CivilDate::from_days(
                     self.num("w_1570_121", &v)? as i32 as i64
@@ -1169,6 +1173,13 @@ impl Analyzer {
         if sql.len() > 1 << 20 {
             return Err("SQL text exceeds 1 MiB".into());
         }
+        let expansion;
+        let sql = if self.templates.is_empty() {
+            sql
+        } else {
+            expansion = self.expand_templates(sql, method == "w_0_0")?;
+            expansion.as_str()
+        };
         let mut options = encode(10, &self.options);
         // The guest stores positional and named declarations separately.
         for op in ["w_611_21", "w_611_22"] {

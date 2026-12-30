@@ -126,6 +126,9 @@ impl Call {
         Ok(match (name, args) {
             ("array_first", _) => items.first().ok_or("empty array")?.clone(),
             ("array_last", _) => items.last().ok_or("empty array")?.clone(),
+            ("array_min" | "array_max", _) if items.iter().any(values::nan) => {
+                values::ieee(f64::NAN)
+            }
             ("array_min", _) => values.min().cloned().unwrap_or(Null),
             ("array_max", _) => values.max().cloned().unwrap_or(Null),
             ("array_sum" | "array_avg", _)
@@ -148,9 +151,9 @@ impl Call {
                 if n == 0 {
                     Null
                 } else if name == "array_avg" {
-                    number(sum.unwrap_or(total as f64) / f64::from(n))?
+                    values::arithmetic(sum.unwrap_or(total as f64) / f64::from(n), items)?
                 } else if let Some(f) = sum {
-                    number(f)?
+                    values::arithmetic(f, items)?
                 } else {
                     Int(total.try_into().map_err(|_| "INT64 arithmetic error")?)
                 }
@@ -284,5 +287,24 @@ fn collection_zip_modes() -> ResultOf<()> {
         db.query("SELECT ARRAY_ZIP([1,2],[3],mode=>'STRICT')")
             .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn collection_special_doubles() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("WITH t AS (SELECT [1.0,CAST('NaN' AS DOUBLE),NULL] a) SELECT ARRAY_MIN(a),ARRAY_MAX(a),ARRAY_SUM(a),ARRAY_AVG(a) FROM t")?;
+    assert!(r.rows[0].iter().all(values::nan));
+    let r = db.query(
+        "SELECT ARRAY_SUM([1.0,CAST('+inf' AS DOUBLE)]),ARRAY_AVG([CAST('-inf' AS DOUBLE),2.0])",
+    )?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            values::ieee(f64::INFINITY),
+            values::ieee(f64::NEG_INFINITY)
+        ]]
+    );
+    assert!(db.query("SELECT ARRAY_SUM([1e308,1e308])").is_err());
     Ok(())
 }

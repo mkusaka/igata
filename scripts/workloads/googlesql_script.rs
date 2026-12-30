@@ -86,6 +86,14 @@ impl Analyzer {
     }
 
     fn script<'s>(&mut self, sql: &'s str) -> ResultOf<Vec<Statement<'s>>> {
+        self.parse_script(sql, |a, list| a.statements(sql, list, 0))
+    }
+
+    pub(in super::super) fn parse_script<T>(
+        &mut self,
+        sql: &str,
+        visit: impl FnOnce(&mut Self, &[u8]) -> ResultOf<T>,
+    ) -> ResultOf<T> {
         if sql.len() > 1 << 20 {
             return Err("SQL text exceeds 1 MiB".into());
         }
@@ -104,7 +112,7 @@ impl Analyzer {
             let result = (|| {
                 let script = self.read("w_766_5", &owner)?;
                 let list = self.read("w_492_0", &script)?;
-                self.statements(sql, &list, 0)
+                visit(self, &list)
             })();
             self.read("w_766_9", &owner)?;
             result
@@ -112,7 +120,7 @@ impl Analyzer {
         self.read("w_765_16", &encode(10, &options))?;
         parsed
     }
-    fn ast_children(&mut self, node: &[u8]) -> ResultOf<Vec<Handle>> {
+    pub(in super::super) fn ast_children(&mut self, node: &[u8]) -> ResultOf<Vec<Handle>> {
         if node.is_empty() {
             return Ok(vec![]);
         }
@@ -124,7 +132,7 @@ impl Analyzer {
             .map(|i| self.read("w_380_26", &argument(node.to_vec(), i)))
             .collect()
     }
-    fn span<'s>(&mut self, sql: &'s str, node: &[u8]) -> ResultOf<&'s str> {
+    pub(in super::super) fn span<'s>(&mut self, sql: &'s str, node: &[u8]) -> ResultOf<&'s str> {
         let range = self.read("w_380_8", node)?;
         let start = self.read("w_759_13", &range)?;
         let end = self.read("w_759_8", &range)?;

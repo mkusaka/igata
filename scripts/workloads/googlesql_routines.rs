@@ -42,7 +42,11 @@ impl Analyzer {
                 .collect::<ResultOf<_>>()?;
             let signature = a.read("w_961_64", &stmt)?;
             if body.is_empty() {
-                return Err("expected non-templated SQL function body".into());
+                if aggregate {
+                    return Err("templated aggregate requires concrete types".into());
+                }
+                a.register_template(name, &stmt, &signature)?;
+                continue;
             }
             let expression = a.expr(&body)?;
             if aggregate {
