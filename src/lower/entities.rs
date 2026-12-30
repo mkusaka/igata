@@ -157,7 +157,9 @@ pub(super) fn atomic(
     };
     let dst = h.checked_sub(base + args).ok_or("missing atomic operand")?;
     let second = dst + 1;
+    let bound = (0x4f..=0x57).contains(&op) && index < m.capi_globals;
     let (read, write) = match op {
+        _ if bound => ("*cell as u64".to_owned(), "*cell=new as u128;".to_owned()),
         0x4f..=0x57 => (
             format!("rt.globals[{index}]"),
             format!("rt.globals[{index}]=new;"),
@@ -181,10 +183,14 @@ pub(super) fn atomic(
         4 => u32::MAX as u64,
         _ => u64::MAX,
     };
-    write!(
-        out,
-        "rt.entities({shared},|rt|{{let old=({read})&{mask}u64;"
-    )?;
+    write!(out, "rt.entities({shared},|rt|{{")?;
+    if bound {
+        write!(
+            out,
+            "let mut cell=rt.bound_globals[{index}].lock().map_err(|_|Trap::ResourceLimitExceeded)?;"
+        )?;
+    }
+    write!(out, "let old=({read})&{mask}u64;")?;
     if args != 0 {
         let arg = h - 1;
         let new = match operation {

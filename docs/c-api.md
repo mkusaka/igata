@@ -79,7 +79,10 @@ ownership changes to native handles and release all store-local objects
 before deleting their store.
 
 The standard `wasm_instance_new` path supports `wasm_instance_copy` and
-instance reference casts. Exported guest functions, resources and
+instance reference casts. Module and trap references also support
+identity comparison, store metadata and owned copies through
+`wasm_ref_copy`. The generic copy retains the module or the trap’s
+message, payload and frames. Exported guest functions, resources and
 guest-owned reference handles keep the instance callable until the last
 copy is released. Imported host resources retain their own underlying
 storage. Copies of an instance refer to the same mutable guest. Release
@@ -193,7 +196,13 @@ reference from the same guest. To bind it to a new instance, release
 the previous instance and clear guest-local entries to null. A foreign
 object from the same store may remain in the cell. See the
 [reference example](../tests/fixtures/c_api_ref_globals.c).
-Shared global imports are outside this binding.
+Use `igata_globaltype_is_shared` on a module import descriptor to
+distinguish shared globals. Pass the descriptor to `wasm_global_new`.
+Each read-modify-write operation holds the cell lock across the entire
+update. The [threaded fixture](../tests/fixtures/c_api_shared_globals.c)
+uses two live instances, aliased imports and a runtime-defined body.
+A C import named `strings` uses ordinary positional binding, including
+immutable externref globals.
 
 ## Imported functions
 
@@ -377,7 +386,12 @@ and guest resource allocation can still allocate.
 
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
-`wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
+`wasm.h`, `igata.h` or `igata.hpp` by itself.
+The [C and C++ name check](../tests/fixtures/c_api_surface.h) covers
+the public function names in [the upstream header](https://github.com/WebAssembly/wasm-c-api/blob/9d6b93764ac96cdd9db51081c363e09d2d488b4d/include/wasm.h).
+This checks name resolution only. It provides no binary compatibility
+guarantee with other engines. The `wasm.h` wrapper also defines `own`,
+`float32_t`, `float64_t` and `MEMORY_PAGE_SIZE`. The archive embeds one precompiled module.
 Runtime compilation and typed GC references are outside this adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension
 `igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in

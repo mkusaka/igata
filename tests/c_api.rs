@@ -110,6 +110,12 @@ fn reference_global_imports_keep_local_identity_across_aliases() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn shared_globals_serialize_atomic_updates_across_instances_and_dynamic_bodies() {
+    link("c_api_shared_globals");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");
@@ -159,7 +165,12 @@ fn link(name: &str) {
                 .success()
         );
         let binary = tmp.0.join("original.wasm");
-        fs::write(&binary, wat::parse_file(input).unwrap()).unwrap();
+        if name == "c_api_shared_globals" {
+            // The func.new draft has no encoder in wat.
+            fs::copy(dir.join("module.wasm"), &binary).unwrap();
+        } else {
+            fs::write(&binary, wat::parse_file(input).unwrap()).unwrap();
+        }
         assert!(Command::new(exe).arg(binary).status().unwrap().success());
     }
     if matches!(name, "c_api" | "c_api_imports") {

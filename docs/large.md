@@ -196,7 +196,7 @@ STRICT or PAD mode. Indexed window reductions use the same operators as
 grouped queries. FLOAT vector functions and elementwise sums widen to DOUBLE.
 
 [The overload matrix](../scripts/workloads/googlesql_overloads.tsv)
-contains 768 distinct SQL queries and expected result categories. The
+contains 958 distinct SQL queries and expected result categories. The
 typed_overload_matrix test submits each through the translated analyzer
 and requires a non-NULL result. It checks concrete native result types.
 Generic and nested type parameters have separate value assertions in the
@@ -261,7 +261,8 @@ JSON_EXISTS_ALL test lists of paths. SAFE_TO_JSON handles wide numbers. A JSON n
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
 element as JSON, including null. SQL constructors, scalar and array
 conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
-JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. The parser
+JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. JSON comparisons order numbers by value, compare arrays in sequence and
+ignore object member order. Serialization retains member order. The parser
 retains the first duplicate key and checks escapes and numeric precision.
 It limits depth to 64 and input nodes to one million. JSONPath supports
 field names, quoted keys and indexes. Lax traversal is available for
@@ -623,14 +624,20 @@ use parsed query spans for ANY TABLE and ANY TYPE arguments. Rebinding
 occurs in a local WITH scope. LOOKUPTABLE accepts a literal catalog name.
 VECTOR_SEARCH ranks exact Euclidean, cosine or negative dot product
 distances against a query relation or a single query vector. It supports
-top_k and max_distance. Approximate index options and lexical search are
+top_k and max_distance, including a positional fourth query column.
+A negative top_k keeps every candidate. Approximate index options and lexical search are
 outside this implementation.
 
 The pinned catalog also exposes KMEANS. Its guest resolver requires a
 constant evaluator that the standalone guest does not configure. A typed
 table signature validates the vector projection before a native operator
 runs deterministic farthest-first initialization and up to 100 Lloyd
-iterations. Inputs must contain finite DOUBLE vectors of equal dimension.
+iterations by default. A NEW googlesql.KMeansOptions constructor can
+set num_iterations, num_restarts, min_relative_progress, init_method,
+distance_type and fail_on_invalid_vector. Euclidean distance is the
+supported metric. RANDOM and KMEANSPP sample reproducible seeds, and the
+restart with the least inertia wins. Input vectors must be finite DOUBLE
+arrays of equal dimension. Non-strict mode skips invalid vectors.
 Cluster identifiers start at zero. The work limit applies to distance
 calculations and the row limit applies to cluster output.
 

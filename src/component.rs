@@ -33,6 +33,7 @@ mod asynchronous;
 mod core_link;
 pub(crate) mod draft;
 mod linker;
+mod result_types;
 pub use core_link::link_core;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
@@ -109,6 +110,7 @@ struct Schema<'a> {
     wide_resources: BTreeSet<u32>,
     lift_borrows: bool,
     channels: BTreeSet<String>,
+    results: result_types::Identities<'a>,
     owner: u32,
 }
 impl Schema<'_> {
@@ -163,7 +165,9 @@ impl Schema<'_> {
                 } else {
                     "Stream"
                 };
-                let descriptor = format!("T::{kind}(&{})", self.optional(ty, depth)?);
+                let item = self.optional(ty, depth)?;
+                let id = self.result_id(ty);
+                let descriptor = format!("T::{kind}((&{item},{id}))");
                 self.channels.insert(descriptor.clone());
                 descriptor
             }
@@ -271,7 +275,11 @@ impl Schema<'_> {
             .join(",");
         self.lift_borrows = false;
         let result = self.optional(sig.result, 0)?;
-        let sig = Self::descriptor(params, result, options, core, linker, gc)?;
+        let value = sig.result;
+        let mut sig = Self::descriptor(params, result, options, core, linker, gc)?;
+        if !lower && options.contains(&CanonicalOption::Async) {
+            sig = self.stamp_result(value, sig);
+        }
         Ok(match plan {
             Some(plan) => plan.apply(sig),
             None => sig,
@@ -334,7 +342,7 @@ impl Schema<'_> {
             4
         };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},input:&[],output:Form::One,spill:false,reuse:false,packed:false,async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},result_id:0,memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},input:&[],output:Form::One,spill:false,reuse:false,packed:false,async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

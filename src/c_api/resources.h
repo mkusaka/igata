@@ -69,11 +69,13 @@ static inline wasm_globaltype_t *wasm_global_type(const wasm_global_t *g) {
         t->kind = WASM_EXTERN_GLOBAL;
         t->value.kind = igata_entities[g->index].value;
         t->writable = igata_entities[g->index].writable;
+        t->flags = igata_entities[g->index].shared;
     }
     return t;
 }
 static inline const wasm_valtype_t *wasm_globaltype_content(const wasm_globaltype_t *t) { return &t->value; }
 static inline wasm_mutability_t wasm_globaltype_mutability(const wasm_globaltype_t *t) { return t->writable; }
+static inline bool igata_globaltype_is_shared(const wasm_globaltype_t *t) { return (t->flags & 1) != 0; }
 static inline void wasm_globaltype_delete(wasm_globaltype_t *t) { free(t); }
 static inline uint32_t igata_global_get(const wasm_global_t *g, wasm_val_t *out) {
     if (!out || wasm_extern_kind(g) != WASM_EXTERN_GLOBAL) return 1;

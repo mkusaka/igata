@@ -1,0 +1,66 @@
+#include <wasm.h>
+#include <assert.h>
+#include <pthread.h>
+
+static void *increment(void *ptr) {
+    wasm_func_t *add = (wasm_func_t *)ptr;
+    wasm_val_t out;
+    wasm_val_vec_t empty = {0, NULL}, result = {1, &out};
+    for (int i = 0; i < 4096; ++i)
+        assert(!wasm_func_call(add, &empty, &result));
+    return NULL;
+}
+int main(void) {
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = wasm_store_new(engine);
+    wasm_module_t *module = igata_module_new(store);
+    wasm_importtype_vec_t types;
+    wasm_module_imports(module, &types);
+    assert(types.size == 3);
+    const wasm_globaltype_t *shared = wasm_externtype_as_globaltype_const(wasm_importtype_type(types.data[0]));
+    const wasm_globaltype_t *constant = wasm_externtype_as_globaltype_const(wasm_importtype_type(types.data[2]));
+    assert(igata_globaltype_is_shared(shared) && !igata_globaltype_is_shared(constant));
+    wasm_globaltype_t *plain = wasm_globaltype_new(wasm_valtype_new(WASM_I32), WASM_VAR);
+    wasm_foreign_t *obj = wasm_foreign_new(store);
+    wasm_val_t zero = WASM_I32_VAL(0), init = WASM_REF_VAL(obj);
+    wasm_global_t *cell = wasm_global_new(store, shared, &zero);
+    wasm_global_t *bad = wasm_global_new(store, plain, &zero);
+    wasm_global_t *seed = wasm_global_new(store, constant, &init);
+    wasm_globaltype_delete(plain);
+    wasm_importtype_vec_delete(&types);
+    wasm_extern_t *items[] = {cell, bad, seed};
+    wasm_extern_vec_t imports = WASM_ARRAY_VEC(items);
+    assert(!wasm_instance_new(store, module, &imports, NULL));
+    items[1] = cell;
+    wasm_instance_t *a = wasm_instance_new(store, module, &imports, NULL);
+    wasm_instance_t *b = wasm_instance_new(store, module, &imports, NULL);
+    assert(a && b);
+    wasm_extern_vec_t left, right;
+    wasm_instance_exports(a, &left);
+    wasm_instance_exports(b, &right);
+    pthread_t worker;
+    assert(!pthread_create(&worker, NULL, increment, left.data[0]));
+    increment(right.data[0]);
+    assert(!pthread_join(worker, NULL));
+    wasm_val_t out, args[] = {WASM_I32_VAL(8192), WASM_I32_VAL(35)};
+    wasm_val_vec_t input = WASM_ARRAY_VEC(args), result = {1, &out}, empty = {0, NULL};
+    assert(!wasm_func_call(left.data[1], &empty, &result) && out.of.i32 == 8192);
+    assert(!wasm_func_call(right.data[2], &input, &result) && out.of.i32 == 8192);
+    assert(!wasm_func_call(left.data[3], &empty, &result) && out.of.i32 == 35);
+    wasm_global_get(right.data[5], &out);
+    assert(out.of.i32 == 42);
+    assert(!wasm_func_call(left.data[4], &empty, &result) && wasm_ref_same(out.of.ref, obj));
+    wasm_val_delete(&out);
+    wasm_extern_vec_delete(&left);
+    wasm_extern_vec_delete(&right);
+    wasm_instance_delete(a);
+    wasm_instance_delete(b);
+    wasm_global_delete(cell);
+    wasm_global_delete(bad);
+    wasm_global_delete(seed);
+    wasm_foreign_delete(obj);
+    wasm_module_delete(module);
+    wasm_store_delete(store);
+    wasm_engine_delete(engine);
+    return 0;
+}

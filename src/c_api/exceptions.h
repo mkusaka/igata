@@ -12,6 +12,7 @@ static inline wasm_trap_t *igata_throw_values(const wasm_tag_t *tag, const wasm_
     }
     wasm_trap_t *trap = igata_trap(24);
     if (trap->owned) {
+        trap->identity.store = tag->store;
         trap->tag = tag->raw;
         wasm_val_vec_copy(&trap->payload, args);
         if (trap->payload.size != args->size) { wasm_trap_delete(trap); return igata_trap(10); }

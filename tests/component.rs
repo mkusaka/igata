@@ -268,6 +268,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn task_return_checks_structural_result_identity() {
+    run_fixture("task-result", include_str!("fixtures/task-result.in"));
+}
+
+#[test]
 fn canonical_adapters_isolate_thread_storage() {
     run_fixture(
         "adapter-context",

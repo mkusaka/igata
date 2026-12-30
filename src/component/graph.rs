@@ -176,6 +176,7 @@ impl<'a> Graph<'a> {
     fn use_types(&mut self, bytes: &'a [u8], types: BTreeMap<u64, Types>) -> Res<Fields<'a>> {
         self.instantiate(
             &types,
+            Default::default(),
             Definition {
                 bytes,
                 start: 0,
@@ -244,9 +245,10 @@ impl<'a> Graph<'a> {
         Ok(fields)
     }
 
-    fn instantiate(
+    fn instantiate<'t>(
         &mut self,
-        types: &BTreeMap<u64, Types>,
+        types: &'t BTreeMap<u64, Types>,
+        results: result_types::Identities<'t>,
         def: Definition<'a>,
         args: BTreeMap<&'a str, Argument<'a>>,
         level: usize,
@@ -270,6 +272,7 @@ impl<'a> Graph<'a> {
             wide_resources: Default::default(),
             lift_borrows: false,
             channels: Default::default(),
+            results,
             owner,
         };
         let mut core: [Vec<Symbol>; 5] = Default::default();
@@ -518,6 +521,7 @@ impl<'a> Graph<'a> {
                                 let def = scope.components[component_index as usize].clone();
                                 Interface::Local(self.instantiate(
                                     types,
+                                    schema.results.child(),
                                     def,
                                     bindings,
                                     level + 1,

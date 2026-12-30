@@ -160,9 +160,9 @@ impl<H: Host> Instance<H> {
             || task.result.is_some()
             || task.cancelled
             || sig.gc != lift_sig.gc
-            || (sig.result, sig.memory, sig.has_memory, sig.encoding)
+            || (sig.result_id, sig.memory, sig.has_memory, sig.encoding)
                 != (
-                    lift_sig.result,
+                    lift_sig.result_id,
                     lift_sig.memory,
                     lift_sig.has_memory,
                     lift_sig.encoding,

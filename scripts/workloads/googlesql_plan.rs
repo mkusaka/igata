@@ -160,8 +160,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // WITH in table-valued subqueries and query-constant frame expressions.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
-        182, 11006, 13030, 13046,
-        // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
+        182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
+        140, // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
         14073, 14079, 14096, 14100, 14039, 14126, 14129, 14135,
