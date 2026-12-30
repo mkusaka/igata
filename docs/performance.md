@@ -130,6 +130,25 @@ One Linux x86-64 run with 101 measured samples of 50,000 iterations each produce
 
 These are end-to-end loop timings with one host-to-guest call per sample. The Wasmtime column includes Python binding overhead, amortized over the loop. Guest instantiation and engine compilation are excluded. Engine defaults differ from Igata's budget checks. Native and JIT compilers may inline or simplify the calls loop. All measurements came from the same shared host in successive runs. Differences in scheduler load, runtime overhead and optimization policy prevent drawing universal engine rankings from this sample.
 
+## LLVM pass timing diagnostics
+
+For a generated guest, run `scripts/llvm-pass-diagnostics.py GUEST/Cargo.toml REPORT_DIR`
+from the same working directory and with the same toolchain and linker settings
+as the ordinary build. Supply a new report directory under an existing parent.
+The helper builds in release mode with one Cargo job and a fresh target directory.
+It replaces the outer `RUSTC_WRAPPER` for this run and preserves Cargo's Rust flags
+and workspace wrapper. It asks rustc's bundled LLVM for pass timing reports with
+`-C llvm-args=-time-passes`. LLVM support and report formatting can vary by
+toolchain. A failed build or missing report exits with an error.
+
+The helper saves raw rustc diagnostics and a Cargo log in the private report
+directory. These files can contain local paths and build messages. The JSON on
+stdout counts successful report-producing invocations without including raw
+diagnostics. Keep the report directory private and record the toolchain version
+alongside it. LLVM pass timings can overlap across codegen units. Use the raw
+reports to investigate expensive passes and the separate uninstrumented build
+to measure overall build wall time and peak RSS.
+
 ## LLVM profile-guided optimization
 
 LLVM PGO instruments native control flow. It can be combined with Igata's Wasm function counts, which guide source generation earlier. No additional runtime dependencies are required.
