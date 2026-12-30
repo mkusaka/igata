@@ -868,6 +868,19 @@ native-simd=[]
         !m.continuations.is_empty()
     )?;
     writeln!(root, "const HOST_NEEDS_MEMORY:bool={};", !capi)?;
+    if capi {
+        driver = std::borrow::Cow::Owned(
+            driver
+                .replace(
+                    "// @callback-exception",
+                    "if let Some(ex)=self.host.callback_exception(tag,&mut self.rt)? { Step::Unwind(ex) } else",
+                )
+                .replace(
+                    "// @escaped-exception",
+                    "self.host.escaped_exception(self.rt.exception(ex)?);",
+                ),
+        );
+    }
     root.push_str(&driver);
     root.push_str(include_str!("switch.in"));
     root.push_str(include_str!("snapshot.in"));
