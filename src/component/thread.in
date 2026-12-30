@@ -122,7 +122,16 @@ impl<H: Host> Instance<H> {
         };
         if let Some(request) = task.request.take() {
             let thread = self.park_stack()?;
-            self.task()?.pause = Some(Box::new(Pause::Stack(request, thread)));
+            let task = self.task()?;
+            if let Some(group) = task.threads.as_mut().filter(|g| !g.waiting.is_empty()) {
+                group.parked.insert(group.active, thread);
+                group.waiting.insert(group.active, request);
+                // Thread handles start at one. No worker owns the dispatch stack.
+                group.active = 0;
+                task.pause = Some(Box::new(Pause::Threads));
+            } else {
+                task.pause = Some(Box::new(Pause::Stack(request, thread)));
+            }
             return Ok(ThreadReturn::Finish(Vec::new()));
         }
         if task.nesting != table.nesting
@@ -158,6 +167,11 @@ impl<H: Host> Instance<H> {
                     g.output = Some((self.values[..results].to_vec(), self.task()?.context));
                 }
                 let Some(next) = g.ready.pop_front() else {
+                    if !g.waiting.is_empty() && self.can_defer() {
+                        g.active = 0;
+                        self.task()?.pause = Some(Box::new(Pause::Threads));
+                        return Ok(ThreadReturn::Finish(Vec::new()));
+                    }
                     if !g.parked.is_empty() {
                         return Err(BAD);
                     }
@@ -305,7 +319,8 @@ impl<H: Host> Instance<H> {
                 g.waiting.remove(&id);
                 g.ready.push_back(id);
             }
-            if !pending
+            if self.can_defer()
+                || !pending
                 || !g.ready.is_empty()
                 || g.request.is_some()
                 || (!self.frames.is_empty() || self.rt.fibers.depth() != 0)

@@ -1,7 +1,7 @@
 use V::Unsigned as N;
 use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
 #[derive(Default)]
-struct Backend(u32);
+struct Backend(u32, u64);
 impl Host for Backend {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
@@ -14,6 +14,13 @@ impl Host for Backend {
     }
     fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
         assert!(!cancel);
+        if token >= 100 {
+            return Ok(if token >= self.1 {
+                ComponentCall::Ready(Some(N(token + 17)))
+            } else {
+                ComponentCall::Pending(token)
+            });
+        }
         self.0 += 1;
         Ok(if self.0 < 4 {
             ComponentCall::Pending(token)
@@ -51,6 +58,17 @@ fn main() {
     for (id, p, i) in jobs.into_iter().rev() {
         assert_eq!(vm.invoke_component("collect", &[id, N(p)]), ok(i * 3));
     }
+    assert_eq!(vm.rt.limits.max_stack_values, bound);
+    assert_eq!(vm.rt.limits.max_call_depth, depth);
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+    vm.host.1 = 102;
+    assert_eq!(vm.invoke_component("start", &[N(2), N(100)]), ok(1));
+    assert_eq!(vm.invoke_component("progress", &[]), ok(0));
+    vm.host.1 = 101;
+    assert_eq!(vm.invoke_component("progress", &[]), ok(0));
+    vm.rt.collect(&[]).unwrap();
+    vm.host.1 = 100;
+    assert_eq!(vm.invoke_component("finish", &[N(0)]), ok(235));
     assert_eq!(vm.rt.limits.max_stack_values, bound);
     assert_eq!(vm.rt.limits.max_call_depth, depth);
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);

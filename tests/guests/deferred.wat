@@ -2,7 +2,7 @@
   (import "host" (func $host async (param "arg" u32) (result u32)))
   (component $service
     (import "host" (func $host async (param "arg" u32) (result u32)))
-    (core module $data (memory (export "m") 1) (table (export "entries") 1 funcref))
+    (core module $data (memory (export "m") 1) (table (export "entries") 2 funcref))
     (core instance $d (instantiate $data))
     (alias core export $d "m" (core memory $m))
     (alias core export $d "entries" (core table $entries))
@@ -42,7 +42,7 @@
     (core module $work
       (import "ops" "hold" (func $hold))
       (import "ops" "open" (func $open))
-      (import "data" "entries" (table 1 funcref))
+      (import "data" "entries" (table 2 funcref))
       (import "ops" "create" (func $create (param i32 i32) (result i32)))
       (import "ops" "later" (func $later (param i32)))
       (import "ops" "suspend" (func $suspend (result i32)))
@@ -83,7 +83,13 @@
         local.get 0 i32.const 77 i32.eq if unreachable end
         local.get 0 i32.const 3 i32.mul)
       (global $parent (mut i32) i32.const 0)
-      (elem (i32.const 0) func $worker)
+      (elem (i32.const 0) func $worker $second)
+      (func $second (param i32) (local $id i32) (local $set i32)
+        local.get 0 i32.const 12 call $host i32.const 4 i32.shr_u local.tee $id
+        call $new local.tee $set call $join
+        local.get $set i32.const 24 call $wait i32.const 1 i32.ne if unreachable end
+        local.get $id call $finish local.get $set call $drop
+        i32.const 12 i32.load global.set $state)
       (func $worker (param i32)
         local.get 0 call $pause call $pause global.set $state
         global.get $parent call $later)
@@ -100,9 +106,12 @@
           global.get $state i32.const 10 i32.add call $resolve
         end i32.const 0)
       (func (export "io") (param i32) (local $id i32) (local $set i32)
+        local.get 0 i32.const 100 i32.eq if
+          i32.const 1 i32.const 101 call $create call $later
+        end
         local.get 0 i32.const 8 call $host i32.const 4 i32.shr_u local.tee $id
         call $new local.tee $set call $join
-        local.get 0 i32.const 1 i32.and if
+        local.get 0 i32.const 100 i32.eq local.get 0 i32.const 1 i32.and i32.or if
           local.get $set call $events
           i32.const 2 i32.ne if unreachable end
           local.get $id i32.ne if unreachable end
@@ -111,7 +120,9 @@
           local.get $set i32.const 16 call $wait i32.const 1 i32.ne if unreachable end
         end
         local.get $id call $finish local.get $set call $drop
-        i32.const 8 i32.load call $resolve))
+        i32.const 8 i32.load
+        local.get 0 i32.const 100 i32.eq if (result i32) global.get $state else i32.const 0 end
+        i32.add call $resolve))
     (core instance $i (instantiate $work (with "data" (instance $d)) (with "ops" (instance $ops))))
     (alias core export $i "callback" (core func $callback))
     (func (export "hold") (canon lift (core func $i "hold")))

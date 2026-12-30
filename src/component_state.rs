@@ -243,6 +243,7 @@ pub struct AgentState {
 
 #[derive(Clone, Debug)]
 pub enum Pause {
+    Threads,
     Callback(u32),
     Stack((usize, ThreadWait), GuestThread),
 }

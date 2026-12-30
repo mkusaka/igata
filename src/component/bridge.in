@@ -99,7 +99,7 @@ impl<H: Host> Instance<H> {
                     && task.threads.as_ref().is_none_or(|group| {
                         // Keep runnable siblings local. If the last runnable
                         // worker blocks, the parent can supply its event.
-                        group.ready.is_empty() && group.waiting.is_empty()
+                        group.ready.is_empty()
                     })
                     && task.result.is_none()
                     && LIFT
@@ -169,6 +169,18 @@ impl<H: Host> Instance<H> {
     }
     fn resume_bridge(&mut self, sig: Sig, pause: Pause) -> R<Vec<u64>> {
         match pause {
+            Pause::Threads => {
+                let mut group = self.task()?.threads.take().ok_or(BAD)?;
+                let next = self.dispatch_threads(&mut group, 0);
+                self.task()?.threads = Some(group);
+                let raw = match next {
+                    Ok(ThreadReturn::Resume(id, base, pc)) => self.dispatch_at(id, base, pc),
+                    Ok(ThreadReturn::Finish(raw)) => Ok(raw),
+                    Ok(ThreadReturn::Continue) => Err(BAD),
+                    Err(error) => Err(error),
+                };
+                self.finish_execution(raw)
+            }
             Pause::Callback(packed) => {
                 let event = if self.cancel_event()? {
                     [6, 0, 0]
