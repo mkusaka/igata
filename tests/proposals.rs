@@ -409,3 +409,55 @@ fn function_environments_obey_phase_boundaries() {
         include_str!("fixtures/environment_phase.in"),
     );
 }
+
+#[test]
+fn sorted_environment_candidates_match_exactly_at_the_page_boundary() {
+    let temp = Temp::new("hint-index");
+    let mut module = String::from(
+        r#"(module (type $t (func (result i32))) (memory 1) (env $e)
+           (func (export "run") (param i32 i32) (result i32)
+             local.get 0 local.get 1 func.new 0 $t $e call_ref $t)"#,
+    );
+    for n in (0..64).rev() {
+        module.push_str(&format!(
+            r#"(data $code_{n} "\00{}\41\{n:02x}\0b")"#,
+            "\\01".repeat(128)
+        ));
+    }
+    module.push(')');
+    let input = temp.0.join("hints.wat");
+    fs::write(&input, module).unwrap();
+    let out = temp.0.join("out");
+    igata::compile(&input, &out).unwrap();
+    fs::write(
+        out.join("src/main.rs"),
+        r#"use igata_guest::{Instance,Limits,Trap};
+        fn main(){
+            let mut g=Instance::new((),Limits::default()).unwrap();
+            let a=65536-132;
+            g.rt.memory[a]=0;
+            g.rt.memory[a+1..a+129].fill(1);
+            g.rt.memory[a+129]=65;
+            g.rt.memory[a+131]=11;
+            for i in 0..64 {
+                let n=(i*17+7)%64;
+                g.rt.memory[a+130]=n as u8;
+                assert_eq!(g.export_run(a as i32,132),Ok(n as i32));
+            }
+            // Same length and shared prefix, first unseen constant.
+            g.rt.memory[a+130]=127;
+            assert_eq!(g.export_run(a as i32,132),Ok(-1));
+            assert_eq!(g.export_run(a as i32,131),Err(Trap::Unreachable));
+            assert_eq!(g.export_run(a as i32+1,132),Err(Trap::MemoryOutOfBounds));
+        }"#,
+    )
+    .unwrap();
+    assert!(
+        Command::new(env!("CARGO"))
+            .args(["run", "--offline", "--quiet", "-j1"])
+            .current_dir(&out)
+            .status()
+            .unwrap()
+            .success()
+    );
+}

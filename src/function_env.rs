@@ -23,6 +23,7 @@ pub(super) struct Bindings {
     memory: u32,
     ty: u32,
     functions: Vec<u32>,
+    hints: Vec<(Vec<u8>, u32)>,
     globals: Vec<u32>,
     guards: BTreeMap<usize, (u32, u32, bool)>,
     memories: Vec<u32>,
@@ -44,6 +45,9 @@ impl Bindings {
             *t += base;
         }
         self.memory = item(ExternalKind::Memory, self.memory)?;
+        for (_, target) in &mut self.hints {
+            *target = item(ExternalKind::Func, *target)?;
+        }
         for (clock, _, _) in self.guards.values_mut() {
             *clock = item(ExternalKind::Global, *clock)?;
         }
@@ -155,9 +159,13 @@ impl Bindings {
                 signature(m, &m.types[m.tags[i] as usize])
             )?;
         }
+        let mut hints = String::new();
+        for (bytes, target) in &self.hints {
+            write!(hints, "(&{bytes:?},{target}),")?;
+        }
         let (i, index, t) = (self.id, self.memory, self.ty);
         let decl = format!(
-            "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}],tables:&[{tables}],tags:&[{tags}],types:&[{types}]}}",
+            "&dynamic::Site{{id:{i}, hints:&[{hints}], code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}],tables:&[{tables}],tags:&[{tags}],types:&[{types}]}}",
             m.canonical(t),
             signature(m, &m.types[t as usize])
         );
@@ -799,37 +807,6 @@ fn signature(m: &Module, sig: &FuncType) -> String {
     )
 }
 
-// Check a complete body without reading beyond it. The first comparison
-// supplies the accumulator. At most three narrower loads cover the tail.
-fn match_bytes(out: &mut String, mem: &str, mut bytes: &[u8]) -> Res<()> {
-    let mut offset = 0;
-    for (size, load, ty) in [
-        (8, "i64.load", "i64"),
-        (4, "i32.load", "i32"),
-        (2, "i32.load16_u", "i32"),
-        (1, "i32.load8_u", "i32"),
-    ] {
-        while bytes.len() >= size {
-            let mut word = [0; 8];
-            word[..size].copy_from_slice(&bytes[..size]);
-            let value = i64::from_le_bytes(word);
-            write!(
-                out,
-                "local.get 0 {load} {mem} offset={offset} {ty}.const {value} {ty}.eq "
-            )?;
-            if offset != 0 {
-                out.push_str("i32.and ");
-            }
-            bytes = &bytes[size..];
-            offset += size;
-        }
-    }
-    if offset == 0 {
-        return Err("empty precompiled body".into());
-    }
-    Ok(())
-}
-
 pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
     encode_with_phase(text, globals, None)
 }
@@ -1096,7 +1073,6 @@ pub(super) fn encode_with_phase(
     }
     let mut dynamic = constructors::Map::new();
     let mut funcs = String::new();
-    let mut stubs = String::new();
     // Lower each (environment, signature, body) once. Separate sites
     // still receive separate identity and code-memory checks.
     let mut code_memories = Vec::new();
@@ -1111,9 +1087,7 @@ pub(super) fn encode_with_phase(
         };
         let memory = m.memories.get(index as usize).ok_or("unknown memory")?;
         code_memories.push((index, memory));
-        // Shared code requires a single locked snapshot. Independent
-        // candidate loads could otherwise observe torn instructions.
-        if memory.shared || matches.contains_key(&(id, ty)) {
+        if matches.contains_key(&(id, ty)) {
             continue;
         }
         matches.insert((id, ty), Vec::new());
@@ -1128,14 +1102,14 @@ pub(super) fn encode_with_phase(
                 write!(f, " {}", binding(&env.funcs, target)?)?;
             }
             f.push(')');
-            pending.push(((id, ty), data, label, f));
+            pending.push(((id, ty), data, f));
         }
     }
     if !pending.is_empty() {
         // One module parse supplies independent validators for every
         // candidate. Rejecting a body does not disqualify its neighbors.
         probe.pop();
-        for (_, _, _, f) in &pending {
+        for (_, _, f) in &pending {
             probe.push_str(f);
         }
         probe.push(')');
@@ -1147,48 +1121,32 @@ pub(super) fn encode_with_phase(
             .checked_sub(nested.len() + pending.len())
             .ok_or("invalid candidate count")?;
         let mut checker = private::BodyChecker::default();
-        for ((key, data, label, f), candidate) in
-            pending.into_iter().zip(fs.into_iter().skip(start))
-        {
+        let mut target = u32::try_from(m.imports.len() + offset + sites.len())?;
+        for ((key, data, f), candidate) in pending.into_iter().zip(fs.into_iter().skip(start)) {
             if checker.check(&candidate_module, &candidate).is_ok() {
                 funcs.push_str(&f);
                 matches
                     .get_mut(&key)
                     .ok_or("missing candidate site")?
-                    .push((data, label));
+                    .push((data.clone(), target));
+                target = target.checked_add(1).ok_or("too many code hints")?;
             }
         }
     }
-    for (i, &(mem, ty, id)) in sites.iter().enumerate() {
+    // Compare the checked input range to a compact table. The runtime
+    // uses this exact ordering on both private and shared snapshots.
+    for candidates in matches.values_mut() {
+        candidates.sort_unstable_by(|(a, _), (b, _)| (a.len(), a).cmp(&(b.len(), b)));
+    }
+    for (i, &(_, ty, id)) in sites.iter().enumerate() {
         let env = envs.get(id).ok_or("unknown environment")?;
         let (index, memory) = code_memories[i];
         let at = memory.index_type();
         write!(
             s,
-            "(func {prefix}{i} (param {at} {at}) (result (ref {ty})) local.get 0 local.get 1 "
+            "(func {prefix}{i} (param {at} {at}) (result (ref {ty})) unreachable)"
         )?;
-        let hints = if memory.shared {
-            &[][..]
-        } else {
-            matches[&(id, ty)].as_slice()
-        };
-        let matching = !hints.is_empty();
-        if matching {
-            s.push_str("block (result funcref) ");
-        }
-        // A single length guard covers every hint of that size.
-        let mut lengths = BTreeMap::<_, Vec<_>>::new();
-        for &(data, ref label) in hints {
-            lengths.entry(data.len()).or_default().push((data, label));
-        }
-        for (len, same_size) in lengths {
-            write!(s, "local.get 1 {at}.const {len} {at}.eq if ")?;
-            for (data, label) in same_size {
-                match_bytes(&mut s, mem, data)?;
-                write!(s, "if ref.func {label} br 2 end ")?;
-            }
-            s.push_str("end ");
-        }
+        let hints = matches[&(id, ty)].clone();
         // Preserve environment-local indices, including repeated names.
         let k = envs
             .keys()
@@ -1205,6 +1163,7 @@ pub(super) fn encode_with_phase(
                 .collect()
         };
         let mut calls = indices("func", env.funcs.len())?;
+        calls.extend(hints.iter().map(|(_, target)| *target));
         if !env.types.is_empty() {
             // Like a static indirect call, a runtime target can name a
             // compatible table entry even without other static callers.
@@ -1245,6 +1204,7 @@ pub(super) fn encode_with_phase(
             memory: index,
             ty: t,
             functions: calls[..env.funcs.len()].to_vec(),
+            hints,
             globals: indices("global", env.globals.len())?,
             guards,
             memories: indices("memory", env.memories.len())?,
@@ -1252,21 +1212,8 @@ pub(super) fn encode_with_phase(
             tables: indices("table", env.tables.len())?,
             tags: indices("tag", env.tags.len())?,
         };
-        dynamic.insert(
-            (m.imports.len() + offset + sites.len() + i) as u32,
-            constructors::Constructor::dynamic(decl, calls),
-        );
-        s.push_str("ref.null func ");
-        if matching {
-            s.push_str("end ");
-        }
-        write!(s, "call {prefix}decode{i})")?;
-        write!(
-            stubs,
-            "(func {prefix}decode{i} (param {at} {at} funcref) (result (ref {ty})) unreachable)"
-        )?;
+        dynamic.insert(site_id, constructors::Constructor::dynamic(decl, calls));
     }
-    s.push_str(&stubs);
     s.push_str(&funcs);
     s.push(')');
     let (bytes, mut map) = freeze::encode(&s, globals)?;
@@ -1317,8 +1264,8 @@ mod tests {
                   i32.const 4 i32.const 4 func.new 0 $t $e drop))"#;
         let (bytes, map) = encode(text, &mut Default::default()).unwrap();
         assert_eq!(map.len(), 2);
-        // One caller, two matchers, two runtime sites and one body.
-        assert_eq!(parse(&bytes).unwrap().1.len(), 6);
+        // One caller, two runtime sites and one shared candidate body.
+        assert_eq!(parse(&bytes).unwrap().1.len(), 4);
     }
 
     #[test]

@@ -241,8 +241,7 @@ impl Constructor {
             let site = site.declaration(m)?;
             writeln!(
                 out,
-                "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}],x[{2}])?;",
-                h - 3,
+                "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}])?;",
                 h - 2,
                 h - 1
             )?;
