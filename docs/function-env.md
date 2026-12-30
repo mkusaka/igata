@@ -75,8 +75,9 @@ and decoded code for structured and packed storage, multibyte array
 access, descriptor references, shared entity atomics and typed calls.
 A candidate cannot read a private payload through a struct operation.
 Rebinding happens before validation, including for acquire-release
-loads, stores, read-modify-write operations and fences. Phase-guarded
-atomic globals continue to use the runtime validator.
+loads, stores, read-modify-write operations and fences. Each [phase-guarded](../tests/guests/environment_phase.wat)
+atomic access checks the phase before touching storage. Both paths
+reject writes to a frozen binding and trap after its source expires.
 
 The [continuation fixture](../tests/guests/environment_cont.wat) covers
 every stack-switching instruction, including switch and label handlers,
@@ -141,6 +142,34 @@ signature. The debug compiler at `d49338f` took a median 5,714 ms for
 reduced the median to 370 ms. Each build translated the same WAT into
 seven fresh output directories on a shared worker. These measurements
 exclude downstream compilation of the generated Rust.
+
+### Compact hint selection
+
+The [comparison script](../scripts/workloads/hint_index.py) takes two
+compiler binaries as arguments. Each guest has 64 equal-length hints
+in reverse order. All bodies in a set share a prefix and differ in the
+penultimate arithmetic immediate. A successful call returns the supplied
+argument plus that immediate. The miss case changes the immediate to
+a valid value absent from the table. Each workload checks every result.
+
+Instabox [run 52723990956](https://github.com/mkusaka/igata/actions/runs/52723990956)
+compared `522ed968` to `749525d5` with the stable Rust toolchain and mold.
+The table reports medians over seven pairs in alternating order. Translation
+uses a debug compiler. Runtime uses release guests, with 12,000 installations
+and calls per sample. Source size sums generated Rust files before adding
+the driver.
+
+| Body | Matcher | Source bytes | Translation (ms) | Fixed (ms) | Rotating (ms) | Miss (ms) |
+|---|---|---:|---:|---:|---:|---:|
+| 7 bytes | Unrolled | 358,113 | 26.195 | 5.681 | 3.537 | 6.378 |
+| 7 bytes | Indexed | 323,496 | 17.758 | 1.761 | 1.668 | 1.940 |
+| 39 bytes | Unrolled | 401,428 | 50.408 | 9.580 | 5.178 | 11.097 |
+| 39 bytes | Indexed | 329,935 | 32.871 | 1.856 | 1.802 | 2.933 |
+
+The fixed case selects the last hint in the old order. Rotating selection
+visits all 64 values. These measurements cover the dense, equal-length
+case and include removal of the old guest matcher function. They do not
+predict speedups for unrelated code or guests without hints.
 
 ## Memory bindings
 

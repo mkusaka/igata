@@ -13,5 +13,6 @@ fn main() {
     }
     assert_eq!(vm.export_run(16, 8), Ok(42));
     assert_eq!(vm.export_run(48, 4), Ok(42));
+    assert_eq!(vm.export_run(56, 10), Ok(42));
     assert_eq!(vm.fork().export_saved(0), Err(Trap::Unreachable));
 }
