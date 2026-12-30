@@ -373,6 +373,8 @@ struct ColumnRule {
     id: Option<Column>,
     generated: Option<Rc<Formula>>,
     identity: Option<Box<Identity>>,
+    by_default:bool,
+    volatile:bool,
     required: bool,
     default: Option<Rc<Value>>,
 }
@@ -409,7 +411,7 @@ impl Identity {
 }
 impl ColumnRule {
     fn writable(&self) -> bool {
-        self.generated.is_none() && self.identity.is_none()
+        self.by_default || (self.generated.is_none() && self.identity.is_none())
     }
 }
 

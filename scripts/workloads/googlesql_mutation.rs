@@ -340,16 +340,18 @@ impl Analyzer {
         &mut self,
         s: &[u8],
         table: &Table,
-        rules: &[ColumnRule],
+        plan:&TableRules,
         db: &Execution<'_>,
         outer: &Row,
     ) -> ResultOf<Vec<Vec<Value>>> {
+        let rules=&plan.columns;
         self.reject_clauses(s, &["w_1241_32", "w_1241_102"])?;
         let mut targets = vec![];
         for c in self.list("w_1241_28", s)? {
             targets.push(index(table, &string(&self.read("w_915_9", &c)?)?)?);
         }
         let query = self.read("w_1241_51", s)?;
+        let mut defaults=BTreeSet::new();
         let values = if query.is_empty() {
             let mut rows = vec![];
             for item in self.list("w_1241_79", s)? {
@@ -358,7 +360,10 @@ impl Analyzer {
                 for val in self.list("w_1237_13", &item)? {
                     let expr = self.read("w_1015_12", &val)?;
                     let col = *targets.get(row.len()).ok_or("INSERT width mismatch")?;
-                    row.push(self.dml_value(&expr, &rules[col])?.eval(outer, db)?);
+                    if rules[col].by_default&&self.num("w_1293_23",&expr)?==61{
+                        defaults.insert((rows.len(),col));
+                        row.push(rules[col].value(db)?)
+                    }else{row.push(self.dml_value(&expr, &rules[col])?.eval(outer, db)?);}
                 }
                 rows.push(row);
             }
@@ -369,7 +374,7 @@ impl Analyzer {
         };
         values
             .into_iter()
-            .map(|values| {
+            .enumerate().map(|(n,values)| {
                 if values.len() != targets.len() {
                     return Err("INSERT width mismatch".into());
                 }
@@ -377,6 +382,7 @@ impl Analyzer {
                 for (&col, value) in targets.iter().zip(values) {
                     row[col] = value
                 }
+                plan.generate_for(&mut row,db,|i,r| !r.by_default||!targets.contains(&i)||defaults.contains(&(n,i)))?;
                 Ok(row)
             })
             .collect()
@@ -553,11 +559,10 @@ impl Analyzer {
         };
         if kind == 64 {
             let mut conflict = self.conflict(s, &scan, original, &rules[i], db)?;
-            let rows = self.insert_rows(s, original, &rules[i].columns, db, outer)?;
+            let rows = self.insert_rows(s, original, &rules[i], db, outer)?;
             let mut n = 0;
             table.rows = original.rows.clone();
-            for mut row in rows {
-                rules[i].generate(&mut row, db)?;
+            for row in rows {
                 if let Some(plan) = &mut conflict {
                     let Some((pos, verb)) = plan.apply(&mut table, row, &rules[i], outer, db)?
                     else {
@@ -743,6 +748,7 @@ impl Analyzer {
         let mut rule = ColumnRule::default();
         let generated = self.read("w_920_15", c)?;
         if !generated.is_empty() {
+            rule.by_default=self.num("w_1115_10",&generated)?==2;
             let id = self.read("w_1115_12", &generated)?;
             if !id.is_empty() {
                 let mut number = |method: &str| -> ResultOf<i128> {
@@ -772,11 +778,7 @@ impl Analyzer {
                     ty,
                 }));
             } else {
-                if self.num("w_1115_10", &generated)? != 1
-                    || !matches!(self.num("w_1115_22", &generated)?, 1 | 2)
-                {
-                    return Err("expected a deterministic GENERATED ALWAYS expression".into());
-                }
+                rule.volatile=self.num("w_1115_22",&generated)?==3;
                 let expr = self.read("w_1115_8", &generated)?;
                 rule.generated = Some(self.formula(&expr)?);
             }
@@ -808,6 +810,7 @@ impl Analyzer {
         };
         let table = &mut tables[i];
         db.rows(table.rows.len())?;
+        let mut added=BTreeSet::new();
         for action in self.list("w_847_10", s)? {
             let kind = self.num("w_1293_23", &action)?;
             db.work(table.rows.len())?;
@@ -855,6 +858,7 @@ impl Analyzer {
                     for row in &mut table.rows {
                         row.push(rule.value(db)?)
                     }
+                    added.insert(rule.id);
                     checks.push(rule);
                 }
                 139 => {
@@ -878,10 +882,12 @@ impl Analyzer {
                         return Err("column used by a CHECK or generated expression".into());
                     }
                     let checks = &mut rules[i].columns;
-                    if matches!(kind, 182 | 199 | 200) && !checks[pos].writable() {
+                    if matches!(kind, 182 | 199 | 200) && (checks[pos].generated.is_some()||checks[pos].identity.is_some()) {
                         return Err("cannot set the type or default of a generated column".into());
                     }
                     if kind == 244 {
+                        checks[pos].by_default=false;
+                        checks[pos].volatile=false;
                         if checks[pos].generated.take().is_none()
                             && checks[pos].identity.take().is_none()
                         {
@@ -952,7 +958,7 @@ impl Analyzer {
         }
         rules[i].plan()?;
         for row in &mut tables[i].rows {
-            rules[i].generate(row, db)?;
+            rules[i].generate_for(row, db,|_,r| added.contains(&r.id)||(!r.volatile&&!r.by_default))?;
         }
         Ok(Change::Catalog(tables, 0))
     }
@@ -1081,7 +1087,7 @@ impl Analyzer {
                 for (pos, expr) in items {
                     output[*pos] = expr.eval(row, db)?
                 }
-                rules[i].generate(&mut output, db)?;
+                rules[i].generate_for(&mut output,db,|i,r| !r.by_default||!items.iter().any(|(col,_)|*col==i))?;
                 result.rows.push(output);
                 count += 1;
             }
