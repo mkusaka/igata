@@ -47,7 +47,7 @@ pub fn fallback(
             let lowered = super::phase::lower(text)?;
             return super::freeze::encode(&lowered, globals);
         }
-        if word == "func.new" {
+        if matches!(word, "func.new" | "env") {
             return super::function_env::encode(text, globals);
         }
         draft |= word == "ref.freeze"

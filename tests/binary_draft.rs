@@ -115,6 +115,18 @@ fn string_section_globals_and_literals() {
 }
 
 #[test]
+fn unused_environment_checks_bindings_without_requiring_code_memory() {
+    let b = module(&[
+        (1, FUNC),
+        (3, &[1, 0]),
+        (14, &[0, 2, 0, 0, 5, 0]),
+        (7, EXPORT),
+        (10, &code(&[0x41, 43])),
+    ]);
+    run("jit-interface", &b, 43);
+}
+
+#[test]
 fn finite_code_environment() {
     let b = module(&[
         (1, &[2, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f]),

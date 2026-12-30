@@ -328,6 +328,37 @@ fn signature(m: &Module, sig: &FuncType) -> String {
     )
 }
 
+// Check a complete body without reading beyond it. The first comparison
+// supplies the accumulator. At most three narrower loads cover the tail.
+fn match_bytes(out: &mut String, mem: &str, mut bytes: &[u8]) -> Res<()> {
+    let mut offset = 0;
+    for (size, load, ty) in [
+        (8, "i64.load", "i64"),
+        (4, "i32.load", "i32"),
+        (2, "i32.load16_u", "i32"),
+        (1, "i32.load8_u", "i32"),
+    ] {
+        while bytes.len() >= size {
+            let mut word = [0; 8];
+            word[..size].copy_from_slice(&bytes[..size]);
+            let value = i64::from_le_bytes(word);
+            write!(
+                out,
+                "local.get 0 {load} {mem} offset={offset} {ty}.const {value} {ty}.eq "
+            )?;
+            if offset != 0 {
+                out.push_str("i32.and ");
+            }
+            bytes = &bytes[size..];
+            offset += size;
+        }
+    }
+    if offset == 0 {
+        return Err("empty precompiled body".into());
+    }
+    Ok(())
+}
+
 pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
     use TokenKind::{BlockComment, Id, LineComment, RParen, Whitespace};
     let mut tokens = vec![];
@@ -353,6 +384,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     let mut s = String::new();
     let mut envs = BTreeMap::new();
     let mut sites = vec![];
+    let mut call_ranges = Vec::new();
     let mut candidates = vec![];
     while i + 1 < tokens.len() {
         if word(i) == "(" && word(i + 1) == "env" {
@@ -383,7 +415,9 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             continue;
         }
         if word(i) == "func.new" {
+            let begin = s.len();
             write!(s, "call {prefix}{} ", sites.len())?;
+            call_ranges.push(begin..s.len());
             sites.push((name(i + 1)?, name(i + 2)?, name(i + 3)?));
             i += 4;
             continue;
@@ -404,7 +438,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                     _ => {}
                 }
             }
-            if bytes.len() <= 4096 && candidates.len() < 64 {
+            if bytes.len() <= 4096 && candidates.len() < 64 && !candidates.contains(&bytes) {
                 candidates.push(bytes);
             }
         }
@@ -412,12 +446,12 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         s.push(' ');
         i += 1;
     }
-    if tokens.last().is_none_or(|t| t.kind != RParen) || sites.is_empty() {
+    if tokens.last().is_none_or(|t| t.kind != RParen) {
         return Err("invalid function environment".into());
     }
     // Candidate segments are optional hints. Bound compile-time work
     // without rejecting modules that can use the generated decoder.
-    candidates.truncate(64 / sites.len());
+    candidates.truncate(64 / sites.len().max(1));
     let mut probe = s.clone();
     // Resolve every binding even if no valid candidate happens to use it.
     // Probe exports are never present in the generated guest.
@@ -434,11 +468,59 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             }
         }
     }
-    for (i, (mem, ty, _)) in sites.iter().enumerate() {
-        write!(
-            probe,
-            "(func {prefix}{i} (param i32 i32) (result (ref {ty})) memory.size {mem} drop "
-        )?;
+    // A numeric type binding cannot refer to the implicit signatures of
+    // the private probe functions. Count types before adding any probes.
+    // At this stage only declarations matter, so the eventual calls can
+    // be replaced with nops. Named imports use the WAT resolver directly.
+    let numeric = envs
+        .values()
+        .flat_map(|e| &e.types)
+        .any(|t| !t.starts_with('$'));
+    let mut unused = None;
+    let type_limit = if sites.is_empty() || numeric {
+        let mut decls = String::with_capacity(s.len() + 1);
+        let mut at = 0;
+        for range in call_ranges {
+            decls.push_str(&s[at..range.start]);
+            decls.push_str("nop ");
+            at = range.end;
+        }
+        decls.push_str(&s[at..]);
+        decls.push(')');
+        let original = if sites.is_empty() {
+            freeze::encode(&decls, globals)?
+        } else {
+            freeze::encode(&decls, &mut Default::default())?
+        };
+        let mut count = 0;
+        for section in Parser::new(0).parse_all(&original.0) {
+            match section? {
+                Payload::TypeSection(types) => {
+                    for group in types {
+                        count += group?.types().len();
+                    }
+                    break;
+                }
+                Payload::CodeSectionStart { .. } => break,
+                _ => {}
+            }
+        }
+        if sites.is_empty() {
+            unused = Some(original);
+        }
+        count
+    } else {
+        usize::MAX
+    };
+    for i in 0..sites.len().max(1) {
+        if let Some((mem, ty, _)) = sites.get(i) {
+            write!(
+                probe,
+                "(func {prefix}{i} (param i32 i32) (result (ref {ty})) memory.size {mem} drop "
+            )?;
+        } else {
+            probe.push_str("(func ");
+        }
         if i == 0 {
             // Core WAT cannot export types. Let its name resolver resolve
             // references in the body of a throwaway probe instead.
@@ -456,7 +538,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     let (m, bodies) = parse(&bytes)?;
     let offset = bodies
         .len()
-        .checked_sub(sites.len() + nested.len())
+        .checked_sub(sites.len().max(1) + nested.len())
         .ok_or("invalid site count")?;
     // Numeric bindings must not reach the private site functions appended
     // to the probe. Parse WAT numbers exactly, including hexadecimal indices.
@@ -482,8 +564,11 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     }
     let mut bound_types = Vec::new();
     let mut refs = bodies[offset].1.get_operators_reader()?;
-    refs.read()?;
-    refs.read()?;
+    if !sites.is_empty() {
+        refs.read()?;
+        refs.read()?;
+    }
+    let type_count = type_limit.min(m.types.len());
     for env in envs.values() {
         let mut ids = Vec::new();
         for _ in &env.types {
@@ -494,15 +579,26 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 return Err("missing type binding".into());
             };
             let id = idx.as_module_index().ok_or("invalid type binding")?;
+            if id as usize >= type_count {
+                return Err("type outside original module".into());
+            }
             ids.push(id);
             refs.read()?;
         }
         bound_types.push(ids);
     }
+    if let Some(original) = unused {
+        return Ok(original);
+    }
     let mut dynamic = constructors::Map::new();
     let mut funcs = String::new();
     let mut stubs = String::new();
-    for (i, &(mem, ty, id)) in sites.iter().enumerate() {
+    // Lower each (environment, signature, body) once. Separate sites
+    // still receive separate identity and code-memory checks.
+    let mut code_memories = Vec::new();
+    let mut matches = BTreeMap::new();
+    let mut pending = Vec::new();
+    for (i, &(_, ty, id)) in sites.iter().enumerate() {
         let env = envs.get(id).ok_or("unknown environment")?;
         let Operator::MemorySize { mem: index } =
             bodies[offset + i].1.get_operators_reader()?.read()?
@@ -510,71 +606,76 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             return Err("invalid code memory".into());
         };
         let memory = m.memories.get(index as usize).ok_or("unknown memory")?;
+        code_memories.push((index, memory));
+        // Shared code requires a single locked snapshot. Independent
+        // candidate loads could otherwise observe torn instructions.
+        if memory.shared || matches.contains_key(&(id, ty)) {
+            continue;
+        }
+        matches.insert((id, ty), Vec::new());
+        for (j, data) in candidates.iter().enumerate() {
+            let Ok(code) = body(data, env) else { continue };
+            let label = format!("{prefix}{i}_{j}");
+            let f = format!("(func {label} (type {ty}) {code})(elem declare func {label})");
+            pending.push(((id, ty), data, label, f));
+        }
+    }
+    if !pending.is_empty() {
+        // One module parse supplies independent validators for every
+        // candidate. Rejecting a body does not disqualify its neighbors.
+        probe.pop();
+        for (_, _, _, f) in &pending {
+            probe.push_str(f);
+        }
+        probe.push(')');
+        let (mut trial, nested) = freeze::encode(&probe, &mut Default::default())?;
+        half_lower::decode(&mut trial)?;
+        let (_, fs) = parse(&trial)?;
+        let start = fs
+            .len()
+            .checked_sub(nested.len() + pending.len())
+            .ok_or("invalid candidate count")?;
+        for ((key, data, label, f), (func, b)) in
+            pending.into_iter().zip(fs.into_iter().skip(start))
+        {
+            if func.into_validator(Default::default()).validate(&b).is_ok() {
+                funcs.push_str(&f);
+                matches
+                    .get_mut(&key)
+                    .ok_or("missing candidate site")?
+                    .push((data, label));
+            }
+        }
+    }
+    for (i, &(mem, ty, id)) in sites.iter().enumerate() {
+        let env = envs.get(id).ok_or("unknown environment")?;
+        let (index, memory) = code_memories[i];
         let at = memory.index_type();
         write!(
             s,
             "(func {prefix}{i} (param {at} {at}) (result (ref {ty})) local.get 0 local.get 1 "
         )?;
-        // Independent loads cannot establish a consistent snapshot of
-        // shared code. The runtime takes a single lock for such sites.
         let hints = if memory.shared {
             &[][..]
         } else {
-            &candidates[..]
+            matches[&(id, ty)].as_slice()
         };
-        let mut matching = false;
-        for (j, data) in hints.iter().enumerate() {
-            let Ok(code) = body(data, env) else { continue };
-            let label = format!("{prefix}{i}_{j}");
-            // Validate each generated body as a separate, unexported function.
-            let f = format!("(func {label} (type {ty}) {code})(elem declare func {label})");
-            let (mut trial, nested) = freeze::encode(
-                &format!("{}{f})", &probe[..probe.len() - 1]),
-                &mut Default::default(),
-            )?;
-            half_lower::decode(&mut trial)?;
-            let (_, fs) = parse(&trial)?;
-            let Some((func, b)) = fs.into_iter().nth_back(nested.len()) else {
-                continue;
-            };
-            if func
-                .into_validator(Default::default())
-                .validate(&b)
-                .is_err()
-            {
-                continue;
+        let matching = !hints.is_empty();
+        if matching {
+            s.push_str("block (result funcref) ");
+        }
+        // A single length guard covers every hint of that size.
+        let mut lengths = BTreeMap::<_, Vec<_>>::new();
+        for &(data, ref label) in hints {
+            lengths.entry(data.len()).or_default().push((data, label));
+        }
+        for (len, same_size) in lengths {
+            write!(s, "local.get 1 {at}.const {len} {at}.eq if ")?;
+            for (data, label) in same_size {
+                match_bytes(&mut s, mem, data)?;
+                write!(s, "if ref.func {label} br 2 end ")?;
             }
-            funcs.push_str(&f);
-            // Branch out of the equality and length guards with the
-            // selected target. Every candidate shares one registry site.
-            if !matching {
-                matching = true;
-                s.push_str("block (result funcref) ");
-            }
-            write!(
-                s,
-                "local.get 1 {at}.const {} {at}.eq if i32.const 1 ",
-                data.len()
-            )?;
-            // Compare full little-endian words and the exact tail. The
-            // address remains a Wasm operand with checked displacements.
-            let (words, tail) = data.as_chunks::<8>();
-            for (k, &word) in words.iter().enumerate() {
-                let value = i64::from_le_bytes(word);
-                write!(
-                    s,
-                    "local.get 0 i64.load {mem} offset={} i64.const {value} i64.eq i32.and ",
-                    k * 8
-                )?;
-            }
-            for (j, &byte) in tail.iter().enumerate() {
-                let k = data.len() - tail.len() + j;
-                write!(
-                    s,
-                    "local.get 0 i32.load8_u {mem} offset={k} i32.const {byte} i32.eq i32.and "
-                )?;
-            }
-            write!(s, "if ref.func {label} br 2 end end ")?;
+            s.push_str("end ");
         }
         // Preserve environment-local indices, including repeated names.
         let k = envs
@@ -761,6 +862,46 @@ mod tests {
         assert!(validate(
             &module.replace("(memory 1)", "(memory 1 1 shared)")
         ));
+    }
+
+    #[test]
+    fn identical_hints_share_one_specialization_and_bad_neighbors_are_skipped() {
+        let text = r#"(module
+            (type $t (func (result i32)))
+            (memory 1) (env $e)
+            (data $code_bad "\00\42\00\0b")
+            (data $code_a "\00\41\2a\0b")
+            (data $code_b "\00\41\2a\0b")
+            (func i32.const 0 i32.const 4 func.new 0 $t $e drop
+                  i32.const 4 i32.const 4 func.new 0 $t $e drop))"#;
+        let (bytes, map) = encode(text, &mut Default::default()).unwrap();
+        assert_eq!(map.len(), 2);
+        // One caller, two matchers, two runtime sites and one body.
+        assert_eq!(parse(&bytes).unwrap().1.len(), 6);
+    }
+
+    #[test]
+    fn unused_environments_validate_without_emitting_helpers() {
+        let text = r#"(module (type $t (func)) (func $f (type $t)) (env $e (type $t) (func $f)))"#;
+        let (bytes, map) = encode(text, &mut Default::default()).unwrap();
+        assert!(map.is_empty());
+        assert_eq!(parse(&bytes).unwrap().1.len(), 1);
+        for invalid in [
+            text.replace("(type $t) (func $f)", "(type 9) (func $f)"),
+            text.replace("(func $f)))", "(func 1)))"),
+            "(module (env $e (type 0)))".to_string(),
+            "(module (memory 1) (type $t (func)) (env $e (type 1))
+             (func (type $t) i32.const 0 i32.const 0 func.new 0 $t $e drop))"
+                .to_string(),
+            "(module (memory 1) (type $t (func)) (env $e (type 9999))
+             (func i32.const 0 i32.const 0 func.new 0 $t $e drop))"
+                .to_string(),
+        ] {
+            assert!(
+                encode(&invalid, &mut Default::default()).is_err(),
+                "{invalid}"
+            );
+        }
     }
 
     #[test]

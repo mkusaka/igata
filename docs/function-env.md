@@ -33,10 +33,13 @@ starting with the local declaration vector and ending with the final
 and calls function zero in the environment. Invoking `run` with 21
 returns 42.
 
-The runtime compares the requested length and memory contents against
-eligible bodies for that site. It compares eight bytes per unaligned
-little-endian load, then any remaining bytes individually. All reads
-use checked Wasm displacements. An out-of-bounds read traps. If no
+The translator deduplicates byte sequences and validates candidates in
+one module parse. Each function has its own validator, so malformed hints
+do not affect their neighbors. Sites using the same environment and
+signature share the translated implementation. Runtime selection groups
+eligible bodies by length and compares the input bytes with unaligned
+little-endian loads of eight bytes, then four, two and one as needed.
+All reads use checked Wasm displacements. An out-of-bounds read traps. If no
 candidate matches, the decoder reads the complete byte range from
 guest memory before publishing a reference. Shared code memory always
 uses this second path. One lock covers the entire copy. Validation and
@@ -100,6 +103,19 @@ peak resident memory for the same two workloads fell from about 87 MiB
 to 62 MiB. Separate-process timings on the shared worker varied widely
 and sometimes reversed the ordering for misses. The cache provides a
 clearer gain for identical bodies.
+
+### Translation measurements
+
+The earlier translator reparsed the complete guest for each candidate.
+A synthetic core module contained 500 identity functions, a memory,
+one exported installation site and 64 seven-byte hints. Each hint
+returned its i32 argument plus a different constant from 0 through 63.
+The site used a named empty environment and the ordinary i32 unary
+signature. The debug compiler at `d49338f` took a median 5,714 ms for
+`igata compile`. Batching validation and grouping the byte comparisons
+reduced the median to 370 ms. Each build translated the same WAT into
+seven fresh output directories on a shared worker. These measurements
+exclude downstream compilation of the generated Rust.
 
 ## Memory bindings
 
@@ -173,8 +189,11 @@ invalid targets, nulls and reuse.
 ## Validation and limits
 
 - Bindings may use names or indices. The translator checks bindings
-  even if no candidate references them. Numeric function bindings may
-  not point at the generated site helpers. Missing bindings fail the
+  even when no instruction uses their environment. An unused environment
+  requires no code memory and leaves no generated functions. Numeric function bindings may
+  not point at the generated site helpers. Numeric type bindings are
+  checked against the original declarations before helper signatures
+  are added. Missing bindings fail the
   module. A candidate referring outside the declared environment is
   ineligible at that site.
 - Candidate bodies support up to 256 additional scalar or vector locals,
