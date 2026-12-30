@@ -69,6 +69,14 @@ impl<H: Host> Instance<H> {
     fn task(&mut self) -> R<&mut Task> {
         self.scheduler().task.as_mut().ok_or(BAD)
     }
+    fn context_slot(&mut self, slot: usize) -> R<&mut u64> {
+        let s = self.scheduler();
+        let storage = match &mut s.adapter_context {
+            Some(context) => context,
+            None => &mut s.task.as_mut().ok_or(BAD)?.context,
+        };
+        storage.get_mut(slot).ok_or(BAD)
+    }
     fn task_sig(&mut self) -> R<Sig> {
         let (_, _, sig) = LIFT.get(self.task()?.lift).ok_or(BAD)?;
         Ok(*sig)
@@ -540,7 +548,7 @@ impl<H: Host> Instance<H> {
         let one = |v: u32| Ok(vec![v as u64]);
         match op {
             Get(slot, narrow) => {
-                let value = *self.task()?.context.get(slot).ok_or(BAD)?;
+                let value = *self.context_slot(slot)?;
                 if narrow && value > u32::MAX as u64 {
                     return Err(BAD);
                 }
@@ -548,7 +556,7 @@ impl<H: Host> Instance<H> {
             }
             Set(slot, narrow) => {
                 let raw = *args.first().ok_or(BAD)?;
-                *self.task()?.context.get_mut(slot).ok_or(BAD)? =
+                *self.context_slot(slot)? =
                     if narrow { raw as u32 as u64 } else { raw };
             }
             Pressure(inc) => {
