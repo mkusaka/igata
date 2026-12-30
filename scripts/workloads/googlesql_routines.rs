@@ -8,9 +8,8 @@ impl Analyzer {
         rules: &[TableRules],
         routines: &Routines,
     ) -> ResultOf<Self> {
-        let mut a = Self::new(tables, rules)?;
+        let mut a = Self::new_with_files(tables, rules, &routines.files)?;
         a.session = routines.session.clone();
-        a.install_files(&routines.files)?;
         a.register_definitions(tables, &routines.definitions)?;
         Ok(a)
     }

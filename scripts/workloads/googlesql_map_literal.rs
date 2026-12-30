@@ -82,6 +82,19 @@ impl Analyzer {
                 Uuid(SqlUuid(bytes))
             }
             Type::String => Text(string(&self.read("w_1572_158", p)?)?),
+            Type::Message(_)=>{
+                // ValueProto holds exactly one typed field. The descriptor
+                // already establishes its type, so skip the complete wire tag.
+                let data=self.read("w_10_19",p)?;
+                let bytes=take_field(10,&data)?.0;
+                let last=bytes.iter().position(|b|*b<128).ok_or("invalid message tag")?;
+                if last>=5||bytes[0]&7!=2{return Err("invalid message tag".into())}
+                let (wire,tail)=take_field(bytes[last],&bytes[last..])?;
+                if !tail.is_empty(){return Err("unexpected message payload".into())}
+                let value=Value::Message(wire.to_vec());
+                dynamic::validate_message(&self.descriptors,ty,&value)?;
+                value
+            }
             Type::Bytes => {
                 let bytes = self.read("w_1572_14", p)?;
                 Bytes(if bytes.is_empty() {

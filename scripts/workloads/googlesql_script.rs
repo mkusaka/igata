@@ -362,11 +362,13 @@ impl Analyzer {
         // A typed catalog constant lets GoogleSQL resolve column shadowing.
         // The native expression decoder substitutes the current value.
         let ty = match ty {
-            VariableType::Regular(ty) => catalog_type(&mut self.vm, &self.factory, *ty)?,
+            VariableType::Regular(ty) => {
+                catalog_type(&mut self.vm, &self.factory, &self.messages, *ty)?
+            }
             VariableType::Loop(fields) => {
                 let mut request = encode(10, &self.factory);
                 for (name, ty) in fields {
-                    let ty = catalog_type(&mut self.vm, &self.factory, *ty)?;
+                    let ty = catalog_type(&mut self.vm, &self.factory, &self.messages, *ty)?;
                     let mut field = encode(10, name.as_bytes());
                     field.extend(encode(18, take_field(10, &ty)?.0));
                     request.extend(encode(18, &field));
@@ -489,7 +491,7 @@ impl Script<'_> {
     fn install(&mut self) -> ResultOf<()> {
         if let Some(message) = &self.message {
             let a = &mut self.db.analyzer;
-            let ty = catalog_type(&mut a.vm, &a.factory, Type::String)?;
+            let ty = catalog_type(&mut a.vm, &a.factory, &a.messages, Type::String)?;
             let mut req = encode(10, &a.options);
             req.extend(encode(18, b"error"));
             req.extend(encode(18, b"message"));
