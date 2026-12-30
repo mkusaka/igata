@@ -130,6 +130,12 @@ TIMESTAMP_TRUNC across daylight saving, signed intervals, typed inputs and
 GENERATE_TIMESTAMP_ARRAY. CURRENT_TIMESTAMP and its civil equivalents read
 a single clock value per execution context.
 
+[Temporal formatting](../scripts/workloads/googlesql_format.rs) supports
+PARSE_DATE, PARSE_TIME, PARSE_DATETIME and PARSE_TIMESTAMP and their
+FORMAT counterparts. Tests cover weekday and month names, ISO week dates,
+AM and PM, fixed and variable fractional seconds, numeric offsets and SAFE
+conversion. Unsupported format directives return an error.
+
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. A JSON null differs from a
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each

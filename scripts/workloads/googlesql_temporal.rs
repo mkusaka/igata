@@ -2,6 +2,8 @@
 use super::*;
 use std::{fmt, str::FromStr};
 
+#[path = "googlesql_format.rs"]
+mod formatting;
 const SECOND: i64 = 1_000_000;
 const MINUTE: i64 = 60 * SECOND;
 const HOUR: i64 = 60 * MINUTE;
@@ -366,7 +368,15 @@ fn truncate(v: &Value, id: i64, part: &str, z: Zone) -> ResultOf<Value> {
 pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
-        "current_timestamp"
+        "format_date"
+            | "format_time"
+            | "format_datetime"
+            | "format_timestamp"
+            | "parse_date"
+            | "parse_time"
+            | "parse_datetime"
+            | "parse_timestamp"
+            | "current_timestamp"
             | "current_date"
             | "current_time"
             | "current_datetime"
@@ -422,6 +432,14 @@ fn factor(name: &str) -> i64 {
 }
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     Ok(match (name, args) {
+        (
+            "format_date" | "format_time" | "format_datetime" | "format_timestamp",
+            [Text(fmt), v, rest @ ..],
+        ) => formatting::format(fmt, v, rest, db)?,
+        (
+            "parse_date" | "parse_time" | "parse_datetime" | "parse_timestamp",
+            [Text(fmt), Text(s), rest @ ..],
+        ) => formatting::parse(name, fmt, s, rest, db)?,
         ("current_timestamp" | "current_date" | "current_time" | "current_datetime", rest) => {
             let stamp = *db.now.get_or_init(|| {
                 let elapsed = std::time::SystemTime::now()
