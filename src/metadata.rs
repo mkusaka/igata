@@ -1,299 +1,166 @@
-//! Advisory WebAssembly custom sections. No hint is validation evidence.
-use super::{Module, Res};
-use std::collections::{BTreeMap, BTreeSet};
-use wasmparser::{BinaryReader, KnownCustom, Name, Operator, Parser, Payload};
-
-const PRIORITY: &str = "metadata.code.compilation_priority";
-const FREQUENCY: &str = "metadata.code.instr_freq";
-const TARGETS: &str = "metadata.code.call_targets";
-
-#[derive(Debug)]
-enum Hint {
-    Priority {
-        compilation: u32,
-        optimization: Option<u32>,
-    },
-    Frequency(u8),
-    Targets(BTreeMap<u32, u32>),
-}
-
-// Parse only the known prefix of extensible records. Never allocate according
-// to a count in an untrusted custom section.
-fn hint(name: &str, offset: u32, mut value: BinaryReader<'_>) -> Option<Hint> {
-    match name {
-        PRIORITY if offset == 0 => {
-            let compilation = value.read_var_u32().ok()?;
-            let optimization = if value.eof() {
-                None
-            } else {
-                Some(value.read_var_u32().ok()?)
-            };
-            Some(Hint::Priority {
-                compilation,
-                optimization,
-            })
-        }
-        FREQUENCY => {
-            let n = value.read_u8().ok()?;
-            matches!(n, 0..=64 | 127).then_some(Hint::Frequency(n))
-        }
-        TARGETS => {
-            let mut targets = BTreeMap::new();
-            let mut remaining = 100_u32;
-            while !value.eof() {
-                let id = value.read_var_u32().ok()?;
-                let share = value.read_var_u32().ok()?;
-                remaining = remaining.checked_sub(share)?;
-                if targets.insert(id, share).is_some() {
-                    return None;
-                }
-            }
-            Some(Hint::Targets(targets))
-        }
-        _ => None,
-    }
-}
-
-type Hints = BTreeMap<(u32, u32), Hint>;
-
-fn decode(name: &str, bytes: &[u8]) -> Option<Hints> {
-    let mut input = BinaryReader::new(bytes, 0);
-    let mut hints = Hints::new();
-    let mut last = None;
-    for _ in 0..input.read_var_u32().ok()? {
-        let func = input.read_var_u32().ok()?;
-        if last.is_some_and(|i| func <= i) {
-            return None;
-        }
-        last = Some(func);
-        let mut prev = None;
-        for _ in 0..input.read_var_u32().ok()? {
-            let offset = input.read_var_u32().ok()?;
-            if prev.is_some_and(|o| offset <= o) {
-                return None;
-            }
-            prev = Some(offset);
-            let value = input.read_reader().ok()?;
-            if let Some(h) = hint(name, offset, value) {
-                hints.insert((func, offset), h);
-            }
-        }
-    }
-    input.eof().then_some(hints)
-}
-
-pub(super) fn apply(bytes: &[u8], m: &mut Module) -> Res<()> {
-    let mut sections = BTreeMap::new();
-    for payload in Parser::new(0).parse_all(bytes) {
-        if let Payload::CustomSection(s) = payload?
-            && matches!(s.name(), PRIORITY | FREQUENCY | TARGETS)
-        {
-            // An ambiguous duplicate has no effect, regardless of order.
-            sections
-                .entry(s.name())
-                .and_modify(|v| *v = None)
-                .or_insert_with(|| decode(s.name(), s.data()));
-        }
-    }
-    if sections.is_empty() {
-        return Ok(());
-    }
-    let mut sites = BTreeMap::<u32, BTreeMap<u32, Site>>::new();
-    let mut priorities = BTreeMap::new();
-    let mut once = BTreeSet::new();
-    let defined = |id: u32| (m.imports.len()..m.funcs.len()).contains(&(id as usize));
-    for ((func, offset), h) in sections.into_values().flatten().flatten() {
-        if !defined(func) {
-            continue;
-        }
-        match h {
-            Hint::Priority {
-                optimization: Some(127),
-                ..
-            } => {
-                once.insert(func as usize);
-            }
-            Hint::Priority {
-                compilation,
-                optimization,
-            } => {
-                // Prefer sampled optimization priority over startup order.
-                priorities.insert(
-                    func,
-                    (optimization.is_none(), optimization.unwrap_or(compilation)),
-                );
-            }
-            Hint::Frequency(n) => {
-                sites
-                    .entry(func)
-                    .or_default()
-                    .entry(offset)
-                    .or_default()
-                    .freq = Some(n)
-            }
-            Hint::Targets(t) => {
-                sites
-                    .entry(func)
-                    .or_default()
-                    .entry(offset)
-                    .or_default()
-                    .targets = t
-            }
-        }
-    }
-    if let Some(&best) = priorities.values().min() {
-        m.hot.extend(
-            priorities
-                .into_iter()
-                .filter(|(_, p)| *p == best)
-                .map(|(f, _)| f as usize),
-        );
-    }
-    if sites.is_empty() {
-        return Ok(());
-    }
-    let mut id = m.imports.len() as u32;
-    for payload in Parser::new(0).parse_all(bytes) {
-        let Payload::CodeSectionEntry(body) = payload? else {
-            continue;
-        };
-        let func = id;
-        id += 1;
-        let Some(hints) = sites.get(&func) else {
-            continue;
-        };
-        let mut freq = 32;
-        for op in body.get_operators_reader()?.into_iter_with_offsets() {
-            let (op, position) = op?;
-            let offset = (position - body.range().start) as u32;
-            let site = hints.get(&offset);
-            if let Some(n) = site.and_then(|s| s.freq) {
-                freq = n;
-            }
-            use Operator::*;
-            match op {
-                Call { function_index } if freq > 32 && defined(function_index) => {
-                    m.hot.insert(function_index as usize);
-                }
-                Loop { .. } if freq > 32 => {
-                    m.hot.insert(func as usize);
-                }
-                CallIndirect { type_index, .. } | CallRef { type_index } if freq >= 32 => {
-                    if let Some(site) = site {
-                        for (&target, &share) in &site.targets {
-                            // This only changes the code generation budget. The
-                            // original table lookup and signature check remain.
-                            if defined(target)
-                                && likely(freq, share)
-                                && m.signatures.get(type_index as usize)
-                                    == Some(&m.canonical(m.funcs[target as usize]))
-                            {
-                                m.hot.insert(target as usize);
-                            }
-                        }
-                    }
-                }
-                Br { .. }
-                | BrIf { .. }
-                | BrTable { .. }
-                | If { .. }
-                | Else
-                | End
-                | Return
-                | Unreachable
-                | Throw { .. }
-                | ThrowRef
-                | ReturnCall { .. }
-                | ReturnCallRef { .. }
-                | ReturnCallIndirect { .. }
-                | BrOnNull { .. }
-                | BrOnNonNull { .. }
-                | BrOnCast { .. }
-                | BrOnCastFail { .. } => freq = 32,
-                _ => {}
-            }
-        }
-    }
-    m.hot.retain(|id| !once.contains(id));
-    Ok(())
-}
+//! Optional validation of debugging metadata. Core execution does not
+//! require understanding custom sections, so callers opt into this check.
+use crate::Res;
+use std::collections::BTreeSet;
+use wasmparser::{BinaryReader, CompositeInnerType, Operator, Parser, Payload, TypeRef};
 
 #[derive(Default)]
-struct Site {
-    freq: Option<u8>,
-    targets: BTreeMap<u32, u32>,
+struct Spaces {
+    counts: [u32; 14],
+    types: Vec<(Option<u32>, Option<u32>)>,
+    functions: Vec<u32>,
+    tags: Vec<u32>,
+    locals: Vec<u32>,
+    labels: Vec<u32>,
+    hints: BTreeSet<(u32, u32)>,
 }
 
-fn likely(freq: u8, share: u32) -> bool {
-    // At least half a call per entry. Cap the shift once 1% suffices.
-    (share << (freq - 32).min(6)) >= 50
-}
-
-fn debug_name(name: &str) -> String {
-    if name.contains(['/', '\\']) {
-        return "\"<path>\"".into();
+fn next(input: &mut BinaryReader<'_>, previous: &mut Option<u32>, bound: u32) -> Res<u32> {
+    let id = input.read_var_u32()?;
+    if id >= bound || previous.is_some_and(|prev| id <= prev) {
+        return Err("out of bounds, duplicate or unordered metadata index".into());
     }
-    format!("{name:?}")
+    *previous = Some(id);
+    Ok(id)
 }
 
-fn names(subsection: Name<'_>) {
-    use Name::*;
-    let (kind, direct, indirect) = match subsection {
-        Module { name, .. } => {
-            println!("name module {}", debug_name(name));
-            return;
-        }
-        Function(m) => ("function", Some(m), None),
-        Local(m) => ("local", None, Some(m)),
-        Label(m) => ("label", None, Some(m)),
-        Type(m) => ("type", Some(m), None),
-        Table(m) => ("table", Some(m), None),
-        Memory(m) => ("memory", Some(m), None),
-        Global(m) => ("global", Some(m), None),
-        Element(m) => ("element", Some(m), None),
-        Data(m) => ("data", Some(m), None),
-        Field(m) => ("field", None, Some(m)),
-        Tag(m) => ("tag", Some(m), None),
-        Parameter(m) => ("parameter", None, Some(m)),
-        TagParameter(m) => ("tag-parameter", None, Some(m)),
-        Unknown { .. } => return,
-    };
-    for n in direct.into_iter().flatten().map_while(Result::ok) {
-        println!("name {kind} {} {}", n.index, debug_name(n.name));
+impl Spaces {
+    fn params(&self, ty: u32) -> Res<u32> {
+        self.types.get(ty as usize).and_then(|t| t.0).ok_or_else(|| "expected function type".into())
     }
-    for group in indirect.into_iter().flatten().map_while(Result::ok) {
-        for n in group.names.map_while(Result::ok) {
-            println!(
-                "name {kind} {}.{} {}",
-                group.index,
-                n.index,
-                debug_name(n.name)
-            );
-        }
-    }
-}
 
-pub(super) fn inspect(bytes: &[u8]) {
-    for payload in Parser::new(0).parse_all(bytes).map_while(Result::ok) {
-        let Payload::CustomSection(s) = payload else {
-            continue;
-        };
-        match s.name() {
-            "name" => {
-                if let KnownCustom::Name(reader) = s.as_known() {
-                    for subsection in reader.map_while(Result::ok) {
-                        names(subsection)
+    fn nested(&self, section: u8, index: u32) -> Res<u32> {
+        let i = index as usize;
+        Ok(match section {
+            2 => self.params(self.functions[i])?.checked_add(self.locals[i]).ok_or("local count overflow")?,
+            3 => self.labels[i],
+            10 => self.types[i].1.ok_or("expected struct type")?,
+            12 => self.params(index)?,
+            13 => self.params(self.tags[i])?,
+            _ => unreachable!(),
+        })
+    }
+
+    fn names(&self, mut data: BinaryReader<'_>) -> Res<()> {
+        let mut last = None;
+        while !data.eof() {
+            let section = data.read_u8()?;
+            if section > 13 || last.is_some_and(|x| section <= x) {
+                return Err("invalid name subsection id".into());
+            }
+            last = Some(section);
+            let size = data.read_var_u32()? as usize;
+            let start = data.original_position();
+            let mut body = BinaryReader::new(data.read_bytes(size)?, start);
+            if section == 0 {
+                body.read_string()?;
+            } else {
+                let mut previous = None;
+                for _ in 0..body.read_var_u32()? {
+                    let id = next(&mut body, &mut previous, self.counts[section as usize])?;
+                    if matches!(section, 2 | 3 | 10 | 12 | 13) {
+                        let bound = self.nested(section,id)?;
+                        let mut prev = None;
+                        for _ in 0..body.read_var_u32()? {
+                            next(&mut body,&mut prev,bound)?;
+                            body.read_string()?;
+                        }
+                    } else {
+                        body.read_string()?;
                     }
                 }
             }
-            PRIORITY | FREQUENCY | TARGETS => {
-                if let Some(hints) = decode(s.name(), s.data()) {
-                    for ((func, offset), hint) in hints {
-                        println!("hint {func}+{offset} {hint:?}")
+            if !body.eof() {return Err("trailing bytes in name map".into());}
+        }
+        Ok(())
+    }
+
+    fn branches(&self, mut data: BinaryReader<'_>) -> Res<()> {
+        let mut previous = None;
+        for _ in 0..data.read_var_u32()? {
+            let function = next(&mut data, &mut previous, self.counts[1])?;
+            let mut prev = None;
+            for _ in 0..data.read_var_u32()? {
+                let offset = next(&mut data,&mut prev,u32::MAX)?;
+                if !self.hints.contains(&(function,offset)) || data.read_var_u32()? != 1 || data.read_u8()? > 1 {
+                    return Err("invalid branch hint".into());
+                }
+            }
+        }
+        if !data.eof() { return Err("trailing branch hint data".into()); }
+        Ok(())
+    }
+}
+
+/// Validate extended name maps and conditional branch hint targets in a core module.
+pub fn validate_metadata(bytes: &[u8]) -> Result<(), String> {
+    validate(bytes).map_err(|e| e.to_string())
+}
+
+fn validate(bytes: &[u8]) -> Res<()> {
+    if !Parser::is_core_wasm(bytes) { return Err("expected a core module".into()); }
+    let mut s = Spaces::default();
+    let mut custom = Vec::new();
+    for section in Parser::new(0).parse_all(bytes) {
+        match section? {
+            Payload::CustomSection(c) if matches!(c.name(), "name" | "metadata.code.branch_hint") => custom.push(c),
+            Payload::TypeSection(types) => for group in types {
+                for ty in group?.into_types() {
+                    s.types.push(match ty.composite_type.inner {
+                        CompositeInnerType::Func(f) => (Some(f.params().len() as u32),None),
+                        CompositeInnerType::Struct(t) => (None,Some(t.fields.len() as u32)),
+                        _ => (None,None),
+                    });
+                }
+            },
+            Payload::ImportSection(imports) => for entry in imports.into_imports() {
+                match entry?.ty {
+                    TypeRef::Func(i) | TypeRef::FuncExact(i) => {
+                        s.functions.push(i);
+                        s.locals.push(0);
+                        s.labels.push(0);
+                    }
+                    TypeRef::Tag(t) => s.tags.push(t.func_type_idx),
+                    TypeRef::Table(_) => s.counts[5] += 1,
+                    TypeRef::Memory(_) => s.counts[6] += 1,
+                    TypeRef::Global(_) => s.counts[7] += 1,
+                }
+            },
+            Payload::FunctionSection(f) => for ty in f {s.functions.push(ty?);},
+            Payload::TableSection(t) => s.counts[5] += t.count(),
+            Payload::MemorySection(m) => s.counts[6] += m.count(),
+            Payload::GlobalSection(g) => s.counts[7] += g.count(),
+            Payload::ElementSection(e) => s.counts[8] = e.count(),
+            Payload::DataSection(d) => s.counts[9] = d.count(),
+            Payload::TagSection(t) => for ty in t {s.tags.push(ty?.func_type_idx);},
+            Payload::CodeSectionEntry(body) => {
+                let index = s.locals.len() as u32;
+                let mut locals = 0u32;
+                for l in body.get_locals_reader()? {locals=locals.checked_add(l?.0).ok_or("local overflow")?;}
+                let mut labels = 0;
+                for op in body.get_operators_reader()?.into_iter_with_offsets() {
+                    let (op,at) = op?;
+                    if matches!(op,Operator::If { .. } | Operator::BrIf { .. }) {
+                        s.hints.insert((index,(at - body.range().start) as u32));
+                    }
+                    if matches!(op,Operator::Block{..}|Operator::Loop{..}|Operator::If{..}|Operator::TryTable{..}|Operator::Try{..}) {
+                        labels += 1;
                     }
                 }
+                s.locals.push(locals);
+                s.labels.push(labels);
             }
             _ => {}
         }
     }
+    if s.locals.len()!=s.functions.len() {return Err("missing code bodies".into());}
+    s.counts[1..4].fill(s.functions.len() as u32);
+    for i in [4,10,12] {s.counts[i]=s.types.len() as u32;}
+    s.counts[11]=s.tags.len() as u32;
+    s.counts[13]=s.counts[11];
+    for section in custom {
+        let data = BinaryReader::new(section.data(),section.data_offset());
+        if section.name()=="name" {s.names(data)?;} else {s.branches(data)?;}
+    }
+    Ok(())
 }

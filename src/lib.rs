@@ -15,6 +15,8 @@ pub mod half;
 mod half_lower;
 mod half_text;
 pub mod legacy_text;
+mod metadata;
+pub use metadata::validate_metadata;
 mod initializers;
 mod lower;
 mod metadata;

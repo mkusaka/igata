@@ -425,6 +425,9 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 } else {
                     bytes
                 };
+                if name.starts_with("custom/") || name.starts_with("proposals/extended-name-section/") {
+                    igata::validate_metadata(&bytes).unwrap_or_else(|e|panic!("{name}:{line}: {e}"));
+                }
                 let (tag_export, tag_import, global) = fixture_bindings(&bytes);
                 global_index = global;
                 exported = tag_export;
@@ -437,7 +440,9 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 continue;
             }
             AssertMalformedCustom { mut module, .. } | AssertInvalidCustom { mut module, .. } => {
-                assert!(module.encode().is_err(),"{name}:{line} accepted invalid custom annotation");
+                if let Ok(bytes) = module.encode() {
+                    assert!(igata::validate_metadata(&bytes).is_err(),"{name}:{line} accepted invalid custom annotation");
+                }
                 negative += 1;
                 continue;
             }
