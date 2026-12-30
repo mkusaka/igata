@@ -122,10 +122,12 @@ fi
     --entry w_1005_17 --entry w_1005_19 --entry w_1005_23 --entry w_1005_27 --entry w_1005_29 \
     --entry w_1243_11 \
     --entry w_1299_11 --entry w_1299_13 --entry w_1299_17 --entry w_1299_32 --entry w_1299_34 --entry w_1299_38 \
+    --entry w_1373_11 --entry w_1373_15 --entry w_1373_24 --entry w_1373_33 --entry w_1373_35 --entry w_1373_37 \
+    --entry w_1373_9 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict,sample}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -368,3 +370,7 @@ expect_error 'SELECT 1 AS a UNION ALL BY NAME SELECT 2 AS b'
 printf 'id\tn\n1\t5\n2\t4\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --script 'CREATE TABLE t(id INT64 PRIMARY KEY,n INT64); INSERT t VALUES(1,2) ON CONFLICT(n) DO NOTHING;'
+"$cli" --table "sales=$work/sales.tsv" 'SELECT item,w FROM sales TABLESAMPLE RESERVOIR(1 ROWS PARTITION BY item) WITH WEIGHT AS w REPEATABLE(9) ORDER BY item' > "$work/out.tsv"
+printf 'item\tw\napple\t2\nbread\t1\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --table "sales=$work/sales.tsv" 'SELECT * FROM sales TABLESAMPLE BERNOULLI(101 PERCENT)'

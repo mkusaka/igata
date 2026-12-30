@@ -394,6 +394,12 @@ FROM sales
 |> ORDER BY item
 ```
 
+[TABLESAMPLE](../scripts/workloads/googlesql_sample.rs) supports RESERVOIR
+with optional PARTITION BY, independent BERNOULLI row selection and SYSTEM
+sampling on blocks of 1,024 materialized rows. WITH WEIGHT reports inverse
+inclusion probabilities. REPEATABLE uses a stable seeded stream in this
+executor. Different SQL engines can choose different rows for the same seed.
+
 ### SQL views
 
 CREATE VIEW and CREATE TEMP VIEW register read-only columns in the guest
@@ -635,14 +641,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 52 invalid inputs. These include
+status, empty stdout and a diagnostic for 53 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-eight valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-nine valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -689,8 +695,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 38 successful CLI invocations and
-52 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 39 successful CLI invocations and
+53 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

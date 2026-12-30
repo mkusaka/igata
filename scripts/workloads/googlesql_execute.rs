@@ -1809,6 +1809,7 @@ struct TableFunction {
     columns: Vec<Column>,
 }
 enum Op {
+    Sample(Box<plan::sample::Sample>),
     Relation(usize),
     Call(Rc<TableFunction>, Vec<Argument>, Vec<Column>),
     Recursive {
@@ -1915,6 +1916,7 @@ impl Scan {
             Ok(out)
         };
         Ok(match &self.op {
+            Op::Sample(s) => s.run(tables, outer, recursive)?,
             Op::Single => vec![outer.clone()],
             Op::Relation(i) => {
                 let scopes = tables.relations.borrow();

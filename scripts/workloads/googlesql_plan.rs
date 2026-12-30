@@ -4,6 +4,8 @@ use super::*;
 mod mutation;
 #[path = "googlesql_reshape.rs"]
 mod reshape;
+#[path = "googlesql_sample.rs"]
+pub(super) mod sample;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -125,12 +127,12 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090,
-        14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99,
-        119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124,
-        12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037,
-        13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28,
-        30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076,
+        14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69,
+        82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033,
+        14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035,
+        13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7,
+        13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -886,6 +888,7 @@ impl Analyzer {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
             20 => Op::Single,
+            32 => self.sample(node)?,
             82 => self.tvf_call(node)?,
             90 => {
                 let name = string(&self.read("w_1345_7", node)?)?;
