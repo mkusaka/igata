@@ -16,7 +16,7 @@ struct Check<'a> {
 fn discriminant_storage(count: usize) -> StorageType {
     match count {
         ..=256 => StorageType::I8,
-        ..=65536 => StorageType::I16,
+        257..=65536 => StorageType::I16,
         _ => StorageType::Val(ValType::I32),
     }
 }
@@ -116,7 +116,7 @@ impl Check<'_> {
                 D::Flags(names) if depth > 0 && field != StorageType::Val(ValType::I32) => {
                     match names.len() {
                         ..=8 => field == StorageType::I8,
-                        ..=16 => field == StorageType::I16,
+                        9..=16 => field == StorageType::I16,
                         _ => false,
                     }
                 }
