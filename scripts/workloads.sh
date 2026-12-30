@@ -39,8 +39,14 @@ fixture() {
     printf '%s  %s\n' "$hash" "$input" | sha256sum --check --status
 }
 
+timer=
+if [[ $measure == 1 && $(uname -s) == Linux ]]; then
+    timer="$work/generation-time"
+    cc -std=c11 -O2 scripts/workloads/generation-time.c -o "$timer"
+fi
+
 measure_generation() {
-    python3 - "$@" <<'PYTHON'
+    python3 - "$timer" "$@" <<'PYTHON'
 import hashlib
 import json
 import os
@@ -50,7 +56,7 @@ import subprocess
 import sys
 import time
 
-name, compiler, source, project, *compile_args = sys.argv[1:]
+timer, name, compiler, source, project, *compile_args = sys.argv[1:]
 source = Path(source)
 project = Path(project)
 data = source.read_bytes()
@@ -60,18 +66,21 @@ input_bytes = len(data)
 digest = hashlib.sha256(data).hexdigest()
 del data
 
-start = time.monotonic_ns()
-with subprocess.Popen(
-    [compiler, "compile", source, "-o", project, *compile_args],
-    stdout=sys.stderr,
-) as child:
-    _, status, usage = os.wait4(child.pid, 0)
-    child.returncode = os.waitstatus_to_exitcode(status)
-elapsed = time.monotonic_ns() - start
+command = [compiler, "compile", source, "-o", project, *compile_args]
+if timer:
+    child = subprocess.run([timer, *command], stdout=subprocess.PIPE, check=False)
+    if not child.returncode:
+        elapsed, peak_kib = map(int, child.stdout.split())
+else:
+    start = time.monotonic_ns()
+    with subprocess.Popen(command, stdout=sys.stderr) as child:
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
+    elapsed = time.monotonic_ns() - start
+    peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
 if child.returncode:
     sys.exit(f"{name}: generation failed (status {child.returncode})")
 
-peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
 generated_bytes = sum(path.stat().st_size for path in project.rglob("*.rs") if path.is_file())
 record = {
     "workload": name,

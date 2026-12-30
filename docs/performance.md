@@ -74,8 +74,12 @@ across all emitted crates and uses the binary-input field names and units
 described above. Timing starts before launching the translator and
 ends after it exits. Input acquisition, hash checks and output sizing
 happen outside the timer. The mode skips generated Cargo builds and
-correctness tests. The child peak RSS reported by `wait4` can include
-memory inherited from Python at process launch.
+correctness tests. On Linux, this mode uses `cc` to build a small
+[`wait4` launcher](../scripts/workloads/generation-time.c) once outside
+the timed runs. This avoids counting Python's resident memory toward
+the translator's peak. Other platforms retain the Python launcher, whose
+resident set at launch can raise the reported peak for small guests.
+Compare measurements made with the same launcher.
 
 Use `IGATA_WORKLOAD_GENERATION=paired bash scripts/workloads.sh large`
 for a filtered run followed by a full-module run on each verified input.
