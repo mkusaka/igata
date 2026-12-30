@@ -66,6 +66,8 @@ pub type Callback = extern "C" fn(usize, usize, u64, usize, Packet) -> Packet;
 
 #[derive(Clone)]
 struct Bindings {
+    globals: Vec<CellHandle>,
+    next_global: usize,
     id: u64,
     context: usize,
     callback: Option<Callback>,
@@ -131,6 +133,15 @@ impl Bindings {
 }
 
 impl Host for Bindings {
+    /* global cells */
+    fn global128(&mut self, _: &str, _: &str) -> Result<u128, Trap> {
+        let cell = self.globals.get(self.next_global).ok_or(Trap::UnknownImport)?;
+        self.next_global += 1;
+        Ok(*cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?)
+    }
+    fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+        self.global128(module, name).map(|v| v as u64)
+    }
     fn call(&mut self, _: &str, name: &str, args: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         let p = self.invoke(name, args.len(), args.iter().copied().map(u128::from))?;
         Ok(p.words[..p.count as usize].to_vec())
@@ -161,12 +172,15 @@ impl Guest {
     }
 }
 
+type CellHandle = Arc<Mutex<u128>>;
 struct Registry {
+    globals: BTreeMap<u64, CellHandle>,
     last: u64,
     handles: BTreeMap<u64, Guest>,
 }
 static LIVE: Mutex<Registry> = Mutex::new(Registry {
     last: 0,
+    globals: BTreeMap::new(),
     handles: BTreeMap::new(),
 });
 
@@ -255,7 +269,17 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let vm = Instance::new(Bindings { id, context, callback }, limits)?;
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), next_global: 0 };
+        for slot in GLOBAL_SLOTS {
+            // Resolve every import before initializers. Repeated slot handles
+            // intentionally clone the same cell, even across instances.
+            let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
+            if p.count != 1 { return Err(Trap::UnknownImport); }
+            let cell = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
+                .globals.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
+            bindings.globals.push(cell);
+        }
+        let vm = Instance::new(bindings, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         registry.handles.insert(id, Guest { vm: Arc::new(Mutex::new(vm)), cancel });
         Ok(id)
@@ -341,6 +365,36 @@ pub struct Words {
     lo: u64,
     hi: u64,
     error: u32,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_global(id: u64, op: u32, lo: u64, hi: u64) -> Words {
+    let access = || {
+        let value = u128::from(lo) | (u128::from(hi) << 64);
+        let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        if op == 0 {
+            let key = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
+            registry.last = key;
+            registry.globals.insert(key, Arc::new(Mutex::new(value)));
+            return Ok(u128::from(key));
+        }
+        if op == 3 {
+            registry.globals.remove(&id);
+            return Ok(0);
+        }
+        let global = registry.globals.get(&id).cloned().ok_or(Trap::InvalidReference)?;
+        drop(registry);
+        let mut cell = global.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        match op {
+            1 => Ok(*cell),
+            2 => { *cell = value; Ok(0) }
+            _ => Err(Trap::InvalidArguments),
+        }
+    };
+    match access() {
+        Ok(v) => Words { lo: v as u64, hi: (v >> 64) as u64, error: 0 },
+        Err(e) => Words { lo: 0, hi: 0, error: error(e) },
+    }
 }
 
 #[unsafe(no_mangle)]

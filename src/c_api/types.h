@@ -140,7 +140,11 @@ static inline void wasm_module_imports(const wasm_module_t *m, wasm_importtype_v
         wasm_name_new(&module, item->module_len, item->module);
         wasm_name_new(&name, sig->len, sig->name);
         bool ok = module.size == item->module_len && name.size == sig->len;
-        out->data[i] = wasm_importtype_new(&module, &name, ok ? igata_signature_type(sig) : NULL);
+        wasm_externtype_t *type = NULL;
+        if (ok && item->kind == WASM_EXTERN_GLOBAL)
+            type = wasm_globaltype_new(wasm_valtype_new((wasm_valkind_t)sig->results[0]), item->writable);
+        else if (ok) type = igata_signature_type(sig);
+        out->data[i] = wasm_importtype_new(&module, &name, type);
         if (!out->data[i]) { wasm_importtype_vec_delete(out); return; }
     }
 }
