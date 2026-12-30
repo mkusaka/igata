@@ -133,6 +133,12 @@ types alone.
   The AST can indicate a maximum field alignment without giving its value,
   so changing `#pragma pack(1)` to `#pragma pack(2)` can go undetected.
   Use a target-specific layout test for offsets and sizes.
+* Field and parameter snapshots retain the declared spelling and include
+  the underlying type when Clang reports a different one. For function
+  returns, the extractor tracks previously declared aliases in the same
+  scope and explicitly global names. This can expose a change to a typedef
+  even when the include filter excludes its declaration. Compound return
+  types and aliases from other scopes can remain unresolved.
 * Variadic calls, native C++ ABI methods and by-value aggregates require
   explicit C shims. Record and enum members are exposed as metadata, with
   no assumptions about guest layout.

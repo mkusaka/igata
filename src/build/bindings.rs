@@ -89,6 +89,12 @@ fn type_name(node: &Value) -> Cow<'_, str> {
     redact_type(node["type"]["qualType"].as_str().unwrap_or(""))
 }
 
+fn desugared_type(node: &Value) -> Option<Cow<'_, str>> {
+    let spelling = node["type"]["desugaredQualType"].as_str()?;
+    let desugared = redact_type(spelling);
+    (desugared != type_name(node)).then_some(desugared)
+}
+
 fn children(node: &Value) -> impl Iterator<Item = &Value> {
     node["inner"].as_array().into_iter().flatten()
 }
@@ -166,28 +172,53 @@ fn ty(c: &str) -> Option<&'static str> {
     })
 }
 
-fn extract(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>) {
-    scoped(node, cfg, api, "");
+type Aliases<'a> = BTreeMap<String, &'a str>;
+
+fn visit_declarations<'a>(node: &'a Value, scope: &str, visit: &mut impl FnMut(&'a Value, &str)) {
+    match node["kind"].as_str() {
+        Some("TranslationUnitDecl" | "LinkageSpecDecl") => {
+            for child in children(node) {
+                visit_declarations(child, scope, visit);
+            }
+        }
+        Some("NamespaceDecl") => {
+            if let Some(name) = node["name"].as_str().filter(|name| ident(name)) {
+                let inner = format!("{scope}{name}::");
+                for child in children(node) {
+                    visit_declarations(child, &inner, visit);
+                }
+            }
+        }
+        _ => visit(node, scope),
+    }
 }
 
-fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: &str) {
+fn extract(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>) {
+    let mut aliases = BTreeMap::new();
+    visit_declarations(node, "", &mut |decl, scope| {
+        if matches!(decl["kind"].as_str(), Some("TypedefDecl" | "TypeAliasDecl"))
+            && let Some(name) = decl["name"].as_str().filter(|name| ident(name))
+        {
+            let ty = &decl["type"];
+            if let Some(spelling) = ty["desugaredQualType"]
+                .as_str()
+                .or_else(|| ty["qualType"].as_str())
+            {
+                aliases.insert(format!("{scope}{name}"), spelling);
+            }
+        }
+        extract_declaration(decl, cfg, api, scope, &aliases);
+    });
+}
+
+fn extract_declaration(
+    node: &Value,
+    cfg: &Config,
+    api: &mut BTreeMap<String, Value>,
+    scope: &str,
+    aliases: &Aliases<'_>,
+) {
     let kind = node["kind"].as_str().unwrap_or("");
-    if kind == "NamespaceDecl" {
-        let Some(name) = node["name"].as_str().filter(|s| ident(s)) else {
-            return;
-        };
-        let inner = format!("{scope}{name}::");
-        for nested in children(node) {
-            scoped(nested, cfg, api, &inner);
-        }
-        return;
-    }
-    if matches!(kind, "TranslationUnitDecl" | "LinkageSpecDecl") {
-        for child in children(node) {
-            scoped(child, cfg, api, scope);
-        }
-        return;
-    }
     let Some(name) = node["name"].as_str() else {
         return;
     };
@@ -206,10 +237,17 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
     let mut item = json!({"kind": kind, "type": declaration});
     match kind {
         "FunctionDecl" => {
-            let params: Vec<_> = children(node)
+            let parameters: Vec<_> = children(node)
                 .filter(|x| x["kind"] == "ParmVarDecl")
-                .map(type_name)
                 .collect();
+            let params: Vec<_> = parameters.iter().map(|param| type_name(param)).collect();
+            let desugared: Vec<_> = parameters
+                .iter()
+                .map(|param| desugared_type(param))
+                .collect();
+            if desugared.iter().any(Option::is_some) {
+                item["parameter_desugared_types"] = json!(desugared);
+            }
             let ret = declaration
                 .split_once('(')
                 .map(|(x, _)| x.trim())
@@ -218,6 +256,23 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
             item["symbol"] = json!(name);
             item["variadic"] = json!(node["variadic"] == true);
             item["return"] = json!(ret);
+            // FunctionDecl has no separate return type node. Only resolve
+            // complete alias names from the declaration's own scope or
+            // explicitly global names, without interpreting declarators.
+            let alias = if let Some(absolute) = ret.strip_prefix("::") {
+                Cow::Borrowed(absolute)
+            } else if scope.is_empty() {
+                Cow::Borrowed(ret)
+            } else {
+                Cow::Owned(format!("{scope}{ret}"))
+            };
+            if let Some(desugared) = aliases
+                .get(alias.as_ref())
+                .map(|spelling| redact_type(spelling))
+                .filter(|spelling| spelling != ret)
+            {
+                item["return_desugared_type"] = json!(desugared);
+            }
             item["callable"] = json!(
                 node["variadic"] != true
                     && !declaration.contains("<anonymous")
@@ -268,6 +323,9 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
                 }
                 let mut member = json!({"kind":field["kind"], "name":field["name"], "type":type_name(field), "access":access});
                 if field["kind"] == "FieldDecl" {
+                    if let Some(desugared) = desugared_type(field) {
+                        member["desugared_type"] = json!(desugared);
+                    }
                     if bit_field {
                         member["bit_width"] = json!(constant_u64(field));
                     }
@@ -839,6 +897,79 @@ mod tests {
             assert!(member.get("initializer_value").is_none());
         }
         assert_eq!(members[2]["value"], Value::Null);
+    }
+
+    #[test]
+    fn retains_spelled_and_desugared_alias_types() {
+        let cfg = Config {
+            include: vec!["api_*".into(), "sample::api_*".into()],
+            ..Default::default()
+        };
+        let ast = json!({"kind":"TranslationUnitDecl","inner":[
+            {"kind":"TypedefDecl","name":"Word","type":{"qualType":"unsigned short"}},
+            {"kind":"RecordDecl","name":"api_record","completeDefinition":true,"inner":[
+                {"kind":"FieldDecl","name":"value","type":{"qualType":"Word","desugaredQualType":"unsigned short"}},
+                {"kind":"FieldDecl","name":"opaque","type":{"qualType":"Shape",
+                    "desugaredQualType":"struct (unnamed at /fake/include/record.h:7:3)"}}
+            ]},
+            {"kind":"FunctionDecl","name":"api_read","type":{"qualType":"Word (Word, int)"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"Word","desugaredQualType":"unsigned short"}},
+                {"kind":"ParmVarDecl","type":{"qualType":"int"}}
+            ]},
+            {"kind":"NamespaceDecl","name":"sample","inner":[
+                {"kind":"TypeAliasDecl","name":"Word","type":{"qualType":"unsigned long long"}},
+                {"kind":"FunctionDecl","name":"api_read","mangledName":"_ZN6sample8api_readEv",
+                    "type":{"qualType":"Word ()"}}
+            ]}
+        ]});
+        let mut api = BTreeMap::new();
+        extract(&ast, &cfg, &mut api);
+        assert_eq!(api.len(), 3);
+        let fields = &api["RecordDecl:api_record"]["members"];
+        assert_eq!(fields[0]["type"], "Word");
+        assert_eq!(fields[0]["desugared_type"], "unsigned short");
+        assert_eq!(fields[1]["desugared_type"], "struct <anonymous>");
+        let c = &api["FunctionDecl:api_read"];
+        assert_eq!(c["return"], "Word");
+        assert_eq!(c["return_desugared_type"], "unsigned short");
+        assert_eq!(c["parameters"], json!(["Word", "int"]));
+        assert_eq!(
+            c["parameter_desugared_types"],
+            json!(["unsigned short", null])
+        );
+        assert_eq!(c["callable"], false);
+        let cpp = &api["FunctionDecl:sample::api_read:Word ()"];
+        assert_eq!(cpp["return_desugared_type"], "unsigned long long");
+        assert!(!json!(api).to_string().contains("/fake/"));
+    }
+
+    #[test]
+    fn return_metadata_does_not_use_later_alias_declarations() {
+        let cfg = Config {
+            include: vec!["sample::api_*".into()],
+            ..Default::default()
+        };
+        let ast = json!({"kind":"TranslationUnitDecl","inner":[
+            {"kind":"TypeAliasDecl","name":"Word","type":{"qualType":"unsigned int"}},
+            {"kind":"NamespaceDecl","name":"sample","inner":[
+                {"kind":"FunctionDecl","name":"api_early","mangledName":"_ZN6sample9api_earlyEv",
+                    "type":{"qualType":"Word ()"}},
+                {"kind":"TypeAliasDecl","name":"Word","type":{"qualType":"double"}},
+                {"kind":"FunctionDecl","name":"api_late","mangledName":"_ZN6sample8api_lateEv",
+                    "type":{"qualType":"Word ()"}}
+            ]}
+        ]});
+        let mut api = BTreeMap::new();
+        extract(&ast, &cfg, &mut api);
+        assert!(
+            api["FunctionDecl:sample::api_early:Word ()"]
+                .get("return_desugared_type")
+                .is_none()
+        );
+        assert_eq!(
+            api["FunctionDecl:sample::api_late:Word ()"]["return_desugared_type"],
+            "double"
+        );
     }
 
     #[test]
