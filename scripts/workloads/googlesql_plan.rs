@@ -16,6 +16,8 @@ mod reshape;
 pub(super) mod sample;
 #[path = "googlesql_template.rs"]
 mod template;
+#[path="googlesql_tvfs.rs"]
+mod tvfs;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -200,6 +202,7 @@ pub(super) struct Analyzer {
     views: BTreeMap<usize, Rc<TableFunction>>,
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     templates: BTreeMap<String, template::Template>,
+    table_templates:BTreeMap<String,tvfs::TableTemplate>,
     graphs: BTreeMap<String, graph::Graph>,
     pub(super) session: Rc<Session>,
     routines: BTreeMap<String, Rc<Expr>>,
@@ -288,6 +291,7 @@ impl Analyzer {
             views: BTreeMap::new(),
             table_functions: BTreeMap::new(),
             templates: BTreeMap::new(),
+            table_templates:BTreeMap::new(),
             graphs: BTreeMap::new(),
             session: Rc::default(),
             routines: BTreeMap::new(),
@@ -1359,7 +1363,7 @@ impl Analyzer {
             sql
         };
         let expansion;
-        let sql = if self.templates.is_empty() {
+        let sql = if self.templates.is_empty()&&self.table_templates.is_empty()&&!tvfs::contains_builtin(sql){
             sql
         } else {
             expansion = self.expand_templates(sql, method == "w_0_0")?;

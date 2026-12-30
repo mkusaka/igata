@@ -284,7 +284,7 @@ fn width_float_and_vectors() -> ResultOf<()> {
         ]]
     );
     let r =
-        db.query("SELECT ELEMENTWISE_SUM(ARRAY<UINT64>[2,3]),ELEMENTWISE_AVG(ARRAY<FLOAT>[1,2])")?;
+        db.query("SELECT ELEMENTWISE_SUM(ARRAY<UINT64>[2,3]),ELEMENTWISE_AVG(ARRAY<FLOAT>[1,2]) FROM UNNEST([1])")?;
     assert_eq!(
         r.rows,
         [vec![
