@@ -307,45 +307,55 @@ impl<H: Host> Instance<H> {
         binding: usize,
         sig: Sig,
         destination: u64,
-        call: ComponentCall,
-        loans: Vec<u32>,
+        mut values: V,
         queued: Option<u32>,
     ) -> R<Vec<u64>> {
+        // A child may suspend after consuming every remaining handle. Keep
+        // the parent slot and the GC destination live across the call.
+        let id = match queued {
+            Some(id) => id,
+            None => self.reserve_handles(1)?,
+        };
+        let loans = self.take_handles(T::Product(sig.params), &mut values, true)?;
+        let V::Product(args) = values else {
+            return Err(BAD);
+        };
+        self.scheduler().tasks.insert(id, Subtask {
+            binding, token: 0, destination, gc: sig.gc,
+            cancelling: false, delivered: false,
+        });
+        let call = match LOWER[binding] {
+            Lower::Guest(ordinal, _) => {
+                let reuse = sig.gc && LIFT[ordinal].2.gc;
+                self.start_bridge(ordinal, &args, reuse)
+            }
+            Lower::Host(interface, name, _) => self.host.canonical_start(interface, name, &args),
+            _ => Err(BAD),
+        };
         let code = match call {
-            ComponentCall::Ready(value) => {
+            Ok(ComponentCall::Ready(value)) => {
+                if queued.is_none() {
+                    self.scheduler().tasks.remove(&id);
+                }
                 self.store_subtask(binding, sig, destination, value)?;
                 SUBTASK_RETURNED
             }
-            ComponentCall::Pending(token) => {
-                let id = match queued {
-                    Some(id) => id,
-                    None => self.reserve_handles(1)?,
-                };
+            Ok(ComponentCall::Pending(token)) => {
+                let s = self.scheduler();
                 if !loans.is_empty() {
-                    let s = self.scheduler();
-                    if s.outstanding + loans.len() > 65536 {
-                        return Err(LIMIT);
-                    }
                     s.outstanding += loans.len();
                     for &loan in &loans {
                         *s.lent.entry(loan).or_default() += 1;
                     }
                     s.loans.insert(id, loans);
                 }
-                self.scheduler().tasks.insert(
-                    id,
-                    Subtask {
-                        binding,
-                        token,
-                        destination,
-                        gc: sig.gc,
-                        cancelling: false,
-                        delivered: false,
-                    },
-                );
+                s.tasks.get_mut(&id).ok_or(BAD)?.token = token;
                 (id << 4) | 1
             }
-            ComponentCall::Cancelled => return Err(BAD),
+            other => {
+                self.discard_subtask(id)?;
+                return Err(other.err().unwrap_or(BAD));
+            }
         };
         Ok(vec![code as u64])
     }

@@ -652,35 +652,17 @@ impl<H: Host> Instance<H> {
         }
         let mut budget = MAX_BYTES;
         let mut lifted = lift(params, args, mem, sig, &mut budget)?;
-        let loans = self.take_handles(params, &mut lifted)?;
+        if sig.async_ {
+            let destination = dst.map_or(0, |r| r.start as u64);
+            return self.start_subtask(index, sig, destination, lifted, queued);
+        }
+        self.transfer_handles(params, &mut lifted)?;
         let V::Product(values) = lifted else {
             return Err(BAD);
         };
         if let Some(ordinal) = guest {
-            if sig.async_ {
-                let call = self.start_bridge(ordinal, &values, false)?;
-                return self.start_subtask(
-                    index,
-                    sig,
-                    dst.map_or(0, |r| r.start as u64),
-                    call,
-                    loans,
-                    queued,
-                );
-            }
             let value = self.bridge(ordinal, &values, false)?;
             return self.lower_result(sig, value, dst);
-        }
-        if sig.async_ {
-            let call = self.host.canonical_start(interface, function, &values)?;
-            return self.start_subtask(
-                index,
-                sig,
-                dst.map_or(0, |r| r.start as u64),
-                call,
-                loans,
-                None,
-            );
         }
         let value = self.host.canonical(interface, function, &values)?;
         self.lower_result(sig, value, dst)

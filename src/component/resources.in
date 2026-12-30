@@ -287,9 +287,9 @@ impl<H: Host> Instance<H> {
     // Repeated borrows are legal. Moving a borrowed resource or moving a
     // single owner twice is not.
     fn transfer_handles(&mut self, ty: T, v: &mut V) -> R<()> {
-        self.take_handles(ty, v).map(drop)
+        self.take_handles(ty, v, false).map(drop)
     }
-    fn take_handles(&mut self, ty: T, v: &mut V) -> R<Vec<u32>> {
+    fn take_handles(&mut self, ty: T, v: &mut V, pending: bool) -> R<Vec<u32>> {
         use std::collections::BTreeMap;
         fn walk(
             table: Option<&ComponentResources>,
@@ -367,6 +367,9 @@ impl<H: Host> Instance<H> {
         walk(self.rt.resources.as_deref(), ty, v, &mut seen)?;
         let mut loans = Vec::new();
         if let Some(table) = self.rt.resources.as_mut() {
+            if pending && table.scheduler.outstanding + seen.values().filter(|&&m| !m).count() > 65536 {
+                return Err(LIMIT);
+            }
             for (id, moving) in seen {
                 if !moving {
                     loans.push(id);

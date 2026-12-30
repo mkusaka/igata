@@ -504,20 +504,13 @@ impl<H: Host> Instance<H> {
         } else {
             0
         };
-        let loans = self.take_handles(T::Product(sig.params), &mut values)?;
+        if sig.packed {
+            return self.start_subtask(index, sig, destination, values, queued);
+        }
+        self.transfer_handles(T::Product(sig.params), &mut values)?;
         let V::Product(args) = values else {
             return Err(BAD);
         };
-        if sig.packed {
-            let call = match LOWER[index] {
-                Lower::Guest(ordinal, _) => self.start_bridge(ordinal, &args, reuse)?,
-                Lower::Host(interface, name, _) => {
-                    self.host.canonical_start(interface, name, &args)?
-                }
-                _ => return Err(BAD),
-            };
-            return self.start_subtask(index, sig, destination, call, loans, queued);
-        }
         let result = match LOWER[index] {
             Lower::Guest(ordinal, _) => self.bridge(ordinal, &args, reuse)?,
             Lower::Host(interface, name, _) if sig.async_ => {

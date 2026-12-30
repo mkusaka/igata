@@ -81,6 +81,13 @@ fn await_result<F: std::future::Future>(future: F) -> F::Output {
 fn main() {
     let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
     let result = |x| Ok(Some(N(x)));
+    // Failed admission must not start a host operation.
+    let mut full = Instance::new(Backend::default(), Limits::default()).unwrap();
+    full.host.polls = 91;
+    full.rt.resources.get_or_insert_with(Default::default).next = 0x0fff_ffff;
+    assert_eq!(full.invoke_component("start", &[N(6)]), Err(Trap::ResourceLimitExceeded));
+    assert_eq!(full.host.polls, 91);
+    assert_eq!(full.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     assert_eq!(
         vm.invoke_component("total", &[V::Product((1..=5).map(N).collect())]),
         result(15)
