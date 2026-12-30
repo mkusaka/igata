@@ -444,6 +444,6 @@ fn typed_overload_matrix() -> ResultOf<()> {
     if !failures.is_empty() {
         return Err(failures.join(" | "));
     }
-    assert_eq!(checked, 974);
+    assert_eq!(checked, 995);
     Ok(())
 }
