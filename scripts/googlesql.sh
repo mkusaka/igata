@@ -157,6 +157,16 @@ publish = false
 [dependencies]
 igata-guest = { path = "guest" }
 regex = "=1.13.2"
+md-5 = "=0.10.6"
+sha1 = "=0.10.6"
+sha2 = "=0.10.9"
+farmhash = "=1.1.5"
+getrandom = "=0.3.4"
+zstd = "=0.13.3"
+geo = { version = "=0.31.0", default-features = false }
+wkt = "=0.14.0"
+geojson = { version = "=0.24.2", features = ["geo-types"] }
+s2 = "=0.0.13"
 
 [workspace]
 exclude = ["guest"]
