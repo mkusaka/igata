@@ -77,7 +77,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
 }
 
 fn link_script(name: &str) -> bool {
-    name.starts_with("link-")
+    name.starts_with("link-") || name == "stack-cont"
         || matches!(
             name,
             "proposals/compact-import-section/imports-compact"
@@ -197,7 +197,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     if matches!(
         name,
-        "global"
+        "global" | "stack-cont"
             | "proposals/threads/imports"
             | "proposals/threads/memory"
             | "linking"
