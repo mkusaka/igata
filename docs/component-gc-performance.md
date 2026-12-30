@@ -48,3 +48,32 @@ These results characterize large, in-memory identity calls on one runner.
 They exclude compilation, explicit collection, and correctness checks.
 Small values, multicomponent routing, asynchronous waits, and other processors
 need separate measurements.
+
+## Linear calls and scalar handle traversal
+
+A later [paired run](https://github.com/mkusaka/igata/actions/runs/52728116131)
+added four exports using linear memory. They use the same inputs as the
+managed exports and one fixed aligned return region to exclude allocator
+growth. The earlier four exports still run first. This table compares
+`cd3a9d73` with `73f3d510` in that single run. Compare columns within this
+table because runner speeds varied across jobs.
+
+| ABI and input | Baseline (µs) | Candidate (µs) |
+| --- | ---: | ---: |
+| GC signed list | 4430.460, 4354.210 | 173.230, 177.850 |
+| GC bytes | 59.990, 60.630 | 39.270, 39.380 |
+| GC UTF-8 | 95.120, 95.170 | 75.930, 75.970 |
+| GC UTF-16 | 130.720, 129.210 | 114.960, 116.710 |
+| Linear signed list | 2474.040, 2509.140 | 65.140, 65.210 |
+| Linear bytes | 2.880, 2.900 | 2.800, 2.830 |
+| Linear UTF-8 | 41.260, 36.960 | 39.940, 39.950 |
+| Linear UTF-16 | 248.440, 259.410 | 114.330, 114.290 |
+
+The initial [variable-width list codec](https://github.com/mkusaka/igata/actions/runs/52727159815)
+took 929–946 µs for the linear signed list. Using
+[fixed-width chunks](https://github.com/mkusaka/igata/actions/runs/52727602769)
+brought it to 241–242 µs. The final implementation skips the additional
+handle-transfer walk for lists of primitive elements. It retains element
+type, range, byte-order, NaN and allocation checks. The linear UTF-16 path
+bounds scratch capacity and decodes directly into a reserved string.
+Linear UTF-8 remains within the spread of the baseline process medians.

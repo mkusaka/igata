@@ -242,27 +242,7 @@ fn numeric_width(t: T) -> usize {
 // Dispatch on the element type once per batch. No heap lookups or recursive
 // canonical lifting are required for an already bounds-checked numeric slice.
 fn numeric_values(t: T, words: &[u128], budget: &mut usize) -> R<Vec<V>> {
-    numeric_batch(t, words.iter().copied(), budget)
-}
-
-fn numeric_memory(t: T, bytes: &[u8], budget: &mut usize) -> R<Vec<V>> {
-    let width = numeric_width(t);
-    if width == 0 || bytes.len() % width != 0 {
-        return Err(BAD);
-    }
-    let words = bytes.chunks_exact(width).map(|src| {
-        let mut word = [0; 8];
-        word[..src.len()].copy_from_slice(src);
-        u128::from(u64::from_le_bytes(word))
-    });
-    numeric_batch(t, words, budget)
-}
-
-fn numeric_batch(
-    t: T,
-    xs: impl ExactSizeIterator<Item = u128>,
-    budget: &mut usize,
-) -> R<Vec<V>> {
+    let xs = words.iter().copied();
     debit(
         budget,
         xs.len().checked_mul(std::mem::size_of::<V>()).ok_or(LIMIT)?,
@@ -280,6 +260,68 @@ fn numeric_batch(
         T::F64 => xs.map(|x| lift_float64(x as u64)).collect(),
         _ => return Err(BAD),
     })
+}
+
+// Fixed-width chunks give the optimizer a native little-endian load/store
+// without an unaligned pointer cast or a variable-sized memcpy per element.
+fn numeric_memory(t: T, bytes: &[u8], budget: &mut usize) -> R<Vec<V>> {
+    macro_rules! decode {
+        ($ty:ty, $value:expr) => {{
+            let (words, tail) = bytes.as_chunks::<{ std::mem::size_of::<$ty>() }>();
+            if !tail.is_empty() {
+                return Err(BAD);
+            }
+            debit(budget, words.len().checked_mul(std::mem::size_of::<V>()).ok_or(LIMIT)?)?;
+            words.iter().copied().map(<$ty>::from_le_bytes).map($value).collect()
+        }};
+    }
+    Ok(match t {
+        T::S8 => decode!(i8, |x| V::Signed(x as i64)),
+        T::S16 => decode!(i16, |x| V::Signed(x as i64)),
+        T::S32 => decode!(i32, |x| V::Signed(x as i64)),
+        T::S64 => decode!(i64, V::Signed),
+        T::U8 => decode!(u8, |x| V::Unsigned(x as u64)),
+        T::U16 => decode!(u16, |x| V::Unsigned(x as u64)),
+        T::U32 => decode!(u32, |x| V::Unsigned(x as u64)),
+        T::U64 => decode!(u64, V::Unsigned),
+        T::F32 => decode!(u32, lift_float32),
+        T::F64 => decode!(u64, lift_float64),
+        _ => return Err(BAD),
+    })
+}
+
+fn store_numeric_memory(t: T, bytes: &mut [u8], values: &[V]) -> R<()> {
+    macro_rules! integer {
+        ($ty:ty, $variant:ident) => {{
+            let (words, tail) = bytes.as_chunks_mut::<{ std::mem::size_of::<$ty>() }>();
+            if !tail.is_empty() || words.len() != values.len() {
+                return Err(BAD);
+            }
+            for (word, value) in words.iter_mut().zip(values) {
+                let V::$variant(x) = value else { return Err(BAD) };
+                *word = <$ty>::try_from(*x).map_err(|_| BAD)?.to_le_bytes();
+            }
+        }};
+    }
+    match t {
+        T::S8 => integer!(i8, Signed),
+        T::S16 => integer!(i16, Signed),
+        T::S32 => integer!(i32, Signed),
+        T::S64 => integer!(i64, Signed),
+        T::U8 => integer!(u8, Unsigned),
+        T::U16 => integer!(u16, Unsigned),
+        T::U32 => integer!(u32, Unsigned),
+        T::U64 => integer!(u64, Unsigned),
+        T::F32 | T::F64 => {
+            let width = numeric_width(t);
+            for (slot, value) in bytes.chunks_exact_mut(width).zip(values) {
+                let raw = scalar_bits(t, value).ok_or(BAD)?;
+                slot.copy_from_slice(&raw.to_le_bytes()[..width]);
+            }
+        }
+        _ => return Err(BAD),
+    }
+    Ok(())
 }
 
 fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V> {
@@ -324,17 +366,16 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
                 if encoding == 0 { 1 } else { 2 },
             )?];
             V::String(if wide {
-                char::decode_utf16(
-                    bytes
-                        .chunks_exact(2)
-                        .map(|b| u16::from_le_bytes([b[0], b[1]])),
-                )
-                .collect::<Result<String, _>>()
-                .map_err(|_| BAD)?
+                let units = bytes.as_chunks::<2>().0.iter().copied().map(u16::from_le_bytes);
+                let mut text = String::with_capacity(n);
+                for c in char::decode_utf16(units) {
+                    text.push(c.map_err(|_| BAD)?);
+                }
+                text
             } else if encoding == 2 {
                 bytes.iter().map(|&b| b as char).collect()
             } else {
-                std::str::from_utf8(bytes).map_err(|_| BAD)?.to_string()
+                String::from_utf8(bytes.to_vec()).map_err(|_| BAD)?
             })
         }
         T::List(elem) => {
@@ -590,10 +631,13 @@ impl<H: Host> Instance<H> {
                         (Cow::Owned(bytes), len)
                     }
                     _ => {
-                        let bytes = text
-                            .encode_utf16()
-                            .flat_map(u16::to_le_bytes)
-                            .collect::<Vec<_>>();
+                        let mut bytes = Vec::with_capacity((text.len() * 2).min(MAX_BYTES));
+                        for u in text.encode_utf16() {
+                            if bytes.len() == MAX_BYTES {
+                                return Err(LIMIT);
+                            }
+                            bytes.extend_from_slice(&u.to_le_bytes());
+                        }
                         let len = (bytes.len() / 2) as u64
                             | if sig.encoding == 2 {
                                 sig.utf16_tag()
@@ -634,10 +678,7 @@ impl<H: Host> Instance<H> {
                 )?;
                 if numeric_width(*elem) != 0 && !values.is_empty() {
                     let bytes = self.mem_mut(sig)?.get_mut(p..p + values.len() * l.size).ok_or(OOB)?;
-                    for (slot, x) in bytes.chunks_exact_mut(l.size).zip(values) {
-                        let raw = scalar_bits(*elem, x).ok_or(BAD)?;
-                        slot.copy_from_slice(&raw.to_le_bytes()[..l.size]);
-                    }
+                    store_numeric_memory(*elem, bytes, values)?;
                     out.extend([p as u64, values.len() as u64]);
                     return Ok(());
                 }

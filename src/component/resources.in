@@ -58,6 +58,12 @@ fn object_lent(table: &ComponentResources, token: u32) -> bool {
         })
 }
 
+// A scalar element cannot own or lend a handle. Skip the second walk over
+// an entire list after the boundary codec has already checked each value.
+fn plain_element(t: T) -> bool {
+    numeric_width(t) != 0 || matches!(t, T::Unit | T::Bool | T::Char | T::String | T::Flags(_))
+}
+
 // Direct representation arguments have no guest handle entry. Keep their
 // loans on the task itself, including while a different invocation runs.
 fn object_borrows(sig: Sig, args: &[V]) -> R<std::collections::BTreeSet<u32>> {
@@ -77,7 +83,7 @@ fn object_borrows(sig: Sig, args: &[V]) -> R<std::collections::BTreeSet<u32>> {
                     visit(t, v, loans, owners)?;
                 }
             }
-            (T::List(t), V::List(vs)) => {
+            (T::List(t), V::List(vs)) if !plain_element(*t) => {
                 for v in vs {
                     visit(*t, v, loans, owners)?;
                 }
@@ -350,7 +356,7 @@ impl<H: Host> Instance<H> {
                         walk(table, t, value, seen)?
                     }
                 }
-                (T::List(item), V::List(values)) => {
+                (T::List(item), V::List(values)) if !plain_element(*item) => {
                     for value in values {
                         walk(table, *item, value, seen)?
                     }
