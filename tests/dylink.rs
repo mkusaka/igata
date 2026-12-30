@@ -266,3 +266,45 @@ fn wasm64_runpaths_weak_precedence_and_cli_match_library_output() {
     "#,
     );
 }
+
+#[test]
+#[ignore="requires Clang with a WebAssembly backend and wasm-ld"]
+fn clang_position_independent_data_and_function_pointers() {
+    let path=std::env::temp_dir().join(format!("igata-clang-dso-{}",std::process::id()));
+    fs::create_dir_all(&path).unwrap();
+    fs::write(path.join("dep.c"),r#"
+        int field = 19;
+        int inc(int value) { return value + 4; }
+    "#).unwrap();
+    fs::write(path.join("app.c"),r#"
+        extern int field;
+        extern int inc(int);
+        static int (*volatile op)(int) = inc;
+        static int *volatile saved = &field;
+        int run(void) { return op(*saved) + field; }
+        int update(int n) { field = n; return inc(n); }
+    "#).unwrap();
+    for target in ["wasm32","wasm64"] {
+        let compile=|files:&[&str]| {
+            let status=Command::new("clang")
+                .current_dir(&path)
+                .arg(format!("--target={target}"))
+                .args(["-O2","-fPIC","-nostdlib","-Wl,--shared","-Wl,--experimental-pic"])
+                .args(files).status().unwrap();
+            assert!(status.success(),"could not build {target} {files:?}");
+        };
+        compile(&["dep.c","-Wl,--export=field","-Wl,--export=inc","-o","dep.so"]);
+        compile(&["app.c","dep.so","-Wl,--export=run","-Wl,--export=update","-o","app.so"]);
+        let main=fs::read(path.join("app.so")).unwrap();
+        let dep=fs::read(path.join("dep.so")).unwrap();
+        let image=dylink::link("app.so",&[("app.so",&main),("dep.so",&dep)],Layout::default())
+            .unwrap_or_else(|e|panic!("{target}: {e}\n{}\n{}",wasmprinter::print_bytes(&main).unwrap(),wasmprinter::print_bytes(&dep).unwrap()));
+        assert_eq!(image.libraries.len(),2);
+        run(target,&image,r#"
+            assert_eq!(vm.export_run(),Ok(42));
+            assert_eq!(vm.export_update(7),Ok(11));
+            assert_eq!(vm.export_run(),Ok(18));
+        "#);
+    }
+    fs::remove_dir_all(path).unwrap();
+}
