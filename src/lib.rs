@@ -1376,7 +1376,13 @@ native-simd=[]
     )?;
     output.put(&dir.join("fibers.rs"), include_str!("fibers.rs"))?;
     output.put(&dir.join("gc.rs"), include_str!("gc.rs"))?;
-    output.put(&dir.join("threads.rs"), include_str!("threads.rs"))?;
+    // The private wait-queue test belongs to the compiler, not generated guests.
+    let threads = include_str!("threads.rs")
+        .trim_end()
+        .strip_suffix(r#"include!("threads_tests.rs");"#)
+        .and_then(|source| source.trim_end().strip_suffix("#[cfg(test)]"))
+        .expect("missing native wait test include");
+    output.put(&dir.join("threads.rs"), threads)?;
     let runtime = include_str!("runtime.rs");
     let tables;
     let runtime = if capi {

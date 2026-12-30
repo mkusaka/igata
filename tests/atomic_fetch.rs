@@ -9,6 +9,34 @@ fn shared() -> Runtime {
 }
 
 #[test]
+fn wait_checks_interrupts_before_immediate_results() {
+    use std::sync::atomic::Ordering;
+
+    let mut rt = shared();
+    rt.limits.fuel = 0;
+    for width in [4, 8] {
+        for expected in [0, 1] {
+            rt.limits.cancel.store(true, Ordering::Relaxed);
+            assert_eq!(
+                rt.atomic_wait(0, width, 0, 0, expected, 0),
+                Err(Trap::Cancelled)
+            );
+            rt.limits.cancel.store(false, Ordering::Relaxed);
+            rt.limits.deadline = Some(Instant::now());
+            assert_eq!(
+                rt.atomic_wait(0, width, 0, 0, expected, 0),
+                Err(Trap::DeadlineExceeded)
+            );
+            rt.limits.deadline = None;
+            let status = if expected == 0 { 2 } else { 1 };
+            assert_eq!(rt.atomic_wait(0, width, 0, 0, expected, 0), Ok(status));
+        }
+    }
+    assert_eq!(rt.limits.fuel, 0);
+    assert_eq!(rt.atomic_notify(0, 0, 1), Ok(0));
+}
+
+#[test]
 fn shared_operations_match_private_bytes_for_all_widths_and_orders() {
     let mut a = shared();
     let mut b = Runtime::new(Limits::default(), 1, 4, 0, 0).unwrap();

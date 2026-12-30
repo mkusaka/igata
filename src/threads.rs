@@ -31,6 +31,21 @@ struct Shared {
 }
 
 impl Shared {
+    fn notify(&mut self, pos: usize, count: u64) -> u64 {
+        let Some(queue) = self.waiting.get_mut(&pos) else {
+            return 0;
+        };
+        let n = queue.len().min(count as u32 as usize);
+        for waiter in queue.drain(..n) {
+            waiter.ready.store(true, Ordering::Relaxed);
+            waiter.wake.notify_one();
+        }
+        if queue.is_empty() {
+            self.waiting.remove(&pos);
+        }
+        n as u64
+    }
+
     fn register_import(
         &mut self,
         budget: &Arc<Mutex<Vec<u64>>>,
@@ -465,18 +480,7 @@ impl Runtime {
         };
         let mut state = shared.lock();
         checked_span(pos as u64, 4, state.bytes.len(), Trap::MemoryOutOfBounds)?;
-        let Some(queue) = state.waiting.get_mut(&pos) else {
-            return Ok(0);
-        };
-        let n = queue.len().min(count as u32 as usize);
-        for waiter in queue.drain(..n) {
-            waiter.ready.store(true, Ordering::Relaxed);
-            waiter.wake.notify_one();
-        }
-        if queue.is_empty() {
-            state.waiting.remove(&pos);
-        }
-        Ok(n as u64)
+        Ok(state.notify(pos, count))
     }
 
     /// Wait outcomes are woken (0), mismatch (1), or timeout (2).
@@ -508,6 +512,9 @@ impl Runtime {
         if state.private {
             return Err(Trap::WaitOnUnsharedMemory);
         }
+        // Acquiring the memory lock can outlast a deadline even for an
+        // immediate mismatch or a zero timeout.
+        self.tick(0)?;
         if bytes != &expected.to_le_bytes()[..width] {
             return Ok(1);
         }
@@ -529,11 +536,11 @@ impl Runtime {
         // A notify removes its own waiters under the same lock that guards
         // comparison and registration. Poll cancellation even for infinite waits.
         let result = loop {
-            if waiter.ready.load(Ordering::Relaxed) {
-                return Ok(0);
-            }
             if let Err(trap) = self.tick(0) {
                 break Err(trap);
+            }
+            if waiter.ready.load(Ordering::Relaxed) {
+                return Ok(0);
             }
             let mut pause = Duration::from_millis(5);
             if let Some(limit) = limit {
@@ -685,3 +692,6 @@ impl Runtime {
         result
     }
 }
+
+#[cfg(test)]
+include!("threads_tests.rs");
