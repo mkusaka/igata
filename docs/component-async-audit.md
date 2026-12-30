@@ -58,3 +58,17 @@ The [paired run](https://github.com/mkusaka/igata/actions/runs/52742577332) comp
 An intrinsic that switches stacks needs its arguments to outlive the register borrow. At most four words fit in the new local array. Larger calls retain the owned-vector path. The write loop avoids 50,000 input vector allocations per invocation. Output vectors still cost allocations on reads. The mean of the two medians decreased by 17.9% for writes and 7.1% for increments in this run. These are local dispatch measurements.
 
 Run `bash scripts/perf-component-gc.sh async` with `IGATA_BASE` and `IGATA_BIN` set to baseline and candidate executables. Both must enable components. Execution order is baseline, candidate, candidate, baseline.
+
+## Linking repeated components
+
+The linker records exported canonical imports awaiting type capture. Resolving a child now checks that child's functions against the pending set, avoiding a scan of all exports from earlier siblings. A [paired release compiler run](https://github.com/mkusaka/igata/actions/runs/52748324208) compared c993324d and 3c47fa90 on an Instabox medium runner. Each compiler generated Rust for the same source in a fresh directory. The driver verified identical Rust bytes, discarded the first sample and alternated process order for seven further runs. The reported time includes compiler startup, parsing, validation, linking and writing the guest package.
+
+| Child instances | Baseline median (ms) | Indexed median (ms) |
+| ---: | ---: | ---: |
+| 64 | 2.142 | 2.047 |
+| 512 | 10.264 | 6.594 |
+| 2,048 | 82.051 | 22.697 |
+
+To reproduce the comparison, build both revisions in release mode with components enabled. Set `IGATA_BASE` and `IGATA_BIN` to the two compiler executables and run `python3 scripts/perf-component-link.py` from a revision containing the script.
+
+A subsequent change shares relocated recursion groups by validated definition. The group-count test creates 256 instances, retaining all 512 canonical bindings and only two function type groups. The direct-lifts fixture exercises independent waitable sets and GC list-of-string imports across two child instances and their parent. Sharing this metadata can change emitted type indices. The exact-byte check is for the indexed comparison above.

@@ -15,6 +15,14 @@ fn main() {
     for n in 0..16 {
         let value = V::List((0..n).map(|i| V::String(format!("item {i} 🌲"))).collect());
         let set = vm.invoke_component("new-set", &[]).unwrap().unwrap();
+        let left = vm.invoke_component("left#new-set", &[]).unwrap().unwrap();
+        let right = vm.invoke_component("right#new-set", &[]).unwrap().unwrap();
+        for name in ["left#roundtrip", "right#roundtrip"] {
+            assert_eq!(vm.invoke_component(name, std::slice::from_ref(&value)), Ok(Some(value.clone())));
+        }
+        assert_eq!(vm.invoke_component("right#drop-set", std::slice::from_ref(&left)), Err(Trap::InvalidReference));
+        assert_eq!(vm.invoke_component("left#drop-set", &[left]), Ok(None));
+        assert_eq!(vm.invoke_component("right#drop-set", &[right]), Ok(None));
         assert_eq!(
             vm.invoke_component("roundtrip", std::slice::from_ref(&value)),
             Ok(Some(value))

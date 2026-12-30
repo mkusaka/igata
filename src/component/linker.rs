@@ -25,6 +25,28 @@ impl Symbol {
 }
 
 pub(super) type Exports<'a> = BTreeMap<&'a str, Symbol>;
+// A component finishes linking after all of its children. Keep only
+// not-yet-captured imports in the lookup set so each scope processes its
+// own symbols without scanning every previously instantiated sibling.
+#[derive(Default)]
+pub(super) struct FunctionExports {
+    names: BTreeMap<String, Symbol>,
+    pending: std::collections::BTreeSet<usize>,
+}
+
+impl FunctionExports {
+    pub fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    pub fn insert(&mut self, name: String, symbol: Symbol) {
+        if let Symbol::Import(i) = symbol {
+            self.pending.insert(i);
+        }
+        self.names.insert(name, symbol);
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Linker<'a> {
     modules: Vec<Part<'a>>,
@@ -33,8 +55,8 @@ pub(super) struct Linker<'a> {
     data_count: u32,
     element_count: u32,
     imports: BTreeMap<usize, (u32, u32)>,
-    direct: Vec<direct::Direct>,
-    pub exports: BTreeMap<String, Symbol>,
+    direct: BTreeMap<u64, direct::Direct>,
+    pub exports: FunctionExports,
     pub public_items: Vec<(&'a str, ExternalKind, u32)>,
     pub start: Option<Symbol>,
     pub memory64: Vec<bool>,
@@ -211,7 +233,7 @@ impl<'a> Linker<'a> {
                 .map(|x| x.0)
                 .ok_or("missing validated canonical function signature"),
         };
-        for (name, &symbol) in &self.exports {
+        for (name, &symbol) in &self.exports.names {
             exports.export(name, ExportKind::Func, resolve(symbol)?);
         }
         for (name, kind, index) in self.public_items {

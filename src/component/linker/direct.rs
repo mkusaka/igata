@@ -39,23 +39,24 @@ impl Reencode for Remap {
 }
 
 impl Linker<'_> {
-    pub fn capture_direct(&mut self, functions: &[Symbol], types: &Types) -> Res<()> {
-        let mut direct = Direct::default();
-        let mut todo = Discover::default();
-        let missing = self
-            .exports
-            .values()
-            .filter_map(|symbol| match symbol {
-                Symbol::Import(i) if !self.imports.contains_key(i) => Some(*i),
-                _ => None,
-            })
-            .collect::<std::collections::BTreeSet<_>>();
-        if missing.is_empty() {
+    pub fn capture_direct(
+        &mut self,
+        definition: u64,
+        functions: &[Symbol],
+        types: &Types,
+    ) -> Res<()> {
+        if self.exports.pending.is_empty() {
             return Ok(());
         }
+        // Only type metadata is shared. Each instantiation retains its
+        // own binding numbers and handle table. Different definitions can
+        // have unrelated meanings for the same validator-local type ID.
+        let direct = self.direct.entry(definition).or_default();
+        let mut todo = Discover::default();
         for (index, symbol) in functions.iter().enumerate() {
             if let Symbol::Import(i) = symbol
-                && missing.contains(i)
+                && self.exports.pending.remove(i)
+                && !self.imports.contains_key(i)
             {
                 let id = types.func(index as u32);
                 direct.roots.insert(*i, id);
@@ -78,15 +79,12 @@ impl Linker<'_> {
             }
             direct.groups.insert(first, definitions);
         }
-        if !direct.roots.is_empty() {
-            self.direct.push(direct);
-        }
         Ok(())
     }
 
     pub(super) fn direct_groups(&mut self) -> Res<Vec<Vec<enc::SubType>>> {
         let mut result = Vec::new();
-        for direct in self.direct.drain(..) {
+        for direct in std::mem::take(&mut self.direct).into_values() {
             if direct.roots.keys().all(|k| self.imports.contains_key(k)) {
                 continue;
             }
@@ -109,5 +107,36 @@ impl Linker<'_> {
             }
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_signatures_are_shared_only_within_their_definition() {
+        let mut source = String::from(
+            r#"(component
+                (component $child
+                  (core func $new (canon waitable-set.new))
+                  (core func $drop (canon waitable-set.drop))
+                  (func (export "new-set") (result u32) (canon lift (core func $new)))
+                  (func (export "drop-set") (param "id" u32) (canon lift (core func $drop))))"#,
+        );
+        source.push_str(&"(instance (instantiate $child))".repeat(256));
+        source.push_str(r#"(export "api" (instance 0)))"#);
+        let bytes = wat::parse_str(source).unwrap();
+        let linked = super::super::super::link(&bytes).unwrap();
+        let mut groups = 0;
+        let mut bindings = 0;
+        for item in Parser::new(0).parse_all(&linked.wasm) {
+            match item.unwrap() {
+                Payload::TypeSection(s) => groups += s.count(),
+                Payload::ImportSection(s) => bindings += s.into_imports().count(),
+                _ => {}
+            }
+        }
+        assert_eq!((groups, bindings), (2, 512));
     }
 }
