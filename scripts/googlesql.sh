@@ -143,7 +143,7 @@ fi
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
 python3 scripts/workloads/googlesql_unicode.py "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"

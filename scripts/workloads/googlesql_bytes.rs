@@ -1,5 +1,7 @@
 //! Binary codecs and byte-oriented GoogleSQL overloads.
 use super::*;
+#[path = "googlesql_binary_functions.rs"]
+mod functions;
 
 const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const B32: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -76,17 +78,18 @@ pub fn from_base64(s: &str) -> ResultOf<Vec<u8>> {
     decode_bits(s, B64, 6, 4)
 }
 pub(super) fn supported(name: &str) -> bool {
-    matches!(
-        name,
-        "to_base64"
-            | "from_base64"
-            | "to_hex"
-            | "from_hex"
-            | "to_base32"
-            | "from_base32"
-            | "code_points_to_bytes"
-            | "safe_convert_bytes_to_string"
-    )
+    functions::supports(name)
+        || matches!(
+            name,
+            "to_base64"
+                | "from_base64"
+                | "to_hex"
+                | "from_hex"
+                | "to_base32"
+                | "from_base32"
+                | "code_points_to_bytes"
+                | "safe_convert_bytes_to_string"
+        )
 }
 
 // A one-to-one byte to code point map lets the two overloads share
@@ -107,6 +110,9 @@ fn narrow(v: Value) -> Value {
 }
 
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
+    if functions::supports(name) {
+        return functions::eval(name, args, db);
+    }
     Ok(match (name, args) {
         ("to_base64", [Bytes(b)]) => Text(base64(b)),
         ("from_base64", [Text(s)]) => Bytes(from_base64(s)?),
