@@ -13,7 +13,10 @@ use wasmparser::{
 /// Replace selected root module and component imports with closed definitions.
 /// Inputs accept either WAT or binary. The result is a validated component
 /// binary. All other imports remain available to the host or a later binding.
-pub fn bind_imports(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, String> {
+pub fn bind_imports(
+    input: &[u8],
+    providers: &BTreeMap<String, Vec<u8>>,
+) -> Result<Vec<u8>, String> {
     bind(input, providers).map_err(|e| e.to_string())
 }
 
@@ -33,7 +36,10 @@ fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
     parser.set_features(features());
     for item in parser.parse_all(&bytes) {
         let item = item?;
-        let nested = matches!(item, Payload::ModuleSection { .. } | Payload::ComponentSection { .. });
+        let nested = matches!(
+            item,
+            Payload::ModuleSection { .. } | Payload::ComponentSection { .. }
+        );
         if depth != 0 {
             if nested {
                 depth += 1;
@@ -45,17 +51,29 @@ fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
         if nested {
             depth += 1;
         }
-        let Some((id, range)) = item.as_section() else { continue };
+        let Some((id, range)) = item.as_section() else {
+            continue;
+        };
         match item {
             Payload::ModuleSection { .. } => modules += 1,
             Payload::ComponentSection { .. } => components += 1,
             Payload::ComponentAliasSection(section) => {
                 for alias in section {
                     match alias? {
-                        ComponentAlias::InstanceExport { kind: K::Module, .. }
-                        | ComponentAlias::Outer { kind: Outer::CoreModule, .. } => modules += 1,
-                        ComponentAlias::InstanceExport { kind: K::Component, .. }
-                        | ComponentAlias::Outer { kind: Outer::Component, .. } => components += 1,
+                        ComponentAlias::InstanceExport {
+                            kind: K::Module, ..
+                        }
+                        | ComponentAlias::Outer {
+                            kind: Outer::CoreModule,
+                            ..
+                        } => modules += 1,
+                        ComponentAlias::InstanceExport {
+                            kind: K::Component, ..
+                        }
+                        | ComponentAlias::Outer {
+                            kind: Outer::Component,
+                            ..
+                        } => components += 1,
                         _ => {}
                     }
                 }
@@ -81,7 +99,9 @@ fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
                         ComponentTypeRef::Component(_) => &mut components,
                         _ => {
                             if providers.contains_key(name.as_ref()) {
-                                return Err(format!("{name} is not a static definition import").into());
+                                return Err(
+                                    format!("{name} is not a static definition import").into()
+                                );
                             }
                             out.section(e::ComponentImportSection::new().import(import.name, ty));
                             continue;
@@ -98,11 +118,20 @@ fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
                         // lexical environment, including any outer aliases.
                         Validator::new_with_features(features()).validate_all(&data)?;
                         let (section, kind) = if module {
-                            (e::ComponentSectionId::CoreModule, e::ComponentExportKind::Module)
+                            (
+                                e::ComponentSectionId::CoreModule,
+                                e::ComponentExportKind::Module,
+                            )
                         } else {
-                            (e::ComponentSectionId::Component, e::ComponentExportKind::Component)
+                            (
+                                e::ComponentSectionId::Component,
+                                e::ComponentExportKind::Component,
+                            )
                         };
-                        out.section(&e::RawSection { id: section.into(), data: &data });
+                        out.section(&e::RawSection {
+                            id: section.into(),
+                            data: &data,
+                        });
                         witnesses.push((kind, *index, ty));
                     } else {
                         out.section(e::ComponentImportSection::new().import(import.name, ty));

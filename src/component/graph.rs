@@ -408,7 +408,13 @@ impl<'a> Graph<'a> {
                                 ));
                             }
                             ComponentTypeRef::Type(_) => type_count += 1,
-                            _ => return Err("unsupported component import".into()),
+                            _ => {
+                                let name = imp.name.full_name();
+                                return Err(format!(
+                                    "bind static import {name} with link-component --import {name}=FILE"
+                                )
+                                .into());
+                            }
                         }
                     }
                 }

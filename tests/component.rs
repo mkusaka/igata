@@ -923,25 +923,9 @@ fn gc_infers_async_spills_and_compact_maps_across_parked_roots() {
 fn static_root_imports_validate_unused_contracts_and_execute() {
     use igata::component::bind_imports;
     use std::{collections::BTreeMap, fs, process::Command};
-    let input = br#"(component
-        (core module $seed)
-        (component $unused)
-        (export "binding0" (core module $seed))
-        (core type $mod (module (export "next" (func (result i32)))))
-        (type $child (component (export "step" (func (result u32)))))
-        (import "counter" (core module $counter (type $mod)))
-        (import "echo" (func $echo (param "x" u32) (result u32)))
-        (import "worker" (component $worker (type $child)))
-        (core instance $i (instantiate $counter))
-        (instance $j (instantiate $worker))
-        (func (export "next") (result u32) (canon lift (core func $i "next")))
-        (export "job" (instance $j))
-        (export "echo" (func $echo)))"#;
-    let module = br#"(module (func (export "next") (result i32) i32.const 71))"#;
-    let worker = wat::parse_str(r#"(component
-        (core module $m (func (export "f") (result i32) i32.const 73))
-        (core instance $i (instantiate $m))
-        (func (export "step") (result u32) (canon lift (core func $i "f"))))"#).unwrap();
+    let input = include_bytes!("fixtures/link-consumer.wat");
+    let module = include_bytes!("fixtures/link-counter.wat");
+    let worker = wat::parse_str(include_str!("fixtures/link-worker.wat")).unwrap();
     let modules = BTreeMap::from([("counter".to_string(), module.to_vec())]);
     let children = BTreeMap::from([("worker".to_string(), worker.clone())]);
     let partial = bind_imports(input, &modules).unwrap();
@@ -952,7 +936,19 @@ fn static_root_imports_validate_unused_contracts_and_execute() {
     let unused = br#"(component
         (core type $mod (module (export "missing" (func))))
         (import "counter" (core module (type $mod))))"#;
-    assert!(bind_imports(unused, &modules).unwrap_err().contains("ascribed"));
+    assert!(
+        bind_imports(unused, &modules)
+            .unwrap_err()
+            .contains("ascribed")
+    );
+    let unused = br#"(component
+        (type $child (component (export "missing" (func))))
+        (import "worker" (component (type $child))))"#;
+    assert!(
+        bind_imports(unused, &children)
+            .unwrap_err()
+            .contains("ascribed")
+    );
     let scratch = Scratch::new("linked");
     let dir = &scratch.0;
     fs::write(dir.join("consumer.wat"), input).unwrap();
@@ -960,13 +956,25 @@ fn static_root_imports_validate_unused_contracts_and_execute() {
     fs::write(dir.join("worker.wasm"), worker).unwrap();
     let status = Command::new(env!("CARGO_BIN_EXE_igata"))
         .current_dir(dir)
-        .args(["link-component", "consumer.wat", "--import", "counter=counter.wat",
-            "--import", "worker=worker.wasm", "-o", "bound.wasm"])
-        .status().unwrap();
+        .args([
+            "link-component",
+            "consumer.wat",
+            "--import",
+            "counter=counter.wat",
+            "--import",
+            "worker=worker.wasm",
+            "-o",
+            "bound.wasm",
+        ])
+        .status()
+        .unwrap();
     assert!(status.success());
     let path = dir.join("bound.wasm");
     assert_eq!(fs::read(&path).unwrap(), bound);
-    run_input("linked", &path, r#"
+    run_input(
+        "linked",
+        &path,
+        r#"
         use igata_guest::{component::MODULE_EXPORTS, ComponentValue as V, Instance, Limits};
         fn main() {
             assert_eq!(MODULE_EXPORTS, &["binding0"]);
@@ -974,5 +982,6 @@ fn static_root_imports_validate_unused_contracts_and_execute() {
             assert_eq!(vm.invoke_component("next", &[]), Ok(Some(V::Unsigned(71))));
             assert_eq!(vm.invoke_component("job#step", &[]), Ok(Some(V::Unsigned(73))));
         }
-    "#);
+    "#,
+    );
 }

@@ -16,7 +16,9 @@ fn link_component(args: &[String]) -> Result<(), String> {
     let mut providers = BTreeMap::new();
     let mut args = args[1..].iter();
     while let Some(key) = args.next() {
-        let value = args.next().ok_or_else(|| format!("missing value for {key}"))?;
+        let value = args
+            .next()
+            .ok_or_else(|| format!("missing value for {key}"))?;
         match key.as_str() {
             "-o" | "--output" if output.is_none() => output = Some(value),
             "--import" => {
