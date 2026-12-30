@@ -169,6 +169,9 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // WITH in table-valued subqueries and query-constant frame expressions.
+        // Lateral references, aggregate UDF nesting, typed literals, angle and
+        // lambda overloads, geography parsers, and extended networking.
+        14119,14117,14046,13015,13011,144,14032,14103,14104,198,14110,183,26,13024,14131,
         13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
@@ -274,7 +277,7 @@ impl Analyzer {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
-        configure_language(&mut vm, language)?;
+        configure_language(&mut vm, language.clone())?;
         // Preserve resolved UNPIVOT, PIVOT and array scans for native execution.
         // Rewrite 17 would expand builtins into per-element subqueries.
         // Rewrite 4 expands protobuf maps into nested scalar subqueries.
@@ -291,7 +294,10 @@ impl Analyzer {
         let mut request = encode(10, b"catalog");
         request.extend(encode(18, &factory));
         let catalog = register(&mut vm, "w_1482_0", &request)?;
-        register(&mut vm, "w_1482_3", &encode(10, &catalog))?;
+        // The default catalog omits signatures enabled by the language.
+        let mut builtin_options=encode(10,&catalog);
+        builtin_options.extend(encode(18,&language));
+        register(&mut vm, "w_1482_20", &builtin_options)?;
         let (descriptors, messages) = dynamic::install_files(&mut vm, &catalog, &factory, files)?;
         let mut handles = vec![];
         for (index, table) in tables.iter().enumerate() {
@@ -731,13 +737,14 @@ impl Analyzer {
                         args,
                     ));
                 }
-                if arrays::supports(&name) {
+                if arrays::supports(&name)||(name=="nullif"&&args.is_empty()) {
                     let mut call = arrays::Call {
                         name,
                         args,
                         safe,
                         aliases: vec![],
                         lambda: None,
+                        finisher:None,
                     };
                     if call.args.is_empty() {
                         for arg in self.list("w_1102_24", node)? {
@@ -748,12 +755,13 @@ impl Analyzer {
                                 continue;
                             }
                             let lambda = self.read("w_1099_28", &arg)?;
-                            if lambda.is_empty() || call.lambda.is_some() {
+                            if lambda.is_empty() || call.finisher.is_some() || (call.lambda.is_some()&&call.name!="array_reduce") {
                                 return Err("unsupported array function argument".into());
                             }
                             let ids = self.ids("w_1233_10", &lambda)?;
                             let body = self.read("w_1233_14", &lambda)?;
-                            call.lambda = Some((ids, self.expr(&body)?));
+                            let function=Some((ids,self.expr(&body)?));
+                            if call.lambda.is_some(){call.finisher=function}else{call.lambda=function}
                         }
                     }
                     return Ok(Expr::Collection(Box::new(call)));
@@ -1602,7 +1610,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for entry in &entries {
         println!("{entry}")
     }
-    assert_eq!((functions.len(), entries.len()), (577, 1118));
+    assert_eq!((functions.len(), entries.len()), (584, 1144));
     Ok(())
 }
 

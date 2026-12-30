@@ -161,6 +161,7 @@ fi
     --entry w_1561_19 --entry w_1572_51 --entry w_2_13 --entry w_3_7 \
     --entry w_1093_11 --entry w_1093_13 --entry w_1093_9 --entry w_1459_13 --entry w_1459_9 \
     --entry w_1213_9 \
+    --entry w_1482_20 \
     --entry w_1119_19 --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"

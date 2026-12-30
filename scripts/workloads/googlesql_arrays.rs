@@ -27,6 +27,7 @@ pub(super) fn supports(name: &str) -> bool {
                 | "array_distinct"
                 | "array_is_distinct"
                 | "array_filter"
+                | "array_reduce"
                 | "array_transform"
                 | "array_includes"
                 | "array_includes_any"
@@ -44,6 +45,7 @@ pub(super) struct Call {
     pub(super) args: Vec<Expr>,
     pub(super) aliases: Vec<String>,
     pub(super) lambda: Option<(Vec<Column>, Expr)>,
+    pub(super) finisher: Option<(Vec<Column>, Expr)>,
     pub(super) safe: bool,
 }
 
@@ -57,7 +59,10 @@ impl Call {
         if maps::supports(&self.name) {
             return self.map(&args, row, tables);
         }
-        if self.name == "apply" {
+        if self.name == "array_reduce"{
+            return self.reduce(&args,row,tables);
+        }
+        if self.name == "apply" || self.name=="nullif" {
             let Some((ids, body)) = &self.lambda else {
                 return Err("missing APPLY lambda".into());
             };
@@ -66,7 +71,8 @@ impl Call {
             };
             let mut scope = row.clone();
             scope.insert(*id, value.clone());
-            return body.eval(&scope, tables);
+            let result=body.eval(&scope,tables)?;
+            return Ok(if self.name=="nullif"{if result==Bool(true){Null}else{value.clone()}}else{result});
         }
         if args.contains(&Null) {
             return Ok(Null);
@@ -94,6 +100,32 @@ impl Call {
             }
             other => other,
         }
+    }
+    fn reduce(&self,args:&[Value],row:&Row,tables:&Execution<'_>)->ResultOf<Value>{
+        let [input,initial @ ..,ignore]=args else{return Err("missing ARRAY_REDUCE options".into())};
+        if input==&Null||ignore==&Null{return Ok(Null)}
+        let (Array(items),Bool(ignore))=(input,ignore) else{return Err("invalid ARRAY_REDUCE options".into())};
+        let (ids,body)=self.lambda.as_ref().ok_or("missing reducer")?;
+        let [acc,current,index @ ..]=ids.as_slice() else{return Err("wrong reducer arity".into())};
+        tables.work(items.len())?;
+        let mut scope=row.clone();
+        let mut state=initial.first().cloned();
+        for (i,v) in items.iter().enumerate(){
+            if *ignore && v==&Null{continue}
+            if let Some(prev)=state.take(){
+                scope.insert(*acc,prev);
+                scope.insert(*current,v.clone());
+                if let [id]=index{scope.insert(*id,Int(i as i64))}
+                state=Some(body.eval(&scope,tables)?);
+            }else{state=Some(v.clone())}
+        }
+        let result=state.unwrap_or(Null);
+        if let Some((ids,finish))=&self.finisher{
+            let [id]=ids.as_slice() else{return Err("wrong finisher arity".into())};
+            scope.insert(*id,result);
+            return finish.eval(&scope,tables)
+        }
+        Ok(result)
     }
     fn apply(&self, args: &[Value], row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
         let name = self.name.as_str();
@@ -576,5 +608,17 @@ fn time_native_projections()->ResultOf<()>{
         times.sort_unstable();
         println!("projection {label} median_ns {} range_ns {}..{}",times[4],times[0],times[8]);
     }
+    Ok(())
+}
+
+#[test]
+fn extended_language_overloads()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ARRAY_REDUCE([1,NULL,3],10,(x,y,i)->x+y+i, x->x*10,ignore_nulls=>TRUE), ARRAY_REDUCE([1,2,3],(x,y)->x+y), ARRAY_REDUCE([1,NULL],(x,y)->x+y,ignore_nulls=>FALSE), ARRAY_REDUCE(ARRAY<INT64>[],7,(x,y)->x+y)")?;
+    assert_eq!(r.rows,[vec![Int(160),Int(6),Null,Int(7)]]);
+    let r=db.query("SELECT NULLIF(1,x->x<2),NULLIF(4,x->x<2),NULLIF(4,3),EDIT_DISTANCE(b'abc',b'ab'),RADIANS(180.0),DEGREES(PI()),RADIANS(NUMERIC '180'), DEGREES(BIGNUMERIC '0')")?;
+    assert_eq!(r.rows,[vec![Null,Int(4),Int(4),Int(1),number(std::f64::consts::PI)?,number(180.0)?,Value::Numeric(Numeric::parse("3.141592654",false)?),Value::Numeric(Numeric::parse("0",true)?)]]);
+    let r=db.query("SELECT x AS v,v+1 AS n,n||'_' 'ok' AS msg, DECIMAL '1.5' FROM UNNEST([1]) x")?;
+    assert_eq!(r.rows,[vec![Int(1),Int(2),Text("2_ok".into()),Value::Numeric(Numeric::parse("1.5",false)?)]]);
     Ok(())
 }
