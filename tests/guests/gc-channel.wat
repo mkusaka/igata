@@ -82,6 +82,7 @@
     (func (export "post") (param (ref null $text) i32 i32) (result i32)
       call $sn global.set $pair
       call $writer local.get 0 local.get 1 local.get 2 call $sw)
+    (func (export "take") (result i32) call $reader)
     (func (export "cancel") (result i32) call $writer call $cancel)
     (func (export "read") (result (ref null $out)) (local (ref null $out))
       call $reader i32.const 4 array.new_default $out local.tee 0 i32.const 1 i32.const 2
@@ -104,6 +105,7 @@
   (func (export "post") (param "b" (list u8)) (param "start" u32) (param "length" u32) (result u32)
     (canon lift (core func $i "post") gc))
   (func (export "read") (result (list u8)) (canon lift (core func $i "read") gc))
+  (func (export "take") (result $st) (canon lift (core func $i "take") gc))
   (func (export "cancel") (result u32) (canon lift (core func $i "cancel") gc))
   (func (export "send") (param "s" string) (canon lift (core func $i "send") gc))
   (func (export "invalid") (param "s" string) (canon lift (core func $i "invalid") gc))

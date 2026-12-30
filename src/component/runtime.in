@@ -221,6 +221,47 @@ fn debit(budget: &mut usize, cost: usize) -> R<()> {
     *budget = budget.checked_sub(cost).ok_or(LIMIT)?;
     Ok(())
 }
+fn lift_float32(bits: u32) -> V {
+    let f = f32::from_bits(bits);
+    V::F32(if f.is_nan() { f32::NAN } else { f })
+}
+fn lift_float64(bits: u64) -> V {
+    let f = f64::from_bits(bits);
+    V::F64(if f.is_nan() { f64::NAN } else { f })
+}
+fn numeric_width(t: T) -> usize {
+    match t {
+        T::U8 | T::S8 => 1,
+        T::U16 | T::S16 => 2,
+        T::U32 | T::S32 | T::F32 => 4,
+        T::U64 | T::S64 | T::F64 => 8,
+        _ => 0,
+    }
+}
+
+// Dispatch on the element type once per batch. No heap lookups or recursive
+// canonical lifting are required for an already bounds-checked numeric slice.
+fn numeric_values(t: T, words: &[u128], budget: &mut usize) -> R<Vec<V>> {
+    debit(
+        budget,
+        words.len().checked_mul(std::mem::size_of::<V>()).ok_or(LIMIT)?,
+    )?;
+    let xs = words.iter().copied();
+    Ok(match t {
+        T::U8 => xs.map(|x| V::Unsigned(x as u8 as u64)).collect(),
+        T::S8 => xs.map(|x| V::Signed(x as i8 as i64)).collect(),
+        T::U16 => xs.map(|x| V::Unsigned(x as u16 as u64)).collect(),
+        T::S16 => xs.map(|x| V::Signed(x as i16 as i64)).collect(),
+        T::U32 => xs.map(|x| V::Unsigned(x as u32 as u64)).collect(),
+        T::S32 => xs.map(|x| V::Signed(x as i32 as i64)).collect(),
+        T::U64 => xs.map(|x| V::Unsigned(x as u64)).collect(),
+        T::S64 => xs.map(|x| V::Signed(x as i64)).collect(),
+        T::F32 => xs.map(|x| lift_float32(x as u32)).collect(),
+        T::F64 => xs.map(|x| lift_float64(x as u64)).collect(),
+        _ => return Err(BAD),
+    })
+}
+
 fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V> {
     debit(budget, std::mem::size_of::<V>())?;
     let x = flat.first().copied().unwrap_or(0);
@@ -236,14 +277,8 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
         T::S32 => V::Signed(y as i32 as i64),
         T::U64 => V::Unsigned(x),
         T::S64 => V::Signed(x as i64),
-        T::F32 => {
-            let f = f32::from_bits(y);
-            V::F32(if f.is_nan() { f32::NAN } else { f })
-        }
-        T::F64 => {
-            let f = f64::from_bits(x);
-            V::F64(if f.is_nan() { f64::NAN } else { f })
-        }
+        T::F32 => lift_float32(y),
+        T::F64 => lift_float64(x),
         T::Char => V::Char(char::from_u32(y).ok_or(BAD)?),
         T::Own(_) | T::Borrow(_) | T::ErrorContext | T::Future(_) | T::Stream(_) => V::Handle(y),
         T::Flags(n) => V::Unsigned((y as u64) & ((1u64 << n) - 1)),

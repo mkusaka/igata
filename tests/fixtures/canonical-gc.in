@@ -12,6 +12,23 @@ impl Host for Combine {
 }
 fn main() {
     let mut vm = Instance::new(Combine, Limits::default()).unwrap();
+    let signed = V::List((i16::MIN..=i16::MAX).map(|i| V::Signed(i as i64)).collect());
+    assert_eq!(
+        vm.invoke_component("ints", std::slice::from_ref(&signed)),
+        Ok(Some(signed))
+    );
+    assert_eq!(
+        vm.invoke_component("ints", &[V::List(vec![V::Signed(32768)])]),
+        Err(Trap::InvalidArguments)
+    );
+    let Some(V::List(xs)) = vm.invoke_component("floats", &[]).unwrap() else {
+        panic!()
+    };
+    let [V::F32(nan), V::F32(zero)] = xs.as_slice() else {
+        panic!()
+    };
+    assert_eq!(nan.to_bits(), f32::NAN.to_bits());
+    assert_eq!(zero.to_bits(), (-0.0f32).to_bits());
     let Some(V::Product(floats)) = vm.invoke_component("nan-values", &[]).unwrap() else {
         panic!()
     };

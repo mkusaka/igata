@@ -219,7 +219,10 @@ Canonical lowering writes scalar fields without a temporary vector per
 element and transfers the finished allocation to the heap. For example,
 an array of 4,096 items avoids a second 65,536-byte field allocation and
 copy. The [heap test](../tests/gc.rs) checks allocation identity, header
-accounting and the original quota boundary.
+accounting and the original quota boundary. Numeric lists and host stream
+reads check the whole GC slice once and dispatch on its element type once
+per batch. The [scalar guest](../tests/fixtures/canonical-gc.in) checks all
+65,536 signed 16-bit values, negative zero, NaN and an overflowing item.
 
 The pinned validator always requires linear memory for those builtins.
 A [validation-only module](../src/component/gc_builtins.rs) supplies
