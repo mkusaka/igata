@@ -360,8 +360,48 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
             write!(s, "(local {t})")?
         }
     }
-    let mut r = b.get_operators_reader()?;
+    // Preserve byte offsets so the ordinary operator reader still checks
+    // nesting, including legacy exception blocks. Replace only the exact
+    // instructions it cannot parse, leaving their original spelling at the
+    // start of each temporary run of nops.
+    let mut projected = std::borrow::Cow::Borrowed(data);
+    let mut sites = BTreeMap::new();
+    if data.windows(2).any(
+        |v| matches!(v,[0xfd,0xa0..=0xa2|0xb0..=0xcf]|[0xfc,0x30|0x31|0x80..=0xbb]),
+    ) {
+        let mut raw = b.get_operators_reader()?.get_binary_reader();
+        while !raw.eof() {
+            let start = raw.original_position() as usize;
+            let tag = data[start];
+            if matches!(tag, 0xfc | 0xfd) {
+                let mut p = raw.clone();
+                p.read_u8()?;
+                if let Some(text) = half_text::bound_binary(tag, &mut p, |array, i| {
+                    let values = if array { &env.types } else { &env.memories };
+                    Ok(binding(values, i)?.to_owned())
+                })? {
+                    let end = p.original_position() as usize;
+                    projected.to_mut()[start..end].fill(1);
+                    sites.insert(start, (end, text));
+                    raw = p;
+                    continue;
+                }
+            }
+            raw.visit_operator(&mut half_lower::Skip(tag))?;
+        }
+    }
+    let body = FunctionBody::new(BinaryReader::new(&projected, 0));
+    let mut r = body.get_operators_reader()?;
     while !r.eof() {
+        if !sites.is_empty()
+            && let Some((end, text)) = sites.get(&(r.original_position() as usize))
+        {
+            while (r.original_position() as usize) < *end {
+                r.read()?;
+            }
+            write!(s, " {text}")?;
+            continue;
+        }
         let op = r.read()?;
         match op {
             End if r.eof() => {
@@ -1111,7 +1151,8 @@ mod tests {
     fn bound_calls_and_exception_handlers_specialize_independently() {
         let text = include_str!("../tests/guests/environment_bindings.wat");
         let count = |source: &str| {
-            let (bytes, _) = encode(source, &mut Default::default()).unwrap();
+            let (mut bytes, _) = encode(source, &mut Default::default()).unwrap();
+            half_lower::decode(&mut bytes).unwrap();
             parse(&bytes).unwrap().1.len()
         };
         let base = count(&text.replace("$code_", "$opaque_"));
@@ -1151,6 +1192,40 @@ mod tests {
                 encode(&invalid, &mut Default::default()).is_err(),
                 "{invalid}"
             );
+        }
+    }
+
+    #[test]
+    fn assigned_float_hints_rebind_memory_and_preserve_each_opcode() {
+        let env = Env {
+            memories: vec!["$scratch"],
+            types: vec!["$array"],
+            ..Default::default()
+        };
+        for op in (0x80..=0xbb).chain(0x120..=0x122).chain(0x130..=0x14f) {
+            let mut code = vec![
+                0,
+                if op < 256 { 0xfc } else { 0xfd },
+                op as u8 | 0x80,
+                (op >> 7) as u8,
+            ];
+            if matches!(op, 0x121 | 0x122) {
+                code.push(7);
+            }
+            code.push(11);
+            let text = body(&code, &env).unwrap();
+            let bytes = half_text::encode(&format!("(module (func {text}))")).unwrap();
+            assert!(bytes.ends_with(&code), "{op:#x}: {text}");
+        }
+        for op in [0x30, 0x31] {
+            let text = body(&[0, 0xfc, op, 1, 5, 11], &env).unwrap();
+            assert!(text.contains("$scratch offset=5 align=2"), "{text}");
+            let text = body(&[0, 0xfc, op, 0x20, 0, 9, 11], &env).unwrap();
+            assert!(text.contains("(type $array) offset=9 align=1"), "{text}");
+            for flags in [0x02, 0x10, 0x60] {
+                assert!(body(&[0, 0xfc, op, flags, 0, 0, 11], &env).is_err());
+            }
+            assert!(body(&[0, 0xfc, op, 0x40, 1, 0, 11], &env).is_err());
         }
     }
 
