@@ -1,0 +1,24 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-release-comparison]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          sudo apt-get install -y wabt
+          curl -fLsS https://static.crates.io/crates/wasm2rs/wasm2rs-0.8.1.crate -o reference.crate
+          echo "8e281401e6d3d8004cb18cce994fbc3ff52cca62d6f03c038e7a262dc3af1971  reference.crate" | sha256sum --check
+          tar -xf reference.crate
+          cargo build --locked --bin igata
+          cargo build --locked --manifest-path wasm2rs-0.8.1/Cargo.toml --bin wasm2rs
+          IGATA_BIN=target/debug/igata WASM2RS=wasm2rs-0.8.1/target/debug/wasm2rs bash scripts/perf-translators.sh
