@@ -187,8 +187,10 @@ fn extended_vector_values()->ResultOf<()>{
     let mut db=Database::new(vec![])?;
     let r=db.query("WITH t AS (SELECT ENCODE_VECTOR(ARRAY<FLOAT>[3,4],2,'float32') AS v) SELECT VECTOR_ENCODING(v),VECTOR_DIMENSION_COUNT(v),DECODE_VECTOR(v),L2_NORM(v),DOT_PRODUCT(v,v),APPROX_COSINE_DISTANCE(v,v) FROM t")?;
     assert_eq!(r.rows,[vec![Text("FLOAT32".into()),Int(2),Array(vec![widths::float(3.0),widths::float(4.0)]),number(5.0)?,number(25.0)?,number(0.0)?]]);
-    let r=db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[NULL]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1,2],1),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1],1,'BAD')")?;
-    assert_eq!(r.rows,[vec![Null,Null,Null,Null]]);
+    let r=db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[NULL]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1,2],1)")?;
+    assert_eq!(r.rows,[vec![Null,Null,Null]]);
+    // The annotation framework rejects unknown constant encodings at analysis.
+    assert!(db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1],1,'BAD')").is_err());
     db.script("CREATE TABLE features(v VECTOR);INSERT features VALUES(ENCODE_VECTOR(ARRAY<FLOAT>[3,4]))")?;
     assert_eq!(db.query("SELECT L1_NORM(v) FROM features")?.rows,[vec![number(7.0)?]]);
     Ok(())

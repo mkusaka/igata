@@ -2551,6 +2551,7 @@ enum Op {
     },
     Project(Box<Scan>, Vec<(Column, Expr)>),
     Group {
+        threshold:Option<Box<plan::threshold::Threshold>>,
         input: Box<Scan>,
         keys: Vec<(Column, Expr)>,
         aggregates: Vec<(Column, Aggregate)>,
@@ -2982,6 +2983,7 @@ impl Scan {
                 rows
             }
             Op::Group {
+                threshold,
                 input,
                 keys,
                 aggregates,
@@ -3023,10 +3025,19 @@ impl Scan {
                     }
                     groups.push(map);
                 }
-                for row in input.rows_with(tables, outer, recursive)? {
+                let mut source=input.rows_with(tables,outer,recursive)?;
+                if let Some(policy)=threshold{
+                    source=policy.apply(source,keys,&collated,outer,tables)?;
+                    if source.is_empty(){return Ok(vec![])}
+                }
+                for row in source {
                     let mut key = outer.clone();
-                    for (id, expr) in keys {
-                        key.insert(*id, expr.eval(&row, tables)?);
+                    if threshold.is_some(){
+                        for (id,_) in keys{key.0.insert(*id,row.0[id].clone());}
+                    }else{
+                        for (id, expr) in keys {
+                            key.insert(*id, expr.eval(&row, tables)?);
+                        }
                     }
                     if sets.len() == 1 {
                         for id in &sets[0].missing {

@@ -18,6 +18,8 @@ pub(super) mod recognize;
 mod reshape;
 #[path = "googlesql_sample.rs"]
 pub(super) mod sample;
+#[path="googlesql_threshold.rs"]
+pub(super) mod threshold;
 #[path = "googlesql_template.rs"]
 mod template;
 #[path = "googlesql_tvfs.rs"]
@@ -1376,7 +1378,7 @@ impl Analyzer {
             }
             162 => self.pivot(node)?,
             173 => self.unpivot(node)?,
-            26 => {
+            kind @ (26|229) => {
                 let mut keys = self.expressions("w_802_22", node)?;
                 for ((_,expr),c) in keys.iter_mut().zip(self.list("w_802_18",node)?){
                     if self.collation(&c)?{
@@ -1423,7 +1425,12 @@ impl Analyzer {
                     });
                 }
                 let aggregates = self.aggregates("w_802_14", node, 0)?;
+                let threshold=if kind==229{
+                    if sets.len()!=1 || !sets[0].missing.is_empty(){return Err("grouping sets not supported for aggregation threshold".into())}
+                    Some(self.threshold(node)?)
+                }else{None};
                 Op::Group {
+                    threshold,
                     input: self.input("w_802_34", node)?,
                     keys,
                     aggregates,
