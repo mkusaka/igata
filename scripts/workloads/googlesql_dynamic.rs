@@ -108,7 +108,7 @@ impl Analyzer {
 pub(in super::super) enum Action {
     Cast(MessageDescriptor, Expr, bool),
     Build(MessageDescriptor, Vec<(FieldDescriptor, Expr)>),
-    Field(FieldDescriptor, Expr, bool),
+    Field(FieldDescriptor, Expr, bool, bool),
     Map(MessageDescriptor, String, Vec<Expr>, bool),
 }
 fn decode(desc: &MessageDescriptor, b: &[u8]) -> ResultOf<DynamicMessage> {
@@ -278,13 +278,16 @@ impl Action {
                 }
                 Ok(Value::Message(message.encode_to_vec()))
             }
-            Self::Field(field, expr, has) => match expr.eval(row, db)? {
+            Self::Field(field, expr, has, default_when_null) => match expr.eval(row, db)? {
+                Null if *default_when_null=>from_wire(DynamicMessage::new(field.parent_message().clone()).get_field(field).into_owned(), &field.kind()),
                 Null => Ok(Null),
                 Value::Message(b) => {
                     db.work(b.len())?;
                     let m = decode(field.parent_message(), &b)?;
                     if *has {
                         Ok(Bool(m.has_field(field)))
+                    } else if *default_when_null {
+                        from_wire(m.get_field(field).into_owned(), &field.kind())
                     } else {
                         read_field(&m, field)
                     }
