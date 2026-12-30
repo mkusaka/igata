@@ -69,3 +69,16 @@ span covers unaligned little-endian elements. The existing per-block
 fuel calculation and scalar fallback still apply. A memory64 differential
 guest compares the two paths on 20,160 combinations of load, operation,
 address, count and fuel, including partial spans and overflowing offsets.
+
+### Descending contiguous ranges
+
+The memory loop matcher recognizes both subtraction and addition of a
+negative stride. A descending batch stops before a raw address wraps,
+even if a static offset would keep the effective address positive.
+An overlapping copy whose destination starts below the source must
+read its own earlier writes. The implementation limits a single move
+to the intervening distance and falls back for sub-element distances.
+Reductions visit chunks in reverse order. The differential guest covers
+2,268 combinations across two address widths, offsets, overlaps, partial
+fuel, zero counters and end-of-memory traps. It compares return values,
+remaining fuel and every byte of both memories against scalar loops.

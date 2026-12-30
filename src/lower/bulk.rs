@@ -6,14 +6,16 @@ use wasmparser::{
     Operator::{self, *},
 };
 
-fn advance(ops: &[Instruction<'_>], index: u32, width: u32) -> bool {
+fn advance(ops: &[Instruction<'_>], index: u32, width: i64) -> bool {
     matches!(ops, [
         (LocalGet { local_index: from }, ..), (literal, ..),
         (add, ..), (LocalSet { local_index: to }, ..)
     ] if *from == index && *to == index && match (literal,add) {
         // Validation ties the local type to the memory's address type.
         (I32Const { value }, I32Add) => *value == width as i32,
-        (I64Const { value }, I64Add) => *value == width as i64,
+        (I64Const { value }, I64Add) => *value == width,
+        (I32Const { value }, I32Sub) => value.wrapping_neg() == width as i32,
+        (I64Const { value }, I64Sub) => value.wrapping_neg() == width,
         _ => false,
     })
 }
@@ -112,15 +114,56 @@ pub(super) fn header(
         }
     };
     let length = length_of(index, memory.memory64);
+    // A descending loop can process a contiguous prefix down to address
+    // zero. A static offset does not move that wrap boundary.
+    let backwards = matches!(body[body.len() - 2].0, I32Sub | I64Sub)
+        ^ matches!(
+            body[body.len() - 3].0,
+            I32Const {
+                value: i32::MIN..=-1
+            } | I64Const {
+                value: i64::MIN..=-1
+            }
+        );
+    let step = if backwards {
+        -i64::from(width)
+    } else {
+        i64::from(width)
+    };
+    let descending = |local: u32, addr: &str, limit: &str| {
+        format!(
+            "if ({limit}).saturating_sub({addr})>={width} {{x[{local}].saturating_add({width})}} else {{0}}"
+        )
+    };
     let bump = |index, wide| {
+        let update = if backwards { "sub" } else { "add" };
         let kind = if wide { "u64" } else { "u32" };
-        format!("x[{index}]=(x[{index}] as {kind}).wrapping_add(bytes as {kind}) as u64;")
+        format!("x[{index}]=(x[{index}] as {kind}).wrapping_{update}(bytes as {kind}) as u64;")
     };
     let cost = body.len() + 5;
-    let (width, setup, span, action) = match body.len() {
+    let batch = |setup: String, span: String, action: String| {
+        Some(format!(
+            "let len={length};
+        {setup}
+        let available={span};
+        let funded=((x[{counter}] as u32).wrapping_sub(1) as u64).min(rt.limits.fuel/{cost})+1;
+        let ready=funded.min(available/{width});
+        if ready>1 {{
+            let trips=if ready>=128 && rt.can_batch_without_poll(){{ready}}else{{ready.min({})}};
+            let extra=trips-1;
+            let bytes=trips*{width};
+            rt.limits.fuel-=extra*{cost};
+            {action}
+            x[{counter}]=(x[{counter}] as u32).wrapping_sub((extra+1) as u32) as u64;
+            x[{condition}]=x[{counter}];
+        }} else {{",
+            (1024 / cost).min(64)
+        ))
+    };
+    let (setup, span, action) = match body.len() {
         7 => {
             let advance_dst = bump(dst, memory.memory64);
-            if !advance(&body[3..], dst, width) {
+            if !advance(&body[3..], dst, step) {
                 return None;
             }
             let (value, splat) = match body[1].0 {
@@ -144,6 +187,15 @@ pub(super) fn header(
                     )
                 }
             };
+            if backwards {
+                let span = descending(dst, "d", "len");
+                let fill = emit(&format!("(d+{width}-bytes) as usize..(d+{width}) as usize"));
+                return batch(
+                    format!("let d=x[{dst}].saturating_add({offset});"),
+                    span,
+                    format!("let byte={value};{fill}{advance_dst}"),
+                );
+            }
             let single_fill = emit("d as usize..end");
             let chunk_fill = emit(&format!("at..at+{}", 64 * width));
             // Bound the full writable prefix once. Long fills can issue a
@@ -191,7 +243,7 @@ pub(super) fn header(
             if src == counter
                 || src == dst
                 || !matches!(body[4].0, LocalSet{local_index:i} if i==dst)
-                || !advance(&body[5..], src, width)
+                || !advance(&body[5..], src, step)
             {
                 return None;
             }
@@ -234,12 +286,19 @@ pub(super) fn header(
             };
             let setup = format!("let s=x[{src}].saturating_add({offset});");
             let advance_src = bump(src, memory.memory64);
+            if backwards {
+                let span = descending(src, "s", "len");
+                let action=format!("let words={buffer}[(s+{width}-bytes) as usize..(s+{width}) as usize].as_chunks::<{width}>().0;
+                    x[{dst}]=words.iter().rev().fold(x[{dst}] as {kind},|sum,word|{combine}) as u64;
+                    {advance_src}");
+                return batch(setup, span, action);
+            }
             let action = format!(
                 "let words={buffer}[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
                     x[{dst}]=words.iter().fold(x[{dst}] as {kind},|sum,word|{combine}) as u64;
                     {advance_src}"
             );
-            (width, setup, "len.saturating_sub(s)".to_string(), action)
+            (setup, "len.saturating_sub(s)".to_string(), action)
         }
         _ => {
             let LocalGet { local_index: src } = body[1].0 else {
@@ -256,8 +315,8 @@ pub(super) fn header(
             if src == counter
                 || src == dst
                 || width != out
-                || !((advance(first, src, width) && advance(second, dst, width))
-                    || (advance(first, dst, width) && advance(second, src, width)))
+                || !((advance(first, src, step) && advance(second, dst, step))
+                    || (advance(first, dst, step) && advance(second, src, step)))
             {
                 return None;
             }
@@ -265,6 +324,22 @@ pub(super) fn header(
             let setup = format!(
                 "let s=x[{src}].saturating_add({from});let d=x[{dst}].saturating_add({to});"
             );
+            if backwards {
+                let source = descending(src, "s", "len");
+                let dest = descending(dst, "d", &length_of(di, target.memory64));
+                let mut span = format!("({source}).min({dest})");
+                // When destination precedes source, later loads can see
+                // earlier stores. Recheck after one pointer distance.
+                let copy = if di == index {
+                    span.push_str(".min(if d<s {s-d} else {u64::MAX})");
+                    format!(
+                        "{buffer}.copy_within((s+{width}-bytes) as usize..(s+{width}) as usize,(d+{width}-bytes) as usize);"
+                    )
+                } else {
+                    format!("rt.copy_between({di},{index},d+{width}-bytes,s+{width}-bytes,bytes)?;")
+                };
+                return batch(setup, span, format!("{copy}{advance_src}{advance_dst}"));
+            }
             // A forward loop can see prior writes only within the same
             // memory. Separate memories may also have different widths.
             let (span, copy) = if di == index {
@@ -280,33 +355,10 @@ pub(super) fn header(
                     format!("rt.copy_between({di},{index},d,s,bytes)?;"),
                 )
             };
-            (
-                width,
-                setup,
-                span,
-                format!("{copy}{advance_src}{advance_dst}"),
-            )
+            (setup, span, format!("{copy}{advance_src}{advance_dst}"))
         }
     };
-    // Moving forward into the source can repeat previous writes. Limit a
-    // single copy to the pointer distance, then re-read the modified bytes.
-    Some(format!(
-        "let len={length};
-        {setup}
-        let available={span};
-        let funded=((x[{counter}] as u32).wrapping_sub(1) as u64).min(rt.limits.fuel/{cost})+1;
-        let ready=funded.min(available/{width});
-        if ready>1 {{
-            let trips=if ready>=128 && rt.can_batch_without_poll(){{ready}}else{{ready.min({})}};
-            let extra=trips-1;
-            let bytes=trips*{width};
-            rt.limits.fuel-=extra*{cost};
-            {action}
-            x[{counter}]=(x[{counter}] as u32).wrapping_sub((extra+1) as u32) as u64;
-            x[{condition}]=x[{counter}];
-        }} else {{",
-        (1024 / cost).min(64)
-    ))
+    batch(setup, span, action)
 }
 
 fn pattern(value: u64, width: u32) -> (String, bool) {
