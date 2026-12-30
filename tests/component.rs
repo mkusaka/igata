@@ -241,6 +241,33 @@ fn cooperative_component_threads() {
 }
 
 #[test]
+fn spawn_modes_validate_signatures_before_instantiation() {
+    let tmp = Scratch::new("spawn-modes");
+    let src = tmp.0.join("mode.wat");
+    for (i, (ty, mode, valid)) in [
+        ("(func (param i64))", "", true),
+        ("(shared (func (param i32)))", "", true),
+        ("(shared (func (param i64)))", "shared", true),
+        ("(func (param i32))", "shared", false),
+        ("(shared (func (param f32)))", "shared", false),
+        ("(shared (func (param i64) (result i32)))", "", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let text = format!(
+            r#"(component (core type $ty {ty})
+              (component $unused
+                (alias outer 1 $ty (core type $entry))
+                (core func $spawn (canon thread.spawn-ref {mode} $entry))))"#
+        );
+        std::fs::write(&src, text).unwrap();
+        let result = igata::generate(&src, &tmp.0.join(i.to_string()), &Default::default());
+        assert_eq!(result.is_ok(), valid, "case {i}: {:?}", result.err());
+    }
+}
+
+#[test]
 fn bounded_parallel_component_agents() {
     run_fixture("agents", include_str!("fixtures/agents.in"));
 }
