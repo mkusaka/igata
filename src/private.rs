@@ -275,34 +275,48 @@ pub(super) fn validate(m: &Module, bodies: &[Body<'_>], bytes: &[u8]) -> Res<()>
         }
     }
     declarations(m, bytes)?;
-    let Some((first, _)) = bodies.first() else {
-        return Ok(());
-    };
-    let mut private = BTreeSet::new();
-    for &i in &m.private {
-        let mut heap = HeapType::Concrete(UnpackedIndex::Module(i as u32));
-        first.resources.check_heap_type(&mut heap, 0)?;
-        let HeapType::Concrete(UnpackedIndex::Id(id)) = heap else {
-            return Err("missing private identity".into());
-        };
-        private.insert(id);
+    let mut checker = BodyChecker::default();
+    for body in bodies {
+        checker.check(m, body)?;
     }
-    let mut allocs = FuncValidatorAllocations::default();
-    for (f, b) in bodies {
+    Ok(())
+}
+
+// A batch of optional code hints shares one type graph. Compute nominal
+// identities once and reuse validator storage across independent bodies.
+#[derive(Default)]
+pub(super) struct BodyChecker {
+    ids: BTreeSet<CoreTypeId>,
+    allocs: FuncValidatorAllocations,
+}
+
+impl BodyChecker {
+    pub(super) fn check(&mut self, m: &Module, (f, b): &Body<'_>) -> Res<()> {
+        if self.ids.is_empty() {
+            for &i in &m.private {
+                let mut heap = HeapType::Concrete(UnpackedIndex::Module(i as u32));
+                f.resources.check_heap_type(&mut heap, 0)?;
+                let HeapType::Concrete(UnpackedIndex::Id(id)) = heap else {
+                    return Err("missing private identity".into());
+                };
+                self.ids.insert(id);
+            }
+        }
         let mut validator = FuncToValidate {
             resources: Resources {
                 base: &f.resources,
-                private: &private,
+                private: &self.ids,
             },
             index: f.index,
             ty: f.ty,
             features: f.features,
         }
-        .into_validator(allocs);
-        validator.validate(b)?;
-        allocs = validator.into_allocations();
+        .into_validator(std::mem::take(&mut self.allocs));
+        let result = validator.validate(b);
+        self.allocs = validator.into_allocations();
+        result?;
+        Ok(())
     }
-    Ok(())
 }
 
 fn hidden(m: &Module, ty: ValType) -> bool {

@@ -321,6 +321,10 @@ fn function_environments_decode_without_candidate_hints() {
         ("environment", include_str!("fixtures/environment.in")),
         ("environment_gc", include_str!("fixtures/environment_gc.in")),
         (
+            "environment_cont",
+            include_str!("fixtures/environment_cont.in"),
+        ),
+        (
             "environment_bindings",
             include_str!("fixtures/environment_bindings.in"),
         ),
