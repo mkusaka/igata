@@ -83,6 +83,13 @@ fn unhash(s:&str)->ResultOf<P>{
 pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
     if args.contains(&Null){return Ok(Null)}
     match (name,args){
+        ("st_geogfromwkb"|"st_geogfrom",[Bytes(bytes),opts @ ..]) if opts.iter().all(|v|v==&Bool(false))=>return binary_geometry(bytes),
+        ("st_geogfromwkb"|"st_geogfrom",[Text(s),opts @ ..]) if s.as_bytes().first()==Some(&b'0')&&opts.iter().all(|v|v==&Bool(false))=>{
+            if !s.len().is_multiple_of(2)||s.len()>1<<23||!s.is_ascii(){return Err("invalid WKB hex".into())}
+            let bytes=(0..s.len()).step_by(2).map(|i|u8::from_str_radix(&s[i..i+2],16).map_err(|e|e.to_string())).collect::<ResultOf<Vec<_>>>()?;
+            return binary_geometry(&bytes)
+        }
+        ("st_asbinary",[v])=>{let mut out=vec![];write_binary(&read(v)?,&mut out)?;return Ok(Bytes(out))}
         ("st_geogpoint",[x,y])=>return output(point(real(x)?,real(y)?)?),
         ("st_geogfromtext"|"st_geogfromgeojson"|"st_geogfrom",[Text(s),opts @ ..]) if opts.iter().all(|v|v==&Bool(false))=>return from_text(s),
         ("st_geogpointfromgeohash",[Text(s)])=>return output(unhash(s)?),
@@ -123,7 +130,7 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
         }
         ("st_buffer"|"st_bufferwithtolerance",[d,opts @ ..])=>{
             let d=real(d)?;let o=p()?;
-            if d<0.{return output(geo::GeometryCollection::<f64>::default())}
+            if d<0.{return output(G::GeometryCollection(geo::GeometryCollection::<f64>::default()))}
             if d==0.{return output(o)}
             let n=match opts.first(){
                 Some(v) if name=="st_bufferwithtolerance"=>{
@@ -234,8 +241,8 @@ fn topology(name:&str,a:&G,b:&G)->ResultOf<Value>{
             "st_disjoint"=>Ok(Bool(x!=y)),
             "st_touches"=>Ok(Bool(false)),
             "st_union" if x!=y=>output(geo::MultiPoint(vec![*x,*y])),
-            "st_intersection" if x!=y=>output(geo::GeometryCollection::<f64>::default()),
-            "st_difference" if x==y=>output(geo::GeometryCollection::<f64>::default()),
+            "st_intersection" if x!=y=>output(G::GeometryCollection(geo::GeometryCollection::<f64>::default())),
+            "st_difference" if x==y=>output(G::GeometryCollection(geo::GeometryCollection::<f64>::default())),
             "st_union"|"st_intersection"|"st_difference"=>output(*x),
             _=>Ok(Bool(x==y))
         }
@@ -303,5 +310,98 @@ fn geographic_topology() -> ResultOf<()> {
     let mut db=Database::new(vec![])?;
     let r=db.query("SELECT ST_CONTAINS(ST_GEOGFROMTEXT('POLYGON((179 -1,-179 -1,-179 1,179 1,179 -1))'),ST_GEOGPOINT(180,0)),ST_Numpoints(ST_BUFFER(ST_GEOGPOINT(0,0),100)), ST_ISCLOSED(ST_GEOGFROMTEXT('LINESTRING(0 0,1 1)'))")?;
     assert_eq!(r.rows,[vec![Bool(true),Int(33),Bool(false)]]);
+    Ok(())
+}
+
+// Read either byte order independently for every member of a collection.
+// Bound counts against the remaining payload before reserving storage.
+struct Wkb<'a>(&'a [u8],bool);
+impl Wkb<'_>{
+    fn take<const N:usize>(&mut self)->ResultOf<[u8;N]>{
+        let (head,rest)=self.0.split_at_checked(N).ok_or("short WKB")?;
+        self.0=rest;let mut out=[0;N];out.copy_from_slice(head);
+        if !self.1{out.reverse()}
+        Ok(out)
+    }
+    fn u32(&mut self)->ResultOf<u32>{Ok(u32::from_le_bytes(self.take()?))}
+    fn count(&mut self,min:usize)->ResultOf<usize>{
+        let n=self.u32()? as usize;
+        if n>self.0.len()/min{return Err("invalid WKB count".into())}
+        Ok(n)
+    }
+    fn coord(&mut self)->ResultOf<geo::Coord>{
+        let x=f64::from_le_bytes(self.take()?);let y=f64::from_le_bytes(self.take()?);Ok(point(x,y)?.0)
+    }
+    fn line(&mut self)->ResultOf<LineString>{
+        Ok(LineString((0..self.count(16)?).map(|_|self.coord()).collect::<ResultOf<_>>()?))
+    }
+    fn geometry(&mut self,depth:u8)->ResultOf<G>{
+        if depth>32{return Err("WKB nesting limit".into())}
+        self.1=match self.take::<1>()?{[1]=>true,[0]=>false,_=>return Err("invalid WKB byte order".into())};
+        let tag=self.u32()?;
+        Ok(match tag{
+            1=>G::Point(P::from(self.coord()?)),
+            2=>G::LineString(self.line()?),
+            3=>{
+                let n=self.count(4)?;
+                let outer=if n==0{LineString(vec![])}else{self.line()?};
+                let holes=(1..n).map(|_|self.line()).collect::<ResultOf<_>>()?;
+                G::Polygon(Polygon::new(outer,holes))
+            }
+            4..=7=>{
+                let mut points=vec![];let mut lines=vec![];let mut polys=vec![];let mut all=vec![];
+                for _ in 0..self.count(5)?{
+                    match (tag,self.geometry(depth+1)?){
+                        (4,G::Point(p))=>points.push(p),(5,G::LineString(l))=>lines.push(l),
+                        (6,G::Polygon(p))=>polys.push(p),(7,g)=>all.push(g),
+                        _=>return Err("invalid WKB collection member".into())
+                    }
+                }
+                match tag{4=>G::MultiPoint(geo::MultiPoint(points)),5=>G::MultiLineString(geo::MultiLineString(lines)),6=>G::MultiPolygon(geo::MultiPolygon(polys)),_=>G::GeometryCollection(geo::GeometryCollection(all))}
+            }
+            _=>return Err("expected two-dimensional WKB".into())
+        })
+    }
+}
+fn binary_geometry(bytes:&[u8])->ResultOf<Value>{
+    if bytes.len()>1<<22{return Err("WKB too large".into())}
+    let mut r=Wkb(bytes,true);let g=r.geometry(0)?;
+    if !r.0.is_empty(){return Err("trailing WKB bytes".into())}
+    output(g)
+}
+fn write_binary(g:&G,out:&mut Vec<u8>)->ResultOf<()>{
+    fn word(out:&mut Vec<u8>,n:usize){out.extend((n as u32).to_le_bytes())}
+    fn write_coord(out:&mut Vec<u8>,c:geo::Coord){out.extend(c.x.to_le_bytes());out.extend(c.y.to_le_bytes())}
+    fn write_line(out:&mut Vec<u8>,l:&LineString){word(out,l.0.len());for &c in &l.0{write_coord(out,c)}}
+    out.push(1);
+    match g{
+        G::Point(p)=>{word(out,1);write_coord(out,p.0)}
+        G::LineString(l)=>{word(out,2);write_line(out,l)}
+        G::Polygon(p)=>{
+            word(out,3);
+            if p.exterior().0.is_empty(){word(out,0)}else{
+                word(out,1+p.interiors().len());write_line(out,p.exterior());
+                for ring in p.interiors(){write_line(out,ring)}
+            }
+        }
+        G::GeometryCollection(c)=>{word(out,7);word(out,c.0.len());for member in &c.0{write_binary(member,out)?}}
+        _=>{
+            let tag=match g{G::MultiPoint(_)=>4,G::MultiLineString(_)=>5,G::MultiPolygon(_)=>6,_=>return Err("unsupported WKB geometry".into())};
+            let mut all=vec![];parts(g,&mut all);word(out,tag);word(out,all.len());
+            for member in &all{write_binary(member,out)?}
+        }
+    }
+    Ok(())
+}
+#[test]
+fn geographic_binary_roundtrip()->ResultOf<()>{
+    for s in ["POINT(-1.25 3.5)","MULTIPOINT((1 2),(3 4))","LINESTRING(179 0,-179 0)","POLYGON((0 0,1 0,1 1,0 0))","GEOMETRYCOLLECTION(POINT(0 1),LINESTRING(0 0,1 1))"]{
+        let g=parse(s)?;let mut buf=vec![];write_binary(&g,&mut buf)?;
+        assert_eq!(binary_geometry(&buf)?,output(g)?);
+        for n in 0..buf.len(){assert!(binary_geometry(&buf[..n]).is_err())}
+    }
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ST_X(ST_GEOGFROMWKB('00000000013FF00000000000004000000000000000')),ST_Y(ST_GEOGFROMWKB(ST_ASBINARY(ST_GEOGPOINT(3,4))))")?;
+    assert_eq!(r.rows,[vec![number(1.)?,number(4.)?]]);
     Ok(())
 }
