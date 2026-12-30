@@ -27,6 +27,10 @@ impl<H: Host> Instance<H> {
         let mut parked = std::mem::take(&mut current.scheduler.parked);
         let mut next = parked.remove(&target).unwrap_or_default();
         next.scheduler.owner = target;
+        // Host tokens are global. Move their index with the active table
+        // so polling a sibling never searches every parked component.
+        debug_assert!(next.scheduler.roots.is_empty());
+        next.scheduler.roots = std::mem::take(&mut current.scheduler.roots);
         next.scheduler.legacy_wait_cancellation = current.scheduler.legacy_wait_cancellation;
         next.scheduler.parked_handles = handles - (next.entries.len() + next.scheduler.count());
         next.scheduler.parked_errors = errors - next.scheduler.error_bytes;
@@ -438,22 +442,24 @@ impl<H: Host> Instance<H> {
 
     /// Advance a root call by one cooperative step. Cancellation is sticky.
     pub fn component_poll(&mut self, token: u64, cancel: bool) -> R<ComponentCall> {
-        let s = self.scheduler();
-        if !s.roots.contains_key(&token) {
-            let (&owner, _) = s.parked.iter()
-                .find(|(_, table)| table.scheduler.roots.contains_key(&token))
-                .ok_or(INVALID)?;
-            self.select_component(owner, true)?;
-        }
+        let (ordinal, root, _) = self.scheduler().roots.get(&token).ok_or(INVALID)?;
+        let (owner, _, sig) = LIFT[*ordinal];
+        let queued = matches!(root, RootCall::Queued(..));
+        self.select_component(owner, true)?;
         self.rt.tick(1)?;
+        if queued && !cancel && sig.blocked(self.scheduler(), false) {
+            return Ok(ComponentCall::Pending(token));
+        }
+        if let Some(task) = self.scheduler().suspended.get_mut(&token)
+            && matches!(task.pause, Some(Pause::Unresolved))
+        {
+            task.cancel_requested |= cancel;
+            return Ok(ComponentCall::Pending(token));
+        }
         let (ordinal, root, requested) = self.scheduler().roots.remove(&token).ok_or(INVALID)?;
         let cancel = requested || cancel;
         match root {
             RootCall::Queued(args, bytes) => {
-                if !cancel && LIFT[ordinal].2.blocked(self.scheduler(), false) {
-                    self.scheduler().roots.insert(token, (ordinal, RootCall::Queued(args, bytes), false));
-                    return Ok(ComponentCall::Pending(token));
-                }
                 self.leave_queue(ordinal)?;
                 self.scheduler().queued_bytes -= bytes;
                 if cancel {
