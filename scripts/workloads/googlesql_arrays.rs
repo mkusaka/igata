@@ -85,7 +85,11 @@ impl Call {
         if args.contains(&Null) {
             return Ok(Null);
         }
-        let result = self.apply(&args, row, tables);
+        let result = if vectors::supports(&self.name) {
+            vectors::eval(&self.name, &args, tables)
+        } else {
+            self.apply(&args, row, tables)
+        };
         match result {
             Err(message)
                 if self.safe
@@ -100,6 +104,7 @@ impl Call {
                             | "non-finite DOUBLE"
                             | "zero cosine vector"
                             | "invalid vector element"
+                            | "invalid vector encoding"
                             | "duplicate sparse dimension"
                             | "vector length mismatch"
                     ) =>
@@ -176,9 +181,6 @@ impl Call {
                 }
             }
             return Ok(Array(out));
-        }
-        if vectors::supports(name) {
-            return vectors::eval(name, args, tables);
         }
         let mut scope = row.clone();
         let mut invoke = |values: &[&Value]| -> ResultOf<Value> {

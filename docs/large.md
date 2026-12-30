@@ -794,10 +794,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The configured catalog exposes 584
-function entries and 1,144 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 588
+function entries and 1,157 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 558 distinct names and 1,097 distinct name/signature
+yet run. There are 562 distinct names and 1,110 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -852,6 +852,12 @@ keep independent accumulators for each position of equal-length arrays.
 
 [Vector functions](../scripts/workloads/googlesql_vectors.rs) include L1
 and L2 norms, dot product, Manhattan, cosine and Euclidean distance.
+VECTOR values use finite, nonempty FLOAT32 coordinates. ENCODE_VECTOR
+checks dimensions and encoding. DECODE_VECTOR returns ARRAY<FLOAT>.
+VECTOR_DIMENSION_COUNT and VECTOR_ENCODING read the stored shape. Column
+and parameter types use a descriptor resolved from CAST(NULL AS VECTOR)
+because VECTOR is outside the guest's simple type factory.
+
 Dense inputs stream through the evaluator. Sparse cosine and Euclidean
 inputs use key unions and reject duplicate dimensions. Cosine accumulation
 rescales each axis to avoid overflowing or underflowing the dot product.

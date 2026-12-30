@@ -121,6 +121,7 @@ impl Analyzer {
             25 => Type::BigNumeric,
             23 => Type::Geography,
             27 => Type::Json,
+            38 => Type::Vector,
             17 => {
                 let array = self.read("w_1559_1", ty)?;
                 let item = self.read("w_651_14", &array)?;

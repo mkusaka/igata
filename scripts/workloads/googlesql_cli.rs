@@ -65,6 +65,7 @@ fn kind(ty: &str) -> Result<Type, String> {
         "ARRAY<JSON>" => Type::Array(&Type::Json),
         "GEOGRAPHY" => Type::Geography,
         "JSON" => Type::Json,
+        "VECTOR" => Type::Vector,
         "NUMERIC" => Type::Numeric,
         "BIGNUMERIC" => Type::BigNumeric,
         "ARRAY<NUMERIC>" => Type::Array(&Type::Numeric),
@@ -124,6 +125,10 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
                 .map(Value::Json)
                 .collect(),
         ),
+        Type::Vector => match array(Type::Float32, s)? {
+            Value::Array(items) => Value::Vector(items),
+            _ => return Err("invalid VECTOR".into()),
+        },
         Type::Array(element) => array(*element, s)?,
     })
 }
@@ -290,7 +295,7 @@ fn json(v: &Value) -> String {
                 .collect::<Vec<_>>()
                 .join(",")
         ),
-        Value::Array(items) => {
+        Value::Array(items) | Value::Vector(items) => {
             format!("[{}]", items.iter().map(json).collect::<Vec<_>>().join(","))
         }
         Value::Text(s) => {
@@ -481,7 +486,9 @@ fn run() -> Result<(), String> {
                     Value::Range(r) => r.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
-                    Value::Map(_) | Value::Array(_) | Value::Struct(_) => json(&v),
+                    Value::Vector(_) | Value::Map(_) | Value::Array(_) | Value::Struct(_) => {
+                        json(&v)
+                    }
                 })
                 .collect(),
         )?;
