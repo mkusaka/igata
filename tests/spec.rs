@@ -394,11 +394,9 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     },
                 results,
                 ..
-            } if link_script(name) => {
-                assert!(matches!(
-                    results.as_slice(),
-                    [WastRet::Core(Ret::RefStruct)]
-                ));
+            } => {
+                assert_eq!(results.len(), 1);
+                let value = expected(results.into_iter().next().unwrap()).unwrap();
                 let bytes = fs::read(&input).unwrap();
                 let mut found = false;
                 for part in wasmparser::Parser::new(0).parse_all(&bytes) {
@@ -406,7 +404,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                         for e in s {
                             let e = e.unwrap();
                             if e.kind == wasmparser::ExternalKind::Global && e.name == global {
-                                writeln!(lines, "get-struct\t{}", e.index).unwrap();
+                                writeln!(lines, "get-value\t{}\t{value}", e.index).unwrap();
                                 found = true;
                             }
                         }
@@ -669,6 +667,25 @@ fn execute_module(
         "{name} failed"
     );
     fs::remove_dir_all(out).unwrap();
+}
+
+#[test]
+fn mixed_reference_results() {
+    let dir = std::env::temp_dir().join(format!("igata-spec-mixed-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let source = r#"
+        (module
+          (type $s (struct))
+          (global (export "n") i32 (i32.const 42))
+          (func (export "mixed") (result i32 i31ref structref)
+            i32.const 7
+            i32.const 3 ref.i31
+            struct.new $s))
+        (assert_return (get "n") (i32.const 42))
+        (assert_return (invoke "mixed") (i32.const 7) (ref.i31) (ref.struct))
+    "#;
+    assert_eq!(script(&dir, "mixed", source), (2, 0));
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
