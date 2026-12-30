@@ -762,7 +762,7 @@ pub(super) fn lower(
                 terminated = true
             }
             Call { function_index } if m.constructors.contains_key(&function_index) => {
-                m.constructors[&function_index].emit(h, out)?;
+                m.constructors[&function_index].emit(m, h, out)?;
             }
             Call { function_index } if m.inline[function_index as usize].is_some() => {
                 let callee = m.inline[function_index as usize].unwrap();

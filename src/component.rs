@@ -31,6 +31,7 @@ pub(super) fn modules(bytes: &[u8]) -> Res<Vec<&[u8]>> {
 
 mod asynchronous;
 mod core_link;
+pub(crate) mod draft;
 mod linker;
 pub use core_link::link_core;
 fn features() -> WasmFeatures {
@@ -67,6 +68,7 @@ fn core_space(kind: ExternalKind) -> usize {
 }
 
 pub(super) struct Linked {
+    pub overlay: draft::Overlay,
     pub wasm: Vec<u8>,
     pub bindings: String,
     pub threads: bool,
@@ -378,6 +380,8 @@ pub(super) fn link(bytes: &[u8]) -> Res<Linked> {
 }
 
 fn link_inner(bytes: &[u8]) -> Res<Linked> {
+    let (normalized, drafts) = draft::prepare(bytes)?;
+    let bytes = normalized.as_ref();
     let mut graph = graph::Graph::default();
     let exports = graph.build(bytes)?;
     let graph::Graph {
@@ -395,7 +399,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     let mut bindings = String::from("pub mod component {use super::*;\n");
     let gc = linker.gc_abi;
     let compact = linker.compact_strings;
-    let wasm = linker.encode()?;
+    let (wasm, overlay) = linker.encode_drafts(&drafts)?;
     gc_shapes::emit(
         if gc { &wasm } else { &[] },
         lifts.len(),
@@ -456,6 +460,7 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
         "];\nstatic VALUES:&[(&str,usize)]=&{values:?};\n}}"
     )?;
     Ok(Linked {
+        overlay,
         wasm,
         threads,
         bindings,

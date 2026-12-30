@@ -9,14 +9,16 @@ use wast::lexer::{
 };
 
 pub type Map = BTreeMap<u32, Constructor>;
+#[derive(Clone)]
 pub struct Constructor {
     dst: usize,
     source: Source,
     shared: bool,
 }
+#[derive(Clone)]
 enum Source {
-    Dynamic(String, Vec<u32>),
-    Freeze(String),
+    Dynamic(Box<function_env::Bindings>, Vec<u32>),
+    Freeze(usize, usize),
     Vector(flex::Site),
     Text(string_text::Site),
     Array,
@@ -165,10 +167,41 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, Map)> {
 }
 
 impl Constructor {
-    pub fn dynamic(site: String, calls: Vec<u32>) -> Self {
+    #[cfg(feature = "components")]
+    pub(super) fn relocate(
+        &mut self,
+        id: u32,
+        base: u32,
+        mut item: impl FnMut(ExternalKind, u32) -> Res<u32>,
+    ) -> Res<()> {
+        match &mut self.source {
+            Source::Dynamic(site, calls) => {
+                site.relocate(id, base, &mut item)?;
+                for i in calls {
+                    *i = item(ExternalKind::Func, *i)?;
+                }
+            }
+            Source::Freeze(src, dst) => {
+                *src += base as usize;
+                *dst += base as usize;
+            }
+            Source::Text(site) => site.relocate(item)?,
+            Source::Vector(_) => {}
+            source => {
+                self.dst += base as usize;
+                match source {
+                    Source::Memory(i, _) => *i = item(ExternalKind::Memory, *i as u32)? as usize,
+                    Source::Table(i, _) => *i = item(ExternalKind::Table, *i as u32)? as usize,
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn dynamic(site: function_env::Bindings, calls: Vec<u32>) -> Self {
         Self {
             dst: 0,
-            source: Source::Dynamic(site, calls),
+            source: Source::Dynamic(Box::new(site), calls),
             shared: false,
         }
     }
@@ -179,10 +212,10 @@ impl Constructor {
             None
         }
     }
-    pub fn freeze(shared: bool, rules: String) -> Self {
+    pub fn freeze(shared: bool, src: usize, dst: usize) -> Self {
         Self {
             dst: 0,
-            source: Source::Freeze(rules),
+            source: Source::Freeze(src, dst),
             shared,
         }
     }
@@ -203,8 +236,9 @@ impl Constructor {
     pub fn is_string(&self) -> bool {
         matches!(self.source, Source::Text(_))
     }
-    pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {
+    pub fn emit(&self, m: &Module, h: usize, out: &mut String) -> Res<()> {
         if let Source::Dynamic(site, _) = &self.source {
+            let site = site.declaration(m)?;
             writeln!(
                 out,
                 "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}],x[{2}])?;",
@@ -214,7 +248,8 @@ impl Constructor {
             )?;
             return Ok(());
         }
-        if let Source::Freeze(rules) = &self.source {
+        if let Source::Freeze(src, dst) = &self.source {
+            let rules = freeze::rules(m, *src, *dst)?;
             if self.shared {
                 writeln!(
                     out,
@@ -236,7 +271,7 @@ impl Constructor {
         let b = h - 2;
         let d = self.dst;
         let (slot, expr) = match self.source {
-            Source::Dynamic(..) | Source::Freeze(_) | Source::Text(_) | Source::Vector(_) => {
+            Source::Dynamic(..) | Source::Freeze(..) | Source::Text(_) | Source::Vector(_) => {
                 unreachable!()
             }
             Source::CrossHeap => (

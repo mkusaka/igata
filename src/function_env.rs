@@ -14,6 +14,156 @@ struct Env<'a> {
     tags: Vec<&'a str>,
 }
 
+// Keep typed binding indices until code generation. Component instantiation
+// can move every index space and canonicalize equivalent types together.
+#[derive(Clone)]
+pub(super) struct Bindings {
+    id: usize,
+    memory: u32,
+    ty: u32,
+    functions: Vec<u32>,
+    globals: Vec<u32>,
+    guards: BTreeMap<usize, (u32, u32, bool)>,
+    memories: Vec<u32>,
+    types: Vec<u32>,
+    tables: Vec<u32>,
+    tags: Vec<u32>,
+}
+impl Bindings {
+    #[cfg(feature = "components")]
+    pub(super) fn relocate(
+        &mut self,
+        id: u32,
+        base: u32,
+        mut item: impl FnMut(ExternalKind, u32) -> Res<u32>,
+    ) -> Res<()> {
+        self.id = id as usize;
+        self.ty += base;
+        for t in &mut self.types {
+            *t += base;
+        }
+        self.memory = item(ExternalKind::Memory, self.memory)?;
+        for (clock, _, _) in self.guards.values_mut() {
+            *clock = item(ExternalKind::Global, *clock)?;
+        }
+        for (kind, indices) in [
+            (ExternalKind::Func, &mut self.functions),
+            (ExternalKind::Global, &mut self.globals),
+            (ExternalKind::Memory, &mut self.memories),
+            (ExternalKind::Table, &mut self.tables),
+            (ExternalKind::Tag, &mut self.tags),
+        ] {
+            for i in indices {
+                *i = item(kind, *i)?;
+            }
+        }
+        Ok(())
+    }
+    pub(super) fn declaration(&self, m: &Module) -> Res<String> {
+        let mut functions = String::new();
+        for &f in &self.functions {
+            write!(
+                functions,
+                "({f},{},{}),",
+                concrete(m, m.funcs[f as usize]),
+                signature(m, m.sig(f))
+            )?;
+        }
+        let mut vars = String::new();
+        for (j, &g) in self.globals.iter().enumerate() {
+            let v = &m.global_types[g as usize];
+            let mut ty = value_type(m, v.content_type);
+            let mut mutable = v.mutable;
+            let guard = if let Some((clock, start, frozen)) = self.guards.get(&j) {
+                if *frozen {
+                    ty |= 0x200;
+                    mutable = false;
+                }
+                Some((*clock, *start))
+            } else {
+                None
+            };
+            write!(
+                vars,
+                "dynamic::Global{{index:{g},ty:{ty},mutable:{mutable},shared:{},guard:{guard:?}}},",
+                v.shared
+            )?;
+        }
+        let mut memories = String::new();
+        for &mem in &self.memories {
+            write!(
+                memories,
+                "({mem},{}),",
+                value_type(m, m.memories[mem as usize].index_type())
+            )?;
+        }
+        let mut types = String::new();
+        for &t in &self.types {
+            let mut fields = String::new();
+            for field in &m.fields[t as usize] {
+                let (ty, bits) = match field.ty.element_type {
+                    StorageType::I8 => (0x7f, 8),
+                    StorageType::I16 => (0x7f, 16),
+                    StorageType::Val(v) => (value_type(m, v), 0),
+                };
+                write!(
+                    fields,
+                    "dynamic::Field{{ty:{ty},bits:{bits},mutable:{}}},",
+                    field.ty.mutable
+                )?;
+            }
+            let target = m.continuations.get(&t).copied();
+            write!(
+                types,
+                "dynamic::Layout{{continuation:{:?},descriptor:{:?},ty:{},signature:{},fields:&[{fields}]}},",
+                target.map(|f| concrete(m, f)),
+                m.descriptors[t as usize].map(|i| concrete(m, i)),
+                concrete(m, t),
+                signature(m, &m.types[target.unwrap_or(t) as usize])
+            )?;
+        }
+        let mut tables = String::new();
+        for &table in &self.tables {
+            let index = table as usize;
+            let r = m.table_refs[index];
+            let callable = match r.heap_type() {
+                HeapType::Abstract {
+                    ty: AbstractHeapType::Func | AbstractHeapType::NoFunc,
+                    ..
+                } => true,
+                HeapType::Concrete(idx) | HeapType::Exact(idx) => idx
+                    .as_module_index()
+                    .is_some_and(|id| !m.object[id as usize] && !m.continuations.contains_key(&id)),
+                _ => false,
+            };
+            let element = value_type(m, ValType::Ref(r));
+            let addr = if m.table64[index] { 0x7e } else { 0x7f };
+            write!(
+                tables,
+                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, callable:{callable}, element:{element}}},",
+                m.shared_tables.contains(&index)
+            )?;
+        }
+        let mut tags = String::new();
+        for &tag in &self.tags {
+            let i = tag as usize;
+            write!(
+                tags,
+                "({},{}),",
+                m.tag_ids[i],
+                signature(m, &m.types[m.tags[i] as usize])
+            )?;
+        }
+        let (i, index, t) = (self.id, self.memory, self.ty);
+        let decl = format!(
+            "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}],tables:&[{tables}],tags:&[{tags}],types:&[{types}]}}",
+            m.canonical(t),
+            signature(m, &m.types[t as usize])
+        );
+        Ok(decl)
+    }
+}
+
 fn binding<'a>(items: &[&'a str], index: u32) -> Res<&'a str> {
     items
         .get(index as usize)
@@ -841,96 +991,6 @@ pub(super) fn encode_with_phase(
                 .collect()
         };
         let mut calls = indices("func", env.funcs.len())?;
-        let mut functions = String::new();
-        for &f in &calls {
-            write!(
-                functions,
-                "({f},{},{}),",
-                concrete(&m, m.funcs[f as usize]),
-                signature(&m, m.sig(f))
-            )?;
-        }
-        let mut vars = String::new();
-        for (j, g) in indices("global", env.globals.len())?
-            .into_iter()
-            .enumerate()
-        {
-            let v = &m.global_types[g as usize];
-            let mut ty = value_type(&m, v.content_type);
-            let mut mutable = v.mutable;
-            let guard = if let Some((_, start, frozen)) = env.guards.get(&j) {
-                let clock = bindings
-                    .get(format!("{prefix}_clock").as_str())
-                    .ok_or("missing phase clock")?;
-                if *frozen {
-                    ty |= 0x200;
-                    mutable = false;
-                }
-                Some((*clock, *start))
-            } else {
-                None
-            };
-            write!(
-                vars,
-                "dynamic::Global{{index:{g},ty:{ty},mutable:{mutable},shared:{},guard:{guard:?}}},",
-                v.shared
-            )?;
-        }
-        let mut memories = String::new();
-        for mem in indices("memory", env.memories.len())? {
-            write!(
-                memories,
-                "({mem},{}),",
-                value_type(&m, m.memories[mem as usize].index_type())
-            )?;
-        }
-        let mut types = String::new();
-        for &t in &bound_types[k] {
-            let mut fields = String::new();
-            for field in &m.fields[t as usize] {
-                let (ty, bits) = match field.ty.element_type {
-                    StorageType::I8 => (0x7f, 8),
-                    StorageType::I16 => (0x7f, 16),
-                    StorageType::Val(v) => (value_type(&m, v), 0),
-                };
-                write!(
-                    fields,
-                    "dynamic::Field{{ty:{ty},bits:{bits},mutable:{}}},",
-                    field.ty.mutable
-                )?;
-            }
-            let target = m.continuations.get(&t).copied();
-            write!(
-                types,
-                "dynamic::Layout{{continuation:{:?},descriptor:{:?},ty:{},signature:{},fields:&[{fields}]}},",
-                target.map(|f| concrete(&m, f)),
-                m.descriptors[t as usize].map(|i| concrete(&m, i)),
-                concrete(&m, t),
-                signature(&m, &m.types[target.unwrap_or(t) as usize])
-            )?;
-        }
-        let mut tables = String::new();
-        for table in indices("table", env.tables.len())? {
-            let index = table as usize;
-            let r = m.table_refs[index];
-            let callable = match r.heap_type() {
-                HeapType::Abstract {
-                    ty: AbstractHeapType::Func | AbstractHeapType::NoFunc,
-                    ..
-                } => true,
-                HeapType::Concrete(idx) | HeapType::Exact(idx) => idx
-                    .as_module_index()
-                    .is_some_and(|id| !m.object[id as usize] && !m.continuations.contains_key(&id)),
-                _ => false,
-            };
-            let element = value_type(&m, ValType::Ref(r));
-            let addr = if m.table64[index] { 0x7e } else { 0x7f };
-            write!(
-                tables,
-                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, callable:{callable}, element:{element}}},",
-                m.shared_tables.contains(&index)
-            )?;
-        }
         if !env.types.is_empty() {
             // Like a static indirect call, a runtime target can name a
             // compatible table entry even without other static callers.
@@ -948,16 +1008,6 @@ pub(super) fn encode_with_phase(
                 }
             }
         }
-        let mut tags = String::new();
-        for tag in indices("tag", env.tags.len())? {
-            let i = tag as usize;
-            write!(
-                tags,
-                "({},{}),",
-                m.tag_ids[i],
-                signature(&m, &m.types[m.tags[i] as usize])
-            )?;
-        }
         let site_id = bodies[offset + i].0.index;
         let [ValType::Ref(r)] = m.sig(site_id).results() else {
             return Err("invalid dynamic function type".into());
@@ -969,11 +1019,25 @@ pub(super) fn encode_with_phase(
         if m.object[t as usize] || m.continuations.contains_key(&t) {
             return Err("func.new requires a function type".into());
         }
-        let decl = format!(
-            "&dynamic::Site{{id:{i}, code:{index}, ty:{}, signature:{}, functions:&[{functions}], globals:&[{vars}], memories:&[{memories}],tables:&[{tables}],tags:&[{tags}],types:&[{types}]}}",
-            m.canonical(t),
-            signature(&m, &m.types[t as usize])
-        );
+        let mut guards = BTreeMap::new();
+        for (&j, (_, start, frozen)) in &env.guards {
+            let clock = bindings
+                .get(format!("{prefix}_clock").as_str())
+                .ok_or("missing phase clock")?;
+            guards.insert(j, (*clock, *start, *frozen));
+        }
+        let decl = Bindings {
+            id: i,
+            memory: index,
+            ty: t,
+            functions: calls[..env.funcs.len()].to_vec(),
+            globals: indices("global", env.globals.len())?,
+            guards,
+            memories: indices("memory", env.memories.len())?,
+            types: bound_types[k].clone(),
+            tables: indices("table", env.tables.len())?,
+            tags: indices("tag", env.tags.len())?,
+        };
         dynamic.insert(
             (m.imports.len() + offset + sites.len() + i) as u32,
             constructors::Constructor::dynamic(decl, calls),
