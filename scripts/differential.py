@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
 
 import wasmtime as wt
@@ -175,6 +176,9 @@ def sequence(rng, count):
             yield (op, pos, b % 6, size)
         else:
             yield (op, pos, b, size)
+    # Observe table mutations in the last partial block, including the last op.
+    for index in range(6):
+        yield ("indirect", index, 7, 0)
 
 
 def signed(n):
@@ -229,13 +233,26 @@ def main():
         wasm = wt.wat2wasm(MODULE)
         (root / "input.wasm").write_bytes(wasm)
         report = oracle(root, wasm, seed, count)
-        guest = root / "guest"
-        subprocess.run([tool, "compile", root / "input.wasm", "-o", guest], check=True)
-        (guest / "src/main.rs").write_text(HARNESS)
-        target = root / "target"
-        subprocess.run(["cargo", "build", "--offline", "--quiet", "--manifest-path",
-                        guest / "Cargo.toml", "--target-dir", target], check=True)
-        subprocess.run([target / "debug" / "igata-guest"], cwd=root, check=True)
+        profiles = ["dev"]
+        if os.environ.get("IGATA_DIFF_MATRIX") == "1":
+            profiles.extend(["fast-build", "balanced", "speed", "size"])
+        for profile in profiles:
+            print(f"Replay seed={seed} profile={profile}", file=sys.stderr)
+            guest = root / profile
+            target = guest / "target"
+            generate = [tool, "compile", root / "input.wasm", "-o", guest]
+            build = ["cargo", "build", "--offline", "--quiet", "--manifest-path",
+                     guest / "Cargo.toml", "--target-dir", target]
+            mode = "debug"
+            if profile != "dev":
+                generate.extend(["--profile", profile])
+                build.append("--release")
+                mode = "release"
+            subprocess.run(generate, check=True)
+            (guest / "src/main.rs").write_text(HARNESS)
+            subprocess.run(build, check=True)
+            subprocess.run([target / mode / "igata-guest"], cwd=root, check=True)
+        report["profiles"] = profiles
         print(json.dumps(report, sort_keys=True))
 
 

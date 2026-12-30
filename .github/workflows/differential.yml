@@ -1,0 +1,49 @@
+name: Stateful differential and build measurements
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/differential.yml
+      - scripts/differential.py
+      - scripts/compare.py
+      - scripts/compare.c
+      - scripts/compare.cjs
+      - scripts/perf.sh
+      - scripts/llvm-pass-diagnostics.py
+      - scripts/wasmtime-linux-x64.txt
+      - tests/fixtures/mix.wat
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: "1"
+      CARGO_INCREMENTAL: "0"
+      IGATA_BIN: target/release/igata
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the compiler and reference engine
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold python3-venv
+          rustup default stable
+          rustc -Vv
+          node --version
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: --no-deps --require-hashes -r scripts/wasmtime-linux-x64.txt
+          cargo build --locked --release --bin igata
+      - name: Replay one Wasmtime trace across five builds
+        run: IGATA_DIFF_MATRIX=1 .venv/bin/python scripts/differential.py
+      - name: Compare native C, Rust, Wasmtime and V8
+        run: |
+          source .venv/bin/activate
+          IGATA_COMPARE=1 bash scripts/perf.sh balanced
+      - name: Check LLVM pass reporting in a separate build
+        run: |
+          "$IGATA_BIN" compile tests/fixtures/mix.wat -o target/pass-guest
+          scripts/llvm-pass-diagnostics.py target/pass-guest/Cargo.toml "$RUNNER_TEMP/pass-reports"
