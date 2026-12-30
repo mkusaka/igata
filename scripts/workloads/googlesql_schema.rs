@@ -77,6 +77,13 @@ impl Analyzer {
             6 => Type::Bool,
             8 => Type::Double,
             9 => Type::String,
+            16=>{
+                let e=self.read("w_1559_3",ty)?;
+                let desc=self.read("w_681_18",&e)?;
+                let full=string(&self.read("w_3_7",&desc)?)?;
+                if self.descriptors.get_enum_by_name(&full).is_none(){return Err("unregistered protocol enum".into())}
+                Type::Enum(intern(vec![(full,Type::Int32)])?[0].0)
+            }
             19 => {
                 let desc = self.message_type(ty)?;
                 Type::Message(intern(vec![(desc.full_name().into(), Type::Bytes)])?[0].0)

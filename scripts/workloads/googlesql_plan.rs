@@ -101,6 +101,7 @@ fn catalog_type(
 ) -> ResultOf<Handle> {
     let mut request = encode(10, factory);
     match kind {
+        Type::Enum(name)=>messages.get(&format!("enum:{name}")).cloned().ok_or_else(||format!("unregistered protocol enum {name}")),
         Type::Message(name) => messages
             .get(name)
             .cloned()

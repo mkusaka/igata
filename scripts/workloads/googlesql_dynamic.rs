@@ -74,6 +74,17 @@ pub(super) fn install_files(
         let reply = register(vm, "w_1561_27", &req)?;
         messages.insert(name.to_string(), encode(10, take_field(18, &reply)?.0));
     }
+    for desc in descriptors.all_enums(){
+        if messages.len()>=4096{return Err("protocol type limit exceeded".into())}
+        let name=desc.full_name();
+        let mut req=encode(10,&pool);
+        req.extend(encode(18,name.as_bytes()));
+        let item=register(vm,"w_2_13",&req)?;
+        let mut req=encode(10,factory);
+        req.extend(encode(18,take_field(10,&item)?.0));
+        let reply=register(vm,"w_1561_19",&req)?;
+        messages.insert(format!("enum:{name}"),encode(10,take_field(18,&reply)?.0));
+    }
     let mut req = encode(10, catalog);
     req.extend(encode(18, &pool));
     register(vm, "w_1482_101", &req)?;
@@ -82,6 +93,11 @@ pub(super) fn install_files(
 
 pub(super) fn validate_message(pool: &DescriptorPool, ty: Type, value: &Value) -> ResultOf<()> {
     match (ty, value) {
+        (Type::Enum(ty),Enum{number,name})=>{
+            let desc=pool.get_enum_by_name(ty).ok_or("unregistered protocol enum")?;
+            let label=desc.get_value_by_name(name).ok_or("unknown enum label")?;
+            if i64::from(label.number())!=*number{return Err("inconsistent enum label and number".into())}
+        }
         (Type::Message(name), Value::Message(bytes)) => {
             let desc = pool
                 .get_message_by_name(name)
@@ -731,5 +747,20 @@ fn dynamic_proto_editing_fields() -> ResultOf<()> {
             ("info".into(), Value::Message(vec![8, 3]))
         ])]]
     );
+    Ok(())
+}
+
+#[test]
+fn dynamic_proto_enums_in_catalog()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let item=|name:&str,no:u8|[encode(10,name.as_bytes()),vec![16,no]].concat();
+    let mood=[encode(10,b"Mood"),encode(18,&item("CALM",0)),encode(18,&item("JOY",1))].concat();
+    db.register_proto_file(&[encode(10,b"mood.proto"),encode(42,&mood),encode(98,b"proto2")].concat())?;
+    db.script("CREATE TABLE survey(id INT64, mood Mood);INSERT survey VALUES(1,CAST(1 AS Mood)),(2,CAST('CALM' AS Mood))")?;
+    let event=Parameter::named("event",Type::Enum("Mood"),Enum{number:1,name:"JOY".into()});
+    let r=db.query_with("SELECT id,CAST(mood AS STRING),CAST(mood AS INT64) FROM survey WHERE mood=@event",&[event])?;
+    assert_eq!(r.rows,[vec![Int(1),Text("JOY".into()),Int(1)]]);
+    let wrong=Parameter::named("event",Type::Enum("Mood"),Enum{number:0,name:"JOY".into()});
+    assert!(db.query_with("SELECT @event",&[wrong]).is_err());
     Ok(())
 }

@@ -82,6 +82,12 @@ impl Analyzer {
                 Uuid(SqlUuid(bytes))
             }
             Type::String => Text(string(&self.read("w_1572_158", p)?)?),
+            Type::Enum(name)=>{
+                let n=self.num("w_1572_51",p)? as i32;
+                let desc=self.descriptors.get_enum_by_name(name).ok_or("unregistered protocol enum")?;
+                let label=desc.get_value(n).ok_or("unknown folded enum value")?;
+                Enum{number:i64::from(n),name:label.name().into()}
+            }
             Type::Message(_) => {
                 // ValueProto holds exactly one typed field. The descriptor
                 // already establishes its type, so skip the complete wire tag.
