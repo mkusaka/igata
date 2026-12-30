@@ -1,6 +1,7 @@
 //! Ordered initialization for the frozen-values text experiment.
 //! Turn phase boundaries into calls in one private core start function.
-//! Only direct calls are allowed so the phase order is statically checkable.
+//! Direct edges are checked statically. Indirect targets guard their own
+//! entry, including tail calls and targets read from mutable tables.
 use super::Res;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -33,12 +34,96 @@ fn split<'a>(tokens: &[&'a str]) -> Res<(u32, Vec<&'a str>)> {
     Ok((phase.unwrap_or(0), rest))
 }
 
+// Insert the guard after the full signature and locals. A folded first
+// instruction must stay intact, including any nested argument expressions.
+fn body_start(words: &[&str]) -> Res<usize> {
+    let mut pos = 3;
+    while matches!(
+        &words[pos..],
+        ["(", "export" | "type" | "param" | "result" | "local", ..]
+    ) {
+        let mut depth = 0usize;
+        loop {
+            match *words.get(pos).ok_or("unterminated function declaration")? {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                _ => {}
+            }
+            pos += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    Ok(pos)
+}
+
 pub fn lower(text: &str) -> Res<String> {
     let mut prefix = "$__phase".to_owned();
     while text.contains(&prefix) {
         prefix.push('_');
     }
     let fields = super::type_link::fields(text)?;
+    // Function indices in element abbreviations and ref.func expressions
+    // belong to the original module. Never let a new start or accessor
+    // satisfy an otherwise invalid index.
+    let func_count = fields
+        .iter()
+        .filter(|f| {
+            matches!(
+                f.tokens.as_slice(),
+                ["(", "func", ..] | ["(", "import", _, _, "(", "func", ..]
+            )
+        })
+        .count();
+    for field in &fields {
+        let mut depth = 0;
+        let mut elem = None;
+        let mut prev = "";
+        for &word in &field.tokens {
+            if word == "(" {
+                depth += 1;
+            }
+            if word == "elem" {
+                elem = Some(depth);
+            }
+            if (prev == "ref.func" || elem == Some(depth))
+                && word.starts_with(|ch: char| ch.is_ascii_digit())
+            {
+                let n = word.replace('_', "");
+                let index = match n.strip_prefix("0x") {
+                    Some(s) => usize::from_str_radix(s, 16)?,
+                    None => n.parse::<usize>()?,
+                };
+                if index >= func_count {
+                    return Err("element references unknown function".into());
+                }
+            }
+            if word == ")" {
+                if elem == Some(depth) {
+                    elem = None;
+                }
+                depth -= 1;
+            }
+            prev = word;
+        }
+    }
+    let indirect = fields.iter().any(|field| {
+        field.tokens.iter().any(|word| {
+            matches!(
+                *word,
+                "call_ref"
+                    | "return_call_ref"
+                    | "call_indirect"
+                    | "return_call_indirect"
+                    | "resume"
+                    | "resume_throw"
+                    | "switch"
+            )
+        })
+    });
+    let mut ordinary = BTreeSet::new();
+    let mut exports = Vec::new();
     let mut funcs = BTreeMap::new();
     let mut starts = BTreeMap::new();
     let mut sources = BTreeMap::new();
@@ -66,7 +151,33 @@ pub fn lower(text: &str) -> Res<String> {
                     return Err("imported function in phased module".into());
                 }
                 funcs.insert(*id, phase);
+                if indirect && phase > 0 {
+                    transitions.entry(phase).or_default();
+                }
                 bodies.push((phase, tokens));
+            }
+            ["(", "import", _, _, "(", "func", id, ..] if id.starts_with('$') => {
+                funcs.insert(*id, 0);
+                out.push_str(&tokens.join(" "));
+            }
+            ["(", "import", _, _, "(", "global", id, ..] if id.starts_with('$') => {
+                ordinary.insert(*id);
+                out.push_str(&tokens.join(" "));
+            }
+            ["(", "export", _, "(", kind, id, ")", ")"] if id.starts_with('$') => {
+                exports.push((*kind, *id, tokens.join(" ")));
+            }
+            ["(", "global", id, ..]
+                if phase == 0
+                    && !tokens.contains(&"freezable")
+                    && !tokens.contains(&"freeze")
+                    && id.starts_with('$') =>
+            {
+                if tokens.contains(&"global.get") || tokens.contains(&"ref.func") {
+                    return Err("invalid phase global initializer".into());
+                }
+                ordinary.insert(*id);
+                out.push_str(&tokens.join(" "));
             }
             ["(", "global", id, "(", "mut", rest @ .., ")"] => {
                 let ["(", "ref", "null", ty, ")", ")", "freezable", init @ ..] = rest else {
@@ -110,7 +221,11 @@ pub fn lower(text: &str) -> Res<String> {
                 }
                 write!(step, "global.set {id} ")?;
             }
-            ["(", "type" | "memory" | "data", ..] if phase == 0 => {
+            [
+                "(",
+                "type" | "rec" | "memory" | "data" | "table" | "elem" | "tag",
+                ..,
+            ] if phase == 0 => {
                 if tokens.contains(&"global.get") {
                     return Err("phase globals are unavailable in initializers".into());
                 }
@@ -118,6 +233,15 @@ pub fn lower(text: &str) -> Res<String> {
             }
             _ => return Err("unsupported declaration in phased module".into()),
         }
+    }
+    for (kind, id, export) in exports {
+        if kind == "global" && sources.contains_key(id) {
+            return Err("freezable globals cannot be exported".into());
+        }
+        out.push_str(&export);
+    }
+    if indirect {
+        write!(out, "(global {prefix}_current (mut i32) (i32.const 0))")?;
     }
     for (id, (ty, index, _)) in &sources {
         let done = format!("{prefix}_done{index}");
@@ -130,13 +254,26 @@ pub fn lower(text: &str) -> Res<String> {
         )?;
     }
     for (phase, tokens) in bodies {
-        let mut words = tokens.into_iter();
+        let first = if indirect && phase > 0 {
+            let pos = body_start(&tokens)?;
+            write!(
+                out,
+                "{} global.get {prefix}_current i32.const {phase} i32.lt_u if unreachable end ",
+                tokens[..pos].join(" ")
+            )?;
+            pos
+        } else {
+            0
+        };
+        let mut words = tokens.into_iter().skip(first);
         while let Some(word) = words.next() {
             match word {
                 "global.get" | "global.set" => {
                     let id = words.next().ok_or("missing global")?;
                     let op = if word == "global.set" { "set" } else { "get" };
-                    if let Some((_, n, owner)) = sources.get(id) {
+                    if ordinary.contains(id) {
+                        write!(out, "{word} {id} ")?;
+                    } else if let Some((_, n, owner)) = sources.get(id) {
                         if *owner > phase {
                             return Err("forward global reference".into());
                         }
@@ -156,9 +293,6 @@ pub fn lower(text: &str) -> Res<String> {
                     }
                     write!(out, "{word} {id} ")?;
                 }
-                "call_ref" | "return_call_ref" | "call_indirect" | "return_call_indirect" => {
-                    return Err("indirect call in phased module".into());
-                }
                 _ => write!(out, "{word} ")?,
             }
         }
@@ -171,6 +305,9 @@ pub fn lower(text: &str) -> Res<String> {
     for phase in phases {
         if let Some(code) = transitions.get(phase) {
             out.push_str(code);
+        }
+        if indirect && *phase > 0 {
+            write!(out, "i32.const {phase} global.set {prefix}_current ")?;
         }
         if let Some(start) = starts.get(phase) {
             if funcs.get(start) != Some(phase) {
