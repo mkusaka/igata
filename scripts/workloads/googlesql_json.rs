@@ -405,10 +405,12 @@ fn normalized(n: &str) -> (bool, String, i64) {
 
 #[derive(Debug)]
 enum Step {
+    ObjectMembers, ArrayElements, Descendant,
     Key(String),
     Index(usize),
 }
-fn path(s: &str) -> ResultOf<Vec<Step>> {
+fn path(s:&str)->ResultOf<Vec<Step>>{read_path(s,false)}
+fn read_path(s: &str,multi:bool) -> ResultOf<Vec<Step>> {
     let mut p = Parser {
         s,
         left: 0,
@@ -422,7 +424,16 @@ fn path(s: &str) -> ResultOf<Vec<Step>> {
         if steps.len() >= LIMIT {
             return Err("JSONPath depth limit exceeded".into());
         }
-        if p.eat(".") {
+        if multi&&p.eat(".."){
+            if p.s.is_empty(){return Err("expected descendant selector".into())}
+            steps.push(Step::Descendant);
+            // Parse the selector following '..' in the next iteration.
+            if !p.s.starts_with('['){p.s=&s[s.len()-p.s.len()-1..]}
+        }else if multi&&p.eat(".*"){
+            steps.push(Step::ObjectMembers)
+        }else if multi&&p.eat("[*]"){
+            steps.push(Step::ArrayElements)
+        }else if p.eat(".") {
             let key = if p.s.starts_with('"') {
                 p.string('"')?
             } else {
@@ -543,8 +554,8 @@ fn scalar(n: &Node) -> Value {
         _ => Null,
     }
 }
-fn extract(name: &str, v: &Value, p: &str) -> ResultOf<Value> {
-    let steps = path(p)?;
+fn extract(name: &str, v: &Value, p: &str,db:&Execution<'_>) -> ResultOf<Value> {
+    let steps = read_path(p,true)?;
     let parsed;
     let node = match v {
         Value::Json(j) => &j.0,
@@ -558,9 +569,15 @@ fn extract(name: &str, v: &Value, p: &str) -> ResultOf<Value> {
         }
         _ => return Ok(Null),
     };
-    let Some(n) = get(node, &steps) else {
-        return Ok(Null);
-    };
+    let list;
+    let n=if multi_path(&steps){
+        let hits=select_nodes(node,&steps,None,db)?;
+        if matches!(name,"json_extract_scalar"|"json_value"){
+            return Ok(match hits.as_slice(){[value]=>scalar(value),_=>Null})
+        }
+        list=List(materialize(hits,db)?);
+        &list
+    }else if let Some(v)=get(node,&steps){v}else{return Ok(Null)};
     let as_json = |x: &Node| {
         if matches!(v, Text(_)) {
             Text(x.render(false))
@@ -834,7 +851,7 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
                     result = Null;
                     continue;
                 };
-                let found = get(&j.0, &path(path_str)?).is_some();
+                let found=exists(&j.0,path_str,db)?;
                 if found != all {
                     return Ok(Bool(found));
                 }
@@ -842,14 +859,13 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             result
         }
         ("json_exists", [Value::Json(j), Text(path_str)]) => {
-            Bool(get(&j.0, &path(path_str)?).is_some())
+            Bool(exists(&j.0,path_str,db)?)
         }
         ("json_query", [Value::Json(j), Text(p)]) if p.starts_with("lax ") => {
-            let mut out = vec![];
             let recursive = p.starts_with("lax recursive ");
             let root = p.strip_prefix("lax recursive ").unwrap_or(&p[4..]);
-            lax_query(&j.0, &path(root)?, recursive, &mut out);
-            wrap(List(out))
+            let hits=select_nodes(&j.0,&read_path(root,true)?,Some(recursive),db)?;
+            wrap(List(materialize(hits,db)?))
         }
         (
             "uint32_array" | "uint64_array" | "int32_array" | "float32_array" | "lax_uint32_array"
@@ -886,7 +902,7 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             | "lax_string" | "lax_bool",
             [Value::Json(j), mode @ ..],
         ) => convert(name, &j.0, matches!(mode,[Text(s)] if s=="exact"))?,
-        (_, [v, Text(p)]) => extract(name, v, p)?,
+        (_, [v, Text(p)]) => extract(name, v, p,db)?,
         _ => return Err(format!("unsupported JSON call {name}")),
     })
 }
@@ -1159,26 +1175,72 @@ fn contains_node(haystack: &Node, needle: &Node, db: &Execution<'_>) -> ResultOf
         _ => Ok(haystack == needle),
     }
 }
-fn lax_query(n: &Node, steps: &[Step], recursive: bool, out: &mut Vec<Node>) {
-    let Some((step, tail)) = steps.split_first() else {
-        out.push(n.clone());
-        return;
-    };
-    match (step, n) {
-        (Step::Key(_), List(a)) => {
-            for item in a {
-                if recursive || !matches!(item, List(_)) {
-                    lax_query(item, steps, recursive, out)
+fn multi_path(steps:&[Step])->bool{
+    steps.iter().any(|s|matches!(s,Step::ObjectMembers|Step::ArrayElements|Step::Descendant))
+}
+fn select_nodes<'a>(root:&'a Node,steps:&[Step],lax:Option<bool>,db:&Execution<'_>)->ResultOf<Vec<&'a Node>>{
+    let mut current=vec![root];
+    let mut next=vec![];
+    for step in steps{
+        for n in current.drain(..){
+            db.work(1)?;
+            let mut push=|node:&'a Node|->ResultOf<()>{
+                if next.len()>=ELEMENTS{return Err("JSONPath result limit exceeded".into())}
+                db.work(1)?;
+                next.push(node);
+                Ok(())
+            };
+            match(step,n){
+                (Step::ObjectMembers,Object(fields))=>for (_,v) in fields{push(v)?},
+                (Step::ArrayElements,List(items))=>for v in items{push(v)?},
+                (Step::Descendant,_)=>{
+                    let mut stack=vec![n];
+                    while let Some(value)=stack.pop(){
+                        push(value)?;
+                        match value{
+                            List(items)=>stack.extend(items.iter().rev()),
+                            Object(fields)=>stack.extend(fields.iter().rev().map(|(_,v)|v)),
+                            _=>{}
+                        }
+                    }
                 }
+                (Step::Key(_)|Step::ObjectMembers,List(items)) if lax.is_some()=>{
+                    let mut stack=items.iter().rev().collect::<Vec<_>>();
+                    while let Some(child)=stack.pop(){
+                        db.work(1)?;
+                        if let List(children)=child&&lax==Some(true){stack.extend(children.iter().rev())}
+                        else if let (Step::ObjectMembers,Object(fields))=(step,child){for (_,v) in fields{push(v)?}}
+                        else if let Some(value)=get(child,std::slice::from_ref(step)){push(value)?}
+                    }
+                }
+                (Step::Index(0)|Step::ArrayElements,_) if lax.is_some()&&!matches!(n,List(_))=>push(n)?,
+                _=>if let Some(value)=get(n,std::slice::from_ref(step)){push(value)?},
             }
         }
-        (Step::Index(0), v) if !matches!(v, List(_)) => lax_query(n, tail, recursive, out),
-        _ => {
-            if let Some(v) = get(n, std::slice::from_ref(step)) {
-                lax_query(v, tail, recursive, out)
-            }
-        }
+        std::mem::swap(&mut current,&mut next);
+        if current.is_empty(){break}
     }
+    Ok(current)
+}
+fn materialize(hits:Vec<&Node>,db:&Execution<'_>)->ResultOf<Vec<Node>>{
+    let mut out=Vec::with_capacity(hits.len());
+    for hit in hits{
+        db.bytes(hit.size(0)?)?;
+        out.push(hit.clone());
+    }
+    Ok(out)
+}
+fn exists(node:&Node,text:&str,db:&Execution<'_>)->ResultOf<bool>{
+    let steps=read_path(text,true)?;
+    if !multi_path(&steps){return Ok(get(node,&steps).is_some())}
+    Ok(!select_nodes(node,&steps,None,db)?.is_empty())
+}
+#[test]
+fn document_wildcards_and_descendants()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query(r#"SELECT JSON_QUERY(j,'$.a[*].n'),JSON_VALUE_ARRAY(j,'$..n'),JSON_EXISTS(j,'$.a[*].n'),JSON_EXISTS(j,'$..missing'),JSON_QUERY(j,'$.b.*') FROM (SELECT JSON '{"a":[{"n":1},{"n":2}],"b":{"n":3,"x":4}}' AS j)"#)?;
+    assert_eq!(r.rows,[vec![Value::Json("[1,2]".parse()?), Array(vec![Text("1".into()),Text("2".into()),Text("3".into())]),Bool(true),Bool(false),Value::Json("[3,4]".parse()?)]]);
+    Ok(())
 }
 
 #[test]

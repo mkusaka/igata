@@ -6,6 +6,7 @@
 use super::*;
 pub(super) struct Template {
     code: String,
+    defaults:Vec<Option<String>>,
     args: Vec<(String, Option<String>)>,
     result: Option<String>,
     // Each range addresses the first identifier of a formal argument
@@ -30,6 +31,7 @@ impl Analyzer {
         stmt: &[u8],
         signature: &[u8],
         aggregate: bool,
+        sql:&str,
     ) -> ResultOf<()> {
         let code = string(&self.read("w_961_19", stmt)?)?;
         let result = if self.num("w_961_28", stmt)? != 0 {
@@ -43,6 +45,9 @@ impl Analyzer {
         if params.len() != names.len() || code.is_empty() {
             return Err("invalid template signature".into());
         }
+        let root=self.parse_script(sql,|a,list|a.graph_node(sql,list,0))?;
+        let ast=root.get("CreateFunctionStatement")?.get("FunctionDeclaration")?.get("FunctionParameters")?;
+        let defaults=ast.children.iter().map(|p|p.children.get(2).filter(|v|v.kind!="FunctionParameterOptions").map(|v|v.span.to_owned())).collect::<Vec<_>>();
         let mut args = vec![];
         for (n, p) in names.into_iter().zip(params) {
             let ty = match self.num("w_701_39", &p)? {
@@ -90,7 +95,7 @@ impl Analyzer {
         self.templates.insert(
             name.to_ascii_lowercase(),
             Template {
-                code,
+                code,defaults,
                 args,
                 result,
                 references,
@@ -153,8 +158,12 @@ impl Analyzer {
             }
         }
         let t = &self.templates[&name];
-        if seen.len() != t.args.len() {
-            return Err("missing template argument".into());
+        for (i,(n,ty)) in t.args.iter().enumerate(){
+            if seen.contains(&i){continue}
+            let expr=t.defaults.get(i).and_then(Option::as_deref).ok_or("missing template argument")?;
+            let value=typed(expr,ty);
+            if t.references.is_some(){arguments_by_position.insert(i,value);}
+            else{bindings.push(format!("{value} AS {}",graph::quote(n)))}
         }
         if let Some(refs) = &t.references {
             let mut body = String::new();
@@ -280,5 +289,18 @@ fn template_aggregates_share_group_scope() -> ResultOf<()> {
         db.query("SELECT show_x(x=>n) FROM UNNEST([1,3]) n")?.rows,
         [vec![Text("x3".into())]]
     );
+    Ok(())
+}
+
+#[test]
+fn template_default_arguments_and_struct_access()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    db.script("CREATE TEMP FUNCTION plus_n(x INT64,y INT64 DEFAULT 5) AS (x+y);
+    CREATE TEMP FUNCTION generic_plus(x ANY TYPE,y INT64 DEFAULT 4) AS (x+y);
+    CREATE TABLE FUNCTION with_default(x ANY TYPE,n INT64 DEFAULT 3) AS (SELECT x+n AS v);")?;
+    let r=db.query("SELECT plus_n(1),generic_plus(1),generic_plus(y=>2,x=>8),v FROM with_default(1)")?;
+    assert_eq!(r.rows,[vec![Int(6),Int(5),Int(10),Int(4)]]);
+    let r=db.query("SELECT STRUCT(1 AS a,2 AS b)[OFFSET(1)],STRUCT<a INT64,b INT64>{a:1,b:2}[ORDINAL(1)]")?;
+    assert_eq!(r.rows,[vec![Int(2),Int(1)]]);
     Ok(())
 }
