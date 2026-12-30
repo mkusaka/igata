@@ -1,0 +1,100 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+
+const VECTOR: u128 = (1 << 96) | 42;
+
+struct ImportHost {
+    cancel: Arc<AtomicBool>,
+    interrupt: bool,
+    fail: bool,
+    calls: u8,
+}
+
+impl ImportHost {
+    fn complete(&mut self, bytes: &mut [u8]) -> Result<(), Trap> {
+        self.calls += 1;
+        bytes[0] = self.calls;
+        if self.interrupt {
+            self.cancel.store(true, Ordering::Relaxed);
+        }
+        if self.fail {
+            return Err(Trap::MemoryOutOfBounds);
+        }
+        Ok(())
+    }
+}
+
+impl Host for ImportHost {
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u64],
+        bytes: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        assert_eq!((module, name), ("host", "scalar"));
+        assert!(args.is_empty());
+        self.complete(bytes)?;
+        Ok(vec![42])
+    }
+
+    fn call128(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u128],
+        bytes: &mut [u8],
+    ) -> Result<Vec<u128>, Trap> {
+        assert_eq!((module, name), ("host", "vector"));
+        assert!(args.is_empty());
+        self.complete(bytes)?;
+        Ok(vec![VECTOR])
+    }
+}
+
+fn main() {
+    for (name, wide, cost) in [
+        ("direct-scalar", false, 1),
+        ("tail-scalar", false, 2),
+        ("direct-vector", true, 1),
+        ("tail-vector", true, 2),
+    ] {
+        let limits = Limits::default();
+        let cancel = limits.cancel.clone();
+        let host = ImportHost {
+            cancel: cancel.clone(),
+            interrupt: false,
+            fail: false,
+            calls: 0,
+        };
+        let mut vm = Instance::new(host, limits).unwrap();
+        let value = if wide { VECTOR } else { 42 };
+        for (index, (interrupt, fail, expected)) in [
+            (false, false, Ok(vec![value])),
+            (true, false, Err(Trap::Cancelled)),
+            (false, false, Ok(vec![value])),
+            (true, true, Err(Trap::MemoryOutOfBounds)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            cancel.store(false, Ordering::Relaxed);
+            vm.rt.limits.fuel = cost;
+            vm.host.interrupt = interrupt;
+            vm.host.fail = fail;
+            let result = if wide {
+                vm.invoke128(name, &[])
+            } else {
+                vm.invoke(name, &[])
+                    .map(|values| values.into_iter().map(u128::from).collect())
+            };
+            assert_eq!(result, expected, "{name}, attempt {index}");
+            assert_eq!(vm.rt.limits.fuel, 0);
+            assert_eq!(usize::from(vm.host.calls), index + 1);
+            assert_eq!(vm.rt.memory[0], vm.host.calls);
+        }
+    }
+}

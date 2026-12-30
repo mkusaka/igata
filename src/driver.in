@@ -175,7 +175,10 @@ impl<H: Host> Instance<H> {
             let action = if let Some((m, n)) = f.import {
                 self.rt.tick(1)?;
                 match self.invoke_import(m, n, &f, base) {
-                    Ok(()) => Step::Return,
+                    Ok(()) => {
+                        self.rt.tick(0)?;
+                        Step::Return
+                    }
                     Err(Trap::HostException(tag)) =>
                     // @callback-exception
                     {

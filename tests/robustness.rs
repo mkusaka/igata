@@ -10,6 +10,39 @@ fn random(state: &mut u64) -> u64 {
 }
 
 #[test]
+fn successful_core_imports_check_cancellation_before_return() {
+    let dir = std::env::temp_dir().join(format!("igata-core-import-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let input = dir.join("guest.wat");
+    let guest = dir.join("guest");
+    fs::write(
+        &input,
+        r#"(module
+            (import "host" "scalar" (func $scalar (result i32)))
+            (import "host" "vector" (func $vector (result v128)))
+            (memory 1)
+            (export "direct-scalar" (func $scalar))
+            (export "direct-vector" (func $vector))
+            (func (export "tail-scalar") (result i32) return_call $scalar)
+            (func (export "tail-vector") (result v128) return_call $vector))"#,
+    )
+    .unwrap();
+    igata::compile(&input, &guest).unwrap();
+    fs::write(
+        guest.join("src/main.rs"),
+        include_str!("fixtures/core-import-interrupt.in"),
+    )
+    .unwrap();
+    let status = std::process::Command::new(env!("CARGO"))
+        .args(["run", "--offline", "--quiet", "-j1", "--manifest-path"])
+        .arg(guest.join("Cargo.toml"))
+        .status()
+        .unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(status.success());
+}
+
+#[test]
 fn wasi_rejects_wrong_arities_and_handles_boundary_arguments() {
     const IMPORTS: &[(usize, &str)] = &[
         (0, "sched_yield"),
