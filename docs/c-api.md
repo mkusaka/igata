@@ -53,7 +53,8 @@ and each store starts with its own copy of the execution limits.
 This is ahead-of-time loading. `wasm_module_validate` and
 `wasm_module_new` compare the core module header and each non-custom
 section byte for byte against the compiled input. They skip custom
-sections, including debug names and source maps. The archive contains
+sections, including debug names and source maps, after checking each
+section boundary, encoded name length and UTF-8 name. The archive contains
 the matching core binary without custom sections in `capi/module.wasm`.
 To use that module directly, call `igata_module_new(store)`.
 `wasm_module_serialize` emits the stripped binary. Deserialization uses
@@ -89,7 +90,9 @@ Every slot needs a callback before the start function runs. The instance
 copies the binding records, and the caller keeps each environment pointer
 valid until all calls and the instance have finished. A callback writes
 all its results, including their kinds, to the supplied vector and returns
-null. Returning an owned trap transfers it to the adapter. Returning the
+null. Returning an owned trap transfers it to the adapter. A message from
+`wasm_trap_new` survives guest startup and exported calls. Copy it with
+`wasm_trap_message` before releasing the trap. Returning the
 wrong vector size, buffer or result kinds causes `InvalidArguments`.
 Never let exceptions cross the callback boundary.
 
