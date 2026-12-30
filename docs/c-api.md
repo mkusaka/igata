@@ -88,10 +88,17 @@ handle. Two slots can share a tag even when their names differ, and
 two identically named imports can receive different tags. This applies
 to catch clauses, re-exported tags and stack-switching handlers.
 
-A host callback can return `igata_throw(tag)` for an imported tag with
-no parameters or results. Guest code may throw payloads normally.
-The [C example](../tests/fixtures/c_api_tags.c) tests host and guest
-exceptions, typed payloads and identity.
+To throw a guest exception from a callback, return `igata_throw(tag)`
+for an empty tag or `igata_throw_values(tag, &args)` for a payload.
+The latter validates and copies the argument vector. The instance must
+import the supplied tag. A guest catch can inspect the payload normally.
+When an exported function lets an exception escape with an imported
+or exported tag, use `igata_exception_matches(trap, tag)` to verify its
+identity. `igata_exception_payload(trap)` returns a borrowed vector.
+A trap copy owns its own vector and references. Unexported private tags
+and instantiation failures report the trap code without that payload.
+The [C example](../tests/fixtures/c_api_tags.c) tests both directions,
+including v128, externref, aliased tags and copied trap ownership.
 
 ## Imported tables
 

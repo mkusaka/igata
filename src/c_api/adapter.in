@@ -37,9 +37,12 @@ pub struct Status {
 }
 
 #[repr(C)]
+#[derive(Clone)]
 pub struct Packet {
     count: u32,
     error: u32,
+    tag: u64,
+    tag_index: u32,
     words: [u64; 64],
     high: [u64; 64],
 }
@@ -70,6 +73,8 @@ struct Bindings {
     memories: Vec<MemoryHandle>,
     tables: Vec<BoundTable>,
     tags: Vec<u64>,
+    payload: Option<Box<Packet>>,
+    escaped: Option<Box<Packet>>,
     next_global: usize,
     id: u64,
     context: usize,
@@ -94,13 +99,13 @@ impl Drop for TrapSlot {
 }
 
 impl Bindings {
-    fn invoke(&self, name: &str, n: usize, args: impl Iterator<Item = u128>) -> Result<Packet, Trap> {
+    fn invoke(&mut self, name: &str, n: usize, args: impl Iterator<Item = u128>) -> Result<Packet, Trap> {
         let index = name.parse::<usize>().map_err(|_| Trap::UnknownImport)?;
         let callback = self.callback.ok_or(Trap::UnknownImport)?;
         if n > 64 {
             return Err(Trap::InvalidArguments);
         }
-        let mut packet = Packet { count: n as u32, error: 0, words: [0; 64], high: [0; 64] };
+        let mut packet = Packet { count: n as u32, error: 0, tag: 0, tag_index: 0, words: [0; 64], high: [0; 64] };
         for (i, arg) in args.enumerate() {
             packet.words[i] = arg as u64;
             packet.high[i] = (arg >> 64) as u64;
@@ -131,8 +136,12 @@ impl Bindings {
             20 => Err(Trap::UninitializedElement),
             21 => Err(Trap::UnknownImport),
             24 => {
-                let index = self.tags.iter().position(|&key| key == result.words[0])
+                let index = self.tags.iter().position(|&key| key == result.tag)
                     .ok_or(Trap::InvalidException)?;
+                if result.count as usize != TAG_ARITIES[index] || result.count > 64 {
+                    return Err(Trap::InvalidException);
+                }
+                self.payload = Some(Box::new(result));
                 Err(Trap::HostException(index as u32))
             }
             _ => Err(Trap::InvalidArguments),
@@ -142,6 +151,23 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
+    fn callback_exception(&mut self, tag: u32, rt: &mut Runtime) -> Result<Option<u64>, Trap> {
+        let Some(p) = self.payload.take() else { return Ok(None); };
+        let n = p.count as usize;
+        rt.throw(tag, &p.words[..n], &p.high[..n]).map(Some)
+    }
+
+    fn escaped_exception(&mut self, ex: &igata_guest::GuestException) {
+        if ex.low.len() > 64 || ex.high.len() > 64 { return; }
+        let mut packet = Box::new(Packet {
+            count: ex.low.len() as u32, error: 22,
+            tag: self.tags.get(ex.tag as usize).copied().unwrap_or(0), tag_index: ex.tag,
+            words: [0; 64], high: [0; 64],
+        });
+        packet.words[..ex.low.len()].copy_from_slice(&ex.low);
+        packet.high[..ex.high.len()].copy_from_slice(&ex.high);
+        self.escaped = Some(packet);
+    }
     fn bound_tags(&self) -> Vec<u64> { self.tags.clone() }
     fn bind_tables(&self, rt: &mut Runtime) -> Result<(), Trap> {
         rt.bind_tables(self.id, &self.tables)
@@ -291,7 +317,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), next_global: 0 };
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, escaped: None, next_global: 0 };
         for slot in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
@@ -366,12 +392,18 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot
         }
         let guest = instance(id)?;
         let mut vm = guest.lock()?;
+        vm.host.escaped = None;
+        let capture = |vm: &mut Instance<Bindings>, e: Trap, packet: &mut Packet| {
+            if let Some(p) = vm.host.escaped.take() { *packet = *p; }
+            e
+        };
         if vector {
             let mut args = [0u128; 64];
             for (i, a) in args[..params].iter_mut().enumerate() {
                 *a = u128::from(packet.words[i]) | (u128::from(packet.high[i]) << 64);
             }
-            let values = vm.invoke128(name, &args[..params])?;
+            let values = vm.invoke128(name, &args[..params])
+                .map_err(|e| capture(&mut vm, e, &mut packet))?;
             if values.len() != results {
                 return Err(Trap::InvalidArguments);
             }
@@ -380,7 +412,8 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot
                 packet.high[i] = (v >> 64) as u64;
             }
         } else {
-            let values = vm.invoke(name, &packet.words[..params])?;
+            let values = vm.invoke(name, &packet.words[..params])
+                .map_err(|e| capture(&mut vm, e, &mut packet))?;
             if values.len() != results {
                 return Err(Trap::InvalidArguments);
             }
@@ -392,7 +425,7 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot
     match invoke() {
         Ok(()) => packet.error = 0,
         Err(e) => {
-            packet.count = 0;
+            if packet.error != 22 { packet.count = 0; packet.tag_index = u32::MAX; }
             packet.error = error(e);
         }
     }

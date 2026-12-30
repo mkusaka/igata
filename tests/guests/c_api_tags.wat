@@ -3,6 +3,7 @@
   (import "env" "raise" (func $raise))
   (import "env" "same" (tag $right))
   (import "env" "same" (tag $payload (param i32)))
+  (tag $internal (param i64 v128 externref))
   (export "left" (tag $left))
   (export "right" (tag $right))
   (export "payload" (tag $payload))
@@ -32,4 +33,15 @@
         i32.const 42 throw $payload
       end
       unreachable
-    end))
+    end)
+  (export "detail" (tag $internal))
+  (func (export "forward") (result i32)
+    block $hit (result i32)
+      try_table (catch $payload $hit)
+        call $raise
+      end
+      unreachable
+    end)
+  (func (export "escape") call $raise)
+  (func (export "detail-throw") (param externref)
+    i64.const -1 v128.const i64x2 7 11 local.get 0 throw $internal))
