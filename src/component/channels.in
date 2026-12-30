@@ -323,6 +323,46 @@ impl<H: Host> Instance<H> {
         self.select_component(caller, false)?;
         result
     }
+    // Packed numeric storage has the same low bits on either side. Process
+    // bounded chunks to avoid allocating a ComponentValue per stream element.
+    fn mixed_stream<const WIDTH: usize>(
+        &mut self,
+        src: Buffer,
+        dst: Buffer,
+        n: usize,
+    ) -> R<()> {
+        const CHUNK: usize = 128;
+        let mut scratch = [0u128; CHUNK];
+        if let Some(array) = src.gc {
+            let sig = copy_sig(dst)?;
+            let mut bytes = [0u8; CHUNK * 8];
+            for base in (0..n).step_by(CHUNK) {
+                let count = CHUNK.min(n - base);
+                let words = self.rt.heap.array_slice(array, (src.ptr + base) as u64, count as u64)?;
+                let tmp = &mut bytes[..count * WIDTH];
+                for (slot, word) in tmp.chunks_exact_mut(WIDTH).zip(words) {
+                    slot.copy_from_slice(&word.to_le_bytes()[..WIDTH]);
+                }
+                let p = dst.ptr + base * WIDTH;
+                self.mem_mut(sig)?.get_mut(p..p + tmp.len()).ok_or(OOB)?.copy_from_slice(tmp);
+            }
+        } else {
+            let sig = copy_sig(src)?;
+            let array = dst.gc.ok_or(BAD)?;
+            for base in (0..n).step_by(CHUNK) {
+                let count = CHUNK.min(n - base);
+                let p = src.ptr + base * WIDTH;
+                let bytes = self.mem(sig)?.get(p..p + count * WIDTH).ok_or(OOB)?;
+                for (slot, bytes) in scratch.iter_mut().zip(bytes.chunks_exact(WIDTH)) {
+                    let mut word = [0; 16];
+                    word[..WIDTH].copy_from_slice(bytes);
+                    *slot = u128::from_le_bytes(word);
+                }
+                self.rt.heap.array_write_slice(array, (dst.ptr + base) as u64, &scratch[..count])?;
+            }
+        }
+        Ok(())
+    }
     fn rendezvous(&mut self, id: u32, peer: u32, ty: T) -> R<()> {
         let e = self.endpoint(id)?;
         let Some(mut a) = e.buffer else { return Ok(()) };
@@ -335,7 +375,7 @@ impl<H: Host> Instance<H> {
             return Err(BAD);
         }
         let (src, dst) = if e.write { (a, b) } else { (b, a) };
-        let bulk = numeric && matches!(ty, T::Stream(_)) && src.gc.is_some() && dst.gc.is_some();
+        let bulk = numeric && matches!(ty, T::Stream(_)) && (src.gc.is_some() || dst.gc.is_some());
         let owners = if !numeric || (!bulk && t != T::Unit && (src.gc.is_some() || dst.gc.is_some()))
         {
             let (src_id, dst_id) = if e.write { (id, peer) } else { (peer, id) };
@@ -368,18 +408,21 @@ impl<H: Host> Instance<H> {
             .checked_mul(t.layout(copy_sig(src)?.word).size)
             .ok_or(OOB)?;
         self.rt.tick(1 + (size as u64 / 64))?;
-        if bulk
-            && t != T::Unit
-            && let (Some(input), Some(output)) = (src.gc, dst.gc)
-        {
-            // Validation guarantees matching numeric storage widths. Use the
-            // heap's bounds-checked bulk copy without a temporary value batch.
+        if bulk && t != T::Unit {
             if size > MAX_BYTES {
                 return Err(LIMIT);
             }
-            self.rt
-                .heap
-                .array_copy(output, dst.ptr as u64, input, src.ptr as u64, n as u64)?;
+            if let (Some(input), Some(output)) = (src.gc, dst.gc) {
+                self.rt.heap.array_copy(output, dst.ptr as u64, input, src.ptr as u64, n as u64)?;
+            } else {
+                match numeric_width(t) {
+                    1 => self.mixed_stream::<1>(src, dst, n)?,
+                    2 => self.mixed_stream::<2>(src, dst, n)?,
+                    4 => self.mixed_stream::<4>(src, dst, n)?,
+                    8 => self.mixed_stream::<8>(src, dst, n)?,
+                    _ => return Err(BAD),
+                }
+            }
         } else if let Some(owners) = owners {
             self.copy_values(ty, src, dst, n, owners)?;
         } else if size > 0 {
