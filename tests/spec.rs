@@ -175,15 +175,17 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     for directive in script.directives {
         let line = directive.span().linecol_in(source).0 + 1;
         #[cfg(feature = "components")]
+        let mut directive = directive;
+        #[cfg(feature = "components")]
         if staged {
-            let module = match directive {
-                Module(mut module) => {
+            let module = match &mut directive {
+                Module(module) => {
                     let id = module.name().map(|id| id.name());
                     Some((id, module.encode().unwrap(), "invoke"))
                 }
-                AssertTrap { exec: WastExecute::Wat(mut m), message, .. } => {
+                AssertTrap { exec: WastExecute::Wat(m), message, .. } => {
                     negative += 1;
-                    Some((None, m.encode().unwrap(), message))
+                    Some((None, m.encode().unwrap(), *message))
                 }
                 Register { name, module, .. } => {
                     let i: usize = ids[&module.map(|id| id.name())];
@@ -192,8 +194,9 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 }
                 AssertReturn {exec: WastExecute::Get { module, global, .. }, results, ..} => {
                     let i = ids[&module.map(|id| id.name())];
-                    let [value] = results.try_into().ok().unwrap();
-                    events.push((lines.len(), i, Some(global), expected(value).unwrap(), line));
+                    assert_eq!(results.len(), 1);
+                    let value = results.pop().unwrap();
+                    events.push((lines.len(), i, Some(*global), expected(value).unwrap(), line));
                     invoked += 1;
                     continue;
                 }
@@ -265,7 +268,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
             }
             #[cfg(feature = "components")]
             ModuleInstance { instance, module, .. } if link_script(name) => {
-                current_id = instance.map(|id| id.name());
+                let _ = instance;
                 current = definitions[&module.map(|id| id.name())].clone();
                 continue;
             }
