@@ -902,6 +902,21 @@ impl Runtime {
 
     #[inline]
     #[doc(hidden)]
+    pub fn checked_window(
+        memory: &mut [u8],
+        addr: u64,
+        offset: u64,
+        len: usize,
+    ) -> Result<&mut [u8], Trap> {
+        let pos = effective_address(addr, offset)?;
+        memory
+            .get_mut(pos..)
+            .and_then(|m| m.get_mut(..len))
+            .ok_or(Trap::MemoryOutOfBounds)
+    }
+
+    #[inline]
+    #[doc(hidden)]
     pub fn load_from(memory: &[u8], op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {
         let pos = effective_address(addr, offset)?;
         // Byte accesses need only a single bounds check. Wider accesses

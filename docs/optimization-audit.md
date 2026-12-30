@@ -56,7 +56,7 @@ invoke external tools in temporary directories.
   debug offsets and entry names. The compiler does not invoke Binaryen before
   validating the input. Profiles must match the exact module being compiled.
 - Checked batching handles multiple private memories with memory32 and
-  [memory64](performance.md#checked-memory64-batches). Shared memory,
+  [memory64](performance.md#checked-memory64-batches). Ordinary shared loads and stores,
   GC array operands, noncontiguous addressing and binary16
   conversions keep the ordinary per-instruction access rules. The early
   [ring experiment](aot.md) did not support a generic memory-loop shortcut.
@@ -119,9 +119,8 @@ The upstream experiments cover several independent decisions.
   contiguous loops. It makes no unchecked assumptions about loop bounds.
 - [Repeated bounds checks](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/redundant-bounds-checks.md)
   estimates the gain from removing checks dominated by earlier spans.
-  Its unchecked experimental helpers are absent from both production
-  implementations. Shared, growing and aliased memories need separate
-  analysis from stable private slices.
+  Igata uses a safe private slice when a dominating access proves the
+  entire range. Shared, growing and aliased memories use separate paths.
 - [Atomic inlining](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/rmw-atomics-inline.md)
   distinguished call overhead from contention. The
   [contention study](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/rmw-contended-fetch.md)
@@ -170,3 +169,36 @@ in milliseconds, excluding agent setup.
 This measures contended addition with a fixed address. It includes
 checkpoint and dispatch savings and does not isolate the hardware
 instruction. Reproduce with `cargo test --test atomic_loops generated_shared_rmw_cost -- --ignored --nocapture`.
+
+### Reusing a proven private memory range
+
+The [span pass](../src/lower/spans.rs) recognizes a stable local address
+followed by scalar loads and stores in a single block. The first access
+must already reach the furthest byte. The pass can extend the checked
+slice towards lower offsets because offsets are unsigned and the base
+cannot change. A later store to a higher address keeps its own check.
+This preserves earlier side effects before a trap. All accesses remain
+in source order. Each group uses a single safe slice of at most 4 KiB.
+A local write to the base, call, growth operation, control edge or
+unrecognized instruction ends the group. Fragmented bodies, array
+operands, binary16 substitutions and shared memory keep scalar checks.
+
+The [release comparison](https://github.com/mkusaka/igata/actions/runs/52766241845)
+uses two generated exports per shape. Moving a no-op between the local
+read and memory instruction prevents recognition in the control while
+retaining identical block costs. Times are medians in milliseconds over
+11 alternating samples. Each sample makes 5,000 calls over 2,048 records
+of 32 bytes each, including the result check.
+
+| Eight accesses per record | Scalar | Checked slice |
+| --- | ---: | ---: |
+| i32 sum | 23.772 | 22.693 |
+| Mixed loads from memory64 | 26.671 | 24.918 |
+| Descending i32 stores | 22.862 | 17.272 |
+
+An [earlier sum-only run](https://github.com/mkusaka/igata/actions/runs/52765722337)
+was nearly tied. The store case provides the clearest evidence on this
+host. The [test](../tests/private_spans.rs) also checks all scalar load
+types, partial fuel, address overflow, shared memory and the effect of
+a store preceding a failing load. Repeat with
+`cargo test --test private_spans -- --include-ignored --nocapture`.
