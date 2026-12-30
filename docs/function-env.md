@@ -265,6 +265,14 @@ destinations can have distinct reference types with equal arity as long
 as each accepts the actual operands. Both execution paths check the
 reverse direction and reject a narrower target for an erased value.
 
+Exact heap types carry an unsigned index after the exact tag. Ordinary
+concrete heap types use signed 33-bit encodings. The same fixture binds
+index 64 to check both forms and rejects padded abstract tags. For a
+descriptor cast, the target type controls result exactness. An exact
+descriptor operand alone cannot narrow a plain target. The
+[descriptor tests](../tests/fixtures/environment_gc.in) also exercise
+this distinction on branch labels and a null bottom reference.
+
 ## Stack switching
 
 The [continuation decoder](../src/dynamic_cont.in) validates bound function

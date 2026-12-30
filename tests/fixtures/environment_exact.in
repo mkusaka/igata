@@ -23,4 +23,11 @@ fn main() {
     }
     assert_eq!(g.export_general(96, 13), Err(Trap::Unreachable));
     assert_eq!(g.export_exact(112, 4), Err(Trap::Unreachable));
+    // The same type index 64 uses u32 after exact and s33 otherwise.
+    assert_eq!(g.export_exact(128, 8), Ok(42));
+    assert_eq!(g.export_general(144, 8), Ok(42));
+    // Padded abstract tags and an out-of-bounds exact target.
+    assert_eq!(g.export_exact(160, 8), Err(Trap::Unreachable));
+    assert_eq!(g.export_exact(176, 9), Err(Trap::Unreachable));
+    assert_eq!(g.export_exact(192, 8), Err(Trap::Unreachable));
 }
