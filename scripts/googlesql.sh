@@ -152,6 +152,9 @@ fi
     --entry w_1_24 --entry w_2_0 --entry w_2_4 --entry w_5_22 --entry w_778_20 --entry w_7_0 \
     --entry w_1559_3 --entry w_3_15 --entry w_3_16 --entry w_4_4 --entry w_4_5 --entry w_681_18 \
     --entry w_905_12 --entry w_905_29 \
+    --entry w_1083_11 --entry w_1083_9 --entry w_1084_10 --entry w_1084_6 --entry w_1121_12 --entry w_1121_8 \
+    --entry w_11_5 --entry w_1355_15 --entry w_1355_9 --entry w_1356_10 --entry w_1356_16 --entry w_1356_26 \
+    --entry w_1561_27 --entry w_2_21 \
     --entry w_1119_19 --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
