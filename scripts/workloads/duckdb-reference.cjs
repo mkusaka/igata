@@ -180,6 +180,33 @@ function traceImportCalls(browser, bytes, destination) {
     };
 }
 
+function observeNumericThrows(browser) {
+    const wasm = runInContext('WebAssembly', browser);
+    let count = 0;
+    wasm.Instance = new Proxy(wasm.Instance, {
+        construct(original, [module, imports, ...options], target) {
+            // The pinned worker uses a Wasm trampoline to put this JS
+            // function into its function table.
+            const fn = imports?.e?.f;
+            if (typeof fn === 'function' && fn.name === '___cxa_throw') {
+                const observed = new Proxy(fn, {
+                    apply(call, receiver, args) {
+                        try {
+                            return Reflect.apply(call, receiver, args);
+                        } catch (error) {
+                            if (typeof error === 'number') count++;
+                            throw error;
+                        }
+                    },
+                });
+                imports = { ...imports, e: { ...imports.e, f: observed } };
+            }
+            return Reflect.construct(original, [module, imports, ...options], target);
+        },
+    });
+    return () => count;
+}
+
 async function main(args) {
     const relocations = args[0] === '--capture-relocations' ? args.splice(1, 1)[0] : undefined;
     const output = relocations ? `${relocations}/loader.tsv`
@@ -189,9 +216,10 @@ async function main(args) {
     const inventory = args[0] === '--trace-import-calls' || Boolean(invokes);
     const arrowOutput = relocations ? join(relocations, 'duckdb-sum.arrow')
         : args[0] === '--capture-arrow' ? args.splice(1, 1)[0] : undefined;
-    const [archive, ...rest] = trace || inventory || arrowOutput ? args.slice(1) : args;
+    const errorRecovery = args[0] === '--check-error-recovery';
+    const [archive, ...rest] = trace || inventory || arrowOutput || errorRecovery ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE|--check-error-recovery] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -219,6 +247,7 @@ async function main(args) {
         },
     });
     const reportBindings = trace ? traceLoader(browser, wasm, output, relocations) : undefined;
+    const numericThrows = errorRecovery ? observeNumericThrows(browser) : undefined;
     const calls = inventory ? traceImportCalls(browser, wasm, invokes) : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
@@ -245,6 +274,14 @@ async function main(args) {
     calls?.setPhase('connect');
     const connection = await request('CONNECT', null, 'CONNECTION_INFO');
     try {
+        if (numericThrows) {
+            const before = numericThrows();
+            const error = await request('RUN_QUERY', [connection, "SELECT error('numeric diagnostic')"], 'ERROR');
+            assert.equal(numericThrows() - before, 1);
+            assert.equal(error.name, 'ReferenceError');
+            assert.equal(error.message, '_setThrew is not defined');
+            console.log('Observed the pinned worker numeric exception and missing binding');
+        }
         calls?.setPhase('first query');
         const sql = readFileSync(join(__dirname, 'duckdb-sum.sql'), 'utf8').trimEnd();
         const result = await request('RUN_QUERY', [connection, sql], 'QUERY_RESULT');
