@@ -591,6 +591,20 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     return p;
 }
 
+static inline bool igata_global_matches(const igata_import_t *decl, const wasm_global_t *g) {
+    if (!g) return false;
+    wasm_valkind_t kind = (wasm_valkind_t)decl->signature.results[0];
+    if (g->native) {
+        const wasm_externtype_t *type = g->native->type;
+        return type->kind == WASM_EXTERN_GLOBAL && type->flags == decl->flags &&
+            type->writable == decl->writable && type->value.kind == kind;
+    }
+    if (!g->instance || g->index >= IGATA_EXPORT_COUNT || igata_ref_kind(kind)) return false;
+    const igata_entity_t *info = &igata_entities[g->index];
+    return info->kind == WASM_EXTERN_GLOBAL && info->index == g->raw &&
+        info->shared == decl->flags && info->writable == decl->writable && info->value == kind;
+}
+
 static inline bool igata_memory_matches(const igata_import_t *decl, const wasm_memory_t *m) {
     if (!m) return false;
     if (m->native) {
@@ -620,10 +634,7 @@ static inline wasm_instance_t *igata_bind(wasm_store_t *store,
     for (size_t i = 0; i < count; ++i) {
         if (igata_imports[i].kind == WASM_EXTERN_GLOBAL) {
             const wasm_global_t *g = (const wasm_global_t *)bindings[i].env;
-            if (bindings[i].callback || !g || !g->native || g->native->type->kind != WASM_EXTERN_GLOBAL ||
-                    g->native->type->flags != igata_imports[i].flags ||
-                    g->native->type->writable != igata_imports[i].writable ||
-                    g->native->type->value.kind != (wasm_valkind_t)igata_imports[i].signature.results[0]) {
+            if (bindings[i].callback || !igata_global_matches(&igata_imports[i], g)) {
                 if (trap) *trap = igata_trap(21);
                 return NULL;
             }
