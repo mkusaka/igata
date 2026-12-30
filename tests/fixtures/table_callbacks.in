@@ -3,9 +3,15 @@ use igata_guest::{Host, Instance, Limits, TableCallbackType, Trap};
 #[derive(Clone, Default)]
 struct Callbacks {
     calls: usize,
+    table_size: Option<u64>,
 }
 
 impl Host for Callbacks {
+    fn imported_table_size(&self, module: &str, name: &str) -> Result<Option<u64>, Trap> {
+        assert_eq!((module, name), ("env", "__indirect_function_table"));
+        Ok(self.table_size)
+    }
+
     fn validate_import(
         &self,
         module: &str,
@@ -146,4 +152,35 @@ fn main() {
     assert_eq!(guest.host.calls, calls);
     assert_eq!(guest.export_forward_zero(1), Ok(41));
     assert_eq!(guest.host.calls, calls + 1);
+
+    // Model a loader that supplies a larger imported table, then grows it
+    // after start and installs a callback in the new slot.
+    let mut sized = Instance::new(
+        Callbacks {
+            table_size: Some(2),
+            ..Callbacks::default()
+        },
+        Limits {
+            max_table: 3,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(sized.export_started(0), Ok(1));
+    assert_eq!(
+        sized.export_forward_one(1, 41),
+        Err(Trap::UninitializedElement)
+    );
+    assert_eq!(sized.export_forward_one(2, 41), Err(Trap::TableOutOfBounds));
+    assert_eq!(sized.rt.table_grow(u64::MAX, 1), 2);
+    sized
+        .install_table_callback(2, "test", "one", I32ToI32)
+        .unwrap();
+    assert_eq!(
+        sized.export_forward_zero(2),
+        Err(Trap::IndirectCallTypeMismatch)
+    );
+    assert_eq!(sized.host.calls, 0);
+    assert_eq!(sized.export_forward_one(2, 41), Ok(42));
+    assert_eq!(sized.host.calls, 1);
 }
