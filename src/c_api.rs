@@ -160,6 +160,7 @@ fn reference_expr(
 }
 
 pub(super) struct Adapter {
+    slots: usize,
     references: String,
     globals: bool,
     module: Vec<u8>,
@@ -181,6 +182,9 @@ impl Adapter {
         let mut table_slots = Vec::new();
         let mut tag_slots = Vec::new();
         let mut tag_arities = Vec::new();
+        // Resource operations use slot zero even in modules with no
+        // callable exports. Include every signature crossing the C ABI.
+        let mut slots = 1;
         let mut slot = 0;
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
@@ -236,6 +240,7 @@ impl Adapter {
                             }
                             _ => return Err("unsupported C import kind".into()),
                         };
+                        slots = slots.max(params.len()).max(results.len());
                         exposes_refs |= params.contains(&ValType::FUNCREF)
                             || results.contains(&ValType::FUNCREF);
                         writeln!(
@@ -352,6 +357,7 @@ impl Adapter {
                 signature.map_or((&[][..], &[][..]), |ty| (ty.params(), ty.results()));
             let p = params.len();
             let r = results.len();
+            slots = slots.max(p).max(r);
             exposes_refs |= value == 129
                 || params.contains(&ValType::FUNCREF)
                 || results.contains(&ValType::FUNCREF);
@@ -390,6 +396,7 @@ impl Adapter {
                     let (Ok(args), Ok(results)) = (types(ty.params()), types(ty.results())) else {
                         continue;
                     };
+                    slots = slots.max(ty.params().len()).max(ty.results().len());
                     let entry = seen.len();
                     seen.insert(key, entry);
                     writeln!(
@@ -410,6 +417,7 @@ impl Adapter {
         );
         references.push_str(&ids);
         references.push_str("    {UINT32_MAX,0}};\n");
+        writeln!(functions, "const ABI_SLOTS:usize={slots};")?;
         writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
         writeln!(functions, "static TAG_ARITIES:&[usize]=&{tag_arities:?};")?;
@@ -423,6 +431,7 @@ impl Adapter {
         functions.push_str(&resources);
         functions.push_str("];\n");
         Ok(Self {
+            slots,
             references,
             globals: m.capi_globals > 0,
             module,
@@ -434,6 +443,7 @@ impl Adapter {
     }
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
+            slots,
             references,
             globals,
             module,
@@ -475,6 +485,7 @@ igata-guest = { path = ".." }
         files.put(
             &dir.join("igata.h"),
             include_str!("c_api/igata.h")
+                .replace("/* slots */", &slots.to_string())
                 .replace("/* signatures */", &descriptors)
                 .replace("/* references */", &references)
                 .replace("/* imports */", &imports)

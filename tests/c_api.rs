@@ -181,6 +181,36 @@ fn link(name: &str) {
 }
 
 #[test]
+fn packet_layout_accounts_for_resources_imports_private_targets_and_the_arity_limit() {
+    let tmp = Temp::new("slots");
+    let input = tmp.0.join("guest.wat");
+    let out = tmp.0.join("out");
+    let max = format!(
+        "(module (func (export \"max\") (param {})))",
+        "i32 ".repeat(64)
+    );
+    for (slots, source) in [
+        (1, r#"(module (memory (export "memory") 1))"#),
+        (
+            3,
+            r#"(module (import "m" "f" (func (param i32 i64 f32))) (func (export "unit")))"#,
+        ),
+        (
+            5,
+            r#"(module (func $f (param i32 i32 i32 i32 i32)) (table (export "table") funcref (elem $f)))"#,
+        ),
+        (64, max.as_str()),
+    ] {
+        fs::write(&input, source).unwrap();
+        igata::c_api::generate(&input, &out).unwrap();
+        let header = fs::read_to_string(out.join("capi/igata.h")).unwrap();
+        let adapter = fs::read_to_string(out.join("capi/src/lib.rs")).unwrap();
+        assert!(header.contains(&format!("#define IGATA_PACKET_SLOTS {slots}\n")));
+        assert!(adapter.contains(&format!("const ABI_SLOTS:usize={slots};")));
+    }
+}
+
+#[test]
 fn invalid_body_leaves_header_and_guest_together() {
     let tmp = Temp::new("atomic");
     let input = tmp.0.join("module.wat");

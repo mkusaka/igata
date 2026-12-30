@@ -321,7 +321,10 @@ checks instance isolation.
 
 The generated adapter resolves a function handle to a prevalidated index.
 Calls reuse the guest register buffers and return values through the
-caller's packet. Private functions declared in element segments and
+caller's packet. Packet capacity is the largest arity crossing this guest's
+ABI, with one slot reserved for modules that only expose resources. The
+allocation probe uses four slots and an 88-byte packet on a 64-bit host.
+The former 64-slot layout required 1,048 bytes. Private functions declared in element segments and
 constant expressions stay reachable when the guest exposes funcref
 values. Their signatures are stored once per canonical function type.
 
