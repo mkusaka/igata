@@ -367,6 +367,15 @@ For the sales fixture, both apple rows gain one unit, the bread row is
 removed and the pear row is inserted. The output rows are apple 4,
 apple 5 and pear 4.
 
+### SQL views
+
+CREATE VIEW and CREATE TEMP VIEW register read-only columns in the guest
+catalog. Each scan executes the stored query on current table data. Views
+can refer to earlier views and functions. OR REPLACE and DROP VIEW rebuild
+the catalog in declaration order and preserve existing definitions if a
+dependency would become invalid. Transaction rollback restores the prior
+definitions. View columns must be named and recursive views are unsupported.
+
 ### SQL functions
 
 `CREATE [TEMP] FUNCTION` declares a scalar SQL expression with named,
@@ -385,7 +394,7 @@ target/sql/target/debug/igata-googlesql \
 A function can refer to earlier declarations. OR REPLACE and DROP FUNCTION
 rebuild the catalog before committing the change, so unresolved dependencies
 leave the previous definitions in place. Transaction rollback restores
-functions alongside tables. The catalog supports up to 127 functions with
+functions alongside tables. The catalog supports up to 127 combined functions and views with
 a single signature per name and 48 nested expression evaluations.
 Remote and templated implementations are unsupported.
 
@@ -599,14 +608,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 49 invalid inputs. These include
+status, empty stdout and a diagnostic for 50 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-five valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-six valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -653,8 +662,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 35 successful CLI invocations and
-49 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 36 successful CLI invocations and
+50 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

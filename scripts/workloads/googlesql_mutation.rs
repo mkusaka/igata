@@ -61,7 +61,7 @@ fn insert_template(
 }
 
 enum Change {
-    Routine(String, u64, bool),
+    Routine(String, u64, DefinitionKind),
     Catalog(Vec<Table>, usize),
     Data(usize, Table, usize),
 }
@@ -107,8 +107,8 @@ impl Database {
         a.ctes.clear();
         a.read("w_615_12", &owner)?;
         match result? {
-            Change::Routine(name, action, table) => {
-                self.change_routine(name, action, sql, table)?;
+            Change::Routine(name, action, kind) => {
+                self.change_routine(name, action, sql, kind)?;
                 Ok((0, None))
             }
             Change::Catalog(tables, count) => {
@@ -371,14 +371,18 @@ impl Analyzer {
                 return Ok(Change::Routine(
                     self.single_name("w_1057_9", s)?,
                     4 + self.num("w_1057_6", s)?,
-                    true,
+                    DefinitionKind::TableFunction,
                 ));
             }
-            77 | 89 => {
+            42 | 77 | 89 => {
                 return Ok(Change::Routine(
                     self.single_name("w_993_11", s)?,
                     self.num("w_993_6", s)?,
-                    kind == 89,
+                    match kind {
+                        42 => DefinitionKind::View,
+                        89 => DefinitionKind::TableFunction,
+                        _ => DefinitionKind::Function,
+                    },
                 ));
             }
             81 => {
@@ -386,7 +390,7 @@ impl Analyzer {
                 return Ok(Change::Routine(
                     self.single_name("w_1037_14", s)?,
                     4 + self.num("w_1037_11", s)?,
-                    false,
+                    DefinitionKind::Function,
                 ));
             }
             116 => return self.alter(s, db, rules),
@@ -394,6 +398,13 @@ impl Analyzer {
             91 | 41 => return self.create_table(s, kind == 41, rules, db, outer),
             51 => {
                 let ty = string(&self.read("w_1051_17", s)?)?;
+                if ty.eq_ignore_ascii_case("view") && self.num("w_1051_6", s)? == 1 {
+                    return Ok(Change::Routine(
+                        self.single_name("w_1051_11", s)?,
+                        4 + self.num("w_1051_8", s)?,
+                        DefinitionKind::View,
+                    ));
+                }
                 if !ty.eq_ignore_ascii_case("table") || self.num("w_1051_6", s)? != 1 {
                     return Err("expected DROP TABLE".into());
                 }

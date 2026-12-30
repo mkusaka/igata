@@ -119,6 +119,7 @@ fi
     --entry w_1417_16 --entry w_1417_35 --entry w_1476_0 --entry w_1482_84 --entry w_1551_15 --entry w_999_11 \
     --entry w_999_17 --entry w_999_24 --entry w_999_29 --entry w_999_33 --entry w_999_37 \
     --entry w_701_48 --entry w_702_16 --entry w_708_38 \
+    --entry w_1005_17 --entry w_1005_19 --entry w_1005_23 --entry w_1005_27 --entry w_1005_29 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
@@ -353,3 +354,7 @@ expect_error --execute 'CREATE TEMP TABLE FUNCTION t(x INT64) AS (SELECT x AS n)
 printf 'width\n5\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE TEMP AGGREGATE FUNCTION invalid(x INT64) AS (x+COUNT(*))'
+"$cli" --script 'CREATE TABLE t(x INT64); CREATE TEMP VIEW v AS SELECT x+1 AS y FROM t; INSERT t VALUES(4); SELECT y FROM v;' > "$work/out.tsv"
+printf 'y\n5\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --execute 'CREATE VIEW v AS SELECT 1 AS y' --execute 'DELETE v WHERE TRUE'

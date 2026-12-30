@@ -149,6 +149,7 @@ pub(super) struct Analyzer {
     named: BTreeMap<String, usize>,
     variables: BTreeMap<String, Value>,
     user_aggregates: BTreeMap<String, Rc<UserAggregate>>,
+    views: BTreeMap<usize, Rc<TableFunction>>,
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
@@ -223,6 +224,7 @@ impl Analyzer {
             named: BTreeMap::new(),
             variables: BTreeMap::new(),
             user_aggregates: BTreeMap::new(),
+            views: BTreeMap::new(),
             table_functions: BTreeMap::new(),
             routines: BTreeMap::new(),
             arguments: vec![],
@@ -902,7 +904,20 @@ impl Analyzer {
                 if ids.len() != indices.len() {
                     return Err("column mapping mismatch".into());
                 }
-                Op::Table(index, indices)
+                if let Some(view) = self.views.get(&index) {
+                    let columns = indices
+                        .iter()
+                        .map(|&i| {
+                            view.columns
+                                .get(i)
+                                .copied()
+                                .ok_or("invalid view projection")
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Op::Call(view.clone(), vec![], columns)
+                } else {
+                    Op::Table(index, indices)
+                }
             }
             22 => {
                 let kind = self.num("w_1243_15", node)?;

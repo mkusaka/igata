@@ -342,9 +342,15 @@ struct Procedure {
     parameters: Vec<(String, Type, u64)>,
     body: Rc<str>,
 }
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum DefinitionKind {
+    Function,
+    TableFunction,
+    View,
+}
 #[derive(Clone, Default)]
 struct Routines {
-    functions: Vec<(String, Rc<str>, bool)>,
+    definitions: Vec<(String, Rc<str>, DefinitionKind)>,
     procedures: BTreeMap<String, Rc<Procedure>>,
 }
 impl Database {

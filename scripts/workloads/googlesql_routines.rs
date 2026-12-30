@@ -9,12 +9,19 @@ impl Analyzer {
         routines: &Routines,
     ) -> ResultOf<Self> {
         let mut a = Self::new(tables, rules)?;
-        for (name, sql, table) in &routines.functions {
+        for (name, sql, kind) in &routines.definitions {
             let owner = a.analyze("w_0_2", sql, &[])?;
             // Keep the guest signature alive until the catalog is destroyed.
             a.routine_owners.push(owner.clone());
             let stmt = a.read("w_615_9", &owner)?;
-            if *table {
+            if *kind == DefinitionKind::View {
+                if tables.iter().any(|t| t.name.eq_ignore_ascii_case(name)) {
+                    return Err(format!("table {name} already exists"));
+                }
+                a.register_view(name, &stmt)?;
+                continue;
+            }
+            if *kind == DefinitionKind::TableFunction {
                 a.register_table_function(name, &stmt)?;
                 continue;
             }
@@ -91,27 +98,45 @@ impl Database {
         name: String,
         mode: u64,
         sql: &str,
-        table: bool,
+        kind: DefinitionKind,
     ) -> ResultOf<()> {
         let mut catalog = self.routines.clone();
-        let definitions = &mut catalog.functions;
+        let definitions = &mut catalog.definitions;
         let existing = definitions
             .iter()
-            .position(|(n, _, is_table)| *is_table == table && n.eq_ignore_ascii_case(&name));
+            .position(|(n, _, existing)| *existing == kind && n.eq_ignore_ascii_case(&name));
         match (mode, existing) {
-            (1, Some(_)) => return Err(format!("function {name} already exists")),
+            (1, Some(_)) => {
+                return Err(format!(
+                    "{} {name} already exists",
+                    if kind == DefinitionKind::View {
+                        "view"
+                    } else {
+                        "function"
+                    }
+                ));
+            }
             (3, Some(_)) | (5, None) => return Ok(()),
-            (2, Some(i)) => definitions[i] = (name, Rc::from(sql), table),
+            (2, Some(i)) => definitions[i] = (name, Rc::from(sql), kind),
             (1..=3, None) => {
                 if definitions.len() >= 127 {
                     return Err("too many SQL functions".into());
                 }
-                definitions.push((name, Rc::from(sql), table));
+                definitions.push((name, Rc::from(sql), kind));
             }
             (4 | 5, Some(i)) => {
                 definitions.remove(i);
             }
-            (4, None) => return Err(format!("unknown function {name}")),
+            (4, None) => {
+                return Err(format!(
+                    "unknown {} {name}",
+                    if kind == DefinitionKind::View {
+                        "view"
+                    } else {
+                        "function"
+                    }
+                ));
+            }
             _ => return Err("unsupported function mode".into()),
         }
         // Rebuild in declaration order. A broken replacement or a DROP of a
@@ -296,5 +321,73 @@ fn aggregate_routine_dependencies_and_nulls() -> ResultOf<()> {
     let r=db.script("CREATE TEMP AGGREGATE FUNCTION null_count(x INT64) AS(COUNTIF(x IS NULL)); CREATE TEMP AGGREGATE FUNCTION double_null_count(x INT64) AS(null_count(x)*2);SELECT double_null_count(x) FROM UNNEST([1,NULL,NULL,4]) x;")?;
     assert_eq!(r.rows, [vec![Int(4)]]);
     assert!(db.execute("DROP FUNCTION null_count").is_err());
+    Ok(())
+}
+
+impl Analyzer {
+    fn register_view(&mut self, name: &str, stmt: &[u8]) -> ResultOf<()> {
+        if self.num("w_1293_23", stmt)? != 42
+            || !matches!(self.num("w_993_8", stmt)?, 1 | 4)
+            || self.num("w_1005_17", stmt)? != 0
+            || self.num("w_1005_29", stmt)? != 0
+        {
+            return Err("expected a non-recursive view with named columns".into());
+        }
+        self.reject_clauses(stmt, &["w_1005_19"])?;
+        let input = *self.input("w_1005_27", stmt)?;
+        self.ctes.clear();
+        let index = self.tables.len();
+        let req = argument(encode(10, name.as_bytes()), (index + 1) as u64);
+        let table = register(&mut self.vm, "w_1520_0", &req)?;
+        self.tables.push(table.clone());
+        let mut columns = vec![];
+        for output in self.list("w_1005_23", stmt)? {
+            let field = string(&self.read("w_1307_8", &output)?)?;
+            let column = self.read("w_1307_6", &output)?;
+            let ty = self.read("w_915_13", &column)?;
+            columns.push(self.num("w_915_8", &column)?);
+            let mut req = encode(10, name.as_bytes());
+            req.extend(encode(18, field.as_bytes()));
+            req.extend(encode(26, take_field(10, &ty)?.0));
+            req.extend([40, 0]);
+            let col = register(&mut self.vm, "w_1485_0", &req)?;
+            let mut req = encode(10, &table);
+            req.extend(encode(18, &col));
+            register(&mut self.vm, "w_1520_4", &req)?;
+        }
+        let mut req = encode(10, &self.catalog);
+        req.extend(encode(18, &table));
+        register(&mut self.vm, "w_1482_79", &req)?;
+        self.views
+            .insert(index, Rc::new(TableFunction { input, columns }));
+        Ok(())
+    }
+}
+
+#[test]
+fn view_tracks_rows_and_dependencies() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.script("CREATE TABLE t(x INT64); CREATE VIEW v AS SELECT x+1 AS n FROM t; INSERT t VALUES(2),(4); CREATE TEMP VIEW delta AS SELECT MAX(n)-MIN(n) AS width FROM v; SELECT width FROM delta;")?;
+    assert_eq!(r.rows, [vec![Int(2)]]);
+    db.execute("UPDATE t SET x=x+3 WHERE x=4")?;
+    assert_eq!(db.query("SELECT width FROM delta")?.rows, [vec![Int(5)]]);
+    assert!(db.execute("DROP TABLE t").is_err());
+    assert!(db.execute("DROP VIEW v").is_err());
+    assert!(db.execute("DELETE v WHERE TRUE").is_err());
+    db.execute("DROP VIEW delta")?;
+    db.execute("DROP VIEW v")?;
+    assert!(db.query("SELECT * FROM v").is_err());
+    Ok(())
+}
+#[test]
+fn view_rollback_and_replacement() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE VIEW v AS SELECT 1 AS x")?;
+    let q = db.prepare("SELECT x FROM v")?;
+    db.execute("CREATE OR REPLACE VIEW v AS SELECT 9 AS x")?;
+    assert_eq!(q.execute(&[])?.rows, [vec![Int(1)]]);
+    let r = db.script("BEGIN TRANSACTION; DROP VIEW v; ROLLBACK; SELECT x FROM v;")?;
+    assert_eq!(r.rows, [vec![Int(9)]]);
+    assert!(db.execute("CREATE TABLE v(i INT64)").is_err());
     Ok(())
 }
