@@ -536,6 +536,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
             p.error = 0;
             p.count = 1;
             p.words[0] = g->raw;
+            p.high[0] = g->native ? 0 : g->id;
             return p;
         }
     }
@@ -590,6 +591,24 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     return p;
 }
 
+static inline bool igata_memory_matches(const igata_import_t *decl, const wasm_memory_t *m) {
+    if (!m) return false;
+    if (m->native) {
+        const wasm_externtype_t *type = m->native->type;
+        if (type->kind != WASM_EXTERN_MEMORY || type->flags != decl->flags ||
+            type->page_log2 != decl->page_log2 || type->limits.max > decl->limits.max) return false;
+        igata_status_t size = igata_abi_memory_control(m->raw, 0, 0);
+        return !size.error && size.value >= decl->limits.min;
+    }
+    if (!m->instance || m->index >= IGATA_EXPORT_COUNT) return false;
+    const igata_entity_t *info = &igata_entities[m->index];
+    if (info->kind != WASM_EXTERN_MEMORY || info->index != m->raw ||
+        (info->shared | (info->wide << 1)) != decl->flags || info->page_log2 != decl->page_log2 ||
+        (decl->limits.max != UINT32_MAX && info->max > decl->limits.max)) return false;
+    igata_words_t size = igata_abi_resource(m->id, m->index, 0, 0, 0);
+    return !size.error && size.lo >= decl->limits.min;
+}
+
 static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         igata_limits_t limits, const igata_host_func_t *bindings, size_t count, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
@@ -629,10 +648,7 @@ static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         } else if (igata_imports[i].kind == WASM_EXTERN_MEMORY) {
             const wasm_memory_t *m = (const wasm_memory_t *)bindings[i].env;
             const igata_import_t *decl = &igata_imports[i];
-            if (bindings[i].callback || !m || !m->native || m->native->type->kind != WASM_EXTERN_MEMORY ||
-                    m->native->type->flags != decl->flags || m->native->type->page_log2 != decl->page_log2 ||
-                    m->native->type->limits.max > decl->limits.max ||
-                    igata_abi_memory_control(m->raw, 0, 0).value < decl->limits.min) {
+            if (bindings[i].callback || !igata_memory_matches(decl, m)) {
                 if (trap) *trap = igata_trap(21);
                 return NULL;
             }

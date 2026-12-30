@@ -53,6 +53,7 @@ struct Module {
     capi_trace: bool,
     capi_globals: usize,
     capi_memories: usize,
+    capi_memory_exports: Vec<(usize, bool)>,
     capi_tables: usize,
     capi_refs: Vec<u32>,
     capi_native: Vec<u32>,
@@ -1041,6 +1042,9 @@ native-simd=[]
         .collect::<Vec<_>>();
     if m.capi_memories > 0 || !shared.is_empty() {
         writeln!(root, "rt.share_memories(&{shared:?})?;")?;
+        for &(index, shared) in &m.capi_memory_exports {
+            writeln!(root, "rt.register_export({index},{shared})?;")?;
+        }
     }
 
     root.push_str(

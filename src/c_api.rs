@@ -175,6 +175,7 @@ pub(super) fn with_tables(runtime: &str) -> String {
         source = source.replace(&format!("// @table-{marker}"), code);
     }
     source.push_str(include_str!("c_api/tables.in"));
+    source.push_str(include_str!("c_api/memories.in"));
     source
 }
 
@@ -414,7 +415,10 @@ impl Adapter {
                     shared = ty.shared;
                     wide = ty.memory64;
                     page = ty.page_size_log2();
-                    (3, format!("Memory({index},{wide})"), None)
+                    if m.capi_memories != 0 && index >= m.capi_memories {
+                        m.capi_memory_exports.push((index, shared));
+                    }
+                    (3, format!("Memory({index},{wide},{shared})"), None)
                 }
                 ExternalKind::Tag => (4, "Tag".into(), Some(&m.types[m.tags[index] as usize])),
                 _ => return Err("unsupported C export kind".into()),
@@ -526,6 +530,13 @@ impl Adapter {
         // memories. Keep the original declaration in the C descriptors.
         for mem in &mut m.memories[..m.capi_memories] {
             mem.shared = true;
+        }
+        // Exported definitions can be imported by another instance of
+        // the same archive. Never emit private slices into aliased storage.
+        m.capi_memory_exports.sort_unstable();
+        m.capi_memory_exports.dedup();
+        for &(index, _) in &m.capi_memory_exports {
+            m.memories[index].shared = true;
         }
         functions.push_str(&resources);
         functions.push_str("];\n");

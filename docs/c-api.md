@@ -183,6 +183,16 @@ The [C test](../tests/fixtures/c_api_memories.c) covers mixed imports,
 overlapping copies across aliases, callback writes, guest and host growth,
 private wait traps and shared-memory access.
 
+An instance can also import a matching memory defined and exported by
+a live instance of the same archive in the same store. The consumer retains
+the provider. Duplicate exports and re-exports preserve identity. The
+provider's page budget remains in effect for as long as it is retained.
+A borrowed pointer to private memory can be invalidated by growth through
+*any* alias. Exclude concurrent guest calls and host access while using
+the pointer. The [linked memory example](../tests/fixtures/c_api_memory_links.c)
+uses two private aliases and a shared memory64, checks overlapping copies
+and quota release, and rejects incompatible widths and limits.
+
 ## Imported globals
 
 `wasm_global_new` creates a store-local mutable or immutable global with
