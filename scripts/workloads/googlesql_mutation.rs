@@ -4,6 +4,8 @@ use super::*;
 
 #[path = "googlesql_constraints.rs"]
 mod constraints;
+#[path = "googlesql_script.rs"]
+mod script;
 use constraints::*;
 
 type Rules = Vec<TableRules>;

@@ -221,8 +221,7 @@ DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
 INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
 zero. Use one unqualified table name. Partitioned tables and
-nested update targets are outside this subset. Use the closure API for transactions
-instead of submitting a multi-statement SQL script.
+nested update targets are outside this subset.
 
 CREATE TABLE and ADD COLUMN accept NOT NULL and typed DEFAULT expressions
 from the deterministic scalar subset. Place DEFAULT before NOT NULL.
@@ -313,6 +312,45 @@ For the sales fixture, both apple rows gain one unit, the bread row is
 removed and the pear row is inserted. The output rows are apple 4,
 apple 5 and pear 4.
 
+### Scripts and transaction control
+
+Use `Database::script`, `Database::script_with` or `--script` for a batch.
+The result is the last executed query, THEN RETURN projection or affected
+row count. Parameters must be named and apply to the entire script.
+
+```sh
+target/sql/target/debug/igata-googlesql --param start:INT64=3 --script '
+  DECLARE n DEFAULT @start;
+  CREATE TABLE items(id INT64 PRIMARY KEY);
+  BEGIN TRANSACTION;
+  WHILE n > 0 DO
+    INSERT items VALUES(n);
+    SET n = n - 1;
+  END WHILE;
+  COMMIT;
+  SELECT SUM(id) AS total FROM items;'
+```
+
+The [script executor](../scripts/workloads/googlesql_script.rs) uses the
+guest ParseScript AST and byte ranges. This preserves semicolons in strings
+and comments, even when a schema change replaces the guest. It resolves
+each executed statement with the current catalog. Typed catalog constants
+provide block-local variables, so a column shadows a variable of the same
+name. DECLARE supports explicit types and inferred defaults. SET requires a
+compatible value. Control flow includes BEGIN … END, IF / ELSEIF / ELSE,
+WHILE, LOOP, BREAK, CONTINUE, RETURN and ASSERT.
+The interpreter allows 32 levels of blocks, 127 variables and 10,000
+execution steps including loop iterations. Labels and exception handlers
+are rejected.
+
+Parsing precedes all writes. Once execution starts, earlier autocommitted
+statements and explicit commits survive a later error. BEGIN TRANSACTION
+accepts READ ONLY or READ WRITE, with writes allowed by default. ROLLBACK,
+a failure during a transaction or a missing COMMIT restores the saved
+catalog and rows. Nesting SQL transactions is an error. For all-or-nothing
+execution of the entire script, call `script` inside `Database::transaction`
+and propagate the result.
+
 ### Execution model and limits
 
 The translated guest registers builtin functions and creates a SimpleTable
@@ -394,14 +432,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 35 invalid inputs. These include
+status, empty stdout and a diagnostic for 36 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Eleven
+invalid parameter declarations, malformed arrays and malformed SQL. Twelve
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
-failures and negative aggregate limits.
-Twenty valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+failures, failed assertions and negative aggregate limits.
+Twenty-one valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -447,8 +485,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 20 successful CLI invocations and
-35 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 21 successful CLI invocations and
+36 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

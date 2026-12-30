@@ -83,9 +83,16 @@ fi
     --entry w_1329_11 --entry w_1329_19 --entry w_1329_25 --entry w_1329_37 --entry w_789_10 --entry w_789_8 \
     --entry w_909_11 --entry w_909_13 --entry w_909_17 --entry w_909_9 --entry w_920_11 \
     --entry w_1115_10 --entry w_1115_12 --entry w_1115_22 --entry w_1115_8 \
+    --entry w_0_10 --entry w_1482_8 --entry w_1489_0 --entry w_1570_22 --entry w_188_0 --entry w_188_1 \
+    --entry w_323_1 --entry w_330_0 --entry w_330_1 --entry w_330_2 --entry w_330_3 --entry w_363_1 \
+    --entry w_363_2 --entry w_380_19 --entry w_380_26 --entry w_380_32 --entry w_380_7 --entry w_380_8 \
+    --entry w_492_0 --entry w_514_0 --entry w_514_1 --entry w_529_2 --entry w_562_0 --entry w_585_0 \
+    --entry w_585_1 --entry w_585_2 --entry w_589_0 --entry w_663_5 --entry w_68_0 --entry w_68_1 \
+    --entry w_74_0 --entry w_74_2 --entry w_74_3 --entry w_758_4 --entry w_759_13 --entry w_759_8 \
+    --entry w_75_0 --entry w_765_11 --entry w_766_5 --entry w_88_2 --entry w_941_5 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -253,3 +260,8 @@ grep -Fq 'FOREIGN KEY' "$work/err"
 printf 'x\tz\ty\n8\t10\t9\n9\t11\t10\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --execute 'CREATE TABLE t(x INT64,y INT64 AS(x+1))' --execute 'UPDATE t SET y=0 WHERE TRUE'
+"$cli" --param n:INT64=2 --script "DECLARE a DEFAULT @n; CREATE TABLE t(x INT64,s STRING); BEGIN TRANSACTION; INSERT t VALUES(a,'a;b'); COMMIT; BEGIN TRANSACTION; DELETE t WHERE TRUE; ROLLBACK; SELECT * FROM t;" > "$work/out.tsv"
+printf 'x\ts\n2\ta;b\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --script "SELECT 2; BEGIN TRANSACTION; ASSERT FALSE AS 'rollback requested'; COMMIT;"
+grep -Fq 'rollback requested' "$work/err"

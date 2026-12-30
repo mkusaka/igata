@@ -82,6 +82,24 @@ fn argument(mut req: Handle, mut i: u64) -> Handle {
     req
 }
 
+fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
+    register(vm, "w_742_20", &language)?;
+    // Pinned wasmify enum values for analytics, recursive WITH,
+    // multiway UNNEST, implicit INSERT columns, type changes, renaming,
+    // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
+    // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
+    // GROUPING SETS, GROUP BY ALL
+    // and combined grouping sets. The final four features enable
+    // aggregate ordering, limits and analytic/aggregate NULL handling.
+    for feature in [
+        2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
+        14040, 14102, 11005, 11008, 11010, 11011,
+    ] {
+        register(vm, "w_742_6", &argument(language.clone(), feature))?;
+    }
+    Ok(())
+}
+
 pub(super) struct Analyzer {
     vm: Vm,
     options: Handle,
@@ -91,6 +109,7 @@ pub(super) struct Analyzer {
     ctes: BTreeMap<String, Rc<Scan>>,
     depth: usize,
     named: BTreeMap<String, usize>,
+    variables: BTreeMap<String, Value>,
     inputs: Option<BTreeSet<Column>>,
 }
 
@@ -110,20 +129,7 @@ impl Analyzer {
         let mut vm = instance()?;
         let options = register(&mut vm, "w_611_0", &[])?;
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
-        register(&mut vm, "w_742_20", &language)?;
-        // Pinned wasmify enum values for analytics, recursive WITH,
-        // multiway UNNEST, implicit INSERT columns, type changes, renaming,
-        // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
-        // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
-        // GROUPING SETS, GROUP BY ALL
-        // and combined grouping sets. The final four features enable
-        // aggregate ordering, limits and analytic/aggregate NULL handling.
-        for feature in [
-            2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021,
-            14022, 14040, 14102, 11005, 11008, 11010, 11011,
-        ] {
-            register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
-        }
+        configure_language(&mut vm, language)?;
         // Keep resolved array scans intact for native zip execution.
         register(&mut vm, "w_611_31", &argument(encode(10, &options), 26))?;
         let factory = register(&mut vm, "w_1561_0", &[])?;
@@ -164,6 +170,7 @@ impl Analyzer {
             ctes: BTreeMap::new(),
             depth: 0,
             named: BTreeMap::new(),
+            variables: BTreeMap::new(),
             inputs: None,
         })
     }
@@ -291,6 +298,16 @@ impl Analyzer {
             4 => {
                 let v = self.read("w_1247_17", node)?;
                 Expr::Literal(self.literal(v)?)
+            }
+            104 => {
+                let constant = self.read("w_941_5", node)?;
+                let name = string(&self.read("w_663_5", &constant)?)?.to_ascii_lowercase();
+                Expr::Literal(
+                    self.variables
+                        .get(&name)
+                        .ok_or("unknown script constant")?
+                        .clone(),
+                )
             }
             5 => {
                 let position = self.num("w_1311_11", node)?;

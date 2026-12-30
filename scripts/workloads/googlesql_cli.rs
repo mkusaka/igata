@@ -5,7 +5,7 @@ use std::{
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr] SQL]\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, DATE, BOOL, STRING or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -260,6 +260,7 @@ fn run() -> Result<(), String> {
     let mut params = vec![];
     let mut writes = vec![];
     let mut expression = false;
+    let mut script = false;
     let mut tables = vec![];
     let mut remaining = 32 << 20;
     let sql = loop {
@@ -276,6 +277,10 @@ fn run() -> Result<(), String> {
             }
             "--execute" => writes.push((args.next().ok_or(USAGE)?, std::mem::take(&mut params))),
             "--param" => params.push(parameter(&args.next().ok_or(USAGE)?)?),
+            "--script" => {
+                script = true;
+                break Some(args.next().ok_or(USAGE)?);
+            }
             "--expr" => {
                 expression = true;
                 break Some(args.next().ok_or(USAGE)?);
@@ -308,6 +313,7 @@ fn run() -> Result<(), String> {
         (affected, returned) = db.execute_returning_with(&statement, &bindings)?;
     }
     let result = match sql {
+        Some(sql) if script => db.script_with(&sql, &params)?,
         Some(sql) if expression => ResultSet {
             columns: vec!["value".into()],
             rows: vec![vec![db.evaluate(&sql, &params)?]],
