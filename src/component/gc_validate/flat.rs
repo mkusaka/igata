@@ -20,28 +20,41 @@ impl Layout {
     }
 }
 impl Check<'_> {
-    fn flatten(&mut self, ty: C, leaves: &mut Vec<C>, depth: usize) -> Res<String> {
+    fn fields(
+        &mut self,
+        parts: impl Iterator<Item = C>,
+        leaves: &mut Vec<C>,
+        depth: usize,
+        limit: usize,
+    ) -> Res<String> {
+        let mut form = String::from("Form::Fields(&[");
+        for part in parts {
+            let child = self.flatten(part, leaves, depth + 1, limit)?;
+            // The first overflowing leaf selects the storage representation.
+            // The spill validator then checks every original field.
+            if leaves.len() > limit {
+                return Ok(String::new());
+            }
+            form.push_str(&child);
+            form.push(',');
+        }
+        form.push_str("])");
+        Ok(form)
+    }
+
+    fn flatten(&mut self, ty: C, leaves: &mut Vec<C>, depth: usize, limit: usize) -> Res<String> {
         if depth > 48 || self.remaining == 0 {
             return Err("GC flattening complexity limit".into());
         }
         self.remaining -= 1;
+        let types = self.types;
         if let C::Type(id) = ty {
-            let parts = match &self.types[id] {
-                D::Record(r) => Some(r.fields.values().copied().collect::<Vec<_>>()),
-                D::Tuple(t) => Some(t.types.to_vec()),
-                _ => None,
-            };
-            if let Some(parts) = parts {
-                let mut nodes = Vec::new();
-                for part in parts {
-                    nodes.push(self.flatten(part, leaves, depth + 1)?);
-                    // An overflowing value uses its storage representation.
-                    // Avoid expanding the rest of a large nested record.
-                    if leaves.len() > 16 {
-                        return Ok(String::new());
-                    }
+            match &types[id] {
+                D::Record(r) => {
+                    return self.fields(r.fields.values().copied(), leaves, depth, limit);
                 }
-                return Ok(format!("Form::Fields(&[{}])", nodes.join(",")));
+                D::Tuple(t) => return self.fields(t.types.iter().copied(), leaves, depth, limit),
+                _ => {}
             }
         }
         leaves.push(ty);
@@ -64,9 +77,13 @@ impl Check<'_> {
             return Ok(Some(Layout::default()));
         }
         let mut leaves = vec![];
-        let forms = params()
-            .map(|ty| self.flatten(ty, &mut leaves, 0))
-            .collect::<Res<Vec<_>>>()?;
+        let mut forms = Vec::new();
+        for ty in params() {
+            forms.push(self.flatten(ty, &mut leaves, 0, limit)?);
+            if leaves.len() > limit {
+                break;
+            }
+        }
         if leaves.len() <= limit {
             if self.values(leaves.into_iter(), core) {
                 return Ok(Some(Layout {
@@ -88,7 +105,7 @@ impl Check<'_> {
         }
         if let Some(t) = result {
             let mut leaves = vec![];
-            let form = self.flatten(t, &mut leaves, 0)?;
+            let form = self.flatten(t, &mut leaves, 0, 16)?;
             if leaves.len() <= 16 && self.values(leaves.into_iter(), core) {
                 return Ok(Some(form));
             }
