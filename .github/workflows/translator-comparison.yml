@@ -1,0 +1,43 @@
+name: Translator comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/translator-comparison.yml
+      - scripts/perf-translators.sh
+      - tests/fixtures/passes.in
+      - tests/fixtures/passes.wat
+      - tests/fixtures/contiguous.in
+      - tests/fixtures/contiguous.wat
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install and record build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold clang lld wabt
+          rustup default stable
+          rustc -Vv
+          mold --version
+          wat2wasm --version
+      - name: Build pinned external translator
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS --retry 3 https://static.crates.io/crates/wasm2rs/wasm2rs-0.8.1.crate -o reference.crate
+          echo "8e281401e6d3d8004cb18cce994fbc3ff52cca62d6f03c038e7a262dc3af1971  reference.crate" | sha256sum --check
+          tar -xf reference.crate
+          cargo build --locked --manifest-path wasm2rs-0.8.1/Cargo.toml --bin wasm2rs
+      - run: cargo build --locked --bin igata
+      - name: Check six kernels in three paired rounds
+        env:
+          IGATA_BIN: target/debug/igata
+          WASM2RS: ${{ runner.temp }}/wasm2rs-0.8.1/target/debug/wasm2rs
+        run: bash scripts/perf-translators.sh
