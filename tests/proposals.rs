@@ -87,6 +87,75 @@ fn relaxed_validation_is_explicit_and_checks_dead_immediates() {
 }
 
 #[test]
+fn generated_bodies_relax_only_dead_operands_and_reset_on_sibling_arms() {
+    let tmp = Temp::new("dead-runtime");
+    let p = tmp.0.join("guest.wat");
+    fs::write(
+        &p,
+        r#"(module (type $t (func (param i32) (result i32))) (memory 1)
+            (tag $toss) (env $e (tag $toss))
+            (func (export "run") (param i32 i32) (result i32)
+                local.get 0 i32.const 0 local.get 1 func.new 0 $t $e call_ref $t))"#,
+    )
+    .unwrap();
+    for relaxed in [false, true] {
+        let out = tmp.0.join(if relaxed { "relaxed" } else { "strict" });
+        igata::generate(
+            &p,
+            &out,
+            &igata::Options {
+                relaxed_dead_code: relaxed,
+                split_crates: 2,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let driver = r#"use igata_guest::{Instance,Limits,Trap};
+        fn main(){
+            let mut g=Instance::new((),Limits::default()).unwrap();
+            let mut run=|x, code:&[u8]| {
+                g.rt.memory[..code.len()].copy_from_slice(code);
+                g.export_run(x,code.len() as i32)
+            };
+            let bad=Err(Trap::Unreachable);
+            // i32.const followed by f64.sqrt, then i64.const ref.is_null
+            // inside an inner block. Both occur after unreachable.
+            let nested=[0,32,0,4,127,0,65,0,159,26,2,64,66,0,209,11,5,65,7,11,11];
+            assert_eq!(run(0,&nested),if RELAXED {Ok(7)} else {bad});
+            assert_eq!(run(1,&nested),bad);
+            let thrown=[0,6,127,8,0,65,0,159,25,65,11,11,11];
+            assert_eq!(run(0,&thrown),if RELAXED {Ok(11)} else {bad});
+            for code in [
+                // Bad local, function, tag and branch immediates in dead code.
+                &[0,32,0,4,127,0,32,1,5,65,7,11,11][..],
+                &[0,32,0,4,127,0,16,0,5,65,7,11,11],
+                &[0,32,0,4,127,0,8,1,5,65,7,11,11],
+                &[0,32,0,4,127,0,12,2,5,65,7,11,11],
+                // Reachable else, catch_all and enclosing arm.
+                &[0,32,0,4,127,0,5,66,7,11,11],
+                &[0,6,127,8,0,25,66,7,11,11],
+                &[0,32,0,4,64,0,11,66,7,11],
+            ] {
+                assert_eq!(run(0,code),bad,"{code:x?}");
+            }
+        }"#;
+        fs::write(
+            out.join("src/main.rs"),
+            driver.replace("RELAXED", &relaxed.to_string()),
+        )
+        .unwrap();
+        assert!(
+            Command::new(env!("CARGO"))
+                .args(["run", "--offline", "--quiet", "-j1"])
+                .current_dir(&out)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+}
+
+#[test]
 fn directed_rounding() {
     check("rounding", include_str!("fixtures/rounding.in"));
 }

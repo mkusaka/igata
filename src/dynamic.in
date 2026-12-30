@@ -673,11 +673,27 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
     let mut code: Vec<(usize, Op)> = Vec::with_capacity(initial);
     let mut handlers = Vec::new();
     let mut scopes = Vec::with_capacity(initial);
+    let mut dead_depth = None;
     while !s.blocks.is_empty() {
         let outer = s.blocks.last().ok_or(BAD)?.scope;
         scopes.push(outer);
-        let h = local + s.types.len();
         let mut op = r.byte()?;
+        if super::DYNAMIC_RELAXED {
+            // Mirror the static validator. Forget operand types only
+            // inside a dead arm. Nested blocks inherit its polymorphic
+            // stack, but a sibling else or handler starts independently.
+            let depth = s.blocks.len();
+            if s.blocks.last().is_some_and(|b| b.dead) {
+                dead_depth.get_or_insert(depth);
+            }
+            if let Some(root) = dead_depth {
+                s.unreachable();
+                if root == depth && matches!(op, 5 | 7 | 11 | 24 | 25) {
+                    dead_depth = None;
+                }
+            }
+        }
+        let h = local + s.types.len();
         let mut table = None;
         let mut float_op = 0;
         if op == 0xfc {
