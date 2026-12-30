@@ -166,17 +166,23 @@ fn starts_observe_only_preceding_active_segments() {
 #[test]
 fn staged_growth_guards_precede_segments_and_keep_prior_effects() {
     use igata::component::link_core_store;
-    let owner = wat::parse_str(r#"(module
+    let owner = wat::parse_str(
+        r#"(module
         (memory (export "m") 1 4)
         (table (export "t") 1 4 funcref)
         (func (export "grow-m") i32.const 1 memory.grow drop)
         (func (export "grow-t") ref.null func i32.const 1 table.grow drop)
-        (func (export "read") (result i32) i32.const 0 i32.load8_u))"#).unwrap();
-    let later = wat::parse_str(r#"(module
+        (func (export "read") (result i32) i32.const 0 i32.load8_u))"#,
+    )
+    .unwrap();
+    let later = wat::parse_str(
+        r#"(module
         (import "a" "m" (memory 2 4))
         (import "a" "t" (table 2 4 funcref))
         (data (i32.const 0) "\2a")
-        (func $trap unreachable) (start $trap))"#).unwrap();
+        (func $trap unreachable) (start $trap))"#,
+    )
+    .unwrap();
     assert!(link_core(&[("a", &owner)], &later).is_err());
     let store = link_core_store(&[("a", &owner), ("b", &later)]).unwrap();
     assert_eq!(store.initializers, [None, Some("init/1".into())]);
@@ -186,7 +192,9 @@ fn staged_growth_guards_precede_segments_and_keep_prior_effects() {
     fs::write(&input, store.module).unwrap();
     let out = dir.join("out");
     igata::compile(&input, &out).unwrap();
-    fs::write(out.join("src/main.rs"), r#"use igata_guest::{Instance,Limits,Trap};
+    fs::write(
+        out.join("src/main.rs"),
+        r#"use igata_guest::{Instance,Limits,Trap};
         fn main() {
             for mask in 0..4 {
                 let mut vm = Instance::new((), Limits::default()).unwrap();
@@ -195,7 +203,9 @@ fn staged_growth_guards_precede_segments_and_keep_prior_effects() {
                 assert_eq!(vm.invoke("init/1", &[]), Err(Trap::Unreachable));
                 assert_eq!(vm.invoke("0/read", &[]).unwrap(), [if mask == 3 { 42 } else { 0 }]);
             }
-        }"#).unwrap();
+        }"#,
+    )
+    .unwrap();
     let status = Command::new(env!("CARGO"))
         .current_dir(out)
         .args(["run", "--offline", "--quiet"])
