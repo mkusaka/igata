@@ -7,7 +7,7 @@ use std::{
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, TIME, DATETIME, TIMESTAMP, INTERVAL, RANGE<DATE>, RANGE<DATETIME>, RANGE<TIMESTAMP>, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--proto-file FILE.pb]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, TIME, DATETIME, TIMESTAMP, INTERVAL, RANGE<DATE>, RANGE<DATETIME>, RANGE<TIMESTAMP>, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -257,7 +257,7 @@ fn json(v: &Value) -> String {
         Value::Numeric(n) => n.to_string(),
         Value::Proto(inner) => json(inner),
         Value::Uuid(id) => json(&Value::Text(id.to_string())),
-        Value::Bytes(b) => json(&Value::Text(base64(b))),
+        Value::Bytes(b) | Value::Message(b) => json(&Value::Text(base64(b))),
         Value::Time(t) => format!("\"{t}\""),
         Value::DateTime(t) => format!("\"{t}\""),
         Value::Interval(t) => format!("\"{t}\""),
@@ -364,6 +364,8 @@ fn run() -> Result<(), String> {
     let mut expression = false;
     let mut script = false;
     let mut tables = vec![];
+    let mut descriptors = vec![];
+    let mut descriptor_bytes = 1_u64 << 20;
     let mut remaining = 32 << 20;
     let sql = loop {
         let Some(arg) = args.next() else {
@@ -388,6 +390,18 @@ fn run() -> Result<(), String> {
                 break Some(args.next().ok_or(USAGE)?);
             }
             "--" => break Some(args.next().ok_or(USAGE)?),
+            "--proto-file" => {
+                let path = args.next().ok_or(USAGE)?;
+                let mut bytes = Vec::new();
+                let n = fs::File::open(path)
+                    .and_then(|f| f.take(descriptor_bytes + 1).read_to_end(&mut bytes))
+                    .map_err(|_| "cannot read protocol descriptor")? as u64;
+                descriptor_bytes = descriptor_bytes.checked_sub(n).ok_or("protocol descriptor budget exceeded")?;
+                if descriptors.len() >= 256 || n == 0 {
+                    return Err("invalid protocol descriptor input".into());
+                }
+                descriptors.push(bytes);
+            }
             "--table" => {
                 let spec = args.next().ok_or(USAGE)?;
                 let (name, path) = spec.split_once('=').ok_or(USAGE)?;
@@ -407,6 +421,9 @@ fn run() -> Result<(), String> {
         return Err(USAGE.into());
     }
     let mut db = Database::new(tables)?;
+    if !descriptors.is_empty(){
+        db.register_proto_files(descriptors.iter().map(Vec::as_slice))?;
+    }
     // The CLI owns a private in-memory catalog. Nothing is printed or
     // written back to the input files until all statements succeed.
     let mut affected = 0;
@@ -447,7 +464,7 @@ fn run() -> Result<(), String> {
                     Value::Numeric(n) => n.to_string(),
                     Value::Proto(inner) => json(&inner),
                     Value::Uuid(id) => id.to_string(),
-                    Value::Bytes(b) => base64(&b),
+                    Value::Bytes(b) | Value::Message(b) => base64(&b),
                     Value::Time(t) => t.to_string(),
                     Value::DateTime(t) => t.to_string(),
                     Value::Timestamp(t) => t.to_string(),
