@@ -342,8 +342,10 @@ SSE2 uses partial products for wrapping 32-bit and 64-bit lane multiplication.
 The final measurements do not establish a winner between the two paths.
 The test matrix checks 77 integer operations on 1,024 generated inputs
 each against scalar lane arithmetic, plus generated code for those operations
-and seven bitwise and boolean operations. The AArch64 NEON helper was
-cross-checked for compilation only. The native register operations introduce
+and seven bitwise and boolean operations. A later [macOS ARM64 run](https://github.com/mkusaka/igata/actions/runs/52806158884/job/163455816666)
+verified NEON availability, hardware and portable lane agreement, SIMD
+against V8 and the generated guest's high bits and traps. The native
+register operations introduce
 no unchecked guest memory accesses.
 
 ## Cold packages
@@ -369,6 +371,15 @@ variant uses a separate empty Cargo target directory and reports build
 wall time, peak RSS and executable bytes. Profile training and verification
 calls are outside the measured builds. Fresh build targets can still use
 warm filesystem caches.
+
+The current harness also records `runtime.first_instance_init_ns`, the first
+`Instance::new` inside the benchmark process after preparing the WASI host.
+For command latency, both variants run the same deterministic 50,000-iteration
+Lua program in a fresh instance per call. The first three calls warm up the
+process. The next 101 checked calls produce nearest-rank p50, p95 and p99
+under `runtime.invocation_ns`. This timer covers `_start`, including Lua
+command startup and parsing. Process launch, instance creation, host setup and
+output verification are outside the invocation timer.
 
 To measure Lua on a GitHub-hosted runner, manually run the CI workflow with
 the **Benchmark profiled Lua release builds** input enabled. The upstream

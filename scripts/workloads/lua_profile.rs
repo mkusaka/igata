@@ -3,16 +3,18 @@ use std::{hint::black_box, time::Instant};
 
 fn main() {
     let profile = std::env::var_os("IGATA_TRAIN");
-    let mut samples = Vec::new();
-    let count = if profile.is_some() { 1 } else { 24 };
+    const WARMUPS: usize = 3;
+    const SAMPLES: usize = 101;
+    let training = profile.is_some();
+    let count = if training { 1 } else { WARMUPS + SAMPLES };
+    let n = if training { 2500 } else { 50_000 };
+    let program =
+        format!("local s=0; for k=1,{n} do s=(s+((k*37)~(s>>3)))%1000000007 end; print(s)");
+    let expected = (1..=n).fold(0u64, |s, k| (s + ((k * 37) ^ (s >> 3))) % 1_000_000_007);
+    let expected_stdout = format!("{expected}\n");
+    let mut first_init = None;
+    let mut samples = Vec::with_capacity(if training { 0 } else { SAMPLES });
     for trial in 0..count {
-        let n = if profile.is_some() {
-            2500
-        } else {
-            50_000 + trial
-        };
-        let program =
-            format!("local s=0; for k=1,{n} do s=(s+((k*37)~(s>>3)))%1000000007 end; print(s)");
         let host = Wasi::builder()
             .arg("lua")
             .arg("-e")
@@ -23,14 +25,16 @@ fn main() {
                 true
             })
             .build();
-        let mut vm = Instance::new(
-            host,
-            Limits {
-                fuel: u64::MAX,
-                ..Limits::default()
-            },
-        )
-        .unwrap();
+        let limits = Limits {
+            fuel: u64::MAX,
+            ..Limits::default()
+        };
+        let init_start = (!training && trial == 0).then(Instant::now);
+        let vm = Instance::new(host, limits);
+        if let Some(start) = init_start {
+            first_init = Some(start.elapsed().as_nanos());
+        }
+        let mut vm = vm.unwrap();
         let start = Instant::now();
         let result = black_box(vm.invoke("_start", &[]));
         let elapsed = start.elapsed().as_nanos();
@@ -40,8 +44,7 @@ fn main() {
             "{}",
             String::from_utf8_lossy(vm.host.stderr())
         );
-        let expected = (1..=n).fold(0u64, |s, k| (s + ((k * 37) ^ (s >> 3))) % 1_000_000_007);
-        assert_eq!(vm.host.stdout(), format!("{expected}\n").as_bytes());
+        assert_eq!(vm.host.stdout(), expected_stdout.as_bytes());
         if let Some(path) = &profile {
             use std::io::Write;
             let mut file = std::fs::File::create_new(path).unwrap();
@@ -50,15 +53,20 @@ fn main() {
                     writeln!(file, "{id} {calls}").unwrap();
                 }
             }
-        } else if trial >= 3 {
+        } else if trial >= WARMUPS {
             samples.push(elapsed);
         }
     }
-    if !samples.is_empty() {
+    if !training {
+        assert_eq!(samples.len(), SAMPLES);
         samples.sort_unstable();
+        let percentile = |p: usize| samples[(p * samples.len()).div_ceil(100) - 1];
+        let first_init = first_init.unwrap();
         println!(
-            "Median Lua invocation {:.3} ms",
-            samples[samples.len() / 2] as f64 / 1e6
+            "lua_runtime {first_init} {WARMUPS} {SAMPLES} {} {} {}",
+            percentile(50),
+            percentile(95),
+            percentile(99),
         );
     }
 }

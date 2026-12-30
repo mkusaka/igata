@@ -84,7 +84,15 @@ _, build = measure(["cargo", "build", "--quiet", "--offline", "-j1", "--release"
                     "--manifest-path", manifest, "--target-dir", target])
 exe = target / "release/igata-guest"
 print(f"Fresh build {build['ms'] / 1000:.2f} s, executable {exe.stat().st_size} bytes", flush=True)
-subprocess.run([str(exe)], check=True)
+# A release run must emit one timing row after all correctness checks.
+runtime = subprocess.check_output([exe])
+matching = re.fullmatch(rb"lua_runtime ([0-9]+) (3) (101) ([0-9]+) ([0-9]+) ([0-9]+)\n",
+                        runtime)
+if not matching:
+    sys.exit("expected one complete Lua runtime timing row")
+init_ns, warmups, samples, p50, p95, p99 = map(int, matching.groups())
+if not p50 <= p95 <= p99:
+    sys.exit("expected monotone Lua invocation percentiles")
 print(json.dumps({
     "variant": variant,
     "arch": platform.machine(),
@@ -100,6 +108,12 @@ print(json.dumps({
     "generate": generation,
     "build": build,
     "binary_bytes": exe.stat().st_size,
+    "runtime": {
+        "first_instance_init_ns": init_ns,
+        "warmups": warmups,
+        "samples": samples,
+        "invocation_ns": {"p50": p50, "p95": p95, "p99": p99},
+    },
 }, sort_keys=True), flush=True)
 PY
 done
