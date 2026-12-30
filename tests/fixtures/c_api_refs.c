@@ -56,8 +56,13 @@ int main(void) {
     assert(trap);
     wasm_trap_delete(trap);
     wasm_val_vec_delete(&output);
+    wasm_ref_t *held = wasm_table_get(table, 0);
+    assert(wasm_ref_as_table(wasm_table_as_ref(table)) == table);
+    assert(!wasm_ref_same(wasm_global_as_ref(slot), wasm_table_as_ref(table)));
     wasm_extern_vec_delete(&exports);
     wasm_instance_delete(vm);
+    assert(!wasm_func_call(wasm_ref_as_func(held), &empty, &one) && value.of.i32 == 42);
+    wasm_ref_delete(held);
     wasm_store_delete(store);
     wasm_engine_delete(engine);
 }

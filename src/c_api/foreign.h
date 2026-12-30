@@ -16,9 +16,33 @@ static inline const wasm_foreign_t *wasm_ref_as_foreign_const(const wasm_ref_t *
 static inline wasm_ref_t *wasm_foreign_as_ref(wasm_foreign_t *f) { return f; }
 static inline const wasm_ref_t *wasm_foreign_as_ref_const(const wasm_foreign_t *f) { return f; }
 
+#define IGATA_REF_CAST(name) \
+static inline wasm_ref_t *wasm_##name##_as_ref(wasm_##name##_t *h) { return h; } \
+static inline const wasm_ref_t *wasm_##name##_as_ref_const(const wasm_##name##_t *h) { return h; } \
+static inline wasm_##name##_t *wasm_ref_as_##name(wasm_ref_t *r) { return wasm_extern_as_##name(r); } \
+static inline const wasm_##name##_t *wasm_ref_as_##name##_const(const wasm_ref_t *r) { return wasm_extern_as_##name##_const(r); }
+IGATA_REF_CAST(memory)
+IGATA_REF_CAST(table)
+IGATA_REF_CAST(global)
+IGATA_REF_CAST(tag)
+#undef IGATA_REF_CAST
+static inline wasm_ref_t *wasm_extern_as_ref(wasm_extern_t *e) { return e; }
+static inline const wasm_ref_t *wasm_extern_as_ref_const(const wasm_extern_t *e) { return e; }
+static inline wasm_extern_t *wasm_ref_as_extern(wasm_ref_t *r) { return wasm_extern_kind(r) == UINT8_MAX ? NULL : r; }
+static inline const wasm_extern_t *wasm_ref_as_extern_const(const wasm_ref_t *r) {
+    return wasm_extern_kind(r) == UINT8_MAX ? NULL : r;
+}
+static inline wasm_ref_t *wasm_instance_as_ref(wasm_instance_t *vm) { return vm ? &vm->identity : NULL; }
+static inline const wasm_ref_t *wasm_instance_as_ref_const(const wasm_instance_t *vm) { return vm ? &vm->identity : NULL; }
+static inline wasm_instance_t *wasm_ref_as_instance(wasm_ref_t *r) {
+    return r && r->kind == UINT8_MAX ? r->instance : NULL;
+}
+static inline const wasm_instance_t *wasm_ref_as_instance_const(const wasm_ref_t *r) {
+    return r && r->kind == UINT8_MAX ? r->instance : NULL;
+}
 static inline igata_host_info_t *igata_info(const wasm_ref_t *r, bool create) {
     if (!r || !r->store) return NULL;
-    wasm_externkind_t kind = wasm_extern_kind(r);
+    wasm_externkind_t kind = r->kind == UINT8_MAX ? (wasm_externkind_t)254 : wasm_extern_kind(r);
     for (igata_host_info_t *p = r->store->info; p; p = p->next) {
         if (p->owner == r->id && p->key == r->raw && p->kind == kind) return p;
     }
@@ -48,6 +72,15 @@ static inline void wasm_ref_set_host_info_with_finalizer(wasm_ref_t *r, void *da
 }
 static inline void wasm_ref_set_host_info(wasm_ref_t *r, void *data) {
     wasm_ref_set_host_info_with_finalizer(r, data, NULL);
+}
+static inline void *wasm_instance_get_host_info(const wasm_instance_t *vm) {
+    return wasm_ref_get_host_info(wasm_instance_as_ref_const(vm));
+}
+static inline void wasm_instance_set_host_info(wasm_instance_t *vm, void *data) {
+    wasm_ref_set_host_info(wasm_instance_as_ref(vm), data);
+}
+static inline void wasm_instance_set_host_info_with_finalizer(wasm_instance_t *vm, void *data, void (*drop)(void *)) {
+    wasm_ref_set_host_info_with_finalizer(wasm_instance_as_ref(vm), data, drop);
 }
 #define IGATA_HOST_INFO(name) \
 static inline void *wasm_##name##_get_host_info(const wasm_##name##_t *h) { \

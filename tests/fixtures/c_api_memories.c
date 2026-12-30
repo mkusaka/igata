@@ -55,10 +55,13 @@ int main(void) {
     wasm_func_delete(f);
     wasm_memory_delete(a);
     wasm_memory_delete(s);
+    wasm_memory_t *kept = wasm_memory_copy(e[2]);
     wasm_instance_delete(vm);
-    assert(wasm_memory_grow(e[2], 1));
+    assert(!wasm_memory_grow(kept, 1));
     assert(wasm_memory_data(e[0])[1] == 42);
     wasm_extern_vec_delete(&exports);
+    assert(wasm_memory_grow(kept, 1));
+    wasm_memory_delete(kept);
     wasm_module_delete(module);
     wasm_store_delete(store);
     wasm_engine_delete(engine);

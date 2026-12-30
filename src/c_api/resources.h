@@ -162,7 +162,8 @@ static inline wasm_ref_t *wasm_ref_copy(const wasm_ref_t *r) { return wasm_exter
 static inline void wasm_ref_delete(wasm_ref_t *r) { wasm_extern_delete(r); }
 static inline bool wasm_ref_same(const wasm_ref_t *a, const wasm_ref_t *b) {
     if (a && b && (a->native || b->native)) return a->native == b->native;
-    return a == b || (a && b && a->id == b->id && a->raw == b->raw && a->kind == b->kind);
+    return a == b || (a && b && a->id == b->id && a->raw == b->raw && a->kind == b->kind &&
+        wasm_extern_kind(a) == wasm_extern_kind(b));
 }
 static inline wasm_ref_t *wasm_table_get(const wasm_table_t *t, wasm_table_size_t i) {
     if (wasm_extern_kind(t) != WASM_EXTERN_TABLE) return NULL;
