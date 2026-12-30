@@ -17,6 +17,9 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
     .unwrap();
     let source = fs::read_to_string(out.join("src/part0.rs")).unwrap();
     assert!(!source.contains("Step::Tail(0,"));
+    if name == "descending" {
+        assert_eq!(source.matches("let ready=funded.min(available/").count(),6);
+    }
     if name == "multibulk" {
         assert_eq!(source.matches("rt.copy_between(").count(), 4);
         assert_eq!(source.matches("let ready=funded.min(available/").count(), 7);
@@ -860,4 +863,51 @@ fn integer_memory_reductions_extend_before_combining() {
     "#,
         false,
     );
+}
+
+#[test]
+fn descending_loops_limit_batches_before_wrap_and_overlap() {
+    let mut wat=String::from("(module (memory 1) (memory i64 1)");
+    for (suffix,ptr,mem) in [("32","i32",0),("64","i64",1)] {
+        for (op,body) in [
+            ("copy",format!("local.get 0 local.get 1 i32.load16_u {mem} offset=1 i32.store16 {mem} offset=3 local.get 0 {ptr}.const -2 {ptr}.add local.set 0")),
+            ("sum",format!("local.get 0 local.get 1 {ptr}.load16_s {mem} offset=1 {ptr}.sub local.set 0")),
+            ("fill",format!("local.get 1 i32.const 0xabcd i32.store16 {mem} offset=3")),
+        ]{
+            for (prefix,count) in [("","i32.const 1"),("scalar","local.get 3")]{
+                wat.push_str(&format!(r#"
+                    (func (export "{prefix}{op}{suffix}") (param {ptr} {ptr} i32 i32) (result {ptr} {ptr})
+                       loop {body}
+                         local.get 1 {ptr}.const 2 {ptr}.sub local.set 1
+                         local.get 2 {count} i32.sub local.tee 2 br_if 0
+                       end local.get 0 local.get 1)"#));
+            }
+        }
+    }
+    wat.push(')');
+    guest("descending",&wat,r#"
+    use igata_guest::{Instance,Limits};
+    fn main(){
+        let mut a=Instance::new((),Limits::default()).unwrap();
+        let mut b=Instance::new((),Limits::default()).unwrap();
+        for vm in [&mut a,&mut b] {
+            for (i,v) in vm.rt.memory.iter_mut().enumerate(){*v=(i*31+127) as u8;}
+            vm.rt.extra[0].memory.copy_from_slice(&vm.rt.memory);
+        }
+        for name in ["copy32","copy64","sum32","sum64","fill32","fill64"]{
+            for (dst,src) in [(300,312),(307,310),(335,313),(0,2),(16,31),(510,65400),(65534,12),(20,u64::MAX),(1<<32,0)]{
+                for n in [0,1,2,65,128,256]{
+                    for fuel in [0,14,32,895,896,1025,4096]{
+                        a.rt.limits.fuel=fuel;
+                        b.rt.limits.fuel=fuel;
+                        let args=[dst,src,n,1];
+                        assert_eq!(a.invoke(name,&args),b.invoke(&format!("scalar{name}"),&args),"{name} {args:?} {fuel}");
+                        assert_eq!(a.rt.limits.fuel,b.rt.limits.fuel);
+                        assert!(a.rt.memory==b.rt.memory);
+                        assert!(a.rt.extra[0].memory==b.rt.extra[0].memory);
+                    }
+                }
+            }
+        }
+    }"#,false);
 }
