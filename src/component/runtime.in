@@ -794,7 +794,7 @@ impl<H: Host> Instance<H> {
                 }
                 if queued.is_none()
                     && (sig.packed || sig.async_ && !sig.gc)
-                    && self.under_pressure(ordinal)?
+                    && self.under_pressure(ordinal, true)?
                 {
                     return self.queue_start(index, sig, base, count);
                 }
@@ -812,7 +812,7 @@ impl<H: Host> Instance<H> {
         }
         let direct = sig.async_type && !sig.async_;
         let defer = direct && (self.has_ready_thread() || self.can_defer());
-        if direct && let Some(ordinal) = guest && self.under_pressure(ordinal)? {
+        if direct && let Some(ordinal) = guest && self.under_pressure(ordinal, true)? {
             if !defer {
                 return Err(LIMIT);
             }
@@ -933,7 +933,9 @@ impl<H: Host> Instance<H> {
         if args.len() != sig.params.len() {
             return Err(BAD);
         }
-        if sig.async_type && self.scheduler().pressure != 0 {
+        if sig.async_type && (self.scheduler().pressure != 0
+            || bridge_token.is_none() && self.scheduler().waiting_to_enter != 0)
+        {
             return Err(LIMIT);
         }
         let object_borrows = object_borrows(sig, args)?;

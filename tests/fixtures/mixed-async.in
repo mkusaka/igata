@@ -36,7 +36,11 @@ fn main() {
             let C::Pending(token) = vm.component_start(name, &args).unwrap() else { panic!() };
             assert!(matches!(vm.component_poll(token, true), Ok(C::Pending(t)) if t == token));
             assert_eq!(vm.invoke_component("child#unblock", &[]), Ok(None));
+            // A fresh call still queues while earlier admissions are outstanding.
+            let C::Pending(other) = vm.component_start(root, &args).unwrap() else { panic!() };
             assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(N(v)))) if v == n + 3));
+            assert!(matches!(vm.component_poll(other, false), Ok(C::Ready(Some(N(v)))) if v == n + 3));
+            assert!(matches!(vm.component_start(root, &args), Ok(C::Ready(Some(N(v)))) if v == n + 3));
         }
     }
 }

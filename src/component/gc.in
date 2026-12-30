@@ -548,10 +548,13 @@ impl<H: Host> Instance<H> {
         let cell = sig.packed && sig.result != T::Unit;
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
         let defer = !sig.packed && sig.async_type && (self.has_ready_thread() || self.can_defer());
-        if defer
+        if !sig.packed && sig.async_type
             && let Lower::Guest(ordinal, _) = LOWER[index]
-            && self.under_pressure(ordinal)?
+            && self.under_pressure(ordinal, true)?
         {
+            if !defer {
+                return Err(LIMIT);
+            }
             return self.queue_direct(index, base, count, DirectSlot::Gc(count));
         }
         let values = Self::gc_arguments(&mut self.rt, sig, slots, &self.values[base..base + count])?;
@@ -588,7 +591,9 @@ impl<H: Host> Instance<H> {
         self.park_wait(base, ThreadWait::Direct {
             binding: index, slot, token: 0, cancel: false, loan,
         })?;
-        self.scheduler().direct_starts.insert(loan, words);
+        let Lower::Guest(ordinal, sig) = LOWER[index] else { return Err(BAD) };
+        self.admission(ordinal)?.waiting_to_enter += 1;
+        self.scheduler().direct_starts.insert(loan, (ordinal, sig.gc, words));
         Self::direct_words(index, slot)
     }
 
@@ -666,17 +671,20 @@ impl<H: Host> Instance<H> {
 
     fn finish_direct(&mut self, loan: u32) -> R<()> {
         if loan != 0 {
-            self.scheduler().direct_starts.remove(&loan);
+            if let Some((ordinal, _, _)) = self.scheduler().direct_starts.remove(&loan) {
+                self.leave_queue(ordinal)?;
+            }
             self.release_loans(loan)?;
         }
         Ok(())
     }
 
     fn start_direct(&mut self, id: u32, binding: usize, ordinal: usize, sig: Sig) -> R<ComponentCall> {
-        if self.under_pressure(ordinal)? {
+        if self.under_pressure(ordinal, false)? {
             return Ok(ComponentCall::Pending(0));
         }
-        let words = self.scheduler().direct_starts.remove(&id).ok_or(BAD)?;
+        let (_, _, words) = self.scheduler().direct_starts.remove(&id).ok_or(BAD)?;
+        self.leave_queue(ordinal)?;
         let mut values = if sig.gc {
             let (_, slots) = gc_shape(GC_LOWERS[binding])?;
             Self::gc_arguments(&mut self.rt, sig, slots, &words)?

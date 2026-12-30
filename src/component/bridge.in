@@ -329,7 +329,7 @@ impl<H: Host> Instance<H> {
             return self.invoke_lift(ordinal, args).map(ComponentCall::Ready);
         }
         let token = self.reserve_handles(1)? as u64;
-        if sig.async_type && self.scheduler().pressure != 0 {
+        if sig.async_type && (self.scheduler().pressure != 0 || self.scheduler().waiting_to_enter != 0) {
             let mut budget = MAX_BYTES.checked_sub(self.scheduler().queued_bytes).ok_or(LIMIT)?;
             let initial = budget;
             if sig.params.len() != args.len() {
@@ -340,6 +340,7 @@ impl<H: Host> Instance<H> {
             }
             let bytes = initial - budget;
             self.scheduler().queued_bytes += bytes;
+            self.scheduler().waiting_to_enter += 1;
             self.scheduler().roots.insert(token, (ordinal, RootCall::Queued(args.to_vec(), bytes), false));
             return Ok(ComponentCall::Pending(token));
         }
@@ -407,6 +408,7 @@ impl<H: Host> Instance<H> {
                     self.scheduler().roots.insert(token, (ordinal, RootCall::Queued(args, bytes), false));
                     return Ok(ComponentCall::Pending(token));
                 }
+                self.leave_queue(ordinal)?;
                 self.scheduler().queued_bytes -= bytes;
                 if cancel {
                     return Ok(ComponentCall::Cancelled);
