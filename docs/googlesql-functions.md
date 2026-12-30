@@ -1,7 +1,10 @@
 # GoogleSQL builtin inventory
 
-The pinned v0.5.0 guest declares 577 function entries and 1,118 signatures.
-Deduplication by exact spelling yields 555 names and 1081 distinct name and
+The pinned v0.5.0 guest with the executor's language features declares
+584 function entries and 1,144 signatures. The default catalog provides
+577 entries and 1,118 signatures. Registering the configured catalog
+enables ARRAY_REDUCE, RADIANS, DEGREES, BYTES edit distance and a
+predicate overload of NULLIF. Deduplication yields 558 names and 1,097 distinct name and
 signature pairs. Reproduce this list from the guest after building with
 the GoogleSQL script and retaining the output directory.
 
@@ -20,7 +23,7 @@ Deterministic encryption uses Tink for serialized keysets. Wrapped keysets
 and FPE require a caller-supplied provider. See [the workload guide](large.md)
 for limits on these operations and registered protocol messages.
 
-## Native expression, aggregate and analytic dispatch (435)
+## Native expression, aggregate and analytic dispatch (438)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -40,7 +43,7 @@ for limits on these operations and registered protocol messages.
 `array_filter`, `array_find`, `array_find_all`, `array_first`, `array_first_n`,
 `array_includes`, `array_includes_all`, `array_includes_any`,
 `array_is_distinct`, `array_last`, `array_last_n`, `array_length`, `array_max`,
-`array_min`, `array_offset`, `array_offsets`, `array_remove_first_n`,
+`array_min`, `array_offset`, `array_offsets`, `array_reduce`, `array_remove_first_n`,
 `array_remove_last_n`, `array_reverse`, `array_slice`, `array_sum`,
 `array_to_string`, `array_transform`, `array_zip`, `ascii`, `asin`, `asinh`,
 `atan`, `atan2`, `atanh`, `avg`, `bit_and`, `bit_cast_to_bytes`,
@@ -54,7 +57,7 @@ for limits on these operations and registered protocol messages.
 `current_timestamp`, `date`, `date_add`, `date_bucket`, `date_diff`,
 `date_from_unix_date`, `date_sub`, `date_trunc`, `datetime`, `datetime_add`,
 `datetime_bucket`, `datetime_diff`, `datetime_sub`, `datetime_trunc`,
-`dense_rank`, `destination_node_id`, `deterministic_decrypt_bytes`,
+`degrees`, `dense_rank`, `destination_node_id`, `deterministic_decrypt_bytes`,
 `deterministic_decrypt_string`, `deterministic_encrypt`, `div`, `dot_product`,
 `edges`, `edit_distance`, `element_definition_name`,
 `element_definition_name_is`, `element_id`, `elementwise_avg`, `elementwise_sum`,
@@ -91,7 +94,7 @@ for limits on these operations and registered protocol messages.
 `parse_numeric`, `parse_time`, `parse_timestamp`, `path`, `path_first`,
 `path_last`, `path_length`, `percent_rank`, `percentile_cont`, `percentile_disc`,
 `pi`, `pi_bignumeric`, `pi_numeric`, `pow`, `prev`, `property_exists`,
-`property_names`, `proto_map_contains_key`, `proto_modify_map`, `rand`, `range`,
+`property_names`, `proto_map_contains_key`, `proto_modify_map`, `radians`, `rand`, `range`,
 `range_bucket`, `range_contains`, `range_end`, `range_intersect`,
 `range_is_end_unbounded`, `range_is_start_unbounded`, `range_overlaps`,
 `range_start`, `rank`, `regexp_contains`, `regexp_extract`, `regexp_extract_all`,

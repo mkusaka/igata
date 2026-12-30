@@ -196,7 +196,7 @@ STRICT or PAD mode. Indexed window reductions use the same operators as
 grouped queries. FLOAT vector functions and elementwise sums widen to DOUBLE.
 
 [The overload matrix](../scripts/workloads/googlesql_overloads.tsv)
-contains 958 distinct SQL queries and expected result categories. The
+contains 974 distinct SQL queries and expected result categories. The
 typed_overload_matrix test submits each through the translated analyzer
 and requires a non-NULL result. It checks concrete native result types.
 Generic and nested type parameters have separate value assertions in the
@@ -794,10 +794,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The pinned catalog exposes 577
-function entries and 1,118 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 584
+function entries and 1,144 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 555 distinct names and 1,081 distinct name/signature
+yet run. There are 558 distinct names and 1,097 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -918,7 +918,15 @@ ARRAY_TO_STRING, SPLIT, ARRAY_CONCAT and ARRAY_REVERSE work on supported
 elements. [Native array calls](../scripts/workloads/googlesql_arrays.rs)
 support FIRST, LAST, SLICE, MIN, MAX, SUM, AVG, DISTINCT, IS_DISTINCT,
 INCLUDES, INCLUDES_ANY, INCLUDES_ALL, FIND, FIND_ALL, OFFSET and OFFSETS
-with the ARRAY_ prefix. ARRAY_FILTER, ARRAY_TRANSFORM and ARRAY_ZIP accept
+with the ARRAY_ prefix. ARRAY_REDUCE accepts a seed, indexed or binary
+lambda, optional finisher and IGNORE_NULLS. Skipping NULL elements
+preserves original zero-based offsets. An empty reduction without a seed
+returns NULL without evaluating the finisher. The guest also resolves
+NULLIF predicates, BYTES edit distance, lateral references in projections,
+adjacent string literals and DECIMAL as an alias for NUMERIC. RADIANS
+and DEGREES operate directly on scaled decimal coefficients and round once.
+
+ARRAY_FILTER, ARRAY_TRANSFORM and ARRAY_ZIP accept
 inline lambdas. Lambda arguments use guest column IDs and preserve references
 to enclosing rows. ZIP accepts field aliases and a named mode argument.
 The host disables the builtin inliner to consume the resolved call directly

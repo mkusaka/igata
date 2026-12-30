@@ -31,6 +31,8 @@ pub(super) fn supported(name: &str) -> bool {
             | "ln"
             | "log10"
             | "exp"
+            | "radians"
+            | "degrees"
             | "sin"
             | "cos"
             | "tan"
@@ -152,7 +154,10 @@ fn round(v: f64, p: i64, truncate: bool) -> ResultOf<Value> {
 
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     Ok(match (name, args) {
-        ("ln" | "log" | "log10" | "exp" | "pow", [Value::Numeric(_), ..]) => {
+        (
+            "radians" | "degrees" | "ln" | "log" | "log10" | "exp" | "pow",
+            [Value::Numeric(_), ..],
+        ) => {
             return decimal::eval(name, args);
         }
         ("pi", []) => number(std::f64::consts::PI)?,
@@ -395,6 +400,8 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
                     "csch" => x.sinh().recip(),
                     "cot" => x.tan().recip(),
                     "coth" => x.tanh().recip(),
+                    "radians" => x.to_radians(),
+                    "degrees" => x.to_degrees(),
                     "sin" => x.sin(),
                     "cos" => x.cos(),
                     "tan" => x.tan(),

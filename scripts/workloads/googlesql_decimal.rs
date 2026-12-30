@@ -433,6 +433,19 @@ fn calc(name: &str, args: &[Value]) -> ResultOf<Value> {
     let mut d = a.digits;
     let mut neg = a.negative;
     match name {
+        "radians" | "degrees" => {
+            // Keep guard digits beyond both decimal ranges, rounding once
+            // after multiplying the unscaled integer by the conversion ratio.
+            let pi:Mag=b"31415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679".iter().rev().map(|n|n-b'0').collect();
+            let mut half_turn = vec![0, 8, 1];
+            shift(&mut half_turn, pi.len() - 1);
+            let (p, q) = if name == "radians" {
+                (&pi, &half_turn)
+            } else {
+                (&half_turn, &pi)
+            };
+            d = divide(&mul(&d, p), q, true)?.0;
+        }
         "sqrt" if neg => return Err("negative square root".into()),
         "sqrt" | "cbrt" => d = root(d, scale, if name == "sqrt" { 2 } else { 3 })?,
         "abs" => neg = false,
