@@ -308,14 +308,14 @@ impl Analyzer {
         });
         checks.plan()?;
         if !copy {
-        for row in &mut t.rows {
-            for (rule, value) in checks.columns.iter().zip(row.iter_mut()) {
-                if let Some(id) = &rule.identity {
-                    *value = id.issue()?
+            for row in &mut t.rows {
+                for (rule, value) in checks.columns.iter().zip(row.iter_mut()) {
+                    if let Some(id) = &rule.identity {
+                        *value = id.issue()?
+                    }
                 }
+                checks.generate(row, db)?;
             }
-            checks.generate(row, db)?;
-        }
         }
         let pk = self.read("w_1002_39", s)?;
         if !pk.is_empty() {
