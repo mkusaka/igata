@@ -169,6 +169,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // WITH in table-valued subqueries and query-constant frame expressions.
+        13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
         140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
@@ -1052,6 +1053,7 @@ impl Analyzer {
             calls.push((
                 id,
                 Aggregate {
+                    group_rows:None,
                     safe,
                     user: None,
                     name,
@@ -1098,8 +1100,14 @@ impl Analyzer {
         if depth >= 16 {
             return Err("nested aggregates exceed 16 levels".into());
         }
-        if self.num("w_1293_23", agg)? != 10 {
-            return Err("expected aggregate".into());
+        match self.num("w_1293_23", agg)? {
+            18=>return Ok(Aggregate{
+                group_rows:Some(Box::new(self.expr(agg)?)),
+                safe:false,user:None,level:None,filter:None,pivot:None,name:"group_rows".into(),args:vec![],
+                distinct:false,order:vec![],limit:None,having:None,ignore_nulls:false,
+            }),
+            10=>{},
+            _=>return Err("expected aggregate".into())
         }
         let modifier = self.read("w_797_28", agg)?;
         let having = if modifier.is_empty() {
@@ -1151,6 +1159,7 @@ impl Analyzer {
         };
 
         Ok(Aggregate {
+            group_rows:None,
             safe,
             user: self
                 .user_aggregates
@@ -1180,6 +1189,11 @@ impl Analyzer {
     fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
+            177 => {
+                let mut cols=self.expressions("w_1213_9",node)?;
+                cols.retain(|(id,_)|ids.contains(id));
+                Op::GroupRows(cols)
+            }
             266 => self.match_scan(node)?,
             kind @ (252|253|273|318)=>self.pipeline_scan(node,kind)?,
             275=>Op::RecursiveRef,
