@@ -31,6 +31,8 @@ pub use binary::{base64, from_base64};
 #[path = "googlesql_decimal.rs"]
 mod decimal;
 pub use decimal::Numeric;
+#[path="googlesql_collation.rs"]
+mod collation;
 #[path = "googlesql_json.rs"]
 mod document;
 pub use document::Json;
@@ -633,6 +635,8 @@ enum Expr {
     Context(Rc<Session>, Box<Expr>),
     Protect(Rc<Session>, String, Vec<Expr>, bool),
     Ref(Column),
+    CiKey(Box<Expr>),
+    Ci(String,Vec<Expr>),
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
     Cast(Box<Expr>, Type, bool),
@@ -974,7 +978,8 @@ impl Expr {
                     _ => Err("unsupported subquery".into()),
                 };
             }
-            Self::Function(name, args) | Self::Safe(name, args) => (name.as_str(), args),
+            Self::CiKey(child)=>return child.eval(row,tables),
+            Self::Ci(name,args)|Self::Function(name, args) | Self::Safe(name, args) => (name.as_str(), args),
         };
         let eval = |e: &Expr| e.eval(row, tables);
         // Conditional functions must only evaluate selected branches.
@@ -1008,7 +1013,8 @@ impl Expr {
             ("$case_with_value", [input, args @ ..]) if args.len() % 2 == 1 => {
                 let key = eval(input)?;
                 for pair in args.as_chunks::<2>().0 {
-                    if equal(&key, &eval(&pair[0])?) == Bool(true) {
+                    let candidate=eval(&pair[0])?;
+                    if if matches!(self,Self::Ci(..)){key!=Null && collation::compare(&key,&candidate,true).is_eq()}else{equal(&key,&candidate)==Bool(true)} {
                         return eval(&pair[1]);
                     }
                 }
@@ -1025,6 +1031,7 @@ impl Expr {
             _ => {}
         }
         let args = children.iter().map(eval).collect::<ResultOf<Vec<_>>>()?;
+        if matches!(self,Self::Ci(..)){return collation::scalar(name,args,tables)}
         // SAFE applies to the call itself. Argument evaluation failures and
         // host resource limits are never converted to SQL NULL.
         Self::call_result(
@@ -1345,6 +1352,7 @@ struct UserAggregate {
     depth: usize,
 }
 struct Aggregate {
+    collated:bool,
     group_rows:Option<Box<Expr>>,
     safe: bool,
     user: Option<Rc<UserAggregate>>,
@@ -1377,7 +1385,7 @@ struct Accumulator {
     interval: Option<Box<temporal::IntervalTotal>>,
     moments: Option<Box<statistics::Moments>>,
     pending: Vec<Row>,
-    seen: BTreeSet<Value>,
+    seen: BTreeSet<collation::Term>,
     count: i64,
     integer: i128,
     floating: Option<f64>,
@@ -1569,7 +1577,7 @@ impl Accumulator {
                         .map(|i| scope[&slot(i)].clone())
                         .collect(),
                 );
-                if !self.seen.insert(tuple) {
+                if !self.seen.insert(collation::Term(tuple,false)) {
                     return Ok(());
                 }
             }
@@ -1597,7 +1605,7 @@ impl Accumulator {
         let v = expr.eval(row, tables)?;
         if distribution::supports(&func.name) {
             if v == Null && (func.ignore_nulls || func.name.starts_with("elementwise_"))
-                || func.distinct && !self.seen.insert(v.clone())
+                || func.distinct && !self.seen.insert(collation::Term(v.clone(),func.collated))
             {
                 return Ok(());
             }
@@ -1607,7 +1615,7 @@ impl Accumulator {
                 .push(func, v, row, tables);
         }
         if (v == Null && (func.name != "array_agg" || func.ignore_nulls))
-            || (func.distinct && !self.seen.insert(v.clone()))
+            || (func.distinct && !self.seen.insert(collation::Term(v.clone(),func.collated)))
         {
             return Ok(());
         }
@@ -1640,12 +1648,12 @@ impl Accumulator {
             }
             ("min" | "max", _) if nan(&v) => self.value = v,
             ("min" | "logical_and", _) => {
-                if self.value == Null || v < self.value {
+                if self.value == Null || collation::compare(&v,&self.value,func.collated).is_lt() {
                     self.value = v
                 }
             }
             ("max" | "logical_or", _) => {
-                if self.value == Null || (!nan(&self.value) && v > self.value) {
+                if self.value == Null || (!nan(&self.value) && collation::compare(&v,&self.value,func.collated).is_gt()) {
                     self.value = v
                 }
             }
@@ -1825,6 +1833,7 @@ impl Aggregate {
 }
 
 struct Order {
+    collated:bool,
     id: Column,
     descending: bool,
     nulls_first: bool,
@@ -1838,7 +1847,8 @@ fn compare(keys: &[Order], a: &Row, b: &Row) -> std::cmp::Ordering {
         } else {
             key.descending
         };
-        let order = if reverse { b.cmp(a) } else { a.cmp(b) };
+        let order=collation::compare(a,b,key.collated);
+        let order=if reverse{order.reverse()}else{order};
         if !order.is_eq() {
             return order;
         }
@@ -2238,7 +2248,7 @@ impl Sliding {
         if !matches!(
             name,
             "min" | "max" | "bit_and" | "bit_xor" | "bit_or" | "logical_and" | "logical_or"
-        ) || func.distinct
+        ) || func.distinct || func.collated
             || func.user.is_some()
             || func.filter.is_some()
             || !matches!(func.args.as_slice(), [Expr::Literal(_) | Expr::Ref(_)])
@@ -2337,19 +2347,19 @@ enum Frame {
 }
 
 struct Window {
-    partition: Vec<Column>,
+    partition: Vec<(Column,bool)>,
     order: Vec<Order>,
     calls: Vec<(Column, Aggregate, Frame)>,
 }
 
 impl Window {
     fn evaluate(&self, input: Vec<Row>, tables: &Execution<'_>) -> ResultOf<Vec<Row>> {
-        let mut partitions = BTreeMap::<Vec<Value>, Vec<Row>>::new();
+        let mut partitions = BTreeMap::<Vec<collation::Term>, Vec<Row>>::new();
         for row in input {
             let key = self
                 .partition
                 .iter()
-                .map(|&i| lookup(&row, i))
+                .map(|&(i,ci)| lookup(&row, i).map(|v|collation::Term(v,ci)))
                 .collect::<ResultOf<_>>()?;
             partitions.entry(key).or_default().push(row);
         }
@@ -2971,11 +2981,12 @@ impl Scan {
                 };
                 // Keep one map per occurrence, even when two grouping sets
                 // have identical columns or all the key values are NULL.
+                let collated=keys.iter().filter_map(|(id,expr)|matches!(expr,Expr::CiKey(_)).then_some(*id)).collect::<Vec<_>>();
                 let mut groups = Vec::with_capacity(sets.len());
                 for set in sets {
                     let mut map = BTreeMap::new();
                     if set.missing.len() == keys.len() {
-                        map.insert(outer.clone(), allocate()?);
+                        map.insert(collation::Group(outer.clone(),&collated), allocate()?);
                     }
                     groups.push(map);
                 }
@@ -2988,7 +2999,7 @@ impl Scan {
                         for id in &sets[0].missing {
                             key.0.remove(id);
                         }
-                        let states = match groups[0].entry(key) {
+                        let states = match groups[0].entry(collation::Group(key,&collated)) {
                             std::collections::btree_map::Entry::Occupied(v) => v.into_mut(),
                             std::collections::btree_map::Entry::Vacant(v) => v.insert(allocate()?),
                         };
@@ -3008,7 +3019,7 @@ impl Scan {
                         for id in &set.missing {
                             part.0.remove(id);
                         }
-                        let states = match map.entry(part) {
+                        let states = match map.entry(collation::Group(part,&collated)) {
                             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
                             std::collections::btree_map::Entry::Vacant(e) => e.insert(allocate()?),
                         };
@@ -3021,7 +3032,7 @@ impl Scan {
                 }
                 let mut out = vec![];
                 for (set, map) in sets.iter().zip(groups) {
-                    for (mut key, states) in map {
+                    for (collation::Group(mut key,_), states) in map {
                         key.null_extend(&set.missing);
                         for (id, value) in &set.indicators {
                             key.insert(*id, Int(*value));
