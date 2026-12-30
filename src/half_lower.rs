@@ -23,7 +23,7 @@ fn pad(sites: &mut Sites, range: std::ops::Range<usize>) {
 }
 
 // Only skip immediates here. The validating pass checks the real frame stack.
-struct Skip(u8);
+pub(super) struct Skip(pub(super) u8);
 impl FrameStack for Skip {
     fn current_frame(&self) -> Option<FrameKind> {
         Some(match self.0 {

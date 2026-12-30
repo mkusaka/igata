@@ -49,7 +49,7 @@ fn write_mem(rt: &mut Runtime, i: usize, ptr: u64, b: &[u8]) -> Result<()> {
         Ok(())
     })
 }
-fn decode(b: &[u8], mode: u8) -> Result<Vec<u16>> {
+pub(crate) fn decode(b: &[u8], mode: u8) -> Result<Vec<u16>> {
     if mode == 1 {
         return Ok(String::from_utf8_lossy(b).encode_utf16().collect());
     }

@@ -123,7 +123,7 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     let name = |i: usize| -> Res<&str> {
         let t = tokens
             .get(i)
-            .filter(|t| t.kind == Id)
+            .filter(|t| matches!(t.kind, Id | TokenKind::Integer(_)))
             .ok_or("expected named environment operand")?;
         Ok(t.src(text))
     };

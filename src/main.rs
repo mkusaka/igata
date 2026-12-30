@@ -45,6 +45,7 @@ fn run() -> Result<(), String> {
                             return Err("duplicate provider".into());
                         }
                     }
+                    "--binary-draft" => o.binary_draft = value()?.clone(),
                     "--wasm-profile" => o.wasm_profile = value()?.clone(),
                     "--relaxed-dead-code" => o.relaxed_dead_code = true,
                     "--debug-map" => o.debug_map = true,
@@ -117,7 +118,7 @@ fn run() -> Result<(), String> {
         Some("component") => runner::run(&args),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--type-provider NAME=PROVIDER.wat] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
+            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER.wat] [--wasm-profile full|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata capi INPUT [-o DIR]
 igata inspect INPUT
 igata reflect INPUT [--esm]

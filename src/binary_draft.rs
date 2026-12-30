@@ -1,0 +1,551 @@
+//! Explicit decoding for draft encodings that overlap ratified instructions.
+//! Keep ordinary modules on the standard validation and compilation path.
+use super::*;
+use std::collections::BTreeMap;
+use wast::lexer::{Lexer, TokenKind};
+
+type Providers = BTreeMap<String, String>;
+
+fn leb(out: &mut Vec<u8>, mut n: u32) {
+    while n >= 128 {
+        out.push(128 | n as u8);
+        n >>= 7;
+    }
+    out.push(n as u8);
+}
+fn bytes(out: &mut Vec<u8>, data: &[u8]) -> Res<()> {
+    leb(out, data.len().try_into()?);
+    out.extend_from_slice(data);
+    Ok(())
+}
+fn blob<'a>(r: &mut BinaryReader<'a>) -> Res<&'a [u8]> {
+    let n = r.read_var_u32()?;
+    Ok(r.read_bytes(n as usize)?)
+}
+fn done(r: &BinaryReader) -> Res<()> {
+    if !r.eof() {
+        return Err("trailing bytes in draft section".into());
+    }
+    Ok(())
+}
+
+// Bits from low to high correspond to i8, i16, i32, i64, f32 and f64.
+// Keep the integer and floating-point opcode spaces distinct.
+fn vector(prefix: u8, r: &mut BinaryReader) -> Res<String> {
+    let lane = 0x7a - prefix;
+    let op = r.read_var_u32()?;
+    let (mask, name) = match op {
+        0x00 => (0b111111u8, "length"),
+        0x10 => (0b111111u8, "splat"),
+        0x11 => (0b111111u8, "extract_lane_imm_u"),
+        0x12 => (0b111111u8, "extract_lane_imm_s"),
+        0x13 => (0b111111u8, "replace_lane_imm"),
+        0x14 => (0b111111u8, "extract_lane_u"),
+        0x15 => (0b111111u8, "extract_lane_s"),
+        0x16 => (0b111111u8, "replace_lane"),
+        0x17 => (0b111111u8, "extract_lane_mod_u"),
+        0x18 => (0b111111u8, "extract_lane_mod_s"),
+        0x19 => (0b111111u8, "replace_lane_mod"),
+        0x20 => (0b111111u8, "lshl"),
+        0x21 => (0b111111u8, "lshr"),
+        0x22 => (0b111111u8, "concat_lower_lower"),
+        0x23 => (0b111111u8, "concat_lower_upper"),
+        0x24 => (0b111111u8, "concat_upper_lower"),
+        0x25 => (0b111111u8, "concat_upper_upper"),
+        0x26 => (0b111111u8, "concat_even"),
+        0x27 => (0b111111u8, "concat_odd"),
+        0x28 => (0b111111u8, "oddeven"),
+        0x29 => (0b111110u8, "reverse"),
+        0x2a => (0b111100u8, "dup_odd"),
+        0x30 => (0b001111u8, "add"),
+        0x31 => (0b001111u8, "sub"),
+        0x32 => (0b001111u8, "mul"),
+        0x33 => (0b001111u8, "neg"),
+        0x34 => (0b001111u8, "min_u"),
+        0x35 => (0b001111u8, "min_s"),
+        0x36 => (0b001111u8, "max_u"),
+        0x37 => (0b001111u8, "max_s"),
+        0x38 => (0b001111u8, "avgr_u"),
+        0x39 => (0b001111u8, "abs"),
+        0x40 => (0b001111u8, "add_sat_u"),
+        0x41 => (0b001111u8, "add_sat_s"),
+        0x42 => (0b001111u8, "sub_sat_u"),
+        0x43 => (0b001111u8, "sub_sat_s"),
+        0x50 => (0b001111u8, "shl"),
+        0x51 => (0b001111u8, "shr_u"),
+        0x52 => (0b001111u8, "shr_s"),
+        0x53 => (0b000001u8, "and"),
+        0x54 => (0b000001u8, "or"),
+        0x55 => (0b000001u8, "xor"),
+        0x56 => (0b000001u8, "not"),
+        0x57 => (0b000001u8, "andnot"),
+        0x58 => (0b000001u8, "bitselect"),
+        0x60 => (0b000111u8, "any_true"),
+        0x61 => (0b000111u8, "all_true"),
+        0x70 => (0b111111u8, "eq"),
+        0x71 => (0b111111u8, "ne"),
+        0x72 => (0b001111u8, "lt_u"),
+        0x73 => (0b001111u8, "lt_s"),
+        0x74 => (0b110000u8, "lt"),
+        0x75 => (0b001111u8, "le_u"),
+        0x76 => (0b001111u8, "le_s"),
+        0x77 => (0b110000u8, "le"),
+        0x78 => (0b001111u8, "gt_s"),
+        0x79 => (0b001111u8, "gt_u"),
+        0x7a => (0b110000u8, "gt"),
+        0x7b => (0b001111u8, "ge_u"),
+        0x7c => (0b001111u8, "ge_s"),
+        0x7d => (0b110000u8, "ge"),
+        0x80 => (0b111111u8, "load"),
+        0x87 => (0b111111u8, "store"),
+        0x90 => (0b110000u8, "neg"),
+        0x91 => (0b110000u8, "abs"),
+        0x92 => (0b110000u8, "pmin"),
+        0x93 => (0b110000u8, "pmax"),
+        0x94 => (0b110000u8, "add"),
+        0x95 => (0b110000u8, "sub"),
+        0x96 => (0b110000u8, "div"),
+        0x97 => (0b110000u8, "mul"),
+        0x98 => (0b110000u8, "sqrt"),
+        0xa0 => (0b110000u8, "convert_s"),
+        0xa1 => (0b001110u8, "narrow_s"),
+        0xa2 => (0b001110u8, "narrow_u"),
+        0xa3 => (0b000111u8, "widen_low_u"),
+        0xa4 => (0b000111u8, "widen_low_s"),
+        0xa5 => (0b000111u8, "widen_high_u"),
+        0xa6 => (0b000111u8, "widen_high_s"),
+        _ => return Err("unassigned flexible vector opcode".into()),
+    };
+    if mask & (1 << lane) == 0 {
+        return Err("invalid vector lane type".into());
+    }
+    let ty = ["i8", "i16", "i32", "i64", "f32", "f64"][lane as usize];
+    let mut text = format!("vec.{ty}.{name}");
+    if matches!(op, 0x11..=0x13) {
+        let n = r.read_u8()?;
+        if n >= [16, 8, 4, 2, 4, 2][lane as usize] {
+            return Err("invalid lane index".into());
+        }
+        write!(text, " {n}")?;
+    }
+    Ok(text)
+}
+
+fn quoted(b: &[u8]) -> String {
+    let mut text = String::from("\"");
+    for x in b {
+        write!(text, "\\{x:02x}").unwrap();
+    }
+    text.push('"');
+    text
+}
+
+#[derive(Default)]
+struct Draft<'a> {
+    flex: bool,
+    string: bool,
+    jit: bool,
+    literals: Vec<&'a [u8]>,
+    envs: Vec<String>,
+    // Reserved out-of-range indices are temporary placeholders. Resolve
+    // them only in call operands, never in a string, comment or data byte.
+    calls: Vec<String>,
+    expanded: usize,
+}
+impl Draft<'_> {
+    fn val(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        let tag = r.clone().read_u8()?;
+        if self.flex && matches!(tag, 0x75..=0x7a) {
+            r.read_u8()?;
+            out.push(0x7b);
+        } else if self.string && matches!(tag, 0x61..=0x64) {
+            r.read_u8()?;
+            out.push(0x6f);
+        } else {
+            let mut p = r.clone();
+            r.read::<ValType>()?;
+            out.extend_from_slice(p.read_bytes(p.bytes_remaining() - r.bytes_remaining())?);
+        }
+        Ok(())
+    }
+
+    fn types(&self, r: &mut BinaryReader, out: &mut Vec<u8>) -> Res<()> {
+        if r.clone().read_u8()? != 0x60 {
+            let mut p = r.clone();
+            r.read::<RecGroup>()?;
+            out.extend_from_slice(p.read_bytes(p.bytes_remaining() - r.bytes_remaining())?);
+            return Ok(());
+        }
+        out.push(r.read_u8()?);
+        for _ in 0..2 {
+            let n = r.read_var_u32()?;
+            leb(out, n);
+            for _ in 0..n {
+                self.val(r, out)?;
+            }
+        }
+        Ok(())
+    }
+    fn literal(&self, r: &mut BinaryReader) -> Res<&[u8]> {
+        Ok(self
+            .literals
+            .get(r.read_var_u32()? as usize)
+            .ok_or("string literal index out of range")?)
+    }
+
+    fn expr(&mut self, r: &mut BinaryReader, out: &mut Vec<u8>, global: bool) -> Res<()> {
+        while !r.eof() {
+            let mut p = r.clone();
+            let tag = p.read_u8()?;
+            let mut site = None;
+            if self.flex && matches!(tag, 0x75..=0x7a) {
+                site = Some(vector(tag, &mut p)?);
+            } else if tag == 0xfb {
+                let op = p.read_var_u32()?;
+                if self.string && (0x80..=0xb7).contains(&op) {
+                    let (name, memory) =
+                        string_text::binary(op as u8).ok_or("unknown string instruction")?;
+                    let mut text = name.to_owned();
+                    if op == 0x82 {
+                        let lit = self.literal(&mut p)?;
+                        let total = self.expanded.saturating_add(lit.len());
+                        if total > 32 << 20 {
+                            return Err("expanded string literals exceed 32 MiB".into());
+                        }
+                        write!(text, " {}", quoted(lit))?;
+                        self.expanded = total;
+                    } else if memory {
+                        write!(text, " {}", p.read_var_u32()?)?;
+                    }
+                    site = Some(text);
+                } else if self.jit && op == 39 {
+                    if p.read_u8()? != 0 {
+                        return Err("invalid func.new flag".into());
+                    }
+                    let mem = p.read_var_u32()?;
+                    let ty = p.read_var_u32()?;
+                    let env = p.read_var_u32()?;
+                    if env as usize >= self.envs.len() {
+                        return Err("unknown func.new environment".into());
+                    }
+                    site = Some(format!("func.new {mem} {ty} $env_{env}"));
+                }
+            } else if tag == 0x10 && p.read_var_u32()? >= 0x8000_0000 {
+                return Err("invalid source call index".into());
+            } else if matches!(tag, 2..=4 | 6 | 0x1f) {
+                let next = p.clone().read_u8()?;
+                if (self.flex && matches!(next, 0x75..=0x7a))
+                    || (self.string && matches!(next, 0x61..=0x64))
+                {
+                    out.push(tag);
+                    self.val(&mut p, out)?;
+                    if tag == 0x1f {
+                        let n = p.read_var_u32()?;
+                        leb(out, n);
+                        for _ in 0..n {
+                            let mut start = p.clone();
+                            p.read::<Catch>()?;
+                            out.extend_from_slice(
+                                start.read_bytes(start.bytes_remaining() - p.bytes_remaining())?,
+                            );
+                        }
+                    }
+                    *r = p;
+                    continue;
+                }
+            } else if tag == 0x1c {
+                out.push(tag);
+                let n = p.read_var_u32()?;
+                leb(out, n);
+                for _ in 0..n {
+                    self.val(&mut p, out)?;
+                }
+                *r = p;
+                continue;
+            } else if self.string && tag == 0xd0 && (0x61..=0x64).contains(&p.clone().read_u8()?) {
+                p.read_u8()?;
+                out.extend([0xd0, 0x6f]);
+                *r = p;
+                continue;
+            }
+            if let Some(text) = site {
+                out.push(0x10);
+                leb(out, u32::MAX - self.calls.len() as u32);
+                self.calls.push(text);
+                *r = p;
+            } else {
+                let mut start = r.clone();
+                r.visit_operator(&mut half_lower::Skip(tag))?;
+                out.extend_from_slice(
+                    start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
+                );
+            }
+            if global && tag == 0x0b {
+                return Ok(());
+            }
+        }
+        if global {
+            return Err("missing initializer end".into());
+        }
+        Ok(())
+    }
+
+    fn rewrite(&mut self, id: u8, raw: &[u8]) -> Res<Vec<u8>> {
+        let mut r = BinaryReader::new(raw, 0);
+        let mut out = vec![];
+        let n = r.read_var_u32()?;
+        leb(&mut out, n);
+        for _ in 0..n {
+            match id {
+                1 => self.types(&mut r, &mut out)?,
+                2 => {
+                    let mut start = r.clone();
+                    r.read_string()?;
+                    r.read_string()?;
+                    if r.read_u8()? == 3 {
+                        out.extend_from_slice(
+                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
+                        );
+                        self.val(&mut r, &mut out)?;
+                        out.push(r.read_u8()?);
+                    } else {
+                        r = start.clone();
+                        r.read::<Imports>()?;
+                        out.extend_from_slice(
+                            start.read_bytes(start.bytes_remaining() - r.bytes_remaining())?,
+                        );
+                    }
+                }
+                6 => {
+                    self.val(&mut r, &mut out)?;
+                    out.push(r.read_u8()?);
+                    self.expr(&mut r, &mut out, true)?;
+                }
+                10 => {
+                    let mut b = r.read_reader()?;
+                    let mut dst = Vec::new();
+                    let groups = b.read_var_u32()?;
+                    leb(&mut dst, groups);
+                    for _ in 0..groups {
+                        leb(&mut dst, b.read_var_u32()?);
+                        self.val(&mut b, &mut dst)?;
+                    }
+                    self.expr(&mut b, &mut dst, false)?;
+                    bytes(&mut out, &dst)?;
+                }
+                _ => unreachable!(),
+            }
+        }
+        done(&r)?;
+        Ok(out)
+    }
+
+    fn render(&self, wasm: &[u8]) -> Res<String> {
+        use TokenKind::{BlockComment, LineComment, Whitespace};
+        let text = wasmprinter::print_bytes(wasm)?;
+        let mut out = String::new();
+        let mut at = 0;
+        let mut count = 0;
+        let mut data = 0;
+        let lexer = Lexer::new(&text);
+        let mut ts = lexer
+            .iter(0)
+            .filter(|t| !matches!(t,Ok(t) if matches!(t.kind,Whitespace|LineComment|BlockComment)));
+        while let Some(t) = ts.next() {
+            let t = t?;
+            match t.src(&text) {
+                "call" => {
+                    let idx = ts.next().ok_or("missing call target")??;
+                    let index = idx.src(&text).parse::<u32>()?;
+                    if index >= 0x8000_0000 {
+                        out.push_str(&text[at..t.offset]);
+                        out.push_str(
+                            self.calls
+                                .get((u32::MAX - index) as usize)
+                                .ok_or("invalid call marker")?,
+                        );
+                        at = idx.offset + idx.len as usize;
+                        count += 1;
+                    }
+                }
+                "data" if self.jit => {
+                    at_insert(&mut out, &text, &mut at, t.offset + t.len as usize);
+                    write!(out, " $code_{data}")?;
+                    data += 1;
+                }
+                _ => {}
+            }
+        }
+        if count != self.calls.len() {
+            return Err("unresolved draft instructions".into());
+        }
+        out.push_str(&text[at..]);
+        let end = out.rfind(')').ok_or("missing module end")?;
+        out.insert_str(end, &self.envs.join(" "));
+        Ok(out)
+    }
+}
+fn at_insert(out: &mut String, text: &str, at: &mut usize, end: usize) {
+    out.push_str(&text[*at..end]);
+    *at = end;
+}
+
+pub(super) fn lower(input: &[u8], mode: &str, providers: &Providers) -> Res<String> {
+    if !Parser::is_core_wasm(input) {
+        return Err("expected a core binary module".into());
+    }
+    if mode == "type-imports" {
+        return import_types(input, providers);
+    }
+    if !providers.is_empty() {
+        return Err("providers require type-imports binary mode".into());
+    }
+    let mut d = Draft::default();
+    match mode {
+        "flexible-vectors" => d.flex = true,
+        "stringref" => d.string = true,
+        "jit-interface" => d.jit = true,
+        _ => return Err("unknown binary draft".into()),
+    }
+    let mut out = input[..8].to_vec();
+    let mut r = BinaryReader::new(&input[8..], 8);
+    let mut seen = false;
+    let mut after = false;
+    while !r.eof() {
+        let id = r.read_u8()?;
+        let raw = blob(&mut r)?;
+        if id == 0 {
+            continue;
+        }
+        if id == 14 {
+            let mut s = BinaryReader::new(raw, 0);
+            if s.read_u8()? != 0 {
+                return Err("invalid section 14 flag".into());
+            }
+            let n = s.read_var_u32()?;
+            if d.string {
+                if seen || after {
+                    return Err("duplicate or misplaced string section".into());
+                }
+                seen = true;
+                for _ in 0..n {
+                    let b = blob(&mut s)?;
+                    stringref::decode(b, 2).map_err(|_| "invalid WTF-8 in string section")?;
+                    d.literals.push(b);
+                }
+            } else if d.jit {
+                let mut env = format!("(env $env_{}", d.envs.len());
+                for _ in 0..n {
+                    let kind = match s.read_u8()? {
+                        0 => "func",
+                        3 => "global",
+                        _ => return Err("unsupported AOT environment binding".into()),
+                    };
+                    write!(env, " ({kind} {})", s.read_var_u32()?)?;
+                }
+                env.push(')');
+                d.envs.push(env);
+            } else {
+                return Err("unexpected draft section".into());
+            }
+            done(&s)?;
+            continue;
+        }
+        if seen && matches!(id, 1..=5 | 13) {
+            return Err("misplaced string section".into());
+        }
+        after |= matches!(id, 6..=12);
+        out.push(id);
+        if matches!(id, 1 | 2 | 6 | 10) {
+            bytes(&mut out, &d.rewrite(id, raw)?)?;
+        } else {
+            bytes(&mut out, raw)?;
+        }
+    }
+    d.render(&out)
+}
+
+fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
+    let mut r = BinaryReader::new(&input[8..], 8);
+    let mut out = input[..8].to_vec();
+    let mut imports = String::from("(module ");
+    let mut found = false;
+    let mut first = true;
+    let mut types = vec![];
+    let mut total = 0u32;
+    while !r.eof() {
+        let id = r.read_u8()?;
+        let raw = blob(&mut r)?;
+        if id == 0 {
+            continue;
+        }
+        if id == 2 && first {
+            first = false;
+            let mut s = BinaryReader::new(raw, 0);
+            total = s.read_var_u32()?;
+            for i in 0..total {
+                let module = quoted(s.read_string()?.as_bytes());
+                let name = quoted(s.read_string()?.as_bytes());
+                if s.read_u8()? != 5 || s.read_u8()? != 0 {
+                    return Err("invalid binary type import".into());
+                }
+                let ty = match s.read_var_s33()? {
+                    -18 => "any",
+                    -19 => "eq",
+                    -21 => "struct",
+                    -22 => "array",
+                    -16 => "func",
+                    _ => return Err("unsupported type import bound".into()),
+                };
+                write!(imports, "(import {module} {name} (type $t{i} (sub {ty})))")?;
+            }
+            done(&s)?;
+            imports.push(')');
+            let linked = wat::parse_str(type_link::link(&imports, providers)?)?;
+            let mut section = BinaryReader::new(&linked[8..], 8);
+            if section.read_u8()? != 1 {
+                return Err("missing imported types".into());
+            }
+            let mut group = section.read_reader()?;
+            if group.read_var_u32()? != total {
+                return Err("invalid type count".into());
+            }
+            types.extend_from_slice(group.read_bytes(group.bytes_remaining())?);
+            continue;
+        }
+        if first {
+            return Err("binary type imports must be first".into());
+        }
+        if !found {
+            let mut local = 0;
+            if id == 1 {
+                let mut s = BinaryReader::new(raw, 0);
+                local = s.read_var_u32()?;
+                types.extend_from_slice(s.read_bytes(s.bytes_remaining())?);
+            }
+            let mut data = vec![];
+            leb(&mut data, total.checked_add(local).ok_or("type overflow")?);
+            data.append(&mut types);
+            out.push(1);
+            bytes(&mut out, &data)?;
+            found = true;
+            if id == 1 {
+                continue;
+            }
+        }
+        out.push(id);
+        bytes(&mut out, raw)?;
+    }
+    if !found {
+        if first {
+            return Err("missing type imports".into());
+        }
+        let mut data = vec![];
+        leb(&mut data, total);
+        data.append(&mut types);
+        out.push(1);
+        bytes(&mut out, &data)?;
+    }
+    Validator::new_with_features(WasmFeatures::all()).validate_all(&out)?;
+    Ok(wasmprinter::print_bytes(out)?)
+}

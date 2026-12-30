@@ -1,5 +1,6 @@
 #![cfg_attr(not(feature = "native-simd"), forbid(unsafe_code))]
 #![deny(unsafe_code)]
+mod binary_draft;
 pub mod build;
 pub mod c_api;
 #[cfg(feature = "components")]
@@ -470,6 +471,8 @@ pub fn compile(input: &Path, output: &Path) -> Result<(), String> {
 }
 #[derive(Default)]
 pub struct Options {
+    /// Opt in to a draft binary instruction assignment.
+    pub binary_draft: String,
     /// Static type provider modules, indexed by import module. Values are WAT source.
     pub type_providers: std::collections::BTreeMap<String, String>,
     /// Input language subset, independent of the Cargo build profile.
@@ -497,7 +500,13 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
 }
 fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std::path::PathBuf>> {
     let mut literals = string_text::Globals::new();
-    let (bytes, constructors) = if o.type_providers.is_empty() {
+    let (bytes, constructors) = if !o.binary_draft.is_empty() {
+        let text = binary_draft::lower(&std::fs::read(input)?, &o.binary_draft, &o.type_providers)?;
+        match wat::parse_str(&text) {
+            Ok(bytes) => (bytes, constructors::Map::new()),
+            Err(e) => half_text::fallback(&text, &mut literals, e)?,
+        }
+    } else if o.type_providers.is_empty() {
         half_text::read_with_globals(input, &mut literals)?
     } else {
         let linked = type_link::link(&std::fs::read_to_string(input)?, &o.type_providers)?;
