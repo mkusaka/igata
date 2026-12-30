@@ -472,6 +472,7 @@ static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         if (igata_imports[i].kind == WASM_EXTERN_GLOBAL) {
             const wasm_global_t *g = (const wasm_global_t *)bindings[i].env;
             if (bindings[i].callback || !g || !g->native || g->native->type->kind != WASM_EXTERN_GLOBAL ||
+                    g->native->type->flags != igata_imports[i].flags ||
                     g->native->type->writable != igata_imports[i].writable ||
                     g->native->type->value.kind != (wasm_valkind_t)igata_imports[i].signature.results[0]) {
                 if (trap) *trap = igata_trap(21);

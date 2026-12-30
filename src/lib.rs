@@ -286,7 +286,8 @@ fn parse_with_bindings<'a>(
                             )?;
                         }
                         TypeRef::Global(g)
-                            if i.module == "strings"
+                            if !positional
+                                && i.module == "strings"
                                 && !g.mutable
                                 && matches!(g.content_type,ValType::Ref(r) if r.heap_type()==HeapType::EXTERN) =>
                         {
@@ -788,10 +789,15 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             &dir.join("dynamic/continuation.rs"),
             include_str!("dynamic_cont.in"),
         )?;
-        output.put(
-            &dir.join("dynamic/gc_ops.rs"),
-            include_str!("dynamic_gc.in"),
-        )?;
+        let gc = include_str!("dynamic_gc.in");
+        if m.capi_globals > 0 {
+            output.put(
+                &dir.join("dynamic/gc_ops.rs"),
+                c_api::with_atomic_globals(gc),
+            )?;
+        } else {
+            output.put(&dir.join("dynamic/gc_ops.rs"), gc)?;
+        }
         writeln!(
             support,
             "pub mod dynamic;pub use dynamic::function_signature;pub const DYNAMIC_PROFILE:&str={:?};",

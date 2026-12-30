@@ -549,7 +549,9 @@ impl Target {
         rt.entities(
             matches!(self, Self::Struct(true, _) | Self::Array(true)),
             |rt| {
+                // @lock-global
                 let old = match self {
+                    // @read-global
                     Self::Global(g) => {
                         g.check(rt)?;
                         rt.globals[g.index]
@@ -572,6 +574,7 @@ impl Target {
                         _ => return Err(BAD),
                     } & mask;
                     match self {
+                        // @write-global
                         Self::Global(g) => rt.globals[g.index] = new,
                         Self::Table(i) => rt.table_set_at(i, x[dst], new)?,
                         Self::Struct(_, f) => rt.heap.struct_set(x[dst], f as u32, new as u128)?,
