@@ -1,5 +1,7 @@
 //! Decode the pinned wasmify ABI into an owned query plan.
 use super::*;
+#[path = "googlesql_graph.rs"]
+mod graph;
 #[path = "googlesql_map_literal.rs"]
 mod map_literal;
 #[path = "googlesql_mutation.rs"]
@@ -10,8 +12,6 @@ mod reshape;
 pub(super) mod sample;
 #[path = "googlesql_template.rs"]
 mod template;
-#[path = "googlesql_graph.rs"]
-mod graph;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -146,11 +146,10 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
         // Integer and floating point bit casts to and from BYTES.
-        181,
-        // Property graph DDL, directed patterns, paths and graph operators.
+        181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
-        14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044, 14127, 14133, 14115,
+        13016, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044, 14127, 14133, 14115,
         50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029, 13021, 14028, 14091, 14081,
         14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048, 14128, 13018, 14, 20,
         57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043,
@@ -165,8 +164,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     }
     let mut graph_keyword = language.clone();
     graph_keyword.extend(encode(18, b"GRAPH_TABLE"));
-    graph_keyword.extend([24,1]);
-    register(vm,"w_742_9",&graph_keyword)?;
+    graph_keyword.extend([24, 1]);
+    register(vm, "w_742_9", &graph_keyword)?;
     let mut keyword = language;
     keyword.extend(encode(18, b"QUALIFY"));
     keyword.extend([24, 1]);
@@ -188,7 +187,7 @@ pub(super) struct Analyzer {
     views: BTreeMap<usize, Rc<TableFunction>>,
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     templates: BTreeMap<String, template::Template>,
-    graphs:BTreeMap<String,graph::Graph>,
+    graphs: BTreeMap<String, graph::Graph>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
@@ -273,7 +272,7 @@ impl Analyzer {
             views: BTreeMap::new(),
             table_functions: BTreeMap::new(),
             templates: BTreeMap::new(),
-            graphs:BTreeMap::new(),
+            graphs: BTreeMap::new(),
             routines: BTreeMap::new(),
             arguments: vec![],
             routine_owners: vec![],
@@ -1278,10 +1277,15 @@ impl Analyzer {
             return Err("SQL text exceeds 1 MiB".into());
         }
         let graph_sql;
-        let sql = if !self.graphs.is_empty() && method=="w_0_2" && sql.to_ascii_lowercase().contains("graph") {
-            graph_sql=self.expand_graph(sql)?;
+        let sql = if !self.graphs.is_empty()
+            && method == "w_0_2"
+            && sql.to_ascii_lowercase().contains("graph")
+        {
+            graph_sql = self.expand_graph(sql)?;
             graph_sql.as_str()
-        } else {sql};
+        } else {
+            sql
+        };
         let expansion;
         let sql = if self.templates.is_empty() {
             sql

@@ -71,11 +71,10 @@ impl Analyzer {
             )?),
             Type::Uuid => {
                 let data = self.read("w_1572_182", p)?;
-                let mut bytes: [u8; 16] = take_field(10, &data)?
+                let bytes: [u8; 16] = take_field(10, &data)?
                     .0
                     .try_into()
                     .map_err(|_| "invalid UUID literal")?;
-                bytes.reverse();
                 Uuid(SqlUuid(bytes))
             }
             Type::String => Text(string(&self.read("w_1572_158", p)?)?),
