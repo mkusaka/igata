@@ -46,6 +46,7 @@ pub struct Scheduler {
     pub task: Option<Task>,
     pub suspended: BTreeMap<u64, Task>,
     pub suspended_handles: usize,
+    pub exclusive: Option<u64>,
     pub pressure: u16,
     pub waiting_to_enter: usize,
     pub legacy_wait_cancellation: bool,

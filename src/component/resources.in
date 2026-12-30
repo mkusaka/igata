@@ -260,7 +260,7 @@ impl<H: Host> Instance<H> {
                             if vm.scheduler().owner == owner {
                                 return vm.invoke_sync_adapter(name, &[rep]);
                             }
-                            let caller = vm.select_component(owner, true)?;
+                            let caller = vm.select_component(owner, false)?;
                             let result = vm.invoke_sync_adapter(name, &[rep]);
                             vm.select_component(caller, false)?;
                             result

@@ -286,12 +286,11 @@ impl<H: Host> Instance<H> {
     fn under_pressure(&mut self, ordinal: usize, fresh: bool) -> R<bool> {
         let (owner, _, sig) = *LIFT.get(ordinal).ok_or(BAD)?;
         let s = self.scheduler();
-        Ok(sig.async_type
-            && owner != s.owner
-            && s.parked
-                .get(&owner)
-                .is_some_and(|r| r.scheduler.pressure != 0
-                    || fresh && r.scheduler.waiting_to_enter != 0))
+        Ok(if s.owner == owner {
+            sig.blocked(s, fresh)
+        } else {
+            s.parked.get(&owner).is_some_and(|r| sig.blocked(&r.scheduler, fresh))
+        })
     }
     fn queue_start(&mut self, binding: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
         let id = self.reserve_handles(1)?;
