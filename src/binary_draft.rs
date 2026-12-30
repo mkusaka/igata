@@ -191,6 +191,7 @@ fn quoted(b: &[u8]) -> String {
 
 #[derive(Default)]
 struct Draft<'a> {
+    relocate: Option<&'a type_link::Relocation>,
     flex: bool,
     alternate: bool,
     string: bool,
@@ -317,6 +318,8 @@ impl Draft<'_> {
             let mut site = None;
             if self.flex && matches!(tag, 0x75..=0x7a) {
                 site = Some(vector(tag, &mut p)?);
+            } else if matches!(tag, 0xfc | 0xfd) {
+                site = super::half_text::binary(tag, &mut p, self.relocate)?;
             } else if tag == 0xfb {
                 let op = p.read_var_u32()?;
                 if self.string && (0x80..=0xb7).contains(&op) {
@@ -725,13 +728,20 @@ pub(super) fn lower(
             bytes(&mut out, raw)?;
         }
     }
+    validate_projection(&out, &d)?;
+    let text = d.render(&out, alternate.as_ref().map(|(_, b)| b.as_slice()))?;
+    *globals = d.globals;
+    Ok(text)
+}
+
+fn validate_projection(out: &[u8], d: &Draft<'_>) -> Res<()> {
     // Check original section order, exports, start, indices and initializers
     // before printing. Bodies are validated with their true stack effects by
     // the ordinary compiler once the placeholder calls have been resolved.
     let mut validator = Validator::new_with_features(WasmFeatures::all());
     let mut parser = Parser::new(0);
     parser.set_features(WasmFeatures::all());
-    for part in parser.parse_all(&out) {
+    for part in parser.parse_all(out) {
         let part = part?;
         if matches!(part, Payload::CodeSectionStart { .. }) {
             let n = validator
@@ -744,9 +754,7 @@ pub(super) fn lower(
         }
         validator.payload(&part)?;
     }
-    let text = d.render(&out, alternate.as_ref().map(|(_, b)| b.as_slice()))?;
-    *globals = d.globals;
-    Ok(text)
+    Ok(())
 }
 
 // Provider types may move to satisfy supertype ordering. Only the
@@ -834,7 +842,8 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
     let mut types = vec![];
     let mut total = 0u32;
     let mut relocate = None;
-    let mut opaque = std::collections::BTreeSet::new();
+    let mut opaque = BTreeMap::new();
+    let mut projected = Draft::default();
     while !r.eof() {
         let id = r.read_u8()?;
         let raw = blob(&mut r)?;
@@ -894,7 +903,17 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
             }
         }
         out.push(id);
-        bytes(&mut out, raw)?;
+        if id == 10 && raw.iter().any(|b| matches!(b, 0xfc | 0xfd)) {
+            let mut d = Draft {
+                relocate: relocate.as_ref().map(|pass| &pass.indices),
+                ..Default::default()
+            };
+            bytes(&mut out, &d.rewrite(id, raw)?)?;
+            projected.calls = d.calls;
+            projected.max_source_func = d.max_source_func;
+        } else {
+            bytes(&mut out, raw)?;
+        }
     }
     if !found {
         if first {
@@ -914,8 +933,13 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
         pass.parse_core_module(&mut module, parser, &out)?;
         out = module.finish();
     }
-    Validator::new_with_features(WasmFeatures::all()).validate_all(&out)?;
-    let text = wasmprinter::print_bytes(out)?;
+    let text = if projected.calls.is_empty() {
+        Validator::new_with_features(WasmFeatures::all()).validate_all(&out)?;
+        wasmprinter::print_bytes(out)?
+    } else {
+        validate_projection(&out, &projected)?;
+        projected.render(&out, None)?
+    };
     if opaque.is_empty() {
         Ok(text)
     } else {

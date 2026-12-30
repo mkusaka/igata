@@ -28,7 +28,7 @@ fn identity(tokens: &[&str]) -> u32 {
         .filter(|t| matches!(**t, "i32" | "i64"))
         .fold(0, |bits, t| bits << 1 | u32::from(*t == "i64"))
 }
-fn payload(mut values: &[&str]) -> Res<String> {
+pub(super) fn payload(mut values: &[&str]) -> Res<String> {
     let mut fields = String::new();
     while let Some((&first, rest)) = values.split_first() {
         let n = if first == "(" {
@@ -50,7 +50,18 @@ fn payload(mut values: &[&str]) -> Res<String> {
         if matches!(first, "i8" | "i16") || values.get(..2) == Some(&["(", "mut"]) {
             return Err("private fields must be immutable value types".into());
         }
-        write!(fields, " (field {})", values[..n].join(" "))?;
+        // The provider layout disappears at an opaque import boundary.
+        // Check the value grammar here, before the WAT validator loses it.
+        let ty = values[..n].join(" ");
+        if !ty
+            .strip_prefix("vec.")
+            .is_some_and(|lane| super::flex::lanes::LANES.contains(&lane))
+        {
+            let transported = super::string_text::transport(&ty, false)?;
+            let buf = wast::parser::ParseBuffer::new(&transported)?;
+            wast::parser::parse::<wast::core::ValType>(&buf)?;
+        }
+        write!(fields, " (field {ty})")?;
         values = &values[n..];
     }
     Ok(fields)
@@ -66,6 +77,7 @@ pub(super) fn lower(text: &str) -> Res<String> {
     let mut next = 0u32;
     let mut names = BTreeMap::new();
     let mut hidden = BTreeMap::new();
+    let mut origins = BTreeMap::new();
     let mut indices = Vec::new();
     let mut out = String::from("(module ");
     let mut extras = 0u32;
@@ -95,13 +107,30 @@ pub(super) fn lower(text: &str) -> Res<String> {
                 return Err("duplicate type name".into());
             }
             if let ["(", kind @ ("private" | "igata.opaque"), values @ .., ")"] = body {
-                hidden.insert(index, *kind == "igata.opaque");
+                let opaque = *kind == "igata.opaque";
+                hidden.insert(index, opaque);
+                let fields = if opaque {
+                    let [key] = values else {
+                        return Err("expected opaque provider identity".into());
+                    };
+                    let key = key
+                        .strip_prefix('"')
+                        .and_then(|s| s.strip_suffix('"'))
+                        .filter(|s| {
+                            !s.is_empty() && s.bytes().all(|c| c == b'_' || c.is_ascii_hexdigit())
+                        })
+                        .ok_or("invalid opaque provider identity")?;
+                    origins.insert(index, key.to_owned());
+                    String::new()
+                } else {
+                    payload(values)?
+                };
                 fresh = true;
                 write!(
                     out,
                     "(type {} (struct {}))",
                     name.unwrap_or_default(),
-                    payload(values)?
+                    fields
                 )?;
             } else {
                 if body.contains(&"private") || body.contains(&"igata.opaque") {
@@ -145,7 +174,11 @@ pub(super) fn lower(text: &str) -> Res<String> {
     let mut result = String::from("(module ");
     let mut meta = String::new();
     for id in hidden.keys() {
-        write!(meta, "{id} ")?;
+        if let Some(name) = origins.get(id) {
+            write!(meta, "{id}:{name} ")?;
+        } else {
+            write!(meta, "{id} ")?;
+        }
     }
     for group in type_link::fields(&out)? {
         for (i, &word) in group.tokens.iter().enumerate() {
@@ -234,7 +267,9 @@ pub(super) fn validate(m: &Module, bodies: &[Body<'_>], bytes: &[u8]) -> Res<()>
         return Ok(());
     }
     for &i in &m.private {
-        if m.object.get(i) != Some(&true) || m.arrays.contains_key(&i) || m.canonical(i as u32) != i
+        if m.object.get(i) != Some(&true)
+            || m.arrays.contains_key(&i)
+            || !m.private.contains(&m.canonical(i as u32))
         {
             return Err("invalid private type identity".into());
         }
@@ -427,7 +462,11 @@ fn declarations(m: &Module, bytes: &[u8]) -> Res<()> {
 // The draft binary vocabulary can import an opaque type but cannot define
 // it. Use an empty layout while relocating indices and restore the private
 // declaration before the text pass validates any client access.
-pub(super) fn transport(source: &str, ids: &mut BTreeSet<usize>, restore: bool) -> Res<String> {
+pub(super) fn transport(
+    source: &str,
+    ids: &mut BTreeMap<usize, String>,
+    restore: bool,
+) -> Res<String> {
     let mut out = String::from("(module ");
     let mut current = 0usize;
     for group in type_link::fields(source)? {
@@ -441,11 +480,14 @@ pub(super) fn transport(source: &str, ids: &mut BTreeSet<usize>, restore: bool) 
         }
         for decl in type_link::declarations(std::slice::from_ref(&group))? {
             let (id, body) = split(&decl)?;
-            if restore && ids.contains(&current) {
-                write!(out, "(type {} (igata.opaque))", id.unwrap_or_default())?;
-            } else if let ["(", "igata.opaque", vals @ .., ")"] = body {
-                payload(vals)?;
-                ids.insert(current);
+            if restore && let Some(origin) = ids.get(&current) {
+                write!(
+                    out,
+                    "(type {} (igata.opaque {origin}))",
+                    id.unwrap_or_default()
+                )?;
+            } else if let ["(", "igata.opaque", origin, ")"] = body {
+                ids.insert(current, origin.to_string());
                 write!(out, "(type {} (struct))", id.unwrap_or_default())?;
             } else {
                 write!(out, "{} ", decl.join(" "))?;

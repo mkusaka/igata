@@ -16,7 +16,7 @@ enum Export {
 }
 #[derive(Default)]
 struct Catalog<'a> {
-    declarations: Vec<(String, Vec<&'a str>)>,
+    declarations: Vec<(Key, Vec<&'a str>)>,
     resolved: BTreeMap<Key, Target>,
     imports: BTreeMap<Key, (Key, Abstract)>,
     exports: BTreeMap<Key, Export>,
@@ -87,10 +87,12 @@ impl<'a> Catalog<'a> {
                 index: Some(self.declarations.len()),
                 heap,
             };
-            if self.imports.contains_key(&key) || self.resolved.insert(key, target).is_some() {
+            if self.imports.contains_key(&key)
+                || self.resolved.insert(key.clone(), target).is_some()
+            {
                 return Err("duplicate provider type".into());
             }
-            self.declarations.push((module.to_owned(), body.to_vec()));
+            self.declarations.push((key, body.to_vec()));
         }
         Ok(())
     }
@@ -148,8 +150,22 @@ impl<'a> Catalog<'a> {
     }
     fn emit(&self, source: &str) -> Res<(String, BTreeMap<String, String>)> {
         let mut provider = String::from("(module ");
-        for (index, (module, body)) in self.declarations.iter().enumerate() {
+        for (index, ((module, id), body)) in self.declarations.iter().enumerate() {
             write!(provider, "(type $p{index} ")?;
+            if let ["(", "private", values @ .., ")"] = body.as_slice() {
+                for &name in values {
+                    if name.starts_with('$')
+                        && !self
+                            .resolved
+                            .contains_key(&(module.clone(), name.to_owned()))
+                    {
+                        return Err("unknown private payload type".into());
+                    }
+                }
+                crate::private::payload(values)?;
+                write!(provider, r#"(igata.opaque "{}"))"#, origin(module, id))?;
+                continue;
+            }
             let mut prev = "";
             for &t in body {
                 if t.starts_with('$') && !matches!(prev, "field" | "param") {

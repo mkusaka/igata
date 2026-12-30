@@ -699,3 +699,42 @@ fn binary_provider_reexports_and_uses_an_imported_type() {
     fs::write(root.0.join("in.wasm"), bytes).unwrap();
     execute(&root, &opts, true);
 }
+
+#[test]
+fn opaque_layouts_are_validated_before_erasure() {
+    let root = Temp::new("opaque-payload");
+    let mut opts = igata::Options::default();
+    let path = root.0.join("in.wat");
+    for (i, field) in ["bogus", "i8", "(mut i32)", "(ref null $missing)", "(ref)"]
+        .iter()
+        .enumerate()
+    {
+        opts.type_providers.insert(
+            "p".into(),
+            format!(r#"(module (type $id (export "id") (private {field})))"#),
+        );
+        opts.type_providers.insert(
+            "proxy".into(),
+            r#"(module (import "p" "id" (type $id)) (export "id" (type $id)))"#.into(),
+        );
+        for name in ["p", "proxy"] {
+            fs::write(
+                &path,
+                format!(r#"(module (import "{name}" "id" (type $id)))"#),
+            )
+            .unwrap();
+            assert!(
+                igata::generate(&path, &root.0.join(format!("bad-{name}-{i}")), &opts).is_err(),
+                "accepted {field} from {name}"
+            );
+        }
+    }
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+           (type $id (export "id") (private (ref null $hidden) vec.i8 stringref))
+           (type $hidden (struct (field i32))))"#
+            .into(),
+    );
+    igata::generate(&path, &root.0.join("valid"), &opts).unwrap();
+}
