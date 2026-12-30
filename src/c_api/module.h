@@ -61,6 +61,12 @@ static inline wasm_trap_t *wasm_trap_new(wasm_store_t *store, const wasm_message
     if (t->owned) wasm_byte_vec_copy(&t->text, message);
     return t;
 }
+static inline wasm_trap_t *wasm_trap_copy(const wasm_trap_t *src) {
+    if (!src) return NULL;
+    wasm_trap_t *t = igata_trap(src->code);
+    if (t->owned) wasm_byte_vec_copy(&t->text, &src->text);
+    return t;
+}
 static inline wasm_module_t *igata_module_new(wasm_store_t *store) {
     if (!store) return NULL;
     wasm_module_t *m = (wasm_module_t *)malloc(sizeof *m);
@@ -74,6 +80,35 @@ static inline wasm_module_t *wasm_module_copy(const wasm_module_t *m) {
     if (copy) *copy = *m;
     return copy;
 }
+/* Bound the length decoder by the current section when reading its name. */
+static inline bool igata_read_u32(const uint8_t *bytes, size_t *at, size_t end, uint32_t *out) {
+    uint32_t n = 0;
+    for (unsigned shift = 0;; shift += 7) {
+        if (*at == end) return false;
+        uint8_t b = bytes[(*at)++];
+        if (shift == 28 && b > 15) return false;
+        n |= (uint32_t)(b & 127) << shift;
+        if (b < 128) { *out = n; return true; }
+    }
+}
+static inline bool igata_custom_name(const uint8_t *bytes, size_t at, size_t end) {
+    uint32_t n;
+    if (!igata_read_u32(bytes, &at, end, &n) || n > end - at) return false;
+    end = at + n;
+    while (at < end) {
+        uint8_t first = bytes[at++];
+        if (first < 128) continue;
+        if (first < 0xc2 || first > 0xf4) return false;
+        unsigned count = first < 0xe0 ? 1 : first < 0xf0 ? 2 : 3;
+        if (count > end - at) return false;
+        uint8_t next = bytes[at];
+        if ((first == 0xe0 && next < 0xa0) || (first == 0xed && next >= 0xa0) ||
+            (first == 0xf0 && next < 0x90) || (first == 0xf4 && next >= 0x90)) return false;
+        for (unsigned i = 0; i < count; ++i)
+            if ((bytes[at++] & 0xc0) != 0x80) return false;
+    }
+    return true;
+}
 static inline bool wasm_module_validate(wasm_store_t *store, const wasm_byte_vec_t *input) {
     if (!store || !input || !input->data || input->size < 8) return false;
     const uint8_t *bytes = (const uint8_t *)input->data;
@@ -83,15 +118,9 @@ static inline bool wasm_module_validate(wasm_store_t *store, const wasm_byte_vec
     while (at < input->size) {
         size_t start = at;
         uint8_t id = bytes[at++];
-        uint32_t n = 0;
-        for (unsigned shift = 0;; shift += 7) {
-            if (at == input->size) return false;
-            uint8_t b = bytes[at++];
-            if (shift == 28 && b > 15) return false;
-            n |= (uint32_t)(b & 127) << shift;
-            if (b < 128) break;
-        }
-        if (n > input->size - at) return false;
+        uint32_t n;
+        if (!igata_read_u32(bytes, &at, input->size, &n) || n > input->size - at) return false;
+        if (id == 0 && !igata_custom_name(bytes, at, at + n)) return false;
         at += n;
         if (id != 0) {
             size_t length = at - start;

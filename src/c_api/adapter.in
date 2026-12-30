@@ -62,7 +62,7 @@ fn deadline(ms: u64) -> Result<Option<Instant>, Trap> {
     }
 }
 
-pub type Callback = extern "C" fn(usize, u64, usize, Packet) -> Packet;
+pub type Callback = extern "C" fn(usize, usize, u64, usize, Packet) -> Packet;
 
 #[derive(Clone)]
 struct Bindings {
@@ -73,6 +73,19 @@ struct Bindings {
 
 thread_local! {
     static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
+    static TRAP_SLOT: Cell<usize> = const { Cell::new(0) };
+}
+
+// C owns the trap slot and the callback. Forward the slot unchanged on
+// this synchronous call, restoring any outer call on reentrant returns.
+struct TrapSlot(usize);
+impl TrapSlot {
+    fn enter(slot: usize) -> Self {
+        Self(TRAP_SLOT.replace(slot))
+    }
+}
+impl Drop for TrapSlot {
+    fn drop(&mut self) { TRAP_SLOT.set(self.0); }
 }
 
 impl Bindings {
@@ -88,7 +101,7 @@ impl Bindings {
             packet.high[i] = (arg >> 64) as u64;
         }
         let nested = IN_CALLBACK.replace(true);
-        let result = callback(self.context, self.id, index, packet);
+        let result = callback(self.context, TRAP_SLOT.get(), self.id, index, packet);
         IN_CALLBACK.set(nested);
         match result.error {
             0 if result.count <= 64 => Ok(result),
@@ -220,7 +233,8 @@ pub extern "C" fn igata_abi_defaults() -> Config {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option<Callback>) -> Status {
+pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option<Callback>, slot: usize) -> Status {
+    let _scope = TrapSlot::enter(slot);
     status(|| {
         let limits = Limits {
             fuel: config.fuel,
@@ -277,7 +291,8 @@ pub extern "C" fn igata_abi_drop(id: u64) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet) -> Packet {
+pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot: usize) -> Packet {
+    let _scope = TrapSlot::enter(slot);
     let mut invoke = || {
         let &(name, params, results, vector) = FUNCTIONS.get(index).ok_or(Trap::UnknownExport)?;
         if !matches!(RESOURCES.get(index), Some(Resource::Function)) {

@@ -1,13 +1,30 @@
 #include "igata.h"
 #include <assert.h>
 
+static wasm_store_t *store;
+
+static void assert_refused(const wasm_trap_t *trap) {
+    wasm_trap_t *copy = wasm_trap_copy(trap);
+    wasm_message_t text;
+    wasm_trap_message(copy, &text);
+    wasm_trap_delete(copy);
+    assert(text.size == 8 && !memcmp(text.data, "refused", 8));
+    wasm_name_delete(&text);
+}
+
 typedef struct { int bias, count, mode; wasm_instance_t *vm; } state;
 static wasm_trap_t *add(void *ctx, const wasm_val_vec_t *args, wasm_val_vec_t *results) {
     state *s = (state *)ctx;
     ++s->count;
     assert(args->size == 1 && results->size == 1 && args->data[0].kind == WASM_I32);
     if (s->vm) assert(igata_fuel(s->vm).error == 1);
-    if (s->mode == 1) return igata_trap(4);
+    if (s->mode == 1) {
+        wasm_message_t text;
+        wasm_name_new_from_string_nt(&text, "refused");
+        wasm_trap_t *trap = wasm_trap_new(store, &text);
+        wasm_name_delete(&text);
+        return trap;
+    }
     if (s->mode == 2) results->data[0] = igata_f32(1);
     else if (s->mode == 3) results->size = 0;
     else if (s->mode != 4) results->data[0] = igata_i32(args->data[0].of.i32 + s->bias);
@@ -21,6 +38,8 @@ static wasm_trap_t *mix(void *ctx, const wasm_val_vec_t *args, wasm_val_vec_t *r
     return NULL;
 }
 int main(void) {
+    wasm_engine_t *engine = wasm_engine_new();
+    store = wasm_store_new(engine);
     assert(igata_import_count() == 3);
     assert(igata_imports[2].signature.len == 4);
     assert(!memcmp(igata_imports[2].signature.name, "mix", 4));
@@ -37,6 +56,7 @@ int main(void) {
     f[2].callback = mix;
     a.mode = 1;
     assert(!igata_instance_with_imports(limits, f, 3, &trap) && trap->code == 4);
+    assert_refused(trap);
     wasm_trap_delete(trap);
     a.mode = 0;
     wasm_instance_t *vm = igata_instance_with_imports(limits, f, 3, &trap);
@@ -51,6 +71,7 @@ int main(void) {
         b.mode = i;
         trap = wasm_func_call(run, &empty, &results);
         assert(trap && trap->code == (i == 1 ? 4u : 1u));
+        if (i == 1) assert_refused(trap);
         assert(out[0].of.i32 == 42);
         wasm_trap_delete(trap);
     }
@@ -66,5 +87,7 @@ int main(void) {
     wasm_func_delete(run);
     wasm_func_delete(vec);
     wasm_instance_delete(vm);
+    wasm_store_delete(store);
+    wasm_engine_delete(engine);
     return 0;
 }
