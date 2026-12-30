@@ -21,6 +21,7 @@ mod reflect;
 pub use reflect::interface;
 mod objects;
 mod phase;
+mod private;
 pub mod rounding;
 pub mod runtime;
 pub mod simd;
@@ -38,6 +39,7 @@ type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 #[derive(Default)]
 struct Module {
     array_mut: std::collections::BTreeSet<usize>,
+    private: std::collections::BTreeSet<usize>,
     arrays: std::collections::BTreeMap<usize, StorageType>,
     constructors: std::collections::BTreeMap<u32, constructors::Constructor>,
     relaxed_dead_code: bool,
@@ -176,6 +178,11 @@ fn parse_profile<'a>(
         }
         use Payload::*;
         match p {
+            CustomSection(c) if c.name() == private::SECTION => {
+                for id in std::str::from_utf8(c.data())?.split_ascii_whitespace() {
+                    m.private.insert(id.parse()?);
+                }
+            }
             TypeSection(s) => {
                 for group in s {
                     let group = group?;
@@ -577,6 +584,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         return Err("floating point disabled by deterministic profile".into());
     }
     let (mut m, bodies) = parse_profile(&bytes, &o.wasm_profile, &literals)?;
+    private::validate(&m, &bodies, &bytes)?;
     #[cfg(feature = "components")]
     if matches!(component_plan, Some((_, true))) {
         m.cm_closures = m
@@ -689,6 +697,13 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     let signatures = m.funcs.iter().map(|&t| m.canonical(t)).collect::<Vec<_>>();
     writeln!(support, "pub static SIGNATURES:&[usize]=&{signatures:?};")?;
     objects::emit_subtyping(&m, &mut support)?;
+    if dynamic || !m.private.is_empty() {
+        let ids = m.private.iter().copied().collect::<Vec<_>>();
+        writeln!(
+            support,
+            "#[inline] pub fn gc_private(id:u32)->bool{{let ids:&[u32]=&{ids:?};ids.binary_search(&id).is_ok()}}"
+        )?;
+    }
     let mut driver = std::borrow::Cow::Borrowed(include_str!("driver.in"));
     let mut dispatch = std::borrow::Cow::Borrowed(include_str!("support.in"));
     if dynamic {

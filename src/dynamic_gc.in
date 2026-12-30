@@ -209,6 +209,7 @@ pub(super) fn accepts(rt: &mut Runtime, raw: u64, target: Ty) -> R<bool> {
         return Ok(target & REQUIRED == 0);
     }
     let actual = match kind(target) {
+        ANY if index(target).is_some() => rt.heap.type_id(raw).ok(),
         ANY | EXTERN | EXN => return Ok(true),
         I31 => return Ok(gc::is_i31(raw)),
         FUNC => function_signature(rt, usize::try_from(raw).map_err(|_| BAD)?).map(|i| i as u32),
@@ -226,7 +227,10 @@ pub(super) fn accepts(rt: &mut Runtime, raw: u64, target: Ty) -> R<bool> {
                     {
                         None
                     } else {
-                        rt.heap.type_id(raw).ok()
+                        rt.heap
+                            .type_id(raw)
+                            .ok()
+                            .filter(|&id| !crate::gc_private(id))
                     },
                 )
             };

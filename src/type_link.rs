@@ -146,6 +146,7 @@ fn composite<'a>(tokens: &[&'a str]) -> Res<(&'a str, bool)> {
     for pair in tokens.windows(2) {
         match pair {
             ["(", "shared"] => shared = true,
+            ["(", "private"] => return Ok(("any", false)),
             ["(", kind @ ("struct" | "array" | "func" | "cont")] => return Ok((kind, shared)),
             ["(", "sub" | "describes" | "descriptor"] => {}
             ["(", _] => break,
@@ -194,17 +195,25 @@ fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
     let mut types = BTreeMap::new();
     let mut exports = BTreeMap::new();
     let definitions = declarations(&fields)?;
+    let mut bindings = Vec::new();
     for field in &definitions {
-        if let ["(", "type", id, rest @ .., ")"] = field.as_slice()
-            && types.insert(name(id)?, rest).is_some()
-        {
-            return Err("duplicate provider type".into());
+        if let ["(", "type", id, rest @ .., ")"] = field.as_slice() {
+            let mut body = rest;
+            while let ["(", "export", key, ")", tail @ ..] = body {
+                bindings.push((*key, &field[2..3]));
+                body = tail;
+            }
+            if types.insert(name(id)?, body).is_some() {
+                return Err("duplicate provider type".into());
+            }
         }
     }
     for field in &fields {
-        let ["(", "export", key, "(", "type", ty @ .., ")", ")"] = field.tokens.as_slice() else {
-            continue;
-        };
+        if let ["(", "export", key, "(", "type", ty @ .., ")", ")"] = field.tokens.as_slice() {
+            bindings.push((*key, ty));
+        }
+    }
+    for (key, ty) in bindings {
         let layout = if let [id] = ty
             && id.starts_with('$')
         {
@@ -354,6 +363,7 @@ pub(super) struct Relocation {
     local_start: u32,
     pub(super) heaps: BTreeMap<u32, Abstract>,
     names: BTreeMap<String, Abstract>,
+    aliases: BTreeMap<String, String>,
 }
 impl Relocation {
     pub(super) fn index(&self, i: u32) -> Option<u32> {
@@ -370,6 +380,19 @@ impl Relocation {
     }
 }
 
+pub(super) fn renumber(source: &str, public: Vec<u32>, added: u32) -> Res<String> {
+    let local_start = u32::try_from(public.len())?
+        .checked_add(added)
+        .ok_or("type index overflow")?;
+    relocate(
+        source,
+        &Relocation {
+            public,
+            local_start,
+            ..Default::default()
+        },
+    )
+}
 fn relocate(source: &str, relocation: &Relocation) -> Res<String> {
     // Update numeric operands in the client only. Provider definitions use names.
     if relocation.identity() {
@@ -378,32 +401,38 @@ fn relocate(source: &str, relocation: &Relocation) -> Res<String> {
     use std::fmt::Write;
     let mut linked = String::with_capacity(source.len());
     let mut prev = [""; 2];
+    let mut env_types = false;
     for token in Lexer::new(source).iter(0) {
         let token = token?;
         let word = token.src(source);
-        let index = matches!(
-            prev[1],
-            "ref"
-                | "null"
-                | "exact"
-                | "ref.null"
-                | "type"
-                | "sub"
-                | "final"
-                | "call_ref"
-                | "return_call_ref"
-                | "cont"
-                | "cont.new"
-                | "cont.bind"
-                | "resume"
-                | "resume_throw"
-                | "resume_throw_ref"
-                | "ref.get_desc"
-                | "descriptor"
-                | "describes"
-                | "switch"
-                | "ref.freeze"
-        ) || prev[1].starts_with("struct.")
+        let index = env_types
+            || prev[0] == "func.new"
+            || matches!(
+                prev[1],
+                "ref"
+                    | "null"
+                    | "exact"
+                    | "ref.null"
+                    | "type"
+                    | "sub"
+                    | "final"
+                    | "call_ref"
+                    | "return_call_ref"
+                    | "cont"
+                    | "cont.new"
+                    | "cont.bind"
+                    | "resume"
+                    | "resume_throw"
+                    | "resume_throw_ref"
+                    | "private.new"
+                    | "private.get"
+                    | "ref.get_desc"
+                    | "descriptor"
+                    | "describes"
+                    | "switch"
+                    | "ref.freeze"
+            )
+            || prev[1].starts_with("struct.")
             || prev[1].starts_with("array.")
             || (matches!(prev[1], "seqcst" | "acqrel")
                 && (prev[0].starts_with("struct.atomic.") || prev[0].starts_with("array.atomic.")))
@@ -412,7 +441,9 @@ fn relocate(source: &str, relocation: &Relocation) -> Res<String> {
                 "array.copy" | "array.new_array" | "cont.bind" | "ref.freeze"
             );
         let heap_position = matches!(prev[1], "ref" | "null" | "ref.null");
-        if index
+        if index && let Some(alias) = relocation.aliases.get(word) {
+            linked.push_str(alias);
+        } else if index
             && word.starts_with('$')
             && let Some(ty) = relocation.names.get(word)
         {
@@ -443,6 +474,10 @@ fn relocate(source: &str, relocation: &Relocation) -> Res<String> {
             token.kind,
             TokenKind::Whitespace | TokenKind::BlockComment | TokenKind::LineComment
         ) {
+            // A type list in an environment has several consecutive operands.
+            env_types = word == "type"
+                || (env_types
+                    && (word.starts_with('$') || matches!(token.kind, TokenKind::Integer(_))));
             prev = [prev[1], word];
         }
     }
@@ -479,6 +514,7 @@ fn link_named(
     // Resolve names only inside the provider namespace. A same-spelled
     // consumer declaration cannot satisfy a missing import.
     let mut aliases = BTreeMap::new();
+    let mut repeated = BTreeMap::new();
     for (pos, field) in fields.iter().enumerate() {
         if let ["(", "import", module, key, "(", "type", id, ..] = field.tokens.as_slice() {
             let module = string(module)?;
@@ -504,11 +540,15 @@ fn link_named(
                 relocation.names.insert(id.to_string(), def.heap);
                 continue;
             }
-            aliases
+            let &(first, alias) = &*aliases
                 .entry(module)
                 .or_insert_with(BTreeMap::new)
                 .entry(def.name)
                 .or_insert((index, *id));
+            if first != index {
+                repeated.insert(index, first);
+                relocation.aliases.insert(id.to_string(), alias.to_owned());
+            }
         }
     }
     let mut order = Vec::with_capacity(imports.len());
@@ -537,7 +577,7 @@ fn link_named(
     let mut arranged = Vec::with_capacity(order.len());
     for &src in &order {
         indices[src] = relocation.local_start;
-        if !relocation.heaps.contains_key(&u32::try_from(src)?) {
+        if !repeated.contains_key(&src) && !relocation.heaps.contains_key(&u32::try_from(src)?) {
             relocation.local_start = relocation
                 .local_start
                 .checked_add(1)
@@ -556,6 +596,9 @@ fn link_named(
         for (pos, _) in map.values_mut() {
             *pos = imports[positions[*pos]].0;
         }
+    }
+    for (at, first) in repeated {
+        indices[at] = indices[first];
     }
     indices.truncate(indices.len() - hidden as usize);
     if hidden == 0
@@ -602,7 +645,7 @@ fn link_named(
             if !bound.admits(def.heap) {
                 return Err("provider type does not satisfy the import bound".into());
             }
-            if def.name.is_empty() {
+            if def.name.is_empty() || relocation.aliases.contains_key(ty) {
                 at = field.end;
                 continue;
             }
@@ -611,7 +654,9 @@ fn link_named(
             let inside = pos <= group_end && group_end != 0;
             for (i, &t) in def.tokens.iter().enumerate() {
                 let binding = i > 0 && matches!(def.tokens[i - 1], "field" | "param");
-                let word = if binding || !t.starts_with('$') {
+                let word = if t == "private" {
+                    "igata.opaque"
+                } else if binding || !t.starts_with('$') {
                     t
                 } else if t == def.name {
                     ty

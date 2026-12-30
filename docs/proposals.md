@@ -84,7 +84,7 @@ offsets or source names. Do not reuse offset-based profiles across dialects.
 | [flexible-vectors](https://github.com/WebAssembly/flexible-vectors/blob/5761d26589e0cc130634ff3b9f94d772a746f9b4/proposals/flexible-vectors/BinaryFlexibleVectors.md) | The 311 first-tier assignments use six lane prefixes and unsigned LEB opcodes. Lane immediates are bounds checked. All six types currently target v128. |
 | [stringref](https://github.com/WebAssembly/stringref/blob/a64917cd5346f8704e614c4825ebf05737ac5e64/proposals/stringref/Overview.md) | String section 14, all 39 instruction assignments (executed in [binary E2E tests](../tests/binary_draft.rs) including GC arrays and views), function signatures, global literals, active and passive null element segments, locals and views. Decode and check WTF-8 even for unused literals. Expanded literals have a 32 MiB ceiling. |
 | [jit-interface](https://github.com/WebAssembly/jit-interface/blob/92ca4e20bd8d3c8cc36b5d84af3a638e5451453f/proposals/jit-interface/Explainer.md) | Section 14 environments with function, table, memory, global, tag and type imports and subopcode 39. Data segments can supply AOT hints. Runtime bodies use the same checked decoder as text input. |
-| [type-imports](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md) | An initial kind-5 import section precedes defined types. Each external provider may be WAT or a binary with kind-5 type exports. Imported layouts occupy the first type indices, including mutually recursive arrays and structs. |
+| [type-imports](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md) | An initial kind-5 import section precedes defined types. Each external provider may be WAT or a binary with kind-5 type exports. Client indices place imports before local types. The linker relocates recursive definitions, shared layouts and abstract heap references. |
 
 The [binary execution suite](../tests/binary_draft.rs) assembles inputs
 from bytes and executes the resulting Rust. The [vector matrix](../tests/flex.rs)
@@ -177,8 +177,24 @@ draft binary encodings are outside these tests.
   substitute the heap type in reference positions, preserving nullability
   without adding a dummy layout. Checks cover top types, bottom types,
   intermediate GC types and separate shared and private heaps.
-  The linker exposes concrete layouts after linking. It does not
-  implement dynamic type identity.
+  Multiple aliases of one exported type share the same identity. Providers
+  are selected at build time. There is no host callback to create a new
+  nominal type at instantiation.
+- [Private value types](../src/private.rs) follow the post-MVP text grammar
+  in the [type imports overview](https://github.com/WebAssembly/proposal-type-imports/blob/13d907c9134c2549d99c8e0025832d577a5b275a/proposals/type-imports/Overview.md).
+  A defining module can construct `(type $Key (private i32))` values with
+  `private.new $Key` and read the payload with `private.get $Key 0`.
+  An importing module can pass and test references to the type but cannot
+  inspect or construct its payload. The text linker recognizes both
+  `(type $Key (export "Key") (private i32))` and a separate export.
+  Each group receives a distinct recursion signature to prevent structural
+  equivalence. Body validation and runtime cast tests exclude the `eq`
+  and `struct` supertypes of the underlying immutable storage. The
+  [execution tests](../tests/private_types.rs) include recursive references,
+  aliases, same-shaped types from separate providers and malformed accesses.
+  A binary client can also import a private WAT provider type as an opaque
+  reference. The draft assigns no binary opcodes to private definitions or instructions.
+  Igata accepts these spellings in WAT only.
 - [JIT interface](../tests/guests/environment_live.wat) supports runtime
   `func.new` bodies in private and shared memory. Named environments bind
   functions, memories, globals, tables, tags and types, including GC

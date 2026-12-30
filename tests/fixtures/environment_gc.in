@@ -14,6 +14,13 @@ fn main() {
         vm.export_install(n)?;
         vm.export_run(v)
     };
+    // A runtime body can test nominal identity without gaining access to
+    // the payload or recognizing its lowered representation as a struct.
+    for (target, expected) in [(13, 1), (14, 0), (0x6b, 0), (0x6d, 0), (0x6e, 1)] {
+        assert_eq!(run(&[0, 32, 0, 16, 2, 251, 20, target], 42), Ok(expected));
+    }
+    assert!(run(&[0, 32, 0, 16, 2, 251, 2, 13, 0], 42).is_err());
+    assert!(run(&[0, 32, 0, 251, 0, 13, 26, 65, 1], 42).is_err());
     assert_eq!(run(&[0, 32, 0, 210, 0, 20, 0], 21), Ok(42));
     assert_eq!(run(&[0, 32, 0, 210, 0, 21, 0], 21), Ok(42));
     assert_eq!(run(&[0, 32, 0, 210, 1, 20, 6, 251, 2, 3, 0], 42), Ok(42));

@@ -281,6 +281,8 @@ fn concrete(m: &Module, t: u32) -> u64 {
     let i = t as usize;
     let kind = if m.arrays.contains_key(&i) {
         0x6a
+    } else if m.private.contains(&i) {
+        0x6e
     } else if m.object[i] {
         0x6b
     } else if m.continuations.contains_key(&t) {

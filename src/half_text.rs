@@ -41,10 +41,15 @@ pub fn fallback(
     // Each stage appends its helpers after the previous stage. Probe
     // passes discount the inner helper suffix to preserve function IDs.
     let mut draft = false;
+    let mut private = false;
     let mut phase = false;
     let mut jit = false;
     for token in Lexer::new(text).iter(0) {
         let word = token?.src(text);
+        private |= matches!(
+            word,
+            "private" | "igata.opaque" | "private.new" | "private.get"
+        );
         phase |= word == "phase";
         jit |= matches!(word, "func.new" | "env");
         draft |= word == "ref.freeze"
@@ -56,6 +61,14 @@ pub fn fallback(
             || word.ends_with("_floor")
             || word.ends_with("_trunc");
     }
+    let normalized;
+    let text = if private {
+        normalized = super::private::lower(text)?;
+        draft = true;
+        normalized.as_str()
+    } else {
+        text
+    };
     if phase {
         let (lowered, env) = super::phase::lower(text)?;
         return if jit {
@@ -199,10 +212,13 @@ pub fn encode(text: &str) -> Res<Vec<u8>> {
         }
     }
     let mut buf = parser::ParseBuffer::new(&input)?;
-    buf.track_instr_spans(true);
+    buf.track_instr_spans(!marks.is_empty());
     let Wat::Module(mut m) = parser::parse(&buf)? else {
         return Err("expected a core module".into());
     };
+    if marks.is_empty() {
+        return Ok(m.encode()?);
+    }
     let mut ops = Vec::new();
     if let ModuleKind::Text(fields) = &m.kind {
         for field in fields {

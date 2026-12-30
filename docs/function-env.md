@@ -303,6 +303,6 @@ functions and checking for torn snapshots.
 The [runtime heap test](../tests/fixtures/environment_gc.in) passes
 references across typed static and dynamic calls. It checks custom
 descriptor identity, both branch directions, packed arrays, shared
-layouts and wrong-type rejections, then forces 200 collections with
+layouts, nominal private values and wrong-type rejections, then forces 200 collections with
 a reference reachable from a global. Four worker instances also add to
 a shared counter using the same runtime function.

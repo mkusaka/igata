@@ -340,6 +340,12 @@ pub(super) fn test(m: &Module, ty: HeapType, slot: usize, nullable: bool) -> Res
         }
         HeapType::Abstract { ty, .. } => match ty {
             Any | Func | Extern | Exn => "true".into(),
+            Eq if !m.private.is_empty() => {
+                format!("gc::is_i31({r})||rt.heap.type_id({r}).is_ok_and(|id|!gc_private(id))")
+            }
+            Struct if !m.private.is_empty() => format!(
+                "rt.heap.type_id({r}).is_ok_and(|id|!gc_private(id))&&!rt.heap.is_array({r})"
+            ),
             Eq => format!("gc::is_i31({r})||rt.heap.type_id({r}).is_ok()"),
             Struct => format!("rt.heap.type_id({r}).is_ok()&&!rt.heap.is_array({r})"),
             Array => format!("rt.heap.is_array({r})"),

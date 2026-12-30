@@ -393,3 +393,182 @@ fn concrete_layout_and_abstract_export_share_the_type_index_space() {
     .unwrap();
     execute(&root, &opts, false);
 }
+
+#[test]
+fn nominal_private_values_hide_their_representation() {
+    let root = Temp::new("private-identity");
+    let opts = igata::Options::default();
+    let path = root.0.join("in.wasm");
+    let client = r#"(module
+      (type $a (export "Secret") (private i32))
+      (type $b (private i32))
+      (type $copy (struct (field i32)))
+      (type (func (result i32)))
+      (func (export "run") (type 3) (local $v anyref)
+          (local.set $v (private.new $a (i32.const 42)))
+          local.get $v ref.test (ref $b) if unreachable end
+          local.get $v ref.test (ref 2) if unreachable end
+          local.get $v ref.test (ref struct) if unreachable end
+          local.get $v ref.test (ref eq) if unreachable end
+          local.get $v ref.cast (ref 0) private.get 0 0))"#;
+    for bad in [
+        client.replace("private.new", "struct.new"),
+        client.replace("private.get", "struct.get"),
+        client.replace("private.get 0 0", "private.get 1 0"),
+        client.replace("private.get 0 0", "private.get 0 1"),
+        client.replace("private i32", "private i8"),
+        client.replace("$v anyref", "$v eqref"),
+    ] {
+        fs::write(&path, &bad).unwrap();
+        assert!(
+            igata::generate(&path, &root.0.join("bad"), &opts).is_err(),
+            "accepted {bad}"
+        );
+    }
+    fs::write(&path, client).unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn private_type_imports_are_opaque() {
+    let root = Temp::new("private-opaque");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+      (type $id (export "id") (private i32)))"#
+            .into(),
+    );
+    let path = root.0.join("in.wasm");
+    let client = r#"(module
+        (import "p" "id" (type $id))
+        (type $local (private i32))
+        (func (export "run") (result i32)
+          i32.const 42 private.new $local
+          i32.const 1 private.new $local ref.test (ref $id) if unreachable end
+          private.get $local 0))"#;
+    for bad in [
+        client.replace("(type $id)", "(type $id (sub eq))"),
+        client.replace("private.new $local", "private.new $id"),
+        client.replace("private.new $local", "struct.new $id"),
+        client.replace("private.get $local", "private.get $id"),
+    ] {
+        fs::write(&path, bad).unwrap();
+        assert!(igata::generate(&path, &root.0.join("bad"), &opts).is_err());
+    }
+    fs::write(&path, client).unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn duplicate_private_imports_share_the_original_identity() {
+    let root = Temp::new("private-alias");
+    let mut opts = igata::Options::default();
+    let provider = r#"(module (type $secret (export "a") (export "b") (private i64)))"#;
+    opts.type_providers.insert("p".into(), provider.into());
+    opts.type_providers.insert("q".into(), provider.into());
+    let client = r#"(module
+        (import "p" "a" (type $left))
+        (import "p" "b" (type $right))
+        (import "q" "a" (type $other))
+        (type (func (result i32)))
+        (func $pass (param (ref null $left)) (result (ref null $right)) local.get 0)
+        (func (export "run") (type 3)
+          ref.null 1 call $pass ref.is_null i32.const 41 i32.add))"#;
+    let path = root.0.join("in.wasm");
+    fs::write(
+        &path,
+        client.replace("(result (ref null $right))", "(result (ref null $other))"),
+    )
+    .unwrap();
+    assert!(igata::generate(&path, &root.0.join("bad"), &opts).is_err());
+    fs::write(&path, client).unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn recursive_private_fields_preserve_value_types_and_nominal_casts() {
+    let root = Temp::new("private-recursive");
+    let opts = igata::Options::default();
+    fs::write(
+        root.0.join("in.wasm"),
+        r#"(module
+      (rec (type $node (private i32 (ref null $node) i64 f64))
+           (type $peer (private i32 (ref null $node) i64 f64)))
+      (global $root (mut (ref null $node)) ref.null $node)
+      (func $new (param i32)
+        (global.set $root (private.new $node (local.get 0) (global.get $root)
+          (i64.const 10) (f64.const 3.0))))
+      (func (export "run") (result i32)
+        i32.const 32 call $new i32.const 7 call $new
+        global.get $root ref.test (ref $peer) if unreachable end
+        global.get $root private.get $node 1 private.get $node 0
+        global.get $root private.get $node 2 i32.wrap_i64 i32.add))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn private_initializers_and_subtypes_do_not_expose_the_payload() {
+    let root = Temp::new("private-initializer");
+    let opts = igata::Options::default();
+    let path = root.0.join("in.wasm");
+    for bad in [
+        "(global eqref i32.const 42 private.new $id)",
+        "(global structref ref.null $id)",
+        "(type $a (array eqref)) (global (ref $a) i32.const 42 private.new $id i32.const 1 array.new $a)",
+        "(type $s (struct (field eqref))) (global (ref $s) i32.const 42 private.new $id struct.new $s)",
+        "(type $a (sub (struct (field eqref)))) (type $b (sub $a (struct (field (ref $id)))))",
+        "(type $a (sub (func (result structref)))) (type $b (sub $a (func (result (ref $id)))))",
+    ] {
+        fs::write(&path, format!("(module (type $id (private i32)) {bad})")).unwrap();
+        let err = igata::generate(&path, &root.0.join("bad"), &opts).unwrap_err();
+        assert!(err.contains("private values"), "{bad}: {err}");
+    }
+    fs::write(
+        &path,
+        r#"(module
+       (type $id (private i32))
+       (global $start anyref i32.const 42 private.new $id)
+       (func (export "run") (result i32)
+         global.get $start ref.cast (ref $id) private.get $id 0))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn binary_clients_can_reference_but_not_construct_a_private_wat_export() {
+    let root = Temp::new("binary-private");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module (type $key (export "k") (private i64)))"#.into(),
+    );
+    opts.binary_draft = "type-imports".into();
+    let path = root.0.join("in.wasm");
+    for (op, positive) in [(&[0xfb, 1, 0][..], false), (&[0xd0, 0][..], true)] {
+        let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+        for (id, part) in [
+            (2, &[1, 1, b'p', 1, b'k', 5, 0, 0x6e][..]),
+            (1, &[1, 0x60, 0, 1, 0x7f]),
+            (3, &[1, 1]),
+            (7, &[1, 3, b'r', b'u', b'n', 0, 0]),
+        ] {
+            bytes.extend([id, part.len() as u8]);
+            bytes.extend(part);
+        }
+        let n = 6 + op.len() as u8;
+        bytes.extend([10, n + 2, 1, n, 0]);
+        bytes.extend(op);
+        bytes.extend([0xd1, 0x41, 41, 0x6a, 11]);
+        fs::write(&path, bytes).unwrap();
+        if positive {
+            execute(&root, &opts, true);
+        } else {
+            let err = igata::generate(&path, &root.0.join("bad"), &opts).unwrap_err();
+            assert!(err.contains("private type has no public fields"), "{err}");
+        }
+    }
+}

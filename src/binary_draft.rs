@@ -812,6 +812,7 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
     let mut types = vec![];
     let mut total = 0u32;
     let mut relocate = None;
+    let mut opaque = std::collections::BTreeSet::new();
     while !r.eof() {
         let id = r.read_u8()?;
         let raw = blob(&mut r)?;
@@ -837,6 +838,11 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
             done(&s)?;
             imports.push(')');
             let (text, indices) = type_link::expand(&imports, providers)?;
+            let text = if text.contains("igata.opaque") {
+                private::transport(&text, &mut opaque, false)?
+            } else {
+                text
+            };
             let linked = wat::parse_str(text)?;
             let mut section = BinaryReader::new(&linked[8..], 8);
             if section.eof() && !indices.heaps.is_empty() {
@@ -901,7 +907,12 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
         out = module.finish();
     }
     Validator::new_with_features(WasmFeatures::all()).validate_all(&out)?;
-    Ok(wasmprinter::print_bytes(out)?)
+    let text = wasmprinter::print_bytes(out)?;
+    if opaque.is_empty() {
+        Ok(text)
+    } else {
+        private::transport(&text, &mut opaque, true)
+    }
 }
 
 // Read only the declared layouts and exported type names. Provider code is
