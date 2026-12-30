@@ -105,6 +105,13 @@ batching. The intervals exclude data preparation and result checks.
 ## Upstream follow-up through c19d65c2
 
 The upstream experiments cover several independent decisions.
+The same revision also expands regression coverage. Igata's
+[typed cleanup fixture](../tests/guests/legacy_cleanup.wat) includes
+both unreachable and active handlers, nested rethrows to either depth
+and a delegate that skips an intermediate handler. Its
+[driver](../tests/legacy_cleanup.rs) uses abort builds with warnings
+denied, verifies cleanup side effects and retries after fuel exhaustion.
+The [thread suite](threads.md) compares all atomic widths with V8.
 
 - [Depth tracking](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/call-depth-self-field.md)
   and [nested control flow](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/flatten-vs-nested.md)
