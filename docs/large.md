@@ -161,7 +161,7 @@ MAP_FROM_ARRAY, typed catalog columns and Rust parameters. The CLI prints
 arrays of key/value records to preserve key types. Operations include
 lookup, membership, sorted keys, values and entries, filtering, immutable
 insertion, replacement with a lambda and deletion. Folded literals use
-a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
+a reusable guest ValueProto. Timestamp keys and nested values use serialized seconds and nanoseconds. MAP_FROM_ARRAY can construct timestamp maps
 through ordinary expression evaluation.
 
 [Row pattern matching](../scripts/workloads/googlesql_recognize.rs) uses
@@ -415,8 +415,15 @@ THEN RETURN. It materializes both storage modes in memory. Column renames
 preserve dependencies. Drop dependent expressions before removing or
 retyping an input. CTAS with a declared column list recomputes generated
 columns. ALTER TABLE ADD COLUMN also backfills generated values. ALTER
-COLUMN DROP GENERATED retains the last computed values. STORED VOLATILE
-and identity columns remain unsupported.
+COLUMN DROP GENERATED retains the last computed values. STORED VOLATILE expressions remain unsupported.
+
+IDENTITY columns allocate integer values during row construction, including
+INSERT SELECT. The cursor belongs to the catalog snapshot. A failed statement
+or transaction discards issued values. Both directions of INCREMENT BY,
+bounds, exhaustion and CYCLE are covered by the [catalog tests](../scripts/workloads/googlesql_constraints.rs).
+CREATE TABLE COPY and CLONE materialize independent snapshots of source
+rows and rules, including identity cursors. A WHERE filter can restrict
+a clone. CLONE DATA INTO appends selected rows using target validation.
 
 Parameterized STRING and BYTES columns enforce character and byte lengths,
 respectively. NUMERIC(p,s) and BIGNUMERIC(p,s) round to the declared scale
@@ -1038,3 +1045,14 @@ from points. Non-default repair, planar edge interpretation, complex KML,
 large oriented polygon interiors and some mixed-dimension overlays remain
 outside the tested subset. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
+
+### Sliding frames
+
+Bounded MIN, MAX, BIT_AND, BIT_OR, BIT_XOR, LOGICAL_AND and LOGICAL_OR
+over plain columns or constants use two stacks of partial reductions.
+Each row moves between stacks at most once for monotone frame endpoints.
+The implementation resets the stacks on a backward boundary. It charges
+the query for retained values and preserves NULL on empty frames.
+The [window regression](../scripts/workloads/googlesql_execute.rs) checks
+10,000 ordered rows with up to 4,021 inputs per output and compares
+the transition points with independent integer reductions.
