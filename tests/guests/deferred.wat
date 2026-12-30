@@ -2,9 +2,14 @@
   (import "host" (func $host async (param "arg" u32) (result u32)))
   (component $service
     (import "host" (func $host async (param "arg" u32) (result u32)))
-    (core module $data (memory (export "m") 1))
+    (core module $data (memory (export "m") 1) (table (export "entries") 1 funcref))
     (core instance $d (instantiate $data))
     (alias core export $d "m" (core memory $m))
+    (alias core export $d "entries" (core table $entries))
+    (core type $entry (func (param i32)))
+    (core func $create (canon thread.new-indirect $entry $entries))
+    (core func $later (canon thread.resume-later))
+    (core func $suspend (canon thread.suspend))
     (type $data-in (future u32))
     (core func $read (canon future.read $data-in (memory $m)))
     (core func $release (canon future.drop-readable $data-in))
@@ -20,6 +25,9 @@
     (core func $drop (canon waitable-set.drop))
     (core func $finish (canon subtask.drop))
     (core instance $ops
+      (export "create" (func $create))
+      (export "later" (func $later))
+      (export "suspend" (func $suspend))
       (export "index" (func $index))
       (export "read" (func $read)) (export "release" (func $release))
       (export "resolve" (func $resolve)) (export "cancel" (func $cancel))
@@ -29,6 +37,10 @@
       (export "wait" (func $wait)) (export "drop" (func $drop))
       (export "finish" (func $finish)))
     (core module $work
+      (import "data" "entries" (table 1 funcref))
+      (import "ops" "create" (func $create (param i32 i32) (result i32)))
+      (import "ops" "later" (func $later (param i32)))
+      (import "ops" "suspend" (func $suspend (result i32)))
       (import "data" "m" (memory 1))
       (import "ops" "read" (func $read (param i32 i32) (result i32)))
       (import "ops" "release" (func $release (param i32)))
@@ -63,8 +75,16 @@
         call $index local.get 1 i32.ne if unreachable end
         local.get 0 i32.const 77 i32.eq if unreachable end
         local.get 0 i32.const 3 i32.mul)
+      (global $parent (mut i32) i32.const 0)
+      (elem (i32.const 0) func $worker)
+      (func $worker (param i32)
+        local.get 0 call $pause call $pause global.set $state
+        global.get $parent call $later)
       (func (export "stack") (param i32)
-        local.get 0 call $pause call $pause call $resolve)
+        call $index global.set $parent
+        i32.const 0 local.get 0 call $create call $later
+        call $suspend drop
+        global.get $state call $resolve)
       (func (export "start") (param i32) (result i32)
         local.get 0 global.set $state i32.const 1)
       (func (export "callback") (param i32 i32 i32) (result i32)

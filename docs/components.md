@@ -308,16 +308,18 @@ object keeps the identity of the original object.
 
 | Boundary | Supported bindings |
 |---|---|
-| Root imports | Functions, interface instances and types |
+| Root imports | Functions, interface instances, values and types |
 | Nested instantiation arguments | Functions, instances, types, core modules, component definitions and values produced by earlier starts |
 | Outer aliases | Core modules, component definitions and types |
 | Instance members | Functions, types and values |
 | Public invocation | Lifted functions by name or `interface#function`, exported values via `take_component_value` |
 
 A core module or component definition can be passed to a nested
-instantiation. It cannot be exported as a runtime object. Direct re-export
-of an imported host function or host interface is unsupported. A guest can
-wrap an imported function using canonical lowering and lifting.
+instantiation. It cannot be exported as a runtime object. [Re-exported functions](../tests/guests/reexport.wat)
+forward calls to the original host name, including members of a renamed
+interface. Forwarding checks both input and result values. Async exports
+drive the host token and propagate cancellation on each poll. No linear
+memory is needed on this path.
 
 The [nested guest](../tests/guests/nested.wat) instantiates one worker twice.
 Its client imports an interface and two functions, then lowers those functions
@@ -352,8 +354,10 @@ subtask so a stale token cannot resume a different child.
 
 Each component instance admits one active task, including a suspended task.
 A second entry into that instance traps. Other instances in the same graph
-can run. A stackful child with additional live cooperative threads drives
-its local scheduler before it can suspend back to the parent. The stackful
+can run. A stackful child schedules runnable siblings before
+deferring to the parent. A worker can yield across parent calls while
+its implicit thread is parked. The deferred guest checks this from
+inside two nested core continuations. The stackful
 bridge parks the entire core continuation chain on a deferred wait. Callback waits are handled at the
 callback boundary. Backpressure rejects new async entries without queuing
 them. There is no background executor advancing nested tasks between polls.

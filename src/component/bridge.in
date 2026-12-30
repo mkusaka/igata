@@ -97,7 +97,9 @@ impl<H: Host> Instance<H> {
                 task.bridge_token.is_some()
                     && task.nesting == r.nesting
                     && task.threads.as_ref().is_none_or(|group| {
-                        group.active == group.implicit && group.parked.is_empty()
+                        // Keep runnable siblings local. If the last runnable
+                        // worker blocks, the parent can supply its event.
+                        group.ready.is_empty() && group.waiting.is_empty()
                     })
                     && task.result.is_none()
                     && LIFT
