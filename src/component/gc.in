@@ -164,13 +164,7 @@ impl<H: Host> Instance<H> {
             // Every bit pattern is valid for numeric lists. Delay decoding
             // until a destination with a different core type needs a copy.
             // Character, bool, enum and flag arrays still require validation.
-            let width = match element {
-                T::U8 | T::S8 => 1,
-                T::U16 | T::S16 => 2,
-                T::U32 | T::S32 | T::F32 => 4,
-                T::U64 | T::S64 | T::F64 => 8,
-                _ => 0,
-            };
+            let width = numeric_width(*element);
             if width != 0 {
                 let n = usize::try_from(rt.heap.array_len(raw)?).map_err(|_| LIMIT)?;
                 debit(budget, n.checked_mul(width).ok_or(LIMIT)?)?;
@@ -284,6 +278,10 @@ impl<H: Host> Instance<H> {
                 } else {
                     Ok(V::Bytes(bytes.collect()))
                 }
+            }
+            T::List(t) if array && numeric_width(*t) != 0 => {
+                let words = rt.heap.array_slice(raw, 0, n as u64)?;
+                Ok(V::List(numeric_values(*t, words, budget)?))
             }
             T::List(_) | T::Product(_) => {
                 if n > *budget / std::mem::size_of::<V>() {
@@ -456,8 +454,16 @@ impl<H: Host> Instance<H> {
                     return Err(LIMIT);
                 }
                 fields.try_reserve_exact(vs.len()).map_err(|_| LIMIT)?;
-                for value in vs {
-                    fields.push(self.gc_lower(sig, *t, children[0], value, budget, roots)? as u128);
+                if numeric_width(*t) != 0 {
+                    *budget -= vs.len() * std::mem::size_of::<V>();
+                    for value in vs {
+                        fields.push(u128::from(scalar_bits(*t, value).ok_or(BAD)?));
+                    }
+                } else {
+                    for value in vs {
+                        let word = self.gc_lower(sig, *t, children[0], value, budget, roots)?;
+                        fields.push(u128::from(word));
+                    }
                 }
             }
             _ => return Err(BAD),
@@ -629,17 +635,14 @@ impl<H: Host> Instance<H> {
         let mut words = Vec::with_capacity(values.len());
         for value in values {
             let word = self.gc_lower(sig, t, fields[0], value, &mut budget, &mut roots)?;
-            words.push(word);
+            words.push(u128::from(word));
         }
-        for (i, word) in words.into_iter().enumerate() {
-            if array {
-                self.rt
-                    .heap
-                    .array_set(obj, (b.ptr + i) as u64, word as u128)?;
-            } else {
-                self.rt.heap.struct_set(obj, 0, word as u128)?;
-            }
+        if array {
+            self.rt.heap.array_write_slice(obj, b.ptr as u64, &words)
+        } else if let [word] = words.as_slice() {
+            self.rt.heap.struct_set(obj, 0, *word)
+        } else {
+            Err(BAD)
         }
-        Ok(())
     }
 }

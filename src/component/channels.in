@@ -332,20 +332,7 @@ impl<H: Host> Instance<H> {
             return Ok(());
         };
         let t = element(ty)?;
-        let numeric = matches!(
-            t,
-            T::Unit
-                | T::U8
-                | T::S8
-                | T::U16
-                | T::S16
-                | T::U32
-                | T::S32
-                | T::U64
-                | T::S64
-                | T::F32
-                | T::F64
-        );
+        let numeric = t == T::Unit || numeric_width(t) != 0;
         if !numeric && !t.channel_payload() {
             return Err(BAD);
         }
@@ -571,28 +558,37 @@ impl<H: Host> Instance<H> {
         }
         self.rt.tick(count as u64)?;
         let mut budget = MAX_BYTES;
-        let mut out = Vec::with_capacity(count);
-        let mut tmp = Vec::new();
-        for i in 0..count {
-            if elem == T::Unit {
-                out.push(V::Product(vec![]));
-                continue;
+        let out = if let Some(array) = buffer.gc
+            && !future
+            && numeric_width(elem) != 0
+        {
+            let words = self.rt.heap.array_slice(array, buffer.ptr as u64, count as u64)?;
+            numeric_values(elem, words, &mut budget)?
+        } else {
+            let mut out = Vec::with_capacity(count);
+            let mut tmp = Vec::new();
+            for i in 0..count {
+                if elem == T::Unit {
+                    out.push(V::Product(vec![]));
+                    continue;
+                }
+                if sig.gc {
+                    out.push(self.gc_buffer_lift(buffer, sig, i, &mut budget)?);
+                    continue;
+                }
+                let mem = self.mem(sig)?;
+                tmp.clear();
+                let p = buffer.ptr + i * layout.size;
+                load(
+                    sig.word,
+                    elem,
+                    &mem[span(mem.len(), p, layout.size, layout.align)?],
+                    &mut tmp,
+                )?;
+                out.push(lift(elem, &tmp, mem, sig, &mut budget)?);
             }
-            if sig.gc {
-                out.push(self.gc_buffer_lift(buffer, sig, i, &mut budget)?);
-                continue;
-            }
-            let mem = self.mem(sig)?;
-            tmp.clear();
-            let p = buffer.ptr + i * layout.size;
-            load(
-                sig.word,
-                elem,
-                &mem[span(mem.len(), p, layout.size, layout.align)?],
-                &mut tmp,
-            )?;
-            out.push(lift(elem, &tmp, mem, sig, &mut budget)?);
-        }
+            out
+        };
         let mut values = V::List(out);
         let (T::Stream(element) | T::Future(element)) = ty else {
             return Err(BAD);

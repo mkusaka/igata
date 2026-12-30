@@ -42,6 +42,24 @@ fn main() {
     );
     assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(N(66))));
     assert_eq!(
+        vm.invoke_component("post", &[V::Bytes(vec![1, 2, 3, 4, 5]), N(1), N(3)]),
+        blocked
+    );
+    let Some(V::Handle(id)) = vm.invoke_component("take", &[]).unwrap() else {
+        panic!()
+    };
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.component_read(id, 2),
+        Ok(std::task::Poll::Ready(Some(vec![N(2), N(3)])))
+    );
+    assert_eq!(
+        vm.component_read(id, 2),
+        Ok(std::task::Poll::Ready(Some(vec![N(4)])))
+    );
+    vm.component_close(id).unwrap();
+    assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(N(49))));
+    assert_eq!(
         vm.invoke_component("send", &[V::String(msg.into())]),
         Ok(None)
     );

@@ -362,7 +362,8 @@ impl Heap {
         let range = self.span(source, src, len)?;
         Ok(&self.fields(source, true)?[range])
     }
-    pub(crate) fn array_write_slice(
+    #[doc(hidden)]
+    pub fn array_write_slice(
         &mut self,
         target: u64,
         dst: u64,
