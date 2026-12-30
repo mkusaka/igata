@@ -442,3 +442,16 @@ fn catalog_appends_across_single_byte_boundary() -> ResultOf<()> {
     );
     Ok(())
 }
+
+#[test]
+fn safe_function_evaluates_arguments_outside_handler() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TEMP FUNCTION quotient(x INT64) AS (DIV(12, x))")?;
+    assert_eq!(
+        db.query("SELECT SAFE.quotient(3), SAFE.quotient(0)")?.rows,
+        [vec![Int(4), Null]]
+    );
+    assert!(db.query("SELECT quotient(0)").is_err());
+    assert!(db.query("SELECT SAFE.quotient(DIV(1, 0))").is_err());
+    Ok(())
+}

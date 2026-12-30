@@ -456,7 +456,9 @@ definitions. Regular views require column names. Recursive views are unsupported
 `CREATE [TEMP] FUNCTION` declares a scalar SQL expression with named,
 typed arguments in the in-memory database. The [routine catalog](../scripts/workloads/googlesql_routines.rs)
 registers each resolved signature with the guest, which checks argument
-types at call sites. Calls evaluate arguments once. Prepared plans retain
+types at call sites. Calls evaluate arguments once. SAFE calls suppress
+function body errors while preserving argument failures and resource
+limits. Prepared plans retain
 the function body they were prepared against, even if the database later
 replaces or drops a definition.
 
