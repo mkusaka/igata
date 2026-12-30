@@ -828,7 +828,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
 // precedence over an unknown comparison from a NULL field.
 fn equal(a: &Value, b: &Value) -> Value {
     match (a, b) {
-        (Double(x), Double(y)) => Bool(x.get() == y.get()),
+        (Double(x), Double(y)) | (Float32(x), Float32(y)) => Bool(x.get() == y.get()),
         (Null, _) | (_, Null) => Null,
         (Array(xs), Array(ys)) if xs.len() == ys.len() => {
             let mut result = Bool(true);
@@ -1553,6 +1553,15 @@ impl Accumulator {
         if let Some((max, expr)) = &func.having {
             let value = expr.eval(row, tables)?;
             if value == Null {
+                return Ok(());
+            }
+            // Either extremum becomes NaN, which matches no row under SQL equality.
+            if self.best.as_deref().is_some_and(nan) {
+                return Ok(());
+            }
+            if nan(&value) {
+                *self = Self::new();
+                self.best = Some(Box::new(value));
                 return Ok(());
             }
             if let Some(best) = self.best.as_deref() {
@@ -2408,6 +2417,119 @@ impl Sliding {
             self.back.last().map_or(&Null, |p| &p.1),
         )?))
     }
+}
+
+#[test]
+fn float32_nan_uses_ieee_predicates_and_groups_as_one_key() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "float_predicates".into(),
+        columns: vec![("id".into(), Type::Int64), ("f".into(), Type::Float32)],
+        rows: vec![
+            vec![Int(0), widths::float(f32::NAN)],
+            vec![Int(1), widths::float(2.0)],
+            vec![Int(2), Null],
+            vec![Int(3), widths::float(f32::NAN)],
+        ],
+    }])?;
+    let predicates = db.query(
+        "SELECT f = f, f != f, f < f, f <= f, f BETWEEN f AND f,
+                CASE f WHEN f THEN 1 ELSE 0 END,
+                f IN (SELECT f FROM float_predicates WHERE id < 2)
+         FROM float_predicates WHERE id < 3 ORDER BY id",
+    )?;
+    assert_eq!(
+        predicates.rows,
+        [
+            vec![
+                Bool(false),
+                Bool(true),
+                Bool(false),
+                Bool(false),
+                Bool(false),
+                Int(0),
+                Bool(false),
+            ],
+            vec![
+                Bool(true),
+                Bool(false),
+                Bool(false),
+                Bool(true),
+                Bool(true),
+                Int(1),
+                Bool(true),
+            ],
+            vec![Null, Null, Null, Null, Null, Int(0), Null],
+        ],
+    );
+    let groups = db.query(
+        "SELECT f, COUNT(*) FROM float_predicates GROUP BY f ORDER BY MIN(id)",
+    )?;
+    assert_eq!(
+        groups.rows,
+        [
+            vec![widths::float(f32::NAN), Int(2)],
+            vec![widths::float(2.0), Int(1)],
+            vec![Null, Int(1)],
+        ],
+    );
+    Ok(())
+}
+
+#[test]
+fn having_extrema_with_nan_select_no_rows() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "float_scores".into(),
+        columns: vec![
+            ("g".into(), Type::Int64),
+            ("n".into(), Type::Int64),
+            ("f".into(), Type::Float32),
+            ("d".into(), Type::Double),
+        ],
+        rows: [
+            (0, 9, Some(2.0)),
+            (0, 8, Some(f32::NAN)),
+            (0, 7, Some(3.0)),
+            (1, 8, Some(f32::NAN)),
+            (1, 9, Some(2.0)),
+            (2, 7, Some(2.0)),
+            (2, 9, Some(2.0)),
+            (2, 9, Some(2.0)),
+            (2, 1, Some(1.0)),
+            (2, 0, None),
+            (3, 0, None),
+        ]
+        .into_iter()
+        .map(|(g, n, score)| {
+            vec![
+                Int(g),
+                Int(n),
+                score.map_or(Null, widths::float),
+                score.map_or(Null, |f| values::ieee(f64::from(f))),
+            ]
+        })
+        .collect(),
+    }])?;
+    assert_eq!(
+        db.query(
+            "SELECT MIN(n HAVING MAX f), MIN(n HAVING MIN d),
+                    ARRAY_AGG(DISTINCT n HAVING MAX d ORDER BY n DESC LIMIT 2),
+                    ARRAY_AGG(DISTINCT n HAVING MIN f ORDER BY n LIMIT 2)
+             FROM float_scores GROUP BY g ORDER BY g",
+        )?
+        .rows,
+        [
+            vec![Null; 4],
+            vec![Null; 4],
+            vec![
+                Int(7),
+                Int(1),
+                Array(vec![Int(9), Int(7)]),
+                Array(vec![Int(1)]),
+            ],
+            vec![Null; 4],
+        ],
+    );
+    Ok(())
 }
 
 #[test]
