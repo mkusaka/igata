@@ -4,6 +4,17 @@ fn gc_shape(slot: u32) -> R<(bool, &'static [u32])> {
     GC_SHAPES.get(slot as usize).copied().ok_or(BAD)
 }
 
+// Stack operands sign-extend narrow integers. A packed heap field stores
+// only its low bits, including in mutable async result cells.
+#[inline]
+fn gc_field_bits(ty: T, word: u64) -> u128 {
+    match ty {
+        T::S8 => u128::from(word as u8),
+        T::S16 => u128::from(word as u16),
+        _ => u128::from(word),
+    }
+}
+
 fn gc_handle(ty: T) -> bool {
     matches!(
         ty,
@@ -405,14 +416,9 @@ impl<H: Host> Instance<H> {
                     (T::Unit, _) | (_, None) => return Err(BAD),
                     (_, Some(value)) => {
                         let (_, slots) = gc_shape(concrete)?;
-                        fields.push(self.gc_lower(
-                            sig,
-                            case,
-                            slots[children.len()],
-                            value,
-                            budget,
-                            roots,
-                        )? as u128);
+                        let slot = slots[children.len()];
+                        let word = self.gc_lower(sig, case, slot, value, budget, roots)?;
+                        fields.push(gc_field_bits(case, word));
                     }
                 }
             }
@@ -422,16 +428,19 @@ impl<H: Host> Instance<H> {
                     fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
                     fields.extend(s.bytes().map(u128::from));
                 } else if sig.encoding == 1 {
-                    fields
-                        .try_reserve_exact(s.encode_utf16().count())
-                        .map_err(|_| LIMIT)?;
+                    // A UTF-8 byte count bounds both the number of UTF-16
+                    // units and Latin-1 bytes. Encode once, then release the
+                    // unused capacity before transferring the allocation.
+                    fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
                     fields.extend(s.encode_utf16().map(u128::from));
+                    fields.shrink_to_fit();
                 } else {
                     // A concrete i8 parameter cannot switch to the wide arm.
-                    fields.try_reserve_exact(s.chars().count()).map_err(|_| LIMIT)?;
+                    fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
                     for c in s.chars() {
                         fields.push(u8::try_from(c).map_err(|_| BAD)? as u128);
                     }
+                    fields.shrink_to_fit();
                 }
             }
             (T::List(&T::U8), V::Bytes(bytes)) => {
@@ -446,7 +455,8 @@ impl<H: Host> Instance<H> {
                 fields.try_reserve_exact(vs.len()).map_err(|_| LIMIT)?;
                 for (i, (&t, value)) in ts.iter().zip(vs).enumerate() {
                     let child = children[if array { 0 } else { i }];
-                    fields.push(self.gc_lower(sig, t, child, value, budget, roots)? as u128);
+                    let word = self.gc_lower(sig, t, child, value, budget, roots)?;
+                    fields.push(gc_field_bits(t, word));
                 }
             }
             (T::List(t), V::List(vs)) => {
@@ -457,7 +467,8 @@ impl<H: Host> Instance<H> {
                 if numeric_width(*t) != 0 {
                     *budget -= vs.len() * std::mem::size_of::<V>();
                     for value in vs {
-                        fields.push(u128::from(scalar_bits(*t, value).ok_or(BAD)?));
+                        let word = scalar_bits(*t, value).ok_or(BAD)?;
+                        fields.push(gc_field_bits(*t, word));
                     }
                 } else {
                     for value in vs {
@@ -635,7 +646,7 @@ impl<H: Host> Instance<H> {
         let mut words = Vec::with_capacity(values.len());
         for value in values {
             let word = self.gc_lower(sig, t, fields[0], value, &mut budget, &mut roots)?;
-            words.push(u128::from(word));
+            words.push(gc_field_bits(t, word));
         }
         if array {
             self.rt.heap.array_write_slice(obj, b.ptr as u64, &words)

@@ -236,7 +236,7 @@ impl<H: Host> Instance<H> {
                 &mut budget,
                 &mut roots,
             )?;
-            vm.rt.heap.struct_set(destination, 0, word as u128)
+            vm.rt.heap.struct_set(destination, 0, gc_field_bits(sig.result, word))
         })
     }
     fn under_pressure(&mut self, ordinal: usize) -> R<bool> {
@@ -446,15 +446,30 @@ impl<H: Host> Instance<H> {
                 return Ok([6, 0, 0]);
             }
             let sched = self.scheduler();
-            let mut ids: Vec<_> = sched
+            // Snapshot membership before polling can reenter another
+            // component. Small sets stay on the stack, regardless of how
+            // many other waitable sets belong to this instance.
+            let mut members = sched
                 .membership
                 .iter()
-                .filter_map(|(&id, &s)| (s == set).then_some(id))
-                .collect();
-            let offset = ids.partition_point(|&i| i <= sched.cursor);
-            ids.rotate_left(offset);
+                .filter_map(|(&id, &s)| (s == set).then_some(id));
+            let mut inline = [0; 16];
+            let mut n = 0;
+            for item in &mut inline {
+                let Some(id) = members.next() else { break };
+                *item = id;
+                n += 1;
+            }
+            let spill: Vec<_>;
+            let ids = if let Some(next) = members.next() {
+                spill = inline.into_iter().chain([next]).chain(members).collect();
+                spill.as_slice()
+            } else {
+                &inline[..n]
+            };
+            let (prefix, suffix) = ids.split_at(ids.partition_point(|&i| i <= sched.cursor));
             let mut pending = false;
-            for id in ids {
+            for &id in suffix.iter().chain(prefix) {
                 if let Some(t) = self.scheduler().tasks.get(&id) {
                     pending |= !t.delivered;
                     if let Some(status) = self.poll_subtask(id)? {
