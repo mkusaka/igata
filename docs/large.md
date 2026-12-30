@@ -617,6 +617,12 @@ packs the Python standard library's Unicode tables and reports their version.
 The runtime has no locale or Python dependency. The test suite verifies
 canonical round trips for every composition pair, including Hangul. Decimal square and cube roots use integer Newton
 iteration on the scaled coefficient and round at the exact midpoint.
+[Decimal powers and logarithms](../scripts/workloads/googlesql_decimal_math.rs)
+use 128 fractional decimal digits for EXP, LN, LOG, LOG10 and POW.
+Integer powers use repeated squaring. General exponents use reduced
+arguments and convergent series. Final NUMERIC and BIGNUMERIC results
+round to 9 or 38 fractional places. Intermediate rounding can affect
+values extremely close to a halfway boundary.
 Reciprocal trigonometric functions, typed PI constants, NULLIFZERO and
 ZEROIFNULL complement the scalar math operators. IFERROR, ISERROR and
 NULLIFERROR evaluate only the selected fallback and propagate resource
