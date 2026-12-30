@@ -281,6 +281,11 @@ impl Runtime {
         let i = usize::try_from(id).map_err(|_| Trap::InvalidException)?;
         self.exceptions.get(i).ok_or(Trap::InvalidException)
     }
+    #[inline]
+    pub fn same_tag(&self, a: u32, b: u32) -> bool {
+        // @bound-tags
+        a == b
+    }
     pub fn throw(&mut self, tag: u32, low: &[u64], high: &[u64]) -> Result<u64, Trap> {
         let next = self
             .exception_slots

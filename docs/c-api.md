@@ -78,6 +78,21 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+## Imported tags
+
+The Igata extension `igata_tag_new(store, type)` creates a fresh tag.
+Pass it as an external in the import vector or as the environment of
+a null callback in the low-level API. A tag import matches the full
+parameter and result signature. The identity comes from the supplied
+handle. Two slots can share a tag even when their names differ, and
+two identically named imports can receive different tags. This applies
+to catch clauses, re-exported tags and stack-switching handlers.
+
+A host callback can return `igata_throw(tag)` for an imported tag with
+no parameters or results. Guest code may throw payloads normally.
+The [C example](../tests/fixtures/c_api_tags.c) tests host and guest
+exceptions, typed payloads and identity.
+
 ## Imported tables
 
 Pass a table from `wasm_table_new` as an external, or as the environment
@@ -270,7 +285,7 @@ checks instance isolation.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Runtime compilation, tag imports, typed GC references
+Runtime compilation, typed GC references
 and external object allocation are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension

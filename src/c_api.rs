@@ -86,16 +86,21 @@ pub(super) fn with_tables(runtime: &str) -> String {
         .replace(
             "pub trait Host {",
             "pub trait Host {
+             fn bound_tags(&self) -> Vec<u64> { Vec::new() }
              fn bind_tables(&self, _: &mut Runtime) -> Result<(),Trap> { Err(Trap::UnknownImport) }",
         )
         .replace(
             "// @dynamic-field",
-            "bound_tables: Vec<BoundTable>, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
+            "pub bound_tags: Vec<u64>, bound_tables: Vec<BoundTable>, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
         )
         .replace(
             "// @dynamic-init",
-            "bound_tables: Vec::new(), table_quota: Default::default(),\n            // @dynamic-init",
+            "bound_tags: Vec::new(), bound_tables: Vec::new(), table_quota: Default::default(),\n            // @dynamic-init",
         );
+    source = source.replace(
+        "// @bound-tags",
+        "if let (Some(x),Some(y))=(self.bound_tags.get(a as usize),self.bound_tags.get(b as usize)){ return x==y; }",
+    );
     for (marker, code) in [
         (
             "roots",
@@ -157,6 +162,7 @@ impl Adapter {
         let mut global_slots = Vec::new();
         let mut memory_slots = Vec::new();
         let mut table_slots = Vec::new();
+        let mut tag_slots = Vec::new();
         let mut slot = 0;
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
@@ -180,6 +186,11 @@ impl Adapter {
                             {
                                 global_slots.push(slot);
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
+                            }
+                            TypeRef::Tag(t) => {
+                                let ty = &m.types[t.func_type_idx as usize];
+                                tag_slots.push(slot);
+                                (4, 0, ty.params().to_vec(), ty.results().to_vec())
                             }
                             TypeRef::Table(t) if !t.shared => {
                                 min = u32::try_from(t.initial)?;
@@ -314,6 +325,7 @@ impl Adapter {
         functions.push_str("];\n");
         writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
+        writeln!(functions, "static TAG_SLOTS:&[usize]=&{tag_slots:?};")?;
         writeln!(functions, "static TABLE_SLOTS:&[usize]=&{table_slots:?};")?;
         // The host backing is lock-protected even for ordinary private
         // memories. Keep the original declaration in the C descriptors.
