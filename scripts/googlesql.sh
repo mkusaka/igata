@@ -99,9 +99,10 @@ fi
     --entry w_94_1 --entry w_94_2 \
     --entry w_212_0 --entry w_212_1 --entry w_915_13 \
     --entry w_354_0 \
+    --entry w_1339_12 --entry w_1339_20 --entry w_1339_8 --entry w_799_11 --entry w_799_9 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -284,3 +285,6 @@ printf 'reason\tn\ncaught\t6\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --script "EXECUTE IMMEDIATE 'SELECT 1; SELECT 2';"
 grep -Fq 'requires one SQL statement' "$work/err"
+"$cli" 'WITH RECURSIVE r AS (SELECT 2 n UNION ALL SELECT n+2 FROM r) WITH DEPTH AS d BETWEEN 1 AND 3 SELECT d,n,PERCENTILE_CONT(n,0.5) OVER() AS median FROM r ORDER BY d' > "$work/out.tsv"
+printf 'd\tn\tmedian\n1\t4\t6\n2\t6\t6\n3\t8\t6\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"

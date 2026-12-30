@@ -84,7 +84,7 @@ fn argument(mut req: Handle, mut i: u64) -> Handle {
 
 fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     register(vm, "w_742_20", &language)?;
-    // Pinned wasmify enum values for REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
+    // Pinned wasmify enum values for recursive depth, aggregate HAVING, REPEAT, FOR IN, CASE, labels, nested DML correlation, array updates, offsets, analytics, recursive WITH,
     // multiway UNNEST, implicit INSERT columns, type changes, renaming,
     // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
     // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
@@ -92,8 +92,9 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // and combined grouping sets. The final four features enable
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
-        13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036,
-        7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63,
+        68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008,
+        11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -560,11 +561,16 @@ impl Analyzer {
             let (name, args) = self.function(&expr)?;
             let distinct = self.num("w_1295_8", &expr)? != 0;
             let ignore_nulls = match self.num("w_1295_10", &expr)? {
-                1 => false,
+                1 => matches!(name.as_str(), "percentile_cont" | "percentile_disc"),
                 mode @ (2 | 3)
                     if matches!(
                         name.as_str(),
-                        "first_value" | "last_value" | "nth_value" | "array_agg"
+                        "first_value"
+                            | "last_value"
+                            | "nth_value"
+                            | "array_agg"
+                            | "percentile_cont"
+                            | "percentile_disc"
                     ) =>
                 {
                     mode == 2
@@ -572,7 +578,9 @@ impl Analyzer {
                 _ => return Err(format!("unsupported analytic NULL handling on {name}")),
             };
             let frame = self.read("w_865_12", &expr)?;
-            let frame = if frame.is_empty() {
+            let frame = if matches!(name.as_str(), "percentile_cont" | "percentile_disc") {
+                Frame::All
+            } else if frame.is_empty() {
                 Frame::Ranking
             } else {
                 let start = self.read("w_1449_20", &frame)?;
@@ -603,6 +611,7 @@ impl Analyzer {
                     distinct,
                     order: vec![],
                     limit: None,
+                    having: None,
                     ignore_nulls,
                 },
                 frame,
@@ -760,7 +769,19 @@ impl Analyzer {
                         if self.num("w_1293_23", &agg)? != 10 {
                             return Err("expected aggregate".into());
                         }
-                        for op in ["w_797_28", "w_1295_16", "w_797_22"] {
+                        let modifier = self.read("w_797_28", &agg)?;
+                        let having = if modifier.is_empty() {
+                            None
+                        } else {
+                            let max = match self.num("w_799_11", &modifier)? {
+                                2 => true,
+                                3 => false,
+                                _ => return Err("invalid aggregate HAVING mode".into()),
+                            };
+                            let expr = self.read("w_799_9", &modifier)?;
+                            Some((max, self.expr(&expr)?))
+                        };
+                        for op in ["w_1295_16", "w_797_22"] {
                             if !self.read(op, &agg)?.is_empty() {
                                 return Err("unsupported aggregate modifier".into());
                             }
@@ -775,7 +796,10 @@ impl Analyzer {
                             Some(self.expr(&limit)?)
                         };
                         if (!order.is_empty() || limit.is_some())
-                            && !matches!(name.as_str(), "array_agg" | "string_agg")
+                            && !matches!(
+                                name.as_str(),
+                                "array_agg" | "string_agg" | "array_concat_agg"
+                            )
                         {
                             return Err(format!("unsupported aggregate modifiers on {name}"));
                         }
@@ -793,6 +817,7 @@ impl Analyzer {
                                 distinct,
                                 order,
                                 limit,
+                                having,
                                 ignore_nulls,
                             },
                         ))
@@ -854,9 +879,29 @@ impl Analyzer {
             ),
             148 => Op::RecursiveRef,
             149 => {
-                if !self.read("w_1343_14", node)?.is_empty() {
-                    return Err("unsupported recursion depth modifier".into());
-                }
+                let modifier = self.read("w_1343_14", node)?;
+                let depth = if modifier.is_empty() {
+                    None
+                } else {
+                    let holder = self.read("w_1339_12", &modifier)?;
+                    let column = self.column("w_922_6", &holder)?;
+                    if ids.last() != Some(&column) {
+                        return Err("unexpected recursion depth column".into());
+                    }
+                    let mut bound = |method| -> ResultOf<Option<Expr>> {
+                        let expr = self.read(method, &modifier)?;
+                        if expr.is_empty() {
+                            Ok(None)
+                        } else {
+                            Ok(Some(self.expr(&expr)?))
+                        }
+                    };
+                    Some(Box::new(RecursionDepth {
+                        column,
+                        lower: bound("w_1339_8")?,
+                        upper: bound("w_1339_20")?,
+                    }))
+                };
                 let distinct = match self.num("w_1343_12", node)? {
                     1 => false,
                     2 => true,
@@ -872,6 +917,7 @@ impl Analyzer {
                 Op::Recursive {
                     seed: item("w_1343_10")?,
                     step: item("w_1343_16")?,
+                    depth,
                     distinct,
                 }
             }

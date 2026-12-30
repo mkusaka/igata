@@ -817,12 +817,17 @@ struct Aggregate {
     distinct: bool,
     order: Vec<Order>,
     limit: Option<Expr>,
+    having: Option<(bool, Expr)>,
     ignore_nulls: bool,
 }
 
 // One accumulator per aggregate and partition. Prefix windows consume
 // each row once, including peers sharing the same RANGE result.
+#[path = "googlesql_statistics.rs"]
+mod statistics;
 struct Accumulator {
+    best: Option<Box<Value>>,
+    moments: Option<Box<statistics::Moments>>,
     pending: Vec<Row>,
     seen: BTreeSet<Value>,
     count: i64,
@@ -833,6 +838,8 @@ struct Accumulator {
 impl Accumulator {
     fn new() -> Self {
         Self {
+            best: None,
+            moments: None,
             pending: vec![],
             seen: BTreeSet::new(),
             count: 0,
@@ -850,6 +857,25 @@ impl Accumulator {
         tables: &Execution<'_>,
         limit: usize,
     ) -> ResultOf<()> {
+        // A better HAVING value invalidates even a previously full LIMIT.
+        // Apply DISTINCT, ORDER BY and LIMIT only among the winning ties.
+        if let Some((max, expr)) = &func.having {
+            let value = expr.eval(row, tables)?;
+            if value == Null {
+                return Ok(());
+            }
+            if let Some(best) = self.best.as_deref() {
+                if (*max && value < *best) || (!*max && value > *best) {
+                    return Ok(());
+                }
+                if value != *best {
+                    *self = Self::new()
+                }
+            }
+            if self.best.is_none() {
+                self.best = Some(Box::new(value))
+            }
+        }
         if self.count as usize >= limit {
             return Ok(());
         }
@@ -920,6 +946,37 @@ impl Accumulator {
                     v
                 };
             }
+            ("any_value", _) => {
+                if self.count == 0 {
+                    self.value = v
+                }
+            }
+            ("array_concat_agg", Array(_)) => {
+                let Array(mut values) = v else { unreachable!() };
+                if let Array(items) = &mut self.value {
+                    items.append(&mut values)
+                } else {
+                    self.value = Array(values)
+                }
+            }
+            (
+                "var_pop" | "var_samp" | "stddev_pop" | "stddev_samp" | "covar_pop" | "covar_samp"
+                | "corr",
+                _,
+            ) => {
+                let y = match func.args.get(1) {
+                    None => 0.0,
+                    Some(expr) => match expr.eval(row, tables)? {
+                        Null => return Ok(()),
+                        y => statistics::real(&y)?,
+                    },
+                };
+                self.moments.get_or_insert_with(Default::default).add(
+                    statistics::real(&v)?,
+                    y,
+                    self.count + 1,
+                );
+            }
             ("array_agg", _) => {
                 if let Array(items) = &mut self.value {
                     items.push(v)
@@ -960,8 +1017,13 @@ impl Accumulator {
                     .try_into()
                     .map_err(|_| "INT64 overflow")?)),
             },
-            "min" | "max" | "bit_and" | "bit_or" | "bit_xor" | "logical_and" | "logical_or"
-            | "string_agg" | "array_agg" => Ok(self.value.clone()),
+            "var_pop" | "var_samp" | "stddev_pop" | "stddev_samp" | "covar_pop" | "covar_samp"
+            | "corr" => match self.moments.as_ref() {
+                Some(moments) => moments.finish(&func.name, self.count),
+                None => Ok(Null),
+            },
+            "any_value" | "array_concat_agg" | "min" | "max" | "bit_and" | "bit_or" | "bit_xor"
+            | "logical_and" | "logical_or" | "string_agg" | "array_agg" => Ok(self.value.clone()),
             _ => Err(format!("unsupported aggregate {}", func.name)),
         }
     }
@@ -970,6 +1032,9 @@ impl Accumulator {
 impl Aggregate {
     fn eval(&self, rows: &[Row], tables: &Execution<'_>) -> ResultOf<Value> {
         tables.work(rows.len())?;
+        if matches!(self.name.as_str(), "percentile_cont" | "percentile_disc") {
+            return statistics::percentile(self, rows, tables);
+        }
         let mut state = Accumulator::new();
         for r in rows {
             state.push(self, r, tables)?;
@@ -1388,10 +1453,16 @@ struct GroupingSet {
     indicators: Vec<(Column, i64)>,
 }
 
+struct RecursionDepth {
+    column: Column,
+    lower: Option<Expr>,
+    upper: Option<Expr>,
+}
 enum Op {
     Recursive {
         seed: (Box<Scan>, Vec<Column>),
         step: (Box<Scan>, Vec<Column>),
+        depth: Option<Box<RecursionDepth>>,
         distinct: bool,
     },
     RecursiveRef,
@@ -1462,12 +1533,19 @@ impl Scan {
         outer: &Row,
         recursive: Option<(&[Column], &[Row])>,
     ) -> ResultOf<Vec<Row>> {
+        // WITH DEPTH appends a presentation column that is not visible in
+        // the recursive term or part of duplicate elimination.
+        let data_ids = if matches!(self.op, Op::Recursive { depth: Some(_), .. }) {
+            &self.ids[..self.ids.len() - 1]
+        } else {
+            self.ids.as_slice()
+        };
         let remap = |row: &Row, ids: &[Column]| -> ResultOf<Row> {
-            if ids.len() != self.ids.len() {
+            if ids.len() != data_ids.len() {
                 return Err("column count mismatch".into());
             }
             let mut out = outer.clone();
-            for (&src, &dest) in ids.iter().zip(&self.ids) {
+            for (&src, &dest) in ids.iter().zip(data_ids) {
                 out.0.insert(
                     dest,
                     row.0.get(&src).ok_or("missing source column")?.clone(),
@@ -1502,7 +1580,19 @@ impl Scan {
                 seed,
                 step,
                 distinct,
+                depth,
             } => {
+                let bound = |value: Option<&Expr>, default| -> ResultOf<usize> {
+                    match value {
+                        Some(expr) => nonnegative(expr.eval(outer, tables)?),
+                        None => Ok(default),
+                    }
+                };
+                let lower = bound(depth.as_ref().and_then(|d| d.lower.as_ref()), 0)?;
+                let upper = bound(depth.as_ref().and_then(|d| d.upper.as_ref()), usize::MAX)?;
+                if lower > upper {
+                    return Err("invalid recursion depth bounds".into());
+                }
                 let mut seen = BTreeSet::new();
                 let mut project = |rows: Vec<Row>, ids: &[Column]| -> ResultOf<Vec<Row>> {
                     let mut out = Vec::new();
@@ -1521,11 +1611,21 @@ impl Scan {
                     if rounds >= 500 || result.len().saturating_add(frontier.len()) > 1_000_000 {
                         return Err("recursive CTE limit exceeded".into());
                     }
+                    let next = if rounds == upper {
+                        vec![]
+                    } else {
+                        step.0
+                            .rows_with(tables, outer, Some((data_ids, &frontier)))?
+                    };
+                    if rounds >= lower {
+                        if let Some(depth) = depth {
+                            for row in &mut frontier {
+                                row.insert(depth.column, Int(rounds as i64))
+                            }
+                        }
+                        result.append(&mut frontier);
+                    }
                     rounds += 1;
-                    let next = step
-                        .0
-                        .rows_with(tables, outer, Some((&self.ids, &frontier)))?;
-                    result.append(&mut frontier);
                     frontier = project(next, &step.1)?;
                 }
                 result

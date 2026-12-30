@@ -430,12 +430,22 @@ both the ordinal and display name in `Value::Enum`. For example, casting
 the PAD mode to STRING returns `PAD`, while INT64 returns `1`. The CLI
 uses names for enum output, including elements inside JSON arrays.
 
-ARRAY_AGG and STRING_AGG accept an internal ORDER BY and a nonnegative
+ARRAY_AGG, ARRAY_CONCAT_AGG and STRING_AGG accept an internal ORDER BY and a nonnegative
 LIMIT, including parameterized limits. Ordered aggregates buffer shared
 rows per group and sort by their own keys. Unordered aggregates retain
 the streaming path. ARRAY_AGG supports both IGNORE NULLS and RESPECT
 NULLS. Its limit applies to accepted values after duplicate and NULL
-handling. An empty aggregate returns NULL.
+handling. An empty array aggregate returns NULL. HAVING MIN and HAVING MAX
+filter the input to a single aggregate, preserving ties before applying
+DISTINCT, ORDER BY or LIMIT. ANY_VALUE chooses the first eligible non-null
+value.
+
+[Statistics](../scripts/workloads/googlesql_statistics.rs) include sample and
+population variance, standard deviation, covariance and Pearson correlation.
+The accumulator updates centered sums in one pass and ignores null pairs.
+The finite DOUBLE model rejects undefined correlation for a constant series.
+PERCENTILE_DISC and PERCENTILE_CONT select the required order statistics
+once per window partition. IGNORE NULLS is the default.
 
 ```sh
 target/sql/target/debug/igata-googlesql --param n:INT64=2 \
@@ -445,7 +455,9 @@ target/sql/target/debug/igata-googlesql --param n:INT64=2 \
 
 Struct tests cover SELECT AS STRUCT, nested field access, arrays of
 structs and positional comparisons with NULL fields. Recursive CTEs
-process each generation separately. The Fibonacci query binds its
+process each generation separately. WITH DEPTH adds a zero-based output
+column. Inclusive BETWEEN bounds accept literals, parameters and UNBOUNDED.
+The lower bound filters output while the upper bound prevents another step. The Fibonacci query binds its
 termination condition as a parameter. A nonterminating CTE exercises
 the guard of 500 recursive steps or one million accumulated rows per
 recursive scan. The guard runs between steps, so a single step can
@@ -459,7 +471,7 @@ cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection and negative aggregate limits.
-Twenty-three valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Twenty-four valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -496,8 +508,7 @@ took 3.22 seconds and the CLI output also matched. These measurements
 precede the window and differential tests.
 
 This is an in-memory subset. The current binding accepts up to 127 tables
-and 127 columns per table. Direct arrays of arrays, recursion depth
-modifiers and general GoogleSQL library coverage are outside
+and 127 columns per table. Direct arrays of arrays and general GoogleSQL library coverage are outside
 this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI uses only the standard
@@ -505,7 +516,7 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 23 successful CLI invocations and
+and runs the generated Rust, including 24 successful CLI invocations and
 38 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
