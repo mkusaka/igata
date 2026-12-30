@@ -17,6 +17,14 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
     .unwrap();
     let source = fs::read_to_string(out.join("src/part0.rs")).unwrap();
     assert!(!source.contains("Step::Tail(0,"));
+    if name == "multibulk" {
+        assert_eq!(source.matches("rt.copy_between(").count(), 4);
+        assert_eq!(
+            source.matches("let last=len.saturating_sub(bytes)").count(),
+            7
+        );
+        assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
+    }
     if name == "pretest" {
         assert_eq!(source.matches("for _ in 0..=extra").count(), 4);
     }
@@ -527,5 +535,87 @@ fn zero_tested_batches_preserve_partial_charges_and_profile_counts() {
         }
     "#,
         true,
+    );
+}
+
+#[test]
+fn mixed_memory_batches_match_scalar_traps_fuel_and_bytes() {
+    let mut wat = String::from("(module (memory 1) (memory i64 1) (memory 1) (memory 1 1 shared)");
+    for (di, si) in [
+        (0, 1),
+        (1, 0),
+        (1, 1),
+        (2, 1),
+        (1, 2),
+        (2, 2),
+        (3, 2),
+        (1, 3),
+    ] {
+        let dst = if di == 1 { "i64" } else { "i32" };
+        let src = if si == 1 { "i64" } else { "i32" };
+        for (prefix, step) in [("", "i32.const 1"), ("slow", "local.get 3")] {
+            wat.push_str(&format!(
+                r#"
+            (func (export "{prefix}c{di}{si}") (param {dst} {src} i32 i32) (result {dst})
+              loop
+                local.get 0 local.get 1 i32.load {si} offset=1 i32.store {di} offset=2
+                local.get 1 {src}.const 4 {src}.add local.set 1
+                local.get 0 {dst}.const 4 {dst}.add local.set 0
+                local.get 2 {step} i32.sub local.tee 2 br_if 0
+              end local.get 0)"#
+            ));
+        }
+    }
+    for (prefix, step) in [("", "i32.const 1"), ("slow", "local.get 3")] {
+        wat.push_str(&format!(
+            r#"
+            (func (export "{prefix}fill") (param i64 i32 i32 i32) (result i64)
+              loop
+                local.get 0 local.get 1 i32.store8 1
+                local.get 0 i64.const 1 i64.add local.set 0
+                local.get 2 {step} i32.sub local.tee 2 br_if 0
+              end local.get 0)
+            (func (export "{prefix}sum") (param i32 i32 i32 i32) (result i32)
+              loop
+                local.get 0 local.get 1 i32.load 2 i32.add local.set 0
+                local.get 1 i32.const 4 i32.add local.set 1
+                local.get 2 {step} i32.sub local.tee 2 br_if 0
+              end local.get 0)"#
+        ));
+    }
+    wat.push(')');
+    guest(
+        "multibulk",
+        &wat,
+        r#"
+    use igata_guest::{Instance,Limits};
+    fn main() {
+        let mut fast=Instance::new((),Limits::default()).unwrap();
+        let mut slow=Instance::new((),Limits::default()).unwrap();
+        let data=(0..65536).map(|n|(n*37+11) as u8).collect::<Vec<_>>();
+        for name in ["c01","c10","c11","c21","c12","c22","fill","sum"]{
+            let reference=format!("slow{name}");
+            for (d,s) in [(0,32),(4,1),(0,0),(65000,0),(0,65000),(65535,65535),
+                          (u32::MAX as u64,0),(0,u32::MAX as u64),(1<<32,0),(0,1<<32),
+                          (u64::MAX,u64::MAX)] {
+                for (n,fuel) in [(0,1101),(17,18),(35,4096),(150,1300),(150,9000),(256,9000)]{
+                    for vm in [&mut fast,&mut slow]{
+                        vm.rt.memory.fill(7);
+                        vm.rt.extra[0].memory.copy_from_slice(&data);
+                        vm.rt.extra[1].memory.fill(33);
+                        vm.rt.limits.fuel=fuel;
+                    }
+                    let args=[d,s,n,1];
+                    assert_eq!(fast.invoke(name,&args),slow.invoke(&reference,&args),"{name} {args:?}");
+                    assert_eq!(fast.rt.limits.fuel,slow.rt.limits.fuel,"{name} {args:?}");
+                    for i in 0..3 {
+                        assert!(fast.rt.memory_at(i)==slow.rt.memory_at(i),"{name} {args:?} memory {i}");
+                    }
+                }
+            }
+        }
+    }
+    "#,
+        false,
     );
 }

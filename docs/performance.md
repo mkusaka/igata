@@ -565,3 +565,29 @@ measured 0.5578 ns per Calls iteration before this correction and
 0.6081 ns after. Native Rust measured 0.5566 and 0.5929 respectively.
 These samples include host variation. The additional check increased
 generated Rust from 148,976 to 148,988 bytes.
+
+### Multiple memories
+
+[Mixed-width loop tests](../tests/optimizer.rs) compare 528 cases against
+the same Wasm loop with a variable decrement of one. Each compares the
+result or first trap, fuel and all three private memories. Both directions
+between memory32 and memory64 use the actual address width of each operand.
+A fourth shared memory is deliberately excluded from batching, even if
+only the load or only the store uses it.
+
+For a 32 KiB working set, the source of the copy was memory32 and its
+destination was a secondary memory64. Sum and fill used that secondary
+memory. The guest was compiled in release mode with Ohm and mold in both
+cases. Each entry is the median of 101 timed calls after three warmups,
+in earlier, revised, revised, earlier order on one shared x86-64 host.
+The earlier compiler predates the runtime function environment changes.
+
+| Loop | Earlier ns/byte | Revised ns/byte |
+|---|---:|---:|
+| Copy | 0.9842 / 0.6678 | 0.0559 / 0.0779 |
+| Wrapping sum | 0.5957 / 0.6217 | 0.0269 / 0.0403 |
+| Fill | 2.5698 / 3.0246 | 0.0232 / 0.0284 |
+
+The harness consumed the return value and exposed the whole destination
+buffer to a black box outside the timer. The destination checksums agreed
+in both pairs. The exact timing depends on scheduling and cache state.

@@ -18,14 +18,17 @@ fn advance(ops: &[Instruction<'_>], index: u32, width: u32) -> bool {
     })
 }
 
-fn access(arg: &MemArg) -> Option<(u32, u64)> {
-    if !matches!(arg.target, MemArgTarget::Memory(0)) || arg.ordering.is_some() {
+fn access(arg: &MemArg) -> Option<(u32, u64, usize)> {
+    let MemArgTarget::Memory(index) = arg.target else {
+        return None;
+    };
+    if arg.ordering.is_some() {
         return None;
     }
-    Some((1 << arg.max_align, arg.offset))
+    Some((1 << arg.max_align, arg.offset, index as usize))
 }
 
-fn load(op: &Operator<'_>) -> Option<(u32, u64)> {
+fn load(op: &Operator<'_>) -> Option<(u32, u64, usize)> {
     match op {
         I32Load { memarg }
         | I64Load { memarg }
@@ -45,7 +48,7 @@ fn load(op: &Operator<'_>) -> Option<(u32, u64)> {
     }
 }
 
-fn store(op: &Operator<'_>) -> Option<(u32, u64)> {
+fn store(op: &Operator<'_>) -> Option<(u32, u64, usize)> {
     match op {
         I32Store { memarg }
         | I64Store { memarg }
@@ -66,11 +69,9 @@ pub(super) fn header(
     counter: u32,
     condition: usize,
 ) -> Option<String> {
-    let memory = m.memories.first()?;
     // Binary16 loads and stores carry f32 placeholders through validation.
     // Their physical width and conversion semantics differ.
-    if memory.shared
-        || !matches!(body.len(), 7 | 9 | 12)
+    if !matches!(body.len(), 7 | 9 | 12)
         || (!m.half.is_empty() && body.iter().any(|op| m.half.contains_key(&op.1)))
     {
         return None;
@@ -84,18 +85,41 @@ pub(super) fn header(
     // Effective offsets saturate on overflow. The span guard proves
     // both endpoints fit a host slice index before either one is cast.
     // Only memory32 caps a host-extended buffer at its address space.
-    let (kind, length) = if memory.memory64 {
-        ("u64", "rt.memory.len() as u64")
+    let (width, offset, index) = if body.len() == 7 {
+        store(&body[2].0)?
     } else {
-        ("u32", "(rt.memory.len() as u64).min(1<<32)")
+        load(&body[2].0)?
     };
-    let bump =
-        |index| format!("x[{index}]=(x[{index}] as {kind}).wrapping_add(bytes as {kind}) as u64;");
-    let advance_dst = bump(dst);
+    let memory = m.memories.get(index)?;
+    if memory.shared {
+        return None;
+    }
+    let buffer = if index == 0 {
+        "rt.memory".to_string()
+    } else {
+        format!("rt.extra[{}].memory", index - 1)
+    };
+    let length_of = |idx: usize, wide: bool| {
+        let raw = if idx == 0 {
+            "rt.memory.len() as u64".to_string()
+        } else {
+            format!("rt.memory_at({idx}).map_or(0,|b|b.len() as u64)")
+        };
+        if wide {
+            raw
+        } else {
+            format!("({raw}).min(1<<32)")
+        }
+    };
+    let length = length_of(index, memory.memory64);
+    let bump = |index, wide| {
+        let kind = if wide { "u64" } else { "u32" };
+        format!("x[{index}]=(x[{index}] as {kind}).wrapping_add(bytes as {kind}) as u64;")
+    };
     let cost = body.len() + 5;
     let (width, setup, guard, action) = match body.len() {
         7 => {
-            let (width, offset) = store(&body[2].0)?;
+            let advance_dst = bump(dst, memory.memory64);
             if !advance(&body[3..], dst, width) {
                 return None;
             }
@@ -127,12 +151,12 @@ pub(super) fn header(
                     let end=(d+bytes) as usize;
                     if single {{
                         rt.limits.fuel-=(trips-1)*{cost};
-                        rt.memory[d as usize..end].fill(byte);
+                        {buffer}[d as usize..end].fill(byte);
                     }} else {{
                         rt.limits.fuel-=63*{cost};
                         let mut at=d as usize;
                         loop {{
-                            rt.memory[at..at+{chunk}].fill(byte);
+                            {buffer}[at..at+{chunk}].fill(byte);
                             at+={chunk};
                             if at==end {{break}}
                             rt.tick(64*{cost})?;
@@ -148,7 +172,7 @@ pub(super) fn header(
             let LocalGet { local_index: src } = body[1].0 else {
                 return None;
             };
-            let (width, offset) = load(&body[2].0)?;
+
             if src == counter
                 || src == dst
                 || !matches!(body[3].0, I32Add)
@@ -164,20 +188,25 @@ pub(super) fn header(
                 _ => return None,
             };
             let setup = format!("let s=x[{src}].saturating_add({offset});");
-            let advance_src = bump(src);
+            let advance_src = bump(src, memory.memory64);
             let action = format!(
-                    "let words=rt.memory[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
+                    "let words={buffer}[s as usize..(s+bytes) as usize].as_chunks::<{width}>().0;
                     x[{dst}]=words.iter().fold(x[{dst}] as u32,|sum,word|sum.wrapping_add({read})) as u64;
                     {advance_src}"
                 );
-            (width, setup, "s<=last", action)
+            (width, setup, "s<=last".to_string(), action)
         }
         _ => {
             let LocalGet { local_index: src } = body[1].0 else {
                 return None;
             };
-            let (width, from) = load(&body[2].0)?;
-            let (out, to) = store(&body[3].0)?;
+            let from = offset;
+            let (out, to, di) = store(&body[3].0)?;
+            let target = m.memories.get(di)?;
+            if target.shared {
+                return None;
+            }
+            let advance_dst = bump(dst, target.memory64);
             let (first, second) = body[4..].split_at(4);
             if src == counter
                 || src == dst
@@ -187,19 +216,29 @@ pub(super) fn header(
             {
                 return None;
             }
-            let advance_src = bump(src);
-            // A forward loop whose destination overlaps and follows its
-            // source can observe previous writes in the same batch.
+            let advance_src = bump(src, memory.memory64);
+            let setup = format!(
+                "let s=x[{src}].saturating_add({from});let d=x[{dst}].saturating_add({to});"
+            );
+            // A forward loop can see prior writes only within the same
+            // memory. Separate memories may also have different widths.
+            let (guard, copy) = if di == index {
+                (
+                    "s<=last && d<=last && (d<=s || d>=s+bytes)".to_owned(),
+                    format!("{buffer}.copy_within(s as usize..(s+bytes) as usize,d as usize);"),
+                )
+            } else {
+                let limit = length_of(di, target.memory64);
+                (
+                    format!("s<=last && d.checked_add(bytes).is_some_and(|end|end<={limit})"),
+                    format!("rt.copy_between({di},{index},d,s,bytes)?;"),
+                )
+            };
             (
                 width,
-                format!(
-                    "let s=x[{src}].saturating_add({from});let d=x[{dst}].saturating_add({to});"
-                ),
-                "s<=last && d<=last && (d<=s || d>=s+bytes)",
-                format!(
-                    "rt.memory.copy_within(s as usize..(s+bytes) as usize,d as usize);
-                {advance_src}{advance_dst}"
-                ),
+                setup,
+                guard,
+                format!("{copy}{advance_src}{advance_dst}"),
             )
         }
     };
