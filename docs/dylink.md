@@ -73,3 +73,19 @@ The [integration suite](../tests/dylink.rs) runs generated Rust binaries
 and checks symbol visibility, cyclic calls, alignment, repeated dependency
 names, missing weak symbols, relocation and constructor order, active
 elements, resource limits and a wasm64 CLI round trip.
+
+## LLVM interoperability
+
+With Clang and wasm-ld available, run the additional compiler test.
+
+```sh
+cargo test --locked --features components --test dylink clang_position -- --ignored
+```
+
+It builds a dependency and a consumer with position-independent C code for
+both wasm32 and wasm64. An initialized function pointer and an initialized
+data pointer exercise the generated relocation functions. The test checks
+a direct call and a write through the imported data symbol. Ubuntu Clang
+and LLD 18.1.3 use an i32 function table alongside wasm64 pointers. The
+loader supplies both the wide `__table_base` and its `__table_base32` view
+for this ABI. The table64 tests separately cover a fully wide table.
