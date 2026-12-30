@@ -4,6 +4,7 @@ import hashlib
 from importlib.metadata import version
 import os
 from pathlib import Path
+from statistics import median_low
 import subprocess
 import time
 
@@ -20,7 +21,7 @@ def binary(root, wat):
     return source
 
 
-def compare(source, iterations, samples, results, distribution, measure):
+def compare(source, iterations, samples, results, igata_p50_ns, distribution, measure):
     """Measure the same seeds and loop trip counts, then check every return value."""
     cc = os.environ.get("CC", "cc")
     c_runner = source.parent / "native"
@@ -49,6 +50,7 @@ def compare(source, iterations, samples, results, distribution, measure):
     if len(c) != total * len(CASES) or len(js) != len(c):
         raise ValueError("incomplete external timing series")
 
+    ratios = {}
     for index, case in enumerate(CASES):
         fn = exports[case]
         readings = {"c": [], "v8": [], "wasmtime": []}
@@ -67,7 +69,15 @@ def compare(source, iterations, samples, results, distribution, measure):
                 actual_case, actual, elapsed_ns = row.split()
                 if actual_case != case or int(actual) != expect:
                     raise ValueError(f"{key} disagrees on {case} sample {i}")
+                if not elapsed_ns.isascii() or not elapsed_ns.isdecimal():
+                    raise ValueError(f"invalid {key} timing on {case} sample {i}")
                 if i >= WARMUPS:
                     readings[key].append(int(elapsed_ns))
         report[case] = {key: distribution(data) for key, data in readings.items()}
-    return report, build
+        ratios[case] = {}
+        for key, name in (("c", "native_c"), ("wasmtime", "wasmtime")):
+            median = median_low(readings[key])
+            ratios[case][f"igata_over_{name}"] = (
+                round(igata_p50_ns[case] / median, 3) if median else None
+            )
+    return report, build, ratios

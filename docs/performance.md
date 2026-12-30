@@ -120,6 +120,15 @@ RUSTUP_TOOLCHAIN=ohm IGATA_COMPARE=1 bash scripts/perf.sh balanced
 
 The script assembles the combined WAT once and supplies the same Wasm binary to Igata, Node's V8 and Wasmtime. The report includes that binary's SHA-256 digest. The C11 reference uses unsigned 32-bit arithmetic and `-O3`. Every implementation executes the same seed sequence, loop counts, warm-ups and retained ring state. Any result mismatch fails the command, including a mismatch during warm-up.
 
+The comparison report includes `external_p50_ratio` for each kernel.
+`igata_over_native_c` and `igata_over_wasmtime` divide Igata's nearest-rank
+p50 elapsed time by the reference's p50 before rounding. A zero reference
+p50 yields `null`. The report retains the absolute timings for each engine.
+The engines run in succession with the same input sequence, so the ratios
+compare separate medians. Wasmtime includes a Python binding call per sample,
+and the engines use different metering and optimization policies. Interpret
+the ratios per kernel and profile on the host measured.
+
 One Linux x86-64 run with 101 measured samples of 50,000 iterations each produced these medians in nanoseconds per iteration. The compilers were Ohm 1.100.0-18 and GCC 14.2.0. The engines were V8 13.6.233.17-node.66 and Wasmtime 51.0.0. The input binary was 259 bytes.
 
 | Kernel | Igata balanced | Native Rust | Native C | V8 | Wasmtime via Python |

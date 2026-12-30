@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import platform
+from statistics import median_low
 import subprocess
 import sys
 import tempfile
@@ -232,6 +233,7 @@ for profile in profiles:
         stats["init_ns"] = int(result[0].split()[1])
         stats["ns_per_iteration"] = {}
         expected = {}
+        igata_p50_ns = {}
         for case in ("mix", "ring", "calls"):
             rows = [line.split() for line in result[1:] if line.startswith(case+" ")]
             if len(rows) != samples+3:
@@ -239,7 +241,10 @@ for profile in profiles:
             expected[case] = [int(row[3]) for row in rows]
             rows = rows[3:]
             reference = distribution([int(row[1]) for row in rows])
-            generated = distribution([int(row[2]) for row in rows])
+            generated_elapsed = [int(row[2]) for row in rows]
+            generated = distribution(generated_elapsed)
+            if compare:
+                igata_p50_ns[case] = median_low(generated_elapsed)
             stats["ns_per_iteration"][case] = dict(
                 native=reference, generated=generated,
                 median_ratio=round(generated["p50"]/reference["p50"], 3) if reference["p50"] else None)
@@ -255,10 +260,11 @@ for profile in profiles:
                 report["ns_per_iteration"][case] = distribution([int(r[2]) for r in rows[3:]])
             stats["pgo"] = report
         if compare:
-            timings, native_build = external.compare(
-                source, n, samples, expected, distribution, measure)
+            timings, native_build, ratios = external.compare(
+                source, n, samples, expected, igata_p50_ns, distribution, measure)
             stats["external_ns_per_iteration"] = timings
             stats["native_c_build"] = native_build
+            stats["external_p50_ratio"] = ratios
         if aot:
             stats["wasm2c"] = wasm2c_bench.compare(
                 source, n, samples, expected, distribution, measure)
