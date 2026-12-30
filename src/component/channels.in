@@ -293,7 +293,9 @@ impl<H: Host> Instance<H> {
         let mut batch = V::List(values);
         let caller = self.select_component(owners.0, false)?;
         let result = (|| {
-            self.transfer_handles(T::List(item), &mut batch)?;
+            if t != T::Unit && numeric_width(t) == 0 {
+                self.transfer_handles(T::List(item), &mut batch)?;
+            }
             self.select_component(owners.1, false)?;
             let V::List(values) = batch else {
                 return Err(BAD);
@@ -511,8 +513,9 @@ impl<H: Host> Instance<H> {
 
 impl<H: Host> Instance<H> {
     /// Read at most `limit` items from a transferred stream or future.
-    /// Pending means that the guest has not issued a write. Ready(None)
-    /// signals closure. Unit elements use empty products.
+    /// Pending means that no data is available. This includes a zero-length
+    /// readiness probe from the writer. Ready(None) signals closure.
+    /// Unit elements use empty products.
     pub fn component_read(&mut self, id: u32, limit: usize) -> R<std::task::Poll<Option<Vec<V>>>> {
         use std::task::Poll::{Pending, Ready};
         self.select_host_end(id)?;
@@ -549,6 +552,14 @@ impl<H: Host> Instance<H> {
         let elem = element(ty)?;
         let layout = elem.layout(sig.word);
         let count = buffer.len.min(limit);
+        if count == 0 {
+            // Only the zero-length writer completes this rendezvous. A host
+            // read always has positive capacity and still needs data.
+            let writer = self.end_mut(end.peer)?;
+            writer.buffer = None;
+            writer.event = Some(0);
+            return Ok(Pending);
+        }
         if count > MAX_BYTES / std::mem::size_of::<V>() {
             return Err(LIMIT);
         }
@@ -585,15 +596,23 @@ impl<H: Host> Instance<H> {
             }
             out
         };
-        let mut values = V::List(out);
-        let (T::Stream(element) | T::Future(element)) = ty else {
-            return Err(BAD);
+        let values = if elem == T::Unit || numeric_width(elem) != 0 {
+            out
+        } else {
+            let mut values = V::List(out);
+            let (T::Stream(element) | T::Future(element)) = ty else {
+                return Err(BAD);
+            };
+            let source = self.scheduler().endpoint_owner(end.peer).ok_or(INVALID)?;
+            let caller = self.select_component(source, false)?;
+            let moved = self.transfer_handles(T::List(element), &mut values);
+            self.select_component(caller, false)?;
+            moved?;
+            let V::List(values) = values else {
+                return Err(BAD);
+            };
+            values
         };
-        let source = self.scheduler().endpoint_owner(end.peer).ok_or(INVALID)?;
-        let caller = self.select_component(source, false)?;
-        let moved = self.transfer_handles(T::List(element), &mut values);
-        self.select_component(caller, false)?;
-        moved?;
         buffer.len -= count;
         buffer.progress += count;
         buffer.ptr += count * if sig.gc { 1 } else { layout.size };
@@ -603,9 +622,6 @@ impl<H: Host> Instance<H> {
         if future {
             self.end_mut(id)?.done = true;
         }
-        let V::List(values) = values else {
-            return Err(BAD);
-        };
         Ok(Ready(Some(values)))
     }
 
