@@ -103,10 +103,13 @@ typedef uint32_t wasm_table_size_t;
 typedef wasm_externtype_t wasm_memorytype_t;
 typedef wasm_memorytype_t wasm_tabletype_t;
 static inline wasm_memorytype_t *igata_limits_type(const wasm_extern_t *e) {
+    if (e->native) return wasm_functype_copy(e->native->type);
     const igata_entity_t *info = &igata_entities[e->index];
     wasm_memorytype_t *t = (wasm_memorytype_t *)calloc(1, sizeof *t);
     if (t) {
         t->kind = info->kind;
+        t->flags = info->shared | (info->wide << 1);
+        t->page_log2 = info->page_log2;
         t->limits.min = info->min > UINT32_MAX ? UINT32_MAX : (uint32_t)info->min;
         t->limits.max = info->max > UINT32_MAX ? UINT32_MAX : (uint32_t)info->max;
         t->element.kind = info->value;
@@ -119,15 +122,20 @@ static inline wasm_memorytype_t *wasm_memory_type(const wasm_memory_t *m) {
 static inline const wasm_limits_t *wasm_memorytype_limits(const wasm_memorytype_t *t) { return &t->limits; }
 static inline void wasm_memorytype_delete(wasm_memorytype_t *t) { free(t); }
 static inline wasm_memory_pages_t wasm_memory_size(const wasm_memory_t *m) {
+    if (m->native) return (uint32_t)igata_abi_memory_control(m->raw, 0, 0).value;
     return (uint32_t)igata_abi_resource(m->id, m->index, 0, 0, 0).lo;
 }
 static inline bool wasm_memory_grow(wasm_memory_t *m, wasm_memory_pages_t delta) {
+    if (m->native) return !igata_abi_memory_control(m->raw, 1, delta).error;
     return !igata_abi_resource(m->id, m->index, 1, delta, 0).error;
 }
 static inline size_t wasm_memory_data_size(const wasm_memory_t *m) {
     return (size_t)igata_abi_memory(m->id, m->index, 0, 0, 2, 0).value;
 }
-static inline byte_t *wasm_memory_data(wasm_memory_t *m) { return (byte_t *)igata_abi_data(m->id, m->index); }
+static inline byte_t *wasm_memory_data(wasm_memory_t *m) {
+    if (m->native && (m->native->type->flags & 1)) return NULL;
+    return (byte_t *)igata_abi_data(m->id, m->native ? SIZE_MAX : m->index);
+}
 static inline igata_status_t igata_memory_read_at(const wasm_memory_t *m, uint64_t offset, uint32_t n) {
     return igata_abi_memory(m->id, m->index, offset, n, 0, 0);
 }

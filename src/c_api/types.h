@@ -44,7 +44,7 @@ static inline wasm_globaltype_t *wasm_globaltype_new(wasm_valtype_t *v, wasm_mut
 static inline wasm_memorytype_t *wasm_memorytype_new(const wasm_limits_t *limits) {
     if (!limits || limits->min > limits->max) return NULL;
     wasm_memorytype_t *t = (wasm_memorytype_t *)calloc(1, sizeof *t);
-    if (t) { t->kind = WASM_EXTERN_MEMORY; t->limits = *limits; }
+    if (t) { t->kind = WASM_EXTERN_MEMORY; t->limits = *limits; t->page_log2 = 16; }
     return t;
 }
 static inline wasm_tabletype_t *wasm_tabletype_new(wasm_valtype_t *v, const wasm_limits_t *limits) {
@@ -143,7 +143,10 @@ static inline void wasm_module_imports(const wasm_module_t *m, wasm_importtype_v
         wasm_externtype_t *type = NULL;
         if (ok && item->kind == WASM_EXTERN_GLOBAL)
             type = wasm_globaltype_new(wasm_valtype_new((wasm_valkind_t)sig->results[0]), item->writable);
-        else if (ok) type = igata_signature_type(sig);
+        else if (ok && item->kind == WASM_EXTERN_MEMORY) {
+            type = wasm_memorytype_new(&item->limits);
+            if (type) { type->flags = item->flags; type->page_log2 = item->page_log2; }
+        } else if (ok) type = igata_signature_type(sig);
         out->data[i] = wasm_importtype_new(&module, &name, type);
         if (!out->data[i]) { wasm_importtype_vec_delete(out); return; }
     }
