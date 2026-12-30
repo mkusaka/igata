@@ -198,16 +198,11 @@ pub(crate) fn binary(bytes: &[u8], opts: &Options) -> Res<Vec<u8>> {
                     return Ok(None);
                 }
                 let id = r.read_u8()?;
-                let mut section = r.read_reader()?;
+                let section = r.read_reader()?;
                 if id == 0 {
                     continue;
                 }
-                if id != 2 || section.read_var_u32()? == 0 {
-                    return Ok(None);
-                }
-                section.read_string()?;
-                section.read_string()?;
-                if section.read_u8()? != 5 {
+                if id != 2 || !binary_draft::starts_type_imports(section)? {
                     return Ok(None);
                 }
                 break;
