@@ -1,0 +1,61 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-opendp-provider-lock]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs libssl-dev pkg-config
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          mkdir -p target/liblock/src
+          touch target/liblock/src/lib.rs
+          cat > target/liblock/Cargo.toml <<'TOML'
+          [package]
+          name = "igata-googlesql"
+          version = "0.1.0"
+          edition = "2024"
+          publish = false
+          [workspace]
+          [dependencies]
+          regex = "=1.13.2"
+          md-5 = "=0.10.6"
+          sha1 = "=0.10.6"
+          sha2 = "=0.10.9"
+          farmhash = "=1.1.5"
+          getrandom = "=0.3.4"
+          zstd = "=0.13.3"
+          geo = { version = "=0.31.0", default-features = false }
+          wkt = "=0.14.0"
+          geojson = { version = "=0.24.2", features = ["geo-types"] }
+          s2 = "=0.0.13"
+          tink-core = { version = "=0.3.0", features = ["insecure"] }
+          tink-daead = "=0.3.0"
+          prost-reflect = "=0.16.2"
+          prost = "=0.14.1"
+          roxmltree = "=0.20.0"
+          icu_collator = "=2.1.1"
+          opendp = { version = "=0.15.1", default-features = false, features = ["use-openssl", "contrib"], optional = true }
+          TOML
+          cp scripts/workloads/googlesql_deps.lock target/liblock/Cargo.lock
+          cargo fetch --manifest-path target/liblock/Cargo.toml
+          echo IGATA_LOCK_BEGIN
+          cat target/liblock/Cargo.lock
+          echo IGATA_LOCK_END
+          export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
+          cat > target/liblock/src/lib.rs <<'RS'
+          pub fn laplace(count:i64,scale:f64)->Result<i64,String>{
+             use opendp::{measurements::make_laplace,metrics::AbsoluteDistance,domains::AtomDomain,measures::MaxDivergence};
+             let m=make_laplace::<_,_,MaxDivergence>(AtomDomain::<i64>::default(),AbsoluteDistance::<i64>::default(),scale,None).map_err(|e|e.to_string())?;
+             m.invoke(&count).map_err(|e|e.to_string())
+          }
+          #[test] fn laplace_sample(){assert!(laplace(42,1.0).is_ok())}
+          RS
+          OPENSSL_NO_VENDOR=1 cargo test --features opendp --locked -j 3 --manifest-path target/liblock/Cargo.toml
