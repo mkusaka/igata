@@ -115,7 +115,11 @@ impl Database {
                 self.change_routine(name, action, sql, kind)?;
                 Ok((0, None))
             }
-            Change::Catalog(tables, count) => {
+            Change::Catalog(mut tables, count) => {
+                let layout_db = Execution::new(&self.tables);
+                for (rule, table) in rules.iter().zip(&mut tables) {
+                    rule.arrange(table, &layout_db)?
+                }
                 if tables.len() != rules.len() {
                     return Err("catalog metadata mismatch".into());
                 }
@@ -124,7 +128,8 @@ impl Database {
                 *self = next;
                 Ok((count, returned))
             }
-            Change::Data(i, table, count) => {
+            Change::Data(i, mut table, count) => {
+                rules[i].arrange(&mut table, &Execution::new(&self.tables))?;
                 validate(std::slice::from_ref(&table))?;
                 check_catalog(&self.tables, &rules, Some((i, &table)))?;
                 self.tables[i] = table;
@@ -220,10 +225,17 @@ impl Analyzer {
                 "w_1002_35",
             ],
         )?;
-        if ctas {
-            self.reject_clauses(s, &["w_996_11", "w_996_19"])?
+        let keys = if ctas {
+            ["w_996_19", "w_996_11"]
         } else {
-            self.reject_clauses(s, &["w_1001_10", "w_1001_12", "w_1001_16", "w_1001_20"])?
+            self.reject_clauses(s, &["w_1001_10", "w_1001_16"])?;
+            ["w_1001_20", "w_1001_12"]
+        };
+        let mut layout = vec![];
+        for method in keys {
+            for item in self.list(method, s)? {
+                layout.push(self.formula(&item)?)
+            }
         }
         let name = self.single_name("w_993_11", s)?;
         let existing = db
@@ -263,6 +275,7 @@ impl Analyzer {
             rows,
         };
         let mut checks = TableRules {
+            layout,
             value_table: self.num("w_1002_30", s)? != 0,
             columns: checks,
             ..Default::default()

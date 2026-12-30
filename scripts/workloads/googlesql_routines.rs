@@ -359,11 +359,8 @@ fn aggregate_routine_dependencies_and_nulls() -> ResultOf<()> {
 
 impl Analyzer {
     fn register_view(&mut self, name: &str, stmt: &[u8]) -> ResultOf<()> {
-        if self.num("w_1293_23", stmt)? != 42
-            || !matches!(self.num("w_993_8", stmt)?, 1 | 4)
-            || self.num("w_1005_29", stmt)? != 0
-        {
-            return Err("expected a non-recursive view".into());
+        if self.num("w_1293_23", stmt)? != 42 || !matches!(self.num("w_993_8", stmt)?, 1 | 4) {
+            return Err("expected a view".into());
         }
         self.reject_clauses(stmt, &["w_1005_19"])?;
         let input = *self.input("w_1005_27", stmt)?;
@@ -452,5 +449,47 @@ fn safe_function_evaluates_arguments_outside_handler() -> ResultOf<()> {
     );
     assert!(db.query("SELECT quotient(0)").is_err());
     assert!(db.query("SELECT SAFE.quotient(DIV(1, 0))").is_err());
+    Ok(())
+}
+
+#[test]
+fn view_recursive_columns() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE RECURSIVE VIEW counter AS SELECT 1 AS n UNION ALL SELECT n+1 FROM counter WHERE n<5")?;
+    assert_eq!(
+        db.query("SELECT n FROM counter ORDER BY n")?.rows,
+        (1..=5).map(|n| vec![Int(n)]).collect::<Vec<_>>()
+    );
+    Ok(())
+}
+#[test]
+fn view_named_columns() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE VIEW named (a,b) AS SELECT 1,2")?;
+    assert_eq!(
+        db.query("SELECT b,a FROM named")?.rows,
+        [vec![Int(2), Int(1)]]
+    );
+    Ok(())
+}
+#[test]
+fn view_partition_tables() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.script("CREATE TABLE events(day DATE, user_id INT64) PARTITION BY day CLUSTER BY user_id;INSERT INTO events VALUES (DATE '2000-01-01',1); SELECT count(*) FROM events;")?;
+    assert_eq!(r.rows, [vec![Int(1)]]);
+    Ok(())
+}
+
+#[test]
+fn view_layout_rewrites_and_rollback() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE logs PARTITION BY day CLUSTER BY x AS SELECT DATE '2001-01-02' day,x FROM UNNEST([3,1,2]) x")?;
+    assert_eq!(db.tables()[0].rows[0][1], Int(1));
+    db.execute("INSERT logs VALUES (DATE '2001-01-01',8),(DATE '2001-01-01',4)")?;
+    assert_eq!(db.tables()[0].rows[0][1], Int(4));
+    db.execute("UPDATE logs SET x=9 WHERE x=4")?;
+    assert_eq!(db.tables()[0].rows[0][1], Int(8));
+    assert!(db.execute("ALTER TABLE logs DROP COLUMN day").is_err());
+    assert_eq!(db.query("SELECT COUNT(*) FROM logs")?.rows, [vec![Int(5)]]);
     Ok(())
 }
