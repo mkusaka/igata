@@ -8,7 +8,7 @@ permissions: {}
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: instabox-medium
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
