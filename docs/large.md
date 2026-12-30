@@ -484,8 +484,13 @@ uses guest AST spans to bind each argument once in a one-row subquery,
 then asks the guest to analyze the resulting SQL. Bound values stay in
 the parameter list. Each statement allows 16 expansion rounds and 1 MiB
 of expanded text. Fixed types use CAST. Template dependencies are checked
-at call time, and free names can resolve in caller scope. Remote functions
-and templated aggregates are unsupported.
+at call time, and free names can resolve in caller scope.
+
+Templated SQL aggregates expand argument references into the aggregate
+expression at the call site, preserving the caller's grouping and empty
+groups. A repeated reference can evaluate the input expression more than
+once. Prefer named parameters in these expressions. Remote functions are
+unsupported.
 
 CREATE AGGREGATE FUNCTION accepts SQL aggregate expressions with
 typed arguments, including NOT AGGREGATE constants. The analyzer separates
