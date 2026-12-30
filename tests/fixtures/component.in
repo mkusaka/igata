@@ -130,9 +130,22 @@ fn main() {
         wasi.canonical("resource-drop", "fake", std::slice::from_ref(&id)),
         Err(Trap::UnknownImport)
     );
+    let permit = |host: &mut Preview2| {
+        host.canonical(
+            "wasi:io/streams@0.2.1",
+            "[method]output-stream.check-write",
+            std::slice::from_ref(&id),
+        )
+    };
     wasi.output_limit = 2;
+    assert_eq!(write(&mut wasi), Err(Trap::InvalidArguments));
+    assert_eq!(permit(&mut wasi), Ok(Some(V::Case(0, Some(Box::new(V::Unsigned(2)))))));
     assert_eq!(write(&mut wasi), Ok(Some(V::Case(0, None))));
     assert_eq!(wasi.stdout, b"AB");
+    assert_eq!(write(&mut wasi), Err(Trap::InvalidArguments));
+    wasi.output_limit = 4;
+    assert_eq!(permit(&mut wasi), Ok(Some(V::Case(0, Some(Box::new(V::Unsigned(2)))))));
+    wasi.output_limit = 2;
     assert!(matches!(write(&mut wasi), Ok(Some(V::Case(1, _)))));
     assert_eq!(wasi.stdout, b"AB");
     wasi.canonical("resource-drop", "0", std::slice::from_ref(&id))
@@ -214,6 +227,55 @@ fn main() {
     assert!(matches!(write(&mut wasi, u64::MAX), V::Case(1, _)));
     assert_eq!(wasi.file("temp"), Some(&[0, 8, 9][..]));
     assert_eq!(wasi.file("read"), Some(&[42][..]));
+
+    // Overlapping file streams see a snapshot of the source slice.
+    let stream = |host: &mut Preview2, method: &str, pos: u64| {
+        let V::Case(0, Some(id)) = fs(host, method, &[(*file).clone(), V::Unsigned(pos)]) else { panic!() };
+        *id
+    };
+    let output = |host: &mut Preview2, method: &str, args: &[V]| {
+        host.canonical("wasi:io/streams@0.2.3", &format!("[method]output-stream.{method}"), args)
+    };
+    let count = |n| Ok(Some(V::Case(0, Some(Box::new(V::Unsigned(n))))));
+    let done = Ok(Some(V::Case(0, None)));
+    let mut branch = wasi.clone();
+    let src = stream(&mut branch, "read-via-stream", 0);
+    let dst = stream(&mut branch, "write-via-stream", 1);
+    let args = [dst.clone(), src.clone(), V::Unsigned(u64::MAX)];
+    assert_eq!(output(&mut branch, "splice", &args), count(2));
+    assert_eq!(branch.file("temp"), Some(&[0, 0, 8][..]));
+    assert!(matches!(output(&mut branch, "splice", &args), Ok(Some(V::Case(1, _)))));
+    let out = branch.canonical("wasi:cli/stdout", "get-stdout", &[]).unwrap().unwrap();
+    branch.output_limit = 6;
+    let more = [out.clone(), src, V::Unsigned(8)];
+    assert_eq!(output(&mut branch, "blocking-splice", &more), count(1));
+    assert_eq!(branch.stdout, &[65, 66, 8]);
+    assert!(matches!(output(&mut branch, "splice", &more), Ok(Some(V::Case(1, _)))));
+    assert_eq!(output(&mut branch, "check-write", std::slice::from_ref(&out)), count(3));
+    let zeros = [out.clone(), V::Unsigned(2)];
+    assert_eq!(output(&mut branch, "write-zeroes", &[out.clone(), V::Unsigned(4)]), Err(Trap::InvalidArguments));
+    assert_eq!(output(&mut branch, "check-write", std::slice::from_ref(&out)), count(3));
+    assert_eq!(output(&mut branch, "write-zeroes", &zeros), done);
+    assert_eq!(output(&mut branch, "write-zeroes", &zeros), Err(Trap::InvalidArguments));
+    assert_eq!(output(&mut branch, "blocking-write-zeroes-and-flush", &[out.clone(), V::Unsigned(1)]), done);
+    assert_eq!(branch.stdout, &[65, 66, 8, 0, 0, 0]);
+    branch.scratch = 7;
+    let overwrite = stream(&mut branch, "write-via-stream", 2);
+    assert_eq!(output(&mut branch, "check-write", std::slice::from_ref(&overwrite)), count(5));
+    assert_eq!(output(&mut branch, "write-zeroes", &[overwrite, V::Unsigned(2)]), done);
+    assert_eq!(branch.file("temp"), Some(&[0, 0, 0, 0][..]));
+    let sparse = stream(&mut branch, "write-via-stream", 6);
+    assert_eq!(output(&mut branch, "blocking-write-zeroes-and-flush", &[sparse, V::Unsigned(1)]), done);
+    assert_eq!(branch.file("temp"), Some(&[0; 7][..]));
+    assert_eq!(output(&mut branch, "blocking-write-and-flush", &[out.clone(), V::Bytes(vec![0; 4097])]), Err(Trap::InvalidArguments));
+    assert_eq!(output(&mut branch, "blocking-write-zeroes-and-flush", &[out.clone(), V::Unsigned(u64::MAX)]), Err(Trap::InvalidArguments));
+    let input = branch.canonical("wasi:cli/stdin", "get-stdin", &[]).unwrap().unwrap();
+    branch.stdin = vec![1, 2, 3, 4, 5];
+    branch.output_limit = 9;
+    assert_eq!(output(&mut branch, "splice", &[out.clone(), input.clone(), V::Unsigned(0)]), count(0));
+    assert_eq!(output(&mut branch, "splice", &[out, input, V::Unsigned(5)]), count(3));
+    assert_eq!(&branch.stdout[6..], &[2, 3, 4]);
+    assert_eq!(wasi.file("temp"), Some(&[0, 8, 9][..]));
     assert_eq!(
         fs(
             &mut wasi,

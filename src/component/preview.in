@@ -14,6 +14,7 @@ pub struct Preview2 {
     pub wait_until: Option<fn(u64) -> bool>,
     next_poll: u64,
     pending_items: usize,
+    write_permits: std::collections::BTreeMap<u32, usize>,
     pending_polls: std::collections::BTreeMap<u64, (bool, Vec<V>)>,
     pub random: Option<fn(&mut [u8]) -> bool>,
     pub scratch: usize,
@@ -54,6 +55,7 @@ impl Default for Preview2 {
             wait_until: None,
             next_poll: 1,
             pending_items: 0,
+            write_permits: Default::default(),
             pending_polls: Default::default(),
             random: None,
             scratch: 0,
@@ -146,6 +148,109 @@ impl Preview2 {
             }
         }
     }
+    fn write_space(&self, id: u32) -> R<usize> {
+        Ok(match self.handle(id)? {
+            Resource::Writer(i, p) => self.files[i]
+                .data
+                .len()
+                .saturating_add(self.space())
+                .saturating_sub(p.unwrap_or(self.files[i].data.len())),
+            Resource::Out | Resource::Err => self.remaining(),
+            _ => return Err(BAD),
+        })
+    }
+    fn stream_write(&mut self, id: u32, bytes: &[u8]) -> R<bool> {
+        match self.handle(id)? {
+            Resource::Writer(i, p) => {
+                let start = p.unwrap_or(self.files[i].data.len());
+                let Ok(end) = self.write_file(i, start, bytes) else { return Ok(false) };
+                if p.is_some() {
+                    self.resources.insert(id, Resource::Writer(i, Some(end)));
+                }
+            }
+            target @ (Resource::Out | Resource::Err) => {
+                if bytes.len() > self.remaining() {
+                    return Ok(false);
+                }
+                if target == Resource::Out {
+                    self.stdout.extend_from_slice(bytes);
+                } else {
+                    self.stderr.extend_from_slice(bytes);
+                }
+            }
+            _ => return Err(BAD),
+        }
+        Ok(true)
+    }
+    fn stream_zeroes(&mut self, id: u32, len: usize) -> R<bool> {
+        let target = self.handle(id)?;
+        if len > self.write_space(id)? {
+            return Ok(false);
+        }
+        if len == 0 {
+            return Ok(true);
+        }
+        match target {
+            Resource::Writer(i, p) => {
+                let size = self.files[i].data.len();
+                let start = p.unwrap_or(size);
+                let end = start.checked_add(len).ok_or(LIMIT)?;
+                if end > size {
+                    self.resize(i, end)?;
+                }
+                // Resize already zeroed any new bytes, including a sparse gap.
+                if start < size {
+                    std::sync::Arc::make_mut(&mut self.files[i].data)[start..size.min(end)].fill(0);
+                }
+                if p.is_some() {
+                    self.resources.insert(id, Resource::Writer(i, Some(end)));
+                }
+            }
+            Resource::Out | Resource::Err => {
+                let bytes = if target == Resource::Out { &mut self.stdout } else { &mut self.stderr };
+                bytes.resize(bytes.len() + len, 0);
+            }
+            _ => return Err(BAD),
+        }
+        Ok(true)
+    }
+    fn splice(&mut self, dst: u32, src: u32, count: u64) -> R<Option<usize>> {
+        let space = self.write_space(dst)?.min(65536);
+        self.write_permits.remove(&dst);
+        if space == 0 {
+            return Ok(None);
+        }
+        let input = self.handle(src)?;
+        let (data, start) = match input {
+            Resource::In => (&self.stdin, self.position),
+            Resource::Reader(i, pos) => (self.files[i].data.as_ref(), pos),
+            _ => return Err(BAD),
+        };
+        let n = data.len().saturating_sub(start).min(count.min(space as u64) as usize);
+        if n == 0 {
+            return Ok((count == 0).then_some(0));
+        }
+        let bytes = &data[start..start + n];
+        match self.handle(dst)? {
+            Resource::Out => self.stdout.extend_from_slice(bytes),
+            Resource::Err => self.stderr.extend_from_slice(bytes),
+            Resource::Writer(..) => {
+                // Reading and writing the same backing file must observe
+                // the original bytes even when the ranges overlap.
+                let copy = bytes.to_vec();
+                if !self.stream_write(dst, &copy)? {
+                    return Ok(None);
+                }
+            }
+            _ => return Err(BAD),
+        }
+        if let Resource::Reader(i, _) = input {
+            self.resources.insert(src, Resource::Reader(i, start + n));
+        } else {
+            self.position += n;
+        }
+        Ok(Some(n))
+    }
     fn ready(&self, id: u32) -> R<bool> {
         match self.handle(id)? {
             Resource::Poll(Some(time)) => Ok(self.now(false)? >= time),
@@ -202,6 +307,7 @@ impl Host for Preview2 {
             |s: Resource| matches!(s, Resource::Out | Resource::Err | Resource::Writer(_, _));
         let v = match (interface, name, args) {
             ("resource-drop", ordinal, [Handle(id)]) if ordinal.parse::<u32>().is_ok() => {
+                self.write_permits.remove(id);
                 match self.resources.remove(id).ok_or(Trap::InvalidReference)? {
                     Resource::Fd(i, _) | Resource::Reader(i, _) | Resource::Writer(i, _) => {
                         self.release_file(i)
@@ -232,21 +338,14 @@ impl Host for Preview2 {
             ("wasi:cli/terminal-stdin", "get-terminal-stdin", [])
             | ("wasi:cli/terminal-stdout", "get-terminal-stdout", [])
             | ("wasi:cli/terminal-stderr", "get-terminal-stderr", []) => Case(0, None),
-            ("wasi:io/streams", "[method]output-stream.check-write", [Handle(id)])
-                if output(self.handle(*id)?) =>
-            {
-                let available = match self.handle(*id)? {
-                    Resource::Writer(i, p) => self.files[i]
-                        .data
-                        .len()
-                        .saturating_add(self.space())
-                        .saturating_sub(p.unwrap_or(self.files[i].data.len())),
-                    _ => self.remaining(),
-                };
+            ("wasi:io/streams", "[method]output-stream.check-write", [Handle(id)]) => {
+                let available = self.write_space(*id)?.min(65536);
                 if available == 0 {
+                    self.write_permits.remove(id);
                     closed()
                 } else {
-                    ok(Unsigned(available.min(65536) as u64))
+                    self.write_permits.insert(*id, available);
+                    ok(Unsigned(available as u64))
                 }
             }
             (
@@ -254,35 +353,43 @@ impl Host for Preview2 {
                 "[method]output-stream.write" | "[method]output-stream.blocking-write-and-flush",
                 [Handle(id), Bytes(bytes)],
             ) => {
-                let target = self.handle(*id)?;
-                if !output(target) {
+                let _ = self.handle(*id)?;
+                let permit = self.write_permits.remove(id);
+                let bound = if name.ends_with(".write") { permit.ok_or(BAD)? } else { 4096 };
+                if bytes.len() > bound {
                     return Err(BAD);
                 }
-                if let Resource::Writer(i, p) = target {
-                    let start = p.unwrap_or(self.files[i].data.len());
-                    if let Ok(end) = self.write_file(i, start, bytes) {
-                        self.resources
-                            .insert(*id, Resource::Writer(i, p.map(|_| end)));
-                        Case(0, None)
-                    } else {
-                        closed()
-                    }
-                } else if bytes.len() > self.remaining() {
-                    closed()
-                } else {
-                    if target == Resource::Out {
-                        self.stdout.extend_from_slice(bytes)
-                    } else {
-                        self.stderr.extend_from_slice(bytes)
-                    }
-                    Case(0, None)
-                }
+                if self.stream_write(*id, bytes)? { Case(0, None) } else { closed() }
             }
+            (
+                "wasi:io/streams",
+                "[method]output-stream.write-zeroes" | "[method]output-stream.blocking-write-zeroes-and-flush",
+                [Handle(id), Unsigned(n)],
+            ) => {
+                let _ = self.handle(*id)?;
+                let permit = self.write_permits.remove(id);
+                let bound = if name.ends_with(".write-zeroes") { permit.ok_or(BAD)? } else { 4096 };
+                if *n > bound as u64 {
+                    return Err(BAD);
+                }
+                if self.stream_zeroes(*id, *n as usize)? { Case(0, None) } else { closed() }
+            }
+            (
+                "wasi:io/streams",
+                "[method]output-stream.splice" | "[method]output-stream.blocking-splice",
+                [Handle(dst), Handle(src), Unsigned(n)],
+            ) => match self.splice(*dst, *src, *n)? {
+                Some(n) => ok(Unsigned(n as u64)),
+                None => closed(),
+            },
             (
                 "wasi:io/streams",
                 "[method]output-stream.flush" | "[method]output-stream.blocking-flush",
                 [Handle(id)],
-            ) if output(self.handle(*id)?) => Case(0, None),
+            ) if output(self.handle(*id)?) => {
+                self.write_permits.remove(id);
+                Case(0, None)
+            }
             (
                 "wasi:io/streams",
                 "[method]input-stream.read"
