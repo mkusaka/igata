@@ -99,3 +99,23 @@ GC canonical ABI fixture.
   owner of the cancellation handle. The interruptible path keeps the
   previous polling interval. Isolated comparison with wasm2rs now puts
   both implementations in the same range for this kernel.
+
+## Cross-boundary regression tests
+
+- The [binary suite](../tests/binary_draft.rs) executes all 39 assigned
+  string instructions and initializes active and passive table segments.
+  A provider exports mutually recursive types at indices 1 and 2. Importing
+  them at 0 and 1 checks that name resolution preserves both edges and that
+  group counts do not overwrite the consumer's local function type.
+- [Function environments](function-env.md) use separate bindings for code
+  and data memory. A binary test reads a float from the bound data memory
+  and converts it to an integer. A mistaken binding reads the code bytes.
+- [SQL tests](large.md) check generated values before key and CHECK
+  enforcement. UPDATE FROM rejects ambiguous source rows. Projection
+  failure in THEN RETURN rolls back the write. The SQLite comparison
+  covers 128 queries, 2,270 rows and 5,018 fields, including empty results.
+- The [async borrow regression](../tests/guests/borrow-scope.wat)
+  releases a handle before or after task resolution. Both cancellation
+  and return must trap on a late release, even if the code would release
+  the handle before exiting the core function. Each failure is followed
+  by a valid call on the same instance.

@@ -445,8 +445,10 @@ String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI uses only the standard
 library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
-Wasmtime with the same Rust host verified the expanded SQL tests. The
-CLI and library use the generated Rust guest and do not require Wasmtime.
+Earlier query tests used Wasmtime with the same Rust host. The mutation
+tests were also run with the pinned GoogleSQL guest on V8. CI builds
+and runs the generated Rust, including 20 successful CLI invocations and
+35 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 
