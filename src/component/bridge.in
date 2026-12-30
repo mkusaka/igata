@@ -69,13 +69,13 @@ impl T {
         match self {
             T::Borrow(_) => false,
             T::Product(ts) | T::Sum(ts) => ts.iter().all(|ty| ty.channel_payload()),
-            T::List(ty) | T::Stream(ty) | T::Future(ty) => ty.channel_payload(),
+            T::List(ty) | T::Stream((ty, _)) | T::Future((ty, _)) => ty.channel_payload(),
             _ => true,
         }
     }
     fn portable(self) -> bool {
         match self {
-            T::Future(payload) | T::Stream(payload) => payload.channel_payload(),
+            T::Future((payload, _)) | T::Stream((payload, _)) => payload.channel_payload(),
             T::Product(ts) | T::Sum(ts) => ts.iter().all(|t| t.portable()),
             T::List(ty) => ty.portable(),
             _ => true,

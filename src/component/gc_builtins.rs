@@ -648,6 +648,7 @@ pub(super) fn validate_scopes(
                             wide_resources: Default::default(),
                             lift_borrows: false,
                             channels: Default::default(),
+                            results: Default::default(),
                             owner: 0,
                         };
                         if gc_lift::candidate(options) {
@@ -711,6 +712,7 @@ pub(super) fn validate_scopes(
                             wide_resources: Default::default(),
                             lift_borrows: false,
                             channels: Default::default(),
+                            results: Default::default(),
                             owner: 0,
                         };
                         if s.core >= schema.types.funcs() {
