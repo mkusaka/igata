@@ -236,6 +236,36 @@ impl Env<'_> {
         binding(&self.types, index)
     }
 
+    fn global(
+        &self,
+        s: &mut String,
+        index: u32,
+        op: &str,
+        order: Option<wasmparser::Ordering>,
+    ) -> Res<()> {
+        let name = binding(&self.globals, index)?;
+        let guard = self.guards.get(&(index as usize));
+        if let Some((clock, start, frozen)) = guard {
+            if *frozen && !matches!(op, "global.get" | "global.atomic.get") {
+                return Err("frozen global is immutable".into());
+            }
+            let cmp = if *frozen { "lt_u" } else { "ne" };
+            write!(
+                s,
+                " global.get {clock} i32.const {start} i32.{cmp} if unreachable end"
+            )?;
+        }
+        write!(s, " {op}")?;
+        if let Some(order) = order {
+            write!(s, " {}", order_name(order))?;
+        }
+        write!(s, " {name}")?;
+        if guard.is_some_and(|g| g.2) {
+            s.push_str(" ref.as_non_null");
+        }
+        Ok(())
+    }
+
     fn memory(&self, index: u32) -> Res<&str> {
         self.memories
             .get(index as usize)
@@ -307,6 +337,7 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
         Lane(u8),
         Bytes([u8; 16]),
         Bound(String),
+        Global(wasmparser::Ordering, u32),
     }
     macro_rules! operand {
         (mvp []) => {Operand::None};
@@ -332,12 +363,9 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
         (custom_descriptors [type_index] $i:ident) => {Operand::Bound(env.layout($i)?.to_owned())};
         (threads [ordering] $order:ident) => {Operand::Bound(order_name($order).to_owned())};
         (shared_everything_threads []) => {Operand::None};
-        (shared_everything_threads [ordering global_index] $order:ident $i:ident) => {{
-            if env.guards.contains_key(&($i as usize)) {
-                return Err("guarded atomic global requires runtime validation".into());
-            }
-            Operand::Bound(format!("{} {}", order_name($order), binding(&env.globals, $i)?))
-        }};
+        (shared_everything_threads [ordering global_index] $order:ident $i:ident) => {
+            Operand::Global($order, $i)
+        };
         (shared_everything_threads [ordering table_index] $order:ident $i:ident) => {
             Operand::Bound(format!("{} {}", order_name($order), binding(&env.tables, $i)?))
         };
@@ -384,7 +412,9 @@ fn intrinsic(op: Operator<'_>, env: &Env, s: &mut String) -> Res<()> {
         1
     };
     let name = raw.replacen('_', ".", dots);
-    if let Operand::Memory(arg, lane) = operand {
+    if let Operand::Global(order, index) = operand {
+        env.global(s, index, &name, Some(order))?;
+    } else if let Operand::Memory(arg, lane) = operand {
         env.access(s, &name, arg)?;
         if let Some(i) = lane {
             write!(s, " {i}")?;
@@ -712,29 +742,11 @@ fn candidate_body(
                     .get(function_index as usize)
                     .ok_or("function outside environment")?
             )?,
-            GlobalGet { global_index } | GlobalSet { global_index } => {
-                let i = global_index as usize;
-                let name = env.globals.get(i).ok_or("global outside environment")?;
-                let write = matches!(op, GlobalSet { .. });
-                let guard = env.guards.get(&i);
-                if let Some((clock, start, frozen)) = guard {
-                    if write && *frozen {
-                        return Err("frozen global is immutable".into());
-                    }
-                    let cmp = if *frozen { "lt_u" } else { "ne" };
-                    write!(
-                        s,
-                        " global.get {clock} i32.const {start} i32.{cmp} if unreachable end"
-                    )?;
-                }
-                if write {
-                    write!(s, " global.set {name}")?;
-                } else {
-                    write!(s, " global.get {name}")?;
-                    if guard.is_some_and(|g| g.2) {
-                        s.push_str(" ref.as_non_null");
-                    }
-                }
+            GlobalGet { global_index } => {
+                env.global(&mut s, global_index, "global.get", None)?
+            }
+            GlobalSet { global_index } => {
+                env.global(&mut s, global_index, "global.set", None)?
             }
             other => intrinsic(other, env, &mut s)?,
         }
@@ -1313,6 +1325,31 @@ mod tests {
                 encode(&invalid, &mut Default::default()).is_err(),
                 "{invalid}"
             );
+        }
+    }
+
+    #[test]
+    fn atomic_hints_check_the_phase_before_touching_storage() {
+        let env = Env {
+            globals: vec!["$old", "$new"],
+            guards: BTreeMap::from([
+                (0, ("$clock".into(), 2, false)),
+                (1, ("$clock".into(), 3, true)),
+            ]),
+            ..Default::default()
+        };
+        let old = body(&[0, 0xfe, 0x51, 1, 0, 11], &env).unwrap();
+        assert_eq!(
+            old.trim(),
+            "global.get $clock i32.const 2 i32.ne if unreachable end global.atomic.rmw.add acqrel $old"
+        );
+        let new = body(&[0, 0xfe, 0x4f, 0, 1, 11], &env).unwrap();
+        assert_eq!(
+            new.trim(),
+            "global.get $clock i32.const 3 i32.lt_u if unreachable end global.atomic.get seqcst $new ref.as_non_null"
+        );
+        for op in 0x50..=0x57 {
+            assert!(body(&[0, 0xfe, op, 0, 1, 11], &env).is_err());
         }
     }
 
