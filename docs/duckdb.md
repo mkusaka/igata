@@ -67,7 +67,10 @@ The input Wasm, global values and their order were unchanged.
 ## Data relocations
 
 Run `bash scripts/duckdb-wasm-abi.sh --run-relocations duckdb-wasm-1.32.0.tgz`
-to include the exported `__wasm_apply_data_relocs` function. The official
+to include the exported `__wasm_apply_data_relocs` function. Matching
+pushes run this mode. For a manual run, select **Compare relocated guest
+memory with the official worker**. This also checks the feature export,
+so enabling both options still requires only one guest build. The official
 worker saves the full 16 MiB linear memory immediately before and after
 the call. For the pinned module, 57,730 bytes change. The harness keeps
 both images in the temporary build directory and uses them only for
