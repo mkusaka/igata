@@ -14,7 +14,7 @@ pub(super) struct Graph<'a> {
     pub threads: bool,
     pub lifts: Vec<String>,
     pub forwards: Vec<(usize, String, String)>,
-    pub channels: BTreeSet<String>,
+    pub channels: BTreeMap<u32, String>,
     pub resource_types: Vec<(u32, bool, Option<String>)>,
     pub object_types: Vec<u32>,
     next_instance: u32,

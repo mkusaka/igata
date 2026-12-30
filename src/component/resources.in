@@ -336,7 +336,7 @@ impl<H: Host> Instance<H> {
                         || end.write
                         || end.done
                         || copy_pending(end, sched.inputs.contains_key(id))
-                        || channel_type(end)? != ty
+                        || channel_id(channel_type(end)?) != channel_id(ty)
                         || seen.insert(*id, true).is_some()
                     {
                         return Err(Trap::InvalidReference);

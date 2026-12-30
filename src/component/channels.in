@@ -13,6 +13,22 @@ fn channel_type(end: Endpoint) -> R<T> {
         _ => Err(BAD),
     }
 }
+// Channel IDs include the kind and complete element type. All component
+// instances share one table sorted by these nonzero IDs.
+fn channel_id(ty: T) -> u32 {
+    match ty {
+        T::Future((_, id)) | T::Stream((_, id)) => id,
+        _ => 0,
+    }
+}
+
+fn host_channel(ty: T) -> R<usize> {
+    CHANNELS
+        .binary_search_by_key(&channel_id(ty), |&t| channel_id(t))
+        .map(|index| LOWER.len() + index)
+        .map_err(|_| BAD)
+}
+
 fn element(ty: T) -> R<T> {
     match ty {
         T::Future((t, _)) | T::Stream((t, _)) => Ok(*t),
@@ -71,14 +87,14 @@ impl<H: Host> Instance<H> {
     }
     fn guest_end(&mut self, id: u32, ty: T, write: bool) -> R<Endpoint> {
         let e = self.scheduler().ends.get(&id).copied().ok_or(INVALID)?;
-        if e.host || e.write != write || channel_type(e)? != ty {
+        if e.host || e.write != write || channel_id(channel_type(e)?) != channel_id(ty) {
             return Err(INVALID);
         }
         Ok(e)
     }
     fn reclaim_end(&mut self, t: T, id: u32) -> R<u32> {
         let mut e = self.endpoint(id)?;
-        if !e.host || e.write || e.done || channel_type(e)? != t {
+        if !e.host || e.write || e.done || channel_id(channel_type(e)?) != channel_id(t) {
             return Err(INVALID);
         }
         // Only values already lifted to the host can move between components.
@@ -126,7 +142,7 @@ impl<H: Host> Instance<H> {
         for value in values {
             item.check_item(value, &mut budget)?;
         }
-        let binding = LOWER.len() + CHANNELS.iter().position(|&ty| ty == t).ok_or(BAD)?;
+        let binding = host_channel(t)?;
         let id = self.reserve_handles(1)?;
         let s = self.scheduler();
         s.ends.insert(
@@ -638,7 +654,7 @@ impl<H: Host> Instance<H> {
                 _ => return Err(BAD),
             };
         }
-        let binding = LOWER.len() + CHANNELS.iter().position(|&t| t == ty).ok_or(BAD)?;
+        let binding = host_channel(ty)?;
         self.select_component(owner, true)?;
         let pair = self.new_pair(binding)?;
         let (reader, writer) = (pair as u32, (pair >> 32) as u32);
