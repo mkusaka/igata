@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+run_feature=0
+if [[ ${1:-} == --run-feature ]]; then
+    run_feature=1
+    shift
+fi
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -44,10 +49,11 @@ tar -xOf "$archive" package/dist/duckdb-mvp.wasm > "$wasm"
 
 entry=duckdb_web_get_feature_flags
 abi_status=0
-node - "$wasm" "$entry" <<'JS' || abi_status=$?
+node - "$wasm" "$entry" "$run_feature" <<'JS' || abi_status=$?
 const { readFileSync } = require('node:fs');
-const [path, entry] = process.argv.slice(2);
-const moduleInfo = new WebAssembly.Module(readFileSync(path));
+const [path, entry, runFeature] = process.argv.slice(2);
+const wasm = readFileSync(path);
+const moduleInfo = new WebAssembly.Module(wasm);
 const imports = WebAssembly.Module.imports(moduleInfo);
 const exports = WebAssembly.Module.exports(moduleInfo);
 const namespaces = new Map();
@@ -65,6 +71,39 @@ if (!imports.length || !exports.some(item => item.name === entry && item.kind ==
     console.error(`Expected imports and a function export named ${entry}`);
     process.exitCode = 1;
 }
+
+if (runFeature === '1') {
+    const featureImports = imports.filter(item => item.name === 'duckdb_web_test_platform_feature');
+    const [feature] = featureImports;
+    if (featureImports.length !== 1 || feature.module !== 'env' || feature.kind !== 'function') {
+        console.error('Strict invocation requires exactly one env.duckdb_web_test_platform_feature function import');
+        process.exitCode = 1;
+    }
+    for (const item of imports) {
+        if (item.kind === 'global' || item.kind === 'tag') {
+            console.error(`Strict invocation has no verified binding for ${item.kind} ${item.module}.${item.name}`);
+            process.exitCode = 1;
+        }
+    }
+    // The Node module constructor validated the section framing above.
+    for (let pos = 8; pos < wasm.length;) {
+        const id = wasm[pos++];
+        let size = 0;
+        let shift = 0;
+        let byte;
+        do {
+            byte = wasm[pos++];
+            size += (byte & 0x7f) * 2 ** shift;
+            shift += 7;
+        } while (byte & 0x80);
+        if (id === 8) {
+            console.error('Strict invocation has no verified core start function');
+            process.exitCode = 1;
+            break;
+        }
+        pos += size;
+    }
+}
 JS
 
 printf 'Attempting Igata compilation of %s\n' "$entry"
@@ -74,4 +113,11 @@ printf 'Node ABI check status: %d\nIgata compile status: %d\n' "$abi_status" "$c
 if (( compile_status != 0 )); then
     exit "$compile_status"
 fi
-exit "$abi_status"
+if (( abi_status != 0 )); then
+    exit "$abi_status"
+fi
+if (( run_feature )); then
+    mkdir -p "$work/guest/tests"
+    cp "$repo/scripts/workloads/duckdb-features.rs" "$work/guest/tests/features.rs"
+    "${CARGO:-cargo}" test --offline --manifest-path "$work/guest/Cargo.toml" --test features
+fi

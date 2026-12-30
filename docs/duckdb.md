@@ -32,3 +32,22 @@ calls a [host runtime hook](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/l
 Generating Rust for that entry does not instantiate the module, run the
 Emscripten loader or execute a SQL query. The import and export report is an
 input to investigating those compatibility requirements.
+
+## Strict feature call
+
+Add `--run-feature` after the script name to opt into an offline Cargo
+test of the generated guest. To run the same check through the manual
+workflow, enable **Require strict invocation of the feature export**.
+The test checks the
+`env.duckdb_web_test_platform_feature` signature and accepts only a single
+call with argument `1` on each fresh instance. The
+[tagged feature enum](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/lib/include/duckdb/web/config.h)
+and [MVP build flags](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/scripts/wasm_build_lib.sh)
+give expected results of `0` and `16` for callback responses `0` and `1`.
+
+The preflight reports imported globals, imported tags, and any core start
+function as blockers. The probe uses the generated runtime's normal memory,
+table, and segment initialization. It supplies no guessed global values and
+does not run loader relocations or constructors. Other host functions trap
+if called. A package that needs additional initialization can still be
+inspected with the default ABI-only command.
