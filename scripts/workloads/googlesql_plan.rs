@@ -173,6 +173,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
         51, 13008, 13033, 14061, // Property graph terminal DML and path modes.
         161, 187, 190, 197, 14108, 14092, 14093,
+        // Function defaults, positional STRUCT fields and JSONPath selectors.
+        65, 81, 14011, 14095, 14052, 189, 54, 14038,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.

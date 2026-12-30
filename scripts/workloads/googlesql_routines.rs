@@ -57,7 +57,7 @@ impl Analyzer {
                 .collect::<ResultOf<_>>()?;
             let signature = a.read("w_961_64", &stmt)?;
             if body.is_empty() {
-                a.register_template(name, &stmt, &signature, aggregate)?;
+                a.register_template(name, &stmt, &signature, aggregate, sql)?;
                 continue;
             }
             let expression = a.expr(&body)?;

@@ -281,7 +281,10 @@ JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. JSON comparisons 
 ignore object member order. Serialization retains member order. The parser
 retains the first duplicate key and checks escapes and numeric precision.
 It limits depth to 64 and input nodes to one million. JSONPath supports
-field names, quoted keys and indexes. Lax traversal is available for
+field names, quoted keys and indexes. Read paths also accept object
+and array wildcards and recursive descendant selectors. Multi-match
+queries return a JSON array in traversal order. Scalar extraction requires
+exactly one hit. Mutation paths remain single-target. Lax traversal is available for
 JSON_QUERY on typed JSON. String input to extractors must parse as a
 complete document.
 
@@ -606,7 +609,10 @@ failed registration restores the previous catalog. Functions have a
 single signature per name and allow 48 nested expression evaluations.
 [Templated scalar SQL functions](../scripts/workloads/googlesql_template.rs)
 accept ANY TYPE alongside declared types, including mixed positional and
-named arguments. For example, `CREATE TEMP FUNCTION twice(x ANY TYPE) AS
+named arguments. Optional scalar arguments can use DEFAULT expressions
+in typed functions, templates and table functions. STRUCT values support
+braced constructors and positional OFFSET and ORDINAL access.
+For example, `CREATE TEMP FUNCTION twice(x ANY TYPE) AS
 (x+x)` resolves INT64 or DOUBLE according to its input. The guest exposes
 template declarations but lacks a scalar template constructor. The host
 uses guest AST spans to bind each argument once in a one-row subquery,
