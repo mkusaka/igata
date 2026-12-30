@@ -58,4 +58,15 @@
         call $raise
       end
     end
-    unreachable))
+    unreachable)
+  (tag $provided (param i32))
+  (export "provided" (tag $provided))
+  (export "provided-alias" (tag $provided))
+  (func (export "provide") i32.const 61 throw $provided)
+  (func (export "own") (result i32)
+    block $hit (result i32)
+      try_table (catch $provided $hit)
+        call $raise
+      end
+      unreachable
+    end))

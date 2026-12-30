@@ -126,7 +126,10 @@ to catch clauses, re-exported tags and stack-switching handlers.
 To throw a guest exception from a callback, return `igata_throw(tag)`
 for an empty tag or `igata_throw_values(tag, &args)` for a payload.
 The latter validates and copies the argument vector. The instance must
-import the supplied tag. A guest catch can inspect the payload normally.
+import or define the supplied tag. An exported definition can be passed
+to a second instance in the same store. A callback may also throw that
+tag back into the defining instance. The same tag index in two instances
+has distinct identity. A guest catch can inspect the payload normally.
 When an exported function lets an exception escape with an imported
 or exported tag, use `igata_exception_matches(trap, tag)` to verify its
 identity. `igata_exception_payload(trap)` returns a borrowed vector.

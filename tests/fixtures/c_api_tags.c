@@ -98,6 +98,38 @@ int main(void) {
         wasm_tag_delete(items[3]);
         items[1] = host;
         items[3] = payload;
+        /* A defined tag can cross the same boundary as a guest function.
+           Another instance's identical definition has a different key. */
+        items[1] = e[14];
+        items[3] = e[6];
+        assert(!wasm_instance_new(store, module, &imports, &trap) && trap);
+        wasm_trap_delete(trap);
+        items[3] = e[13];
+        consumer = wasm_instance_new(store, module, &imports, &trap);
+        assert(consumer && !trap);
+        wasm_instance_exports(consumer, &linked);
+        assert(wasm_tag_same(e[12], linked.data[2]));
+        assert(!wasm_tag_same(linked.data[12], linked.data[2]));
+        assert(!wasm_func_call(linked.data[7], &empty, &result) && v.of.i32 == 61);
+        trap = wasm_func_call(linked.data[15], &empty, &result);
+        assert(igata_exception_matches(trap, e[12]));
+        assert(!igata_exception_matches(trap, linked.data[12]));
+        wasm_trap_delete(trap);
+        trap = wasm_func_call(linked.data[10], &empty, &empty);
+        assert(igata_exception_matches(trap, e[13]));
+        assert(igata_exception_payload(trap)->data[0].of.i32 == 91);
+        wasm_trap_delete(trap);
+        wasm_tag_t *saved_payload = payload;
+        payload = e[12];
+        assert(!wasm_func_call(e[15], &empty, &result) && v.of.i32 == 57);
+        trap = igata_throw(payload);
+        assert(trap && trap->code == 23);
+        wasm_trap_delete(trap);
+        payload = saved_payload;
+        wasm_extern_vec_delete(&linked);
+        wasm_instance_delete(consumer);
+        items[1] = host;
+        items[3] = payload;
         send_value = 0;
         wasm_foreign_t *obj = wasm_foreign_new(store);
         v = WASM_REF_VAL(obj);
