@@ -1,10 +1,18 @@
 use std::{fs, process::Command};
 
+fn size(out: &mut Vec<u8>, mut n: usize) {
+    while n >= 128 {
+        out.push(128 | n as u8);
+        n >>= 7;
+    }
+    out.push(n as u8);
+}
+
 fn module(parts: &[(u8, &[u8])]) -> Vec<u8> {
     let mut b = b"\0asm\x01\0\0\0".to_vec();
     for &(id, data) in parts {
-        assert!(data.len() < 128);
-        b.extend([id, data.len() as u8]);
+        b.push(id);
+        size(&mut b, data.len());
         b.extend(data);
     }
     b
@@ -193,4 +201,112 @@ fn data_and_ordinary_immediates_are_never_rewritten() {
         ),
     ]);
     run("flexible-vectors", &b, -6);
+}
+
+// Execute every string opcode with independently assembled binary inputs.
+// Each result is checked inside the guest before continuing to the next case.
+#[test]
+fn all_string_opcodes_including_gc_and_view_encodings() {
+    let mut body = vec![2, 1, 0x61, 1, 0x6a]; // iterator and arrayref locals
+    let mut seen = std::collections::BTreeSet::new();
+    let mut emit = |b: &mut Vec<u8>, op: u8| {
+        seen.insert(op);
+        b.extend([0xfb, op, 1]);
+        if matches!(op,0x80..=0x82|0x86|0x87|0x8b..=0x8e|0x92|0x94|0x95|0x9b) {
+            b.push(0)
+        }
+    };
+    let check = |b: &mut Vec<u8>, value: u8| b.extend([0x41, value, 0x47, 0x04, 0x40, 0, 0xb]);
+    let number = |b: &mut Vec<u8>, value: u8| b.extend([0x41, value]);
+    for op in [0x83, 0x84, 0x85, 0x8a] {
+        emit(&mut body, 0x82);
+        emit(&mut body, op);
+        check(&mut body, 1);
+    }
+    emit(&mut body, 0x82);
+    emit(&mut body, 0x82);
+    emit(&mut body, 0x88);
+    emit(&mut body, 0x85);
+    check(&mut body, 2);
+    for (write, read) in [(0x86, 0x80), (0x87, 0x81), (0x8d, 0x8b), (0x8e, 0x8c)] {
+        emit(&mut body, 0x82);
+        number(&mut body, 8);
+        emit(&mut body, write);
+        check(&mut body, 1);
+        number(&mut body, 8);
+        number(&mut body, 1);
+        emit(&mut body, read);
+        emit(&mut body, 0x82);
+        emit(&mut body, 0x89);
+        check(&mut body, 1);
+    }
+    for op in [0x91, 0x92, 0x93, 0x94, 0x95, 0x99, 0x9a, 0x9b, 0x9c] {
+        emit(&mut body, 0x82);
+        emit(&mut body, if op < 0x98 { 0x90 } else { 0x98 });
+        if matches!(op, 0x92 | 0x94 | 0x95 | 0x9b) {
+            number(&mut body, 8)
+        }
+        if op != 0x99 {
+            number(&mut body, 0)
+        }
+        if !matches!(op, 0x99 | 0x9a) {
+            number(&mut body, 1)
+        }
+        emit(&mut body, op);
+        if matches!(op, 0x93 | 0x9c) {
+            emit(&mut body, 0x82);
+            emit(&mut body, 0x89);
+        }
+        if matches!(op, 0x92 | 0x94 | 0x95) {
+            check(&mut body, 1);
+        }
+        check(&mut body, if op == 0x9a { 37 } else { 1 });
+    }
+    emit(&mut body, 0x82);
+    emit(&mut body, 0xa0);
+    body.extend([0x21, 0]);
+    for op in [0xa2, 0xa3, 0xa4, 0xa1] {
+        body.extend([0x20, 0]);
+        if op != 0xa1 {
+            number(&mut body, 1)
+        }
+        emit(&mut body, op);
+        if op == 0xa4 {
+            emit(&mut body, 0x82);
+            emit(&mut body, 0x89)
+        }
+        check(&mut body, if op == 0xa1 { 37 } else { 1 });
+    }
+    for (write, read) in [(0xb2, 0xb0), (0xb3, 0xb1), (0xb6, 0xb4), (0xb7, 0xb5)] {
+        number(&mut body, 1);
+        body.extend([0xfb, 7, if read == 0xb1 { 2 } else { 1 }, 0x21, 1]);
+        emit(&mut body, 0x82);
+        body.extend([0x20, 1]);
+        number(&mut body, 0);
+        emit(&mut body, write);
+        check(&mut body, 1);
+        body.extend([0x20, 1]);
+        number(&mut body, 0);
+        number(&mut body, 1);
+        emit(&mut body, read);
+        emit(&mut body, 0x82);
+        emit(&mut body, 0x89);
+        check(&mut body, 1);
+    }
+    assert_eq!(seen.len(), 39);
+    number(&mut body, 39);
+    body.push(0x0b);
+    let mut section = vec![1];
+    size(&mut section, body.len());
+    section.extend(body);
+    let types = [3, 0x60, 0, 1, 0x7f, 0x5e, 0x78, 1, 0x5e, 0x77, 1];
+    let b = module(&[
+        (1, &types),
+        (3, &[1, 0]),
+        (5, &[1, 0, 1]),
+        (14, &[0, 1, 1, 37]),
+        (7, EXPORT),
+        (10, &section),
+    ]);
+    run("stringref", &b, 39);
 }
