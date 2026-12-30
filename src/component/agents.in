@@ -81,6 +81,10 @@ impl<H: Host> Instance<H> {
         rt.set_request_cancel(Some(group.stop.clone()));
         let mut agent = Instance::with_state(rt, ());
         agent.scheduler().agents = Some(group.clone());
+        // Per-invocation spawn budgets may vary. The component's reported
+        // width is fixed on first observation, including through a worker.
+        let observed = self.scheduler().parallelism.get_or_insert_with(Default::default);
+        agent.scheduler().parallelism = Some(observed.clone());
         let child = group.clone();
         let Ok(thread) = std::thread::Builder::new().spawn(move || {
             let result = agent.execute(entry, &[arg]);
