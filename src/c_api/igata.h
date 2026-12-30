@@ -84,6 +84,8 @@ typedef struct {
     igata_limits_t limits;
     igata_host_info_t *info;
     wasm_instance_t *instances;
+    wasm_ref_t **callbacks;
+    size_t count, capacity;
 } wasm_store_t;
 typedef struct igata_handle {
     wasm_store_t *store;
@@ -279,6 +281,7 @@ static inline void wasm_byte_vec_delete(wasm_message_t *v) {
 typedef wasm_trap_t *(*wasm_func_callback_t)(const wasm_val_vec_t *, wasm_val_vec_t *);
 struct igata_native {
     const void *store;
+    uint64_t token;
     size_t refs;
     wasm_functype_t *type;
     wasm_func_callback_t plain;
@@ -331,8 +334,11 @@ static inline wasm_extern_t *wasm_extern_copy(const wasm_extern_t *e) {
 static inline bool igata_is_foreign(const wasm_ref_t *r) {
     return r && r->kind == WASM_EXTERNREF && r->index == SIZE_MAX && (r->raw >> 60) == 3;
 }
+/* callbacks */
 static inline wasm_ref_t *igata_reference(wasm_store_t *store, uint64_t id, wasm_valkind_t kind, uint64_t raw) {
     if (raw == UINT64_MAX) return NULL;
+    if (kind == WASM_FUNCREF && raw >> 59 == 7)
+        return wasm_extern_copy(igata_callback_at(store, raw));
     wasm_ref_t *r = (wasm_ref_t *)malloc(sizeof *r);
     if (!r) return NULL;
     r->store = store; r->native = NULL; r->id = id; r->raw = raw; r->kind = kind;
@@ -364,6 +370,14 @@ static inline bool igata_ref_valid(wasm_store_t *store, uint64_t id, wasm_valkin
     if (igata_is_foreign(r)) return store && r->store == store && kind == WASM_EXTERNREF;
     if (r->native || r->id != id || r->kind != kind) return false;
     return r->index == SIZE_MAX || kind == WASM_FUNCREF;
+}
+static inline bool igata_raw_ref(wasm_store_t *store, uint64_t id, wasm_valkind_t kind,
+        const wasm_ref_t *r, uint64_t *out) {
+    if (kind == WASM_FUNCREF && r && r->native && r->kind == WASM_FUNCREF)
+        return igata_register_callback(store, r, out);
+    if (!igata_ref_valid(store, id, kind, r)) return false;
+    *out = r ? r->raw : UINT64_MAX;
+    return true;
 }
 static inline bool igata_ref_kind(wasm_valkind_t k) { return k == WASM_FUNCREF || k == WASM_EXTERNREF; }
 static inline void wasm_val_delete(wasm_val_t *v) {
@@ -409,8 +423,7 @@ static inline bool igata_pack(wasm_store_t *store, uint64_t id, igata_packet_t *
         case IGATA_V128: packet->words[i] = v->of.v128.lo; packet->high[i] = v->of.v128.hi; break;
         case WASM_FUNCREF:
         case WASM_EXTERNREF:
-            if (!igata_ref_valid(store, id, v->kind, v->of.ref)) return false;
-            packet->words[i] = v->of.ref ? v->of.ref->raw : UINT64_MAX;
+            if (!igata_raw_ref(store, id, v->kind, v->of.ref, &packet->words[i])) return false;
             break;
     }
     return true;
@@ -433,16 +446,29 @@ static inline bool igata_unpack(wasm_store_t *store, uint64_t id, const igata_pa
 
 static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, uint64_t id, size_t index, igata_packet_t p) {
     p.error = 1;
-    if (!context || index >= igata_import_count()) return p;
-    const igata_signature_t *sig = &igata_imports[index].signature;
+    if (!context) return p;
     wasm_instance_t *vm = (wasm_instance_t *)context;
-    igata_host_func_t *f = &vm->bindings[index];
-    if (igata_imports[index].kind != WASM_EXTERN_FUNC) {
-        const wasm_extern_t *g = (const wasm_extern_t *)f->env;
-        p.error = 0;
-        p.count = 1;
-        p.words[0] = g->raw;
-        return p;
+    igata_host_func_t dynamic;
+    igata_host_func_t *f;
+    const igata_signature_t *sig;
+    if ((uint64_t)index >> 59 == 7) {
+        wasm_func_t *cb = igata_callback_at(vm->store, index);
+        if (!cb) { p.error = 2; return p; }
+        sig = &igata_callbacks[((uint64_t)index >> 32) & 0x7ffffff];
+        dynamic.callback = igata_native_dispatch;
+        dynamic.env = cb->native;
+        f = &dynamic;
+    } else {
+        if (index >= igata_import_count()) return p;
+        sig = &igata_imports[index].signature;
+        f = &vm->bindings[index];
+        if (igata_imports[index].kind != WASM_EXTERN_FUNC) {
+            const wasm_extern_t *g = (const wasm_extern_t *)f->env;
+            p.error = 0;
+            p.count = 1;
+            p.words[0] = g->raw;
+            return p;
+        }
     }
     if (p.count != sig->inputs) return p;
     wasm_val_t in[IGATA_PACKET_SLOTS], out[IGATA_PACKET_SLOTS];
@@ -486,7 +512,6 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     return p;
 }
 
-static inline bool igata_signature_matches(const igata_signature_t *, const wasm_functype_t *);
 static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         igata_limits_t limits, const igata_host_func_t *bindings, size_t count, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
