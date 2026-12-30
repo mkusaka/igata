@@ -346,6 +346,8 @@ struct Pattern<'a> {
     selected: BTreeMap<String, String>,
     vars: BTreeMap<String, &'a Element>,
     paths: BTreeMap<String, Vec<String>>,
+    walk:Option<String>,
+    repeated_edge:Option<String>,
     groups: BTreeMap<String, Vec<String>>,
     sources: Vec<(String, String)>,
     joins: Vec<(String, String, String)>,
@@ -571,7 +573,7 @@ impl<'a> Pattern<'a> {
         };
         for child in &path.children {
             match child.kind.as_str() {
-                "Identifier" => continue,
+                "Identifier"|"GraphPathMode" => continue,
                 "GraphNodePattern" => {
                     let name = self.bind(child, false)?;
                     if zero {
@@ -627,6 +629,14 @@ impl<'a> Pattern<'a> {
         }
         for i in (1..names.len()).step_by(2) {
             self.join(&names[i - 1], &names[i], &names[i + 1], edges[i / 2])?;
+        }
+        if let Some(mode)=path.find("GraphPathMode"){
+            let kind=mode.span.trim().to_ascii_uppercase();
+            if kind!="WALK"{
+                if !matches!(kind.as_str(),"TRAIL"|"ACYCLIC"|"SIMPLE"){return Err("unknown graph path mode".into())}
+                let items=names.iter().skip(usize::from(kind=="TRAIL")).step_by(2).cloned().collect::<Vec<_>>();
+                self.conditions.push(self.compare(&items,false,kind=="SIMPLE")?);
+            }
         }
         if let Some(id) = path.find("Identifier") {
             self.paths.insert(id.id.to_ascii_lowercase(), names);
@@ -755,6 +765,9 @@ impl<'a> Pattern<'a> {
     fn special(&self, n: &Node) -> ResultOf<Option<String>> {
         if n.kind == "PathExpression" {
             let ids = n.ids();
+            if let [name]=ids.as_slice()&&self.repeated_edge.as_ref().is_some_and(|v|eq(v,name)){
+                return Ok(Some("__walk.edges".into()))
+            }
             if let [name] = ids.as_slice()
                 && let Some(group) = self.groups.get(&name.to_ascii_lowercase())
             {
@@ -847,6 +860,20 @@ impl<'a> Pattern<'a> {
             return Ok(None);
         };
         let key = arg.span.to_ascii_lowercase();
+        if self.walk.as_ref()==Some(&key){
+            let value=match func.as_str(){
+                "path_length"=>"__walk.hops",
+                "path_first"=>"__walk.nodes[OFFSET(0)]",
+                "path_last"=>"ARRAY_LAST(__walk.nodes)",
+                "nodes"=>"__walk.nodes",
+                "edges"=>"__walk.edges",
+                "is_trail"=>"__walk.trail",
+                "is_simple"=>"__walk.simple",
+                "is_acyclic"=>"__walk.acyclic",
+                _=>return Ok(None)
+            };
+            return Ok(Some(value.into()))
+        }
         if func == "array_length"
             && let Some(group) = self.groups.get(&key)
         {
@@ -1080,6 +1107,11 @@ impl Graph {
     }
     fn query(&self, n: &Node) -> ResultOf<String> {
         let paths = n.all("GraphPathPattern");
+        if let [path]=paths.as_slice()&&let Some(segment)=path.find("GraphPathPattern")
+            &&(path.find("GraphPathSearchPrefix").is_some()||segment.find("SymbolQuantifier").is_some()||
+              segment.find("BoundedQuantifier").is_some_and(|q|q.children.last().is_some_and(|b|b.span.trim().is_empty()))){
+             return self.walk(n,path,segment)
+        }
         let mut choices = vec![vec![]];
         for segment in paths
             .iter()
@@ -1128,6 +1160,7 @@ impl Graph {
                 selected: selected.clone(),
                 vars: BTreeMap::new(),
                 paths: BTreeMap::new(),
+                walk:None,repeated_edge:None,
                 groups: BTreeMap::new(),
                 sources: vec![],
                 joins: vec![],
@@ -1395,7 +1428,7 @@ impl Graph{
         if !node.all("GqlReturn").is_empty(){return Err("expected non-returning graph mutation".into())}
         let bindings=self.bindings(node)?;
         let [selected]=bindings.as_slice()else{return Err("ambiguous graph mutation target".into())};
-        let mut p=Pattern{graph:self,selected:selected.clone(),vars:BTreeMap::new(),paths:BTreeMap::new(),groups:BTreeMap::new(),sources:vec![],joins:vec![],conditions:vec![]};
+        let mut p=Pattern{graph:self,selected:selected.clone(),vars:BTreeMap::new(),paths:BTreeMap::new(),walk:None,repeated_edge:None,groups:BTreeMap::new(),sources:vec![],joins:vec![],conditions:vec![]};
         for path in node.all("GraphPathPattern"){
             p.add(path,&mut std::iter::empty())?;
         }
@@ -1504,5 +1537,106 @@ fn graph_terminal_mutations()->ResultOf<()>{
     assert_eq!(db.execute("GRAPH social MATCH (a:Person)-[e:Knows]->(b:Person) WHERE b.id=4 DELETE e")?,1);
     assert_eq!(db.execute("GRAPH social MATCH (a:Person) WHERE a.id=4 DELETE a")?,1);
     assert!(db.query("SELECT * FROM people WHERE id=4")?.rows.is_empty());
+    Ok(())
+}
+
+impl Graph{
+    // Materialize directed adjacency once. Each recursive step extends the
+    // frontier over indexed endpoints and carries only values and identities.
+    fn walk(&self,n:&Node,path:&Node,segment:&Node)->ResultOf<String>{
+        let mut bindings=self.bindings(n)?;
+        if bindings.len()!=1{return Err("ambiguous repeated graph path".into())}
+        let nodes=path.children.iter().filter(|v|v.kind=="GraphNodePattern").collect::<Vec<_>>();
+        let [start,end]=&nodes[..]else{return Err("expected one repeated edge between two nodes".into())};
+        let edge=segment.get("GraphEdgePattern")?;
+        let selected=bindings.remove(0);
+        let make=||Pattern{graph:self,selected:selected.clone(),vars:BTreeMap::new(),paths:BTreeMap::new(),walk:None,repeated_edge:None,groups:BTreeMap::new(),sources:vec![],joins:vec![],conditions:vec![]};
+        let mut result=make();
+        let a=result.bind(start,false)?;
+        let b=result.bind(end,false)?;
+        let node=result.vars[&a];
+        if node.alias!=result.vars[&b].alias{return Err("repetition requires a common node table".into())}
+        result.walk=path.find("Identifier").map(|n|n.id.to_ascii_lowercase());
+        result.repeated_edge=edge.find("GraphElementPatternFiller").and_then(|f|f.find("Identifier")).map(|id|id.id.to_ascii_lowercase());
+        let anonymous=Node{kind:"GraphNodePattern".into(),span:"()",id:String::new(),children:vec![]};
+        let mut step=make();
+        step.selected.insert(binding_key(&anonymous),node.alias.to_ascii_lowercase());
+        let x=step.bind(&anonymous,true)?;
+        let e=step.bind(edge,true)?;
+        let y=step.bind(&anonymous,true)?;
+        step.join(&x,&e,&y,edge)?;
+        let mut links=format!("SELECT {} AS src,{} AS dst,{} AS eid,{} AS vertex,{} AS link FROM {}",step.id(&x)?,step.id(&y)?,step.id(&e)?,quote(&y),quote(&e),step.from_clause());
+        if !step.conditions.is_empty(){links.push_str(&format!(" WHERE {}",step.conditions.join(" AND ")))}
+        let mode=path.find("GraphPathMode").map(|v|v.span.trim().to_ascii_uppercase()).unwrap_or_else(||"WALK".into());
+        let prefix=path.find("GraphPathSearchPrefix").map(|v|v.span.split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_uppercase());
+        let (lo,hi)=if let Some(q)=segment.find("SymbolQuantifier"){
+            match q.span{"+"=>(1,None),"*"=>(0,None),"?"=>(0,Some(1)),_=>return Err("invalid path quantifier".into())}
+        }else if let Some(q)=segment.find("BoundedQuantifier")&&q.children.last().is_some_and(|b|b.span.trim().is_empty()){
+            let lower=q.children.first().ok_or("missing path lower bound")?.span.trim();
+            (lower.parse::<usize>().map_err(|_|"invalid path lower bound")?,None)
+        }else{
+            let bounds=quantifier(segment)?;
+            (*bounds.start(),Some(*bounds.end()))
+        };
+        let mut checks=Vec::<String>::new();
+        if let Some(max)=hi{checks.push(format!("w.hops<{max}"))}
+        match mode.as_str(){
+            "ACYCLIC"=>checks.push("NOT ARRAY_INCLUDES(w.node_ids,l.dst)".into()),
+            "TRAIL"=>checks.push("NOT ARRAY_INCLUDES(w.edge_ids,l.eid)".into()),
+            "SIMPLE"=>checks.push("w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))".into()),
+            "WALK" if hi.is_some()=>{},
+            "WALK" if prefix.is_some()=>checks.push("w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))".into()),
+            _=>return Err("unbounded WALK requires a finite path search".into())
+        }
+        let ranking=match prefix.as_deref(){
+            None=>String::new(),
+            Some("ALL SHORTEST")=>" QUALIFY RANK() OVER(PARTITION BY src,dst ORDER BY hops)=1".into(),
+            Some("ANY"|"ANY SHORTEST")=>" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY hops)=1".into(),
+            Some(prefix) if prefix.starts_with("SHORTEST ")=>{
+                let count=prefix[9..].parse::<usize>().map_err(|_|"invalid path count")?;
+                if count==0{return Err("zero path count".into())}
+                format!(" QUALIFY ROW_NUMBER() OVER(PARTITION BY src,dst ORDER BY hops)<={count}")
+            }
+            _=>return Err("unknown path search prefix".into())
+        };
+        let source=&step.sources[0].1;
+        let id=step.id(&x)?;
+        let seed=quote(&x);
+        let guard=checks.join(" AND ");
+        let ctes=format!("WITH RECURSIVE __links AS ({links}), __reach AS (
+            SELECT {id} AS src,{id} AS dst,0 AS hops,[{id}] AS node_ids,ARRAY<STRING>[] AS edge_ids,[{seed}] AS nodes,ARRAY(SELECT link FROM __links WHERE FALSE) AS edges,TRUE AS trail,TRUE AS acyclic,TRUE AS simple FROM {source}
+            UNION ALL
+            SELECT w.src,l.dst,w.hops+1,ARRAY_CONCAT(w.node_ids,[l.dst]),ARRAY_CONCAT(w.edge_ids,[l.eid]),ARRAY_CONCAT(w.nodes,[l.vertex]),ARRAY_CONCAT(w.edges,[l.link]),
+                w.trail AND NOT ARRAY_INCLUDES(w.edge_ids,l.eid),w.acyclic AND NOT ARRAY_INCLUDES(w.node_ids,l.dst),
+                w.acyclic AND (w.src=l.dst OR NOT ARRAY_INCLUDES(w.node_ids,l.dst))
+            FROM __reach AS w JOIN __links AS l ON w.dst=l.src WHERE {guard}
+        ), __walk AS (SELECT * FROM __reach WHERE hops>={lo}{ranking})");
+        result.sources.insert(0,("__walk".into(),"__walk".into()));
+        result.joins.push(("__walk".into(),a.clone(),format!("__walk.src={}",result.id(&a)?)));
+        result.joins.push(("__walk".into(),b.clone(),format!("__walk.dst={}",result.id(&b)?)));
+        for condition in n.all("WhereClause"){
+            result.conditions.push(result.rewrite(condition.children.first().ok_or("missing graph condition")?)?)
+        }
+        let columns=n.find("Select");
+        let projection=match columns{
+            Some(c)=>c.get("SelectList")?,
+            None=>n.all("GqlReturn").first().ok_or("expected path result")?.get("Select")?
+        };
+        let mut sql=format!("{ctes} SELECT {} FROM {}",result.rewrite(projection)?,result.from_clause());
+        if !result.conditions.is_empty(){sql.push_str(&format!(" WHERE {}",result.conditions.join(" AND ")))}
+        if let Some(tail)=n.all("GqlOrderByAndPage").first(){sql.push(' ');sql.push_str(tail.span)}
+        Ok(if columns.is_some(){format!("({sql})")}else{sql})
+    }
+}
+#[test]
+fn graph_recursive_shortest_and_path_modes()->ResultOf<()>{
+    let mut db=graph_db()?;
+    db.execute("INSERT friends VALUES (3,1)")?;
+    let r=db.query("GRAPH social MATCH p=ANY SHORTEST (a:Person)-[:Knows]->+(b:Person) WHERE a.id=1 AND b.id=3 RETURN PATH_LENGTH(p) AS steps,ARRAY_LENGTH(NODES(p)) AS vertices,IS_TRAIL(p) AS trail")?;
+    assert_eq!(r.rows,[vec![Int(2),Int(3),Bool(true)]]);
+    let r=db.query("GRAPH social MATCH p=TRAIL (a:Person)-[:Knows]->*(b:Person) WHERE a.id=1 AND b.id=1 RETURN PATH_LENGTH(p) AS steps ORDER BY steps")?;
+    assert_eq!(r.rows,[vec![Int(0)],vec![Int(3)]]);
+    let r=db.query("GRAPH social MATCH p=ACYCLIC (a:Person)-[:Knows]->{1,3}(b:Person) WHERE a.id=1 RETURN COUNT(*) AS n")?;
+    assert_eq!(r.rows,[vec![Int(2)]]);
     Ok(())
 }
