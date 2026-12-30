@@ -87,9 +87,10 @@ callback. These cases only exercise the analyzer's own constant folding.
 
 Pass a new directory to keep a standalone Rust package and the translated
 guest. Without this option the script removes its test workspace on exit.
-Only the GoogleSQL host package adds a registry dependency. Cargo uses
-[checksummed versions](../scripts/workloads/googlesql_deps.lock) of regex
-and four dependencies. The script prefetches these before offline builds.
+Only the GoogleSQL host package adds registry dependencies. Cargo uses
+[checksummed versions](../scripts/workloads/googlesql_deps.lock) of regex,
+binary codecs, hash, random, geospatial and geometry libraries.
+The script prefetches these before offline builds.
 When IGATA_WORKLOAD_DIR is set, Cargo must already have them cached.
 
 ```sh
@@ -150,7 +151,8 @@ NEXT_DAY and TIMESTAMP_FROM_UNIX aliases are supported. Default bucket origins u
 
 [Temporal formatting](../scripts/workloads/googlesql_format.rs) supports
 PARSE_DATE, PARSE_TIME, PARSE_DATETIME and PARSE_TIMESTAMP and their
-FORMAT counterparts. Tests cover weekday and month names, ISO week dates,
+FORMAT counterparts. Tests cover weekday and month names, Gregorian weeks
+starting on Sunday or Monday, ISO week dates and ISO ordinal days,
 AM and PM, fixed and variable fractional seconds, numeric offsets and SAFE
 conversion. Unsupported format directives return an error.
 
@@ -187,6 +189,12 @@ stores binary payloads independently of UTF-8. TSV fields, array elements
 and parameters use base64. SQL literals use the guest syntax. Binary casts,
 bitwise operations, byte indexing through SUBSTR, STRING_AGG and codecs
 are covered by tests using zero and non-UTF-8 bytes.
+[Additional binary functions](../scripts/workloads/googlesql_binary_functions.rs)
+include MD5, SHA1, SHA256, SHA512, FARM_FINGERPRINT, 64-bit bit casts and
+Zstandard compression. Streaming decompression bounds output to the
+requested size and remaining query payload budget. RAND and GENERATE_UUID
+use fresh system randomness on every call. APPLY resolves a scalar lambda
+against the current row, including NULL inputs.
 
 Quote SQL in the shell. The CLI passes types to GoogleSQL and binds values
 to resolved parameter slots without interpolating them into SQL.
@@ -565,7 +573,10 @@ reads its input once and exposes each result as a read-only record.
 Label targets are checked before execution. EXCEPTION WHEN ERROR handlers
 receive `@@error.message`. RAISE propagates the current error or a string
 supplied with USING MESSAGE. The interpreter allows 32 levels of blocks,
-127 variables and 10,000 execution steps including loop iterations.
+10,000 execution steps including loop iterations and a 256 MiB payload
+budget for declared values, assignments, loop records and procedure arguments.
+Procedure parameter types with identical SQL text are resolved once per
+declaration.
 
 EXECUTE IMMEDIATE parses and analyzes one SQL statement without access
 to script-local variables. Pass data with positional or named USING
@@ -820,7 +831,7 @@ The analyzer and guest memory still limit schema size. Direct arrays of
 arrays and general GoogleSQL library coverage are outside this executor.
 String operations use Rust's Unicode behavior. Intermediate rows are
 materialized and can be large. The generated CLI links the generated
-guest crates and regex. The guest has a 128 MiB
+guest crates and the host libraries. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds

@@ -414,6 +414,7 @@ struct Script<'a> {
     db: &'a mut Database,
     parameters: &'a [Parameter],
     variables: Vec<(String, VariableType, Value)>,
+    bindings: Execution<'static>,
     transaction: Option<(Vec<Table>, Rules, Routines, bool)>,
     last: Option<ResultSet>,
     call_depth: u8,
@@ -437,6 +438,7 @@ impl Database {
             db: self,
             parameters,
             variables: vec![],
+            bindings: Execution::new(&[]),
             transaction: None,
             last: None,
             call_depth: 0,
@@ -530,6 +532,7 @@ impl Script<'_> {
             if !ty.accepts(&value) {
                 return Err("SET type mismatch".into());
             }
+            self.bindings.payload(&value)?;
             updates.push((i, value));
         }
         for (i, value) in updates {
@@ -607,7 +610,7 @@ impl Script<'_> {
         query: &str,
         body: &[Statement<'_>],
     ) -> ResultOf<Flow> {
-        if self.variables.len() >= 127 || self.db.analyzer.variables.contains_key(name) {
+        if self.db.analyzer.variables.contains_key(name) {
             return Err("invalid FOR variable".into());
         }
         let mut schema = vec![];
@@ -631,6 +634,7 @@ impl Script<'_> {
             for values in result.rows {
                 self.step()?;
                 let value = Struct(result.columns.iter().cloned().zip(values).collect());
+                self.bindings.payload(&value)?;
                 self.variables[mark].2 = value.clone();
                 self.db.analyzer.variables.insert(name.to_owned(), value);
                 match self.block(body)? {
@@ -710,13 +714,17 @@ impl Script<'_> {
                     if !ty.accepts(&value) {
                         return Err("DECLARE type mismatch".into());
                     }
+                    // Charge repeated defaults and check the whole statement
+                    // before cloning any values into the live scope.
+                    let mut declared = BTreeSet::new();
                     for name in names {
-                        if self.db.analyzer.variables.contains_key(name) {
+                        if !declared.insert(name) || self.db.analyzer.variables.contains_key(name) {
                             return Err(format!("duplicate variable {name}"));
                         }
-                        if self.variables.len() >= 127 {
-                            return Err("too many variables".into());
-                        }
+                        self.bindings.bytes(name.len() + std::mem::size_of::<Value>())?;
+                        self.bindings.payload(&value)?;
+                    }
+                    for name in names {
                         self.variables.push((
                             name.clone(),
                             VariableType::Regular(ty),
@@ -949,5 +957,21 @@ fn procedural_labeled_control() -> ResultOf<()> {
     ] {
         assert!(db.script(s).is_err());
     }
+    Ok(())
+}
+
+#[test]
+fn wide_declarations_and_procedure_parameters() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let names = (0..130).map(|n|format!("v{n}")).collect::<Vec<_>>().join(",");
+    let params = (0..130).map(|n|format!("a{n} INT64")).collect::<Vec<_>>().join(",");
+    let r = db.script(&format!(
+        "DECLARE {names} INT64 DEFAULT 1; DECLARE result INT64;
+         CREATE PROCEDURE combine({params}, OUT answer INT64)
+         BEGIN SET answer=a0+a127+a129; END;
+         SET v129=2;
+         CALL combine({names},result); SELECT result;"
+    ))?;
+    assert_eq!(r.rows, [vec![Int(4)]]);
     Ok(())
 }

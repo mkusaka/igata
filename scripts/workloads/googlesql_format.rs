@@ -131,6 +131,7 @@ pub(super) fn format(fmt: &str, v: &Value, args: &[Value], db: &Execution<'_>) -
                     'b' | 'h' => month_name[..3].into(),
                     'B' => month_name.into(),
                     'j' => format!("{:03}", extract(5)?),
+                    'J' => format!("{:03}", date.days() - date.truncate(17, false)?.days() + 1),
                     'Q' => extract(6)?.to_string(),
                     'G' => format!("{:04}", extract(17)?),
                     'g' => format!("{:02}", extract(17)? % 100),
@@ -201,7 +202,9 @@ pub(super) fn parse(
     let (mut y, mut m, mut d) = (1970, 1, 1);
     let (mut h, mut minute, mut second, mut frac) = (0, 0, 0, 0);
     let (mut meridian, mut doy, mut epoch, mut week) = (None, None, None, None);
-    let mut weekday = 1;
+    let mut weekday = None;
+    let mut century = None;
+    let mut year_suffix = None;
     for item in fields {
         match item {
             Token::Literal(c) if c.is_whitespace() => s = s.trim_start(),
@@ -239,21 +242,39 @@ pub(super) fn parse(
                     s = s.trim_start()
                 }
                 match c {
-                    'Y' | 'G' => y = take_digits(&mut s, 4)?,
-                    'y' | 'g' => y = short_year(take_digits(&mut s, 2)?),
-                    'C' => y = 100 * take_digits(&mut s, 2)?,
+                    'Y' | 'G' => {
+                        y = take_digits(&mut s, 4)?;
+                        century = None;
+                        year_suffix = None;
+                    }
+                    'y' | 'g' => {
+                        let suffix = take_digits(&mut s, 2)?;
+                        year_suffix = Some(suffix);
+                        y = century.map_or_else(|| short_year(suffix), |c| c * 100 + suffix);
+                    }
+                    'C' => {
+                        let c = take_digits(&mut s, 2)?;
+                        century = Some(c);
+                        y = c * 100 + year_suffix.unwrap_or(0);
+                    }
                     'm' => m = take_digits(&mut s, 2)?,
                     'd' | 'e' => d = take_digits(&mut s, 2)?,
                     'H' | 'k' | 'I' | 'l' => h = take_digits(&mut s, 2)?,
                     'M' => minute = take_digits(&mut s, 2)?,
                     'S' => second = take_digits(&mut s, 2)?,
-                    'j' => doy = Some(take_digits(&mut s, 3)?),
+                    'j' | 'J' => doy = Some((c == 'J', take_digits(&mut s, 3)?)),
                     'p' | 'P' => meridian = Some(named(&mut s, &["AM", "PM"], false)?),
                     'B' | 'b' | 'h' => m = named(&mut s, &MONTHS, c != 'B')? + 1,
-                    'a' | 'A' => weekday = (named(&mut s, &DAYS, c == 'a')? + 6) % 7 + 1,
-                    'u' => weekday = take_digits(&mut s, 1)?,
-                    'w' => weekday = (take_digits(&mut s, 1)? + 6) % 7 + 1,
-                    'V' => week = Some(take_digits(&mut s, 2)?),
+                    'a' | 'A' => weekday = Some(named(&mut s, &DAYS, c == 'a')?),
+                    'u' | 'w' => {
+                        let day = take_digits(&mut s, 1)?;
+                        let start = i64::from(c == 'u');
+                        if !(start..start + 7).contains(&day) {
+                            return Err(RANGE.into());
+                        }
+                        weekday = Some(day % 7);
+                    }
+                    'V' | 'W' | 'U' => week = Some((c, take_digits(&mut s, 2)?)),
                     'Q' => m = 3 * take_digits(&mut s, 1)? - 2,
                     'Z' => {
                         let n = s.find(char::is_whitespace).unwrap_or(s.len());
@@ -289,23 +310,30 @@ pub(super) fn parse(
         h = h % 12 + 12 * half;
     }
     let t = TimeOfDay::build(h, minute, second, frac)?;
-    let day = if let Some(w) = week {
-        if !(1..=53).contains(&w) || !(1..=7).contains(&weekday) {
+    let day = if let Some((kind, w)) = week {
+        let (base, part) = match kind {
+            'V' => (CivilDate::build(y, 1, 4)?.truncate(18, false)?, 17),
+            'U' => (CivilDate::build(y, 1, 7)?.truncate(14, false)?, 1),
+            _ => (CivilDate::build(y, 1, 7)?.truncate(19, false)?, 1),
+        };
+        let first = i64::from(kind != 'U');
+        let offset = (weekday.unwrap_or(first) - first).rem_euclid(7);
+        let date = base.add((w - 1) * 7 + offset, 3)?;
+        if date.extract(part)? != Int(y) {
             return Err(RANGE.into());
         }
-        let d = CivilDate::build(y, 1, 4)?
-            .truncate(18, false)?
-            .add((w - 1) * 7 + weekday - 1, 3)?;
-        if d.extract(17)? != Int(y) {
+        date
+    } else if let Some((iso, n)) = doy {
+        let (base, part) = if iso {
+            (CivilDate::build(y, 1, 4)?.truncate(18, false)?, 17)
+        } else {
+            (CivilDate::build(y, 1, 1)?, 1)
+        };
+        let date = base.add(n - 1, 3)?;
+        if date.extract(part)? != Int(y) {
             return Err(RANGE.into());
         }
-        d
-    } else if let Some(n) = doy {
-        let d = CivilDate::build(y, 1, 1)?.add(n - 1, 3)?;
-        if d.extract(1)? != Int(y) {
-            return Err(RANGE.into());
-        }
-        d
+        date
     } else {
         CivilDate::build(y, m, d)?
     };
@@ -345,5 +373,34 @@ fn temporal_format_fractional_offsets() -> ResultOf<()> {
             Timestamp("2000-01-01 00:00:00.123456Z".parse()?)
         ]]
     );
+    Ok(())
+}
+
+#[test]
+fn week_and_ordinal_round_trips() -> ResultOf<()> {
+    let db = Execution::new(&[]);
+    let base = CivilDate::build(2019, 12, 29)?;
+    for n in 0..380 {
+        let date = Date(base.add(n, 3)?);
+        for fmt in ["%C%y-%U-%w", "%Y-%W-%u", "%G-%J", "%G-%V-%a", "%y-%j"] {
+            let Text(text) = format(fmt, &date, &[], &db)? else {
+                unreachable!()
+            };
+            assert_eq!(parse("parse_date",fmt,&text,&[],&db)?, date, "{fmt} {text}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn guest_week_zero_and_iso_year_boundary() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query("SELECT PARSE_DATE('%Y-%U-%w','2024-00-1'), PARSE_DATE('%Y-%W-%u','2024-01-1'), PARSE_DATE('%G-%J','2020-371'), SAFE.PARSE_DATE('%Y-%U-%w','2024-01-7'), SAFE.PARSE_DATE('%G-%J','2021-371')")?;
+    assert_eq!(r.rows, [vec![
+        Date("2024-01-01".parse()?),
+        Date("2024-01-01".parse()?),
+        Date("2021-01-03".parse()?),
+        Null, Null,
+    ]]);
     Ok(())
 }

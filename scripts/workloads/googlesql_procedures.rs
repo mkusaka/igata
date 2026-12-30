@@ -164,16 +164,20 @@ impl Script<'_> {
             }
             return Err(format!("procedure {} already exists", d.name));
         }
-        if d.parameters.len() > 127 {
-            return Err("too many procedure parameters".into());
-        }
         check_labels(&self.db.analyzer.script(body)?, &mut vec![])?;
         let mut parameters = vec![];
+        let mut resolved = BTreeMap::new();
         for (key, ty, mode) in &d.parameters {
-            let kind = self
-                .db
-                .analyzer
-                .script_type(&format!("CAST(NULL AS {ty})"), &[])?;
+            let kind = if let Some(kind) = resolved.get(ty) {
+                *kind
+            } else {
+                let kind = self
+                    .db
+                    .analyzer
+                    .script_type(&format!("CAST(NULL AS {ty})"), &[])?;
+                resolved.insert(*ty, kind);
+                kind
+            };
             parameters.push((key.clone(), kind, *mode));
         }
         self.db.routines.procedures.insert(
@@ -237,6 +241,8 @@ impl Script<'_> {
             if !ty.accepts(&value) {
                 return Err("procedure argument type mismatch".into());
             }
+            self.bindings.bytes(key.len() + std::mem::size_of::<Value>())?;
+            self.bindings.payload(&value)?;
             inputs.push((key.clone(), VariableType::Regular(*ty), value));
         }
         let statements = self.db.analyzer.script(&proc.body)?;

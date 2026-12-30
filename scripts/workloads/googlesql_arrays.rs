@@ -11,7 +11,7 @@ pub(super) fn supports(name: &str) -> bool {
         || vectors::supports(name)
         || matches!(
             name,
-            "array_first"
+            "apply" | "flatten" | "array_first"
                 | "array_first_n"
                 | "array_last_n"
                 | "array_remove_first_n"
@@ -55,6 +55,13 @@ impl Call {
         if maps::supports(&self.name) {
             return self.map(&args, row, tables);
         }
+        if self.name == "apply" {
+            let Some((ids, body)) = &self.lambda else {return Err("missing APPLY lambda".into())};
+            let ([id],[value]) = (ids.as_slice(),args.as_slice()) else {return Err("wrong APPLY arity".into())};
+            let mut scope=row.clone();
+            scope.insert(*id,value.clone());
+            return body.eval(&scope,tables);
+        }
         if args.contains(&Null) {
             return Ok(Null);
         }
@@ -87,6 +94,25 @@ impl Call {
         let Some(Array(items)) = args.first() else {
             return Err("expected array argument".into());
         };
+        if name == "flatten" {
+            let depth=match &args[1..] {
+                 []=>1,
+                 [Int(n)] if *n>=0 => *n,
+                 _=>return Err("invalid FLATTEN depth".into()),
+            };
+            let mut out=vec![];
+            let mut pending=items.iter().rev().map(|x|(x,depth)).collect::<Vec<_>>();
+            while let Some((v,d))=pending.pop(){
+                tables.work(1)?;
+                if let Array(a)=v && d>0 {
+                    pending.extend(a.iter().rev().map(|x|(x,d-1)));
+                } else {
+                    tables.payload(v)?;
+                    out.push(v.clone());
+                }
+            }
+            return Ok(Array(out));
+        }
         if vectors::supports(name) {
             return vectors::eval(name, args, tables);
         }
@@ -388,5 +414,13 @@ fn collection_chained_calls() -> ResultOf<()> {
         r.rows,
         [vec![Text("BA".into()), Int(5), Array(vec![Int(2), Int(4)])]]
     );
+    Ok(())
+}
+
+#[test]
+fn guest_scalar_apply() -> ResultOf<()> {
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT APPLY(3, x -> x*x), APPLY(CAST(NULL AS INT64), x -> IFNULL(x,5))")?;
+    assert_eq!(r.rows,[vec![Int(9),Int(5)]]);
     Ok(())
 }
