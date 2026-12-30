@@ -20,6 +20,7 @@ pub(super) fn contains_builtin(sql: &str) -> bool {
 pub(super) struct TableTemplate {
     formals: Vec<(String, String)>,
     inputs: BTreeMap<String, Vec<(String, String)>>,
+    defaults: BTreeMap<String, String>,
     result: Vec<(String, String)>,
     body: String,
     references: Vec<(std::ops::Range<usize>, String)>,
@@ -125,6 +126,7 @@ impl Analyzer {
         let params = stmt.get("FunctionDeclaration")?.get("FunctionParameters")?;
         let mut formals = vec![];
         let mut inputs = BTreeMap::new();
+        let mut defaults = BTreeMap::new();
         for param in &params.children {
             let kind = param
                 .children
@@ -132,6 +134,9 @@ impl Analyzer {
                 .ok_or("missing table function parameter type")?;
             if kind.kind == "TVFSchema" {
                 inputs.insert(param.key()?, schema(kind)?);
+            }
+            if let Some(v) = param.children.get(2) {
+                defaults.insert(param.key()?, v.span.into());
             }
             formals.push((param.key()?, kind.span.to_string()));
         }
@@ -167,6 +172,7 @@ impl Analyzer {
             TableTemplate {
                 formals,
                 inputs,
+                defaults,
                 result,
                 body: query.span.into(),
                 references,
@@ -228,7 +234,7 @@ impl TableTemplate {
         let mut ctes = vec![];
         let mut args = vec![];
         for (i, (name, ty)) in self.formals.iter().enumerate() {
-            let arg = call.get(i, name).ok_or("missing table function argument")?;
+            let arg = call.get(i, name);
             let qname = quote(name);
             let tag = ty
                 .split_whitespace()
@@ -236,17 +242,21 @@ impl TableTemplate {
                 .join(" ")
                 .to_ascii_uppercase();
             if tag == "ANY TABLE" || tag.starts_with("TABLE") {
-                let source = relation(arg)?;
+                let source = relation(arg.ok_or("missing table function argument")?)?;
                 let input = match self.inputs.get(name) {
                     Some(cols) => project(source, cols),
                     None => source,
                 };
                 ctes.push(format!("{qname} AS ({input})"));
             } else {
+                let expr = arg
+                    .map(|n| n.span)
+                    .or_else(|| self.defaults.get(name).map(String::as_str))
+                    .ok_or("missing table function argument")?;
                 let value = if tag == "ANY TYPE" {
-                    format!("({})", arg.span)
+                    format!("({expr})")
                 } else {
-                    format!("CAST(({}) AS {ty})", arg.span)
+                    format!("CAST(({expr}) AS {ty})")
                 };
                 args.push(format!("{value} AS {qname}"));
             }
