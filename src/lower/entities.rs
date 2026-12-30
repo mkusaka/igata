@@ -159,7 +159,10 @@ pub(super) fn atomic(
     let second = dst + 1;
     let bound = (0x4f..=0x57).contains(&op) && m.bound_global(index);
     let (read, write) = match op {
-        _ if bound => ("*cell as u64".to_owned(), "*cell=new as u128;".to_owned()),
+        _ if bound => (
+            format!("rt.decode_global({index},*cell) as u64"),
+            format!("*cell=rt.encode_global({index},new as u128)?;"),
+        ),
         0x4f..=0x57 => (
             format!("rt.globals[{index}]"),
             format!("rt.globals[{index}]=new;"),

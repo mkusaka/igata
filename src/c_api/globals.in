@@ -1,0 +1,55 @@
+
+// Numeric cells contain the full 128 bits. Imported or published reference
+// cells use store tokens once they cross a guest boundary. Private references
+// keep their local representation until the first link.
+impl Runtime {
+    pub fn bound_global(&self, index: usize) -> Option<&GlobalCell> {
+        self.bound_globals.get(index).and_then(Option::as_ref)
+    }
+
+    pub fn bind_exports(&mut self, indices: &[usize]) {
+        self.bound_globals.resize(self.globals.len(), None);
+        self.bound_links.resize(self.globals.len(), 0);
+        for &i in indices {
+            let value = u128::from(self.globals[i]) | (u128::from(self.high_globals[i]) << 64);
+            self.bound_globals[i] = Some(std::sync::Arc::new(std::sync::Mutex::new(value)));
+        }
+    }
+
+    pub fn link_global(&mut self, i: usize, kind: u8) -> Result<GlobalCell,Trap> {
+        let cell = self.bound_global(i).cloned().ok_or(Trap::UnknownImport)?;
+        if kind >= 128 && self.bound_links[i] == 0 {
+            let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+            *value = u128::from(self.export_entry(kind == 129,*value as u64)?);
+            self.bound_links[i] = kind;
+        }
+        Ok(cell)
+    }
+
+    #[inline]
+    pub fn encode_global(&self, i: usize, value: u128) -> Result<u128,Trap> {
+        match self.bound_links[i] {
+            128 => self.export_entry(false, value as u64).map(u128::from),
+            129 => self.export_entry(true, value as u64).map(u128::from),
+            _ => Ok(value),
+        }
+    }
+
+    #[inline]
+    pub fn decode_global(&self, i: usize, value: u128) -> u128 {
+        if self.bound_links[i] >= 128 {
+            u128::from(self.table_codec.decode(value as u64))
+        } else {
+            value
+        }
+    }
+
+    pub fn access_global(&self, i: usize, write: Option<u128>) -> Result<Option<u128>,Trap> {
+        let Some(cell) = self.bound_global(i) else { return Ok(None); };
+        let mut value = cell.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        if let Some(v) = write {
+            *value = self.encode_global(i, v)?;
+        }
+        Ok(Some(self.decode_global(i,*value)))
+    }
+}
