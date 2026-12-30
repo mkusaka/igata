@@ -37,6 +37,22 @@ over a user-defined class. It also evaluates the fixed expression
 `bash scripts/cpython.sh` to exercise this in the translated sandbox.
 The harness checks the complete JSON output, exit status and empty stderr.
 
+The same workload has a [Rust eval example](../scripts/workloads/cpython_wasi.rs)
+using its [local adapter](../scripts/workloads/python-sandbox.rs):
+
+```rust
+let python = Python::sandboxed()
+    .memory_limit(128 * 1024 * 1024)
+    .fuel(10_000_000_000)
+    .build()?;
+assert_eq!(python.eval("sum(range(1000))")?, "499500");
+```
+
+Each call starts a fresh WASI guest with the same read-only library subset.
+The expression travels over stdin to a fixed driver, which exposes only
+`sum` and `range` as Python builtins. The adapter returns the result's
+textual representation. The WASI host and runtime limits provide isolation.
+
 The generated Rust interpreter [passed on InstaBox](https://github.com/mkusaka/igata/actions/runs/52591317105/job/162733477881).
 The 256 code groups and harness built in 3 minutes 25 seconds. The debug
 test took 25.51 seconds and produced the expected JSON with no stderr.

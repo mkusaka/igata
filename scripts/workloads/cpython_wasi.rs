@@ -1,13 +1,17 @@
 //! Exercise the real CPython interpreter with an explicit, read-only standard library.
 use igata_guest::{Instance, Limits, Trap, wasi::Wasi};
 
-fn host() -> Wasi {
+#[path = "python-sandbox.rs"]
+mod python_sandbox;
+
+fn host(program: &str, input: &[u8]) -> Wasi {
     let mut wasi = Wasi::builder()
         .arg("python")
         .arg("-B")
         .arg("-S")
         .arg("-c")
-        .arg(include_str!("program.py"))
+        .arg(program)
+        .stdin(input)
         .env("PYTHONHOME", "/")
         .env("PYTHONHASHSEED", "1")
         .env("PYTHONUTF8", "1")
@@ -59,7 +63,7 @@ fn run_cpython() {
         fuel: 10_000_000_000,
         ..Limits::default()
     };
-    let mut vm = Instance::new(host(), limits).unwrap();
+    let mut vm = Instance::new(host(include_str!("program.py"), &[]), limits).unwrap();
     let result = vm.invoke("_start", &[]);
     let err = String::from_utf8_lossy(vm.host.stderr());
     assert!(
@@ -72,4 +76,24 @@ fn run_cpython() {
         "{err}"
     );
     assert!(err.is_empty(), "{err}");
+}
+
+#[test]
+fn sandboxed_python_eval() -> Result<(), String> {
+    let python = python_sandbox::Python::sandboxed()
+        .memory_limit(128 * 1024 * 1024)
+        .fuel(10_000_000_000)
+        .build()?;
+    assert_eq!(python.eval("sum(range(1000))")?, "499500");
+
+    let no_fuel = python_sandbox::Python::sandboxed().fuel(0).build()?;
+    let error = no_fuel.eval("sum(range(1000))").unwrap_err();
+    assert!(error.contains("FuelExhausted"), "{error}");
+
+    let one_page = python_sandbox::Python::sandboxed()
+        .memory_limit(65_536)
+        .build()?;
+    let error = one_page.eval("sum(range(1000))").unwrap_err();
+    assert!(error.contains("ResourceLimitExceeded"), "{error}");
+    Ok(())
 }

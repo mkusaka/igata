@@ -17,7 +17,7 @@ if [[ -z ${IGATA_BIN:-} ]]; then
 fi
 "${IGATA_BIN:-target/debug/igata}" compile "$work/python.wasm" -o "$work/guest" --entry _start --split-crates 256 --split 32 --jobs 2
 mkdir -p "$work/guest/tests"
-cp scripts/workloads/{cpython_wasi.rs,program.py} "$work/guest/tests/"
+cp scripts/workloads/{cpython_wasi.rs,python-sandbox.rs,program.py} "$work/guest/tests/"
 unzip -qq "$work/python.zip" 'lib/python3.15/*.py' -d "$work/guest/tests"
 flags=()
 if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
