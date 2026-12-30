@@ -25,7 +25,7 @@ steps = [
       -DSQLITE_OMIT_WAL -DSQLITE_OMIT_SHARED_CACHE -DSQLITE_OMIT_LOCALTIME \
       -DSQLITE_OMIT_DEPRECATED -DSQLITE_OMIT_AUTOINIT -DSQLITE_OMIT_JSON \
       -Wl,--export=db_open -Wl,--export=db_close -Wl,--export=db_buffer \
-      -Wl,--export=db_execute -Wl,--export=db_query -Wl,--export=db_value \
+      -Wl,--export=db_execute -Wl,--export=db_query -Wl,--export=db_rows -Wl,--export=db_value \
       "-ffile-prefix-map=$IGATA_RECIPE=." -Wl,--strip-all -I. sqlite3.c "$IGATA_RECIPE/adapter.c" -o "$IGATA_WASM"
   ''']
 ]
@@ -35,9 +35,9 @@ recipe_relative = true
 headers = ["adapter.h"]
 include = ["db_*"]
 nullable = ["db_open"]
-errors = ["db_execute", "db_query"]
+errors = ["db_execute", "db_query", "db_rows"]
 resources = { db_open = "db_close" }
-methods = { db_open = ["db_buffer", "db_execute", "db_query", "db_value"] }
+methods = { db_open = ["db_buffer", "db_execute", "db_query", "db_rows", "db_value"] }
 
 [codegen]
 split_crates = 192

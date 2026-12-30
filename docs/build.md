@@ -137,14 +137,29 @@ guard. A reviewed [Rust API](../recipes/sqlite-memory/api.rs) copies SQL into
 the guest's bounded input buffer. It rejects embedded NULs and inputs of
 4,096 bytes or more before entering SQLite. The integer accessor reads the
 first column of the first row and reports a type error for non-integers.
+The hand-written `query` method calls the generated `call_db_rows` binding
+and returns owned rows of integers, reals, UTF-8 strings, blobs and nulls.
+It accepts a single read-only query. The guest rejects writes and PRAGMAs
+during preparation. Additional statements are rejected before execution.
+An empty result gives an empty vector. Invalid UTF-8 in a text value
+produces a signature error.
+
+After preparation the guest reuses the input buffer for the entire result.
+The eight-byte header holds the total byte length and column count as
+little-endian u32 values. Each cell has a one-byte SQLite type tag.
+Integers and reals use eight bytes, text and blobs have a four-byte byte
+count followed by the payload, and nulls need only the tag. Numeric fields
+are little-endian. Results over 4,096 bytes fail with `SQLITE_TOOBIG`.
 Opening another connection after drop starts with an empty database.
 
 ```rust
-use igata_sqlite_memory::{api::Database, Instance, Limits, wasi::Wasi};
+use igata_sqlite_memory::{api::{Database, Value}, Instance, Limits, wasi::Wasi};
 
 let mut vm = Instance::new(Wasi::default(), Limits::default()).unwrap();
 vm.export__initialize().unwrap();
 let mut db = Database::open(&mut vm).unwrap();
 db.execute("CREATE TABLE n(x INTEGER); INSERT INTO n VALUES (10), (32);").unwrap();
 assert_eq!(db.query_i64("SELECT SUM(x) FROM n").unwrap(), 42);
+let rows = db.query("SELECT x FROM n ORDER BY x").unwrap();
+assert_eq!(rows, vec![vec![Value::Integer(10)], vec![Value::Integer(32)]]);
 ```

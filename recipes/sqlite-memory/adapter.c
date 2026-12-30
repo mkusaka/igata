@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "adapter.h"
 #include "sqlite3.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -30,10 +31,12 @@ int sqlite3_os_init(void) {
 }
 int sqlite3_os_end(void) { return SQLITE_OK; }
 
+enum { SQL_BUFFER_SIZE = 4096, ROW_HEADER_SIZE = 8 };
+
 struct Database {
     sqlite3 *conn;
     long long value;
-    char sql[4096];
+    char sql[SQL_BUFFER_SIZE];
 };
 
 Database *db_open(void) {
@@ -75,6 +78,131 @@ int db_query(Database *db) {
     }
     int end = sqlite3_finalize(stmt);
     return rc == SQLITE_OK ? end : rc;
+}
+
+static int authorize_rows(void *context, int action, const char *a, const char *b,
+                          const char *schema, const char *source) {
+    (void)context;
+    (void)a;
+    (void)b;
+    (void)schema;
+    (void)source;
+    switch (action) {
+    case SQLITE_SELECT:
+    case SQLITE_READ:
+    case SQLITE_FUNCTION:
+    case SQLITE_RECURSIVE:
+        return SQLITE_OK;
+    default:
+        return SQLITE_DENY;
+    }
+}
+
+static int empty_sql_tail(const char *tail) {
+    for (;;) {
+        tail += strspn(tail, " \t\r\n\f;");
+        if (!*tail) return 1;
+        if (tail[0] == '-' && tail[1] == '-') {
+            tail += strcspn(tail, "\n");
+        } else if (tail[0] == '/' && tail[1] == '*') {
+            const char *end = strstr(tail + 2, "*/");
+            if (!end) return 1;
+            tail = end + 2;
+        } else {
+            return 0;
+        }
+    }
+}
+
+static void write_le(unsigned char *out, uint64_t value, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        out[i] = (unsigned char)value;
+        value >>= 8;
+    }
+}
+
+static int write_cell(sqlite3_stmt *stmt, int column, unsigned char *out, size_t *used) {
+    const int type = sqlite3_column_type(stmt, column);
+    const void *data = NULL;
+    uint64_t payload = 0;
+    size_t prefix = 0, length = 0;
+    switch (type) {
+    case SQLITE_INTEGER:
+        payload = (uint64_t)sqlite3_column_int64(stmt, column);
+        prefix = 8;
+        break;
+    case SQLITE_FLOAT: {
+        double number = sqlite3_column_double(stmt, column);
+        _Static_assert(sizeof number == sizeof payload, "expected a 64-bit SQLite double");
+        memcpy(&payload, &number, sizeof payload);
+        prefix = 8;
+        break;
+    }
+    case SQLITE_TEXT:
+    case SQLITE_BLOB:
+        data = type == SQLITE_TEXT ? (const void *)sqlite3_column_text(stmt, column)
+                                   : sqlite3_column_blob(stmt, column);
+        length = (size_t)sqlite3_column_bytes(stmt, column);
+        if (!data && (length != 0 || sqlite3_errcode(sqlite3_db_handle(stmt)) == SQLITE_NOMEM)) {
+            return SQLITE_NOMEM;
+        }
+        payload = length;
+        prefix = 4;
+        break;
+    case SQLITE_NULL:
+        break;
+    default:
+        return SQLITE_MISMATCH;
+    }
+    const size_t size = 1 + prefix + length;
+    if (size > SQL_BUFFER_SIZE - *used) return SQLITE_TOOBIG;
+    unsigned char *cursor = out + *used;
+    *cursor++ = (unsigned char)type;
+    write_le(cursor, payload, prefix);
+    if (length) memcpy(cursor + prefix, data, length);
+    *used += size;
+    return SQLITE_OK;
+}
+
+static int write_rows(sqlite3_stmt *stmt, int width, unsigned char *out) {
+    size_t used = ROW_HEADER_SIZE;
+    int rc;
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        for (int column = 0; column < width; column++) {
+            rc = write_cell(stmt, column, out, &used);
+            if (rc != SQLITE_OK) return rc;
+        }
+    }
+    if (rc != SQLITE_DONE) return rc;
+    write_le(out, used, 4);
+    write_le(out + 4, (uint64_t)width, 4);
+    return SQLITE_OK;
+}
+
+int db_rows(Database *db) {
+    if (!db) return SQLITE_MISUSE;
+    const char *end = memchr(db->sql, '\0', sizeof db->sql);
+    if (!end) return SQLITE_MISUSE;
+    // PRAGMA and other operations may have effects even during prepare.
+    int rc = sqlite3_set_authorizer(db->conn, authorize_rows, NULL);
+    if (rc != SQLITE_OK) return rc;
+
+    sqlite3_stmt *stmt = NULL;
+    const char *tail = NULL;
+    rc = sqlite3_prepare_v2(db->conn, db->sql, (int)(end - db->sql) + 1, &stmt, &tail);
+    if (rc == SQLITE_OK) {
+        int width = stmt ? sqlite3_column_count(stmt) : 0;
+        if (!width || !sqlite3_stmt_readonly(stmt) || !empty_sql_tail(tail)) {
+            rc = SQLITE_MISUSE;
+        } else {
+            // prepare_v2 retains its own SQL copy. The input buffer is now output.
+            rc = write_rows(stmt, width, (unsigned char *)db->sql);
+        }
+    }
+    int finalized = sqlite3_finalize(stmt);
+    int restored = sqlite3_set_authorizer(db->conn, NULL, NULL);
+    if (rc != SQLITE_OK) return rc;
+    return finalized != SQLITE_OK ? finalized : restored;
 }
 
 long long db_value(Database *db) { return db->value; }
