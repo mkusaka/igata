@@ -134,6 +134,32 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
 
 impl<'a> Graph<'a> {
     pub fn build(&mut self, bytes: &'a [u8]) -> Res<Fields<'a>> {
+        let types = self.validate_types(bytes)?;
+        self.use_types(bytes, types)
+    }
+
+    // Partial static bindings can still contain unbound definitions. Run
+    // the linker validation views without instantiating the consumer.
+    pub(super) fn check_definitions(bytes: &[u8]) -> Res<()> {
+        let decoded = gc_wait::decode(bytes)?;
+        let (prepared, _) = draft::prepare(&decoded)?;
+        let mut graph = Self::default();
+        match graph.validate_types(&prepared) {
+            Err(err)
+                if err
+                    .downcast_ref::<BinaryReaderError>()
+                    .is_some_and(gc_extension) =>
+            {
+                graph.validate_types(&gc_maps::normalize(&prepared)?)?;
+            }
+            result => {
+                result?;
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_types(&mut self, bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
         let (first, offsets) = match validate_raw(bytes) {
             Err(err) if err.downcast_ref::<BinaryReaderError>().is_some() => {
                 match gc_builtins::project(bytes)? {
@@ -141,7 +167,7 @@ impl<'a> Graph<'a> {
                     None => (Cow::Borrowed(bytes), None),
                 }
             }
-            result => return self.use_types(bytes, result?),
+            result => return result,
         };
         let types = match validate(&first) {
             Err(err)
@@ -171,7 +197,7 @@ impl<'a> Graph<'a> {
             types
         };
         gc_builtins::validate_scopes(bytes, &mut types, self.witness)?;
-        self.use_types(bytes, types)
+        Ok(types)
     }
     fn use_types(&mut self, bytes: &'a [u8], types: BTreeMap<u64, Types>) -> Res<Fields<'a>> {
         self.instantiate(
