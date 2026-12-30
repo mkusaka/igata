@@ -51,6 +51,11 @@ fn main() {
             }
         }
     }
+    let ComponentCall::Pending(a) = pair.component_start("left", &[N(1)]).unwrap() else { panic!() };
+    let ComponentCall::Pending(b) = pair.component_start("sync-right", &[]).unwrap() else { panic!() };
+    assert!(matches!(pair.component_poll(b, false), Ok(ComponentCall::Pending(t)) if t == b));
+    assert!(matches!(pair.component_poll(a, false), Ok(ComponentCall::Ready(Some(N(41))))));
+    assert!(matches!(pair.component_poll(b, false), Ok(ComponentCall::Ready(Some(N(43))))));
     assert_eq!(pair.rt.limits.max_stack_values, stack);
     assert_eq!(pair.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     let mut backend = Instance::new(Backend::default(), Limits::default()).unwrap();
