@@ -1,0 +1,21 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for _ in 0..32 {
+        // An independently declared type with identical fields is valid.
+        assert_eq!(
+            vm.invoke_component("read", &[V::Unsigned(0)]),
+            Ok(Some(V::Product(vec![V::Unsigned(71)])))
+        );
+        for mode in [1, 2] {
+            assert_eq!(
+                vm.invoke_component("read", &[V::Unsigned(mode)]),
+                Err(Trap::InvalidArguments)
+            );
+        }
+        for name in ["read-colors", "nested"] {
+            assert_eq!(vm.invoke_component(name, &[]), Err(Trap::InvalidArguments));
+        }
+    }
+}

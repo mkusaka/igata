@@ -270,6 +270,7 @@ impl<'a> Graph<'a> {
             wide_resources: Default::default(),
             lift_borrows: false,
             channels: Default::default(),
+            results: Default::default(),
             owner,
         };
         let mut core: [Vec<Symbol>; 5] = Default::default();

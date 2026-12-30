@@ -123,6 +123,7 @@ impl Schema<'_> {
                     let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
                     sig = self.check_gc_return(ty, idx, &options)?.apply(sig);
                 }
+                let sig = self.stamp_result(ty, sig);
                 format!("Return({sig})")
             }
             TaskCancel => "CancelTask".into(),
