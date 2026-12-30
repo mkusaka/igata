@@ -1,0 +1,15 @@
+(component
+  (core module $m
+    (type $octets (array i8))
+    (type $units (array i16))
+    (func (export "octets") (param (ref $octets)) (result (ref $octets)) local.get 0)
+    (func (export "units") (param (ref $units)) (result (ref $units)) local.get 0))
+  (core instance $m (instantiate $m))
+  (func (export "numbers") (param "xs" (list s16)) (result (list s16))
+    (canon lift (core func $m "units") gc))
+  (func (export "bytes") (param "xs" (list u8)) (result (list u8))
+    (canon lift (core func $m "octets") gc))
+  (func (export "text") (param "s" string) (result string)
+    (canon lift (core func $m "octets") gc))
+  (func (export "wide") (param "s" string) (result string)
+    (canon lift (core func $m "units") gc string-encoding=utf16)))
