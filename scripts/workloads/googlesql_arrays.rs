@@ -77,7 +77,7 @@ impl Call {
         if args.contains(&Null) {
             return Ok(Null);
         }
-        let result = self.apply(&args, row, tables);
+        let result = if vectors::supports(&self.name){vectors::eval(&self.name,&args,tables)}else{self.apply(&args, row, tables)};
         match result {
             Err(message)
                 if self.safe
@@ -91,7 +91,7 @@ impl Call {
                             | "decimal out of range"
                             | "non-finite DOUBLE"
                             | "zero cosine vector"
-                            | "invalid vector element"
+                            | "invalid vector element" | "invalid vector encoding"
                             | "duplicate sparse dimension"
                             | "vector length mismatch"
                     ) =>
@@ -119,7 +119,7 @@ impl Call {
                 state=Some(body.eval(&scope,tables)?);
             }else{state=Some(v.clone())}
         }
-        let result=state.unwrap_or(Null);
+        let Some(result)=state else{return Ok(Null)};
         if let Some((ids,finish))=&self.finisher{
             let [id]=ids.as_slice() else{return Err("wrong finisher arity".into())};
             scope.insert(*id,result);
@@ -152,9 +152,6 @@ impl Call {
                 }
             }
             return Ok(Array(out));
-        }
-        if vectors::supports(name) {
-            return vectors::eval(name, args, tables);
         }
         let mut scope = row.clone();
         let mut invoke = |values: &[&Value]| -> ResultOf<Value> {
@@ -616,6 +613,8 @@ fn extended_language_overloads()->ResultOf<()>{
     let mut db=Database::new(vec![])?;
     let r=db.query("SELECT ARRAY_REDUCE([1,NULL,3],10,(x,y,i)->x+y+i, x->x*10,ignore_nulls=>TRUE), ARRAY_REDUCE([1,2,3],(x,y)->x+y), ARRAY_REDUCE([1,NULL],(x,y)->x+y,ignore_nulls=>FALSE), ARRAY_REDUCE(ARRAY<INT64>[],7,(x,y)->x+y)")?;
     assert_eq!(r.rows,[vec![Int(160),Int(6),Null,Int(7)]]);
+    let r=db.query("SELECT ARRAY_REDUCE(ARRAY<INT64>[],(x,y)->x+y,x->IFNULL(x,999)),ARRAY_REDUCE(ARRAY<INT64>[NULL],(x,y)->x+y,x->IFNULL(x,999))")?;
+    assert_eq!(r.rows,[vec![Null,Int(999)]]);
     let r=db.query("SELECT NULLIF(1,x->x<2),NULLIF(4,x->x<2),NULLIF(4,3),EDIT_DISTANCE(b'abc',b'ab'),RADIANS(180.0),DEGREES(PI()),RADIANS(NUMERIC '180'), DEGREES(BIGNUMERIC '0')")?;
     assert_eq!(r.rows,[vec![Null,Int(4),Int(4),Int(1),number(std::f64::consts::PI)?,number(180.0)?,Value::Numeric(Numeric::parse("3.141592654",false)?),Value::Numeric(Numeric::parse("0",true)?)]]);
     let r=db.query("SELECT x AS v,v+1 AS n,n||'_' 'ok' AS msg, DECIMAL '1.5' FROM UNNEST([1]) x")?;

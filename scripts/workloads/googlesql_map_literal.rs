@@ -82,11 +82,17 @@ impl Analyzer {
                 Uuid(SqlUuid(bytes))
             }
             Type::String => Text(string(&self.read("w_1572_158", p)?)?),
-            Type::Enum(name)=>{
-                let n=self.num("w_1572_51",p)? as i32;
-                let desc=self.descriptors.get_enum_by_name(name).ok_or("unregistered protocol enum")?;
-                let label=desc.get_value(n).ok_or("unknown folded enum value")?;
-                Enum{number:i64::from(n),name:label.name().into()}
+            Type::Enum(name) => {
+                let n = self.num("w_1572_51", p)? as i32;
+                let desc = self
+                    .descriptors
+                    .get_enum_by_name(name)
+                    .ok_or("unregistered protocol enum")?;
+                let label = desc.get_value(n).ok_or("unknown folded enum value")?;
+                Enum {
+                    number: i64::from(n),
+                    name: label.name().into(),
+                }
             }
             Type::Message(_) => {
                 // ValueProto holds exactly one typed field. The descriptor
@@ -124,6 +130,7 @@ impl Analyzer {
                     f64::from_le_bytes(b[1..].try_into().map_err(|_| "invalid double")?)
                 })
             }
+            Type::Vector=>return Err("unsupported folded vector literal".into()),
             Type::Json => Value::Json(string(&self.read("w_1572_88", p)?)?.parse()?),
             Type::Array(ty) => {
                 let array = self.read("w_1572_11", p)?;

@@ -4,7 +4,7 @@ use super::*;
 pub(super) fn supports(name: &str) -> bool {
     matches!(
         name,
-        "cosine_distance"
+        "vector_encoding" | "vector_dimension_count" | "encode_vector" | "decode_vector" | "cosine_distance"
             | "euclidean_distance"
             | "manhattan_distance"
             | "dot_product"
@@ -43,7 +43,23 @@ fn sparse(items: &[Value]) -> ResultOf<BTreeMap<&Value, f64>> {
 
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     let name = name.strip_prefix("approx_").unwrap_or(name);
+    match (name,args){
+        ("encode_vector",[Array(items),rest @ ..])=>{
+            db.work(items.len())?;
+            if items.is_empty() || !items.iter().all(|v|matches!(v,Float32(x) if x.get().is_finite())){return Err("invalid vector element".into())}
+            if let [Int(dims),..]=rest && *dims!=items.len() as i64{return Err("vector length mismatch".into())}
+            if let [_,Text(encoding)]=rest && !encoding.eq_ignore_ascii_case("FLOAT32"){return Err("invalid vector encoding".into())}
+            db.bytes(std::mem::size_of_val(items.as_slice()))?;
+            return Ok(Vector(items.clone()))
+        }
+        ("decode_vector",[Vector(items)])=>{db.bytes(std::mem::size_of_val(items.as_slice()))?;return Ok(Array(items.clone()))},
+        ("vector_dimension_count",[Vector(items)])=>return Ok(Int(items.len() as i64)),
+        ("vector_encoding",[Vector(_)])=>return Ok(Text("FLOAT32".into())),
+        _=>{}
+    }
     let (a, b) = match args {
+        [Vector(a)] => (&a[..],None),
+        [Vector(a),Vector(b)]=>(&a[..],Some(&b[..])),
         [Array(a)] => (&a[..], None),
         [Array(a), Array(b)] | [Array(a), Array(b), Value::Json(_)] => (&a[..], Some(&b[..])),
         _ => return Err("invalid vector arguments".into()),
@@ -163,5 +179,17 @@ fn vectors_approx_exact_fallback() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     let r=db.query("SELECT APPROX_COSINE_DISTANCE([1.0],[2.0]),APPROX_DOT_PRODUCT([3],[4]),APPROX_EUCLIDEAN_DISTANCE([1.0],[2.0])")?;
     assert_eq!(r.rows, [vec![number(0.)?, number(12.)?, number(1.)?]]);
+    Ok(())
+}
+
+#[test]
+fn extended_vector_values()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("WITH t AS (SELECT ENCODE_VECTOR(ARRAY<FLOAT>[3,4],2,'float32') AS v) SELECT VECTOR_ENCODING(v),VECTOR_DIMENSION_COUNT(v),DECODE_VECTOR(v),L2_NORM(v),DOT_PRODUCT(v,v),APPROX_COSINE_DISTANCE(v,v) FROM t")?;
+    assert_eq!(r.rows,[vec![Text("FLOAT32".into()),Int(2),Array(vec![widths::float(3.0),widths::float(4.0)]),number(5.0)?,number(25.0)?,number(0.0)?]]);
+    let r=db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[NULL]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1,2],1),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1],1,'BAD')")?;
+    assert_eq!(r.rows,[vec![Null,Null,Null,Null]]);
+    db.script("CREATE TABLE features(v VECTOR);INSERT features VALUES(ENCODE_VECTOR(ARRAY<FLOAT>[3,4]))")?;
+    assert_eq!(db.query("SELECT L1_NORM(v) FROM features")?.rows,[vec![number(7.0)?]]);
     Ok(())
 }

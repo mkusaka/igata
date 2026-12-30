@@ -414,6 +414,7 @@ fn typed_overload_matrix() -> ResultOf<()> {
             Uuid(_) => "UUID",
             Proto(_) | Message(_) => "PROTO",
             Array(_) => "ARRAY",
+            Vector(_)=>"VECTOR",
             Struct(_) => "STRUCT",
             Double(_) => "DOUBLE",
             Timestamp(_) => "TIMESTAMP",

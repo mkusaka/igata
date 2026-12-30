@@ -541,7 +541,7 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
         Proto(inner) => child(inner)?,
         Uuid(id) => Str(id.to_string()),
         Bytes(b) | Message(b) => Str(base64(b)),
-        Array(values) => List(values.iter().map(child).collect::<ResultOf<_>>()?),
+        Array(values)|Vector(values) => List(values.iter().map(child).collect::<ResultOf<_>>()?),
         Struct(fields) => {
             let mut seen = BTreeSet::new();
             Object(

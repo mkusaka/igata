@@ -114,7 +114,7 @@ impl<'a> Execution<'a> {
             Proto(v) => self.payload(v),
             Bytes(b) | Message(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
-            Array(a) => {
+            Array(a) | Vector(a) => {
                 self.bytes(std::mem::size_of_val(a.as_slice()))?;
                 a.iter().try_for_each(|v| self.payload(v))
             }
@@ -165,6 +165,7 @@ pub enum Type {
     Time,
     Bool,
     Json,
+    Vector,
     Message(&'static str),
     Enum(&'static str),
     Numeric,
@@ -197,6 +198,7 @@ pub enum Value {
     DateTime(CivilDateTime),
     Date(CivilDate),
     Json(Json),
+    Vector(Vec<Value>),
     Numeric(Numeric),
     Bytes(Vec<u8>),
     Text(String),
@@ -234,6 +236,9 @@ impl Type {
         }
     }
     fn accepts(self, v: &Value) -> bool {
+        if let (Self::Vector,Vector(items))=(self,v){
+            return !items.is_empty() && items.iter().all(|x|matches!(x,Float32(n) if n.get().is_finite()))
+        }
         if let (Self::Range(t), Range(r)) = (self, v) {
             return t.accepts(r.start()) && t.accepts(r.end());
         }
@@ -292,6 +297,7 @@ impl Type {
             Type::Bool => 6,
             Type::Double => 8,
             Type::Json => 27,
+            Type::Vector=>38,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
             Type::Message(_) => 19,
@@ -633,6 +639,7 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (v @ Vector(_),Type::Vector)=>Ok(v),
         (Array(xs), Type::Array(t)) => xs
             .into_iter()
             .map(|v| cast(v, *t))

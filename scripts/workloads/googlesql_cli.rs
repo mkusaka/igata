@@ -64,6 +64,7 @@ fn kind(ty: &str) -> Result<Type, String> {
         "BOOL" => Type::Bool,
         "ARRAY<JSON>" => Type::Array(&Type::Json),
         "JSON" => Type::Json,
+        "VECTOR"=>Type::Vector,
         "NUMERIC" => Type::Numeric,
         "BIGNUMERIC" => Type::BigNumeric,
         "ARRAY<NUMERIC>" => Type::Array(&Type::Numeric),
@@ -93,7 +94,9 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Timestamp => Value::Timestamp(s.parse()?),
         Type::Interval => Value::Interval(s.parse()?),
         Type::Range(t) => Value::Range(Box::new(igata_googlesql::SqlRange::parse(s, *t)?)),
-        Type::Message(_)|Type::Enum(_) => return Err("protocol inputs require a registered descriptor".into()),
+        Type::Message(_) | Type::Enum(_) => {
+            return Err("protocol inputs require a registered descriptor".into());
+        }
         Type::Map(..) => return Err("MAP inputs require the Rust API".into()),
         Type::DateTime => Value::DateTime(s.parse()?),
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
@@ -120,6 +123,10 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
                 .map(Value::Json)
                 .collect(),
         ),
+        Type::Vector=>match array(Type::Float32,s)?{
+            Value::Array(items)=>Value::Vector(items),
+            _=>return Err("invalid VECTOR".into())
+        },
         Type::Array(element) => array(*element, s)?,
     })
 }
@@ -285,7 +292,7 @@ fn json(v: &Value) -> String {
                 .collect::<Vec<_>>()
                 .join(",")
         ),
-        Value::Array(items) => {
+        Value::Array(items)|Value::Vector(items)=>{
             format!("[{}]", items.iter().map(json).collect::<Vec<_>>().join(","))
         }
         Value::Text(s) => {
@@ -475,7 +482,7 @@ fn run() -> Result<(), String> {
                     Value::Range(r) => r.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
-                    Value::Map(_) | Value::Array(_) | Value::Struct(_) => json(&v),
+                    Value::Vector(_) | Value::Map(_) | Value::Array(_) | Value::Struct(_) => json(&v),
                 })
                 .collect(),
         )?;

@@ -94,7 +94,7 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
             }
         }
         Range(r) => r.to_string(),
-        Array(items) => format!(
+        Array(items) | Vector(items) => format!(
             "[{}]",
             items
                 .iter()
