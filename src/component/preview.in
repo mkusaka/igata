@@ -182,6 +182,38 @@ impl Preview2 {
         }
         Ok(true)
     }
+    fn stream_zeroes(&mut self, id: u32, len: usize) -> R<bool> {
+        let target = self.handle(id)?;
+        if len > self.write_space(id)? {
+            return Ok(false);
+        }
+        if len == 0 {
+            return Ok(true);
+        }
+        match target {
+            Resource::Writer(i, p) => {
+                let size = self.files[i].data.len();
+                let start = p.unwrap_or(size);
+                let end = start.checked_add(len).ok_or(LIMIT)?;
+                if end > size {
+                    self.resize(i, end)?;
+                }
+                // Resize already zeroed any new bytes, including a sparse gap.
+                if start < size {
+                    std::sync::Arc::make_mut(&mut self.files[i].data)[start..size.min(end)].fill(0);
+                }
+                if p.is_some() {
+                    self.resources.insert(id, Resource::Writer(i, Some(end)));
+                }
+            }
+            Resource::Out | Resource::Err => {
+                let bytes = if target == Resource::Out { &mut self.stdout } else { &mut self.stderr };
+                bytes.resize(bytes.len() + len, 0);
+            }
+            _ => return Err(BAD),
+        }
+        Ok(true)
+    }
     fn splice(&mut self, dst: u32, src: u32, count: u64) -> R<Option<usize>> {
         let space = self.write_space(dst)?.min(65536);
         self.write_permits.remove(&dst);
@@ -323,7 +355,8 @@ impl Host for Preview2 {
             ) => {
                 let _ = self.handle(*id)?;
                 let permit = self.write_permits.remove(id);
-                if name.ends_with(".write") && bytes.len() > permit.ok_or(BAD)? {
+                let bound = if name.ends_with(".write") { permit.ok_or(BAD)? } else { 4096 };
+                if bytes.len() > bound {
                     return Err(BAD);
                 }
                 if self.stream_write(*id, bytes)? { Case(0, None) } else { closed() }
@@ -339,8 +372,7 @@ impl Host for Preview2 {
                 if *n > bound as u64 {
                     return Err(BAD);
                 }
-                static ZEROES: [u8; 65536] = [0; 65536];
-                if self.stream_write(*id, &ZEROES[..*n as usize])? { Case(0, None) } else { closed() }
+                if self.stream_zeroes(*id, *n as usize)? { Case(0, None) } else { closed() }
             }
             (
                 "wasi:io/streams",

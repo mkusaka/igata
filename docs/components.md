@@ -703,6 +703,19 @@ the hook is absent, the call returns `Trap::UnknownImport`. Cooperative
 polling never calls this hook. The [timer driver](../tests/fixtures/preview-wait.in)
 uses a virtual clock to exercise both modes without sleeping.
 
+The host follows the [WASI 0.2.3 stream contract](https://github.com/WebAssembly/wasi-io/blob/v0.2.3/wit/streams.wit)
+for output permits. Direct callers of `output-stream.write` and
+`output-stream.write-zeroes` must obtain a fresh `check-write` allowance on
+the same stream before each operation. An excessive or missing permit traps.
+A sink that runs out of space after granting a permit returns `closed`.
+Blocking write-and-flush wrappers accept at most 4,096 bytes per call.
+Zero-filling a file updates existing bytes and zeroes sparse gaps. Splice
+and blocking splice transfer up to the requested count and the current
+write allowance, capped at 65,536 bytes. A full sink leaves the input cursor
+unchanged. Overlapping file ranges observe the input before the write.
+The [host driver](../tests/fixtures/component.in) exercises these rules
+against buffered standard streams and copy-on-write scratch files.
+
 `--mount NAME=FILE` snapshots one regular file up to 16 MiB as
 `/guest/NAME`. `--scratch BYTES` allows a guest to create files up to an
 aggregate byte limit in that virtual directory. Reads, writes, stat,

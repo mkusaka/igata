@@ -259,6 +259,15 @@ fn main() {
     assert_eq!(output(&mut branch, "write-zeroes", &zeros), Err(Trap::InvalidArguments));
     assert_eq!(output(&mut branch, "blocking-write-zeroes-and-flush", &[out.clone(), V::Unsigned(1)]), done);
     assert_eq!(branch.stdout, &[65, 66, 8, 0, 0, 0]);
+    branch.scratch = 7;
+    let overwrite = stream(&mut branch, "write-via-stream", 2);
+    assert_eq!(output(&mut branch, "check-write", std::slice::from_ref(&overwrite)), count(5));
+    assert_eq!(output(&mut branch, "write-zeroes", &[overwrite, V::Unsigned(2)]), done);
+    assert_eq!(branch.file("temp"), Some(&[0, 0, 0, 0][..]));
+    let sparse = stream(&mut branch, "write-via-stream", 6);
+    assert_eq!(output(&mut branch, "blocking-write-zeroes-and-flush", &[sparse, V::Unsigned(1)]), done);
+    assert_eq!(branch.file("temp"), Some(&[0; 7][..]));
+    assert_eq!(output(&mut branch, "blocking-write-and-flush", &[out.clone(), V::Bytes(vec![0; 4097])]), Err(Trap::InvalidArguments));
     assert_eq!(output(&mut branch, "blocking-write-zeroes-and-flush", &[out.clone(), V::Unsigned(u64::MAX)]), Err(Trap::InvalidArguments));
     let input = branch.canonical("wasi:cli/stdin", "get-stdin", &[]).unwrap().unwrap();
     branch.stdin = vec![1, 2, 3, 4, 5];
