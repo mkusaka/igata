@@ -9,6 +9,10 @@ on:
         description: Benchmark profiled Lua release builds
         type: boolean
         default: false
+      sql_parser_timings:
+        description: Measure GoogleSQL initialization and parser latency
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -88,7 +92,7 @@ jobs:
           echo '92848e3c1e3ba924d88489232ab916af7e7ff143ae9dd5f0e437ee0ba4e88d72  sdk.tar.gz' | sha256sum -c -
           mkdir -p sdk
           tar -xzf sdk.tar.gz --strip-components=1 -C sdk
-      - name: Test pinned zlib, Lua and SQLite C recipes
+      - name: Test pinned zlib, Lua, SQLite and libpng builds
         run: WASI_SDK_PATH="$PWD/sdk" bash scripts/workloads.sh sdk
       - run: WASI_SDK_PATH="$PWD/sdk" bash scripts/linux-boot.sh
       - run: WASI_SDK_PATH="$PWD/sdk" bash scripts/pthreads.sh
@@ -112,11 +116,24 @@ jobs:
         run: |
           set -euo pipefail
           cargo run --locked -- compile tests/guests/vectors.wat -o target/control --split-crates 4
-          for triple in aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-pc-windows-msvc x86_64-unknown-linux-musl aarch64-pc-windows-msvc; do
+          targets=(
+            aarch64-unknown-linux-gnu aarch64-apple-darwin
+            x86_64-pc-windows-msvc x86_64-unknown-linux-musl aarch64-pc-windows-msvc
+            aarch64-apple-ios aarch64-linux-android
+          )
+          for triple in "${targets[@]}"; do
             rustup target add "$triple"
+            if [[ "$triple" == aarch64-apple-ios || "$triple" == aarch64-linux-android ]]; then
+              rustc --print cfg --target "$triple" | grep -Fx 'target_feature="neon"'
+            fi
             cargo check --locked --target "$triple"
             cargo check --offline --features native-simd --target "$triple" --manifest-path target/control/Cargo.toml
           done
+      - name: Check GC and continuation storage with core and alloc
+        run: |
+          rustup target add thumbv7em-none-eabi
+          rustc --edition=2024 --crate-type=lib --target thumbv7em-none-eabi \
+            --crate-name igata_alloc_check --out-dir target tests/fixtures/gc-no-std.rs
   large:
     permissions:
       contents: read
@@ -135,3 +152,4 @@ jobs:
       - run: IGATA_LARGE_JOBS=2 bash scripts/${{ matrix.guest }}.sh
         env:
           IGATA_SQL_TIMINGS: "1"
+          IGATA_SQL_PARSER_TIMINGS: ${{ github.event_name == 'workflow_dispatch' && inputs.sql_parser_timings && matrix.guest == 'googlesql' && '1' || '0' }}

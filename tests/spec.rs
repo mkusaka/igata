@@ -685,6 +685,19 @@ fn mixed_reference_results() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+const SPEC_NAMES: &str = include_str!("fixtures/spec-files.txt");
+const PINNED_TOTALS: (usize, usize, usize) = (317, 59_960, 6_218);
+
+#[test]
+fn pinned_spec_manifest() {
+    let mut names = std::collections::BTreeSet::new();
+    for name in SPEC_NAMES.lines() {
+        assert!(!name.is_empty() && name.trim() == name);
+        assert!(names.insert(name), "duplicate spec script: {name}");
+    }
+    assert_eq!(names.len(), PINNED_TOTALS.0);
+}
+
 #[test]
 #[ignore = "requires pinned upstream fixtures via scripts/spec.sh"]
 fn upstream_spec() {
@@ -696,7 +709,7 @@ fn upstream_spec() {
     fs::create_dir(&dir).unwrap();
     let fixtures = std::env::var("IGATA_SPEC_DIR").expect("run scripts/spec.sh");
     let prefix = std::env::var("IGATA_SPEC_PREFIX").unwrap_or_default();
-    let names = include_str!("fixtures/spec-files.txt")
+    let names = SPEC_NAMES
         .lines()
         .filter(|s| s.starts_with(&prefix))
         .collect::<Vec<_>>();
@@ -728,6 +741,14 @@ fn upstream_spec() {
             (a + c, b + d)
         })
     });
-    println!("Passed {count} scripts, {invocations} invocations and {negatives} negative cases");
     fs::remove_dir_all(dir).unwrap();
+    if prefix.is_empty() && std::env::var("IGATA_CHECK_SPEC_TOTALS").as_deref() == Ok("1") {
+        let (scripts, min_invocations, min_negatives) = PINNED_TOTALS;
+        assert_eq!(count, scripts);
+        assert!(
+            invocations >= min_invocations && negatives >= min_negatives,
+            "coverage fell to {invocations} invocations and {negatives} negative cases"
+        );
+    }
+    println!("Passed {count} scripts, {invocations} invocations and {negatives} negative cases");
 }

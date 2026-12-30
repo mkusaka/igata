@@ -3,6 +3,7 @@
 set -euo pipefail
 rev=8e2554a5363cfc97c12b99604cde12bd04c4e11c
 if [[ -z "${IGATA_SPEC_DIR:-}" ]]; then
+    export IGATA_CHECK_SPEC_TOTALS=1
     IGATA_SPEC_DIR=$(mktemp -d)
     trap 'rm -rf "$IGATA_SPEC_DIR"' EXIT
     workers=()
