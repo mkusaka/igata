@@ -2,8 +2,18 @@
 use super::*;
 use std::{fmt, fmt::Write, str::FromStr};
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug)]
 pub struct Json(Node);
+impl Eq for Json{}
+impl PartialEq for Json{
+    fn eq(&self,other:&Self)->bool{self.cmp(other).is_eq()}
+}
+impl PartialOrd for Json{
+    fn partial_cmp(&self,other:&Self)->Option<std::cmp::Ordering>{Some(self.cmp(other))}
+}
+impl Ord for Json{
+    fn cmp(&self,other:&Self)->std::cmp::Ordering{self.0.compare(&other.0)}
+}
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     Nil,
@@ -39,6 +49,40 @@ fn quote(s: &str, out: &mut String) {
 }
 
 impl Node {
+    // Keep insertion order for rendering but ignore member order when comparing.
+    fn compare(&self,other:&Node)->std::cmp::Ordering{
+        match(self,other){
+            (Number(a),Number(b))=>{
+                if let (Ok(x),Ok(y))=(a.parse::<i128>(),b.parse::<i128>()){return x.cmp(&y)}
+                let (negative,x,p)=normalized(a);
+                let (other_negative,y,q)=normalized(b);
+                if negative!=other_negative{return other_negative.cmp(&negative)}
+                let result=(!x.is_empty()).cmp(&(!y.is_empty()))
+                   .then_with(||(p+x.len()as i64).cmp(&(q+y.len()as i64)))
+                   .then_with(||x.cmp(&y));
+                if negative{result.reverse()}else{result}
+            }
+            (Object(a),Object(b))=>{
+                let mut left=a.iter().collect::<Vec<_>>();
+                let mut right=b.iter().collect::<Vec<_>>();
+                left.sort_unstable_by(|a,b|a.0.cmp(&b.0));
+                right.sort_unstable_by(|a,b|a.0.cmp(&b.0));
+                for ((k,x),(l,y)) in left.into_iter().zip(right){
+                    let cmp=k.cmp(l).then_with(||x.compare(y));
+                    if !cmp.is_eq(){return cmp}
+                }
+                a.len().cmp(&b.len())
+            }
+            (List(a),List(b))=>{
+                for (x,y) in a.iter().zip(b){
+                    let cmp=x.compare(y);
+                    if !cmp.is_eq(){return cmp}
+                }
+                a.len().cmp(&b.len())
+            }
+            _=>self.cmp(other)
+        }
+    }
     fn kind(&self) -> &'static str {
         match self {
             Nil => "null",
@@ -1148,4 +1192,12 @@ fn document_multi_path() -> ResultOf<()> {
         [vec![Bool(true), Bool(false), Value::Json("12".parse()?)]]
     );
     Ok(())
+}
+
+#[test]
+fn json_typed_comparisons()->ResultOf<()>{
+ let mut db=Database::new(vec![])?;
+ let r=db.query(r#"SELECT JSON '10' > JSON '2',JSON '0.02' < JSON '0.1',JSON '-7' < JSON '-1.25',JSON '[2,10]' > JSON '[2,3]',JSON '{"a":1,"b":2}' = JSON '{"b":2,"a":1}',JSON '9007199254740993' != JSON '9007199254740992',JSON 'null' IS DISTINCT FROM CAST(NULL AS JSON)"#)?;
+ assert_eq!(r.rows,[vec![Bool(true);7]]);
+ Ok(())
 }
