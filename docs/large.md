@@ -196,7 +196,7 @@ STRICT or PAD mode. Indexed window reductions use the same operators as
 grouped queries. FLOAT vector functions and elementwise sums widen to DOUBLE.
 
 [The overload matrix](../scripts/workloads/googlesql_overloads.tsv)
-contains 768 distinct SQL queries and expected result categories. The
+contains 958 distinct SQL queries and expected result categories. The
 typed_overload_matrix test submits each through the translated analyzer
 and requires a non-NULL result. It checks concrete native result types.
 Generic and nested type parameters have separate value assertions in the
@@ -261,7 +261,8 @@ JSON_EXISTS_ALL test lists of paths. SAFE_TO_JSON handles wide numbers. A JSON n
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
 element as JSON, including null. SQL constructors, scalar and array
 conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
-JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. The parser
+JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. JSON comparisons order numbers by value, compare arrays in sequence and
+ignore object member order. Serialization retains member order. The parser
 retains the first duplicate key and checks escapes and numeric precision.
 It limits depth to 64 and input nodes to one million. JSONPath supports
 field names, quoted keys and indexes. Lax traversal is available for
