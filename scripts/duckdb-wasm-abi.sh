@@ -137,8 +137,10 @@ if (( run_feature )); then
     cp "$work/loader.tsv" "$work/guest/tests/"
     cp "$repo/scripts/workloads/duckdb-features.rs" "$work/guest/tests/features.rs"
     if (( relocations )); then
-        mv "$work"/{linked.tsv,before.bin,after.bin} "$work/guest/tests/"
+        mv "$work"/{linked.tsv,before.bin,after.bin,duckdb-sum.arrow} "$work/guest/tests/"
         cp "$repo/scripts/workloads/duckdb-relocations.rs" "$work/guest/tests/relocations.rs"
+        cp "$repo/scripts/workloads/"{duckdb-arrow.rs,duckdb-arrow-tests.rs} "$work/guest/tests/"
+        printf '%s\n' '#[path = "duckdb-arrow-tests.rs"] mod arrow_tests;' >> "$work/guest/tests/features.rs"
         echo 'mod relocations;' >> "$work/guest/tests/features.rs"
     fi
     "${CARGO:-cargo}" test --offline --manifest-path "$work/guest/Cargo.toml" --test features

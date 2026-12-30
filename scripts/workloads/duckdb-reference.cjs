@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const { createHash, webcrypto } = require('node:crypto');
 const { readFileSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { createContext, runInContext } = require('node:vm');
 
 function traceLoader(browser, bytes, output, relocations) {
@@ -186,9 +187,11 @@ async function main(args) {
     const trace = args[0] === '--trace-imports' || Boolean(output);
     const invokes = args[0] === '--capture-invokes' ? args.splice(1, 1)[0] : undefined;
     const inventory = args[0] === '--trace-import-calls' || Boolean(invokes);
-    const [archive, ...rest] = trace || inventory ? args.slice(1) : args;
+    const arrowOutput = relocations ? join(relocations, 'duckdb-sum.arrow')
+        : args[0] === '--capture-arrow' ? args.splice(1, 1)[0] : undefined;
+    const [archive, ...rest] = trace || inventory || arrowOutput ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--trace-import-calls|--capture-invokes FILE] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -243,9 +246,11 @@ async function main(args) {
     const connection = await request('CONNECT', null, 'CONNECTION_INFO');
     try {
         calls?.setPhase('first query');
-        const sql = "SELECT CASE WHEN sum(i) = 42 THEN 42 ELSE error('wrong sum') END AS total FROM (VALUES (10), (11), (21)) AS t(i)";
+        const sql = readFileSync(join(__dirname, 'duckdb-sum.sql'), 'utf8').trimEnd();
         const result = await request('RUN_QUERY', [connection, sql], 'QUERY_RESULT');
-        assert.equal(Buffer.from(result).subarray(0, 6).toString(), 'ARROW1');
+        const arrow = Buffer.from(result);
+        assert.equal(arrow.subarray(0, 6).toString(), 'ARROW1');
+        if (arrowOutput) writeFileSync(arrowOutput, arrow, { flag: 'wx' });
         console.log('Official DuckDB-Wasm SQL assertion and Arrow file header passed');
     } finally {
         calls?.setPhase('disconnect');

@@ -23,6 +23,9 @@ on:
       - scripts/workloads/duckdb-query-abi.cjs
       - scripts/workloads/duckdb-reference.cjs
       - scripts/workloads/duckdb-relocations.rs
+      - scripts/workloads/duckdb-arrow.rs
+      - scripts/workloads/duckdb-arrow-tests.rs
+      - scripts/workloads/duckdb-sum.sql
 permissions:
   contents: read
 jobs:

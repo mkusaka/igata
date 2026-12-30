@@ -78,6 +78,14 @@ the call. For the pinned module, 57,730 bytes change. The harness keeps
 both images in the temporary build directory and uses them only for
 comparison.
 
+This mode also validates the Arrow file captured from the official worker.
+The offline Rust test checks the signed Int32 field named `total` and its
+single non-null value of 42. It exercises the packed response decoder
+with a synthetic guest memory buffer containing those captured bytes.
+To capture just the Arrow file for inspection, run
+`node scripts/workloads/duckdb-reference.cjs --capture-arrow FILE duckdb-wasm-1.32.0.tgz`.
+The SQL text is shared in `scripts/workloads/duckdb-sum.sql`.
+
 A fresh generated instance runs core start with the initial loader inputs.
 The harness checks its memory against the first image, applies the observed
 link-time values of 285 imported globals and grows the table to its observed
