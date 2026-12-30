@@ -124,6 +124,7 @@ fi
     --entry w_1299_11 --entry w_1299_13 --entry w_1299_17 --entry w_1299_32 --entry w_1299_34 --entry w_1299_38 \
     --entry w_1373_11 --entry w_1373_15 --entry w_1373_24 --entry w_1373_33 --entry w_1373_35 --entry w_1373_37 \
     --entry w_1373_9 \
+    --entry w_1566_16 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
@@ -374,3 +375,7 @@ expect_error --script 'CREATE TABLE t(id INT64 PRIMARY KEY,n INT64); INSERT t VA
 printf 'item\tw\napple\t2\nbread\t1\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --table "sales=$work/sales.tsv" 'SELECT * FROM sales TABLESAMPLE BERNOULLI(101 PERCENT)'
+"$cli" --script "CREATE TABLE t(a NUMERIC(4,2)); INSERT t VALUES(NUMERIC '1.235'); ALTER TABLE t ADD COLUMN b NUMERIC AS(a*2); SELECT a,b FROM t;" > "$work/out.tsv"
+printf 'a\tb\n1.24\t2.48\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --script "CREATE TABLE t(a STRING(2)); INSERT t VALUES('abc');"

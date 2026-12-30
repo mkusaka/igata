@@ -291,7 +291,8 @@ not preserve these rules.
 ALTER TABLE supports ADD COLUMN, DROP COLUMN, ALTER COLUMN SET DEFAULT,
 DROP DEFAULT and DROP NOT NULL (SET NOT NULL is unavailable),
 RENAME COLUMN, RENAME TO and ALTER COLUMN SET DATA TYPE for widening
-INT64 to DOUBLE. The conversion follows floating-point rounding, so large
+INT64 to NUMERIC, BIGNUMERIC or DOUBLE, NUMERIC to BIGNUMERIC or DOUBLE,
+and BIGNUMERIC to DOUBLE. Conversion to DOUBLE uses floating-point rounding, so large
 integers may lose precision. Column positions track renames and drops.
 A prepared query rejects a changed schema. A failed change leaves the
 prior catalog intact.
@@ -322,8 +323,15 @@ skips them in implicit INSERT lists. The host evaluates expressions in
 dependency order after assignments and before constraint checks and
 THEN RETURN. It materializes both storage modes in memory. Column renames
 preserve dependencies. Drop dependent expressions before removing or
-retyping an input. Unsupported forms include STORED VOLATILE, identity,
-generated columns in CTAS and adding generated columns via ALTER TABLE.
+retyping an input. CTAS with a declared column list recomputes generated
+columns. ALTER TABLE ADD COLUMN also backfills generated values. ALTER
+COLUMN DROP GENERATED retains the last computed values. STORED VOLATILE
+and identity columns remain unsupported.
+
+Parameterized STRING and BYTES columns enforce character and byte lengths,
+respectively. NUMERIC(p,s) and BIGNUMERIC(p,s) round to the declared scale
+before checking precision. This normalization runs before generated expressions
+read their inputs. ALTER COLUMN SET DATA TYPE revalidates existing rows.
 
 UPDATE FROM reads a snapshot of its source. Multiple matches for one
 target row fail the entire statement. INSERT, UPDATE and DELETE accept
@@ -641,14 +649,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 53 invalid inputs. These include
+status, empty stdout and a diagnostic for 54 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-nine valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Forty valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -695,8 +703,14 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 39 successful CLI invocations and
-53 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 40 successful CLI invocations and
+54 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+
+SAFE aggregate and analytic calls handle function-domain errors at the
+output row. An overflowing prefix sum can return NULL and later recover
+when a negative value brings it back into range. Errors evaluating input
+expressions still propagate. Window parameters are checked separately
+from analysis-time errors and execution limits.
 
 ### Query resource limits
 

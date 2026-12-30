@@ -28,6 +28,12 @@ impl TableRules {
     // Generated expressions can refer to columns declared later. Resolve a
     // dependency order once per schema version using analyzer column IDs.
     pub(super) fn plan(&mut self) -> ResultOf<()> {
+        self.constrained = self
+            .columns
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| c.bounds.map(|_| i))
+            .collect();
         self.order.clear();
         let mut resolved = BTreeSet::new();
         let mut pending = vec![];
@@ -57,6 +63,14 @@ impl TableRules {
         Ok(())
     }
     pub(super) fn generate(&self, values: &mut [Value], db: &Execution<'_>) -> ResultOf<()> {
+        if values.len() != self.columns.len() {
+            return Err("column count mismatch".into());
+        }
+        for &i in &self.constrained {
+            if self.columns[i].generated.is_none() {
+                self.columns[i].fit(&mut values[i])?
+            }
+        }
         if self.order.is_empty() {
             return Ok(());
         }
@@ -75,7 +89,8 @@ impl TableRules {
                 .generated
                 .as_ref()
                 .ok_or("missing generated expression")?;
-            let value = f.expr.eval(&row, db)?;
+            let mut value = f.expr.eval(&row, db)?;
+            rule.fit(&mut value)?;
             db.payload(&value)?;
             row.insert(rule.id.ok_or("missing generated column ID")?, value.clone());
             values[i] = value;
@@ -583,4 +598,98 @@ fn wide_catalog_rejects_malformed_offsets() {
     ] {
         assert!(column_offsets(&encode(10, raw)).is_err());
     }
+}
+
+impl ColumnRule {
+    fn fit(&self, v: &mut Value) -> ResultOf<()> {
+        match (self.bounds, &*v) {
+            (None, _) | (_, Null) => Ok(()),
+            (Some(ColumnBounds::Length(n)), Text(s)) if s.chars().count() <= n => Ok(()),
+            (Some(ColumnBounds::Length(n)), Bytes(b)) if b.len() <= n => Ok(()),
+            (Some(ColumnBounds::Length(_)), _) => Err("column length exceeded".into()),
+            (Some(ColumnBounds::Decimal(p, s)), Value::Numeric(_)) => {
+                let rounded = decimal::eval("round", &[v.clone(), Int(s as i64)])?;
+                let Value::Numeric(n) = &rounded else {
+                    return Err("invalid decimal value".into());
+                };
+                let text = n.to_string();
+                let integer = text
+                    .trim_start_matches('-')
+                    .split('.')
+                    .next()
+                    .unwrap_or("")
+                    .trim_start_matches('0');
+                if integer.len() > p.saturating_sub(s) {
+                    return Err("column precision exceeded".into());
+                }
+                *v = rounded;
+                Ok(())
+            }
+            _ => Err("invalid column parameter".into()),
+        }
+    }
+}
+impl Analyzer {
+    pub(super) fn bounds(&mut self, params: &[u8], ty: Type) -> ResultOf<Option<ColumnBounds>> {
+        if params.is_empty() || self.num("w_1566_6", params)? != 0 {
+            return Ok(None);
+        }
+        // The guest has validated the modifiers. Decode its canonical type
+        // parameters, including the explicit zero scale for NUMERIC(p).
+        let spec = string(&self.read("w_1566_16", params)?)?;
+        let spec = spec
+            .strip_prefix('(')
+            .and_then(|s| s.strip_suffix(')'))
+            .ok_or("invalid column parameters")?;
+        if spec == "MAX" {
+            return Ok(None);
+        }
+        let parse = |s: &str| {
+            s.trim()
+                .parse::<usize>()
+                .map_err(|_| "invalid type parameter")
+        };
+        Ok(Some(match ty {
+            Type::String | Type::Bytes => ColumnBounds::Length(parse(spec)?),
+            Type::Numeric | Type::BigNumeric => {
+                let (p, s) = spec.split_once(',').ok_or("missing decimal scale")?;
+                ColumnBounds::Decimal(parse(p)?, parse(s)?)
+            }
+            _ => return Err("unsupported parameterized type".into()),
+        }))
+    }
+}
+
+#[test]
+fn schema_bounds_and_rounding() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(a STRING(2),b BYTES(2),n NUMERIC(4,2))")?;
+    db.execute("INSERT t VALUES('λβ',b'xy',NUMERIC '1.235')")?;
+    assert_eq!(
+        db.query("SELECT CAST(n AS STRING) FROM t")?.rows,
+        [vec![Text("1.24".into())]]
+    );
+    for q in [
+        "UPDATE t SET a='abc' WHERE TRUE",
+        "UPDATE t SET b=b'abc' WHERE TRUE",
+        "UPDATE t SET n=NUMERIC '99.999' WHERE TRUE",
+    ] {
+        assert!(db.execute(q).is_err(), "{q}")
+    }
+    db.execute("ALTER TABLE t ALTER COLUMN a SET DATA TYPE STRING(5)")?;
+    db.execute("UPDATE t SET a='abc' WHERE TRUE")?;
+    Ok(())
+}
+#[test]
+fn schema_generated_ctas_and_alter() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.script("CREATE TABLE t(x INT64,y INT64 AS(x+1)) AS SELECT 1,100; ALTER TABLE t ADD COLUMN z INT64 AS(y*2); UPDATE t SET x=7 WHERE TRUE; SELECT x,y,z FROM t;")?;
+    assert_eq!(r.rows, [vec![Int(7), Int(8), Int(16)]]);
+    db.execute("ALTER TABLE t ALTER COLUMN z DROP GENERATED")?;
+    db.execute("UPDATE t SET x=10 WHERE TRUE")?;
+    assert_eq!(
+        db.query("SELECT y,z FROM t")?.rows,
+        [vec![Int(11), Int(16)]]
+    );
+    Ok(())
 }

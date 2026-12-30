@@ -293,12 +293,18 @@ fn validate(tables: &[Table]) -> ResultOf<()> {
 // from public Table so callers can still supply simple row batches.
 #[derive(Clone, Default)]
 struct ColumnRule {
+    bounds: Option<ColumnBounds>,
     id: Option<Column>,
     generated: Option<Rc<Formula>>,
     required: bool,
     default: Option<Rc<Value>>,
 }
 
+#[derive(Clone, Copy)]
+enum ColumnBounds {
+    Length(usize),
+    Decimal(usize, usize),
+}
 struct Formula {
     expr: Expr,
     inputs: BTreeSet<Column>,
@@ -327,6 +333,7 @@ struct TableRules {
     columns: Vec<ColumnRule>,
     constraints: Vec<Constraint>,
     order: Vec<usize>,
+    constrained: Vec<usize>,
 }
 
 /// A translated analyzer and its registered in-memory tables.
@@ -999,6 +1006,7 @@ struct UserAggregate {
     depth: usize,
 }
 struct Aggregate {
+    safe: bool,
     user: Option<Rc<UserAggregate>>,
     level: Option<Box<GroupLevel>>,
     filter: Option<Box<Expr>>,
@@ -1334,6 +1342,22 @@ impl Accumulator {
     }
 
     fn finish(&self, func: &Aggregate) -> ResultOf<Value> {
+        // SAFE applies only to errors raised by the function itself. Inputs,
+        // frame bounds, budgets and unsupported operations still propagate.
+        match self.final_value(func) {
+            Err(e)
+                if func.safe
+                    && matches!(
+                        e.as_str(),
+                        "INT64 overflow" | "decimal out of range" | "non-finite DOUBLE"
+                    ) =>
+            {
+                Ok(Null)
+            }
+            result => result,
+        }
+    }
+    fn final_value(&self, func: &Aggregate) -> ResultOf<Value> {
         match func.name.as_str() {
             "$count_star" | "count" | "countif" => Ok(Int(self.count)),
             "sum" | "avg" if self.count == 0 => Ok(Null),
@@ -1495,9 +1519,14 @@ impl Position<'_> {
         Ok(lo)
     }
 
-    fn offset(&self, func: &Aggregate, index: usize) -> ResultOf<usize> {
+    fn offset(&self, func: &Aggregate, index: usize) -> ResultOf<Option<usize>> {
         let expr = func.args.get(index).ok_or("missing analytic argument")?;
-        nonnegative(expr.eval(&self.rows[self.i], self.tables)?)
+        let value = expr.eval(&self.rows[self.i], self.tables)?;
+        match nonnegative(value) {
+            Ok(n) => Ok(Some(n)),
+            Err(_) if func.safe => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     fn ranked(&self, func: &Aggregate, dense: usize) -> ResultOf<Value> {
@@ -1509,7 +1538,13 @@ impl Position<'_> {
             "percent_rank" => number(self.first as f64 / (n - 1).max(1) as f64)?,
             "cume_dist" => number(self.limit as f64 / n as f64)?,
             "ntile" => {
-                let buckets = self.offset(func, 0)?.min(n);
+                let Some(buckets) = self.offset(func, 0)? else {
+                    return Ok(Null);
+                };
+                let buckets = buckets.min(n);
+                if buckets == 0 && func.safe {
+                    return Ok(Null);
+                }
                 if buckets == 0 {
                     return Err("NTILE requires a positive bucket count".into());
                 }
@@ -1525,7 +1560,10 @@ impl Position<'_> {
             }
             "lead" | "lag" => {
                 let d = if func.args.len() > 1 {
-                    self.offset(func, 1)?
+                    let Some(offset) = self.offset(func, 1)? else {
+                        return Ok(Null);
+                    };
+                    offset
                 } else {
                     1
                 };
@@ -1569,10 +1607,11 @@ impl Position<'_> {
         let rows = &self.rows[a..b];
         let offset = match func.name.as_str() {
             "first_value" | "last_value" => 0,
-            "nth_value" => self
-                .offset(func, 1)?
-                .checked_sub(1)
-                .ok_or("NTH_VALUE requires a positive index")?,
+            "nth_value" => match self.offset(func, 1)?.and_then(|n| n.checked_sub(1)) {
+                Some(n) => n,
+                None if func.safe => return Ok(Null),
+                None => return Err("NTH_VALUE requires a positive index".into()),
+            },
             _ => return func.eval(rows, self.tables),
         };
         let last = func.name == "last_value";
@@ -3361,5 +3400,42 @@ fn composition_lateral_and_nullable_array_join() -> ResultOf<()> {
     let r =
         db.query("SELECT COUNT(*) FROM (SELECT [1,NULL] AS a) JOIN (SELECT [1,NULL] AS b) ON a=b")?;
     assert_eq!(r.rows, [vec![Int(0)]]);
+    Ok(())
+}
+
+#[test]
+fn safe_aggregate_error_scope() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let from = "FROM UNNEST([9223372036854775807,1,-1]) v WITH OFFSET i";
+    assert_eq!(
+        db.query(&format!("SELECT SAFE.SUM(v) {from}"))?.rows,
+        [vec![Int(i64::MAX)]]
+    );
+    assert_eq!(
+        db.query(&format!(
+            "SELECT SAFE.SUM(v) OVER (ORDER BY i ROWS UNBOUNDED PRECEDING) {from} ORDER BY i"
+        ))?
+        .rows,
+        [vec![Int(i64::MAX)], vec![Null], vec![Int(i64::MAX)]]
+    );
+    assert_eq!(
+        db.query("SELECT SAFE.SUM(v),COUNT(*) FROM UNNEST([9223372036854775807,1]) v")?
+            .rows,
+        [vec![Null, Int(2)]]
+    );
+    assert!(
+        db.query("SELECT SAFE.SUM(DIV(1,v)) FROM UNNEST([0,1]) v")
+            .is_err()
+    );
+    assert!(
+        db.query("SELECT SUM(v) FROM UNNEST([9223372036854775807,1]) v")
+            .is_err()
+    );
+    let query = "SELECT SAFE.NTILE(@n) OVER (ORDER BY x), SAFE.NTH_VALUE(x,@n) OVER (ORDER BY x) FROM UNNEST([1,2]) x";
+    assert_eq!(
+        db.query_with(query, &[Parameter::named("n", Type::Int64, Int(0))])?
+            .rows,
+        [vec![Null, Null], vec![Null, Null]]
+    );
     Ok(())
 }

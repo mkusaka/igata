@@ -279,7 +279,7 @@ impl Analyzer {
         };
         let count = rows.len();
         let mut tables = db.tables.to_vec();
-        let t = Table {
+        let mut t = Table {
             name,
             columns,
             rows,
@@ -289,8 +289,8 @@ impl Analyzer {
             ..Default::default()
         };
         checks.plan()?;
-        if ctas && !checks.order.is_empty() {
-            return Err("generated columns in CTAS unsupported".into());
+        for row in &mut t.rows {
+            checks.generate(row, db)?;
         }
         let pk = self.read("w_1002_39", s)?;
         if !pk.is_empty() {
@@ -706,9 +706,7 @@ impl Analyzer {
         if !annotations.is_empty() {
             self.reject_clauses(&annotations, &["w_916_11", "w_916_15", "w_916_21"])?;
             let params = self.read("w_916_33", &annotations)?;
-            if !params.is_empty() && self.num("w_1566_6", &params)? == 0 {
-                return Err("parameterized column types unsupported".into());
-            }
+            rule.bounds = self.bounds(&params, ty)?;
             rule.required = self.num("w_916_19", &annotations)? != 0;
         }
         let def = self.read("w_920_13", c)?;
@@ -747,10 +745,21 @@ impl Analyzer {
                 185 => rules[i].remove(None, self.num("w_1043_5", &action)? != 0)?,
                 132 => {
                     let c = self.read("w_785_8", &action)?;
-                    let (field, rule) = self.definition(&c, db)?;
-                    if rule.generated.is_some() {
-                        return Err("ADD generated column unsupported".into());
+                    // An ALTER analysis assigns fresh IDs. Bind its resolved
+                    // column references to the existing dependency graph by name.
+                    let mut next = checks.iter().filter_map(|r| r.id).max().unwrap_or(0) + 1;
+                    for ((column, _), check) in table.columns.iter().zip(checks.iter_mut()) {
+                        let id = *check.id.get_or_insert_with(|| {
+                            let id = next;
+                            next += 1;
+                            id
+                        });
+                        self.formula_columns.insert(column.to_ascii_lowercase(), id);
                     }
+                    let definition = self.definition(&c, db);
+                    self.formula_columns.clear();
+                    let (field, mut rule) = definition?;
+                    rule.id = Some(next);
                     if index(table, &field.0).is_ok() {
                         if self.num("w_785_10", &action)? != 0 {
                             continue;
@@ -774,7 +783,7 @@ impl Analyzer {
                     rename(rules, i, &table.name, None, &new);
                     table.name = new;
                 }
-                133 | 186 | 182 | 179 | 199 | 200 => {
+                133 | 186 | 182 | 179 | 199 | 200 | 244 => {
                     let (col, if_exists) = match kind {
                         133 => ("w_1033_7", "w_1033_5"),
                         186 => ("w_1349_7", "w_1349_5"),
@@ -793,7 +802,11 @@ impl Analyzer {
                     if matches!(kind, 182 | 199 | 200) && checks[pos].generated.is_some() {
                         return Err("cannot set the type or default of a generated column".into());
                     }
-                    if kind == 179 {
+                    if kind == 244 {
+                        if checks[pos].generated.take().is_none() {
+                            return Err("column is not generated".into());
+                        }
+                    } else if kind == 179 {
                         checks[pos].required = false;
                     } else if kind == 199 {
                         let def = self.read("w_827_8", &action)?;
@@ -821,17 +834,27 @@ impl Analyzer {
                         );
                         table.columns[pos].0 = new_name;
                     } else {
-                        self.reject_clauses(&action, &["w_825_14"])?;
-                        let params = self.read("w_825_17", &action)?;
-                        if !params.is_empty() && self.num("w_1566_6", &params)? == 0 {
-                            return Err("parameterized types unsupported".into());
+                        let annotations = self.read("w_825_14", &action)?;
+                        if !annotations.is_empty() {
+                            self.reject_clauses(
+                                &annotations,
+                                &["w_916_11", "w_916_15", "w_916_21"],
+                            )?;
                         }
+                        let params = self.read("w_825_17", &action)?;
+
                         let ty = self.read("w_825_16", &action)?;
                         let ty = self.declared_type(&ty)?;
+                        checks[pos].bounds = self.bounds(&params, ty)?;
                         if table.columns[pos].1 == ty {
                             continue;
                         }
-                        if (table.columns[pos].1, ty) != (Type::Int64, Type::Double) {
+                        if !matches!(
+                            (table.columns[pos].1, ty),
+                            (Type::Int64, Type::Double | Type::Numeric | Type::BigNumeric)
+                                | (Type::Numeric, Type::BigNumeric | Type::Double)
+                                | (Type::BigNumeric, Type::Double)
+                        ) {
                             return Err("unsupported column type change".into());
                         }
                         for row in &mut table.rows {
@@ -845,6 +868,10 @@ impl Analyzer {
                 }
                 _ => return Err(format!("unsupported ALTER TABLE action {kind}")),
             }
+        }
+        rules[i].plan()?;
+        for row in &mut tables[i].rows {
+            rules[i].generate(row, db)?;
         }
         Ok(Change::Catalog(tables, 0))
     }

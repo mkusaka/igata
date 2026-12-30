@@ -52,7 +52,11 @@ pub(super) fn percentile(func: &Aggregate, rows: &[Row], db: &Execution<'_>) -> 
     };
     let p = real(&p.eval(first, db)?)?;
     if !(0.0..=1.0).contains(&p) {
-        return Err("invalid percentile".into());
+        return if func.safe {
+            Ok(Null)
+        } else {
+            Err("invalid percentile".into())
+        };
     }
     db.bytes(rows.len().saturating_mul(std::mem::size_of::<Value>()))?;
     let mut values = Vec::with_capacity(rows.len());

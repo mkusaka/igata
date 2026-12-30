@@ -127,12 +127,13 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076,
-        14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69,
-        82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033,
-        14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035,
-        13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7,
-        13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043,
+        14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174,
+        44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006,
+        14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053,
+        11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18,
+        13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010,
+        11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -160,6 +161,7 @@ pub(super) struct Analyzer {
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
     handler_message: Option<String>,
+    formula_columns: BTreeMap<String, Column>,
     inputs: Option<BTreeSet<Column>>,
 }
 
@@ -235,6 +237,7 @@ impl Analyzer {
             arguments: vec![],
             routine_owners: vec![],
             handler_message: None,
+            formula_columns: BTreeMap::new(),
             inputs: None,
         })
     }
@@ -444,7 +447,16 @@ impl Analyzer {
                 Expr::Ref(slot(index))
             }
             7 => {
-                let id = self.column("w_925_6", node)?;
+                let id = if self.formula_columns.is_empty() || self.inputs.is_none() {
+                    self.column("w_925_6", node)?
+                } else {
+                    let col = self.read("w_925_6", node)?;
+                    let name = string(&self.read("w_915_9", &col)?)?.to_ascii_lowercase();
+                    *self
+                        .formula_columns
+                        .get(&name)
+                        .ok_or("unbound generated column input")?
+                };
                 if let Some(inputs) = &mut self.inputs {
                     inputs.insert(id);
                 }
@@ -713,9 +725,6 @@ impl Analyzer {
                 return Err("expected analytic call".into());
             }
             let (name, args, safe) = self.function(&expr)?;
-            if safe {
-                return Err("SAFE analytic calls unsupported".into());
-            }
             let distinct = self.num("w_1295_8", &expr)? != 0;
             let ignore_nulls = match self.num("w_1295_10", &expr)? {
                 1 => matches!(name.as_str(), "percentile_cont" | "percentile_disc"),
@@ -763,6 +772,7 @@ impl Analyzer {
             calls.push((
                 id,
                 Aggregate {
+                    safe,
                     user: None,
                     name,
                     args,
@@ -833,9 +843,6 @@ impl Analyzer {
         };
         let distinct = self.num("w_1295_8", agg)? != 0;
         let (name, args, safe) = self.function(agg)?;
-        if safe {
-            return Err("SAFE aggregate calls unsupported".into());
-        }
         let order = self.order("w_797_34", agg)?;
         let limit = self.read("w_797_30", agg)?;
         let limit = if limit.is_empty() {
@@ -859,6 +866,7 @@ impl Analyzer {
         };
 
         Ok(Aggregate {
+            safe,
             user: self
                 .user_aggregates
                 .get(&name.to_ascii_lowercase())
