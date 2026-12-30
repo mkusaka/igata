@@ -15,6 +15,8 @@ use values::{arithmetic, ieee, like, nan, number, substring};
 
 #[path = "googlesql_bytes.rs"]
 mod binary;
+#[path = "googlesql_regex.rs"]
+mod pattern;
 pub use binary::{base64, from_base64};
 #[path = "googlesql_decimal.rs"]
 mod decimal;
@@ -803,6 +805,7 @@ impl Expr {
             }
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,
+            (_, a) if pattern::supported(name) => return pattern::eval(name, a, tables),
             (_, a)
                 if binary::supported(name)
                     || (a.iter().any(|v| matches!(v, Bytes(_)))

@@ -129,9 +129,9 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024,
-        14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138,
-        155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005,
+        13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029, 14019,
+        14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023, 116, 117,
+        138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005,
         13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003,
         12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2, 13012, 14034,
         13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022, 14040, 14102,
@@ -597,7 +597,8 @@ impl Analyzer {
                         | "$greater"
                         | "$greater_or_equal"
                         | "$between"
-                ) && !scalars::supported(&name)
+                ) && !pattern::supported(&name)
+                    && !scalars::supported(&name)
                     && !document::supported(&name)
                     && !temporal::supported(&name)
                     && !binary::supported(&name)
@@ -1279,4 +1280,34 @@ impl Analyzer {
         self.read("w_615_12", &owner)?;
         query
     }
+}
+// Re-read signatures from the pinned guest, independent of dispatch tables.
+#[test]
+#[ignore = "print the pinned guest function inventory"]
+fn builtin_inventory() -> ResultOf<()> {
+    let mut a = Analyzer::new(&[], &[])?;
+    let mut entries = vec![];
+    let functions = a.list("w_1482_115", &encode(10, &a.catalog))?;
+    for function in &functions {
+        let name = string(&a.read("w_700_31", function)?)?;
+        for sig in a.list("w_700_57", function)? {
+            let signature = string(&a.read("w_708_8", &sig)?)?;
+            entries.push(format!(
+                "{}\t{}",
+                name,
+                signature.replace(['\n', '\r', '\t'], " ")
+            ));
+        }
+    }
+    entries.sort_unstable();
+    println!(
+        "{} functions, {} signatures",
+        functions.len(),
+        entries.len()
+    );
+    for entry in &entries {
+        println!("{entry}")
+    }
+    assert_eq!((functions.len(), entries.len()), (577, 1118));
+    Ok(())
 }

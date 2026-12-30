@@ -1,0 +1,272 @@
+//! SQL regular expressions use character positions for STRING and raw
+//! byte positions for BYTES. Avoid recompilation across rows of a scan.
+use super::*;
+use regex::bytes::{Regex, RegexBuilder};
+use std::cell::RefCell;
+
+pub(super) fn supported(name: &str) -> bool {
+    matches!(
+        name,
+        "regexp_contains"
+            | "regexp_match"
+            | "regexp_extract"
+            | "regexp_extract_all"
+            | "regexp_extract_groups"
+            | "regexp_replace"
+            | "regexp_instr"
+    )
+}
+fn compile(pattern: &[u8], binary: bool, full: bool) -> ResultOf<Regex> {
+    type Record = (bool, bool, Vec<u8>, Regex);
+    thread_local! {
+        static CACHE:RefCell<Vec<Record>>=const{RefCell::new(Vec::new())};
+    }
+    CACHE.with_borrow_mut(|cache| {
+        if let Some(item) = cache
+            .iter()
+            .find(|(b, f, p, _)| *b == binary && *f == full && p == pattern)
+        {
+            return Ok(item.3.clone());
+        }
+        if pattern.len() > 1 << 18 {
+            return Err("regexp pattern too large".into());
+        }
+        let mut text = String::new();
+        if full {
+            text.push_str(r"\A(?:")
+        }
+        if binary {
+            use std::fmt::Write;
+            for &b in pattern {
+                if b.is_ascii() {
+                    text.push(char::from(b))
+                } else {
+                    write!(&mut text, "\\x{b:02x}").unwrap()
+                }
+            }
+        } else {
+            text.push_str(std::str::from_utf8(pattern).map_err(|_| "invalid pattern")?)
+        }
+        if full {
+            text.push_str(r")\z")
+        }
+        let re = RegexBuilder::new(&text)
+            .unicode(!binary)
+            .size_limit(2 << 20)
+            .dfa_size_limit(1 << 20)
+            .build()
+            .map_err(|_| "invalid or excessive regexp")?;
+        if cache.len() == 8 {
+            cache.remove(0);
+        }
+        cache.push((binary, full, pattern.to_vec(), re.clone()));
+        Ok(re)
+    })
+}
+fn raw(v: &Value) -> ResultOf<&[u8]> {
+    match v {
+        Text(s) => Ok(s.as_bytes()),
+        Bytes(b) => Ok(b),
+        _ => Err("invalid regexp input".into()),
+    }
+}
+fn value(data: &[u8], binary: bool) -> ResultOf<Value> {
+    Ok(if binary {
+        Bytes(data.to_vec())
+    } else {
+        Text(
+            std::str::from_utf8(data)
+                .map_err(|_| "regexp split a UTF-8 character")?
+                .to_owned(),
+        )
+    })
+}
+fn replace(
+    re: &Regex,
+    s: &[u8],
+    replacement: &[u8],
+    db: &Execution<'_>,
+    binary: bool,
+) -> ResultOf<Value> {
+    enum Piece<'a> {
+        Literal(&'a [u8]),
+        Group(usize),
+    }
+    let mut parts = vec![];
+    let mut rest = replacement;
+    while let Some(i) = rest.iter().position(|c| *c == b'\\') {
+        parts.push(Piece::Literal(&rest[..i]));
+        let token = rest.get(i + 1).ok_or("incomplete regexp replacement")?;
+        match *token {
+            b'\\' => parts.push(Piece::Literal(b"\\")),
+            b'0'..=b'9' if usize::from(*token - b'0') < re.captures_len() => {
+                parts.push(Piece::Group(usize::from(*token - b'0')))
+            }
+            _ => return Err("invalid regexp replacement".into()),
+        }
+        rest = &rest[i + 2..];
+    }
+    parts.push(Piece::Literal(rest));
+    let mut out = vec![];
+    let mut start = 0;
+    for cap in re.captures_iter(s) {
+        let m = cap.get(0).unwrap();
+        if !binary && m.is_empty() && s.get(m.start()).is_some_and(|b| *b & 0xc0 == 0x80) {
+            continue;
+        }
+        db.work(parts.len())?;
+        out.extend_from_slice(&s[start..m.start()]);
+        for part in &parts {
+            let piece = match part {
+                Piece::Literal(b) => *b,
+                Piece::Group(n) => cap.get(*n).map_or(&[][..], |g| g.as_bytes()),
+            };
+            if out.len() + piece.len() > 16 << 20 {
+                return Err("regexp result too large".into());
+            }
+            out.extend_from_slice(piece);
+        }
+        start = m.end();
+    }
+    out.extend_from_slice(&s[start..]);
+    value(&out, binary)
+}
+pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
+    let [source, pattern, rest @ ..] = args else {
+        return Err("expected regexp arguments".into());
+    };
+    let binary = matches!(source, Bytes(_));
+    let s = raw(source)?;
+    let re = compile(raw(pattern)?, binary, name == "regexp_match")?;
+    db.work(s.len())?;
+    match (name, rest) {
+        ("regexp_contains" | "regexp_match", []) => return Ok(Bool(re.is_match(s))),
+        ("regexp_replace", [r]) => return replace(&re, s, raw(r)?, db, binary),
+        ("regexp_extract_groups", []) => {
+            let Some(caps) = re.captures(s) else {
+                return Ok(Null);
+            };
+            let mut fields = vec![];
+            for (i, label) in re.capture_names().enumerate().skip(1) {
+                let v = match caps.get(i) {
+                    Some(c) => value(c.as_bytes(), binary)?,
+                    None => Null,
+                };
+                fields.push((label.unwrap_or_default().to_owned(), v));
+            }
+            return Ok(Struct(fields));
+        }
+        _ => {}
+    }
+    if re.captures_len() > 2 {
+        return Err("regexp extraction expects at most one capture group".into());
+    }
+    let (pos, occurrence, end) = match rest {
+        [] => (1, 1, 0),
+        [Int(p)] => (*p, 1, 0),
+        [Int(p), Int(n)] => (*p, *n, 0),
+        [Int(p), Int(n), Int(e)] => (*p, *n, *e),
+        _ => return Err("invalid regexp arguments".into()),
+    };
+    if pos < 1 || occurrence < 1 || !(0..=1).contains(&end) {
+        return Err("invalid regexp position, occurrence or return option".into());
+    }
+    let absent = if name == "regexp_instr" { Int(0) } else { Null };
+    let offset = match source {
+        Text(t) => t
+            .char_indices()
+            .map(|(i, _)| i)
+            .chain(std::iter::once(s.len()))
+            .nth((pos - 1) as usize),
+        _ => Some((pos - 1) as usize).filter(|n| *n <= s.len()),
+    };
+    let Some(offset) = offset else {
+        return Ok(absent);
+    };
+    let mut found = vec![];
+    let mut count = 0;
+    for caps in re.captures_iter(&s[offset..]) {
+        let m = caps.get(0).unwrap();
+        if !binary && m.is_empty() && s.get(offset + m.start()).is_some_and(|b| *b & 0xc0 == 0x80) {
+            continue;
+        }
+        db.work(1)?;
+        count += 1;
+        if name != "regexp_extract_all" && count != occurrence {
+            continue;
+        }
+        let cap = caps.get(re.captures_len() - 1);
+        if name == "regexp_instr" {
+            let Some(c) = cap else { return Ok(absent) };
+            if raw(pattern)?.is_empty() {
+                return Ok(absent);
+            }
+            let i = offset + if end == 1 { c.end() } else { c.start() };
+            let n = if binary {
+                i
+            } else {
+                std::str::from_utf8(&s[..i])
+                    .map_err(|_| "invalid regexp boundary")?
+                    .chars()
+                    .count()
+            };
+            return Ok(Int(n as i64 + 1));
+        }
+        let item = match cap {
+            Some(c) => value(c.as_bytes(), binary)?,
+            None => Null,
+        };
+        if name != "regexp_extract_all" {
+            return Ok(item);
+        }
+        db.rows(1)?;
+        found.push(item);
+    }
+    Ok(if name == "regexp_extract_all" {
+        Array(found)
+    } else {
+        absent
+    })
+}
+#[test]
+fn regexp_strings_and_positions() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query(r"SELECT REGEXP_CONTAINS('山bc',r'^山'),REGEXP_MATCH('abc','b'),REGEXP_EXTRACT('山1a2',r'(\d)',2,2),REGEXP_INSTR('山1a2',r'(\d)',1,2,1),REGEXP_EXTRACT_ALL('山1a2',r'(\d)'),REGEXP_REPLACE('山1a2',r'(\d)',r'<\1>'),REGEXP_EXTRACT_GROUPS('abc',r'(?P<a>a)(?P<b>b)').b")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Bool(true),
+            Bool(false),
+            Text("2".into()),
+            Int(5),
+            Array(vec![Text("1".into()), Text("2".into())]),
+            Text("山<1>a<2>".into()),
+            Text("b".into())
+        ]]
+    );
+    Ok(())
+}
+#[test]
+fn regexp_raw_bytes_and_errors() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query(r"SELECT REGEXP_EXTRACT(b'\xffa',b'.'),REGEXP_REPLACE(b'\xffa',b'a',b'\x00'),REGEXP_INSTR(b'\xffa',b'a'),REGEXP_EXTRACT('abc','q'),SAFE.REGEXP_CONTAINS('abc','['),REGEXP_REPLACE('山','', '_')")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Bytes(vec![255]),
+            Bytes(vec![255, 0]),
+            Int(2),
+            Null,
+            Null,
+            Text("_山_".into())
+        ]]
+    );
+    for q in [
+        r"SELECT REGEXP_EXTRACT('a','(a)(b)')",
+        r"SELECT REGEXP_REPLACE('a','a',r'\1')",
+        r"SELECT REGEXP_INSTR('a','a',0)",
+    ] {
+        assert!(db.query(q).is_err(), "{q}")
+    }
+    Ok(())
+}

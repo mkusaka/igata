@@ -128,10 +128,11 @@ fi
     --entry w_1520_29 \
     --entry w_221_0 --entry w_221_7 --entry w_377_0 --entry w_377_1 --entry w_399_3 \
     --entry w_399_6 --entry w_701_39 --entry w_701_54 --entry w_961_19 --entry w_961_28 --entry w_961_48 \
+    --entry w_1482_115 --entry w_700_57 --entry w_708_8 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict,sample,schema,template}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict,sample,schema,template,regex}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -144,6 +145,7 @@ publish = false
 
 [dependencies]
 igata-guest = { path = "guest" }
+regex = "=1.13.2"
 
 [workspace]
 exclude = ["guest"]
@@ -154,6 +156,12 @@ if [[ ${RUSTUP_TOOLCHAIN:-} == ohm* ]]; then
     export RUSTFLAGS="-Zthreads=1 -Zmir-opt-level=0 -Zfunction-sections=no -C codegen-units=1 -C link-arg=-fuse-ld=mold"
 fi
 export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+# Seed Cargo with checksummed registry packages. Local guest crates
+# depend on the selected shard count and are added during resolution.
+cp scripts/workloads/googlesql_deps.lock "$out/Cargo.lock"
+if [[ -z ${IGATA_WORKLOAD_DIR:-} ]]; then
+    cargo "${flags[@]}" fetch --manifest-path "$out/Cargo.toml"
+fi
 cargo_args=(--offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
 cargo "${flags[@]}" test "${cargo_args[@]}" --lib -- --test-threads=1
 cargo "${flags[@]}" build "${cargo_args[@]}" --bin igata-googlesql

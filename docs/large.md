@@ -87,8 +87,10 @@ callback. These cases only exercise the analyzer's own constant folding.
 
 Pass a new directory to keep a standalone Rust package and the translated
 guest. Without this option the script removes its test workspace on exit.
-The package has only path dependencies and supports offline Cargo builds
-after generation.
+Only the GoogleSQL host package adds a registry dependency. Cargo uses
+[checksummed versions](../scripts/workloads/googlesql_deps.lock) of regex
+and four dependencies. The script prefetches these before offline builds.
+When IGATA_WORKLOAD_DIR is set, Cargo must already have them cached.
 
 ```sh
 export RUSTUP_TOOLCHAIN=ohm
@@ -555,6 +557,23 @@ function overloads, filters, aggregate expressions and scan tree.
 before releasing AnalyzerOutput. The [Rust executor](../scripts/workloads/googlesql_execute.rs)
 reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
+
+The pinned catalog exposes 577 function entries and 1,118 signatures,
+including internal operations, aliases and types that the executor cannot
+yet run. There are 555 distinct names and 1,081 distinct name/signature
+pairs. Inspect the actual guest declarations in sorted order with
+
+```sh
+cargo test --manifest-path target/sql/Cargo.toml --offline --lib builtin_inventory -- --ignored --nocapture
+```
+
+[Regular expressions](../scripts/workloads/googlesql_regex.rs) support
+REGEXP_CONTAINS, REGEXP_MATCH, REGEXP_INSTR, REGEXP_EXTRACT,
+REGEXP_EXTRACT_ALL, REGEXP_EXTRACT_GROUPS and REGEXP_REPLACE for STRING
+and BYTES. STRING positions count Unicode characters. BYTES positions
+count bytes. Replacement text uses backslash-number capture references.
+Each thread retains eight compiled patterns. Patterns use Rust regex
+syntax and Unicode classes, which can differ from RE2.
 
 The regression suite covers integer and floating-point calculations,
 calendar dates, UTF-8 string operations, LIKE, three-valued Boolean
