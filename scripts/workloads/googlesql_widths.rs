@@ -424,6 +424,7 @@ fn typed_overload_matrix() -> ResultOf<()> {
             DateTime(_) => "DATETIME",
             Date(_) => "DATE",
             Json(_) => "JSON",
+            Geography(_) => "GEOGRAPHY",
             Numeric(n) => {
                 if n.big() {
                     "BIGNUMERIC"
