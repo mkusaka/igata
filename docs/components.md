@@ -22,6 +22,14 @@ The reader accepts text or binary components and binary WIT packages. It
 omits documentation comments. The generated guest does not need wit-component
 or wasm-encoder.
 
+WIT worlds cannot export individual type declarations. When the binary
+exports a resource or other type directly, the printer places that type
+and the functions using it in an inline `bindings` interface. The name
+gets a numeric suffix if needed. Other functions stay at world scope.
+A signature using both a local type and an imported world resource shares
+that resource through a named `imported-types` interface. These groupings
+only affect the reconstructed text. Runtime calls keep their original names.
+
 `igata component INPUT` invokes a versioned `wasi:cli/run@0.2.x#run` command.
 Give a second positional argument to select a root function or
 `interface#function`. The remaining positional arguments are parsed as
@@ -165,6 +173,11 @@ Both return three i32 values, the event code, handle and payload.
 assigns 0x46 and 0x47 to these operations. The parser handles them only in
 canonical function sections. The WAT loader skips comments and strings.
 The WIT command preserves the component interface for these operations.
+The [async compact map guest](../tests/guests/gc-async-map.wat) parks
+32 concurrent export calls. Each call spills five parameters into one GC
+object, waits for a host result with 17 fields and returns it through
+`task.return`. Its [driver](../tests/fixtures/gc-async-map.in) resumes
+calls in reverse order and collects before each poll.
 
 The direct-result `async gc` signature from wasmparser 0.264 remains
 available. Without a packed status slot, it polls a pending host import
@@ -658,7 +671,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 42
+With `wit` enabled, [the component suite](../tests/component.rs) runs 43
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -668,7 +681,7 @@ projects split across three Cargo code shards.
 | 4 graph tests | Independent instances, recursive core type aliases, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 6 resource tests | GC reference and 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 6 channel tests | Future bit validation, forwarding finite inputs to pending reads, GC arrays, result cells, buffer lifetimes, invalid options, cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
-| 8 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
+| 9 async and threading tests | Memory-free waits and polls, packed GC results and argument structs, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's

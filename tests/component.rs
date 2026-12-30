@@ -103,6 +103,48 @@ fn decode_wit_signatures() {
     assert!(output.status.success());
     assert_eq!(output.stdout, world.as_bytes());
     assert!(igata::component::wit(std::path::Path::new("tests/guests/control.wat")).is_err());
+    let tmp = Scratch::new("wit-type-exports");
+    let file = tmp.0.join("mixed.wat");
+    std::fs::write(
+        &file,
+        r#"(component
+          (import "base" (type $b (sub resource)))
+          (type $r (resource (rep i32)))
+          (export $t "item" (type $r))
+          (core module $m (func (export "run") (param i32 i32)) (func (export "plain")))
+          (core instance $m (instantiate $m))
+          (func $plain (canon lift (core func $m "plain")))
+          (export $published "bindings" (func $plain))
+          (core func (canon lower (func $published)))
+          (func (export "borrow-both") (param "lhs" (borrow $b)) (param "rhs" (borrow $t)) (canon lift (core func $m "run"))))"#,
+    )
+    .unwrap();
+    let mixed = igata::component::wit(&file).unwrap();
+    assert!(mixed.contains("export bindings: func();"), "{mixed}");
+    assert!(mixed.contains("export bindings1: interface"), "{mixed}");
+    assert_eq!(mixed.matches("use imported-types.{base};").count(), 2);
+    wit_parser::Resolve::default()
+        .push_source("mixed.wit", &mixed)
+        .unwrap();
+    for (fixture, expected) in [
+        ("resource", "export leak: func(handle: borrow<external>);"),
+        (
+            "resource64",
+            "read-async: async func(r: borrow<number>) -> u64;",
+        ),
+        ("gc-object", "read: async func(v: borrow<item>) -> u32;"),
+        (
+            "gc-future-bits",
+            "send-large: func(value: u32) -> future<large>;",
+        ),
+    ] {
+        let file = std::path::Path::new("tests/guests").join(format!("{fixture}.wat"));
+        let world = igata::component::wit(&file).unwrap();
+        assert!(world.contains(expected), "{world}");
+        wit_parser::Resolve::default()
+            .push_source("bindings.wit", &world)
+            .unwrap();
+    }
 }
 
 #[test]
@@ -761,4 +803,9 @@ fn gc_outer_core_type_aliases_preserve_recursive_group_members() {
 #[test]
 fn gc_future_writes_distinguish_packed_and_full_width_flags() {
     run_fixture("gc-future-bits", include_str!("fixtures/gc-future-bits.in"));
+}
+
+#[test]
+fn gc_infers_async_spills_and_compact_maps_across_parked_roots() {
+    run_fixture("gc-async-map", include_str!("fixtures/gc-async-map.in"));
 }

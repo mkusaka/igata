@@ -462,6 +462,9 @@ fn link_inner(bytes: &[u8]) -> Res<Linked> {
     })
 }
 
+#[cfg(feature = "wit")]
+mod wit_exports;
+
 /// Print the world reconstructed from the validated component, with the
 /// packages providing imported and exported interfaces included inline.
 #[cfg(feature = "wit")]
@@ -478,7 +481,11 @@ pub fn wit(input: &Path) -> Result<String, String> {
             let bytes = view.as_ref().map_or(raw.as_ref(), |v| v.0.as_slice());
             let lifted = gc_lift::project(bytes).ok().flatten();
             let bytes = lifted.as_ref().map_or(bytes, |v| v.0.as_slice());
-            match wit_component::decode(bytes) {
+            let interface = wit_exports::project(bytes).map_err(|e| e.to_string())?;
+            let bytes = interface
+                .as_ref()
+                .map_or(bytes, |(view, _)| view.as_slice());
+            let mut decoded = match wit_component::decode(bytes) {
                 Ok(decoded) => decoded,
                 Err(e)
                     if e.downcast_ref::<BinaryReaderError>()
@@ -492,7 +499,11 @@ pub fn wit(input: &Path) -> Result<String, String> {
                     wit_component::decode(&compact.bytes)
                         .map_err(|e| format!("cannot decode WIT: {e:#}"))?
                 }
+            };
+            if let Some((_, name)) = interface {
+                wit_exports::restore(&mut decoded, name)?;
             }
+            decoded
         }
     };
     let mut printer = wit_component::WitPrinter::default();
