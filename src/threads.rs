@@ -346,6 +346,29 @@ impl Runtime {
         }
         Ok(())
     }
+    /// Copy a validated subslice between distinct heaps under the shared
+    /// entity lock. Keep both heaps in place and allocate only the result.
+    pub fn array_across_heaps(
+        &mut self,
+        shared_dst: bool,
+        ty: u32,
+        source: u64,
+        src: u64,
+        len: u64,
+    ) -> Result<u64, Trap> {
+        let mut state = self
+            .entities
+            .as_ref()
+            .ok_or(Trap::InvalidReference)?
+            .lock()
+            .map_err(|_| Trap::InvalidReference)?;
+        let (from, to) = if shared_dst {
+            (&self.heap, &mut state.heap)
+        } else {
+            (&state.heap, &mut self.heap)
+        };
+        to.array_fixed(ty, from.array_slice(source, src, len)?)
+    }
     pub fn entities<T>(
         &mut self,
         heap: bool,

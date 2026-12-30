@@ -19,6 +19,7 @@ enum Source {
     Vector(flex::Site),
     Text(string_text::Site),
     Array,
+    CrossHeap,
     Memory(usize, usize),
     Table(usize, bool),
 }
@@ -107,9 +108,11 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, Map)> {
             ("array.new_array", Operator::Unreachable) => {
                 let s = array(sig.params()[0])?;
                 let st = *m.arrays.get(&s).ok_or("expected source array")?;
-                if shared != m.shared_types[s] {
-                    return Err("different heap namespaces".into());
-                }
+                let kind = if shared == m.shared_types[s] {
+                    Source::Array
+                } else {
+                    Source::CrossHeap
+                };
                 let check = match (st, dt) {
                     (StorageType::Val(_), StorageType::Val(_)) => format!(
                         "local.get 0 i32.const 0 array.get {src} array.new_fixed {dst} 1 drop"
@@ -117,7 +120,7 @@ pub fn encode(text: &str) -> Res<(Vec<u8>, Map)> {
                     _ if st == dt => String::new(),
                     _ => return Err("incompatible array fields".into()),
                 };
-                (Source::Array, format!("(ref null {src}) i32 i32"), check)
+                (kind, format!("(ref null {src}) i32 i32"), check)
             }
             ("array.new_memory", Operator::MemorySize { mem }) if width > 0 => {
                 let memory = m.memories.get(mem as usize).ok_or("unknown memory")?;
@@ -201,6 +204,14 @@ impl Constructor {
         let d = self.dst;
         let (slot, expr) = match self.source {
             Source::Freeze(_) | Source::Text(_) | Source::Vector(_) => unreachable!(),
+            Source::CrossHeap => (
+                h - 3,
+                format!(
+                    "rt.array_across_heaps({}, {d},x[{}],x[{b}],x[{a}])",
+                    self.shared,
+                    h - 3
+                ),
+            ),
             Source::Array => (
                 h - 3,
                 format!("rt.heap.array_new_array({d},x[{}],x[{b}],x[{a}])", h - 3),
@@ -214,7 +225,9 @@ impl Constructor {
                 "if rt.heap.pressure(x[{a}]){{rt.collect(&x[..{h}])?;}}"
             )?;
         }
-        if self.shared || matches!(self.source, Source::Table(_, true)) {
+        if !matches!(self.source, Source::CrossHeap)
+            && (self.shared || matches!(self.source, Source::Table(_, true)))
+        {
             writeln!(out, "x[{slot}]=rt.entities({},|rt|{expr})?;", self.shared)?;
         } else {
             writeln!(out, "x[{slot}]={expr}?;")?;
