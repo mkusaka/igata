@@ -614,6 +614,10 @@ impl<H: Host> Instance<H> {
         {
             let words = self.rt.heap.array_slice(array, buffer.ptr as u64, count as u64)?;
             numeric_values(elem, words, &mut budget)?
+        } else if !sig.gc && numeric_width(elem) != 0 {
+            let mem = self.mem(sig)?;
+            let range = span(mem.len(), buffer.ptr, count * layout.size, layout.align)?;
+            numeric_memory(elem, &mem[range], &mut budget)?
         } else {
             let mut out = Vec::with_capacity(count);
             let mut tmp = Vec::new();

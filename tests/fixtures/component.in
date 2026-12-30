@@ -41,6 +41,34 @@ fn main() {
         vm.invoke_component("utf8", &[V::Bool(true)]),
         Err(Trap::InvalidArguments)
     );
+    for (export, values) in [
+        ("items-s8", (-128..=127).map(V::Signed).collect()),
+        ("items-s16", vec![V::Signed(-32768), V::Signed(32767)]),
+        ("items-u16", vec![V::Unsigned(65535)]),
+        ("items-s32", vec![V::Signed(i32::MIN as i64), V::Signed(-1)]),
+        ("items-u32", vec![V::Unsigned(u32::MAX as u64)]),
+        ("items-s64", vec![V::Signed(i64::MIN), V::Signed(i64::MAX)]),
+        ("items-u64", vec![V::Unsigned(u64::MAX)]),
+        ("items-f32", vec![V::F32(-1.25), V::F32(f32::INFINITY)]),
+        ("items-f64", vec![V::F64(f64::MIN_POSITIVE), V::F64(1.25)]),
+    ] {
+        for input in [V::List(values), V::List(vec![])] {
+            let result = vm.invoke_component(export, std::slice::from_ref(&input));
+            assert_eq!(result, Ok(Some(input)), "{export}");
+        }
+    }
+    for bad in [V::Signed(32768), V::Signed(-32769), V::Unsigned(12)] {
+        assert_eq!(
+            vm.invoke_component("items-s16", &[V::List(vec![V::Signed(-1), bad])]),
+            Err(Trap::InvalidArguments)
+        );
+    }
+    let bits = V::List(vec![V::F32(f32::from_bits(0xffc12345)), V::F32(-0.0)]);
+    let Some(V::List(floats)) = vm.invoke_component("items-f32", &[bits]).unwrap() else {
+        panic!()
+    };
+    assert!(matches!(&floats[..], [V::F32(n), V::F32(z)]
+        if n.to_bits() == f32::NAN.to_bits() && z.to_bits() == (-0.0f32).to_bits()));
     for name in ["utf8", "utf16", "compact"] {
         for text in ["", "a\0b", "Øÿ", "λ🐈"] {
             let value = V::String(text.into());
