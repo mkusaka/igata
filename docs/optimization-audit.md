@@ -14,6 +14,10 @@ invoke external tools in temporary directories.
   The audit inspected the published crate, including the code generator,
   runtime generators, CLI options and benchmark notes. The crate archive
   SHA-256 was `8e281401e6d3d8004cb18cce994fbc3ff52cca62d6f03c038e7a262dc3af1971`.
+- [wasm2rs c19d65c2](https://github.com/hirosassa/wasm2rs/tree/c19d65c2eab112de0931edc9f0fe9aa214d9c433).
+  The [12-commit comparison](https://github.com/hirosassa/wasm2rs/compare/c369eb4b92faf1e4f6e6750b3977a0e3069b463b...c19d65c2eab112de0931edc9f0fe9aa214d9c433)
+  changes the shared memory RMW implementation. The function generator
+  change updates a comment. Other files cover tests, CI and measurements.
 - [WABT 1.0.36 C emitter](https://github.com/WebAssembly/wabt/blob/1.0.36/src/c-writer.cc)
   and [wasm2c runtime options](https://github.com/WebAssembly/wabt/blob/1.0.36/wasm2c/README.md).
 - [Binaryen version 123](https://github.com/WebAssembly/binaryen/tree/version_123/src/passes),
@@ -28,12 +32,13 @@ invoke external tools in temporary directories.
 |---|---|
 | Restrict generation to reachable exports, prune unused functions | `plan_functions` retains exports and start, follows direct uses, conservatively accounts for indirect targets and validates skipped bodies. Identical live bodies of compatible type share code. Binary16 sites keep separate identity. See `tests/compiler.rs` and `tests/optimizer.rs`. |
 | Inline stable expressions, materialize values that may change, bound expression nesting | `src/lower/expressions.rs` buffers up to 16 scalar operations. Every local mutation first saves older pending reads. Calls, memory access, potentially trapping operations, control edges and fragment cuts flush the buffer. Discarded total expressions need no assignment. |
-| Propagate constants, simplify local writes, reduce temporary moves | `src/fold.rs` folds integer constants and follows numeric local assignments inside one basic block. It combines adjacent set/get pairs and removes superseded stores while preserving evaluation of trapping producers. Operator indices and original checkpoint costs stay stable. |
+| Propagate constants, simplify local writes, reduce temporary moves | `src/fold.rs` folds integer constants and follows numeric local assignments inside one basic block. It combines adjacent set/get pairs and removes superseded stores while preserving evaluation of trapping producers. Copy chains collapse to the oldest live source. Each source write advances its version and invalidates earlier aliases. Block starts and dead instructions clear the copy map. Operator indices and original checkpoint costs stay stable. |
 | Specialize division, shifts and comparisons | A known nonzero divisor can use wrapping Rust arithmetic. Signed division by negative one retains the overflow trap. Signed remainder handles the minimum integer explicitly through wrapping remainder. Signed and unsigned orderings, masked shifts, bit counts and integer extensions are emitted with fixed types. |
 | Merge dispatch arms, reduce redundant control transfers | A non-fragmented conditional can fall straight into a unique successor. The shared final End stays reachable by returns. Merged bodies retain independent fuel charges. Pure countdown loops use bounded batches at pre-tested or post-tested backedges. See `tests/loops.rs` and `tests/fragments.rs`. |
 | Self-tail loops and general tail calls | Direct self-tail calls move overlapping arguments, clear scratch state and restart the same activation, including vector halves, reference-local initialization and optional function counts. General and switching calls use explicit guest frames. Deep recursion cannot consume the native stack. |
 | Reduce activation accounting, inline short leaves | Bounded integer leaves use a straight-line helper. An invariant stack check may be shared over a counted loop. Igata still enforces depth on every logical call. Counting only cyclic functions would change its public depth contract. |
 | Checked and unchecked memory variants | Private scalar accesses select checked slices at generation time. Selected forward copy, fill and wrapping-sum loops check a whole span once and use slice operations. Failed checks take the scalar path to preserve earlier writes and exact fuel. Igata omits unchecked guest pointers, signal-based traps and x86 segment-register memory access. |
+| Shared atomic fetch operations | [Bounded countdowns](../src/lower/atomic_batch.rs) use typed atomic words for invariant byte, halfword, word and doubleword accesses. Each guest update remains a separate sequentially consistent operation. Scalar and changing-address operations keep the byte-buffer lock. |
 | SIMD register operations | Generated code specializes integer, bitwise, floating-point and relaxed SIMD opcodes. The register fixture exercises 233 instructions, including immediate lane shapes. The optional hardware path operates on registers only. Portable packed arithmetic has independent lane tests. See [measurements](performance.md#integer-comparisons-and-products). |
 | Keep large Rust functions tractable, outline and partition dispatch | Fixed slot banks avoid a Rust binding per Wasm local. Larger bodies split at block boundaries or bounded instruction intervals. Oversized fragment groups can be compiled in separate crates. See `tests/sharding.rs`. |
 | Reduce rustc input and parallelize code generation | Data is packed into a binary side file. Small scalar expressions eliminate intermediate assignments. SIMD support is conditional. [Function workers](performance.md#parallel-generation) balance encoded bytes and restore source order for results and diagnostics. Unchanged files retain their timestamps and large packages are balanced by generated bytes. |
@@ -96,3 +101,72 @@ and measured 101 invocations after three warm-ups.
 
 The scalar controls take the unit decrement as a parameter to prevent
 batching. The intervals exclude data preparation and result checks.
+
+## Upstream follow-up through c19d65c2
+
+The upstream experiments cover several independent decisions.
+
+- [Depth tracking](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/call-depth-self-field.md)
+  and [nested control flow](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/flatten-vs-nested.md)
+  measure changes to generated native calls. Igata's explicit guest
+  frames already keep the activation count in the instance. Unwinding
+  restores the count. Bounded dispatch fragments limit large Rust bodies.
+- [Effective addresses](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/llvm-preempt-inline-ea.md),
+  [memory slice hoisting](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/llvm-preempt-hoist-mem-slice.md)
+  and [loop range hints](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/llvm-preempt-loop-range.md)
+  did not establish a repeatable gain for the studied shapes. Igata
+  inlines scalar address helpers and takes one checked span for recognized
+  contiguous loops. It makes no unchecked assumptions about loop bounds.
+- [Repeated bounds checks](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/redundant-bounds-checks.md)
+  estimates the gain from removing checks dominated by earlier spans.
+  Its unchecked experimental helpers are absent from both production
+  implementations. Shared, growing and aliased memories need separate
+  analysis from stable private slices.
+- [Atomic inlining](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/rmw-atomics-inline.md)
+  distinguished call overhead from contention. The
+  [contention study](https://github.com/hirosassa/wasm2rs/blob/c19d65c2eab112de0931edc9f0fe9aa214d9c433/docs/rmw-contended-fetch.md)
+  compared retry loops with direct operations on AArch64. Igata's scalar
+  baseline uses an exclusive memory lock, so those results cannot predict
+  the speedup below.
+
+### Invariant atomic countdowns
+
+The [first prototype](https://github.com/mkusaka/igata/actions/runs/52762942799)
+took a read guard per scalar operation. It introduced extra synchronization
+and was discarded. The final implementation acquires one guard for at most
+64 fully funded iterations. Each iteration executes the original add,
+subtract, and, or, xor, exchange or compare-exchange at its declared width.
+The final old value may be stored in an independent local. Any dependency
+on the counter or destination uses scalar lowering. The first access can
+trap before extra fuel is charged. Polling resumes at the next batch.
+
+The published word lives separately from the byte buffer. Same-width
+accesses at the same address may proceed concurrently. A byte view,
+overlapping width change, wait, notification or growth operation drains
+the active readers and writes the word back under the memory lock.
+This avoids constructing overlapping atomic references. Targets without
+64-bit atomics repeat the scalar operation. The
+[compiled guest test](../tests/atomic_loops.rs) compares all 49 RMW
+instructions against ordinary loops in single and split crates, including
+misalignment, out-of-bounds addresses and partially funded final batches.
+[Runtime tests](../tests/atomic_fetch.rs) also mix host writes and guest
+accesses of different widths.
+
+The [Instabox release run](https://github.com/mkusaka/igata/actions/runs/52764630955)
+compared two generated exports on the same host. Both incremented one
+shared i32 a total of 1,048,576 times across all agents. The scalar
+control reads its decrement from a parameter. The
+[driver](../tests/fixtures/atomic_bench.in) checks the final value and
+alternates run order. Times are medians of seven wall-clock samples
+in milliseconds, excluding agent setup.
+
+| Agents | Scalar | Bounded fetch |
+| ---: | ---: | ---: |
+| 1 | 22.543 | 5.267 |
+| 2 | 58.775 | 10.025 |
+| 4 | 80.276 | 14.123 |
+| 8 | 96.877 | 14.191 |
+
+This measures contended addition with a fixed address. It includes
+checkpoint and dispatch savings and does not isolate the hardware
+instruction. Reproduce with `cargo test --test atomic_loops generated_shared_rmw_cost -- --ignored --nocapture`.
