@@ -37,6 +37,28 @@ the emitted Rust source before adding the benchmark driver. Encoding
 the WAT is outside the measured command. On this small fixture, process
 startup and the fixed runtime dominate these ratios.
 
+### Scalar dispatch metadata
+
+Using two one-codegen-unit Rust 1.101.0 builds of each variant on Linux
+x86-64, an isolated GoogleSQL function table probe measured the impact of
+emitting scalar entries through a const constructor.
+
+| Table source | Rust bytes | Peak RSS (KiB) | Elapsed (s) |
+|---|---:|---:|---:|
+| Field literals | 5,176,390 | 1,575,904–1,581,584 | 7.74–11.08 |
+| Scalar constructors | 1,250,330 | 427,620–429,540 | 3.54–4.29 |
+
+The probe used the function table from a pinned GoogleSQL guest generated
+at `95962cc7` and replaced defined function pointers with the same stub
+in both variants. It retained the table indices and import metadata.
+These measurements cover the table in isolation. Whole-guest build
+memory, linkage and SQL execution require separate measurements.
+
+On a generation-only run with the same pinned GoogleSQL input and entry
+selection, the actual root source shrank from 6,369,114 to 2,727,039
+bytes. Re-expanding the scalar constructor calls and removing their
+definition produced the original root source byte for byte.
+
 ### Pinned workload generation
 
 Run `IGATA_WORKLOAD_GENERATION=1 bash scripts/workloads.sh large` to

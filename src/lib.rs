@@ -1543,10 +1543,14 @@ fn metadata(s: &mut String, m: &Module, id: usize, n: usize, code: &str, imp: &s
         .filter_map(|(i, t)| (*t == ValType::V128).then_some(i))
         .collect::<Vec<_>>();
     let vector_abi = !vectors.is_empty() || sig.params().contains(&ValType::V128);
+    let slots = n.max(p).max(r);
+    if !vector_abi && imp == "None" {
+        write!(s, "Func::scalar({p},{r},{slots},{code})")?;
+        return Ok(());
+    }
     write!(
         s,
-        "Func{{vector_params:&{vector_params:?},vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{},code:{code},import:{imp}}}",
-        n.max(p).max(r)
+        "Func{{vector_params:&{vector_params:?},vectors:&{vectors:?},vector_abi:{vector_abi},params:{p},results:{r},slots:{slots},code:{code},import:{imp}}}"
     )?;
     Ok(())
 }

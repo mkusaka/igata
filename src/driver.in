@@ -25,6 +25,20 @@ struct Func {
     code: Option<Code>,
     import: Option<(&'static str, &'static str)>,
 }
+impl Func {
+    const fn scalar(params: usize, results: usize, slots: usize, code: Option<Code>) -> Self {
+        Self {
+            vector_params: &[],
+            vector_abi: false,
+            vectors: &[],
+            params,
+            results,
+            slots,
+            code,
+            import: None,
+        }
+    }
+}
 impl<H: Host> Instance<H> {
     pub fn invoke(&mut self, name: &str, args: &[u64]) -> Result<Vec<u64>, Trap> {
         let id = export(name).ok_or(Trap::UnknownExport)?;
