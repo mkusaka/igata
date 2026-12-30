@@ -175,9 +175,13 @@ impl FromStr for SqlInterval {
         )
     }
 }
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub(crate) struct Total(i128, i128, i128);
 impl Total {
+    pub(crate) fn since(self, previous: Option<&Self>) -> Self {
+        let p = previous.copied().unwrap_or_default();
+        Self(self.0 - p.0, self.1 - p.1, self.2 - p.2)
+    }
     pub(crate) fn push(&mut self, v: SqlInterval) {
         self.0 += i128::from(v.months);
         self.1 += i128::from(v.days);

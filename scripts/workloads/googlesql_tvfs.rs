@@ -12,6 +12,7 @@ pub(super) fn contains_builtin(sql: &str) -> bool {
         "range_sessionize",
         "tumble",
         "hop",
+        "gap_fill",
     ]
     .iter()
     .any(|n| lower.contains(n))
@@ -200,6 +201,7 @@ impl Analyzer {
             }
             "vector_search" => vector_search(call)?,
             "range_sessionize" => sessionize(call)?,
+            "gap_fill" => self.gap_fill(call)?,
             "tumble" | "hop" => time_windows(call, name == "hop")?,
             _ => {
                 let Some(template) = self.table_templates.get(&name) else {
@@ -461,5 +463,167 @@ fn tvf_time_windows_and_constant_frames() -> ResultOf<()> {
     assert_eq!(r.rows, [vec![Int(600)], vec![Int(900)]]);
     let r=db.query("SELECT SUM(x) OVER (ORDER BY x ROWS BETWEEN (2-1) PRECEDING AND CURRENT ROW) FROM UNNEST([1,2,3]) x")?;
     assert_eq!(r.rows, [vec![Int(1)], vec![Int(3)], vec![Int(5)]]);
+    Ok(())
+}
+
+impl Analyzer {
+    fn gap_fill(&self, mut call: Call) -> ResultOf<String> {
+        let input = call.get(0, "table").ok_or("missing GAP_FILL input")?;
+        let data = relation(input)?;
+        let metadata = input
+            .find("PathExpression")
+            .and_then(|n| self.tvf_columns.get(&n.span.to_ascii_lowercase()));
+        let ts = quote(&constant(
+            call.get(1, "ts_column").ok_or("missing time column")?,
+        )?);
+        let step = call
+            .get(2, "bucket_width")
+            .ok_or("missing bucket width")?
+            .span;
+        let origin = call
+            .named
+            .remove("origin")
+            .map_or_else(String::new, |n| format!(",{}", n.span));
+        let ignore = match call.named.remove("ignore_null_values") {
+            None => true,
+            Some(n) if n.span.eq_ignore_ascii_case("true") => true,
+            Some(n) if n.span.eq_ignore_ascii_case("false") => false,
+            _ => return Err("expected constant ignore_null_values".into()),
+        };
+        let mut keys = vec![];
+        let mut values = vec![];
+        if let Some(partition) = call.named.remove("partitioning_columns") {
+            if partition.kind != "ArrayConstructor" {
+                return Err("expected partition column array".into());
+            }
+            for key in &partition.children {
+                if key.kind != "ArrayType" {
+                    keys.push(quote(&constant(key)?))
+                }
+            }
+        }
+        if let Some(columns) = call.named.remove("value_columns") {
+            if columns.kind != "ArrayConstructor" {
+                return Err("expected array of value columns".into());
+            }
+            for item in &columns.children {
+                if item.kind == "ArrayType" {
+                    continue;
+                }
+                let [col, mode] = &item.children[..] else {
+                    return Err("expected value column and method".into());
+                };
+                let name = constant(col)?;
+                let ty = metadata
+                    .and_then(|cols| cols.iter().find(|(c, _)| c.eq_ignore_ascii_case(&name)))
+                    .map(|(_, ty)| *ty);
+                values.push((quote(&name), constant(mode)?.to_ascii_lowercase(), ty));
+            }
+        }
+        call.finish(3)?;
+        let mut select = keys.clone();
+        select.push(format!("__stamp AS {ts}"));
+        let key_list = keys.join(",");
+        let partition = if key_list.is_empty() {
+            String::new()
+        } else {
+            format!("PARTITION BY {key_list} ")
+        };
+        let group = if key_list.is_empty() {
+            String::new()
+        } else {
+            format!("GROUP BY {key_list}")
+        };
+        let prefix = if key_list.is_empty() {
+            String::new()
+        } else {
+            format!("{key_list},")
+        };
+        let join = keys
+            .iter()
+            .map(|k| format!(" AND g.{k} IS NOT DISTINCT FROM d.{k}"))
+            .collect::<String>();
+        let mut projections = keys
+            .iter()
+            .map(|k| format!("g.{k} AS {k}"))
+            .collect::<Vec<_>>();
+        projections.push("g.__stamp".into());
+        projections.push("d.__slot IS NOT NULL AS __found".into());
+        let mut windows = vec!["*".to_string()];
+        for (i, (col, method, ty)) in values.into_iter().enumerate() {
+            projections.push(format!("d.{col} AS __v{i}"));
+            if method == "null" {
+                select.push(format!("__v{i} AS {col}"));
+                continue;
+            }
+            let present = if ignore {
+                format!("__v{i} IS NOT NULL")
+            } else {
+                "__found".to_string()
+            };
+            let sample = format!("IF({present},STRUCT(__v{i} AS val,__idx AS pos),NULL)");
+            windows.push(format!("LAST_VALUE({sample} IGNORE NULLS) OVER ({partition}ORDER BY __stamp ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS __l{i}"));
+            match method.as_str() {
+                "locf" => select.push(format!("__l{i}.val AS {col}")),
+                "linear" => {
+                    windows.push(format!("FIRST_VALUE({sample} IGNORE NULLS) OVER ({partition}ORDER BY __stamp ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS __r{i}"));
+                    let scalar = match ty {
+                        Some(Type::Numeric) => "NUMERIC",
+                        Some(Type::BigNumeric) => "BIGNUMERIC",
+                        Some(Type::Int64 | Type::Int32 | Type::Uint32 | Type::Uint64) => {
+                            "BIGNUMERIC"
+                        }
+                        _ => "DOUBLE",
+                    };
+                    let interpolation = format!(
+                        "CAST(__l{i}.val AS {scalar})+(CAST(__r{i}.val AS {scalar})-CAST(__l{i}.val AS {scalar}))*(__idx-__l{i}.pos)/(__r{i}.pos-__l{i}.pos)"
+                    );
+                    let target = match ty {
+                        Some(Type::Int64) => "INT64",
+                        Some(Type::Int32) => "INT32",
+                        Some(Type::Uint32) => "UINT32",
+                        Some(Type::Uint64) => "UINT64",
+                        Some(Type::Float32) => "FLOAT",
+                        _ => scalar,
+                    };
+                    select.push(format!(
+                        "IF({present},__v{i},CAST(({interpolation}) AS {target})) AS {col}"
+                    ));
+                }
+                _ => return Err("unknown GAP_FILL method".into()),
+            }
+        }
+        Ok(format!("WITH source_data AS (
+            SELECT *, TIMESTAMP_BUCKET({ts},{step}{origin}) AS __slot FROM ({data}) WHERE {ts} IS NOT NULL
+        ), span_data AS (
+            SELECT {prefix} MIN(__slot) AS __lo, MAX(__slot) AS __hi FROM source_data {group}
+        ), grid AS (
+            SELECT {prefix} stamp AS __stamp FROM span_data CROSS JOIN UNNEST(
+                IF(__lo=__hi,[__lo], ARRAY_CONCAT(ARRAY(SELECT RANGE_START(part) FROM UNNEST(GENERATE_RANGE_ARRAY(RANGE(__lo,__hi),{step})) part),[__hi]))
+            ) stamp WHERE __lo IS NOT NULL
+        ), aligned AS (
+            SELECT {} FROM grid g LEFT JOIN source_data d ON g.__stamp=d.__slot{join}
+        ), numbered AS (
+            SELECT *, ROW_NUMBER() OVER ({partition}ORDER BY __stamp) AS __idx FROM aligned
+        ), filled AS (
+            SELECT {} FROM numbered
+        ) SELECT {} FROM filled",projections.join(","),windows.join(","),select.join(",")))
+    }
+}
+#[test]
+fn tvf_gap_fill_partitioned_time_series() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script("CREATE TABLE samples(sensor INT64,ts TIMESTAMP,v INT64,status STRING);
+       INSERT samples VALUES(1,TIMESTAMP_SECONDS(0),10,'on'),(1,TIMESTAMP_SECONDS(120),20,'off'),(2,TIMESTAMP_SECONDS(60),100,'off');")?;
+    let r=db.query("SELECT sensor,UNIX_SECONDS(ts),v,status FROM GAP_FILL(TABLE samples,ts_column=>'ts',bucket_width=>INTERVAL 1 MINUTE,partitioning_columns=>['sensor'],value_columns=>[('v','linear'),('status','locf')]) ORDER BY sensor,ts")?;
+    assert_eq!(
+        r.rows,
+        [
+            vec![Int(1), Int(0), Int(10), Text("on".into())],
+            vec![Int(1), Int(60), Int(15), Text("on".into())],
+            vec![Int(1), Int(120), Int(20), Text("off".into())],
+            vec![Int(2), Int(60), Int(100), Text("off".into())]
+        ]
+    );
     Ok(())
 }
