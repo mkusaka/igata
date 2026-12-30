@@ -541,6 +541,9 @@ impl Adapter {
             "static GLOBAL_SLOTS:&[(usize,bool)]=&{global_slots:?};"
         )?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
+        for &ty in &m.tags[tag_arities.len()..] {
+            tag_arities.push(m.types[ty as usize].params().len());
+        }
         writeln!(functions, "static TAG_ARITIES:&[usize]=&{tag_arities:?};")?;
         writeln!(functions, "static TAG_SLOTS:&[usize]=&{tag_slots:?};")?;
         writeln!(functions, "static TABLE_SLOTS:&[usize]=&{table_slots:?};")?;

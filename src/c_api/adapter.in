@@ -197,7 +197,8 @@ impl Host for Bindings {
         if ex.low.len() > ABI_SLOTS || ex.high.len() > ABI_SLOTS { return; }
         let mut packet = Box::new(Packet {
             count: ex.low.len() as u32, error: 22,
-            tag: self.tags.get(ex.tag as usize).copied().unwrap_or(0), tag_index: ex.tag,
+            tag: self.tags[..TAG_SLOTS.len()].get(ex.tag as usize).copied().unwrap_or(0),
+            tag_index: ex.tag,
             words: [0; ABI_SLOTS], high: [0; ABI_SLOTS],
         });
         packet.words[..ex.low.len()].copy_from_slice(&ex.low);
@@ -366,7 +367,10 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             .last
             .checked_add(1)
             .ok_or(Trap::ResourceLimitExceeded)?;
-        registry.last = id;
+        // Reserve a disjoint key range for this instance's tag indices.
+        // The C handles derive keys from these IDs without acquiring a
+        // second guest lock while an exception crosses a callback.
+        registry.last = id.checked_add(TAG_ARITIES.len() as u64).ok_or(Trap::ResourceLimitExceeded)?;
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
@@ -416,6 +420,9 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
             if p.count != 1 || p.words[0] == 0 { return Err(Trap::UnknownImport); }
             bindings.tags.push(p.words[0]);
+        }
+        for index in TAG_SLOTS.len()..TAG_ARITIES.len() {
+            bindings.tags.push(id + 1 + index as u64);
         }
         let vm = Instance::new(bindings, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
