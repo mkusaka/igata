@@ -489,7 +489,18 @@ impl<H: Host> Instance<H> {
             // many other waitable sets belong to this instance.
             let mut inline = [0; 16];
             let spill: Vec<_>;
-            let ids = {
+            let ids = if sched.membership.len() <= inline.len() {
+                // With only a few entries, reading the first leaf is cheaper
+                // than finding both ends of an ordered range.
+                let mut n = 0;
+                for (&id, &group) in &sched.membership {
+                    if group == set {
+                        inline[n] = id;
+                        n += 1;
+                    }
+                }
+                &inline[..n]
+            } else {
                 let mut members = sched.waitables(set);
                 let mut n = 0;
                 for item in &mut inline {
