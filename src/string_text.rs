@@ -51,7 +51,7 @@ pub(super) fn binary(op: u8) -> Option<(&'static str, bool)> {
     let name = OPS.iter().find(|(_, code)| *code == op)?.0;
     Some((name, signature(op).0.contains('p')))
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Site {
     op: u8,
     memory: usize,
@@ -140,6 +140,17 @@ pub(super) fn transport(text: &str, check: bool) -> Res<String> {
 }
 
 impl Site {
+    #[cfg(feature = "components")]
+    pub(super) fn relocate(
+        &mut self,
+        mut item: impl FnMut(ExternalKind, u32) -> Res<u32>,
+    ) -> Res<()> {
+        if signature(self.op).0.contains('p') {
+            self.memory = item(ExternalKind::Memory, self.memory as u32)? as usize;
+        }
+        Ok(())
+    }
+
     pub fn emit(&self, h: usize, out: &mut String) -> Res<()> {
         let dst = h - self.params;
         writeln!(

@@ -220,7 +220,7 @@ invalid targets, nulls and reuse.
   are added. Missing bindings fail the
   module. A candidate referring outside the declared environment is
   ineligible at that site.
-- Candidate bodies support up to 256 additional scalar or vector locals,
+- Candidate bodies support up to 256 additional scalar, vector or reference locals,
   constants, all i32 and i64 integer arithmetic and comparisons, shifts,
   rotates, bit counts and sign extension. The f32 and f64 operations
   include comparisons, arithmetic, rounding, trapping and saturating
@@ -238,9 +238,9 @@ invalid targets, nulls and reuse.
   Managed atomics on globals, tables, struct fields and array elements
   hold the entity lock across the entire operation. Shared code memory
   uses a single coherent snapshot.
-- Control includes empty and single scalar or vector result blocks, loops,
-  conditionals, branches, branch tables, select, return and direct tail
-  calls. Direct calls, global accesses, scalar memory loads and stores,
+- Control includes indexed multi-value blocks, loops, conditionals,
+  branches, branch tables, select, return, direct and indirect tail calls,
+  typed reference calls, exception tags and handlers. Direct calls, global accesses, scalar memory loads and stores,
   memory size, growth, copy and fill use the declared environment.
   The translator validates each body under the site's requested signature.
 - The compiler specializes at most 64 site/body pairs with up to 4,096

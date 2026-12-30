@@ -6,6 +6,7 @@ use super::*;
 pub(super) mod lanes;
 use wast::lexer::{Lexer, TokenKind};
 
+#[derive(Clone)]
 pub struct Site {
     op: String,
     bits: usize,

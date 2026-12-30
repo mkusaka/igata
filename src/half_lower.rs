@@ -50,6 +50,15 @@ impl<'a> VisitSimdOperator<'a> for Skip {
 }
 
 pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
+    let (sites, patches) = scan(bytes)?;
+    for (pos, p) in patches {
+        bytes[pos..pos + p.len()].copy_from_slice(&p);
+    }
+    Ok(sites)
+}
+
+type Patches = Vec<(usize, Vec<u8>)>;
+pub(super) fn scan(bytes: &[u8]) -> Res<(Sites, Patches)> {
     let mut sites = Sites::new();
     let mut parser = Parser::new(0);
     parser.set_features(WasmFeatures::all());
@@ -145,10 +154,7 @@ pub fn decode(bytes: &mut [u8]) -> Res<Sites> {
             r.visit_operator(&mut Skip(tag))?;
         }
     }
-    for (pos, p) in patches {
-        bytes[pos..pos + p.len()].copy_from_slice(&p);
-    }
-    Ok(sites)
+    Ok((sites, patches))
 }
 
 pub fn emit(out: &mut String, op: u32, lane: u8, h: usize) -> Res<()> {

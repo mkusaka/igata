@@ -103,12 +103,12 @@ The following draft extensions use WAT. Keep experimental syntax separate
 from the binary input contract. Several use internal typed functions for
 validation and compiler-owned call sites for lowering. Ordinary guest strings
 and comments are lexed separately from instruction tokens. The draft parsers
-support standalone core modules. The [composition test](../tests/guests/composed.wat)
+support core modules both standalone and inside components. The [composition test](../tests/guests/composed.wat)
 uses seven extensions in a single function. Each lowering pass accounts for
 the auxiliary functions emitted by subsequent passes when mapping call sites.
 The static type provider test also combines a recursive type import with
-a string global. Draft operators in component WAT and round-tripping
-draft binary encodings are outside these tests.
+a string global. The [component suite](../tests/component_drafts.rs)
+adds mixed core drafts and executable binary round trips.
 
 - [More array constructors](../tests/guests/constructors.wat) reads slices
   of another array, memory or table. Length is an element count. The
@@ -237,3 +237,50 @@ For native embedding, `igata capi INPUT -o DIR` generates a standalone
 [static library adapter for C11 and C++17](c-api.md). Its scalar subset
 of the WebAssembly C API covers typed function calls, result vectors,
 traps and instance lifetime for precompiled, import-free core modules.
+
+## Drafts in component core modules
+
+The [component tests](../tests/component_drafts.rs) exercise binary16 memory
+and SIMD operations, directed rounding, pause, flexible vectors, strings,
+array construction, freezing, private values and runtime functions
+together. They also select nested definitions with `--extract-core`
+after a binary round trip.
+
+The [component reader](../src/component/draft.rs) resolves the component
+shell separately and replaces each temporary slot with its core definition
+before validation. For helpers without wire opcodes, the intermediate
+component carries the source in a custom section. The compiler rebuilds
+the core and requires an exact byte match before using the helper
+metadata. Generated Rust contains neither that section nor placeholder
+modules. The linker validates assigned draft instructions using equivalent
+stack effects, relocates memory operands and restores the original
+operations without counting padding as guest instructions.
+
+Every instantiation receives its own helper and global indices, private
+identities for locally defined types and function-environment bindings.
+This matters for two instances of the same module using identical runtime
+code with independent mutable globals or tables.
+
+Core modules importing a private type through `--type-provider` share
+the identity of the originating declaration across aliases, re-exports
+and instantiations. Different definitions in the same provider and
+definitions in independently named providers remain distinct even
+when their underlying value types match. Only an opaque marker crosses
+the import boundary. The importer checks the provider's field syntax
+and named type references before erasing the representation. Client
+code cannot access the private payload.
+
+Explicit binary modes also apply to core definitions nested in a
+component. Select one assignment for the input with `--binary-draft`.
+String literals, flexible-vector instructions, function environments
+and type imports use their ordinary core formats. All four profiles
+also accept assigned binary16 and directed rounding instructions inside
+function bodies. The decoder preserves explicit memory indices, offsets
+and alignments and relocates array targets alongside other type indices.
+Nested cores already lowered by the text reader retain their checked
+helper metadata even when a sibling uses an explicit wire profile.
+A WAT component can resolve core type imports with `--type-provider`
+directly. In binary type-import mode the reader leaves modules without
+an initial type import section unchanged. Phase initialization follows
+core instantiation order, including delayed active segments and calls
+saved across a freeze.
