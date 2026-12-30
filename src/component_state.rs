@@ -143,7 +143,7 @@ pub struct Task {
     pub bridge_token: Option<u64>,
     pub borrowed: BTreeMap<u32, (u32, u64, bool)>,
     pub object_borrows: BTreeSet<u32>,
-    pub pause: Option<Box<Pause>>,
+    pub pause: Option<Pause>,
     pub request: Option<(usize, ThreadWait)>,
     pub cancel_requested: bool,
     pub cancellation: bool,
@@ -240,6 +240,7 @@ pub struct GuestThread {
     pub frames: Vec<(usize, usize, usize)>,
     pub resume: Option<(usize, usize, usize)>,
     pub pins: Vec<u64>,
+    pub results: usize,
     pub context: [u64; 2],
 }
 
@@ -248,6 +249,13 @@ pub enum ThreadWait {
     Yield,
     Set(u32, usize, usize),
     GcSet(u32),
+    DirectGc {
+        loan: u32,
+        binding: usize,
+        count: usize,
+        token: u64,
+        cancel: bool,
+    },
     Copy(u32),
     Cancel(u32),
 }
@@ -265,9 +273,11 @@ pub struct AgentState {
     pub children: Vec<std::thread::JoinHandle<u64>>,
 }
 
+pub type ParkedStack = ((usize, ThreadWait), GuestThread);
+
 #[derive(Clone, Debug)]
 pub enum Pause {
     Threads,
     Callback(u32),
-    Stack((usize, ThreadWait), GuestThread),
+    Stack(Box<ParkedStack>),
 }

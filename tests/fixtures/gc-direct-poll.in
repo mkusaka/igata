@@ -1,0 +1,86 @@
+use igata_guest::{ComponentCall as C, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Deferred {
+    polls: u64,
+    cancelled: bool,
+    fail: bool,
+}
+fn answer() -> V {
+    V::Product(vec![V::Unsigned(0xdead_beef_1234_5678), V::Unsigned(u64::MAX)])
+}
+impl Host for Deferred {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, interface: &str, _: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(interface, "resource-drop");
+        assert_eq!(args, &[V::Handle(75)]);
+        Ok(None)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<C, Trap> {
+        match name {
+            "hold" => assert_eq!(args, &[V::Handle(75)]),
+            "reply" => assert!(args.is_empty()),
+            _ => panic!("unexpected import"),
+        }
+        self.polls = 0;
+        self.cancelled = false;
+        Ok(C::Pending(u64::MAX))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<C, Trap> {
+        assert_eq!(token, u64::MAX - self.polls);
+        assert!(!self.cancelled || cancel);
+        self.cancelled = cancel;
+        self.polls += 1;
+        if self.polls < 4 {
+            Ok(C::Pending(token - 1))
+        } else if cancel {
+            Ok(C::Cancelled)
+        } else if self.fail {
+            Err(Trap::Unreachable)
+        } else {
+            Ok(C::Ready(Some(answer())))
+        }
+    }
+}
+fn main() {
+    let mut vm = Instance::new(
+        Deferred { polls: 0, cancelled: false, fail: false },
+        Limits::default(),
+    ).unwrap();
+    let limit = vm.rt.limits.max_stack_values;
+    let C::Pending(token) = vm.component_start("nested", &[]).unwrap() else { panic!() };
+    assert!(matches!(vm.component_poll(token, false), Ok(C::Pending(t)) if t == token));
+    assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(v))) if v == answer()));
+    for name in ["plain", "parallel", "hold"] {
+        for (cancel, fail) in [(false, false), (true, false), (false, true), (false, false)] {
+            vm.host.fail = fail;
+            if name == "hold" {
+                assert_eq!(vm.invoke_component("save", &[V::Handle(75)]), Ok(None));
+            }
+            let C::Pending(token) = vm.component_start(name, &[]).unwrap() else {
+                panic!("blocking direct lower")
+            };
+            if name == "hold" {
+                assert_eq!(vm.invoke_component("release", &[]), Err(Trap::InvalidReference));
+            }
+            let polls = vm.host.polls;
+            assert!(polls <= 1);
+            for i in polls..3 {
+                assert!(matches!(vm.component_poll(token, cancel && i == polls), Ok(C::Pending(t)) if t == token));
+                assert_eq!(vm.host.polls, i + 1);
+            }
+            match vm.component_poll(token, false) {
+                Ok(C::Cancelled) if cancel => {}
+                Err(Trap::Unreachable) if fail => {}
+                Ok(C::Ready(Some(v))) if !cancel && !fail => assert_eq!(v, answer()),
+                _ => panic!("unexpected completion for {name}"),
+            }
+            if name == "hold" {
+                assert_eq!(vm.invoke_component("release", &[]), Ok(None));
+                assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.outstanding, 0);
+            }
+            assert_eq!(vm.rt.limits.max_stack_values, limit);
+        }
+    }
+    assert_eq!(vm.invoke_component("count", &[]), Ok(Some(V::Unsigned(4))));
+}
