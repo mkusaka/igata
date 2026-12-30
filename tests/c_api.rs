@@ -150,7 +150,7 @@ fn link(name: &str) {
         fs::write(&binary, wat::parse_file(input).unwrap()).unwrap();
         assert!(Command::new(exe).arg(binary).status().unwrap().success());
     }
-    if name == "c_api" {
+    if matches!(name, "c_api" | "c_api_imports") {
         let exe = tmp.0.join("allocations");
         assert!(
             Command::new("cc")
@@ -165,7 +165,7 @@ fn link(name: &str) {
                     "-I",
                 ])
                 .arg(&dir)
-                .arg("tests/fixtures/c_api_alloc.c")
+                .arg(format!("tests/fixtures/{name}_alloc.c"))
                 .arg(target.join("debug/libigata_c_api.a"))
                 .args(["-ldl", "-lpthread", "-lm", "-o"])
                 .arg(&exe)

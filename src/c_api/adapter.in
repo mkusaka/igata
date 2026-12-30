@@ -151,6 +151,20 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
+    fn register_import(&mut self, name: &str, params: usize, results: usize, words: &mut [u64], high: &mut [u64])
+        -> Option<Result<(), Trap>>
+    {
+        let args = words[..params].iter().enumerate().map(|(i, &lo)| {
+            u128::from(lo) | (u128::from(high.get(i).copied().unwrap_or_default()) << 64)
+        });
+        let result = self.invoke(name, params, args);
+        Some(result.and_then(|packet| {
+            if packet.count as usize != results { return Err(Trap::InvalidArguments); }
+            words[..results].copy_from_slice(&packet.words[..results]);
+            if !high.is_empty() { high[..results].copy_from_slice(&packet.high[..results]); }
+            Ok(())
+        }))
+    }
     fn callback_exception(&mut self, tag: u32, rt: &mut Runtime) -> Result<Option<u64>, Trap> {
         let Some(p) = self.payload.take() else { return Ok(None); };
         let n = p.count as usize;

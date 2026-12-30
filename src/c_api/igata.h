@@ -420,6 +420,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     for (size_t i = 0; i < sig->outputs; ++i) out[i].kind = UINT8_MAX;
     wasm_val_vec_t args = {sig->inputs, in}, results = {sig->outputs, out};
     wasm_trap_t *trap = f->callback(f->env, &args, &results);
+    memset(p.high, 0, sizeof p.high);
     if (trap) {
         p.error = trap->code ? trap->code : 1;
         if (p.error == 24) {
