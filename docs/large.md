@@ -469,8 +469,10 @@ target/sql/target/debug/igata-googlesql \
 A function can refer to earlier declarations. OR REPLACE and DROP FUNCTION
 rebuild the catalog before committing the change, so unresolved dependencies
 leave the previous definitions in place. Transaction rollback restores
-functions alongside tables. The catalog supports up to 127 combined functions and views with
-a single signature per name and 48 nested expression evaluations.
+functions alongside tables. Adding a new definition to a catalog without
+script bindings registers just that definition in the existing guest. A
+failed registration restores the previous catalog. Functions have a
+single signature per name and allow 48 nested expression evaluations.
 [Templated scalar SQL functions](../scripts/workloads/googlesql_template.rs)
 accept ANY TYPE alongside declared types, including mixed positional and
 named arguments. For example, `CREATE TEMP FUNCTION twice(x ANY TYPE) AS
