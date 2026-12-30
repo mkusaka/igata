@@ -589,9 +589,13 @@ impl<H: Host> Instance<H> {
                 ComponentCall::Ready(value) => return self.gc_direct_result(sig, &slots[count..], value),
                 ComponentCall::Cancelled => return Err(Trap::Cancelled),
                 ComponentCall::Pending(token) => {
-                    self.park_wait(base, ThreadWait::DirectGc {
+                    let wait = ThreadWait::DirectGc {
                         binding: index, count, token, cancel: false, loan,
-                    })?;
+                    };
+                    if let Err(error) = self.park_wait(base, wait) {
+                        self.abandon_wait(wait)?;
+                        return Err(error);
+                    }
                     self.retain_loans(loan, loans);
                     return Ok(vec![0; slots.len() - count]);
                 }
@@ -672,10 +676,19 @@ impl<H: Host> Instance<H> {
                 _ => Err(BAD),
             }
         })();
-        if !matches!(reply, Ok((_, ComponentCall::Pending(_)))) {
+        let (sig, call) = match reply {
+            Ok(reply) => reply,
+            Err(error) => {
+                let abandoned = ThreadWait::DirectGc {
+                    binding: *binding, count: *count, token: *token, cancel: *cancel, loan: *loan,
+                };
+                self.abandon_wait(abandoned)?;
+                return Err(error);
+            }
+        };
+        if !matches!(call, ComponentCall::Pending(_)) {
             self.finish_direct_gc(*loan)?;
         }
-        let (sig, call) = reply?;
         match call {
             ComponentCall::Pending(next) => {
                 *token = next;

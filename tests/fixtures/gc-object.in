@@ -1,4 +1,4 @@
-use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+use igata_guest::{ComponentCall as C, ComponentValue as V, Instance, Limits, Trap};
 
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
@@ -25,6 +25,41 @@ fn main() {
     );
     assert_eq!(vm.invoke_component("resume", &[]), Ok(None));
     assert_eq!(vm.invoke_component("last", &[]), Ok(Some(V::Unsigned(701))));
+    for case in 0..3 {
+        let value = V::Unsigned(800 + case);
+        let owner = vm.invoke_component("create", std::slice::from_ref(&value)).unwrap().unwrap();
+        assert_eq!(vm.invoke_component("block", &[]), Ok(None));
+        let C::Pending(token) = vm.component_start("delay", std::slice::from_ref(&owner)).unwrap() else {
+            panic!("child should be under pressure")
+        };
+        assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.outstanding, 0);
+        assert_eq!(vm.invoke_component("consume", std::slice::from_ref(&owner)), Err(Trap::InvalidReference));
+        vm.rt.collect(&[]).unwrap();
+        if case == 0 {
+            // A cancelled launch never starts borrowing the stored owner.
+            assert!(matches!(vm.component_poll(token, true), Ok(C::Cancelled)));
+            assert_eq!(vm.invoke_component("early", &[]), Ok(None));
+            assert_eq!(vm.invoke_component("unblock", &[]), Ok(None));
+        } else if case == 1 {
+            // A raw argument can become stale before the child is entered.
+            assert_eq!(vm.invoke_component("early", &[]), Ok(None));
+            assert_eq!(vm.invoke_component("unblock", &[]), Ok(None));
+            assert!(matches!(vm.component_poll(token, false), Err(Trap::InvalidReference)));
+        } else {
+            assert_eq!(vm.invoke_component("unblock", &[]), Ok(None));
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Pending(t)) if t == token));
+            assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.outstanding, 1);
+            vm.rt.collect(&[]).unwrap();
+            assert_eq!(vm.invoke_component("early", &[]), Err(Trap::InvalidReference));
+            assert_eq!(vm.invoke_component("read", &[owner]), Err(Trap::InvalidReference));
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(V::Unsigned(71))))));
+            assert_eq!(vm.invoke_component("early", &[]), Ok(None));
+        }
+        assert_eq!(vm.invoke_component("last", &[]), Ok(Some(value)));
+        let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+        assert_eq!(s.count(), 0);
+        assert_eq!(s.outstanding, 0);
+    }
     for n in [0, 1, 421, u32::MAX as u64] {
         let value = V::Unsigned(n);
         let Some(V::Handle(id)) = vm
