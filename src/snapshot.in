@@ -2,27 +2,44 @@
 /// a custom host are outside the checkpoint. The host defines its own clone semantics.
 #[derive(Clone)]
 pub struct Snapshot<H: Host> {
-    rt: Runtime,
+    rt: std::sync::Arc<Runtime>,
     host: H,
 }
 
-impl<H: Host + Clone> Instance<H> {
-    /// Capture guest state and host capabilities. No temporary registers are retained.
-    pub fn snapshot(&self) -> Snapshot<H> {
-        Snapshot {
-            rt: self.rt.clone(),
-            host: self.host.clone(),
+impl<H: Host> Snapshot<H> {
+    /// Inspect a directly owned private buffer. The primary buffer is empty
+    /// when the module declares no memory.
+    pub fn private_memory(&self, index: usize) -> Option<&[u8]> {
+        self.rt.memory_at(index)
+    }
+
+    /// Branch the saved runtime on first mutable access. The copy includes
+    /// all private memories. Host-backed and shared memories are excluded.
+    pub fn private_memory_mut(&mut self, index: usize) -> Option<&mut [u8]> {
+        if self.rt.memory_at(index)?.is_empty() {
+            return Some(&mut []);
+        }
+        let rt = std::sync::Arc::make_mut(&mut self.rt);
+        if index == 0 {
+            Some(&mut rt.memory)
+        } else {
+            Some(&mut rt.extra.get_mut(index - 1)?.memory)
         }
     }
 
-    /// Start an independent execution branch without repeating initialization.
-    /// Cancellation is shared. The original absolute deadline is retained.
-    pub fn from_snapshot(snapshot: &Snapshot<H>) -> Self {
-        Self::with_state(snapshot.rt.clone(), snapshot.host.clone())
+    /// Resume this checkpoint, reusing its private buffers when uniquely owned.
+    pub fn into_instance(self) -> Instance<H> {
+        Instance::with_state(std::sync::Arc::unwrap_or_clone(self.rt), self.host)
     }
+}
 
-    pub fn fork(&self) -> Self {
-        Self::with_state(self.rt.clone(), self.host.clone())
+impl<H: Host> Instance<H> {
+    /// Transfer a stopped instance into a checkpoint without copying guest memory.
+    pub fn into_snapshot(self) -> Snapshot<H> {
+        Snapshot {
+            rt: std::sync::Arc::new(self.rt),
+            host: self.host,
+        }
     }
 
     fn with_state(rt: Runtime, host: H) -> Self {
@@ -33,6 +50,26 @@ impl<H: Host + Clone> Instance<H> {
             high: Vec::new(),
             frames: Vec::new(),
         }
+    }
+}
+
+impl<H: Host + Clone> Instance<H> {
+    /// Capture guest state and host capabilities. No temporary registers are retained.
+    pub fn snapshot(&self) -> Snapshot<H> {
+        Snapshot {
+            rt: std::sync::Arc::new(self.rt.clone()),
+            host: self.host.clone(),
+        }
+    }
+
+    /// Start an independent execution branch without repeating initialization.
+    /// Cancellation is shared. The original absolute deadline is retained.
+    pub fn from_snapshot(snapshot: &Snapshot<H>) -> Self {
+        Self::with_state(snapshot.rt.as_ref().clone(), snapshot.host.clone())
+    }
+
+    pub fn fork(&self) -> Self {
+        Self::with_state(self.rt.clone(), self.host.clone())
     }
 
     /// Roll back data and host state while preserving this instance's live
@@ -46,7 +83,7 @@ impl<H: Host + Clone> Instance<H> {
         {
             return Err(Trap::ResourceLimitExceeded);
         }
-        let mut restored = snapshot.rt.clone();
+        let mut restored = snapshot.rt.as_ref().clone();
         restored.limits = self.rt.limits.clone();
         restored.heap.set_limit(self.rt.limits.max_stack_values)?;
         let host = snapshot.host.clone();

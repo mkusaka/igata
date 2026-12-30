@@ -111,3 +111,88 @@ fn oversized_restore_fails_atomically() {
     assert_eq!(i.rt.memory[64], b'A');
     assert!(i.host.stdout().is_empty());
 }
+
+#[test]
+fn cloned_checkpoints_copy_private_state_only_on_mutation() {
+    use std::sync::Arc;
+
+    let mut original = instance();
+    original.rt.extra.push(instance().rt);
+    let bytes = original.rt.memory.as_ptr();
+    let saved = original.into_snapshot();
+    assert_eq!(saved.private_memory(0).unwrap().as_ptr(), bytes);
+    let mut branch = saved.clone();
+    assert!(Arc::ptr_eq(&saved.rt, &branch.rt));
+    assert!(branch.private_memory_mut(usize::MAX).is_none());
+    assert!(Arc::ptr_eq(&saved.rt, &branch.rt));
+    branch.private_memory_mut(1).unwrap()[64] = b'B';
+    assert!(!Arc::ptr_eq(&saved.rt, &branch.rt));
+    assert_eq!(saved.private_memory(1).unwrap()[64], b'A');
+    let branch_bytes = branch.private_memory(0).unwrap().as_ptr();
+    branch.private_memory_mut(0).unwrap()[64] = b'C';
+    let mut resumed = branch.into_instance();
+    assert_eq!(resumed.rt.memory.as_ptr(), branch_bytes);
+    assert_eq!(resumed.rt.memory[64], b'C');
+    assert_eq!(resumed.rt.extra[0].memory[64], b'B');
+    io(&mut resumed, true);
+    assert_eq!(resumed.host.stdout(), b"C");
+    let baseline = saved.into_instance();
+    assert_eq!(baseline.rt.memory.as_ptr(), bytes);
+    assert_eq!(baseline.rt.memory[64], b'A');
+    assert!(baseline.host.stdout().is_empty());
+    let token = &baseline.rt.limits.cancel;
+    assert!(Arc::ptr_eq(&resumed.rt.limits.cancel, token));
+}
+
+#[test]
+fn consuming_one_of_two_snapshots_isolates_writes_and_preserves_shared_memory() {
+    let mut original = instance();
+    original.rt.extra.push(instance().rt);
+    original.rt.share_memories(&[1]).unwrap();
+    let saved = original.into_snapshot();
+    let mut copy = saved.clone();
+    assert!(copy.private_memory(1).is_none());
+    assert!(copy.private_memory_mut(1).is_none());
+    assert!(std::sync::Arc::ptr_eq(&saved.rt, &copy.rt));
+    let mut active = copy.into_instance();
+    active.rt.memory[64] = b'B';
+    let shared = active.rt.shared_memory(1).unwrap();
+    shared.with_bytes(|m| m[64] = b'C');
+    let other = saved.into_instance();
+    assert_eq!(other.rt.memory[64], b'A');
+    let peer = other.rt.shared_memory(1).unwrap();
+    peer.with_bytes(|m| assert_eq!(m[64], b'C'));
+}
+
+#[test]
+fn empty_buffer_access_keeps_the_checkpoint_shared() {
+    let rt = Runtime::new(Limits::default(), 0, 0, 0, 0).unwrap();
+    let saved = Instance::with_state(rt, ()).into_snapshot();
+    let mut branch = saved.clone();
+    assert!(branch.private_memory_mut(0).unwrap().is_empty());
+    assert!(std::sync::Arc::ptr_eq(&saved.rt, &branch.rt));
+}
+
+#[test]
+fn consuming_round_trip_allows_a_non_clone_host() {
+    struct Local(std::cell::Cell<u32>);
+    impl Host for Local {
+        fn call(
+            &mut self,
+            _module: &str,
+            _name: &str,
+            _arguments: &[u64],
+            _memory: &mut [u8],
+        ) -> Result<Vec<u64>, Trap> {
+            Err(Trap::UnknownImport)
+        }
+    }
+
+    fn shared_runtime<T: Send + Sync>() {}
+    fn transferable<T: Send>() {}
+    shared_runtime::<Runtime>();
+    transferable::<Snapshot<Local>>();
+    let vm = Instance::with_state(instance().rt, Local(std::cell::Cell::new(17)));
+    let restored = vm.into_snapshot().into_instance();
+    assert_eq!(restored.host.0.get(), 17);
+}

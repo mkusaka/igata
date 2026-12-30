@@ -1,6 +1,6 @@
 # Runtime contract
 
-Each fresh core instance allocates Rust-owned linear memories, independently sized tables and separate global slots. Forks and snapshots copy private memory and preserve shared memory identity. See [threads](threads.md) for the resulting isolation boundaries. Each scalar or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
+Each fresh core instance allocates Rust-owned linear memories, independently sized tables and separate global slots. Forks and borrowed snapshot captures copy private memory and preserve shared memory identity. See [threads](threads.md) for the resulting isolation boundaries. Each scalar or reference slot occupies a `u64`. The low 32 bits hold a zero-extended i32 or a binary32 bit pattern. An i64 or binary64 occupies the full slot. A null function reference uses `u64::MAX`.
 
 Modules using SIMD keep a parallel high half for vector registers. Use `invoke128` to pass and return vectors as little-endian packed `u128` values, with lane 0 occupying the low bits. Scalar results are zero-extended. The regular `invoke` entry rejects signatures containing vectors. Memory operations use checked byte slices and accept unaligned addresses. Portable Rust is the default implementation. The compiler emits seven bitwise and truth operations directly and specializes 77 integer operations by opcode. Portable builds use packed integer arithmetic for wrapping addition and subtraction, comparisons, absolute value, negation and selected products.
 
@@ -8,7 +8,39 @@ Enable `--features native-simd` on the generated Cargo project for SSE2 on littl
 
 Relaxed SIMD selects particular allowed results, including fused multiply-add, bitwise lane selection and saturating conversions. It does not promise bit-identical results to every other engine for relaxed operations.
 
-The default host `()` rejects imports. A host implementation is trusted code. It receives mutable guest bytes for the duration of each call and must bound its own allocations, I/O, deadlines and permissions. Instance snapshots clone the host according to its own clone semantics. Restoring guest state cannot roll back external effects.
+The default host `()` rejects imports. A host implementation is trusted code. It receives mutable guest bytes for the duration of each call and must bound its own allocations, I/O, deadlines and permissions. Borrowed snapshots clone the host according to its own clone semantics. Restoring guest state cannot roll back external effects.
+
+## Branching a saved instance
+
+At an export boundary, `instance.into_snapshot()` moves the runtime and
+host into a checkpoint. Cloning the checkpoint shares its stored runtime
+and clones the host using its own `Clone` implementation. The first mutable
+access through `private_memory_mut(index)` copies the runtime if another
+checkpoint still shares it. This detaches **all private memories** at once.
+Reads through `private_memory(index)` avoid that copy. Both operations
+return `None` for shared or imported host-backed storage and invalid
+indices. Index zero is the primary runtime buffer, which is empty for a
+module without memory. Empty buffers never trigger a copy.
+
+```rust
+let saved = instance.into_snapshot();
+let mut branch = saved.clone();
+branch.private_memory_mut(0).unwrap()[0] = 42;
+let modified = branch.into_instance();
+let original = saved.into_instance();
+```
+
+The example assumes a nonempty private memory at index zero and a cloneable
+host. Consuming the last owner with `into_instance()` reuses its buffers.
+Consuming one of several owners first copies its private state. The
+consuming round trip also works with a host that cannot be cloned.
+Shared memories and cancellation tokens keep their identities across
+branches. Deadlines remain absolute. To roll back an existing instance
+under its current limits, use `restore` instead.
+
+Run `cargo test --release --test snapshot_cost -- --ignored --nocapture`
+to compare fork, checkpoint clone and first-write latency for 64 KiB and
+4 MiB private memories. Each operation reports 101 samples after warm-up.
 
 ## Limits
 
