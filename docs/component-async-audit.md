@@ -98,3 +98,13 @@ A [paired release run](https://github.com/mkusaka/igata/actions/runs/52752580373
 | 4,096 | 4,205.53, 4,218.83 | 43.97, 46.04 |
 
 These timings measure repeated polling, excluding insertion and removal costs. To reproduce, set `IGATA_BASE` and `IGATA_BIN` to the baseline and candidate compiler executables and run `bash scripts/perf-component-gc.sh wait`.
+
+## Resolution and background work
+
+Both successful task.return and acknowledged task.cancel end the borrow scope. For a direct GC representation the task releases its loan at resolution. The parked stack still traces the raw reference during later collection. [The GC resource test](../tests/fixtures/gc-object.in) consumes the owner while cleanup is suspended and then forces collection before reading the raw representation on the resumed stack. It covers ordinary return, a callback cancellation and explicit legacy stackful cancellation. Call `component_drive()` to advance outstanding cleanup after receiving Ready or Cancelled. A later trap is reported there.
+
+## Preserving structural types
+
+The [task.return rules](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/CanonicalABI.md) check result type equality at runtime. A tuple, a record and a fixed list can have the same flattened representation. Two records can have matching offsets but different field labels. The linker interns structural nodes after the schema depth and expansion checks. Names remain in the compiler. Generated code compares integer identities alongside the canonical memory and encoding. Resource IDs follow instance bindings. Defined type aliases use an instance-local cache and structurally equal nodes share an identity throughout the graph.
+
+The same identities distinguish stream and future payloads. The [task result guest](../tests/guests/task-result.wat) checks separately declared equal records, renamed fields, tuple substitution, reordered flags and a mismatched record hidden inside an absent option. It exercises a mismatched guest drop followed by a valid retry. Host-created endpoints are passed to the wrong export first, then consumed by a matching export.

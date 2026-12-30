@@ -5,6 +5,16 @@ fn main() {
     for _ in 0..32 {
         assert_eq!(vm.invoke_component("wrong", &[]), Err(Trap::InvalidReference));
         assert_eq!(vm.invoke_component("close", &[]), Ok(None));
+        for (source, wrong) in [("take", "take-size"), ("take-size", "take")] {
+            let (reader, writer) = vm.component_channel(source, 0).unwrap();
+            assert_eq!(
+                vm.invoke_component(wrong, &[V::Handle(reader)]),
+                Err(Trap::InvalidReference)
+            );
+            assert_eq!(vm.invoke_component(source, &[V::Handle(reader)]), Ok(None));
+            vm.component_close(writer).unwrap();
+        }
+        assert_eq!(vm.component_channel("read", 0), Err(Trap::InvalidArguments));
         // An independently declared type with identical fields is valid.
         assert_eq!(
             vm.invoke_component("read", &[V::Unsigned(0)]),
