@@ -15,7 +15,11 @@ impl<H:Host> Instance<H> {
         &mut self, id: usize, count: usize, words: &mut [u64; N], high: &mut [u64; N],
         mut report: impl FnMut(usize,usize),
     ) -> Result<u32, Trap> {
-        let f = FUNCS.get(id).ok_or(Trap::UnknownExport)?;
+        let dynamic = id >= FUNCS.len();
+        if dynamic && function_signature(&self.rt, id).is_none() {
+            return Err(Trap::InvalidReference);
+        }
+        let f = dispatch_target(&self.rt,id)?;
         if count != f.params || count > words.len() || f.results > words.len() {
             return Err(Trap::InvalidArguments);
         }
@@ -25,7 +29,8 @@ impl<H:Host> Instance<H> {
         if WIDE {
             self.high.clear();
             self.high.resize(count, 0);
-            for &i in f.vector_params { self.high[i] = high[i]; }
+            if dynamic { self.high.copy_from_slice(&high[..count]); }
+            else { for &i in f.vector_params { self.high[i] = high[i]; } }
         }
         self.rt.trace_ex = None;
         let result = self.dispatch_mode::<true>(id, 0, 0);
@@ -42,7 +47,8 @@ impl<H:Host> Instance<H> {
         if low.len() != f.results { return Err(Trap::InvalidArguments); }
         words[..f.results].copy_from_slice(low);
         if WIDE {
-            for &i in f.vectors { high[i] = self.high[i]; }
+            if dynamic { high[..f.results].copy_from_slice(&self.high[..f.results]); }
+            else { for &i in f.vectors { high[i] = self.high[i]; } }
         }
         Ok(f.results as u32)
     }

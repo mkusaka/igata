@@ -55,6 +55,7 @@ struct Module {
     capi_memories: usize,
     capi_tables: usize,
     capi_refs: Vec<u32>,
+    capi_native: Vec<u32>,
     shared_tables: Vec<usize>,
     wide: bool,
     continuations: std::collections::BTreeMap<u32, u32>,
@@ -824,6 +825,9 @@ fn dispatch_code(code:Option<Code>,rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],pc
 }
 "#);
     }
+    if !m.capi_native.is_empty() {
+        c_api::native_callbacks(&m, &mut support, &mut root, dynamic)?;
+    }
     let mut deps = String::new();
     if shards > 1 {
         output.put(
@@ -890,7 +894,7 @@ native-simd=[]
                     "// @register-import",
                     "let regs=&mut self.values[base..base+f.slots];
                     let hi=if WIDE{&mut self.high[base..base+f.slots]}else{&mut [][..]};
-                    if let Some(result)=self.host.register_import(n,f.params,f.results,regs,hi){return result;}",
+                    if let Some(result)=self.host.register_import(n,self.rt.trace_id,f.params,f.results,regs,hi){return result;}",
                 )
                 .replace(
                     "// @callback-exception",
@@ -898,7 +902,7 @@ native-simd=[]
                 )
                 .replace(
                     "// @escaped-exception",
-                    "self.host.escaped_exception(self.rt.exception(ex)?);",
+                    "self.host.escaped_exception(ex,self.rt.exception(ex)?);",
                 ),
         );
     }

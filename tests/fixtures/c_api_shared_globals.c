@@ -2,6 +2,11 @@
 #include <assert.h>
 #include <pthread.h>
 
+static wasm_trap_t *get(const wasm_val_vec_t *args, wasm_val_vec_t *out) {
+    assert(args->size == 0 && out->size == 1);
+    out->data[0] = WASM_I32_VAL(99);
+    return NULL;
+}
 static void *increment(void *ptr) {
     wasm_func_t *add = (wasm_func_t *)ptr;
     wasm_val_t out;
@@ -51,10 +56,28 @@ int main(void) {
     assert(out.of.i32 == 42);
     assert(!wasm_func_call(left.data[4], &empty, &result) && wasm_ref_same(out.of.ref, obj));
     wasm_val_delete(&out);
+    wasm_functype_t *sig = wasm_functype_new_0_1(wasm_valtype_new_i32());
+    wasm_func_t *native = wasm_func_new(store, sig, get);
+    wasm_val_t fn = igata_ref_value(WASM_FUNCREF, native);
+    wasm_val_vec_t arg = {1, &fn};
+    assert(!wasm_func_call(left.data[6], &arg, &result) && out.of.i32 == 99);
+    wasm_func_delete(native);
+    wasm_functype_delete(sig);
+    assert(!wasm_func_call(left.data[7], &empty, &result));
+    wasm_func_t *created = wasm_ref_as_func(out.of.ref);
+    assert(created && !wasm_func_param_arity(created) && wasm_func_result_arity(created) == 1);
+    wasm_functype_t *shape = wasm_func_type(created);
+    assert(shape && wasm_functype_results(shape)->data[0]->kind == WASM_I32);
+    wasm_functype_delete(shape);
+    assert(!igata_memory_write(a, 2, 1, 19).error);
     wasm_extern_vec_delete(&left);
     wasm_extern_vec_delete(&right);
     wasm_instance_delete(a);
     wasm_instance_delete(b);
+    assert(!wasm_func_call(created, &empty, &result) && out.of.i32 == 42);
+    wasm_global_get(cell, &out);
+    assert(out.of.i32 == 49);
+    wasm_func_delete(created);
     wasm_global_delete(cell);
     wasm_global_delete(bad);
     wasm_global_delete(seed);

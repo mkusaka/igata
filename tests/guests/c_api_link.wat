@@ -1,0 +1,12 @@
+(module
+  (type $word (func (param i32) (result i32)))
+  (import "host" "input" (func $input (type $word)))
+  (export "bound" (func $input))
+  (func (export "run") (type $word)
+    local.get 0 call $input i32.const 1 i32.add)
+  (func (export "load") (result funcref)
+    ref.func $input)
+  (func (export "call") (param i32 funcref) (result i32)
+    local.get 0 local.get 1 ref.cast (ref $word) call_ref $word)
+  (func (export "fail") (type $word)
+    local.get 0 i32.const 0 i32.div_s))

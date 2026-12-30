@@ -24,12 +24,14 @@ static inline wasm_engine_t *wasm_engine_new(void) { return wasm_engine_new_with
 static inline void wasm_engine_delete(wasm_engine_t *e) { free(e); }
 static inline wasm_store_t *wasm_store_new(wasm_engine_t *e) {
     if (!e) return NULL;
-    wasm_store_t *s = (wasm_store_t *)malloc(sizeof *s);
+    wasm_store_t *s = (wasm_store_t *)calloc(1, sizeof *s);
     if (s) { s->limits = e->limits; s->info = NULL; s->instances = NULL; }
     return s;
 }
 static inline void wasm_store_delete(wasm_store_t *s) {
     if (!s) return;
+    for (size_t i = 0; i < s->count; ++i) wasm_extern_delete(s->callbacks[i]);
+    free(s->callbacks);
     while (s->info) {
         igata_host_info_t *item = s->info;
         s->info = item->next;
@@ -308,17 +310,16 @@ static inline wasm_functype_t *wasm_functype_new_3_2(wasm_valtype_t *a0, wasm_va
 static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_globaltype_t *type, const wasm_val_t *value) {
     if (!store || !type || type->kind != WASM_EXTERN_GLOBAL || !value ||
             type->value.kind != value->kind ||
-            (value->kind > IGATA_V128 && (!igata_ref_kind(value->kind) ||
-                !igata_ref_valid(store, 0, value->kind, value->of.ref)))) return NULL;
+            (value->kind > IGATA_V128 && !igata_ref_kind(value->kind))) return NULL;
+    igata_packet_t p;
+    p.words[0] = 0; p.high[0] = 0;
+    if (!igata_pack(store, 0, &p, 0, value)) return NULL;
     wasm_global_t *g = (wasm_global_t *)calloc(1, sizeof *g);
     if (!g) return NULL;
     g->native = (igata_native_t *)calloc(1, sizeof *g->native);
     if (!g->native) { free(g); return NULL; }
     g->native->type = wasm_functype_copy(type);
     if (!g->native->type) { free(g->native); free(g); return NULL; }
-    igata_packet_t p;
-    p.words[0] = 0; p.high[0] = 0;
-    (void)igata_pack(store, 0, &p, 0, value);
     igata_words_t id = igata_abi_global(0, 0, p.words[0], p.high[0]);
     if (id.error) { free(g->native->type); free(g->native); free(g); return NULL; }
     g->raw = id.lo;
@@ -349,8 +350,9 @@ static inline wasm_tag_t *igata_tag_new(wasm_store_t *store, const wasm_tagtype_
     return t;
 }
 static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_tabletype_t *type, wasm_ref_t *init) {
+    uint64_t raw;
     if (!store || !type || type->kind != WASM_EXTERN_TABLE ||
-            !igata_ref_valid(store, init ? init->id : 0, type->element.kind, init)) return NULL;
+            !igata_raw_ref(store, init ? init->id : 0, type->element.kind, init, &raw)) return NULL;
     wasm_table_t *t = (wasm_table_t *)calloc(1, sizeof *t);
     if (!t) return NULL;
     t->native = (igata_native_t *)calloc(1, sizeof *t->native);
@@ -360,7 +362,7 @@ static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_table
     uint32_t max = type->limits.max;
     if (max > store->limits.max_table) max = store->limits.max_table;
     igata_words_t id = igata_abi_table(max, 1, type->limits.min,
-        init ? init->raw : UINT64_MAX, init ? init->id : 0);
+        raw, init ? init->id : 0);
     if (id.error) { free(t->native->type); free(t->native); free(t); return NULL; }
     t->raw = id.lo;
     t->index = SIZE_MAX;
@@ -406,6 +408,7 @@ static inline wasm_func_t *igata_native_new(wasm_store_t *store, const wasm_func
     f->native->type = wasm_functype_copy(type);
     if (!f->native->type) { free(f->native); free(f); return NULL; }
     f->native->refs = 1;
+    f->native->token = 0;
     f->native->plain = plain;
     f->native->callback = callback;
     f->native->env = env;
@@ -458,6 +461,20 @@ static inline bool igata_signature_matches(const igata_signature_t *s, const was
         if ((wasm_valkind_t)s->results[i] != t->results.data[i]->kind) return false;
     return true;
 }
+static inline wasm_trap_t *wasm_func_call(const wasm_func_t *, const wasm_val_vec_t *, wasm_val_vec_t *);
+static inline wasm_trap_t *igata_guest_dispatch(void *context, const wasm_val_vec_t *args, wasm_val_vec_t *results) {
+    return wasm_func_call((const wasm_func_t *)context, args, results);
+}
+static inline bool igata_import_matches(wasm_store_t *store, const igata_import_t *item, const wasm_extern_t *e) {
+    if (!e || e->store != store || wasm_extern_kind(e) != item->kind) return false;
+    if (item->kind != WASM_EXTERN_FUNC) return e->native != NULL;
+    if (e->native) return igata_signature_matches(&item->signature, e->native->type);
+    const igata_signature_t *source = igata_function_signature(e);
+    const igata_signature_t *target = &item->signature;
+    return e->instance && source && source->inputs == target->inputs && source->outputs == target->outputs &&
+        (!source->inputs || !memcmp(source->params, target->params, source->inputs)) &&
+        (!source->outputs || !memcmp(source->results, target->results, source->outputs));
+}
 static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_module_t *m,
         const wasm_extern_vec_t *imports, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
@@ -470,8 +487,7 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
     for (size_t i = 0; i < imports->size; ++i) {
         const wasm_extern_t *e = imports->data[i];
         const igata_import_t *item = &igata_imports[i];
-        if (!e || !e->native || e->native->store != s || wasm_extern_kind(e) != item->kind ||
-                (item->kind == WASM_EXTERN_FUNC && !igata_signature_matches(&item->signature, e->native->type))) {
+        if (!igata_import_matches(s, item, e)) {
             if (trap) *trap = igata_trap(21);
             return NULL;
         }
@@ -487,6 +503,9 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
     }
     for (size_t i = 0; i < imports->size; ++i) {
         if (igata_imports[i].kind != WASM_EXTERN_FUNC) {
+            slots[i].env = retained.data[i];
+        } else if (!retained.data[i]->native) {
+            slots[i].callback = igata_guest_dispatch;
             slots[i].env = retained.data[i];
         } else {
             slots[i].callback = igata_native_dispatch;

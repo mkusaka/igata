@@ -44,4 +44,18 @@
     end)
   (func (export "escape") call $raise)
   (func (export "detail-throw") (param externref)
-    i64.const -1 v128.const i64x2 7 11 local.get 0 throw $internal))
+    i64.const -1 v128.const i64x2 7 11 local.get 0 throw $internal)
+  (func (export "fresh")
+    block $hit
+      try_table (catch_all $hit)
+        call $raise
+      end
+    end
+    i32.const 91 throw $payload)
+  (func (export "after")
+    block $hit
+      try_table (catch_all $hit)
+        call $raise
+      end
+    end
+    unreachable))

@@ -74,6 +74,7 @@ struct Bindings {
     tables: Vec<BoundTable>,
     tags: Vec<u64>,
     payload: Option<Box<Packet>>,
+    forwarded: Vec<(u64,u32)>,
     escaped: Option<Box<Packet>>,
     next_global: usize,
     id: u64,
@@ -101,6 +102,10 @@ impl Drop for TrapSlot {
 impl Bindings {
     fn invoke(&mut self, name: &str, n: usize, args: impl Iterator<Item = u128>) -> Result<Packet, Trap> {
         let index = name.parse::<usize>().map_err(|_| Trap::UnknownImport)?;
+        self.invoke_slot(index, n, args)
+    }
+
+    fn invoke_slot(&mut self, index: usize, n: usize, args: impl Iterator<Item = u128>) -> Result<Packet, Trap> {
         let callback = self.callback.ok_or(Trap::UnknownImport)?;
         if n > ABI_SLOTS {
             return Err(Trap::InvalidArguments);
@@ -136,13 +141,22 @@ impl Bindings {
             20 => Err(Trap::UninitializedElement),
             21 => Err(Trap::UnknownImport),
             24 => {
-                let index = self.tags.iter().position(|&key| key == result.tag)
-                    .ok_or(Trap::InvalidException)?;
-                if result.count as usize != TAG_ARITIES[index] || result.count as usize > ABI_SLOTS {
+                let mut p = result;
+                let tag = if let Some(index) = self.tags.iter().position(|&key| key == p.tag) {
+                    if p.count as usize != TAG_ARITIES[index] || p.count as usize > ABI_SLOTS {
+                        return Err(Trap::InvalidException);
+                    }
+                    index as u32
+                } else if p.tag_index != 0 {
+                    // An unbound provider tag can reach a catch-all but
+                    // must never match the consumer's local tag indices.
+                    p.count = 0;
+                    u32::MAX
+                } else {
                     return Err(Trap::InvalidException);
-                }
-                self.payload = Some(Box::new(result));
-                Err(Trap::HostException(index as u32))
+                };
+                self.payload = Some(Box::new(p));
+                Err(Trap::HostException(tag))
             }
             _ => Err(Trap::InvalidArguments),
         }
@@ -151,13 +165,17 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
-    fn register_import(&mut self, name: &str, params: usize, results: usize, words: &mut [u64], high: &mut [u64])
+    fn register_import(&mut self, name: &str, id: usize, params: usize, results: usize, words: &mut [u64], high: &mut [u64])
         -> Option<Result<(), Trap>>
     {
         let args = words[..params].iter().enumerate().map(|(i, &lo)| {
             u128::from(lo) | (u128::from(high.get(i).copied().unwrap_or_default()) << 64)
         });
-        let result = self.invoke(name, params, args);
+        let result = if name.is_empty() {
+            self.invoke_slot(id, params, args)
+        } else {
+            self.invoke(name, params, args)
+        };
         Some(result.and_then(|packet| {
             if packet.count as usize != results { return Err(Trap::InvalidArguments); }
             words[..results].copy_from_slice(&packet.words[..results]);
@@ -168,10 +186,15 @@ impl Host for Bindings {
     fn callback_exception(&mut self, tag: u32, rt: &mut Runtime) -> Result<Option<u64>, Trap> {
         let Some(p) = self.payload.take() else { return Ok(None); };
         let n = p.count as usize;
-        rt.throw(tag, &p.words[..n], &p.high[..n]).map(Some)
+        let handle = rt.throw(tag, &p.words[..n], &p.high[..n])?;
+        if p.tag_index != 0 {
+            self.forwarded.try_reserve(1).map_err(|_| Trap::ResourceLimitExceeded)?;
+            self.forwarded.push((handle,p.tag_index));
+        }
+        Ok(Some(handle))
     }
 
-    fn escaped_exception(&mut self, ex: &igata_guest::GuestException) {
+    fn escaped_exception(&mut self, handle: u64, ex: &igata_guest::GuestException) {
         if ex.low.len() > ABI_SLOTS || ex.high.len() > ABI_SLOTS { return; }
         let mut packet = Box::new(Packet {
             count: ex.low.len() as u32, error: 22,
@@ -180,6 +203,10 @@ impl Host for Bindings {
         });
         packet.words[..ex.low.len()].copy_from_slice(&ex.low);
         packet.high[..ex.high.len()].copy_from_slice(&ex.high);
+        if let Some(&(_,slot)) = self.forwarded.iter().rev().find(|&&(raw,_)| raw == handle) {
+            packet.tag_index = u32::MAX;
+            packet.tag = u64::from(slot);
+        }
         self.escaped = Some(packet);
     }
     fn bound_tags(&self) -> Vec<u64> { self.tags.clone() }
@@ -331,7 +358,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, escaped: None, next_global: 0 };
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, forwarded: Vec::new(), escaped: None, next_global: 0 };
         for &(slot, local) in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
@@ -402,6 +429,23 @@ pub extern "C" fn igata_abi_drop(id: u64) {
     }
 }
 
+fn dynamic_type(rt: &Runtime, raw: u64) -> Result<(usize,usize), Trap> {
+    let index = usize::try_from(raw).map_err(|_| Trap::InvalidReference)?;
+    if index < igata_guest::SIGNATURES.len() || raw >> 59 != 0 { return Err(Trap::InvalidReference); }
+    let signature = igata_guest::function_signature(rt,index).ok_or(Trap::InvalidReference)?;
+    let ty = DYNAMIC_SIGS.iter().position(|&s| s == signature).ok_or(Trap::InvalidReference)?;
+    Ok((index,RESOURCES.len()+ty))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_dynamic_type(id:u64, raw:u64) -> Status {
+    status(|| {
+        let guest = instance(id)?;
+        let vm = guest.lock()?;
+        Ok(dynamic_type(&vm.rt,raw)?.1 as u64)
+    })
+}
+
 type Trace = extern "C" fn(usize, usize, u32, usize, usize);
 static TRACE_OFFSETS: &[u8] = include_bytes!("../offsets.bin");
 
@@ -409,12 +453,20 @@ static TRACE_OFFSETS: &[u8] = include_bytes!("../offsets.bin");
 pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot: usize, trace: usize, report: Option<Trace>) -> Packet {
     let _scope = TrapSlot::enter(slot);
     let mut invoke = || {
-        let Some(&Resource::Function(target)) = RESOURCES.get(index) else {
-            return Err(Trap::InvalidArguments);
-        };
         let guest = instance(id)?;
         let mut vm = guest.lock()?;
+        let target = match RESOURCES.get(index) {
+            Some(&Resource::Function(target)) => target,
+            None => {
+                let (target,slot) = dynamic_type(&vm.rt, packet.tag)?;
+                if slot != index { return Err(Trap::InvalidReference); }
+                packet.tag = 0;
+                target
+            }
+            _ => return Err(Trap::InvalidArguments),
+        };
         vm.host.escaped = None;
+        vm.host.forwarded.clear();
         let context = vm.host.context;
         let frame = |id:usize, pc:usize| {
             let Some(report) = report else { return; };

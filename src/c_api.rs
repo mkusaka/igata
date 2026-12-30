@@ -116,9 +116,9 @@ pub(super) fn with_tables(runtime: &str) -> String {
         .replace(
             "pub trait Host {",
             "pub trait Host {
-             fn register_import(&mut self, _:&str, _:usize, _:usize, _:&mut[u64], _:&mut[u64])->Option<Result<(),Trap>> { None }
+             fn register_import(&mut self, _:&str, _:usize, _:usize, _:usize, _:&mut[u64], _:&mut[u64])->Option<Result<(),Trap>> { None }
              fn callback_exception(&mut self, _:u32, _:&mut Runtime) -> Result<Option<u64>,Trap> { Ok(None) }
-             fn escaped_exception(&mut self, _:&GuestException) {}
+             fn escaped_exception(&mut self, _:u64, _:&GuestException) {}
              fn bound_tags(&self) -> Vec<u64> { Vec::new() }
              fn bind_tables(&self, _: &mut Runtime) -> Result<(),Trap> { Err(Trap::UnknownImport) }",
         )
@@ -207,6 +207,7 @@ impl Adapter {
         m.capi_trace = true;
         let mut offsets = Vec::new();
         let mut ranges = String::new();
+        let mut plain = Vec::new();
         let mut exports = Vec::new();
         let mut refs = std::collections::BTreeSet::new();
         let mut exposes_refs = false;
@@ -224,6 +225,24 @@ impl Adapter {
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
             match payload? {
+                Payload::TypeSection(types) => {
+                    for group in types {
+                        let group = group?;
+                        let single = group.types().len() == 1;
+                        for ty in group.types() {
+                            plain.push(
+                                single
+                                    && ty.is_final
+                                    && ty.supertype_idxs.is_empty()
+                                    && !ty.composite_type.shared
+                                    && matches!(
+                                        ty.composite_type.inner,
+                                        wasmparser::CompositeInnerType::Func(_)
+                                    ),
+                            );
+                        }
+                    }
+                }
                 Payload::CodeSectionEntry(body) => {
                     // Keep the original byte offsets even for deduplicated
                     // bodies. Program counters exclude fp16 padding bytes.
@@ -462,6 +481,32 @@ impl Adapter {
         );
         references.push_str(&ids);
         references.push_str("    {UINT32_MAX,0}};\n");
+        references.push_str("static const igata_signature_t igata_callbacks[]={\n");
+        if exposes_refs {
+            let mut seen = std::collections::BTreeSet::new();
+            for (i, eligible) in plain.into_iter().enumerate() {
+                if !eligible || m.private.contains(&i) || !seen.insert(m.canonical(i as u32)) {
+                    continue;
+                }
+                let ty = &m.types[i];
+                let (Ok(args), Ok(results)) = (types(ty.params()), types(ty.results())) else {
+                    continue;
+                };
+                slots = slots.max(ty.params().len()).max(ty.results().len());
+                m.capi_native.push(i as u32);
+                m.wide |=
+                    ty.params().contains(&ValType::V128) || ty.results().contains(&ValType::V128);
+                writeln!(
+                    references,
+                    "    {{NULL,0,{args},{},{results},{}}},",
+                    ty.params().len(),
+                    ty.results().len()
+                )?;
+            }
+        }
+        references.push_str("    {NULL,0,NULL,0,NULL,0}};\n");
+        let sigs: Vec<_> = m.capi_native.iter().map(|&t| m.canonical(t)).collect();
+        writeln!(functions, "static DYNAMIC_SIGS:&[usize]=&{sigs:?};")?;
         writeln!(functions, "const ABI_SLOTS:usize={slots};")?;
         writeln!(
             functions,
@@ -546,6 +591,7 @@ igata-guest = { path = ".." }
                 .replace("/* imports */", &imports)
                 .replace("/* entities */", &entities)
                 .replace("/* resources */", include_str!("c_api/resources.h"))
+                .replace("/* callbacks */", include_str!("c_api/callbacks.h"))
                 .replace("/* frames */", include_str!("c_api/frames.h"))
                 .replace("/* module */", include_str!("c_api/module.h"))
                 .replace("/* types */", include_str!("c_api/types.h"))
@@ -555,4 +601,61 @@ igata-guest = { path = ".." }
         files.put(&dir.join("igata.hpp"), include_str!("c_api/igata.hpp"))?;
         Ok(())
     }
+}
+
+// A store token encodes a signature ordinal and the C-owned callback
+// slot. Host pointers never enter the guest or the Rust runtime.
+pub(super) fn native_callbacks(
+    m: &super::Module,
+    support: &mut String,
+    root: &mut String,
+    dynamic: bool,
+) -> Res<()> {
+    let signatures: Vec<_> = m.capi_native.iter().map(|&t| m.canonical(t)).collect();
+    writeln!(
+        support,
+        "#[inline]pub fn callback_type(id:usize)->Option<usize>{{
+            let raw=id as u64;
+            if raw>>59!=7{{return None;}}
+            Some(((raw>>32)&0x7ff_ffff) as usize)
+        }}
+        const CALLBACK_SIGS:&[usize]=&{signatures:?};
+        #[inline]pub fn function_signature(rt:&Runtime,id:usize)->Option<usize>{{
+            if let Some(i)=callback_type(id){{return CALLBACK_SIGS.get(i).copied()}}
+            base_signature(rt,id)
+        }}"
+    )?;
+    if dynamic {
+        *support = support.replace(
+            "pub use dynamic::function_signature;",
+            "use dynamic::function_signature as base_signature;",
+        );
+        *root = root.replace(
+            "let (params, results, slots) = match dynamic::layout(rt, id)? {",
+            "if let Some(i)=callback_type(id){return CALLBACKS.get(i).copied().ok_or(Trap::InvalidReference)}
+             let (params, results, slots) = match dynamic::layout(rt, id)? {",
+        );
+    } else {
+        *support = support.replace(
+            "pub fn function_signature(_: &Runtime,i:usize)",
+            "fn base_signature(_: &Runtime,i:usize)",
+        );
+        *root = root.replace(
+            "{Ok(&FUNCS[id])}",
+            "{if let Some(i)=callback_type(id){return CALLBACKS.get(i).ok_or(Trap::InvalidReference)}Ok(&FUNCS[id])}",
+        );
+    }
+    root.push_str("static CALLBACKS:&[Func]=&[\n");
+    for &i in &m.capi_native {
+        let ty = &m.types[i as usize];
+        let p = ty.params().len();
+        let r = ty.results().len();
+        writeln!(
+            root,
+            "Func{{vector_params:&[],vectors:&[],vector_abi:false,params:{p},results:{r},slots:{},code:None,import:Some((\"igata.callback\",\"\"))}},",
+            p.max(r)
+        )?;
+    }
+    root.push_str("];\n");
+    Ok(())
 }

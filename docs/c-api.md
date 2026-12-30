@@ -78,6 +78,12 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+A same-store instance can also import a matching function exported by
+another instance of the compiled module. The importer retains the
+provider. Re-exporting that function or returning it through `ref.func`
+preserves its identity. Nested traps include both sets of Wasm frames.
+See the [linking example](../tests/fixtures/c_api_link.c).
+
 The standard `wasm_instance_new` path supports `wasm_instance_copy` and
 instance reference casts. Module and trap references also support
 identity comparison, store metadata and owned copies through
@@ -126,6 +132,11 @@ or exported tag, use `igata_exception_matches(trap, tag)` to verify its
 identity. `igata_exception_payload(trap)` returns a borrowed vector.
 A trap copy owns its own vector and references. Unexported private tags
 and instantiation failures report the trap code without that payload.
+A linked guest can catch an exception raised by a provider with the
+same imported tag. A different tag with the same signature reaches
+only a catch-all. When the exception escapes the consumer during
+the same invocation, the caller receives the provider's payload and
+the combined trace. A newly raised exception retains its own payload.
 The [C example](../tests/fixtures/c_api_tags.c) tests both directions,
 including v128, externref, aliased tags and copied trap ownership.
 
@@ -258,8 +269,26 @@ The incoming reference is borrowed for a function call or a global write.
 Callbacks receive borrowed arguments and transfer ownership of their results.
 Use `wasm_val_copy` when returning an input reference from a callback. Each
 instance has its own identity before start runs. Another instance's guest-local
-references and stand-alone native functions cannot be inserted into its tables, globals
-or calls. The adapter never passes a host address to guest code.
+references cannot be inserted into its tables, globals or calls.
+The adapter never passes a host address to guest code.
+
+On 64-bit hosts, a same-store native function can also enter the guest
+as a funcref without a corresponding import. It can be called when its
+signature matches an ordinary final non-shared function type in the
+module. Other signatures can round trip through untyped funcref slots. The first
+conversion retains the callback at store scope, so deleting a native
+function handle leaves table and global entries callable. Store deletion
+releases these callbacks. Serialize first registrations and store
+destruction. The [callback example](../tests/fixtures/c_api_callbacks.c)
+covers same-signature callbacks, indirect calls, typed tail calls,
+vector arguments and results, and mismatched signatures.
+
+A returned `func.new` reference with a representable signature can be
+cast with `wasm_ref_as_func`, inspected with `wasm_func_type` and called
+directly. Its handle retains the defining instance. The
+[shared-global fixture](../tests/fixtures/c_api_shared_globals.c) mutates
+the source bytes and releases both instances before invoking the saved
+body to check snapshot and environment identity.
 
 Call `wasm_val_delete` on owned results from guest calls, C++ `instance::call`
 and global reads. It releases a reference handle and does nothing for a

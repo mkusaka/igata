@@ -186,13 +186,14 @@ static inline wasm_ref_t *wasm_table_get(const wasm_table_t *t, wasm_table_size_
 }
 static inline bool igata_table_store(wasm_table_t *t, uint32_t op, uint32_t i, const wasm_ref_t *ref) {
     if (wasm_extern_kind(t) != WASM_EXTERN_TABLE) return false;
+    uint64_t raw;
     if (t->native) {
         uint64_t owner = ref ? ref->id : 0;
-        if (!igata_ref_valid(t->store, owner, t->native->type->element.kind, ref)) return false;
-        return !igata_abi_table(t->raw, op + 2, i, ref ? ref->raw : UINT64_MAX, owner).error;
+        if (!igata_raw_ref(t->store, owner, t->native->type->element.kind, ref, &raw)) return false;
+        return !igata_abi_table(t->raw, op + 2, i, raw, owner).error;
     }
-    if (!igata_ref_valid(t->store, t->id, igata_entities[t->index].value, ref)) return false;
-    return !igata_abi_resource(t->id, t->index, op, i, ref ? ref->raw : UINT64_MAX).error;
+    if (!igata_raw_ref(t->store, t->id, igata_entities[t->index].value, ref, &raw)) return false;
+    return !igata_abi_resource(t->id, t->index, op, i, raw).error;
 }
 static inline bool wasm_table_set(wasm_table_t *t, wasm_table_size_t i, wasm_ref_t *ref) {
     return igata_table_store(t, 2, i, ref);
