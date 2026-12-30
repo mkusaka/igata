@@ -41,6 +41,7 @@ impl<H: Host> Instance<H> {
         next.scheduler.legacy_wait_cancellation = current.scheduler.legacy_wait_cancellation;
         next.scheduler.locked_down = current.scheduler.locked_down;
         next.scheduler.legacy_trap_recovery = current.scheduler.legacy_trap_recovery;
+        next.scheduler.discard_error_messages = current.scheduler.discard_error_messages;
         next.scheduler.parked_handles = handles - (next.entries.len() + next.scheduler.count());
         next.scheduler.parked_errors = errors - next.scheduler.error_bytes;
         // Preserve monotonic host token identity and aggregate reentry depth.

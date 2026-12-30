@@ -178,6 +178,10 @@ fn run_fixture(name: &str, driver: &str) {
 }
 
 fn run_input(name: &str, input: &std::path::Path, driver: &str) {
+    run_profile(name, input, driver, "full");
+}
+
+fn run_profile(name: &str, input: &std::path::Path, driver: &str, profile: &str) {
     use std::{fs, process::Command};
     let tmp = Scratch::new(name);
     let dir = &tmp.0;
@@ -186,6 +190,7 @@ fn run_input(name: &str, input: &std::path::Path, driver: &str) {
         dir,
         &igata::Options {
             split_crates: if name == "resource" { 1 } else { 3 },
+            wasm_profile: profile.into(),
             ..Default::default()
         },
     )
@@ -993,5 +998,23 @@ fn static_root_imports_validate_unused_contracts_and_execute() {
             assert_eq!(vm.invoke_component("job#step", &[]), Ok(Some(V::Unsigned(73))));
         }
     "#,
+    );
+}
+
+#[test]
+fn error_contexts_obey_language_profile() {
+    let input = std::path::Path::new("tests/guests/error-policy.wat");
+    run_input("error-full", input, include_str!("fixtures/error-full.in"));
+    run_profile(
+        "error-deterministic",
+        input,
+        include_str!("fixtures/error-deterministic.in"),
+        "deterministic",
+    );
+    run_profile(
+        "gc-error-deterministic",
+        std::path::Path::new("tests/guests/gc-channel.wat"),
+        include_str!("fixtures/gc-error-deterministic.in"),
+        "deterministic",
     );
 }

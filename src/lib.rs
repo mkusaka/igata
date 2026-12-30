@@ -1270,6 +1270,11 @@ native-simd=[]
     let bindings: Option<String> = None;
     if let Some(source) = bindings {
         writeln!(root, "static CM_CLOSURES:&[u8]=&{:?};", m.cm_closures)?;
+        writeln!(
+            root,
+            "const CM_DETERMINISTIC:bool={};",
+            o.wasm_profile == "deterministic"
+        )?;
         root.push_str(&source);
     } else {
         root.push_str(include_str!("core_import.in"));

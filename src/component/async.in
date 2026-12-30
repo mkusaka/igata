@@ -565,6 +565,12 @@ impl<H: Host> Instance<H> {
             std::thread::yield_now();
         }
     }
+    /// Skip lifting error-context.new strings. Deterministic guests
+    /// always discard them, regardless of this host preference.
+    pub fn set_discard_error_messages(&mut self, discard: bool) {
+        self.scheduler().discard_error_messages = discard;
+    }
+
     fn new_error(&mut self, msg: String) -> R<u32> {
         let total = self
             .scheduler()
@@ -769,7 +775,9 @@ impl<H: Host> Instance<H> {
             }
             ErrorNew(sig, boxed) => {
                 let mut budget = MAX_BYTES;
-                let value = if sig.gc {
+                let value = if CM_DETERMINISTIC || self.scheduler().discard_error_messages {
+                    V::String(String::new())
+                } else if sig.gc {
                     let (_, slots) = gc_shape(GC_LOWERS[index])?;
                     self.gc_lift(sig, T::String, slots[0], args[0], &mut budget)?
                 } else {
