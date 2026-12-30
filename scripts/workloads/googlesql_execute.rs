@@ -17,11 +17,11 @@ use values::{arithmetic, ieee, like, nan, number, substring};
 
 #[path = "googlesql_bytes.rs"]
 mod binary;
+#[path = "googlesql_protection.rs"]
+mod protection;
 #[path = "googlesql_proto.rs"]
 mod proto;
-#[path="googlesql_protection.rs"]
-mod protection;
-pub use protection::{KeyInput,KeyProvider};
+pub use protection::{KeyInput, KeyProvider};
 pub use proto::SqlUuid;
 #[path = "googlesql_regex.rs"]
 mod pattern;
@@ -431,7 +431,7 @@ struct Routines {
     definitions: Vec<(String, Rc<str>, DefinitionKind)>,
     procedures: BTreeMap<String, Rc<Procedure>>,
 }
-#[derive(Clone,Default)]
+#[derive(Clone, Default)]
 struct Session {
     provider: Option<Rc<dyn KeyProvider>>,
     user: String,
@@ -445,7 +445,11 @@ impl Database {
         attributes: BTreeMap<String, String>,
     ) -> ResultOf<Self> {
         let mut db = Self::new(tables)?;
-        db.routines.session = Rc::new(Session { user, attributes,provider:None });
+        db.routines.session = Rc::new(Session {
+            user,
+            attributes,
+            provider: None,
+        });
         db.analyzer.session = db.routines.session.clone();
         Ok(db)
     }
@@ -583,7 +587,7 @@ enum Expr {
     Field(Box<Expr>, usize),
     ProtoField(Box<Expr>, String, bool),
     Context(Rc<Session>, Box<Expr>),
-    Protect(Rc<Session>,String,Vec<Expr>,bool),
+    Protect(Rc<Session>, String, Vec<Expr>, bool),
     Ref(Column),
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
@@ -748,9 +752,12 @@ impl Expr {
                         .collect::<ResultOf<_>>()?,
                 ));
             }
-            Self::Protect(session,name,args,safe)=>{
-                let values=args.iter().map(|e|e.eval(row,tables)).collect::<ResultOf<Vec<_>>>()?;
-                return Self::call_result(protection::eval(session,name,&values,tables),*safe);
+            Self::Protect(session, name, args, safe) => {
+                let values = args
+                    .iter()
+                    .map(|e| e.eval(row, tables))
+                    .collect::<ResultOf<Vec<_>>>()?;
+                return Self::call_result(protection::eval(session, name, &values, tables), *safe);
             }
             Self::Context(session, key) => {
                 return match key.eval(row, tables)? {
