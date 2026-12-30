@@ -152,7 +152,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
         // MATCH_RECOGNIZE and caller-provided session attributes.
-        14069, 168, 13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120,
+        14069, 168, 24, 13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120,
         14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029,
         13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027,
         14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009,
@@ -581,6 +581,7 @@ impl Analyzer {
             }
             9 => {
                 let (name, mut args, safe) = self.function(node)?;
+                if protection::supports(&name){return Ok(Expr::Protect(self.session.clone(),name,args,safe))}
                 if name == "session_user" {
                     return Ok(Expr::Literal(Text(self.session.user.clone())));
                 }
