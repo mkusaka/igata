@@ -90,6 +90,7 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
             return binary_geometry(&bytes)
         }
         ("st_asbinary",[v])=>{let mut out=vec![];write_binary(&read(v)?,&mut out)?;return Ok(Bytes(out))}
+        ("st_union",[Array(values)])=>return combine(values),
         ("st_geogpoint",[x,y])=>return output(point(real(x)?,real(y)?)?),
         ("st_geogfromtext"|"st_geogfromgeojson"|"st_geogfrom",[Text(s),opts @ ..]) if opts.iter().all(|v|v==&Bool(false))=>return from_text(s),
         ("st_geogpointfromgeohash",[Text(s)])=>return output(unhash(s)?),
@@ -155,11 +156,15 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
             let p=p()?;let level=match opts{[Int(n)] if (0..=30).contains(n)=>*n as u64,[]=>30,_=>return Err("invalid S2 level".into())};
             Ok(Int(CellID::from(LatLng::from_degrees(p.y(),p.x())).parent(level).0 as i64))
         }
-        ("st_distance"|"st_maxdistance",[b,opts @ ..])=>{
-            let a=p()?;let b=single(&read(b)?)?;
-            number(if opts==[Bool(true)]{Geodesic.distance(a,b)}else{dist(a,b)})
+        ("st_distance"|"st_maxdistance"|"st_hausdorffdistance"|"st_dwithin"|"st_hausdorffdwithin",[v,opts @ ..])=>{
+            let other=read(v)?;
+            let within=name.ends_with("within");
+            if g.coords_count()==0||other.coords_count()==0{return Ok(if within{Bool(false)}else{Null})}
+            let flag=opts.last()==Some(&Bool(true));
+            let distance=if name=="st_distance"&&flag{Geodesic.distance(p()?,single(&other)?)}else{metric(name,&g,&other,flag&&name.starts_with("st_hausdorff"))?};
+            if within{Ok(Bool(distance<=real(opts.first().ok_or("missing threshold")?)?))}else{number(distance)}
         }
-        ("st_dwithin",[b,d,..])=>Ok(Bool(dist(p()?,single(&read(b)?)?)<=real(d)?)),
+        ("st_linesubstring",[a,b])=>sliced(line()?,real(a)?,real(b)?),
         ("st_azimuth",[b])=>bearing(p()?,single(&read(b)?)?).map_or(Ok(Null),number),
         ("st_angle",[b,c])=>{
             let b=single(&read(b)?)?;let c=single(&read(c)?)?;
@@ -185,7 +190,7 @@ pub(super) fn eval(name:&str,args:&[Value])->ResultOf<Value>{
         ("st_makepolygon",[])=>output(Polygon::new(line()?.clone(),vec![])),
         ("st_exteriorring",[])=>if let G::Polygon(poly)=g{output(poly.exterior().clone())}else{Err("expected polygon".into())},
         ("st_interiorrings",[])=>if let G::Polygon(poly)=g{Ok(Array(poly.interiors().iter().cloned().map(output).collect::<ResultOf<_>>()?))}else{Err("expected polygon".into())},
-        ("st_centroid",[])=>g.centroid().map_or(Ok(Null),output),
+        ("st_centroid",[])=>center(&g),
         ("st_convexhull",[])=>output(g.convex_hull()),
         ("st_boundingbox",[])=>if let Some(r)=g.bounding_rect(){Ok(Struct(vec![("xmin".into(),number(r.min().x)?),("ymin".into(),number(r.min().y)?),("xmax".into(),number(r.max().x)?),("ymax".into(),number(r.max().y)?)]))}else{Ok(Null)},
         ("st_lineinterpolatepoint",[f])=>{
@@ -403,5 +408,105 @@ fn geographic_binary_roundtrip()->ResultOf<()>{
     let mut db=Database::new(vec![])?;
     let r=db.query("SELECT ST_X(ST_GEOGFROMWKB('00000000013FF00000000000004000000000000000')),ST_Y(ST_GEOGFROMWKB(ST_ASBINARY(ST_GEOGPOINT(3,4))))")?;
     assert_eq!(r.rows,[vec![number(1.)?,number(4.)?]]);
+    Ok(())
+}
+
+fn combine(values:&[Value])->ResultOf<Value>{
+    let mut gs=vec![];
+    for v in values {
+        if v!=&Null {parts(&read(v)?,&mut gs)}
+    }
+    if gs.is_empty(){return output(G::GeometryCollection(geo::GeometryCollection(vec![])))}
+    if gs.iter().all(|g|matches!(g,G::Point(_))){
+        let mut pts=gs.into_iter().map(|g|single(&g)).collect::<ResultOf<Vec<_>>>()?;
+        pts.sort_unstable_by(|a,b|a.x().total_cmp(&b.x()).then(a.y().total_cmp(&b.y())));
+        pts.dedup();
+        if pts.len()==1{return output(pts[0])}
+        return output(geo::MultiPoint(pts))
+    }
+    // Balanced overlay keeps a long list of disjoint regions shallow.
+    while gs.len()>1{
+        let mut next=Vec::with_capacity(gs.len().div_ceil(2));
+        let mut it=gs.into_iter();
+        while let Some(a)=it.next(){
+            next.push(if let Some(b)=it.next(){read(&topology("st_union",&a,&b)?)?}else{a});
+        }
+        gs=next;
+    }
+    output(gs.remove(0))
+}
+
+pub(super) fn aggregate(name:&str,items:&Value)->ResultOf<Value>{
+    let Array(values)=items else{return Ok(Null)};
+    if name=="st_union_agg"{return combine(values)}
+    let mut all=vec![];for v in values{parts(&read(v)?,&mut all)}
+    if all.is_empty(){return Ok(Null)}
+    let g=G::GeometryCollection(geo::GeometryCollection(all));
+    if name=="st_extent"{return eval("st_boundingbox",&[output(g)?])}
+    center(&g)
+}
+fn center(g:&G)->ResultOf<Value>{
+    if g.coords_count()==0{return Ok(Null)}
+    let mut flat=vec![];parts(g,&mut flat);
+    let o=origin_for(g,g)?;
+    if flat.iter().all(|x|matches!(x,G::Point(_))){return output(o)}
+    let local=project(g,o,false)?;
+    let c=local.centroid().ok_or("undefined centroid")?;
+    output(project(&G::Point(c),o,true)?)
+}
+fn locate(l:&LineString,f:f64)->ResultOf<P>{
+    if !(0.0..=1.).contains(&f){return Err("fraction outside [0,1]".into())}
+    let mut d=f*length(l);
+    for edge in l.lines(){
+        let a=edge.start.into();let b=edge.end.into();let n=dist(a,b);
+        if d==0.{return Ok(a)}
+        if d==n{return Ok(b)}
+        if d<n{return along(a,bearing(a,b).ok_or("undefined azimuth")?,d)}
+        d-=n
+    }
+    Ok(P::from(*l.0.last().ok_or("empty line")?))
+}
+fn sliced(l:&LineString,start:f64,end:f64)->ResultOf<Value>{
+    if start>end{return Err("reversed substring bounds".into())}
+    let a=locate(l,start)?;if start==end{return output(a)}
+    let b=locate(l,end)?;let mut line=vec![a.0];let mut d=0.;let len=length(l);
+    for e in l.lines(){d+=dist(e.start.into(),e.end.into());if d>start*len && d<end*len{line.push(e.end)}}
+    line.push(b.0);output(LineString(line))
+}
+fn distance_to(p:P,g:&G)->ResultOf<f64>{
+    match g{
+        G::Point(q)=>Ok(dist(p,*q)),G::LineString(l)=>Ok(nearest(l,p)?.0),
+        G::Polygon(poly)=>{
+            if topology("st_covers",g,&G::Point(p))?==Bool(true){return Ok(0.)}
+            let mut d=nearest(poly.exterior(),p)?.0;
+            for hole in poly.interiors(){d=d.min(nearest(hole,p)?.0)}Ok(d)
+        }
+        _=>{let mut flat=vec![];parts(g,&mut flat);let mut d=f64::INFINITY;
+            for member in flat{d=d.min(distance_to(p,&member)?)}Ok(d)}
+    }
+}
+fn metric(name:&str,a:&G,b:&G,directed:bool)->ResultOf<f64>{
+    if a.coords_count().saturating_mul(b.coords_count())>2_000_000{return Err("geographic comparison budget exceeded".into())}
+    if name=="st_maxdistance"{
+        let mut d=0.0_f64;
+        for x in a.coords_iter(){for y in b.coords_iter(){d=d.max(dist(x.into(),y.into()))}}
+        return Ok(d)
+    }
+    let hausdorff=name.starts_with("st_hausdorff");
+    if !hausdorff && !matches!(a,G::Point(_)) && !matches!(b,G::Point(_)) && topology("st_intersects",a,b)?==Bool(true){return Ok(0.)}
+    let mut d=if hausdorff{0.0}else{f64::INFINITY};
+    for (u,v) in [(a,b),(b,a)]{
+        for c in u.coords_iter(){let n=distance_to(c.into(),v)?;d=if hausdorff{d.max(n)}else{d.min(n)}}
+        if directed{break}
+    }
+    Ok(d)
+}
+#[test]
+fn geographic_groups()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ST_X(ST_CENTROID_AGG(ST_GEOGPOINT(x,0))),ST_NUMGEOMETRIES(ST_UNION_AGG(ST_GEOGPOINT(x,0))) FROM UNNEST([-10,10,-10,10]) x")?;
+    assert_eq!(r.rows,[vec![number(0.)?,Int(2)]]);
+    let r=db.query("SELECT ST_NUMPOINTS(ST_LINESUBSTRING(ST_GEOGFROMTEXT('LINESTRING(0 0,10 0,20 0)'),0.25,0.75)),ST_DWITHIN(ST_GEOGPOINT(10,0),ST_GEOGFROMTEXT('LINESTRING(0 0,20 0)'),1)")?;
+    assert_eq!(r.rows,[vec![Int(3),Bool(true)]]);
     Ok(())
 }

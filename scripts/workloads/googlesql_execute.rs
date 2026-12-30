@@ -1418,7 +1418,7 @@ impl Accumulator {
                     self.count + 1,
                 );
             }
-            ("array_agg", _) => {
+            ("array_agg" | "st_centroid_agg" | "st_union_agg" | "st_extent", _) => {
                 if let Array(items) = &mut self.value {
                     items.push(v)
                 } else {
@@ -1486,6 +1486,7 @@ impl Accumulator {
                 .distribution
                 .as_ref()
                 .map_or(Ok(Null), |s| s.finish(name)),
+            "st_centroid_agg" | "st_union_agg" | "st_extent" => geography::aggregate(&func.name,&self.value),
             "$count_star" | "count" | "countif" => Ok(Int(self.count)),
             "sum" | "avg" if self.count == 0 => Ok(Null),
             "sum" | "avg" if self.interval.is_some() => self

@@ -412,7 +412,7 @@ fn run() -> Result<(), String> {
                     Value::Int(i) => i.to_string(),
                     Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),
-                    Value::Geography(wkt) => escape(wkt),
+                    Value::Geography(wkt) => escape(&wkt),
                     Value::Json(j) => escape(&j.to_string()),
                     Value::Numeric(n) => n.to_string(),
                     Value::Bytes(b) => base64(&b),
