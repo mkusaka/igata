@@ -1020,6 +1020,10 @@ fn center(g: &G) -> ResultOf<Value> {
     }
     let mut flat = vec![];
     parts(g, &mut flat);
+    // An identity centroid must preserve the input coordinates exactly.
+    if let [G::Point(p)] = flat.as_slice() {
+        return output(*p);
+    }
     let o = origin_for(g, g)?;
     if flat.iter().all(|x| matches!(x, G::Point(_))) {
         return output(o);
@@ -1475,47 +1479,98 @@ fn geographic_neighbors() -> ResultOf<()> {
 }
 
 #[test]
-fn geographic_catalog_and_predicates()->ResultOf<()>{
-    let mut db=Database::new(vec![Table{
-        name:"places".into(), columns:vec![("p".into(),Type::Geography)],
-        rows:vec![vec![from_text("POINT (1 2)")?]],
+fn geographic_catalog_and_predicates() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "places".into(),
+        columns: vec![("p".into(), Type::Geography)],
+        rows: vec![vec![from_text("POINT (1 2)")?]],
     }])?;
     let r=db.query("SELECT ST_X(ST_CENTROID(p)),ST_Y(p),ST_ISCLOSED(p),ST_GEOMETRYTYPE(p),ST_DIMENSION(p),ST_ISEMPTY(ST_BOUNDARY(p)) FROM places")?;
-    assert_eq!(r.rows,[vec![number(1.)?,number(2.)?,Bool(true),Text("ST_Point".into()),Int(0),Bool(true)]]);
+    assert_eq!(
+        r.rows,
+        [vec![
+            number(1.)?,
+            number(2.)?,
+            Bool(true),
+            Text("ST_Point".into()),
+            Int(0),
+            Bool(true)
+        ]]
+    );
     let r=db.query("WITH t AS (SELECT ST_GEOGFROMTEXT('POLYGON ((0 0,4 0,4 4,0 4,0 0))') AS g,ST_GEOGPOINT(1,2) AS p)
         SELECT ST_INTERSECTS(g,p),ST_COVERS(g,p),ST_COVEREDBY(p,g),ST_WITHIN(p,g),ST_TOUCHES(p,g),ST_DISJOINT(p,g),ST_EQUALS(p,p),ST_INTERSECTSBOX(p,0,0,2,3),ST_ISCOLLECTION(g),ST_AREA(g)>0,ST_PERIMETER(g)>0,ST_ISRING(ST_EXTERIORRING(g)),ARRAY_LENGTH(ST_INTERIORRINGS(g)) FROM t")?;
-    assert_eq!(r.rows,[vec![Bool(true),Bool(true),Bool(true),Bool(true),Bool(false),Bool(false),Bool(true),Bool(true),Bool(false),Bool(true),Bool(true),Bool(true),Int(0)]]);
+    assert_eq!(
+        r.rows,
+        [vec![
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Bool(false),
+            Bool(false),
+            Bool(true),
+            Bool(true),
+            Bool(false),
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Int(0)
+        ]]
+    );
     Ok(())
 }
 
 #[test]
-fn geographic_line_metrics()->ResultOf<()>{
-    let mut db=Database::new(vec![])?;
+fn geographic_line_metrics() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
     let r=db.query("WITH t AS (SELECT ST_GEOGFROMTEXT('LINESTRING(0 0,2 0,4 0)') g,ST_GEOGPOINT(2,1) p)
         SELECT ST_X(ST_STARTPOINT(g)),ST_X(ST_ENDPOINT(g)),ST_X(ST_POINTN(g,-2)),ST_LENGTH(g),ST_LINELOCATEPOINT(g,p),ST_X(ST_CLOSESTPOINT(g,p)),ST_MAXDISTANCE(g,p),ST_HAUSDORFFDISTANCE(g,g),ST_HAUSDORFFDWITHIN(g,g,1),ST_NUMPOINTS(ST_SIMPLIFY(g,100)),ARRAY_LENGTH(ST_DUMPPOINTS(g)),ST_DISTANCE(g,p) FROM t")?;
-    let v=&r.rows[0];
-    for (i,want) in [(0,0.),(1,4.),(2,2.),(3,444780.32),(4,0.5),(5,2.),(7,0.),(11,111195.08)]{assert!((real(&v[i])?-want).abs()<0.05,"{i} {:?}",v[i]);}
-    assert_eq!(&v[8..11],&[Bool(true),Int(2),Int(3)]);
+    let v = &r.rows[0];
+    for (i, want) in [
+        (0, 0.),
+        (1, 4.),
+        (2, 2.),
+        (3, 444780.32),
+        (4, 0.5),
+        (5, 2.),
+        (7, 0.),
+        (11, 111195.08),
+    ] {
+        assert!((real(&v[i])? - want).abs() < 0.05, "{i} {:?}", v[i]);
+    }
+    assert_eq!(&v[8..11], &[Bool(true), Int(2), Int(3)]);
     Ok(())
 }
 #[test]
-fn geographic_cover_and_encodings()->ResultOf<()>{
-    let mut db=Database::new(vec![])?;
+fn geographic_cover_and_encodings() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
     let r=db.query("WITH t AS (SELECT ST_GEOGPOINT(1,2) p)
         SELECT ST_EQUALS(p,ST_GEOGFROM(ST_ASBINARY(p))),ST_EQUALS(p,ST_GEOGFROMGEOJSON(ST_ASGEOJSON(p))),ST_DWITHIN(p,ST_GEOGPOINTFROMGEOHASH(ST_GEOHASH(p,12)),1), ST_EQUALS(p,ST_SNAPTOGRID(p,0.1)), S2_CELLIDFROMPOINT(p)!=0, ARRAY_LENGTH(S2_COVERINGCELLIDS(p))>0, ST_AREA(ST_BUFFERWITHTOLERANCE(p,100,1))>0, ST_ANGLE(ST_GEOGPOINT(1,3),p,ST_GEOGPOINT(2,2))>0 FROM t")?;
-    assert_eq!(r.rows,[vec![Bool(true);8]]);
+    assert_eq!(r.rows, [vec![Bool(true); 8]]);
     Ok(())
 }
 
 #[test]
-fn geographic_polygon_operations()->ResultOf<()>{
-    let mut db=Database::new(vec![])?;
+fn geographic_polygon_operations() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
     let r=db.query("WITH t AS (SELECT ST_GEOGFROMTEXT('LINESTRING (0 0,4 0,4 4,0 4,0 0)') AS ring),
         p AS (SELECT ST_MAKEPOLYGON(ring) a,ST_MAKEPOLYGONORIENTED([ring]) b FROM t)
         SELECT ST_EQUALS(a,b),ST_AREA(ST_UNION(a,b))>0,ST_AREA(ST_INTERSECTION(a,b))>0,ST_ISEMPTY(ST_DIFFERENCE(a,b)), ST_AREA(ST_UNARYUNION(a))>0,
         ST_AREA(ST_CONVEXHULL(a))>0,ARRAY_LENGTH(ST_DUMP(a)),ST_BOUNDINGBOX(a).xmax FROM p")?;
-    assert_eq!(r.rows,[vec![Bool(true),Bool(true),Bool(true),Bool(true),Bool(true),Bool(true),Int(1),number(4.)?]]);
-    let r=db.query("SELECT ST_EXTENT(ST_GEOGPOINT(x,2)).xmax FROM UNNEST([0,1,2,3]) x")?;
-    assert_eq!(r.rows,[vec![number(3.)?]]);
+    assert_eq!(
+        r.rows,
+        [vec![
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Bool(true),
+            Int(1),
+            number(4.)?
+        ]]
+    );
+    let r = db.query("SELECT ST_EXTENT(ST_GEOGPOINT(x,2)).xmax FROM UNNEST([0,1,2,3]) x")?;
+    assert_eq!(r.rows, [vec![number(3.)?]]);
     Ok(())
 }
