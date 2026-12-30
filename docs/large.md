@@ -469,8 +469,10 @@ target/sql/target/debug/igata-googlesql \
 A function can refer to earlier declarations. OR REPLACE and DROP FUNCTION
 rebuild the catalog before committing the change, so unresolved dependencies
 leave the previous definitions in place. Transaction rollback restores
-functions alongside tables. The catalog supports up to 127 combined functions and views with
-a single signature per name and 48 nested expression evaluations.
+functions alongside tables. Adding a new definition to a catalog without
+script bindings registers just that definition in the existing guest. A
+failed registration restores the previous catalog. Functions have a
+single signature per name and allow 48 nested expression evaluations.
 [Templated scalar SQL functions](../scripts/workloads/googlesql_template.rs)
 accept ANY TYPE alongside declared types, including mixed positional and
 named arguments. For example, `CREATE TEMP FUNCTION twice(x ANY TYPE) AS
@@ -609,7 +611,11 @@ precision is 16,384.
 
 [String operations](../scripts/workloads/googlesql_strings.rs) include
 SOUNDEX, UNICODE, SPLIT_SUBSTR, bounded Levenshtein distance and
-Jaro-Winkler similarity. Decimal square and cube roots use integer Newton
+Jaro-Winkler similarity. NORMALIZE and NORMALIZE_AND_CASEFOLD use
+NFC, NFD, NFKC or NFKD. The [build step](../scripts/workloads/googlesql_unicode.py)
+packs the Python standard library's Unicode tables and reports their version.
+The runtime has no locale or Python dependency. The test suite verifies
+canonical round trips for every composition pair, including Hangul. Decimal square and cube roots use integer Newton
 iteration on the scaled coefficient and round at the exact midpoint.
 Reciprocal trigonometric functions, typed PI constants, NULLIFZERO and
 ZEROIFNULL complement the scalar math operators. IFERROR, ISERROR and

@@ -9,7 +9,17 @@ impl Analyzer {
         routines: &Routines,
     ) -> ResultOf<Self> {
         let mut a = Self::new(tables, rules)?;
-        for (name, sql, kind) in &routines.definitions {
+        a.register_definitions(tables, &routines.definitions)?;
+        Ok(a)
+    }
+
+    fn register_definitions(
+        &mut self,
+        tables: &[Table],
+        definitions: &[(String, Rc<str>, DefinitionKind)],
+    ) -> ResultOf<()> {
+        let a = self;
+        for (name, sql, kind) in definitions {
             let owner = a.analyze("w_0_2", sql, &[])?;
             // Keep the guest signature alive until the catalog is destroyed.
             a.routine_owners.push(owner.clone());
@@ -92,7 +102,7 @@ impl Analyzer {
                 return Err(format!("function {name} already exists"));
             }
         }
-        Ok(a)
+        Ok(())
     }
 }
 
@@ -104,11 +114,31 @@ impl Database {
         sql: &str,
         kind: DefinitionKind,
     ) -> ResultOf<()> {
+        let existing = self.routines.definitions.iter().position(|(n, _, k)| {
+            *k == kind && n.eq_ignore_ascii_case(&name)
+        });
+        // A fresh declaration cannot affect earlier plans. Register it in the
+        // current guest unless script constants could leak into its body.
+        if existing.is_none()
+            && matches!(mode, 1..=3)
+            && self.analyzer.variables.is_empty()
+            && self.analyzer.handler_message.is_none()
+        {
+            let definition = (name, Rc::from(sql), kind);
+            if let Err(err) = self
+                .analyzer
+                .register_definitions(&self.tables, std::slice::from_ref(&definition))
+            {
+                // Failed registration can leave borrowed guest objects behind.
+                self.analyzer =
+                    Analyzer::with_routines(&self.tables, &self.rules, &self.routines)?;
+                return Err(err);
+            }
+            self.routines.definitions.push(definition);
+            return Ok(());
+        }
         let mut catalog = self.routines.clone();
         let definitions = &mut catalog.definitions;
-        let existing = definitions
-            .iter()
-            .position(|(n, _, existing)| *existing == kind && n.eq_ignore_ascii_case(&name));
         match (mode, existing) {
             (1, Some(_)) => {
                 return Err(format!(
@@ -123,9 +153,6 @@ impl Database {
             (3, Some(_)) | (5, None) => return Ok(()),
             (2, Some(i)) => definitions[i] = (name, Rc::from(sql), kind),
             (1..=3, None) => {
-                if definitions.len() >= 127 {
-                    return Err("too many SQL functions".into());
-                }
                 definitions.push((name, Rc::from(sql), kind));
             }
             (4 | 5, Some(i)) => {
@@ -395,5 +422,23 @@ fn view_rollback_and_replacement() -> ResultOf<()> {
     let r = db.script("BEGIN TRANSACTION; DROP VIEW v; ROLLBACK; SELECT x FROM v;")?;
     assert_eq!(r.rows, [vec![Int(9)]]);
     assert!(db.execute("CREATE TABLE v(i INT64)").is_err());
+    Ok(())
+}
+
+#[test]
+fn catalog_appends_across_single_byte_boundary() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    for n in 0..130 {
+        db.execute(&format!("CREATE TEMP FUNCTION f{n}(x INT64) AS (x+{n})"))?;
+    }
+    db.execute("CREATE VIEW tail AS SELECT f129(f127(1)) AS v")?;
+    assert_eq!(db.query("SELECT v FROM tail")?.rows, [vec![Int(257)]]);
+    assert!(db.execute("DROP FUNCTION f129").is_err());
+    assert_eq!(db.query("SELECT v FROM tail")?.rows, [vec![Int(257)]]);
+    db.execute("CREATE TABLE items (id INT64)")?;
+    assert_eq!(
+        db.query("SELECT f128(v) FROM tail")?.rows,
+        [vec![Int(385)]]
+    );
     Ok(())
 }
