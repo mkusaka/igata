@@ -10,7 +10,9 @@ fn oversized_function_distributes_blocks_and_resumes_after_calls() {
     fs::create_dir(&root).unwrap();
     let source = root.join("work.wat");
     let output = root.join("work");
-    let adds = "local.get 1 local.get 0 i32.add local.set 1\n".repeat(2800);
+    // Fused tee chains emit fewer Rust bytes per addition. Keep both halves
+    // well above the package split threshold even after simplification.
+    let adds = "local.get 1 local.get 0 i32.add local.set 1\n".repeat(6200);
     fs::write(
         &source,
         format!(
@@ -55,8 +57,8 @@ fn oversized_function_distributes_blocks_and_resumes_after_calls() {
         fn main(){
             let mut vm=Instance::new((),Limits::default()).unwrap();
             assert_eq!(vm.export_work(0),Ok(0));
-            assert_eq!(vm.export_work(3),Ok(16801));
-            assert_eq!(vm.export_work(-1),Ok(-5599));
+            assert_eq!(vm.export_work(3),Ok(37201));
+            assert_eq!(vm.export_work(-1),Ok(-12399));
             let mut limited=Instance::new((),Limits{fuel:15000,..Default::default()}).unwrap();
             assert_eq!(limited.export_work(2),Err(Trap::FuelExhausted));
         }
