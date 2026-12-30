@@ -157,7 +157,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // WITH in table-valued subqueries and query-constant frame expressions.
-        11003, 15002,
+        11003,15002,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -208,6 +208,7 @@ pub(super) struct Analyzer {
     templates: BTreeMap<String, template::Template>,
     table_templates: BTreeMap<String, tvfs::TableTemplate>,
     native_clusters: bool,
+    tvf_columns:BTreeMap<String,Vec<(String,Type)>>,
     graphs: BTreeMap<String, graph::Graph>,
     pub(super) session: Rc<Session>,
     routines: BTreeMap<String, Rc<Expr>>,
@@ -298,6 +299,7 @@ impl Analyzer {
             templates: BTreeMap::new(),
             table_templates: BTreeMap::new(),
             native_clusters: false,
+            tvf_columns:tables.iter().map(|t|(t.name.to_ascii_lowercase(),t.columns.clone())).collect(),
             graphs: BTreeMap::new(),
             session: Rc::default(),
             routines: BTreeMap::new(),

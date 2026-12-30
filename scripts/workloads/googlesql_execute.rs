@@ -1750,21 +1750,28 @@ impl Position<'_> {
         let positive = following != key.descending;
         enum Target {
             Integer(i128),
-            Float(f64),
+            Float(Float64),
+            Decimal(Option<Numeric>,bool),
         }
         let target = match (&row[&key.id], offset) {
-            (Null, Int(0..)) => return Ok(current),
-            (Null, Double(n)) if n.get() >= 0.0 => return Ok(current),
-            (Int(n), Int(d @ 0..)) => {
-                let delta = i128::from(d);
-                let t = i128::from(*n) + if positive { delta } else { -delta };
-                Target::Integer(t)
+            (Null,ref v)if widths::integer(v).is_some_and(|n|n>=0)=>return Ok(current),
+            (Null,Double(n)|Float32(n)) if n.get()>=0.0=>return Ok(current),
+            (Null,Value::Numeric(n))if !n.negative()=>return Ok(current),
+            (v,ref off)if widths::integer(v).is_some()&&widths::integer(off).is_some_and(|n|n>=0)=>{
+                let delta=widths::integer(off).unwrap();
+                Target::Integer(widths::integer(v).unwrap()+if positive{delta}else{-delta})
             }
-            (Double(n), Double(d)) if d.get() >= 0.0 => {
-                Target::Float(n.get() + if positive { d.get() } else { -d.get() })
+            (v @ Value::Numeric(_),off @ Value::Numeric(_))=>{
+                if let Value::Numeric(d)=&off && d.negative(){return Err("negative RANGE offset".into())}
+                let sum=decimal::eval(if positive{"safe_add"}else{"safe_subtract"},&[v.clone(),off])?;
+                Target::Decimal(if let Value::Numeric(n)=sum{Some(n)}else{None},positive)
             }
-            (Double(n), Int(d @ 0..)) => {
-                Target::Float(n.get() + if positive { d as f64 } else { -(d as f64) })
+            (Double(n)|Float32(n),off)=>{
+                let d=match off{Double(f)|Float32(f)=>f.get(),v=>widths::integer(&v).ok_or("invalid RANGE offset")?as f64};
+                if d<0.0||d.is_nan(){return Err("invalid RANGE offset".into())}
+                if n.get().is_nan(){return Ok(current)}
+                let target=n.get()+if positive{d}else{-d};
+                Target::Float(Float64::new(if target.is_nan(){n.get()}else{target})?)
             }
             _ => return Err("invalid RANGE offset".into()),
         };
@@ -1777,11 +1784,10 @@ impl Position<'_> {
                 (Null, _) => key.nulls_first,
                 (v, t) => {
                     let cmp = match (v, t) {
-                        (Int(n), Target::Integer(bound)) => i128::from(*n).cmp(bound),
-                        (Double(n), Target::Float(bound)) => n
-                            .get()
-                            .partial_cmp(bound)
-                            .ok_or("invalid floating RANGE key")?,
+                        (v,Target::Integer(bound))=>widths::integer(v).ok_or("non-integer RANGE key")?.cmp(bound),
+                        (Double(n)|Float32(n), Target::Float(bound))=>n.cmp(bound),
+                        (Value::Numeric(n),Target::Decimal(Some(bound),_))=>n.cmp(bound),
+                        (Value::Numeric(_),Target::Decimal(None,positive))=>if *positive{std::cmp::Ordering::Less}else{std::cmp::Ordering::Greater},
                         _ => return Err("inconsistent RANGE key types".into()),
                     };
                     (if key.descending { cmp.reverse() } else { cmp }).is_lt()
@@ -1890,6 +1896,13 @@ impl Position<'_> {
             let mut result = Accumulator::new();
             result.count = prefix[b].count - prefix[a].count;
             result.integer = prefix[b].sum - prefix[a].sum;
+            if prefix[b].unsigned{result.value=Uint64(0)}
+            if let Some(total)=&prefix[b].decimal{
+                result.decimal=Some(Box::new(total.since(prefix[a].decimal.as_deref())))
+            }
+            if let Some(total)=&prefix[b].interval{
+                result.interval=Some(Box::new(total.since(prefix[a].interval.as_deref())))
+            }
             return result.finish(func);
         }
         let rows = &self.rows[a..b];
@@ -1956,6 +1969,9 @@ fn non_null_positions(
 struct Totals {
     count: i64,
     sum: i128,
+    unsigned:bool,
+    decimal:Option<Box<decimal::Total>>,
+    interval:Option<Box<temporal::IntervalTotal>>,
 }
 
 fn prefix_totals(
@@ -1973,21 +1989,21 @@ fn prefix_totals(
     {
         return Ok(vec![]);
     }
+    tables.bytes((rows.len()+1).saturating_mul(std::mem::size_of::<Totals>()))?;
     let mut prefix = Vec::with_capacity(rows.len() + 1);
     prefix.push(Totals::default());
     let mut state = Accumulator::new();
     for r in rows {
         state.push(func, r, tables)?;
-        if matches!(state.value, Uint64(_))
-            || state.floating.is_some()
-            || state.decimal.is_some()
-            || state.interval.is_some()
-        {
-            return Ok(vec![]);
-        }
+        if state.floating.is_some(){return Ok(vec![])}
+        if let Some(d)=&state.decimal{tables.bytes(d.bytes())?}
+        if state.interval.is_some(){tables.bytes(std::mem::size_of::<temporal::IntervalTotal>())?}
         prefix.push(Totals {
             count: state.count,
             sum: state.integer,
+            unsigned:matches!(state.value,Uint64(_)),
+            decimal:state.decimal.clone(),
+            interval:state.interval.clone(),
         });
     }
     Ok(prefix)
@@ -3884,5 +3900,18 @@ fn safe_aggregate_error_scope() -> ResultOf<()> {
             .rows,
         [vec![Null, Null], vec![Null, Null]]
     );
+    Ok(())
+}
+
+#[test]
+fn window_fixed_point_ranges_and_totals()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT SUM(x) OVER (ORDER BY x RANGE BETWEEN NUMERIC '0.5' PRECEDING AND CURRENT ROW) FROM UNNEST([NUMERIC '1',NUMERIC '1.5',NUMERIC '3']) x ORDER BY x")?;
+    let n=|v:&str|Value::Numeric(Numeric::parse(v,false).unwrap());
+    assert_eq!(r.rows,[vec![n("1")],vec![n("2.5")],vec![n("3")]]);
+    let r=db.query("SELECT SUM(x) OVER (ORDER BY x RANGE BETWEEN 1 PRECEDING AND CURRENT ROW) FROM UNNEST(ARRAY<UINT64>[1,2,4]) x ORDER BY x")?;
+    assert_eq!(r.rows,[vec![Uint64(1)],vec![Uint64(3)],vec![Uint64(4)]]);
+    let r=db.query("SELECT SUM(INTERVAL x SECOND) OVER (ORDER BY x ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM UNNEST([1,2,4]) x ORDER BY x")?;
+    assert_eq!(r.rows,[vec![Interval(SqlInterval::new(0,0,1000000)?)],vec![Interval(SqlInterval::new(0,0,3000000)?)],vec![Interval(SqlInterval::new(0,0,6000000)?)]]);
     Ok(())
 }

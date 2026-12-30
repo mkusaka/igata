@@ -322,6 +322,15 @@ pub(super) struct Total {
     count: usize,
 }
 impl Total {
+    pub(super) fn since(&self,previous:Option<&Self>)->Self{
+        let mut delta=self.clone();
+        if let Some(old)=previous{
+            accumulate(&mut delta.d,&mut delta.negative,&old.d,!old.negative);
+            delta.count-=old.count;
+        }
+        delta
+    }
+    pub(super) fn bytes(&self)->usize{std::mem::size_of::<Self>()+self.d.len()}
     pub(super) fn push(&mut self, v: &Value) -> ResultOf<()> {
         if matches!(v, Value::Null) {
             return Ok(());
@@ -658,6 +667,7 @@ impl Numeric {
         digits.truncate(scale);
         Ok((integer, Self::checked(digits, false, self.big)?))
     }
+    pub(super) fn negative(&self)->bool{self.negative}
     pub(super) fn zero(&self) -> bool {
         self.digits.is_empty()
     }
