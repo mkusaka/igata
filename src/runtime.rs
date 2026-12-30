@@ -80,6 +80,10 @@ pub struct ComponentResources {
 
 /// Only explicitly provided imports can observe or affect the outside world.
 pub trait Host {
+    /// Supply a root component value once, during instantiation.
+    fn component_value(&mut self, _name: &str) -> Result<ComponentValue, Trap> {
+        Err(Trap::UnknownImport)
+    }
     /// Called after validating and copying the arguments of a canonical import.
     fn canonical(
         &mut self,

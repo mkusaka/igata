@@ -2,9 +2,10 @@
 // declaration order and retains only values exported by the root.
 #[derive(Clone, Copy)]
 enum Init {
+    Value(u32, &'static str, T),
     Core(u32, &'static str),
     Lift(usize, &'static [usize], bool),
-    Host(u32, &'static str, &'static str, &'static [usize], bool),
+    Host(u32, &'static str, &'static str, &'static [usize], T),
 }
 
 impl<H: Host> Instance<H> {
@@ -15,6 +16,14 @@ impl<H: Host> Instance<H> {
         let mut slots: Vec<Option<V>> = Vec::with_capacity(STARTS.len());
         for &action in STARTS {
             let (owner, ids, expected) = match action {
+                Init::Value(owner, name, ty) => {
+                    self.select_component(owner, true)?;
+                    let v = self.host.component_value(name)?;
+                    let mut budget = MAX_BYTES;
+                    ty.check_value(&v, &mut budget)?;
+                    slots.push(Some(v));
+                    continue;
+                }
                 Init::Core(owner, core) => {
                     self.select_component(owner, true)?;
                     self.invoke(core, &[])?;
@@ -22,7 +31,7 @@ impl<H: Host> Instance<H> {
                     continue;
                 }
                 Init::Lift(i, args, has_result) => (LIFT[i].0, args, has_result),
-                Init::Host(owner, _, _, args, has_result) => (owner, args, has_result),
+                Init::Host(owner, _, _, args, ty) => (owner, args, ty != T::Unit),
             };
             self.select_component(owner, true)?;
             let args = ids
@@ -31,10 +40,15 @@ impl<H: Host> Instance<H> {
                 .collect::<R<Vec<_>>>()?;
             let result = match action {
                 Init::Lift(i, ..) => self.invoke_lift(i, &args)?,
-                Init::Host(_, interface, name, ..) => {
-                    self.host.canonical(interface, name, &args)?
+                Init::Host(_, interface, name, _, ty) => {
+                    let result = self.host.canonical(interface, name, &args)?;
+                    if let Some(v) = &result {
+                        let mut budget = MAX_BYTES;
+                        ty.check_value(v, &mut budget)?;
+                    }
+                    result
                 }
-                Init::Core(..) => return Err(BAD),
+                Init::Value(..) | Init::Core(..) => return Err(BAD),
             };
             if result.is_some() != expected {
                 return Err(BAD);
@@ -55,5 +69,60 @@ impl<H: Host> Instance<H> {
             .values
             .remove(name)
             .ok_or(Trap::UnknownExport)
+    }
+}
+
+// Check owned host values without allocating a canonical buffer or transferring
+// resource ownership. A value may be re-exported without passing through a lift.
+impl T {
+    fn check_value(self, value: &V, budget: &mut usize) -> R<()> {
+        *budget = budget.checked_sub(std::mem::size_of::<V>()).ok_or(LIMIT)?;
+        let extra = match (self, value) {
+            (T::Bool, V::Bool(_))
+            | (T::Char, V::Char(_))
+            | (T::F32, V::F32(_))
+            | (T::F64, V::F64(_))
+            | (T::S64, V::Signed(_))
+            | (T::U64, V::Unsigned(_)) => 0,
+            (T::S8, V::Signed(x)) if i8::try_from(*x).is_ok() => 0,
+            (T::S16, V::Signed(x)) if i16::try_from(*x).is_ok() => 0,
+            (T::S32, V::Signed(x)) if i32::try_from(*x).is_ok() => 0,
+            (T::U8, V::Unsigned(x)) if u8::try_from(*x).is_ok() => 0,
+            (T::U16, V::Unsigned(x)) if u16::try_from(*x).is_ok() => 0,
+            (T::U32, V::Unsigned(x)) if u32::try_from(*x).is_ok() => 0,
+            (T::Flags(n), V::Unsigned(x)) if *x < 1 << n => 0,
+            (T::String | T::ErrorContext, V::String(s)) => s.len(),
+            (T::List(T::U8), V::Bytes(b)) => b.len(),
+            (T::Product(ts), V::Product(vs)) if ts.len() == vs.len() => {
+                for (t, v) in ts.iter().zip(vs) {
+                    t.check_value(v, budget)?
+                }
+                0
+            }
+            (T::List(t) | T::Stream(t), V::List(vs)) => {
+                for v in vs {
+                    t.check_value(v, budget)?
+                }
+                0
+            }
+            (T::Sum(ts), V::Case(i, payload)) => {
+                match (ts.get(*i as usize), payload) {
+                    (Some(T::Unit), None) => {}
+                    (Some(t), Some(v)) => t.check_value(v, budget)?,
+                    _ => return Err(BAD),
+                }
+                0
+            }
+            (T::Future(t), V::Case(0, Some(v))) => {
+                t.check_value(v, budget)?;
+                0
+            }
+            (T::Own(id) | T::Borrow((id, _)), V::Handle(_)) if !wide_resource(id) => 0,
+            (T::Own(id) | T::Borrow((id, _)), V::Handle64(_)) if wide_resource(id) => 0,
+            (T::Stream(_) | T::Future(_), V::Handle(_)) => 0,
+            _ => return Err(BAD),
+        };
+        *budget = budget.checked_sub(extra).ok_or(LIMIT)?;
+        Ok(())
     }
 }

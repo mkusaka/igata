@@ -1,0 +1,40 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Values(u8);
+impl Host for Values {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn component_value(&mut self, name: &str) -> Result<V, Trap> {
+        Ok(match name {
+            "offset" if self.0 == 1 => V::Unsigned(1 << 32),
+            "offset" => V::Unsigned(41),
+            "labels" if self.0 == 2 => V::List(vec![V::Bool(true)]),
+            "labels" => V::List(vec![V::String("abc".into())]),
+            _ => return Err(Trap::UnknownImport),
+        })
+    }
+    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(name, "transform");
+        assert_eq!(args, &[V::Unsigned(41)]);
+        Ok(Some(V::Unsigned(if self.0 == 3 { 256 } else { 42 })))
+    }
+}
+fn main() {
+    assert!(matches!(
+        Instance::new((), Limits::default()),
+        Err(Trap::UnknownImport)
+    ));
+    for i in 1..=3 {
+        assert!(matches!(
+            Instance::new(Values(i), Limits::default()),
+            Err(Trap::InvalidArguments)
+        ))
+    }
+    let mut vm = Instance::new(Values(0), Limits::default()).unwrap();
+    assert_eq!(vm.take_component_value("out"), Ok(V::Unsigned(42)));
+    assert_eq!(
+        vm.take_component_value("names"),
+        Ok(V::List(vec![V::String("abc".into())]))
+    );
+    assert_eq!(vm.take_component_value("names"), Err(Trap::UnknownExport));
+}

@@ -315,6 +315,15 @@ impl<'a> Graph<'a> {
                             ComponentTypeRef::Instance(_) => {
                                 instances.push(Interface::Imported(imp.name.full_name()))
                             }
+                            ComponentTypeRef::Value(_) => {
+                                let ty =
+                                    schema.ty(schema.types.value_at(values.len() as u32), 0)?;
+                                values.push(self.starts.len());
+                                self.starts.push(format!(
+                                    "Init::Value({owner},{:?},{ty})",
+                                    imp.name.full_name()
+                                ));
+                            }
                             ComponentTypeRef::Type(_) => type_count += 1,
                             _ => return Err("unsupported component import".into()),
                         }
@@ -602,7 +611,12 @@ impl<'a> Graph<'a> {
                     let action = match &funcs[start.func_index as usize] {
                         Func::Lifted(id) => format!("Init::Lift({id},&{args:?},{result})"),
                         Func::Imported(interface, name) => {
-                            format!("Init::Host({owner},{interface:?},{name:?},&{args:?},{result})")
+                            let ty = if result {
+                                schema.ty(schema.types.value_at(values.len() as u32), 0)?
+                            } else {
+                                "T::Unit".into()
+                            };
+                            format!("Init::Host({owner},{interface:?},{name:?},&{args:?},{ty})")
                         }
                         _ => return Err("expected a component start function".into()),
                     };

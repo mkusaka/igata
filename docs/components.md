@@ -279,6 +279,12 @@ result out of the instance once. Unknown and already-consumed names return
 `Trap::UnknownExport`. A trap in any initializer aborts construction. Host
 side effects before that trap are visible.
 
+Root value imports call `Host::component_value(name)` once at construction.
+The runtime checks the complete shape and integer range of each value and
+host start result, even if no core function consumes it. The default host
+reports a missing import. [Root value tests](../tests/fixtures/root-values.in)
+check nested lists, result widths and one-time export ownership.
+
 A module instantiated after a start initializes its active table and
 memory segments at that point. The linker turns them into passive
 segments, emits a private initializer and drops each segment after use.

@@ -188,6 +188,7 @@ fn reject_component_expansion_before_emitting_rust() {
 
 #[test]
 fn component_start_order_and_traps() {
+    run_fixture("root-values", include_str!("fixtures/root-values.in"));
     run_fixture("start", include_str!("fixtures/start.in"));
 }
 
