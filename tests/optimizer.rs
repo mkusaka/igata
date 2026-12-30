@@ -30,6 +30,7 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
             4
         );
         assert_eq!(source.matches("rt.tick(64*12)").count(), 4);
+        assert_eq!(source.matches("rt.can_batch_without_poll()").count(), 4);
         if name == "bulk64" {
             assert!(!source.contains("min(1<<32)"));
         }
@@ -284,6 +285,32 @@ fn check_contiguous(name: &str, fixture: &str) {
                         }
                     }
                 }
+            }
+            for mode in 0..5 {
+                let mut vm=Instance::new((),Limits::default()).unwrap();
+                let mut token=None;
+                let mut weak=None;
+                match mode {
+                    1=>token=Some(vm.rt.limits.cancel.clone()),
+                    2=>weak=Some(std::sync::Arc::downgrade(&vm.rt.limits.cancel)),
+                    3=>vm.rt.set_request_cancel(Some(Default::default())),
+                    4=>vm.rt.limits.deadline=Some(std::time::Instant::now()+std::time::Duration::from_secs(60)),
+                    _=>{}
+                }
+                assert_eq!(vm.rt.can_batch_without_poll(),mode==0);
+                for count in [127,128,129,255,256,257,4095,8193] {
+                    for (dst,fuel) in [(3,u64::MAX),(3,12*255+1),(65000,12*8192)] {
+                        let args=[dst,0xcc,count,1];
+                        vm.rt.memory.copy_from_slice(&original);
+                        slow.rt.memory.copy_from_slice(&original);
+                        vm.rt.limits.fuel=fuel;
+                        slow.rt.limits.fuel=fuel;
+                        assert_eq!(vm.invoke("fill",&args),slow.invoke("scalar_fill",&args));
+                        assert_eq!(vm.rt.limits.fuel,slow.rt.limits.fuel);
+                        assert!(vm.rt.memory==slow.rt.memory);
+                    }
+                }
+                drop((token,weak));
             }
             // Host-side truncation must not allow a stale declaration
             // to bypass range checks on a partially completed operation.

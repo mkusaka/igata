@@ -419,6 +419,17 @@ impl Runtime {
         Ok(())
     }
 
+    /// True only when no host or worker can interrupt this private
+    /// operation. Acquiring exclusive access also rules out weak owners.
+    /// Recheck the flag in case a cancelling owner just dropped its token.
+    #[doc(hidden)]
+    #[inline]
+    pub fn can_batch_without_poll(&mut self) -> bool {
+        self.limits.deadline.is_none()
+            && self.request_cancel.is_none()
+            && std::sync::Arc::get_mut(&mut self.limits.cancel).is_some_and(|flag| !*flag.get_mut())
+    }
+
     #[inline]
     pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
         if self

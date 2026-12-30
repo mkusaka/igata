@@ -416,3 +416,32 @@ fn same_memory_copy_validates_index_and_both_intervals_before_writing() {
         assert_eq!(rt.copy_between(i, i, 0, 0, 0), Err(Trap::MemoryOutOfBounds));
     }
 }
+
+#[test]
+fn uninterrupted_fill_requires_exclusive_uncancelled_owner() {
+    use std::sync::{Arc, atomic::Ordering};
+    let mut rt = instance();
+    assert!(rt.can_batch_without_poll());
+    let token = Arc::clone(&rt.limits.cancel);
+    let weak = Arc::downgrade(&token);
+    assert!(!rt.can_batch_without_poll());
+    drop(token);
+    assert!(!rt.can_batch_without_poll());
+    drop(weak);
+    assert!(rt.can_batch_without_poll());
+
+    rt.set_request_cancel(Some(Default::default()));
+    assert!(!rt.can_batch_without_poll());
+    rt.set_request_cancel(None);
+    rt.limits.deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs(1));
+    assert!(!rt.can_batch_without_poll());
+    rt.limits.deadline = None;
+
+    // A request may arrive between the entry checkpoint and the prefix check.
+    let token = Arc::clone(&rt.limits.cancel);
+    rt.tick(12).unwrap();
+    token.store(true, Ordering::Relaxed);
+    drop(token);
+    assert!(!rt.can_batch_without_poll());
+    assert_eq!(rt.tick(12), Err(Trap::Cancelled));
+}

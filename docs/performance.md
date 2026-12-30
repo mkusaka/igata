@@ -232,8 +232,8 @@ size fell from 3,713,700 to 2,792,244 and finally 2,784,760 bytes.
 
 The original pass recognized contiguous patterns in private memory32 for slice
 operations. The guard checks the span, remaining fuel and harmful forward
-overlap. A batch covers at most 64 trips or 1,024 instructions, whichever
-is smaller. Falling back to scalar execution preserves the first trap
+overlap. An interruptible batch covers at most 64 trips or 1,024 instructions,
+whichever is smaller. Falling back to scalar execution preserves the first trap
 and all earlier writes. The original [regression tests](../tests/optimizer.rs)
 compared 5,700 paired executions over different offsets, lengths and fuel budgets.
 They also cover host-truncated memory and binary16 operations that look
@@ -418,7 +418,7 @@ while its byte fill remained slower. An additional fixed-size branch for
 full fill batches increased generated body size from 4,027 to 4,115 bytes
 and measured 0.1151 ns versus 0.0362 ns externally. This did not improve
 the relative gap and the branch was discarded. Increasing the batch size
-would delay cancellation checks, so the 64-trip cap remains in effect.
+would delay cancellation checks, so interruptible fills retain the 64-trip cap.
 
 
 ### Fill loop follow-up
@@ -430,8 +430,8 @@ baseline called `memset` for a dynamic length and repeated the range
 check and block dispatch for each group of at most 64 elements. Both
 drivers read back the entire page outside the timer.
 
-Igata now computes the writable prefix that fits the remaining fuel.
-It fills complete 64-element slices in a tight loop with a budget and
+Igata computes the writable prefix that fits the remaining fuel.
+For interruptible instances it fills complete 64-element slices in a tight loop with a budget and
 cancellation check before each slice. Any short tail returns to the
 ordinary checkpoint. Repeated bytes are valid for one-, two-, four-
 and eight-byte stores. A single call to fill the entire range would
@@ -457,6 +457,42 @@ and 23,490 memory64 executions against scalar loops. These include
 unaligned repeated-byte stores with displacements, buffers that end
 between complete chunks, and fuel immediately below and above the
 64- and 128-iteration boundaries.
+
+### Fills without an interrupt source
+
+A private fill of at least 128 funded, writable elements can use one
+slice operation when the instance has no deadline, no worker token and
+exclusive access to its cancellation flag. `Arc::get_mut` rules out
+both other owners and outstanding weak references. The runtime checks
+the flag again after acquiring exclusive access in case another owner
+requested cancellation and dropped its token after the entry poll.
+The guarded path charges exactly the completed stores and returns to
+the normal checkpoint at a fuel or memory boundary.
+
+The [runtime test](../tests/runtime.rs) checks exclusion of each interrupt
+source. Another 240 [paired guest executions](../tests/optimizer.rs)
+exercise both address widths, with and without each interrupt source,
+comparing traps, unspent fuel and all memory bytes to the scalar loop.
+These include partial writes at the end of memory and partial budgets
+inside a long fill.
+
+The same contiguous fixtures ran with fresh release binaries from
+the previous and revised compiler, in that order and then reversed.
+Each median covers 101 calls after three warmups, on a shared Linux
+x86-64 host with Ohm 1.100.0-18 and mold 2.37.1. Each call fills
+8,000 bytes with no interrupt source.
+
+| Address type | Earlier ns/byte | Revised ns/byte | Generated fixture bytes |
+|---|---:|---:|---:|
+| memory32 | 0.0626 / 0.0739 | 0.0288 / 0.0326 | 4,714 → 4,798 |
+| memory64 | 0.0714 / 0.0712 | 0.0301 / 0.0376 | 4,675 → 4,759 |
+
+A separate three-round `scripts/perf-translators.sh` run recorded
+0.0351 / 0.0439 / 0.0362 ns per byte for Igata and
+0.0439 / 0.0375 / 0.0439 for wasm2rs 0.8.1. The observed ranges
+overlap. All checksums and full-page assertions matched. This workload
+does not predict throughput with a live cancellation handle or a
+deadline, where the checked 64-element loop remains in use.
 
 ### 64-bit counters
 

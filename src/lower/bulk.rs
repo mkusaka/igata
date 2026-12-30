@@ -107,9 +107,9 @@ pub(super) fn header(
                 I64Const { value } => repeated(value as u64, width)?,
                 _ => return None,
             };
-            // Bound the full writable prefix once, then poll and charge
-            // every 64 elements. A fixed-size fill avoids a dynamic memset
-            // call for each chunk. Leave any tail for the next checkpoint.
+            // Bound the full writable prefix once. Long fills can issue a
+            // single slice operation only if interruption is impossible.
+            // Otherwise keep fixed-size chunks and poll every 64 elements.
             // The block entry already consumed the first iteration's fuel.
             let chunk = 64 * width;
             debug_assert!(cost * 64 <= 1024);
@@ -120,11 +120,12 @@ pub(super) fn header(
                 let writable=len.saturating_sub(d)/{width};
                 let ready=funded.min(writable);
                 if ready>1 {{
-                    let trips=if ready<64{{ready}}else{{ready&!63}};
+                    let single=ready<64 || (ready>=128 && rt.can_batch_without_poll());
+                    let trips=if single{{ready}}else{{ready&!63}};
                     let bytes=trips*{width};
                     let byte={byte};
                     let end=(d+bytes) as usize;
-                    if trips<64 {{
+                    if single {{
                         rt.limits.fuel-=(trips-1)*{cost};
                         rt.memory[d as usize..end].fill(byte);
                     }} else {{
