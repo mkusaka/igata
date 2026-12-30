@@ -260,11 +260,18 @@ impl Call {
             }
             ("array_first", _) => items.first().ok_or("empty array")?.clone(),
             ("array_last", _) => items.last().ok_or("empty array")?.clone(),
-            ("array_min" | "array_max", _) if items.iter().any(values::nan) => {
-                values::ieee(f64::NAN)
-            }
-            ("array_min", _) => values.min().cloned().unwrap_or(Null),
-            ("array_max", _) => values.max().cloned().unwrap_or(Null),
+            ("array_min" | "array_max", _) => items
+                .iter()
+                .find(|v| values::nan(v))
+                .or_else(|| {
+                    if name == "array_min" {
+                        values.min()
+                    } else {
+                        values.max()
+                    }
+                })
+                .cloned()
+                .unwrap_or(Null),
             ("array_sum" | "array_avg", _)
                 if matches!(values.clone().next(), Some(Interval(_))) =>
             {
@@ -462,6 +469,51 @@ fn collection_special_doubles() -> ResultOf<()> {
         ]]
     );
     assert!(db.query("SELECT ARRAY_SUM([1e308,1e308])").is_err());
+    Ok(())
+}
+
+#[test]
+fn array_extrema_preserve_float_width_with_nan() -> ResultOf<()> {
+    let float = widths::float;
+    let double = values::ieee;
+    let mut db = Database::new(vec![Table {
+        name: "extrema_inputs".into(),
+        columns: vec![
+            ("id".into(), Type::Int64),
+            ("f".into(), Type::Array(&Type::Float32)),
+            ("d".into(), Type::Array(&Type::Double)),
+        ],
+        rows: vec![
+            vec![
+                Int(1),
+                Array(vec![float(1.0), float(f32::NAN), Null, float(-2.0)]),
+                Array(vec![double(1.0), double(f64::NAN), Null, double(-2.0)]),
+            ],
+            vec![
+                Int(2),
+                Array(vec![float(1.0), Null, float(-2.0)]),
+                Array(vec![double(1.0), Null, double(-2.0)]),
+            ],
+            vec![Int(3), Array(vec![Null]), Array(vec![Null])],
+        ],
+    }])?;
+    let r = db.query(
+        "SELECT ARRAY_MIN(f), ARRAY_MAX(f), ARRAY_MIN(d), ARRAY_MAX(d)
+         FROM extrema_inputs ORDER BY id",
+    )?;
+    assert_eq!(
+        r.rows,
+        [
+            vec![
+                float(f32::NAN),
+                float(f32::NAN),
+                double(f64::NAN),
+                double(f64::NAN),
+            ],
+            vec![float(-2.0), float(1.0), double(-2.0), double(1.0)],
+            vec![Null; 4],
+        ]
+    );
     Ok(())
 }
 

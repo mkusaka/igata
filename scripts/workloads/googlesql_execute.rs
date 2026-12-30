@@ -2411,6 +2411,57 @@ impl Sliding {
 }
 
 #[test]
+fn grouped_and_window_extrema_preserve_float_width_with_nan() -> ResultOf<()> {
+    let mut db = Database::new(vec![Table {
+        name: "float_extrema".into(),
+        columns: vec![
+            ("id".into(), Type::Int64),
+            ("g".into(), Type::Int64),
+            ("f".into(), Type::Float32),
+            ("d".into(), Type::Double),
+        ],
+        rows: [1.0, f32::NAN, -2.0, 3.0]
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| {
+                vec![
+                    Int(i as i64),
+                    Int(0),
+                    widths::float(n),
+                    values::ieee(f64::from(n)),
+                ]
+            })
+            .chain(std::iter::once(vec![Int(4), Int(1), Null, Null]))
+            .collect(),
+    }])?;
+    let extrema = |lo: f32, hi: f32| {
+        vec![
+            widths::float(lo),
+            widths::float(hi),
+            values::ieee(f64::from(lo)),
+            values::ieee(f64::from(hi)),
+        ]
+    };
+    let nan = extrema(f32::NAN, f32::NAN);
+    assert_eq!(
+        db.query("SELECT MIN(f), MAX(f), MIN(d), MAX(d) FROM float_extrema GROUP BY g ORDER BY g")?
+            .rows,
+        [nan.clone(), vec![Null; 4]]
+    );
+    for (frame, last) in [
+        ("UNBOUNDED PRECEDING", nan.clone()),
+        ("BETWEEN 1 PRECEDING AND CURRENT ROW", extrema(-2.0, 3.0)),
+    ] {
+        let r = db.query(&format!(
+            "SELECT MIN(f) OVER w, MAX(f) OVER w, MIN(d) OVER w, MAX(d) OVER w
+             FROM float_extrema WHERE g=0 WINDOW w AS (ORDER BY id ROWS {frame}) ORDER BY id"
+        ))?;
+        assert_eq!(r.rows, [extrema(1.0, 1.0), nan.clone(), nan.clone(), last]);
+    }
+    Ok(())
+}
+
+#[test]
 fn moving_reductions_match_scalar_windows() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     let output = db.query(

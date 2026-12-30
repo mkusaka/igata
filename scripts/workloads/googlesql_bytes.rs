@@ -159,19 +159,36 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         }
         ("$bitwise_left_shift" | "$bitwise_right_shift", [Bytes(b), Int(n)]) => {
             let n = u64::try_from(*n).map_err(|_| "negative shift")?;
-            let bits = 8 * b.len();
-            let mut result = vec![0u8; b.len()];
-            if n >= bits as u64 {
-                return Ok(Bytes(result));
+            let whole = n / 8;
+            if whole >= b.len() as u64 {
+                return Ok(Bytes(vec![0; b.len()]));
             }
-            let n = n as usize;
-            for i in 0..bits - n {
-                let (from, to) = if name == "$bitwise_left_shift" {
-                    (i + n, i)
-                } else {
-                    (i, i + n)
-                };
-                result[to / 8] |= ((b[from / 8] >> (7 - from % 8)) & 1) << (7 - to % 8);
+            let whole = whole as usize;
+            let touched = b.len() - whole;
+            db.work(touched)?;
+            if n == 0 {
+                return Ok(Bytes(b.clone()));
+            }
+            let bits = (n % 8) as u32;
+            let left = name == "$bitwise_left_shift";
+            let mut result = vec![0; b.len()];
+            let (dest, source) = if left {
+                (&mut result[..touched], &b[whole..])
+            } else {
+                (&mut result[whole..], &b[..touched])
+            };
+            if bits == 0 {
+                dest.copy_from_slice(source);
+            } else if left {
+                let following = source.iter().skip(1).copied().chain([0]);
+                for ((out, &byte), next) in dest.iter_mut().zip(source).zip(following) {
+                    *out = (byte << bits) | (next >> (8 - bits));
+                }
+            } else {
+                let preceding = std::iter::once(0).chain(source.iter().copied());
+                for ((out, &byte), previous) in dest.iter_mut().zip(source).zip(preceding) {
+                    *out = (byte >> bits) | (previous << (8 - bits));
+                }
             }
             Bytes(result)
         }
@@ -183,6 +200,62 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
         ) => narrow(Expr::scalar(name, args.iter().map(widen).collect(), db)?),
         _ => return Err(format!("unsupported byte function {name}")),
     })
+}
+
+#[test]
+fn bytes_shifts_match_per_bit_reference_and_charge_destination_bytes() -> ResultOf<()> {
+    fn bit_reference(bytes: &[u8], count: u64, left: bool) -> Value {
+        let width = 8 * bytes.len();
+        let mut result = vec![0; bytes.len()];
+        if count < width as u64 {
+            let count = count as usize;
+            for i in 0..width - count {
+                let (from, to) = if left { (i + count, i) } else { (i, i + count) };
+                result[to / 8] |= ((bytes[from / 8] >> (7 - from % 8)) & 1) << (7 - to % 8);
+            }
+        }
+        Bytes(result)
+    }
+
+    let db = Execution::new(&[]);
+    for (name, left) in [("$bitwise_left_shift", true), ("$bitwise_right_shift", false)] {
+        for bytes in [vec![], vec![0], vec![0x81], vec![0x80, 1], vec![0xab, 0, 0x73, 0xff]] {
+            let counts = (0..=(8 * bytes.len() + 8) as i64).chain([1_i64 << 32, i64::MAX]);
+            for count in counts {
+                assert_eq!(
+                    eval(name, &[Bytes(bytes.clone()), Int(count)], &db)?,
+                    bit_reference(&bytes, count as u64, left),
+                    "{name} {bytes:?} by {count}"
+                );
+            }
+        }
+        let bytes = vec![0x80, 1, 0xff];
+        let input = Bytes(bytes.clone());
+        assert_eq!(
+            eval(name, &[input.clone(), Int(i64::MIN)], &db).unwrap_err(),
+            "negative shift"
+        );
+        db.work.set(1);
+        assert_eq!(
+            eval(name, &[input.clone(), Int(9)], &db).unwrap_err(),
+            "native query limit exceeded"
+        );
+        db.work.set(2);
+        assert_eq!(
+            eval(name, &[input.clone(), Int(9)], &db)?,
+            bit_reference(&bytes, 9, left)
+        );
+        assert_eq!(db.work.get(), 0);
+        assert_eq!(
+            eval(name, &[input.clone(), Int(24)], &db)?,
+            Bytes(vec![0, 0, 0])
+        );
+        db.work.set(3);
+        assert_eq!(eval(name, &[input, Int(0)], &db)?, Bytes(bytes));
+        assert_eq!(db.work.get(), 0);
+        db.work.set(20_000_000);
+    }
+    Ok(())
 }
 
 #[test]
