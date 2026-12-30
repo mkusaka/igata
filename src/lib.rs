@@ -112,12 +112,8 @@ type Body<'a> = (FuncToValidate<ValidatorResources>, FunctionBody<'a>);
 fn parse(bytes: &[u8]) -> Res<(Module, Vec<Body<'_>>)> {
     parse_profile(bytes, "full", &Default::default())
 }
-fn parse_profile<'a>(
-    bytes: &'a [u8],
-    profile: &str,
-    literals: &string_text::Globals,
-) -> Res<(Module, Vec<Body<'a>>)> {
-    let mut features = WasmFeatures::WASM2
+fn core_features() -> WasmFeatures {
+    WasmFeatures::WASM2
         | WasmFeatures::EXCEPTIONS
         | WasmFeatures::LEGACY_EXCEPTIONS
         | WasmFeatures::GC
@@ -136,7 +132,14 @@ fn parse_profile<'a>(
         | WasmFeatures::CUSTOM_DESCRIPTORS
         | WasmFeatures::COMPACT_IMPORTS
         | WasmFeatures::ACQUIRE_RELEASE_ATOMICS
-        | WasmFeatures::MULTIBYTE_ARRAY_ACCESS;
+        | WasmFeatures::MULTIBYTE_ARRAY_ACCESS
+}
+fn parse_profile<'a>(
+    bytes: &'a [u8],
+    profile: &str,
+    literals: &string_text::Globals,
+) -> Res<(Module, Vec<Body<'a>>)> {
+    let mut features = core_features();
     match profile {
         "" | "full" => {}
         "scalar" => features.remove(WasmFeatures::SIMD | WasmFeatures::RELAXED_SIMD),

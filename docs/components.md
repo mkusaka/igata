@@ -83,6 +83,12 @@ shows both a custom import and a WASI host.
    Nested allocation saves caller state, shares the fuel budget, protects
    suspended GC references and prevents callbacks from the allocator.
 
+The component validator and standalone compiler use the same core proposal
+flags. A [two-module fixture](../tests/guests/component-core.wat) combines
+compact imports, byte pages, discard, array memory arguments, ordered
+atomics, wide arithmetic, legacy exceptions and custom descriptors. It
+places a separate memory in the provider to exercise relocation.
+
 The compiler bounds expanded type descriptions and rejects unsupported
 instructions. Memory pointers, alignment and lengths are checked before
 access. The lifting budget is 16 MiB per imported argument set or exported
@@ -327,7 +333,7 @@ Each component instance admits one active task, including a suspended task.
 A second entry into that instance traps. Other instances in the same graph
 can run. A stackful child with additional live cooperative threads drives
 its local scheduler before it can suspend back to the parent. The stackful
-bridge cannot park a core continuation. Callback waits are handled at the
+bridge parks the entire core continuation chain on a deferred wait. Callback waits are handled at the
 callback boundary. Backpressure rejects new async entries without queuing
 them. There is no background executor advancing nested tasks between polls.
 

@@ -143,3 +143,23 @@ implementation work against the individual proposal and workload records.
   implemented evaluator still require independent tests.
 - The [memory loop audit](performance.md#multiple-memories) covers mixed
   address widths and checks the primary and secondary memories independently.
+
+### Cross-feature verification
+
+- [Cooperative workers](../tests/guests/cooperative.wat) now yield from
+  inside a core continuation. The [deferred guest](../tests/guests/deferred.wat)
+  tail-calls a canonical yield through nested continuations. Both drivers
+  check the stack and call-depth limits after recovery.
+- Shared graphs and descriptor edges join the [frozen graph tests](../tests/frozen_values.rs).
+  The shared case checks rejection of stale pre-promotion handles.
+- The [decimal executor](../scripts/workloads/googlesql_decimal.rs) uses
+  integer coefficients. A local differential run against Python Decimal
+  used seed 71, precision 240 and half-away rounding. For each scale, 1,500
+  pairs covered addition, subtraction, multiplication, division, truncated
+  quotient and remainder. All 18,000 values or error outcomes matched.
+  The wide catalog tests use the actual analyzer for projections and
+  foreign keys crossing the one-byte varint boundary.
+- The [translation comparison](performance.md#rotate-and-combine-recurrences)
+  covers six kernels. The [installation measurements](function-env.md)
+  separate repeated dynamic bodies and cache misses. Neither benchmark
+  measures execution of an arbitrary SQL workload.

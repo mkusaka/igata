@@ -588,3 +588,17 @@ fn gc_resource_and_error_context_refs() {
 fn resource64_preserves_destructor_and_host_representations() {
     run_fixture("resource64", include_str!("fixtures/resource64.in"));
 }
+
+#[test]
+fn nested_core_module_uses_the_full_core_profile() {
+    run_fixture(
+        "component-core",
+        r#"
+use igata_guest::{ComponentValue,Instance,Limits};
+fn main(){
+ let mut instance=Instance::new((),Limits::default()).unwrap();
+ assert_eq!(instance.invoke_component("check",&[]),Ok(Some(ComponentValue::Unsigned(42))));
+}
+"#,
+    );
+}

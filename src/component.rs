@@ -36,8 +36,7 @@ pub use core_link::link_core;
 fn features() -> WasmFeatures {
     WasmFeatures::default()
         | WasmFeatures::COMPONENT_MODEL
-        | WasmFeatures::SHARED_EVERYTHING_THREADS
-        | WasmFeatures::STACK_SWITCHING
+        | core_features()
         | WasmFeatures::CM_THREADING
         | WasmFeatures::CM_VALUES
         | WasmFeatures::CM_ASYNC
