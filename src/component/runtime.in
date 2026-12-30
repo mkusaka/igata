@@ -242,11 +242,31 @@ fn numeric_width(t: T) -> usize {
 // Dispatch on the element type once per batch. No heap lookups or recursive
 // canonical lifting are required for an already bounds-checked numeric slice.
 fn numeric_values(t: T, words: &[u128], budget: &mut usize) -> R<Vec<V>> {
+    numeric_batch(t, words.iter().copied(), budget)
+}
+
+fn numeric_memory(t: T, bytes: &[u8], budget: &mut usize) -> R<Vec<V>> {
+    let width = numeric_width(t);
+    if width == 0 || bytes.len() % width != 0 {
+        return Err(BAD);
+    }
+    let words = bytes.chunks_exact(width).map(|src| {
+        let mut word = [0; 8];
+        word[..src.len()].copy_from_slice(src);
+        u128::from(u64::from_le_bytes(word))
+    });
+    numeric_batch(t, words, budget)
+}
+
+fn numeric_batch(
+    t: T,
+    xs: impl ExactSizeIterator<Item = u128>,
+    budget: &mut usize,
+) -> R<Vec<V>> {
     debit(
         budget,
-        words.len().checked_mul(std::mem::size_of::<V>()).ok_or(LIMIT)?,
+        xs.len().checked_mul(std::mem::size_of::<V>()).ok_or(LIMIT)?,
     )?;
-    let xs = words.iter().copied();
     Ok(match t {
         T::U8 => xs.map(|x| V::Unsigned(x as u8 as u64)).collect(),
         T::S8 => xs.map(|x| V::Signed(x as i8 as i64)).collect(),
@@ -329,6 +349,8 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
             if matches!(elem, T::U8) {
                 debit(budget, n)?;
                 V::Bytes(bytes.to_vec())
+            } else if numeric_width(*elem) != 0 {
+                V::List(numeric_memory(*elem, bytes, budget)?)
             } else {
                 if n > *budget / std::mem::size_of::<V>() {
                     return Err(LIMIT);
@@ -558,12 +580,14 @@ impl<H: Host> Instance<H> {
                 if text.len() > MAX_BYTES {
                     return Err(LIMIT);
                 }
+                use std::borrow::Cow;
                 let (bytes, len) = match sig.encoding {
-                    0 => (text.as_bytes().to_vec(), text.len() as u64),
+                    0 => (Cow::Borrowed(text.as_bytes()), text.len() as u64),
+                    2 if text.is_ascii() => (Cow::Borrowed(text.as_bytes()), text.len() as u64),
                     2 if text.chars().all(|c| c as u32 <= 255) => {
                         let bytes = text.chars().map(|c| c as u8).collect::<Vec<_>>();
                         let len = bytes.len() as u64;
-                        (bytes, len)
+                        (Cow::Owned(bytes), len)
                     }
                     _ => {
                         let bytes = text
@@ -576,7 +600,7 @@ impl<H: Host> Instance<H> {
                             } else {
                                 0
                             };
-                        (bytes, len)
+                        (Cow::Owned(bytes), len)
                     }
                 };
                 let p = self.realloc_canonical(
@@ -608,6 +632,15 @@ impl<H: Host> Instance<H> {
                     values.len().checked_mul(l.size).ok_or(OOB)?,
                     l.align,
                 )?;
+                if numeric_width(*elem) != 0 && !values.is_empty() {
+                    let bytes = self.mem_mut(sig)?.get_mut(p..p + values.len() * l.size).ok_or(OOB)?;
+                    for (slot, x) in bytes.chunks_exact_mut(l.size).zip(values) {
+                        let raw = scalar_bits(*elem, x).ok_or(BAD)?;
+                        slot.copy_from_slice(&raw.to_le_bytes()[..l.size]);
+                    }
+                    out.extend([p as u64, values.len() as u64]);
+                    return Ok(());
+                }
                 let mut tmp = Vec::new();
                 for (i, x) in values.iter().enumerate() {
                     tmp.clear();
