@@ -189,17 +189,47 @@ impl<H: Host> Instance<H> {
         self.lower_result(sig, value, dst)?;
         Ok(())
     }
+    fn store_subtask(
+        &mut self,
+        binding: usize,
+        sig: Sig,
+        destination: u64,
+        value: Option<V>,
+    ) -> R<()> {
+        if !sig.gc {
+            return self.store_async(sig, usize::try_from(destination).map_err(|_| OOB)?, value);
+        }
+        let value = match (sig.result, value) {
+            (T::Unit, None) => return Ok(()),
+            (T::Unit, _) | (_, None) => return Err(BAD),
+            (_, Some(v)) => v,
+        };
+        let (_, slots) = gc_shape(GC_LOWERS[binding])?;
+        let (_, fields) = gc_shape(slots[sig.params.len()])?;
+        self.lower_checked(|vm| {
+            let mut budget = MAX_BYTES;
+            let word = vm.gc_lower(
+                sig,
+                sig.result,
+                fields[0],
+                &value,
+                &mut budget,
+                &mut vec![destination],
+            )?;
+            vm.rt.heap.struct_set(destination, 0, word as u128)
+        })
+    }
     fn start_subtask(
         &mut self,
         binding: usize,
         sig: Sig,
-        destination: usize,
+        destination: u64,
         call: ComponentCall,
         loans: Vec<u32>,
     ) -> R<Vec<u64>> {
         let code = match call {
             ComponentCall::Ready(value) => {
-                self.store_async(sig, destination, value)?;
+                self.store_subtask(binding, sig, destination, value)?;
                 SUBTASK_RETURNED
             }
             ComponentCall::Pending(token) => {
@@ -221,6 +251,7 @@ impl<H: Host> Instance<H> {
                         binding,
                         token,
                         destination,
+                        gc: sig.gc,
                         cancelling: false,
                         delivered: false,
                     },
@@ -263,7 +294,7 @@ impl<H: Host> Instance<H> {
         };
         let status = match call {
             ComponentCall::Ready(value) => {
-                if let Err(error) = self.store_async(sig, task.destination, value) {
+                if let Err(error) = self.store_subtask(task.binding, sig, task.destination, value) {
                     self.discard_subtask(id)?;
                     return Err(error);
                 }

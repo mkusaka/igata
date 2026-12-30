@@ -123,6 +123,23 @@ impl Check<'_> {
                 CompositeInnerType::Array(a),
                 D::List { element, .. } | D::FixedLengthList { element, .. },
             ) => self.value(*element, a.0.element_type, depth + 1),
+            (CompositeInnerType::Array(a), D::Map { key, value, .. }) => {
+                let StorageType::Val(ValType::Ref(r)) = a.0.element_type else {
+                    return false;
+                };
+                let HeapType::Concrete(i) = r.heap_type() else {
+                    return false;
+                };
+                let Some(pair) = i.as_core_type_id() else {
+                    return false;
+                };
+                let CompositeInnerType::Struct(s) = &self.types[pair].composite_type.inner else {
+                    return false;
+                };
+                s.fields.len() == 2
+                    && self.value(*key, s.fields[0].element_type, depth + 2)
+                    && self.value(*value, s.fields[1].element_type, depth + 2)
+            }
             (CompositeInnerType::Struct(s), D::Record(r)) => {
                 s.fields.len() == r.fields.len()
                     && s.fields
@@ -245,10 +262,17 @@ impl Schema<'_> {
         let Some(i) = declared else {
             return Err("missing GC builtin core type".into());
         };
+        let i = i
+            .checked_add(self.witness as u32)
+            .ok_or("core type index overflow")?;
         if i >= types.core_type_count_in_component()
             || types.core_type_at_in_component(i) != ct::ComponentCoreTypeId::Sub(core)
         {
             return Err("GC builtin core type mismatch".into());
+        }
+        if let Lower { func_index, .. } = op {
+            self.check_async_lower(*func_index, index, options)?;
+            return Ok(());
         }
         let sig = self.types[core].unwrap_func();
         let mut check = self.gc_check(options);
@@ -298,5 +322,49 @@ impl Schema<'_> {
             return Err("invalid GC builtin storage type or signature".into());
         }
         Ok(())
+    }
+}
+impl Schema<'_> {
+    pub(super) fn check_async_lower(
+        &self,
+        func: u32,
+        index: u32,
+        options: &[CanonicalOption],
+    ) -> Res<bool> {
+        if func >= self.types.component_function_count() {
+            return Err("unknown asynchronous function".into());
+        }
+        let sig = &self.types[self.types.component_function_at(func)];
+        let core = self.types[self.types.as_ref().core_function_at(index)].unwrap_func();
+        if !sig.async_ {
+            return Err("asynchronous GC lowering requires an async function".into());
+        }
+        let mut check = self.gc_check(options);
+        if !sig
+            .params
+            .iter()
+            .zip(core.params())
+            .all(|((_, ty), v)| check.value(*ty, StorageType::Val(*v), 0))
+        {
+            return Err("invalid GC subtask argument type".into());
+        }
+        let n = sig.params.len();
+        if core.params().len() == n && core.results().len() == usize::from(sig.result.is_some()) {
+            if let Some(t) = sig.result
+                && !check.value(t, StorageType::Val(core.results()[0]), 0)
+            {
+                return Err("invalid direct GC result type".into());
+            }
+            return Ok(false);
+        }
+        if core.results() != [ValType::I32]
+            || core.params().len() != n + usize::from(sig.result.is_some())
+            || sig
+                .result
+                .is_some_and(|t| !check.buffer(t, core.params()[n], false, true))
+        {
+            return Err("invalid GC subtask result cell or status".into());
+        }
+        Ok(true)
     }
 }

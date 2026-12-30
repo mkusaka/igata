@@ -242,7 +242,8 @@ impl<H: Host> Instance<H> {
     }
 
     fn gc_import(&mut self, index: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
-        if count != sig.params.len() {
+        let cell = sig.packed && sig.result != T::Unit;
+        if count != sig.params.len() + usize::from(cell) {
             return Err(BAD);
         }
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
@@ -252,10 +253,27 @@ impl<H: Host> Instance<H> {
             args.push(self.gc_lift(sig, ty, slots[i], self.values[base + i], &mut budget)?);
         }
         let mut values = V::Product(args);
-        self.take_handles(T::Product(sig.params), &mut values)?;
+        let destination = if cell {
+            let r = self.values[base + sig.params.len()];
+            self.rt.heap.struct_get(r, 0)?;
+            r
+        } else {
+            0
+        };
+        let loans = self.take_handles(T::Product(sig.params), &mut values)?;
         let V::Product(args) = values else {
             return Err(BAD);
         };
+        if sig.packed {
+            let call = match LOWER[index] {
+                Lower::Guest(ordinal, _) => self.start_bridge(ordinal, &args)?,
+                Lower::Host(interface, name, _) => {
+                    self.host.canonical_start(interface, name, &args)?
+                }
+                _ => return Err(BAD),
+            };
+            return self.start_subtask(index, sig, destination, call, loans);
+        }
         let result = match LOWER[index] {
             Lower::Guest(ordinal, _) => self.bridge(ordinal, &args)?,
             Lower::Host(interface, name, _) if sig.async_ => {

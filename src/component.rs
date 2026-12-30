@@ -236,12 +236,19 @@ impl Schema<'_> {
         options: &[CanonicalOption],
         core: &[Vec<Symbol>; 5],
         linker: &mut Linker,
+        lower: bool,
     ) -> Res<String> {
         let id = self.types.component_function_at(func);
         let sig = &self.types[id];
         let gc = options.contains(&CanonicalOption::Gc);
+        let packed = gc
+            && lower
+            && options.contains(&CanonicalOption::Async)
+            && self.check_async_lower(func, core_index, options)?;
         if gc {
             linker.gc_abi = true;
+        }
+        if gc && !packed {
             let args = sig.params.iter().map(|(_, ty)| *ty).chain(sig.result);
             self.check_gc(args, core_index, options)?;
         }
@@ -252,7 +259,12 @@ impl Schema<'_> {
             .collect::<Res<Vec<_>>>()?
             .join(",");
         let result = self.optional(sig.result, 0)?;
-        Self::descriptor(params, result, options, core, linker, gc)
+        let sig = Self::descriptor(params, result, options, core, linker, gc)?;
+        Ok(if packed {
+            format!("Sig{{packed:true,..{sig}}}")
+        } else {
+            sig
+        })
     }
     fn descriptor(
         params: String,
@@ -311,7 +323,7 @@ impl Schema<'_> {
             4
         };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},packed:false,async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

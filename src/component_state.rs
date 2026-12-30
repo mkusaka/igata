@@ -36,6 +36,12 @@ pub struct Scheduler {
 
 impl Scheduler {
     pub fn gc_roots(&self, roots: &mut Vec<u64>) {
+        roots.extend(
+            self.tasks
+                .values()
+                .filter(|t| t.gc && !t.delivered)
+                .map(|t| t.destination),
+        );
         roots.extend(self.ends.values().filter_map(|e| e.buffer?.gc));
         for table in self.parked.values() {
             table.scheduler.gc_roots(roots);
@@ -92,7 +98,8 @@ pub struct Task {
 pub struct Subtask {
     pub binding: usize,
     pub token: u64,
-    pub destination: usize,
+    pub destination: u64,
+    pub gc: bool,
     pub cancelling: bool,
     pub delivered: bool,
 }

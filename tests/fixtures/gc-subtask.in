@@ -1,0 +1,59 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+struct Fetch;
+impl Host for Fetch {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        if name == "wake" {
+            return Ok(ComponentCall::Ready(None));
+        }
+        let [V::Unsigned(n)] = args else { panic!() };
+        Ok(if *n == 0 {
+            ComponentCall::Ready(Some(V::String("fast".into())))
+        } else {
+            ComponentCall::Pending(*n)
+        })
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        if cancel {
+            assert_eq!(token, 77);
+            return Ok(ComponentCall::Cancelled);
+        }
+        Ok(if token == 1 {
+            ComponentCall::Pending(2)
+        } else {
+            ComponentCall::Ready(Some(V::String(format!("値{token}"))))
+        })
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Fetch, Limits::default()).unwrap();
+    assert_eq!(vm.invoke_component("wake", &[]), Ok(Some(V::Unsigned(2))));
+    assert_eq!(vm.invoke_component("bad", &[]), Err(Trap::NullReference));
+    assert_eq!(
+        vm.invoke_component("fetch", &[V::Unsigned(0)]),
+        Ok(Some(V::String("fast".into())))
+    );
+    assert_eq!(
+        vm.invoke_component("fetch", &[V::Unsigned(1)]),
+        Ok(Some(V::String("値2".into())))
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(
+        vm.invoke_component("parallel", &[]),
+        Ok(Some(V::String("値2".into())))
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.rt.heap.used_values(), 0);
+    assert_eq!(vm.invoke_component("start", &[]), Ok(None));
+    vm.rt.collect(&[]).unwrap();
+    assert!(vm.rt.heap.used_values() > 0);
+    assert_eq!(vm.invoke_component("cancel", &[]), Ok(Some(V::Unsigned(4))));
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.rt.heap.used_values(), 0);
+    assert_eq!(
+        vm.invoke_component("fetch", &[V::Unsigned(3)]),
+        Ok(Some(V::String("値3".into())))
+    );
+}

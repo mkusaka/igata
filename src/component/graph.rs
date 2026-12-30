@@ -126,7 +126,9 @@ impl<'a> Graph<'a> {
             if offsets.len() != types.len() {
                 return Err("builtin validation scope mismatch".into());
             }
-            offsets.into_iter().zip(types.into_values()).collect()
+            let types = offsets.into_iter().zip(types.into_values()).collect();
+            gc_builtins::validate_scopes(bytes, &types, self.witness)?;
+            types
         } else {
             types
         };
@@ -461,6 +463,7 @@ impl<'a> Graph<'a> {
                                     &options,
                                     &core,
                                     &mut self.linker,
+                                    false,
                                 )?;
                                 let name = format!("lift-{}", self.lifts.len());
                                 self.linker
@@ -479,6 +482,7 @@ impl<'a> Graph<'a> {
                                     &options,
                                     &core,
                                     &mut self.linker,
+                                    true,
                                 )?;
                                 core[f].push(Symbol::Import(self.lowers.len()));
                                 self.lowers.push(match &funcs[func_index as usize] {

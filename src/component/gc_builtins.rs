@@ -12,6 +12,7 @@ type E = Error<std::io::Error>;
 pub(super) fn options(op: &CanonicalFunction) -> Option<&[CanonicalOption]> {
     use CanonicalFunction::*;
     let options = match op {
+        Lower { options, .. } if options.contains(&CanonicalOption::Async) => options,
         StreamRead { options, .. }
         | StreamWrite { options, .. }
         | FutureRead { options, .. }
@@ -237,4 +238,114 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<u64>)>> {
     parser.set_features(features());
     view.parse_component(&mut dst, parser, bytes)?;
     Ok(Some((dst.finish(), offsets)))
+}
+
+// Validation includes declarations in components that the program never
+// instantiates. Count the original names at each call, not later definitions.
+pub(super) fn validate_scopes(
+    bytes: &[u8],
+    types: &BTreeMap<u64, Types>,
+    witness: usize,
+) -> Res<()> {
+    use CanonicalFunction as F;
+    use ComponentExternalKind as K;
+    #[derive(Default)]
+    struct Indices {
+        start: u64,
+        funcs: u32,
+        core: u32,
+        types: u32,
+    }
+    let mut stack = vec![];
+    let mut s = Indices::default();
+    let mut parser = Parser::new(0);
+    parser.set_features(features());
+    for p in parser.parse_all(bytes) {
+        match p? {
+            Payload::Version { range, .. } => stack.push(std::mem::replace(
+                &mut s,
+                Indices {
+                    start: range.start,
+                    ..Default::default()
+                },
+            )),
+            Payload::End(_) => s = stack.pop().ok_or("unexpected scope end")?,
+            Payload::ComponentAliasSection(items) => {
+                for item in items {
+                    match item? {
+                        ComponentAlias::CoreInstanceExport {
+                            kind: ExternalKind::Func | ExternalKind::FuncExact,
+                            ..
+                        } => s.core += 1,
+                        ComponentAlias::InstanceExport { kind: K::Func, .. } => s.funcs += 1,
+                        ComponentAlias::InstanceExport { kind: K::Type, .. }
+                        | ComponentAlias::Outer {
+                            kind: ComponentOuterAliasKind::Type,
+                            ..
+                        } => s.types += 1,
+                        _ => {}
+                    }
+                }
+            }
+            Payload::ComponentImportSection(items) => {
+                for item in items {
+                    match item?.ty {
+                        ComponentTypeRef::Func(_) => s.funcs += 1,
+                        ComponentTypeRef::Type(_) => s.types += 1,
+                        _ => {}
+                    }
+                }
+            }
+            Payload::ComponentExportSection(items) => {
+                for item in items {
+                    match item?.kind {
+                        K::Func => s.funcs += 1,
+                        K::Type => s.types += 1,
+                        _ => {}
+                    }
+                }
+            }
+            Payload::ComponentTypeSection(items) => s.types += items.count(),
+            Payload::ComponentCanonicalSection(items) => {
+                for item in items {
+                    let item = item?;
+                    if let Some(opts) = options(&item) {
+                        match item {
+                            F::Lower { func_index, .. } if func_index >= s.funcs => {
+                                return Err("forward GC import".into());
+                            }
+                            F::StreamRead { ty, .. }
+                            | F::StreamWrite { ty, .. }
+                            | F::FutureRead { ty, .. }
+                            | F::FutureWrite { ty, .. }
+                                if ty >= s.types =>
+                            {
+                                return Err("forward GC channel type".into());
+                            }
+                            _ => {}
+                        }
+                        let schema = Schema {
+                            types: types.get(&s.start).ok_or("unknown component scope")?,
+                            remaining: 65536,
+                            witness,
+                            resources: Default::default(),
+                            channels: Default::default(),
+                            owner: 0,
+                        };
+                        if s.core >= schema.types.as_ref().function_count() {
+                            return Err("unknown GC function".into());
+                        }
+                        schema.check_builtin(&item, opts, s.core)?;
+                    }
+                    if matches!(item, F::Lift { .. }) {
+                        s.funcs += 1
+                    } else {
+                        s.core += 1
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

@@ -393,3 +393,8 @@ fn gc_channel_rejects_invalid_builtin_types_and_options() {
         assert!(!output.join("src/lib.rs").exists());
     }
 }
+
+#[test]
+fn packed_gc_subtasks_trace_results_and_cancel() {
+    run_fixture("gc-subtask", include_str!("fixtures/gc-subtask.in"));
+}

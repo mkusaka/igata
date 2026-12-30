@@ -109,10 +109,19 @@ use arrays of 16-bit units. Null objects, malformed strings and fixed-length
 arrays of the wrong size trap. The [driver](../tests/fixtures/gc-refs.in)
 forces collections while constructing nested arrays under a 48-slot limit.
 
-The pinned validator uses a direct result for `async gc`. A pending host
-import is polled to completion inside its core call, charging fuel and
-checking cancellation on each poll. There is no separately returned subtask
-status. This path does not implement parallel polling of GC imports.
+An [async GC lower](../tests/guests/gc-subtask.wat) with a result cell
+returns the packed subtask status immediately. The extra argument is a
+reference to a final struct with one mutable field, nullable for reference
+payloads. A unit result omits the cell. The scheduler traces pending
+cells across collections, polls host calls or child components, transfers
+borrowed resources and delivers completion or cancellation via waitable
+sets. The [driver](../tests/fixtures/gc-subtask.in) issues two simultaneous
+calls and checks that the second can complete before the first. It also
+forces collection before cancellation and verifies release afterwards.
+
+The direct-result `async gc` signature from wasmparser 0.264 remains
+available. Without a packed status slot, it polls a pending host import
+inside the core call, charging fuel and checking cancellation on each poll.
 A GC `task.return` supplies its own explicit core type. The runtime lifts
 the value immediately, including reference payloads. GC callbacks require
 a single core `i32` control result and must finish via `task.return` or
@@ -492,7 +501,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 27
+With `wit` enabled, [the component suite](../tests/component.rs) runs 28
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -502,7 +511,7 @@ projects split across three Cargo code shards.
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
-| 4 async and threading tests | Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
+| 5 async and threading tests | Packed GC results, Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's
