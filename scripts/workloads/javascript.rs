@@ -9,6 +9,22 @@ fn alloc(vm: &mut Instance<Wasi>, value: &str) -> i32 {
     ptr
 }
 
+fn check(vm: &mut Instance<Wasi>, ctx: i32, program: &str, expected: i32) {
+    let src = alloc(vm, program);
+    let filename = alloc(vm, "test.js");
+    let options = vm
+        .export_QJS_CreateEvalOption(src, program.len() as i32, 0, 0, filename, 0)
+        .unwrap();
+    assert_ne!(options, 0);
+    let result = vm.export_QJS_Eval(ctx, options).unwrap();
+    assert_eq!(vm.export_JS_HasException(ctx).unwrap(), 0);
+    assert_eq!(vm.export_QJS_ToInt32(ctx, result).unwrap(), expected);
+    vm.export_QJS_FreeValue(ctx, result).unwrap();
+    for ptr in [options, src, filename] {
+        vm.export_free(ptr).unwrap();
+    }
+}
+
 #[test]
 fn javascript_runtime() {
     let wasi = Wasi::builder()
@@ -39,19 +55,24 @@ fn javascript_runtime() {
         ),
         (r#"JSON.parse('{"x": 123}').x"#, 123),
     ] {
-        let src = alloc(&mut vm, program);
-        let filename = alloc(&mut vm, "test.js");
-        let options = vm
-            .export_QJS_CreateEvalOption(src, program.len() as i32, 0, 0, filename, 0)
-            .unwrap();
-        assert_ne!(options, 0);
-        let result = vm.export_QJS_Eval(ctx, options).unwrap();
-        assert_eq!(vm.export_JS_HasException(ctx).unwrap(), 0);
-        assert_eq!(vm.export_QJS_ToInt32(ctx, result).unwrap(), expected);
-        vm.export_QJS_FreeValue(ctx, result).unwrap();
-        for ptr in [options, src, filename] {
-            vm.export_free(ptr).unwrap();
-        }
+        check(&mut vm, ctx, program, expected);
     }
+
+    // Include a live lexical environment in the checkpoint, then destroy
+    // the branched JS runtime before resuming the original one.
+    check(
+        &mut vm,
+        ctx,
+        "globalThis.next = (() => { let x = 40; return () => ++x })(); next()",
+        41,
+    );
+    let saved = vm.into_snapshot();
+    let mut branch = saved.clone().into_instance();
+    check(&mut branch, ctx, "next() + next()", 85);
+    branch.export_QJS_Free(runtime).unwrap();
+    drop(branch);
+
+    let mut vm = saved.into_instance();
+    check(&mut vm, ctx, "next()", 42);
     vm.export_QJS_Free(runtime).unwrap();
 }

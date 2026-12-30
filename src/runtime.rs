@@ -428,6 +428,15 @@ impl Runtime {
         self.request_cancel = token;
     }
 
+    /// Retain live execution limits and cancellation when replacing guest state.
+    #[doc(hidden)]
+    pub fn apply_restore_limits(&mut self, current: &Self) -> Result<(), Trap> {
+        self.heap.set_limit(current.limits.max_stack_values)?;
+        self.limits.clone_from(&current.limits);
+        self.request_cancel.clone_from(&current.request_cancel);
+        Ok(())
+    }
+
     /// Install a temporary worker-group interrupt without replacing an existing one.
     #[doc(hidden)]
     pub fn begin_agent_group(

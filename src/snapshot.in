@@ -84,8 +84,7 @@ impl<H: Host + Clone> Instance<H> {
             return Err(Trap::ResourceLimitExceeded);
         }
         let mut restored = snapshot.rt.as_ref().clone();
-        restored.limits = self.rt.limits.clone();
-        restored.heap.set_limit(self.rt.limits.max_stack_values)?;
+        restored.apply_restore_limits(&self.rt)?;
         let host = snapshot.host.clone();
         self.rt = restored;
         self.host = host;

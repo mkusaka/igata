@@ -51,3 +51,21 @@ table, and segment initialization. It supplies no guessed global values and
 does not run loader relocations or constructors. Other host functions trap
 if called. A package that needs additional initialization can still be
 inspected with the default ABI-only command.
+
+## Query ABI check
+
+Run `bash scripts/duckdb-wasm-abi.sh --query-abi duckdb-wasm-1.32.0.tgz`
+to check the SQL entrypoints on the same pinned archive. This mode needs
+Node.js and tar and runs without an Igata build. It checks the raw Wasm
+signatures of open, connect, query-by-buffer, clear-response and disconnect
+and verifies that the module has one linear memory. It also reports whether
+the core start function and dynamic-linking metadata are present.
+
+The [upstream API](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/lib/src/webdb_api.cc)
+takes a caller-provided response address, a connection handle, a SQL buffer
+address and a byte count for query-by-buffer. The [packed response](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/lib/include/duckdb/web/utils/wasm_response.h)
+occupies 24 bytes as three little-endian doubles holding the status, data
+address and byte count. The [upstream binding](https://github.com/duckdb/duckdb-wasm/blob/v1.32.0/packages/duckdb-wasm/src/bindings/runtime.ts)
+reads those fields from guest memory. A caller must copy the Arrow IPC
+result before clearing its guest-owned buffer. The signature check does
+not initialize the Emscripten runtime or execute SQL.

@@ -5,6 +5,15 @@ struct Backend {
     polls: usize,
     cancel: bool,
     interrupt: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    interrupt_ready: bool,
+}
+impl Backend {
+    fn ready_compute(&self, n: u64) -> ComponentCall {
+        if self.interrupt_ready {
+            self.interrupt.as_ref().unwrap().store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        ComponentCall::Ready(Some(N(n)))
+    }
 }
 impl Host for Backend {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
@@ -39,7 +48,7 @@ impl Host for Backend {
         let [N(n)] = args else { panic!() };
         self.polls = 0;
         Ok(if *n == 0 {
-            ComponentCall::Ready(Some(N(47)))
+            self.ready_compute(47)
         } else {
             ComponentCall::Pending(*n)
         })
@@ -56,7 +65,7 @@ impl Host for Backend {
             if token == u64::MAX {
                 ComponentCall::Ready(Some(V::String("async λ".into())))
             } else {
-                ComponentCall::Ready(Some(N(token * 2)))
+                self.ready_compute(token * 2)
             }
         })
     }
@@ -87,6 +96,7 @@ fn await_result<F: std::future::Future>(future: F) -> F::Output {
     }
 }
 fn main() {
+    interrupted_subtask_results();
     let mut vm = Instance::new(Backend::default(), Limits::default()).unwrap();
     // Inspect cleanup and retry after intentional traps.
     vm.set_legacy_trap_recovery(true).unwrap();
@@ -321,4 +331,36 @@ fn main() {
         vm.invoke_component("start", &[N(9000)]),
         Err(Trap::FuelExhausted)
     );
+}
+
+fn interrupted_subtask_results() {
+    for (arg, polls, stored, returned) in [(0, 0, 47u32, 47), (5, 3, 10, 15)] {
+        for interrupt_ready in [false, true] {
+            let limits = Limits::default();
+            let host = Backend {
+                interrupt: Some(limits.cancel.clone()),
+                interrupt_ready,
+                ..Backend::default()
+            };
+            let mut vm = Instance::new(host, limits).unwrap();
+            vm.rt.memory[8..12].fill(0xa5);
+            let mut result = vm.component_start("start", &[N(arg)]);
+            for _ in 0..polls {
+                let Ok(ComponentCall::Pending(token)) = result else {
+                    panic!("subtask stopped before its terminal host poll");
+                };
+                result = vm.component_poll(token, false);
+            }
+            if interrupt_ready {
+                assert!(matches!(result, Err(Trap::Cancelled)));
+                assert_eq!(vm.rt.memory[8..12], [0xa5; 4]);
+            } else {
+                assert!(matches!(result, Ok(ComponentCall::Ready(Some(N(n)))) if n == returned));
+                assert_eq!(vm.rt.memory[8..12], stored.to_le_bytes());
+            }
+            assert_eq!(vm.host.polls, polls);
+            let scheduler = &vm.rt.resources.as_ref().unwrap().scheduler;
+            assert!(scheduler.tasks.is_empty() && scheduler.loans.is_empty());
+        }
+    }
 }

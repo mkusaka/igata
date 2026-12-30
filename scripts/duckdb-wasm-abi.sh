@@ -2,18 +2,19 @@
 set -euo pipefail
 
 run_feature=0
-if [[ ${1:-} == --run-feature ]]; then
-    run_feature=1
-    shift
-fi
+query_abi=0
+case ${1:-} in
+    --run-feature) run_feature=1; shift ;;
+    --query-abi) query_abi=1; shift ;;
+esac
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s [--run-feature] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature|--query-abi] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 bin=${IGATA_BIN:-"$repo/target/debug/igata"}
-if [[ ! -x "$bin" ]]; then
+if (( ! query_abi )) && [[ ! -x "$bin" ]]; then
     printf 'Igata executable unavailable. Build it or set IGATA_BIN.\n' >&2
     exit 2
 fi
@@ -46,6 +47,10 @@ verify().catch(error => {
 JS
 
 tar -xOf "$archive" package/dist/duckdb-mvp.wasm > "$wasm"
+if (( query_abi )); then
+    node "$repo/scripts/workloads/duckdb-query-abi.cjs" "$wasm"
+    exit
+fi
 
 entry=duckdb_web_get_feature_flags
 abi_status=0

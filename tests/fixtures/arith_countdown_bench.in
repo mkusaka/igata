@@ -4,51 +4,61 @@ use std::{hint::black_box, time::Instant};
 const COUNT: u32 = 100_000;
 const SAMPLES: u32 = 101;
 const WARMUPS: u32 = 3;
+const MODES: [&str; 2] = ["exclusive", "polling"];
 const METHODS: [&str; 2] = ["arith", "scalar"];
 const ITERATION_FUEL: u64 = 25;
 const ENTRY_AND_EXIT_FUEL: u64 = 4;
 
-fn main() {
-    for (mode, polling) in [("exclusive", false), ("polling", true)] {
-        let mut guest = Instance::new((), Limits::default()).unwrap();
-        let token = polling.then(|| guest.rt.limits.cancel.clone());
-        assert_eq!(guest.rt.can_batch_without_poll(), !polling);
-
-        // With 25 charged operations, a polling batch caps at 40 trips.
-        for count in [0, 1, 2, 39, 40, 41, 127, 128, 129] {
-            for fuel in [0, 1, 25, 26, 1000, 1001, 1003, 1004, 4097] {
-                let args = [u64::MAX, count, u32::MAX as u64];
-                let mut call = |name: &str| {
-                    guest.rt.limits.fuel = fuel;
-                    let result = guest.invoke(name, &args);
-                    (result, guest.rt.limits.fuel)
-                };
-                let batch = call(METHODS[0]);
-                let scalar = call(METHODS[1]);
-                assert_eq!(batch, scalar, "{mode} count {count} fuel {fuel}");
-                let charged = ENTRY_AND_EXIT_FUEL + ITERATION_FUEL * count;
-                if count != 0 && fuel >= charged {
-                    assert!(batch.0.is_ok());
-                    assert_eq!(batch.1, fuel - charged);
-                } else {
-                    assert_eq!(batch.0, Err(Trap::FuelExhausted));
-                }
+fn check_fuel(guest: &mut Instance<()>, mode: &str) {
+    // With 25 charged operations, a polling batch caps at 40 trips.
+    for count in [0, 1, 2, 39, 40, 41, 127, 128, 129] {
+        for fuel in [0, 1, 25, 26, 1000, 1001, 1003, 1004, 4097] {
+            let args = [u64::MAX, count, u32::MAX as u64];
+            let mut call = |name: &str| {
+                guest.rt.limits.fuel = fuel;
+                let result = guest.invoke(name, &args);
+                (result, guest.rt.limits.fuel)
+            };
+            let batch = call(METHODS[0]);
+            let scalar = call(METHODS[1]);
+            assert_eq!(batch, scalar, "{mode} count {count} fuel {fuel}");
+            let charged = ENTRY_AND_EXIT_FUEL + ITERATION_FUEL * count;
+            if count != 0 && fuel >= charged {
+                assert!(batch.0.is_ok());
+                assert_eq!(batch.1, fuel - charged);
+            } else {
+                assert_eq!(batch.0, Err(Trap::FuelExhausted));
             }
         }
+    }
+}
 
-        let mut samples = [Vec::new(), Vec::new()];
-        let mut checksum = 0u32;
-        for sample in 0..SAMPLES + WARMUPS {
-            let seed = sample.wrapping_mul(0x9876_5431);
-            let expected = (1..=COUNT).rev().fold(seed, |x, k| {
-                let t = (x ^ k).rotate_left(5);
-                (x ^ ((t >> 7) + u32::from(t.wrapping_add(1) < x)))
-                    .wrapping_mul(2_654_435_761)
-            });
-            checksum = checksum.rotate_left(1) ^ expected;
-            let mut fuel = [0; 2];
-            let first = sample as usize % METHODS.len();
-            for kind in [first, 1 - first] {
+fn main() {
+    let mut guests = [
+        Instance::new((), Limits::default()).unwrap(),
+        Instance::new((), Limits::default()).unwrap(),
+    ];
+    let polling_token = guests[1].rt.limits.cancel.clone();
+    for (i, guest) in guests.iter_mut().enumerate() {
+        assert_eq!(guest.rt.can_batch_without_poll(), i == 0);
+        check_fuel(guest, MODES[i]);
+    }
+
+    let mut samples: [[Vec<u128>; 2]; 2] = Default::default();
+    let mut checksum = 0u32;
+    let fuel_left = u64::MAX - ENTRY_AND_EXIT_FUEL - ITERATION_FUEL * u64::from(COUNT);
+    for sample in 0..SAMPLES + WARMUPS {
+        let seed = sample.wrapping_mul(0x9876_5431);
+        let expected = (1..=COUNT).rev().fold(seed, |x, k| {
+            let t = (x ^ k).rotate_left(5);
+            (x ^ ((t >> 7) + u32::from(t.wrapping_add(1) < x))).wrapping_mul(2_654_435_761)
+        });
+        checksum = checksum.rotate_left(1) ^ expected;
+        let first_mode = sample as usize % MODES.len();
+        for mode in [first_mode, 1 - first_mode] {
+            let guest = &mut guests[mode];
+            let first_method = (sample as usize / 2 + mode) % METHODS.len();
+            for kind in [first_method, 1 - first_method] {
                 guest.rt.limits.fuel = u64::MAX;
                 let args = black_box([seed as u64, COUNT as u64, u32::MAX as u64]);
                 let name = black_box(METHODS[kind]);
@@ -56,22 +66,43 @@ fn main() {
                 let actual = black_box(guest.invoke(name, &args));
                 let elapsed = start.elapsed().as_nanos();
                 assert_eq!(actual.unwrap(), [expected as u64]);
-                fuel[kind] = guest.rt.limits.fuel;
+                assert_eq!(guest.rt.limits.fuel, fuel_left);
                 if sample >= WARMUPS {
-                    samples[kind].push(elapsed);
+                    samples[mode][kind].push(elapsed);
                 }
             }
-            assert_eq!(fuel[0], fuel[1]);
         }
-        assert_eq!(checksum, 0xefba_e5fa);
-        for series in &mut samples {
-            series.sort_unstable();
+    }
+    assert_eq!(checksum, 0xefba_e5fa);
+    assert!(samples.iter().flatten().all(|series| series.len() == SAMPLES as usize));
+
+    for (i, method) in METHODS.into_iter().enumerate() {
+        let mut changes = Vec::with_capacity(SAMPLES as usize);
+        for (&exclusive, &polling) in samples[0][i].iter().zip(&samples[1][i]) {
+            if exclusive == 0 {
+                break;
+            }
+            changes.push(100.0 * (polling as f64 - exclusive as f64) / exclusive as f64);
         }
-        let median = samples.map(|series| series[SAMPLES as usize / 2] as f64 / f64::from(COUNT));
+        if changes.len() == SAMPLES as usize {
+            changes.sort_unstable_by(f64::total_cmp);
+            println!(
+                "arith {method}: paired polling overhead p50 {:.3}% ({SAMPLES} pairs)",
+                changes[SAMPLES as usize / 2],
+            );
+        } else {
+            println!("arith {method}: paired polling overhead unavailable (zero exclusive sample)");
+        }
+    }
+    for (mode, mut series) in MODES.into_iter().zip(samples) {
+        for readings in &mut series {
+            readings.sort_unstable();
+        }
+        let median = series.map(|readings| readings[SAMPLES as usize / 2] as f64 / f64::from(COUNT));
         println!(
             "arith {mode}: batch {:.4}, scalar {:.4} ns/iteration checksum {checksum:#010x}",
             median[0], median[1],
         );
-        drop(token);
     }
+    drop(polling_token);
 }

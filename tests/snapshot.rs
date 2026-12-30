@@ -113,6 +113,33 @@ fn oversized_restore_fails_atomically() {
 }
 
 #[test]
+fn restore_preserves_live_request_cancellation() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    let mut source = instance();
+    let stale = Arc::new(AtomicBool::new(false));
+    source.rt.set_request_cancel(Some(stale.clone()));
+    let saved = source.snapshot();
+
+    let mut live = instance();
+    let current = Arc::new(AtomicBool::new(true));
+    live.rt.set_request_cancel(Some(current.clone()));
+    live.restore(&saved).unwrap();
+    assert_eq!(live.rt.tick(0), Err(Trap::Cancelled));
+
+    current.store(false, Ordering::Relaxed);
+    stale.store(true, Ordering::Relaxed);
+    assert_eq!(live.rt.tick(0), Ok(()));
+
+    live.rt.set_request_cancel(None);
+    live.restore(&saved).unwrap();
+    assert_eq!(live.rt.tick(0), Ok(()));
+}
+
+#[test]
 fn cloned_checkpoints_copy_private_state_only_on_mutation() {
     use std::sync::Arc;
 

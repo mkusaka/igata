@@ -119,12 +119,19 @@ This is a single build observation, with no speed guarantee across machines.
 as the value-tag check without filtering entry points. This builds all
 reachable functions into Rust and initializes the runtime through its
 exported C ABI. The test allocates NUL-terminated source buffers in the
-guest, passes lengths separately, evaluates four expressions, checks for
+guest, passes lengths separately, evaluates four initial expressions, checks for
 JavaScript exceptions and releases the values and runtime. A reference
 run using Node's WebAssembly implementation returned 42 for arithmetic,
 10 for array reduction, 1 for a caught exception's message length and
 123 for JSON field access. The translated Rust guest matched all four
 results locally.
+
+The checkpoint regression then captures a JavaScript closure after its
+counter reaches 41. A branch calls the closure twice (42 + 43), frees
+its JavaScript runtime and is dropped. Resuming the original checkpoint
+must still yield 42 on its next call. Replaying both histories in fresh instances under
+Node produced 41, 85 and 42. That
+reference check only covers this program and its observed results.
 
 The original module is 1,151,919 bytes and contains 1,315 functions,
 including imports. An initial full translation generated 16,453,006 bytes

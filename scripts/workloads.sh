@@ -125,6 +125,7 @@ case ${1:-smoke} in
     javascript)
         fixture 'fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm' qjs \
             49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2
+        node scripts/workloads/check-javascript.cjs "$work/qjs.wasm"
         test_guest qjs javascript --split-crates 192
         ;;
     micropython)

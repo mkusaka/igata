@@ -384,6 +384,12 @@ impl<H: Host> Instance<H> {
         };
         let code = match call {
             Ok(ComponentCall::Ready(value)) => {
+                if matches!(LOWER[binding], Lower::Host(..))
+                    && let Err(error) = self.rt.tick(0)
+                {
+                    self.discard_subtask(id)?;
+                    return Err(error);
+                }
                 if queued.is_none() {
                     self.scheduler().tasks.remove(&id);
                 }
@@ -443,6 +449,12 @@ impl<H: Host> Instance<H> {
         };
         let status = match call {
             ComponentCall::Ready(value) => {
+                if matches!(LOWER[task.binding], Lower::Host(..))
+                    && let Err(error) = self.rt.tick(0)
+                {
+                    self.discard_subtask(id)?;
+                    return Err(error);
+                }
                 if let Err(error) = self.store_subtask(task.binding, sig, task.destination, value) {
                     self.discard_subtask(id)?;
                     return Err(error);

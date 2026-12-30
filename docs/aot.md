@@ -111,6 +111,19 @@ With no deadline, external cancellation owner, weak observer or worker
 token, long straight-line loops can prepay all complete iterations. A
 shared or weak cancellation handle always retains bounded polling.
 
+The ignored `integer_kernel` test compares the same 100,000-iteration
+arithmetic countdown with an exact-fuel scalar control. It alternates the two
+cancellation modes and both implementations by seed and verifies the returned
+value and exact remaining fuel in every invocation. After three warm-ups it
+reports 101 paired samples. For each implementation, paired polling overhead
+is the p50 of `100 × (polling elapsed − exclusive elapsed) / exclusive elapsed`
+per seed. A zero exclusive duration makes the statistic unavailable.
+
+Both modes account for fuel. The observable difference includes bounded
+batches where polling is required, so this result measures the polling-mode
+cost of this kernel. There is no unmetered baseline or acceptance threshold
+in this test. Absolute timings remain in nanoseconds per iteration.
+
 The paired runs below used the same balanced command and parameters.
 The run order was baseline, optimized, optimized, baseline. Each cell is
 a pair of median nanoseconds per iteration. Both baselines include
