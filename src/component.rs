@@ -358,6 +358,8 @@ mod gc_shapes;
 mod gc_validate;
 pub(crate) mod gc_wait;
 mod graph;
+mod imports;
+pub use imports::bind_imports;
 fn gc_extension(err: &BinaryReaderError) -> bool {
     err.message()
         .contains("GC lowering for component `map` type")
