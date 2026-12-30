@@ -452,12 +452,17 @@ impl Loader {
             ("env", TypeRef::Global(_)) if matches!(name, "__stack_pointer" | "__heap_base") => {
                 return Ok(("env".into(), name.into()));
             }
-            ("env", TypeRef::Global(_)) if matches!(name, "__memory_base" | "__table_base") => {
-                let (ty, base) = if name == "__memory_base" {
-                    (word, lib.at.memory_base)
-                } else {
-                    (table_word, lib.at.table_base)
+            ("env", TypeRef::Global(g)) if matches!(name, "__memory_base" | "__table_base" | "__table_base32") => {
+                // LLVM 18 uses a 32-bit table even in a memory64 DSO.
+                // Address calculations consume the wide base while active
+                // element segments use the explicit 32-bit view.
+                let (ty, base) = match name {
+                    "__memory_base" => (word, lib.at.memory_base),
+                    "__table_base32" => ("i32",lib.at.table_base),
+                    _ if g.content_type==ValType::I64 => ("i64",lib.at.table_base),
+                    _ => (table_word, lib.at.table_base),
                 };
+                if ty=="i32" && base>u64::from(u32::MAX) { return Err("library base exceeds 32 bits".into()); }
                 writeln!(
                     self.env,
                     "(global (export \"{field}\") {ty} ({ty}.const {base}))"
