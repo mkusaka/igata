@@ -136,33 +136,86 @@ impl<H: Host> Instance<H> {
         g.request = Some((id, ready));
         Ok(())
     }
-    fn release_threads(&mut self, group: ThreadGroup) -> R<()> {
-        for (_, wait) in group.waiting.into_values() {
-            if let ThreadWait::DirectGc { loan, .. } = wait {
-                self.finish_direct_gc(loan)?;
-            }
-            if let ThreadWait::Copy(id) = wait
-                && let Some(e) = self.scheduler().ends.get_mut(&id)
-            {
-                e.buffer = None;
-                e.event = None;
+    fn free_stack(&mut self, thread: GuestThread) -> R<()> {
+        self.rt.limits.max_stack_values += thread.values.len();
+        if CAN_SWITCH {
+            self.rt.limits.max_call_depth += thread.chain.1;
+            self.rt.fibers.discard(thread.chain.0)?;
+        } else {
+            for _ in thread.frames {
+                self.rt.leave();
             }
         }
-        for thread in group.parked.into_values() {
-            self.rt.limits.max_stack_values += thread.values.len();
-            if CAN_SWITCH {
-                self.rt.limits.max_call_depth += thread.chain.1;
-                self.rt.fibers.discard(thread.chain.0)?;
-            } else {
-                for _ in thread.frames {
-                    self.rt.leave();
-                }
-            }
-            for r in thread.pins {
-                self.rt.heap.unpin(r)?;
-            }
+        for r in thread.pins {
+            self.rt.heap.unpin(r)?;
         }
         Ok(())
+    }
+    fn free_wait(&mut self, wait: ThreadWait, children: &mut Vec<(u32, u64)>) -> R<()> {
+        if let ThreadWait::DirectGc { loan, binding, token, .. } = wait {
+            self.finish_direct_gc(loan)?;
+            if token != 0 && let Lower::Guest(ordinal, _) = LOWER[binding] {
+                children.push((LIFT[ordinal].0, token));
+            }
+        }
+        if let ThreadWait::Copy(id) = wait
+            && let Some(e) = self.scheduler().ends.get_mut(&id)
+        {
+            e.buffer = None;
+            e.event = None;
+        }
+        Ok(())
+    }
+    fn free_group(&mut self, group: ThreadGroup, children: &mut Vec<(u32, u64)>) -> R<()> {
+        for (_, wait) in group.waiting.into_values() {
+            self.free_wait(wait, children)?;
+        }
+        for thread in group.parked.into_values() {
+            self.free_stack(thread)?;
+        }
+        Ok(())
+    }
+    // A direct lower has no public subtask token to recover after its
+    // caller traps. Unwind only descendants owned by that continuation.
+    // Never recurse on the native stack or execute guest code on teardown.
+    fn discard_children(&mut self, mut children: Vec<(u32, u64)>) -> R<()> {
+        if children.is_empty() {
+            return Ok(());
+        }
+        let owner = self.scheduler().owner;
+        let outcome = (|| {
+            while let Some((target, token)) = children.pop() {
+                self.select_component(target, false)?;
+                let s = self.scheduler();
+                if s.background.contains_key(&token) { continue; }
+                s.completed.remove(&token);
+                let Some(mut task) = s.suspended.remove(&token) else {
+                    continue;
+                };
+                s.suspended_handles -= task.parked_handles();
+                if let Some(Pause::Stack(stack)) = task.pause.take() {
+                    let ((_, wait), thread) = *stack;
+                    self.free_wait(wait, &mut children)?;
+                    self.free_stack(thread)?;
+                }
+                if let Some(group) = task.threads.take() {
+                    self.free_group(*group, &mut children)?;
+                }
+            }
+            Ok(())
+        })();
+        self.select_component(owner, false)?;
+        outcome
+    }
+    fn abandon_wait(&mut self, wait: ThreadWait) -> R<()> {
+        let mut children = Vec::new();
+        self.free_wait(wait, &mut children)?;
+        self.discard_children(children)
+    }
+    fn release_threads(&mut self, group: ThreadGroup) -> R<()> {
+        let mut children = Vec::new();
+        self.free_group(group, &mut children)?;
+        self.discard_children(children)
     }
     // Called at the dispatch boundary, after a canonical instruction returns.
     // A callback, allocator or destructor nested in the same component must
@@ -179,9 +232,7 @@ impl<H: Host> Instance<H> {
             let thread = match self.park_stack() {
                 Ok(thread) => thread,
                 Err(error) => {
-                    if let ThreadWait::DirectGc { loan, .. } = request.1 {
-                        self.finish_direct_gc(loan)?;
-                    }
+                    self.abandon_wait(request.1)?;
                     return Err(error);
                 }
             };
