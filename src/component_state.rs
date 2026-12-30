@@ -240,6 +240,7 @@ pub struct GuestThread {
     pub frames: Vec<(usize, usize, usize)>,
     pub resume: Option<(usize, usize, usize)>,
     pub pins: Vec<u64>,
+    pub results: usize,
     pub context: [u64; 2],
 }
 
@@ -248,6 +249,12 @@ pub enum ThreadWait {
     Yield,
     Set(u32, usize, usize),
     GcSet(u32),
+    HostGc {
+        binding: usize,
+        count: usize,
+        token: u64,
+        cancel: bool,
+    },
     Copy(u32),
     Cancel(u32),
 }

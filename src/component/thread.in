@@ -205,11 +205,11 @@ impl<H: Host> Instance<H> {
                 return Ok(ThreadReturn::Resume(id, base, pc));
             }
             if CAN_SWITCH && self.rt.fibers.depth() != 0 {
-                let (id, base, pc) = self.return_fiber(1)?;
+                let (id, base, pc) = self.return_fiber(thread.results)?;
                 return Ok(ThreadReturn::Resume(id, base, pc));
             }
-            // A tail call of a switching intrinsic resumes by returning 0.
-            results = 1;
+            // A tail call can resume with a GC event or direct host result.
+            results = thread.results;
         }
     }
 }
@@ -219,7 +219,7 @@ impl<H: Host> Instance<H> {
     // alias one another even when different kinds of wait coexist.
     fn has_waiter(&self, id: u32) -> bool {
         let matches = |wait: ThreadWait| match wait {
-            ThreadWait::Yield => false,
+            ThreadWait::Yield | ThreadWait::HostGc { .. } => false,
             ThreadWait::GcSet(x)
             | ThreadWait::Set(x, ..)
             | ThreadWait::Copy(x)
@@ -274,12 +274,31 @@ impl<H: Host> Instance<H> {
         loop {
             let mut pending = false;
             let mut signalled = Vec::new();
-            for (&id, &(base, wait)) in &g.waiting {
+            for (&id, (base, wait)) in &mut g.waiting {
+                let base = *base;
                 if id == g.active {
                     continue;
                 }
                 self.rt.tick(1)?;
-                let status = match wait {
+                let status = match *wait {
+                    ThreadWait::HostGc { .. } => {
+                        let Some(words) = self.poll_direct_gc(wait)? else {
+                            pending = true;
+                            continue;
+                        };
+                        let thread = g.parked.get_mut(&id).ok_or(BAD)?;
+                        thread.results = words.len();
+                        thread.values.get_mut(base..base + words.len()).ok_or(BAD)?
+                            .copy_from_slice(&words);
+                        for r in words {
+                            if HAS_HEAP && self.rt.heap.type_id(r).is_ok() {
+                                self.rt.heap.pin(r)?;
+                                thread.pins.push(r);
+                            }
+                        }
+                        signalled.push(id);
+                        continue;
+                    }
                     ThreadWait::Yield => 0,
                     ThreadWait::Set(set, ..) | ThreadWait::GcSet(set) => {
                         let event = self.wait_event(set, false)?;
@@ -290,11 +309,12 @@ impl<H: Host> Instance<H> {
                             });
                             continue;
                         }
-                        if let ThreadWait::Set(_, memory, p) = wait {
+                        if let ThreadWait::Set(_, memory, p) = *wait {
                             self.store_wait(memory, p, event)?
                         } else {
-                            let values = &mut g.parked.get_mut(&id).ok_or(BAD)?.values;
-                            values
+                            let thread = g.parked.get_mut(&id).ok_or(BAD)?;
+                            thread.results = 3;
+                            thread.values
                                 .get_mut(base..base + 3)
                                 .ok_or(BAD)?
                                 .copy_from_slice(&event.map(u64::from));
@@ -376,6 +396,7 @@ impl<H: Host> Instance<H> {
             frames: std::mem::take(&mut self.frames),
             resume,
             pins,
+            results: 1,
             context: self.task()?.context,
         })
     }

@@ -198,15 +198,22 @@ impl<H: Host> Instance<H> {
                 self.drive_callback(sig, raw)
             }
             Pause::Stack(request, thread) => {
-                let (slot, wait) = request;
+                let (slot, mut wait) = request;
+                let mut direct = None;
                 let status = match wait {
+                    ThreadWait::HostGc { .. } => self.poll_direct_gc(&mut wait).map(|reply| {
+                        reply.map(|words| {
+                            direct = Some(words);
+                            [0; 3]
+                        })
+                    }),
                     ThreadWait::GcSet(set) => self
                         .wait_event(set, false)
                         .map(|ev| (ev[0] != 0).then_some(ev)),
                     _ => self.bridge_status(wait).map(|v| v.map(|n| [n, 0, 0])),
                 };
                 if matches!(status, Ok(None)) {
-                    self.task()?.pause = Some(Box::new(Pause::Stack(request, thread)));
+                    self.task()?.pause = Some(Box::new(Pause::Stack((slot, wait), thread)));
                     return Ok(Vec::new());
                 }
                 self.rt.limits.max_stack_values += thread.values.len();
@@ -220,22 +227,20 @@ impl<H: Host> Instance<H> {
                     self.rt.heap.unpin(r)?;
                 }
                 let raw = (|| {
-                    let event = status?.ok_or(BAD)?;
-                    let n = if matches!(wait, ThreadWait::GcSet(_)) {
-                        3
-                    } else {
-                        1
-                    };
+                    let event = status?.ok_or(BAD)?.map(u64::from);
+                    let width = if matches!(wait, ThreadWait::GcSet(_)) { 3 } else { 1 };
+                    let words = direct.as_deref().unwrap_or(&event[..width]);
+                    let n = words.len();
                     self.values
                         .get_mut(slot..slot + n)
                         .ok_or(BAD)?
-                        .copy_from_slice(&event.map(u64::from)[..n]);
+                        .copy_from_slice(words);
                     let (id, base, pc) = match thread.resume {
                         Some(location) => location,
                         None if CAN_SWITCH && self.rt.fibers.depth() != 0 => {
                             self.return_fiber(n)?
                         }
-                        None => return Ok(event[..n].iter().copied().map(u64::from).collect()),
+                        None => return Ok(words.to_vec()),
                     };
                     self.dispatch_at(id, base, pc)
                 })();
@@ -245,7 +250,7 @@ impl<H: Host> Instance<H> {
     }
     fn bridge_status(&mut self, wait: ThreadWait) -> R<Option<u32>> {
         match wait {
-            ThreadWait::GcSet(_) => Err(BAD),
+            ThreadWait::GcSet(_) | ThreadWait::HostGc { .. } => Err(BAD),
             ThreadWait::Yield => Ok(Some(0)),
             ThreadWait::Cancel(handle) => self.poll_subtask(handle),
             ThreadWait::Copy(handle) => Ok(self.take_event(handle)?.map(|event| event[2])),
