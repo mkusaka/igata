@@ -23,8 +23,8 @@ fn rejects_unsupported_abis_before_publication() {
     let out = tmp.0.join("out");
     for module in [
         r#"(module (import "env" "m" (memory 1)) (func (export "foo")))"#,
-        r#"(module (import "env" "f" (func (param externref))) (func (export "foo")))"#,
-        r#"(module (func (export "ref") (result externref) ref.null extern))"#,
+        r#"(module (import "env" "f" (func (param anyref))) (func (export "foo")))"#,
+        r#"(module (func (export "ref") (result structref) ref.null struct))"#,
         "(module (memory 1))",
         &format!(
             "(module (func (export \"long\") (param {})))",
@@ -59,6 +59,12 @@ fn global_table_tag_and_memory_exports_share_guest_state() {
 #[test]
 fn standard_c_api_aot_lifecycle_and_callback_ownership() {
     link("c_api_module");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn references_round_trip_through_start_callbacks_globals_and_tables() {
+    link("c_api_refs");
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]

@@ -101,6 +101,27 @@ private guest rewrites imported function names to ordinal slots.
 The [C](../tests/fixtures/c_api_imports.c) and
 [C++](../tests/fixtures/c_api_imports.cpp) fixtures exercise these rules.
 
+## Reference ownership
+
+Nullable funcref and externref values travel as handles in `wasm_val_t.of.ref`.
+A null pointer represents a null reference. Use `igata_ref_value(WASM_FUNCREF, ref)`
+for function references and `WASM_REF_VAL(ref)` for external references.
+The incoming reference is borrowed for a function call or a global write.
+Callbacks receive borrowed arguments and transfer ownership of their results.
+Use `wasm_val_copy` when returning an input reference from a callback. Each
+instance has its own identity before start runs. Another instance's references
+and stand-alone native functions cannot be inserted into its tables, globals
+or calls. The adapter never passes a host address to guest code.
+
+Call `wasm_val_delete` on owned results from guest calls, C++ `instance::call`
+and global reads. It releases a reference handle and does nothing for a
+numeric or vector value. `wasm_val_vec_new` transfers its elements into an
+owned vector. `wasm_val_vec_copy` makes independent copies and
+`wasm_val_vec_delete` releases the owned elements and buffer. Stack vectors
+created using `WASM_ARRAY_VEC` borrow their buffer. See the
+[C](../tests/fixtures/c_api_refs.c) and [C++](../tests/fixtures/c_api_refs.cpp)
+examples.
+
 ## Execution controls
 
 Start with `igata_limits_default()`. Adjust `fuel`, `max_pages`,
@@ -129,7 +150,7 @@ different names. The [resource tests](../tests/fixtures/c_api_resources.c)
 exercise all five external kinds and the [C++ test](../tests/fixtures/c_api_resources.cpp)
 checks instance isolation.
 
-- `wasm_global_type` describes the numeric kind and mutability.
+- `wasm_global_type` describes the value kind and mutability.
   `wasm_global_get` and `wasm_global_set` access live guest storage, including
   v128 and shared globals. `igata_global_get` and `igata_global_set` return
   an explicit error code. Writes to immutable globals and writes with the
@@ -184,10 +205,10 @@ checks instance isolation.
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
 `wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Runtime compilation, non-function imports, reference
-parameters and typed GC table exports are outside this
+Runtime compilation, non-function imports, typed GC references
+and host object allocation are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
-results of types i32, i64, f32, f64 or v128. The Igata extension
+results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension
 `igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in
 low-to-high lane order. Mixed vector and scalar results retain their
 declaration order. Internal guest code may use other

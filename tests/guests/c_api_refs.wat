@@ -1,0 +1,12 @@
+(module
+  (import "test" "echo" (func $echo (param funcref) (result funcref)))
+  (global $slot (export "slot") (mut funcref) (ref.null func))
+  (table (export "table") 1 funcref)
+  (func $target (export "target") (result i32) i32.const 42)
+  (elem declare func $target)
+  (func $start ref.func $target call $echo global.set $slot)
+  (start $start)
+  (func (export "both") (param funcref externref) (result externref funcref)
+    local.get 1 local.get 0 call $echo)
+  (func (export "null") (result i32) global.get $slot ref.is_null)
+  (func (export "get") (result funcref) global.get $slot))
