@@ -50,6 +50,12 @@ fn callbacks_preserve_slot_order_and_check_results() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn global_table_tag_and_memory_exports_share_guest_state() {
+    link("c_api_resources");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");

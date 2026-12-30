@@ -1,11 +1,21 @@
-// Only fixed-layout integers cross the ABI. The exported symbols are
+// Fixed-layout packets carry arguments. The exported symbols are
 // defined once in this adapter and must not be linked twice.
-use igata_guest::{Host, Instance, Limits, Trap};
+use igata_guest::{Host, Instance, Limits, Runtime, Trap};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy)]
+#[allow(dead_code)]
+enum Resource {
+    Function,
+    Global(usize, bool, bool),
+    Table(usize, bool),
+    Memory(usize, bool),
+    Tag,
+}
 
 #[repr(C)]
 #[derive(Default)]
@@ -253,6 +263,9 @@ pub extern "C" fn igata_abi_drop(id: u64) {
 pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet) -> Packet {
     let mut invoke = || {
         let &(name, params, results, vector) = FUNCTIONS.get(index).ok_or(Trap::UnknownExport)?;
+        if !matches!(RESOURCES.get(index), Some(Resource::Function)) {
+            return Err(Trap::InvalidArguments);
+        }
         if params != packet.count as usize {
             return Err(Trap::InvalidArguments);
         }
@@ -291,10 +304,110 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet) -> P
     packet
 }
 
+#[repr(C)]
+pub struct Words {
+    lo: u64,
+    hi: u64,
+    error: u32,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_resource(id: u64, slot: usize, op: u32, a: u64, b: u64) -> Words {
+    let access = || {
+        let guest = instance(id)?;
+        let mut vm = guest.lock()?;
+        let rt = &mut vm.rt;
+        match *RESOURCES.get(slot).ok_or(Trap::UnknownExport)? {
+            Resource::Global(index, mutable, shared) => {
+                let access = |rt: &mut Runtime| {
+                    match op {
+                        0 => {}
+                        1 if mutable => {
+                            rt.globals[index] = a;
+                            rt.high_globals[index] = b;
+                        }
+                        _ => return Err(Trap::InvalidArguments),
+                    }
+                    Ok((rt.globals[index], rt.high_globals[index]))
+                };
+                if shared { rt.entities(false, access) } else { access(rt) }
+            }
+            Resource::Table(index, shared) => {
+                let access = |rt: &mut Runtime| {
+                    let value = match op {
+                        0 => rt.table_size_at(index),
+                        1 => rt.table_get_at(index, a)?,
+                        2 => {
+                            rt.table_set_at(index, a, b)?;
+                            0
+                        }
+                        3 => {
+                            let old = rt.table_grow_at(index, b, a);
+                            if old >= u32::MAX as u64 {
+                                return Err(Trap::ResourceLimitExceeded);
+                            }
+                            old
+                        }
+                        _ => return Err(Trap::InvalidArguments),
+                    };
+                    Ok((value, 0))
+                };
+                if shared { rt.entities(false, access) } else { access(rt) }
+            }
+            Resource::Memory(index, wide) => {
+                let value = match op {
+                    0 => memory(rt, index)?.size(),
+                    1 => {
+                        let old = rt.grow_at(index, a);
+                        if old == if wide { u64::MAX } else { u64::from(u32::MAX) } {
+                            return Err(Trap::ResourceLimitExceeded);
+                        }
+                        old
+                    }
+                    _ => return Err(Trap::InvalidArguments),
+                };
+                Ok((value, 0))
+            }
+            _ => Err(Trap::InvalidArguments),
+        }
+    };
+    match access() {
+        Ok((lo, hi)) => Words { lo, hi, error: 0 },
+        Err(e) => Words { lo: 0, hi: 0, error: error(e) },
+    }
+}
+
+fn memory(rt: &mut Runtime, index: usize) -> Result<&mut Runtime, Trap> {
+    if index == 0 {
+        Ok(rt)
+    } else {
+        rt.extra.get_mut(index - 1).ok_or(Trap::MemoryOutOfBounds)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_data(id: u64, slot: usize) -> *mut u8 {
+    // Shared memory requires its lock for every access. Only a private
+    // memory can be borrowed until the next operation on this instance.
+    let borrow = || {
+        let Resource::Memory(index, _) = *RESOURCES.get(slot)? else { return None; };
+        let guest = instance(id).ok()?;
+        let mut vm = guest.lock().ok()?;
+        let mem = memory(&mut vm.rt, index).ok()?;
+        if mem.shared_memory(0).is_some() || mem.memory.is_empty() {
+            None
+        } else {
+            Some(mem.memory.as_mut_ptr())
+        }
+    };
+    borrow().unwrap_or(std::ptr::null_mut())
+}
+
 // The memory operation checks each whole span before changing any byte.
 #[unsafe(no_mangle)]
 pub extern "C" fn igata_abi_memory(
     id: u64,
+    slot: usize,
     addr: u64,
     size: u32,
     write: u32,
@@ -303,13 +416,21 @@ pub extern "C" fn igata_abi_memory(
     status(|| {
         let guest = instance(id)?;
         let mut vm = guest.lock()?;
+        let index = if slot == usize::MAX {
+            0
+        } else if let Some(Resource::Memory(i, _)) = RESOURCES.get(slot) {
+            *i
+        } else {
+            return Err(Trap::InvalidArguments);
+        };
+        let mem = memory(&mut vm.rt, index)?;
         if size == 0 && write == 2 {
-            return Ok(vm.rt.with_memory(|buf| buf.len() as u64));
+            return Ok(mem.with_memory(|buf| buf.len() as u64));
         }
         if size == 0 || size > 8 || write > 1 {
             return Err(Trap::InvalidArguments);
         }
-        vm.rt.with_memory_mut(|mem| {
+        mem.with_memory_mut(|mem| {
             let end = addr
                 .checked_add(size as u64)
                 .filter(|&end| end <= mem.len() as u64)
