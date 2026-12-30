@@ -30,7 +30,7 @@ static inline wasm_store_t *wasm_store_new(wasm_engine_t *e) {
 }
 static inline void wasm_store_delete(wasm_store_t *s) {
     if (!s) return;
-    for (size_t i = 0; i < s->count; ++i) wasm_extern_delete(s->callbacks[i]);
+    for (size_t i = 0; i < s->count; ++i) wasm_extern_delete(s->callbacks[i].ref);
     free(s->callbacks);
     while (s->info) {
         igata_host_info_t *item = s->info;
@@ -473,9 +473,7 @@ static inline bool igata_import_matches(wasm_store_t *store, const igata_import_
     if (e->native) return igata_signature_matches(&item->signature, e->native->type);
     const igata_signature_t *source = igata_function_signature(e);
     const igata_signature_t *target = &item->signature;
-    return e->instance && source && source->inputs == target->inputs && source->outputs == target->outputs &&
-        (!source->inputs || !memcmp(source->params, target->params, source->inputs)) &&
-        (!source->outputs || !memcmp(source->results, target->results, source->outputs));
+    return e->instance && source && igata_signatures_equal(source, target);
 }
 static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_module_t *m,
         const wasm_extern_vec_t *imports, wasm_trap_t **trap) {

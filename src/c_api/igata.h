@@ -81,11 +81,12 @@ typedef struct igata_host_info {
     struct igata_host_info *next;
 } igata_host_info_t;
 typedef struct igata_instance wasm_instance_t;
+typedef struct { wasm_ref_t *ref; uint64_t token; } igata_callback_entry_t;
 typedef struct {
     igata_limits_t limits;
     igata_host_info_t *info;
     wasm_instance_t *instances;
-    wasm_ref_t **callbacks;
+    igata_callback_entry_t *callbacks;
     size_t count, capacity;
 } wasm_store_t;
 typedef struct igata_handle {
@@ -407,6 +408,7 @@ static inline bool igata_raw_ref(wasm_store_t *store, uint64_t id, wasm_valkind_
                 ++index;
             }
         }
+        if (r->instance) return igata_register_callback(store, r, out);
     }
     if (kind == WASM_FUNCREF && r && r->native && r->kind == WASM_FUNCREF)
         return igata_register_callback(store, r, out);
@@ -528,8 +530,8 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
         const size_t count = sizeof igata_callbacks / sizeof igata_callbacks[0] - 1;
         if (ordinal >= count) { p.error = 19; return p; }
         sig = &igata_callbacks[ordinal];
-        dynamic.callback = igata_native_dispatch;
-        dynamic.env = cb->native;
+        dynamic.callback = cb->native ? igata_native_dispatch : igata_guest_dispatch;
+        dynamic.env = cb->native ? (void *)cb->native : (void *)cb;
         f = &dynamic;
     } else {
         if (index >= igata_import_count()) return p;
@@ -601,10 +603,7 @@ static inline bool igata_tag_matches(const igata_import_t *decl, const wasm_tag_
         igata_signature_matches(&decl->signature, t->native->type->tag_signature);
     if (!t->instance || t->index >= IGATA_EXPORT_COUNT || igata_entities[t->index].kind != WASM_EXTERN_TAG ||
         igata_entities[t->index].index != t->raw) return false;
-    const igata_signature_t *from = &igata_exports[t->index], *to = &decl->signature;
-    return from->inputs == to->inputs && from->outputs == to->outputs &&
-        (!from->inputs || !memcmp(from->params, to->params, from->inputs)) &&
-        (!from->outputs || !memcmp(from->results, to->results, from->outputs));
+    return igata_signatures_equal(&igata_exports[t->index], &decl->signature);
 }
 
 static inline bool igata_global_matches(const igata_import_t *decl, const wasm_global_t *g) {
