@@ -1601,17 +1601,17 @@ impl Accumulator {
                 _,
             ) => {
                 let y = match func.args.get(1) {
-                    None => 0.0,
+                    None => None,
                     Some(expr) => match expr.eval(row, tables)? {
                         Null => return Ok(()),
-                        y => statistics::real(&y)?,
+                        v => Some(v),
                     },
                 };
-                self.moments.get_or_insert_with(Default::default).add(
-                    statistics::real(&v)?,
-                    y,
+                self.moments.get_or_insert_with(Default::default).push(
+                    &v,
+                    y.as_ref(),
                     self.count + 1,
-                );
+                )?;
             }
             ("array_agg" | "st_centroid_agg" | "st_union_agg" | "st_extent", _) => {
                 if let Array(items) = &mut self.value {
