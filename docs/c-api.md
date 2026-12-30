@@ -324,7 +324,8 @@ Calls reuse the guest register buffers and return values through the
 caller's packet. Packet capacity is the largest arity crossing this guest's
 ABI, with one slot reserved for modules that only expose resources. The
 allocation probe uses four slots and an 88-byte packet on a 64-bit host.
-The former 64-slot layout required 1,048 bytes. Private functions declared in element segments and
+The former 64-slot layout required 1,048 bytes. Private functions
+declared in element segments and
 constant expressions stay reachable when the guest exposes funcref
 values. Their signatures are stored once per canonical function type.
 
@@ -336,6 +337,15 @@ recorded 4,096 allocations for integer addition and 12,288 for a mixed
 SIMD call. The [indexed path](https://github.com/mkusaka/igata/actions/runs/52750746288)
 recorded zero for both. The test asserts both counts. This measurement
 covers the warm scalar and vector fixtures in the debug archive.
+The [callback probe](../tests/fixtures/c_api_imports_alloc.c) repeats the
+same measurement across the host boundary. The
+[prior callback path](https://github.com/mkusaka/igata/actions/runs/52751861154)
+allocated 4,096 times for scalar calls and 12,288 times for mixed SIMD.
+[Direct register access](https://github.com/mkusaka/igata/actions/runs/52752095976)
+reduced both counts to zero. It reads arguments and writes results using
+the existing register slices. Ordinary Rust host imports also copy vector
+results directly out of their returned values.
+
 Handle creation, traps, reference results, growing register buffers
 and guest resource allocation can still allocate.
 

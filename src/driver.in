@@ -89,6 +89,42 @@ impl<H: Host> Instance<H> {
         result
     }
 
+    #[inline(always)]
+    fn invoke_import(&mut self, m: &str, n: &str, f: &Func, base: usize) -> Result<(), Trap> {
+        // @register-import
+        let values = if f.vector_abi {
+            let mut args = self.values[base..base + f.params]
+                .iter()
+                .map(|v| *v as u128)
+                .collect::<Vec<_>>();
+            for &i in f.vector_params {
+                args[i] |= (self.high[base + i] as u128) << 64;
+            }
+            let values = if HOST_NEEDS_MEMORY {
+                self.rt.with_memory_mut(|mem| self.host.call128(m, n, &args, mem))?
+            } else {
+                self.host.call128(m, n, &args, &mut [])?
+            };
+            if values.len() != f.results {
+                return Err(Trap::InvalidArguments);
+            }
+            for &i in f.vectors {
+                self.high[base + i] = (values[i] >> 64) as u64;
+            }
+            for (slot, value) in self.values[base..base + f.results].iter_mut().zip(values) {
+                *slot = value as u64;
+            }
+            return Ok(());
+        } else {
+            self.call_import(m, n, base, f.params)?
+        };
+        if values.len() != f.results {
+            return Err(Trap::InvalidArguments);
+        }
+        self.values[base..base + f.results].copy_from_slice(&values);
+        Ok(())
+    }
+
     fn dispatch_at(&mut self, id: usize, base: usize, pc: usize) -> Result<Vec<u64>, Trap> {
         self.dispatch_mode::<false>(id, base, pc)
     }
@@ -135,39 +171,8 @@ impl<H: Host> Instance<H> {
             }
             let action = if let Some((m, n)) = f.import {
                 self.rt.tick(1)?;
-                let result = if f.vector_abi {
-                    let mut args = self.values[base..base + f.params]
-                        .iter()
-                        .map(|v| *v as u128)
-                        .collect::<Vec<_>>();
-                    for &i in f.vector_params {
-                        args[i] |= (self.high[base + i] as u128) << 64;
-                    }
-                    let called = if HOST_NEEDS_MEMORY {
-                        self.rt.with_memory_mut(|mem| self.host.call128(m, n, &args, mem))
-                    } else {
-                        self.host.call128(m, n, &args, &mut [])
-                    };
-                    called.and_then(|v| {
-                            if v.len() != f.results {
-                                return Err(Trap::InvalidArguments);
-                            }
-                            for &i in f.vectors {
-                                self.high[base + i] = (v[i] >> 64) as u64;
-                            }
-                            Ok(v.into_iter().map(|x| x as u64).collect())
-                        })
-                } else {
-                    self.call_import(m, n, base, f.params)
-                };
-                match result {
-                    Ok(values) => {
-                        if values.len() != f.results {
-                            return Err(Trap::InvalidArguments);
-                        }
-                        self.values[base..base + f.results].copy_from_slice(&values);
-                        Step::Return
-                    }
+                match self.invoke_import(m, n, &f, base) {
+                    Ok(()) => Step::Return,
                     Err(Trap::HostException(tag)) =>
                     // @callback-exception
                     {
