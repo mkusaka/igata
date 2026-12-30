@@ -82,3 +82,17 @@ Reductions visit chunks in reverse order. The differential guest covers
 2,268 combinations across two address widths, offsets, overlaps, partial
 fuel, zero counters and end-of-memory traps. It compares return values,
 remaining fuel and every byte of both memories against scalar loops.
+
+[Paired run](https://github.com/mkusaka/igata/actions/runs/52747809502)
+on Instabox, median of three process medians in ns per element. Each
+process checked memory and the result on every 8,000-element invocation
+and measured 101 invocations after three warm-ups.
+
+| Descending operation | Batch | Scalar control |
+| --- | ---: | ---: |
+| Copy four bytes | 1.1362 | 2.9525 |
+| Fill one byte | 0.0175 | 1.3438 |
+| Sum four bytes | 0.0638 | 1.6113 |
+
+The scalar controls take the unit decrement as a parameter to prevent
+batching. The intervals exclude data preparation and result checks.

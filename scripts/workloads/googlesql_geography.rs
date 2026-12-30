@@ -84,6 +84,91 @@ fn output(g: impl Into<G>) -> ResultOf<Value> {
 pub(super) fn from_text(s: &str) -> ResultOf<Value> {
     output(parse(s)?)
 }
+// A planar edge and the shortest spherical arc between its endpoints
+// can be far apart at high latitude. Bisect until the midpoint error
+// fits the ten-metre tolerance. Limit both recursion and total output.
+fn planar_segment(
+    a: P,
+    b: P,
+    depth: u8,
+    budget: &mut usize,
+    out: &mut Vec<geo::Coord>,
+) -> ResultOf<()> {
+    let m = point((a.x() + b.x()) * 0.5, (a.y() + b.y()) * 0.5)?;
+    let arc = along(a, bearing(a, b).unwrap_or(0.0), dist(a, b) * 0.5)?;
+    if (a.x() - b.x()).abs() > 90. || (a.y() - b.y()).abs() > 90. || dist(m, arc) > 9.0 {
+        if depth >= 24 {
+            return Err("planar subdivision limit".into());
+        }
+        planar_segment(a, m, depth + 1, budget, out)?;
+        return planar_segment(m, b, depth + 1, budget, out);
+    }
+    *budget = budget
+        .checked_sub(1)
+        .ok_or("planar vertex budget exhausted")?;
+    out.push(b.0);
+    Ok(())
+}
+fn normalize_edges(g: G, planar: bool, repair: bool, budget: &mut usize) -> ResultOf<G> {
+    use geo::BooleanOps;
+    let mut line = |l: LineString| -> ResultOf<LineString> {
+        if !planar || l.0.is_empty() {
+            return Ok(l);
+        }
+        let mut out = vec![l.0[0]];
+        for pair in l.lines() {
+            planar_segment(
+                point(pair.start.x, pair.start.y)?,
+                point(pair.end.x, pair.end.y)?,
+                0,
+                budget,
+                &mut out,
+            )?;
+        }
+        Ok(LineString(out))
+    };
+    Ok(match g {
+        G::LineString(l) => G::LineString(line(l)?),
+        G::Polygon(p) => {
+            let (outer, holes) = p.into_inner();
+            let polygon = Polygon::new(
+                line(outer)?,
+                holes.into_iter().map(line).collect::<ResultOf<_>>()?,
+            );
+            if !repair {
+                G::Polygon(polygon)
+            } else {
+                let mut result = polygon.union(&geo::MultiPolygon::<f64>(vec![]));
+                if result.0.len() == 1 {
+                    G::Polygon(result.0.remove(0))
+                } else {
+                    G::MultiPolygon(result)
+                }
+            }
+        }
+        G::MultiLineString(lines) => G::MultiLineString(geo::MultiLineString(
+            lines.0.into_iter().map(line).collect::<ResultOf<_>>()?,
+        )),
+        G::MultiPolygon(polygons) => {
+            let mut result = vec![];
+            for p in polygons.0 {
+                match normalize_edges(G::Polygon(p), planar, repair, budget)? {
+                    G::Polygon(p) => result.push(p),
+                    G::MultiPolygon(ps) => result.extend(ps.0),
+                    _ => unreachable!(),
+                }
+            }
+            G::MultiPolygon(geo::MultiPolygon(result))
+        }
+        G::GeometryCollection(mut c) => {
+            for child in &mut c.0 {
+                *child = normalize_edges(child.clone(), planar, repair, budget)?;
+            }
+            G::GeometryCollection(c)
+        }
+        g => g,
+    })
+}
 fn dist(a: P, b: P) -> f64 {
     let y = a.y().to_radians();
     let z = b.y().to_radians();
@@ -209,10 +294,23 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
             return output(Polygon::new(lines.remove(0), lines));
         }
         ("st_geogpoint", [x, y]) => return output(point(real(x)?, real(y)?)?),
-        ("st_geogfromtext" | "st_geogfromgeojson" | "st_geogfrom", [Text(s), opts @ ..])
-            if opts.iter().all(|v| v == &Bool(false)) =>
-        {
-            return from_text(s);
+        ("st_geogfromtext" | "st_geogfromgeojson" | "st_geogfrom", [Text(s), opts @ ..]) => {
+            let flag = |i: usize| opts.get(i) == Some(&Bool(true));
+            let json = name == "st_geogfromgeojson"
+                || name == "st_geogfrom" && s.trim_start().starts_with('{');
+            let oriented = !json && flag(0);
+            let planar = json || flag(1);
+            let repair = flag(if json { 0 } else { 2 });
+            if oriented && (planar || repair) {
+                return Err("incompatible geography options".into());
+            }
+            if oriented {
+                return Err("oriented polygons require spherical interior selection".into());
+            }
+            if !planar && !repair {
+                return from_text(s);
+            }
+            return output(normalize_edges(parse(s)?, planar, repair, &mut 200_000)?);
         }
         ("st_geogpointfromgeohash", [Text(s)]) => return output(unhash(s)?),
         ("st_makeline", a) => {
@@ -1670,5 +1768,17 @@ fn geographic_kml_collections() -> ResultOf<()> {
     ] {
         assert!(from_kml(bad).is_err())
     }
+    Ok(())
+}
+
+#[test]
+fn geographic_planar_and_repaired_edges() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query(
+        r#"SELECT ST_NUMPOINTS(ST_GEOGFROMTEXT('LINESTRING(0 60,10 60)',planar=>true))>2,
+      ST_NUMPOINTS(ST_GEOGFROMGEOJSON('{"type":"LineString","coordinates":[[0,60],[10,60]]}'))>2,
+      ST_NUMGEOMETRIES(ST_GEOGFROMTEXT('POLYGON((0 0,1 1,1 0,0 1,0 0))',make_valid=>true))"#,
+    )?;
+    assert_eq!(r.rows, [vec![Bool(true), Bool(true), Int(2)]]);
     Ok(())
 }
