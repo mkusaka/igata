@@ -15,6 +15,7 @@
     (core func $host (canon lower (func $host) async (memory $m)))
     (core func $new (canon waitable-set.new))
     (core func $join (canon waitable.join))
+    (core func $events (canon waitable-set.wait gc))
     (core func $wait (canon waitable-set.wait (memory $m)))
     (core func $drop (canon waitable-set.drop))
     (core func $finish (canon subtask.drop))
@@ -24,6 +25,7 @@
       (export "resolve" (func $resolve)) (export "cancel" (func $cancel))
       (export "yield" (func $yield)) (export "host" (func $host))
       (export "new" (func $new)) (export "join" (func $join))
+      (export "events" (func $events))
       (export "wait" (func $wait)) (export "drop" (func $drop))
       (export "finish" (func $finish)))
     (core module $work
@@ -37,6 +39,7 @@
       (import "ops" "host" (func $host (param i32 i32) (result i32)))
       (import "ops" "new" (func $new (result i32)))
       (import "ops" "join" (func $join (param i32 i32)))
+      (import "ops" "events" (func $events (param i32) (result i32 i32 i32)))
       (import "ops" "wait" (func $wait (param i32 i32) (result i32)))
       (import "ops" "drop" (func $drop (param i32)))
       (import "ops" "finish" (func $finish (param i32)))
@@ -62,7 +65,14 @@
       (func (export "io") (param i32) (local $id i32) (local $set i32)
         local.get 0 i32.const 8 call $host i32.const 4 i32.shr_u local.tee $id
         call $new local.tee $set call $join
-        local.get $set i32.const 16 call $wait i32.const 1 i32.ne if unreachable end
+        local.get 0 i32.const 1 i32.and if
+          local.get $set call $events
+          i32.const 2 i32.ne if unreachable end
+          local.get $id i32.ne if unreachable end
+          i32.const 1 i32.ne if unreachable end
+        else
+          local.get $set i32.const 16 call $wait i32.const 1 i32.ne if unreachable end
+        end
         local.get $id call $finish local.get $set call $drop
         i32.const 8 i32.load call $resolve))
     (core instance $i (instantiate $work (with "data" (instance $d)) (with "ops" (instance $ops))))

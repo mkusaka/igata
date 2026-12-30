@@ -12,6 +12,7 @@
   (core func $write (canon future.write $future (memory $mem)))
   (core func $drop-r (canon future.drop-readable $future))
   (core func $drop-w (canon future.drop-writable $future))
+  (core func $events (canon waitable-set.wait gc))
   (core func $wait (canon waitable-set.wait (memory $mem)))
   (core func $join (canon waitable.join))
   (core func $make (canon waitable-set.new))
@@ -52,6 +53,7 @@
     (export "write" (func $write))
     (export "drop-r" (func $drop-r))
     (export "drop-w" (func $drop-w))
+    (export "events" (func $events))
     (export "wait" (func $wait))
     (export "join" (func $join))
     (export "make" (func $make))
@@ -76,6 +78,7 @@
     (import "a" "write" (func $write (param i32 i32) (result i32)))
     (import "a" "drop-r" (func $drop-r (param i32)))
     (import "a" "drop-w" (func $drop-w (param i32)))
+    (import "a" "events" (func $events (param i32) (result i32 i32 i32)))
     (import "a" "wait" (func $wait (param i32 i32) (result i32)))
     (import "a" "join" (func $join (param i32 i32)))
     (import "a" "make" (func $make (result i32)))
@@ -156,8 +159,15 @@
       local.get 0 if
         local.get $r i32.const 44 call $read-async i32.const -1 i32.ne if unreachable end
         local.get $r call $make local.tee $set call $join
-        local.get $set i32.const 48 call $wait i32.const 4 i32.ne if unreachable end
-        i32.const 48 i32.load local.get $r i32.ne if unreachable end
+        local.get 0 i32.const 2 i32.eq if
+          local.get $set call $events
+          if unreachable end
+          local.get $r i32.ne if unreachable end
+          i32.const 4 i32.ne if unreachable end
+        else
+          local.get $set i32.const 48 call $wait i32.const 4 i32.ne if unreachable end
+          i32.const 48 i32.load local.get $r i32.ne if unreachable end
+        end
         local.get $r i32.const 0 call $join
         local.get $set call $close
       else
