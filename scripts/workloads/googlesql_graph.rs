@@ -1515,6 +1515,12 @@ impl Graph{
         }
         let mut assignments=vec![];
         for (i,(col,value)) in changes.into_iter().enumerate(){
+            if eq(value.trim(),"NULL"){
+                // Leave an untyped NULL in assignment position so that the
+                // guest resolves it against the destination column type.
+                assignments.push(format!("{col}=NULL"));
+                continue
+            }
             projected.push(format!("({value}) AS v{i}"));
             assignments.push(format!("{col}=__patch.v{i}"))
         }
