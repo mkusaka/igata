@@ -745,6 +745,9 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             "pub mod dynamic;pub use dynamic::function_signature;pub const DYNAMIC_PROFILE:&str={:?};",
             o.wasm_profile
         )?;
+        for constructor in m.constructors.values() {
+            constructor.declare_dynamic(&m, &mut support)?;
+        }
         root.push_str(include_str!("dynamic_driver.in"));
     } else {
         support.push_str("#[inline(always)]pub fn function_signature(_: &Runtime,i:usize)->Option<usize>{SIGNATURES.get(i).copied()}\n");

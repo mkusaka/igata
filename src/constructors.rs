@@ -205,6 +205,12 @@ impl Constructor {
             shared: false,
         }
     }
+    pub(super) fn declare_dynamic(&self, m: &Module, out: &mut String) -> Res<()> {
+        if let Source::Dynamic(site, _) = &self.source {
+            site.declare(m, out)?;
+        }
+        Ok(())
+    }
     pub fn bindings(&self) -> Option<&[u32]> {
         if let Source::Dynamic(_, calls) = &self.source {
             Some(calls)
@@ -238,7 +244,7 @@ impl Constructor {
     }
     pub fn emit(&self, m: &Module, h: usize, out: &mut String) -> Res<()> {
         if let Source::Dynamic(site, _) = &self.source {
-            let site = site.declaration(m)?;
+            let site = site.name();
             writeln!(
                 out,
                 "x[{0}]=dynamic::create(rt,{site},x[{0}],x[{1}])?;",

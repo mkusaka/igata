@@ -422,6 +422,14 @@ fn sorted_environment_candidates_match_exactly_at_the_page_boundary() {
            (func (export "run") (param i32 i32) (result i32)
              local.get 0 local.get 1 func.new 0 $t $e call_ref $t)"#,
     );
+    // More syntactic occurrences than the specialization budget. They
+    // must still share one descriptor and all 64 candidates.
+    for i in 0..64 {
+        module.push_str(&format!(
+            r#"(func (export "also{i}") (param i32 i32) (result i32)
+                 local.get 0 local.get 1 func.new 0 $t $e call_ref $t)"#
+        ));
+    }
     for n in (0..64).rev() {
         module.push_str(&format!(
             r#"(data $code_{n} "\00{}\41\{n:02x}\0b")"#,
@@ -433,11 +441,14 @@ fn sorted_environment_candidates_match_exactly_at_the_page_boundary() {
     fs::write(&input, module).unwrap();
     let out = temp.0.join("out");
     igata::compile(&input, &out).unwrap();
+    let source = fs::read_to_string(out.join("src/lib.rs")).unwrap();
+    assert_eq!(source.matches("pub static IGATA_DYNAMIC_SITE_").count(), 1);
     fs::write(
         out.join("src/main.rs"),
         r#"use igata_guest::{Instance,Limits,Trap};
         fn main(){
-            let mut g=Instance::new((),Limits::default()).unwrap();
+            // Decoding even two of these long hints would exceed this budget.
+            let mut g=Instance::new((),Limits { max_stack_values: 256, ..Limits::default() }).unwrap();
             let a=65536-132;
             g.rt.memory[a]=0;
             g.rt.memory[a+1..a+129].fill(1);
@@ -448,6 +459,7 @@ fn sorted_environment_candidates_match_exactly_at_the_page_boundary() {
                 g.rt.memory[a+130]=n as u8;
                 assert_eq!(g.export_run(a as i32,132),Ok(n as i32));
             }
+            assert_eq!(g.export_also63(a as i32,132),Ok(54));
             // Same length and shared prefix, first unseen constant.
             g.rt.memory[a+130]=127;
             assert_eq!(g.export_run(a as i32,132),Ok(-1));

@@ -89,6 +89,9 @@ environments need no duplicate declaration list per candidate.
 ## Repeated installation
 
 Each instance remembers the four most recently decoded byte sequences.
+Within a module, occurrences with the same code memory, type and environment
+operands share one site, one immutable descriptor and one hint budget.
+Separate component instances relocate those descriptors independently.
 A hit requires both the same site and an exact match on a coherent copy
 of every input byte. This avoids parsing and allocating a second
 instruction array. Each successful runtime installation still returns a
