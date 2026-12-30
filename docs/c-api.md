@@ -289,17 +289,19 @@ for function references and `WASM_REF_VAL(ref)` for external references.
 The incoming reference is borrowed for a function call or a global write.
 Callbacks receive borrowed arguments and transfer ownership of their results.
 Use `wasm_val_copy` when returning an input reference from a callback. Each
-instance has its own identity before start runs. Another instance's guest-local
-references cannot be inserted into its tables, globals or calls.
+instance has its own identity before start runs. An external reference to a guest-local
+object remains tied to that instance.
 The adapter never passes a host address to guest code.
 
-On 64-bit hosts, a same-store native function can also enter the guest
+On 64-bit hosts, a same-store native or guest function can also enter the guest
 as a funcref without a corresponding import. It can be called when its
 signature matches an ordinary final non-shared function type in the
 module. Other signatures can round trip through untyped funcref slots. The first
 conversion retains the callback at store scope, so deleting a native
 function handle leaves table and global entries callable. Store deletion
-releases these callbacks. Serialize first registrations and store
+releases these callbacks and their retained instances. The [linked guest test](../tests/fixtures/c_api_link.c)
+checks calls through an unrelated guest's table after dropping the original
+provider handle. Serialize first registrations and store
 destruction. The [callback example](../tests/fixtures/c_api_callbacks.c)
 covers same-signature callbacks, indirect calls, typed tail calls,
 vector arguments and results, and mismatched signatures.
