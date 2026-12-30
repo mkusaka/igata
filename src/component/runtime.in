@@ -388,8 +388,10 @@ fn scalar_bits(t: T, value: &V) -> Option<u64> {
         (T::S32, V::Signed(x)) if i32::try_from(*x).is_ok() => *x as u32 as u64,
         (T::S64, V::Signed(x)) => *x as u64,
         (T::Char, V::Char(x)) => *x as u64,
-        (T::F32, V::F32(x)) => x.to_bits() as u64,
-        (T::F64, V::F64(x)) => x.to_bits(),
+        (T::F32, V::F32(x)) => {
+            u64::from(if x.is_nan() { f32::NAN } else { *x }.to_bits())
+        }
+        (T::F64, V::F64(x)) => if x.is_nan() { f64::NAN } else { *x }.to_bits(),
         _ => return None,
     })
 }

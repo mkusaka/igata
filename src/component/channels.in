@@ -119,11 +119,7 @@ impl<H: Host> Instance<H> {
         let item = element(t)?;
         let mut budget = MAX_BYTES;
         for value in values {
-            if item == T::Unit && matches!(value, V::Product(fields) if fields.is_empty()) {
-                debit(&mut budget, std::mem::size_of::<V>())?;
-            } else {
-                item.check_value(value, &mut budget)?;
-            }
+            item.check_item(value, &mut budget)?;
         }
         let binding = LOWER.len() + CHANNELS.iter().position(|&ty| ty == t).ok_or(BAD)?;
         let id = self.reserve_handles(1)?;

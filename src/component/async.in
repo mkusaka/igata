@@ -236,7 +236,7 @@ impl<H: Host> Instance<H> {
                 &mut budget,
                 &mut roots,
             )?;
-            vm.rt.heap.struct_set(destination, 0, word as u128)
+            vm.rt.heap.struct_set(destination, 0, gc_field_bits(sig.result, word))
         })
     }
     fn under_pressure(&mut self, ordinal: usize) -> R<bool> {
