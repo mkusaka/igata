@@ -580,6 +580,8 @@ fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
 mod arrays;
 #[path = "googlesql_scalars.rs"]
 mod scalars;
+#[path="googlesql_cast.rs"]
+mod conversion;
 enum Expr {
     Collection(Box<arrays::Call>),
     Safe(String, Vec<Expr>),
@@ -595,12 +597,22 @@ enum Expr {
     Function(String, Vec<Expr>),
     Subquery(u64, Box<Scan>, Option<Box<Expr>>),
     Cast(Box<Expr>, Type, bool),
-    ZipCast(Box<Expr>, bool),
+    EnumCast(Box<Expr>, Vec<(i64,String)>,bool),
+    FormattedCast(Box<Expr>,Type, Option<Box<Expr>>,Option<Box<Expr>>,bool),
 }
 
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (Array(xs),Type::Array(t))=>xs.into_iter().map(|v|cast(v,*t)).collect::<ResultOf<_>>().map(Array),
+        (Struct(xs),Type::Struct(fields)) if xs.len()==fields.len()=>xs.into_iter().zip(fields).map(|((_,v),&(name,t))|Ok((name.into(),cast(v,t)?))).collect::<ResultOf<_>>().map(Struct),
+        (Map(xs),Type::Map(kt,vt))=>{
+            let mut out=BTreeMap::new();
+            for (k,v) in xs{
+                if out.insert(cast(k,*kt)?,cast(v,*vt)?).is_some(){return Err("duplicate map key after conversion".into());}
+            }
+            Ok(Map(out))
+        }
         (v, Type::Int32 | Type::Uint32 | Type::Uint64 | Type::Float32)
         | (v @ (Int32(_) | Uint32(_) | Uint64(_) | Float32(_)), _) => widths::cast(v, ty),
         (Message(bytes), Type::Bytes) => Ok(Bytes(bytes)),
@@ -795,24 +807,22 @@ impl Expr {
             }
             Self::Literal(v) => return Ok(v.clone()),
             Self::Ref(id) => return lookup(row, *id),
-            Self::ZipCast(expr, safe) => {
-                let value = expr.eval(row, tables)?;
-                let (number, name) = match &value {
-                    Null => return Ok(Null),
-                    Enum { .. } => return Ok(value),
-                    Int(1) => (1, "PAD"),
-                    Int(2) => (2, "TRUNCATE"),
-                    Int(3) => (3, "STRICT"),
-                    Text(s) if s == "PAD" => (1, "PAD"),
-                    Text(s) if s == "TRUNCATE" => (2, "TRUNCATE"),
-                    Text(s) if s == "STRICT" => (3, "STRICT"),
-                    _ if *safe => return Ok(Null),
-                    _ => return Err("invalid ARRAY_ZIP_MODE".into()),
-                };
-                return Ok(Enum {
-                    number,
-                    name: name.into(),
-                });
+            Self::EnumCast(expr,labels,safe)=>{
+                let v=expr.eval(row,tables)?;
+                if matches!(v,Null|Enum{..}) {return Ok(v)}
+                return match labels.iter().find(|(n,label)|match &v{
+                    Text(s)=>s==label, Int(i)=>n==i,Int32(i)=>*n==i64::from(*i),Uint32(i)=>*n==i64::from(*i),Uint64(i)=>u64::try_from(*n).ok()==Some(*i),_=>false}){
+                    Some((number,name))=>Ok(Enum{number:*number,name:name.clone()}),
+                    None if *safe=>Ok(Null),
+                    None=>Err("invalid enum value".into())
+                }
+            }
+            Self::FormattedCast(expr,ty,fmt,zone,safe)=>{
+                let value=expr.eval(row,tables)?;
+                let format=fmt.as_ref().map(|e|e.eval(row,tables)).transpose()?;
+                let zone=zone.as_ref().map(|e|e.eval(row,tables)).transpose()?;
+                let result=conversion::convert(value,*ty,format,zone,tables);
+                return if *safe {Ok(result.unwrap_or(Null))}else{result}
             }
             Self::Cast(expr, ty, safe) => {
                 let result = cast(expr.eval(row, tables)?, *ty);

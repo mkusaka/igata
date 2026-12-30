@@ -158,6 +158,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // WITH in table-valued subqueries and query-constant frame expressions.
         11003,15002,
+        // Cast operators, array element conversions and SQL format models.
+        182,11006,13030,13046,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -791,7 +793,7 @@ impl Analyzer {
                     6 => Type::Bool,
                     20 => Type::Timestamp,
                     28 => Type::Interval,
-                    30 => self.declared_type(&ty)?,
+                    17 | 18 | 30 | 32 => self.declared_type(&ty)?,
                     21 => Type::Time,
                     22 => Type::DateTime,
                     27 => Type::Json,
@@ -807,21 +809,32 @@ impl Analyzer {
                             self.num("w_905_20", node)? != 0,
                         ))));
                     }
-                    16 if string(&self.read("w_1559_89", &argument(ty.clone(), 0))?)?
-                        == "ARRAY_ZIP_MODE" =>
-                    {
-                        return Ok(Expr::ZipCast(
-                            Box::new(self.expr(&source)?),
-                            self.num("w_905_20", node)? != 0,
-                        ));
+                    16 => {
+                        let en=self.read("w_1559_3",&ty)?;
+                        let desc=self.read("w_681_18",&en)?;
+                        let mut labels=Vec::new();
+                        for index in 0..self.num("w_3_16",&desc)? {
+                            let item=self.read("w_3_15",&argument(desc.clone(),index))?;
+                            let name=string(&self.read("w_4_4",&item)?)?;
+                            if !name.ends_with("_INVALID") {
+                                labels.push((self.num("w_4_5",&item)? as i32 as i64,name));
+                            }
+                        }
+                        return Ok(Expr::EnumCast(Box::new(self.expr(&source)?),labels,self.num("w_905_20",node)?!=0));
                     }
                     k => return Err(format!("unsupported cast type {k}")),
                 };
-                Expr::Cast(
-                    Box::new(self.expr(&source)?),
-                    ty,
-                    self.num("w_905_20", node)? != 0,
-                )
+                let fmt=self.read("w_905_12",node)?;
+                let zone=self.read("w_905_29",node)?;
+                let source=Box::new(self.expr(&source)?);
+                let safe=self.num("w_905_20", node)? != 0;
+                if fmt.is_empty() && zone.is_empty(){
+                    Expr::Cast(source,ty,safe)
+                }else{
+                    let fmt=(!fmt.is_empty()).then(||self.expr(&fmt)).transpose()?.map(Box::new);
+                    let zone=(!zone.is_empty()).then(||self.expr(&zone)).transpose()?.map(Box::new);
+                    Expr::FormattedCast(source,ty,fmt,zone,safe)
+                }
             }
             18 => {
                 let kind = self.num("w_1413_35", node)?;
