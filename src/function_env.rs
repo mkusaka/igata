@@ -110,10 +110,11 @@ impl Bindings {
     pub(super) fn declare(&self, m: &Module, out: &mut String) -> Res<()> {
         let mut functions = String::new();
         for &f in &self.functions {
+            let exact = f as usize >= m.imports.len() || m.exact_imports.contains(&f);
             write!(
                 functions,
                 "({f},{},{}),",
-                concrete(m, m.funcs[f as usize]),
+                concrete(m, m.funcs[f as usize]) | (u64::from(exact) << 10),
                 signature(m, m.sig(f))
             )?;
         }

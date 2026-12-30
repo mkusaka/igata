@@ -66,6 +66,7 @@ struct Module {
     cm_closures: Vec<u8>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
+    exact_imports: std::collections::BTreeSet<u32>,
     exports: Vec<(String, u32)>,
     start: Option<u32>,
     init: String,
@@ -255,6 +256,9 @@ fn parse_profile<'a>(
                     }
                     match i.ty {
                         TypeRef::Func(t) | TypeRef::FuncExact(t) => {
+                            if matches!(i.ty, TypeRef::FuncExact(_)) {
+                                m.exact_imports.insert(m.funcs.len() as u32);
+                            }
                             m.imports.push((i.module.into(), i.name.into()));
                             m.funcs.push(t);
                         }

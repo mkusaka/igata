@@ -23,9 +23,6 @@ fn signature(site: &Site, t: Ty) -> R<&Signature> {
         .map(|l| &l.signature)
         .ok_or(BAD)
 }
-fn compatible(src: &[Ty], dst: &[Ty]) -> bool {
-    src.len() == dst.len() && src.iter().zip(dst).all(|(&a, &b)| subtype(a, b))
-}
 
 pub(super) fn decode(
     op: u8,
