@@ -38,8 +38,10 @@ one module parse. Each function has its own validator, so malformed hints
 do not affect their neighbors. Sites using the same environment and
 signature share the translated implementation. Runtime selection searches a static
 table sorted first by body length and then by exact bytes. Private code
-memory is borrowed through a single checked slice. Shared code is copied
-under one lock before matching and validation. Both paths charge one
+memory is borrowed through a single checked slice. Shared code is compared
+under one lock. A hit retains the target or immutable program, with
+no code buffer allocation. Only a miss copies the bytes before releasing
+the lock for validation. Both paths charge one
 fuel unit per byte at installation. An out-of-bounds range traps.
 When no candidate matches, the decoder validates the complete byte
 range before publishing a reference. It checks integer encodings,
@@ -96,8 +98,9 @@ A hit requires both the same site and an exact match on a coherent copy
 of every input byte. This avoids parsing and allocating a second
 instruction array. Each successful runtime installation still returns a
 fresh function reference and consumes the same fuel and retained-state
-budget. The cache retains at most four code buffers, reuses their storage
-on eviction, and holds no memory locks during validation. Decoded table
+budget. The cache retains at most four code buffers. On eviction it
+reuses storage for private code and takes ownership of the snapshot
+for shared code. Decoded table
 operations refer directly to immutable environment metadata.
 
 The [installation benchmark](../scripts/workloads/function_env.rs) creates
@@ -355,7 +358,9 @@ The [binding guest](../tests/guests/environment_bindings.wat) maps
 environment index zero to nonzero outer indices and tests exception
 handling, typed blocks and table operations. The [shared memory driver](../tests/fixtures/environment_shared.in)
 changes two bytes under the memory lock while repeatedly creating
-functions and checking for torn snapshots.
+functions and checking for torn snapshots. It forces cache eviction and
+verifies that invalidating guest memory cannot change a previously saved
+definition. Pass `--shared` to the hint benchmark for this memory mode.
 
 The [runtime heap test](../tests/fixtures/environment_gc.in) passes
 references across typed static and dynamic calls. It checks custom
