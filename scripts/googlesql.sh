@@ -42,7 +42,7 @@ done < "$work/entries"
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
 python3 scripts/workloads/googlesql_unicode.py "$out/src"
-cp scripts/workloads/googlesql_{geography,execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths,recognize,protection,dynamic,tvfs,cluster}.rs "$out/src/"
+cp scripts/workloads/googlesql_*.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_overloads.tsv "$out/src/overloads.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
@@ -85,10 +85,10 @@ export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 # depend on the selected shard count and are added during resolution.
 cp scripts/workloads/googlesql_deps.lock "$out/Cargo.lock"
 if [[ -z ${IGATA_WORKLOAD_DIR:-} ]]; then
-    cargo "${flags[@]}" fetch --manifest-path "$out/Cargo.toml"
+    cargo "${flags[@]}" fetch --quiet --manifest-path "$out/Cargo.toml"
 fi
-cargo_args=(--offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
-cargo "${flags[@]}" test "${cargo_args[@]}" --lib -- --test-threads=1
+cargo_args=(--quiet --offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
+cargo "${flags[@]}" test "${cargo_args[@]}" --lib -- --test-threads=2
 cargo "${flags[@]}" build "${cargo_args[@]}" --bin igata-googlesql
 printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > "$work/sales.tsv"
 "$out/target/debug/igata-googlesql" --table "sales=$work/sales.tsv" \

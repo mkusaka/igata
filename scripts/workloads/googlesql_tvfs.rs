@@ -19,6 +19,7 @@ pub(super) fn contains_builtin(sql: &str) -> bool {
 }
 pub(super) struct TableTemplate {
     formals: Vec<(String, String)>,
+    inputs: BTreeMap<String, Vec<(String, String)>>,
     result: Vec<(String, String)>,
     body: String,
     references: Vec<(std::ops::Range<usize>, String)>,
@@ -123,11 +124,15 @@ impl Analyzer {
         let stmt = root.get("CreateTableFunctionStatement")?;
         let params = stmt.get("FunctionDeclaration")?.get("FunctionParameters")?;
         let mut formals = vec![];
+        let mut inputs = BTreeMap::new();
         for param in &params.children {
             let kind = param
                 .children
                 .get(1)
                 .ok_or("missing table function parameter type")?;
+            if kind.kind == "TVFSchema" {
+                inputs.insert(param.key()?, schema(kind)?);
+            }
             formals.push((param.key()?, kind.span.to_string()));
         }
         let result = stmt
@@ -161,6 +166,7 @@ impl Analyzer {
             name.to_ascii_lowercase(),
             TableTemplate {
                 formals,
+                inputs,
                 result,
                 body: query.span.into(),
                 references,
@@ -229,7 +235,12 @@ impl TableTemplate {
                 .join(" ")
                 .to_ascii_uppercase();
             if tag == "ANY TABLE" || tag.starts_with("TABLE") {
-                ctes.push(format!("{qname} AS ({})", relation(arg)?));
+                let source = relation(arg)?;
+                let input = match self.inputs.get(name) {
+                    Some(cols) => project(source, cols),
+                    None => source,
+                };
+                ctes.push(format!("{qname} AS ({input})"));
             } else {
                 let value = if tag == "ANY TYPE" {
                     format!("({})", arg.span)
@@ -473,9 +484,16 @@ impl Analyzer {
         let metadata = input
             .find("PathExpression")
             .and_then(|n| self.tvf_columns.get(&n.span.to_ascii_lowercase()));
-        let ts = quote(&constant(
-            call.get(1, "ts_column").ok_or("missing time column")?,
-        )?);
+        let ts_name = constant(call.get(1, "ts_column").ok_or("missing time column")?)?;
+        let ts = quote(&ts_name);
+        let bucket = match metadata
+            .and_then(|cols| cols.iter().find(|(n, _)| n.eq_ignore_ascii_case(&ts_name)))
+            .map(|(_, t)| *t)
+        {
+            Some(Type::Date) => "DATE_BUCKET",
+            Some(Type::DateTime) => "DATETIME_BUCKET",
+            _ => "TIMESTAMP_BUCKET",
+        };
         let step = call
             .get(2, "bucket_width")
             .ok_or("missing bucket width")?
@@ -594,7 +612,7 @@ impl Analyzer {
             }
         }
         Ok(format!("WITH source_data AS (
-            SELECT *, TIMESTAMP_BUCKET({ts},{step}{origin}) AS __slot FROM ({data}) WHERE {ts} IS NOT NULL
+            SELECT *, {bucket}({ts},{step}{origin}) AS __slot FROM ({data}) WHERE {ts} IS NOT NULL
         ), span_data AS (
             SELECT {prefix} MIN(__slot) AS __lo, MAX(__slot) AS __hi FROM source_data {group}
         ), grid AS (
@@ -625,5 +643,32 @@ fn tvf_gap_fill_partitioned_time_series() -> ResultOf<()> {
             vec![Int(2), Int(60), Int(100), Text("off".into())]
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn tvf_gap_fill_calendar_grids() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script("CREATE TABLE dates(d DATE,v INT64);INSERT dates VALUES(DATE '2024-02-28',5),(DATE '2024-03-01',9);
+ CREATE TABLE times(t DATETIME,v STRING);INSERT times VALUES(DATETIME '2024-01-01 23:00:00','a'),(DATETIME '2024-01-02 01:00:00','b')")?;
+    let r=db.query("SELECT v FROM GAP_FILL(TABLE dates,ts_column=>'d',bucket_width=>INTERVAL 1 DAY,value_columns=>[('v','linear')]) ORDER BY d")?;
+    assert_eq!(r.rows, [vec![Int(5)], vec![Int(7)], vec![Int(9)]]);
+    let r=db.query("SELECT v FROM GAP_FILL(TABLE times,ts_column=>'t',bucket_width=>INTERVAL 1 HOUR,value_columns=>[('v','locf')]) ORDER BY t")?;
+    assert_eq!(
+        r.rows,
+        [
+            vec![Text("a".into())],
+            vec![Text("a".into())],
+            vec![Text("b".into())]
+        ]
+    );
+    Ok(())
+}
+#[test]
+fn tvf_mixed_schema_and_generic_scalar() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE FUNCTION convert_values(src TABLE<id INT64>, delta ANY TYPE) AS (SELECT *,id+delta AS next_id FROM src)")?;
+    let r = db.query("SELECT * FROM convert_values((SELECT 7 AS id, 9 AS extra),5)")?;
+    assert_eq!(r.rows, [vec![Int(7), Int(12)]]);
     Ok(())
 }
