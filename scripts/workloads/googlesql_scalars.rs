@@ -5,6 +5,20 @@ pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
         "safe_add"
+            | "error"
+            | "iferror"
+            | "iserror"
+            | "nulliferror"
+            | "cot"
+            | "coth"
+            | "csc"
+            | "csch"
+            | "sec"
+            | "sech"
+            | "cbrt"
+            | "pi"
+            | "pi_numeric"
+            | "pi_bignumeric"
             | "safe_subtract"
             | "safe_multiply"
             | "safe_negate"
@@ -138,6 +152,12 @@ fn round(v: f64, p: i64, truncate: bool) -> ResultOf<Value> {
 
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     Ok(match (name, args) {
+        ("pi", []) => number(std::f64::consts::PI)?,
+        ("pi_numeric" | "pi_bignumeric", []) => Value::Numeric(Numeric::parse(
+            "3.14159265358979323846264338327950288419716939937510",
+            name == "pi_bignumeric",
+        )?),
+        ("error", [Text(s)]) => return Err(s.clone()),
         ("safe_add", [Int(a), Int(b)]) => a.checked_add(*b).map_or(Null, Int),
         ("safe_subtract", [Int(a), Int(b)]) => a.checked_sub(*b).map_or(Null, Int),
         ("safe_multiply", [Int(a), Int(b)]) => a.checked_mul(*b).map_or(Null, Int),
@@ -365,6 +385,13 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
                     "log" | "ln" => x.ln(),
                     "log10" => x.log10(),
                     "exp" => x.exp(),
+                    "cbrt" => x.cbrt(),
+                    "sec" => x.cos().recip(),
+                    "sech" => x.cosh().recip(),
+                    "csc" => x.sin().recip(),
+                    "csch" => x.sinh().recip(),
+                    "cot" => x.tan().recip(),
+                    "coth" => x.tanh().recip(),
                     "sin" => x.sin(),
                     "cos" => x.cos(),
                     "tan" => x.tan(),
@@ -505,5 +532,42 @@ fn ieee_values_and_grouping() -> ResultOf<()> {
     let q = "SELECT MIN(x),MAX(x),SUM(x),AVG(x) FROM UNNEST([1.,IEEE_DIVIDE(0.,0.),2.]) x";
     assert_eq!(db.query(q)?.rows, [vec![nan; 4]]);
     assert!(db.query("SELECT 1e308*1e308").is_err());
+    Ok(())
+}
+
+#[test]
+fn advanced_scalar_roots() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT SQRT(NUMERIC '2'),CBRT(BIGNUMERIC '-8'),CBRT(-27.0),PI(),PI_NUMERIC(),PI_BIGNUMERIC(),SAFE.SQRT(NUMERIC '-1')")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Value::Numeric("1.414213562".parse()?),
+            Value::Numeric(Numeric::parse("-2", true)?),
+            number(-3.)?,
+            number(std::f64::consts::PI)?,
+            Value::Numeric("3.141592654".parse()?),
+            Value::Numeric(Numeric::parse(
+                "3.14159265358979323846264338327950288420",
+                true
+            )?),
+            Null
+        ]]
+    );
+    let r = db.query("SELECT SEC(0),SECH(0),SAFE.CSC(0),SAFE.CSCH(0),SAFE.COT(0),SAFE.COTH(0)")?;
+    assert_eq!(
+        r.rows,
+        [vec![number(1.)?, number(1.)?, Null, Null, Null, Null]]
+    );
+    Ok(())
+}
+#[test]
+fn advanced_scalar_lazy_handlers() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT IFERROR(DIV(1,0),7),ISERROR(ERROR('bad')),NULLIFERROR(DIV(1,0)),IFERROR(1,ERROR('unused')),ZEROIFNULL(CAST(NULL AS DOUBLE)),NULLIFZERO(NUMERIC '0')")?;
+    assert_eq!(
+        r.rows,
+        [vec![Int(7), Bool(true), Null, Int(1), number(0.)?, Null]]
+    );
     Ok(())
 }

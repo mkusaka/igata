@@ -348,6 +348,37 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
     }
     calc(name.trim_start_matches('$'), args)
 }
+// For a k-th root at scale s, solve x^k = coefficient * 10^((k-1)*s).
+// Integer Newton iteration starts above the root. Compare against the
+// exact half-unit boundary after convergence to avoid double rounding.
+fn root(mut target: Mag, scale: usize, degree: u8) -> ResultOf<Mag> {
+    if target.is_empty() {
+        return Ok(target);
+    }
+    shift(&mut target, scale * usize::from(degree - 1));
+    let mut x = vec![1];
+    shift(&mut x, target.len().div_ceil(usize::from(degree)));
+    loop {
+        let denominator = if degree == 2 { x.clone() } else { mul(&x, &x) };
+        let mut total = divide(&target, &denominator, false)?.0;
+        add(&mut total, &mul(&x, &[degree - 1]));
+        let next = divide(&total, &[degree], false)?.0;
+        if !cmp(&next, &x).is_lt() {
+            break;
+        }
+        x = next;
+    }
+    let mut mid = mul(&x, &[2]);
+    add(&mut mid, &[1]);
+    let mut bound = mul(&mid, &mid);
+    if degree == 3 {
+        bound = mul(&bound, &mid)
+    }
+    if !cmp(&mul(&target, &[1 << degree]), &bound).is_lt() {
+        add(&mut x, &[1])
+    }
+    Ok(x)
+}
 fn calc(name: &str, args: &[Value]) -> ResultOf<Value> {
     if let [Value::Text(s)] = args
         && matches!(name, "parse_numeric" | "parse_bignumeric")
@@ -363,6 +394,8 @@ fn calc(name: &str, args: &[Value]) -> ResultOf<Value> {
     let mut d = a.digits;
     let mut neg = a.negative;
     match name {
+        "sqrt" if neg => return Err("negative square root".into()),
+        "sqrt" | "cbrt" => d = root(d, scale, if name == "sqrt" { 2 } else { 3 })?,
         "abs" => neg = false,
         "sign" => {
             if !d.is_empty() {

@@ -17,6 +17,8 @@ use values::{arithmetic, ieee, like, nan, number, substring};
 mod binary;
 #[path = "googlesql_regex.rs"]
 mod pattern;
+#[path = "googlesql_strings.rs"]
+mod strings;
 pub use binary::{base64, from_base64};
 #[path = "googlesql_decimal.rs"]
 mod decimal;
@@ -727,6 +729,22 @@ impl Expr {
         let eval = |e: &Expr| e.eval(row, tables);
         // Conditional functions must only evaluate selected branches.
         match (name, children.as_slice()) {
+            ("iferror" | "iserror" | "nulliferror", [input, rest @ ..]) => {
+                return match eval(input) {
+                    Ok(v) => Ok(if name == "iserror" { Bool(false) } else { v }),
+                    Err(message)
+                        if message.contains("limit") || message.starts_with("unsupported") =>
+                    {
+                        Err(message)
+                    }
+                    Err(_) => match (name, rest) {
+                        ("iserror", []) => Ok(Bool(true)),
+                        ("nulliferror", []) => Ok(Null),
+                        ("iferror", [fallback]) => eval(fallback),
+                        _ => Err("invalid error handler".into()),
+                    },
+                };
+            }
             ("if", [cond, a, b]) => return eval(if eval(cond)? == Bool(true) { a } else { b }),
             ("coalesce" | "ifnull", args) => {
                 for e in args {
@@ -806,6 +824,7 @@ impl Expr {
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,
             (_, a) if pattern::supported(name) => return pattern::eval(name, a, tables),
+            (_, a) if strings::supported(name) => return strings::eval(name, a, tables),
             (_, a)
                 if binary::supported(name)
                     || (a.iter().any(|v| matches!(v, Bytes(_)))
@@ -830,7 +849,7 @@ impl Expr {
             (
                 "$add" | "$subtract" | "$multiply" | "$divide" | "$unary_minus" | "safe_add"
                 | "safe_negate" | "safe_subtract" | "safe_multiply" | "safe_divide" | "floor"
-                | "ceil" | "round" | "trunc" | "div" | "mod" | "abs" | "sign",
+                | "ceil" | "round" | "trunc" | "div" | "mod" | "abs" | "sign" | "sqrt" | "cbrt",
                 a,
             ) if a.iter().any(|v| matches!(v, Value::Numeric(_))) => return decimal::eval(name, a),
             ("$and", _) => Bool(true),

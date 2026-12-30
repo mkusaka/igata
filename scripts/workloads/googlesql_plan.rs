@@ -129,14 +129,14 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048,
-        14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004, 13009, 13029,
-        14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002, 13019, 13023,
-        116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007,
-        13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059,
-        14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2,
-        13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
-        14040, 14102, 11005, 11008, 11010, 11011,
+        14137, 14036, 73, 78, 14030, 14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050,
+        14051, 13042, 13039, 14026, 14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27,
+        14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090,
+        14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99,
+        119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124,
+        12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037,
+        13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28,
+        30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -503,6 +503,26 @@ impl Analyzer {
                     }
                     return Ok(Expr::User(body.clone(), args));
                 }
+                if matches!(name.as_str(), "zeroifnull" | "nullifzero") {
+                    let ty = self.read("w_1075_10", node)?;
+                    let zero = match self.num("w_1559_96", &ty)? {
+                        3 => Int(0),
+                        8 => number(0.0)?,
+                        k @ (24 | 25) => Value::Numeric(Numeric::parse("0", k == 25)?),
+                        _ => return Err("unsupported zero type".into()),
+                    };
+                    let mut args = args;
+                    args.push(Expr::Literal(zero));
+                    return Ok(Expr::Function(
+                        if name == "zeroifnull" {
+                            "ifnull"
+                        } else {
+                            "nullif"
+                        }
+                        .into(),
+                        args,
+                    ));
+                }
                 if arrays::supports(&name) {
                     let mut call = arrays::Call {
                         name,
@@ -598,7 +618,8 @@ impl Analyzer {
                         | "$greater"
                         | "$greater_or_equal"
                         | "$between"
-                ) && !pattern::supported(&name)
+                ) && !strings::supported(&name)
+                    && !pattern::supported(&name)
                     && !scalars::supported(&name)
                     && !document::supported(&name)
                     && !temporal::supported(&name)

@@ -575,6 +575,15 @@ count bytes. Replacement text uses backslash-number capture references.
 Each thread retains eight compiled patterns. Patterns use Rust regex
 syntax and Unicode classes, which can differ from RE2.
 
+[String operations](../scripts/workloads/googlesql_strings.rs) include
+SOUNDEX, UNICODE, SPLIT_SUBSTR, bounded Levenshtein distance and
+Jaro-Winkler similarity. Decimal square and cube roots use integer Newton
+iteration on the scaled coefficient and round at the exact midpoint.
+Reciprocal trigonometric functions, typed PI constants, NULLIFZERO and
+ZEROIFNULL complement the scalar math operators. IFERROR, ISERROR and
+NULLIFERROR evaluate only the selected fallback and propagate resource
+limits.
+
 Quantified comparisons and LIKE with ANY, SOME and ALL accept lists,
 UNNEST and subqueries. The analyzer rewrites these and TYPEOF to ordinary
 expressions and scans. Chained calls resolve with the same catalog.
