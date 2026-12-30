@@ -1068,7 +1068,7 @@ native-simd=[]
     if capi && !m.tags.is_empty() {
         root.push_str("rt.bound_tags=host.bound_tags();");
     }
-    if m.capi_tables > 0 || !m.capi_global_exports.is_empty() {
+    if m.capi_tables > 0 || m.capi_globals > 0 {
         root.push_str("host.bind_tables(&mut rt)?;");
     }
     if m.capi_memories > 0 {

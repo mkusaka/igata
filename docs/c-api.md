@@ -154,11 +154,13 @@ any re-exports observe the same mutations, including bulk operations,
 growth and host writes during callbacks. Each imported index counts
 toward the aggregate table limit.
 
-Function and guest-created external references identify entries in an
-instance's own index space. A host-created table can bind to one live instance at
-a time. Repeated imports within that instance are permitted. To reuse
-a table with another instance, release the first instance and clear all
-guest-local entries to null. Store-owned foreign references may remain.
+Host tables can be imported by several live instances of the same store.
+Every active element segment writes into the shared backing, so a later
+instantiation can replace earlier entries. The store retains first-class
+guest functions, including their defining instances and live quotas, until
+store deletion. Clearing a table releases its slots for reuse. A table
+from a different store cannot be bound or receive a reference from this
+store.
 The [C test](../tests/fixtures/c_api_tables.c) exercises
 indirect calls, quota checks, callback writes, overlap and copies to and
 from an unexported guest table.
@@ -239,12 +241,11 @@ updates by a dynamic function and a compiled one. Guest-defined reference
 globals use the same store tokens as linked tables. The example exercises
 function and object identity on both sides of the link.
 
-A host-created mutable funcref or externref cell binds to one live guest at a time.
-Aliases in that guest share the same storage. The host can read and
-call a guest function stored in the cell and replace it with another
-reference from the same guest. To bind it to a new instance, release
-the previous instance and clear guest-local entries to null. A foreign
-object from the same store may remain in the cell. See the
+Host-created funcref and externref globals can also be imported by
+multiple live instances. The host may initialize a cell from a same-store
+guest reference and replace it with references from other instances in
+that store. A value read back by its original instance recovers its local
+identity. Imports and writes using a different store fail. See the
 [reference example](../tests/fixtures/c_api_ref_globals.c).
 Use `igata_globaltype_is_shared` on a module import descriptor to
 distinguish shared globals. Pass the descriptor to `wasm_global_new`.
@@ -316,8 +317,8 @@ On 64-bit hosts, a same-store native or guest function can also enter the guest
 as a funcref without a corresponding import. It can be called when its
 signature matches an ordinary final non-shared function type in the
 module. Other signatures can round trip through untyped funcref slots. The first
-conversion retains the callback at store scope, so deleting a native
-function handle leaves table and global entries callable. Store deletion
+conversion retains the callback at store scope, so deleting a function
+handle leaves table and global entries callable. Store deletion
 releases these callbacks and their retained instances. The [linked guest test](../tests/fixtures/c_api_link.c)
 checks calls through an unrelated guest's table after dropping the original
 provider handle. Serialize first registrations and store
