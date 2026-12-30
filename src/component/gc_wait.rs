@@ -13,11 +13,97 @@ pub(super) fn is_event(op: &CanonicalFunction) -> bool {
     )
 }
 
+// Cooperative spawn operations have a sharedness byte in the draft.
+// Keep the temporary representation private to the validation view.
+pub(super) fn local_spawn(op: &CanonicalFunction) -> Option<(u8, u32, u32)> {
+    use CanonicalOption::CoreType as T;
+    let CanonicalFunction::ErrorContextNew { options } = op else {
+        return None;
+    };
+    match **options {
+        [T(SENTINEL), T(tag @ 0x40..=0x42), T(ty), T(table)] => Some((tag as u8, ty, table)),
+        _ => None,
+    }
+}
+
+enum Hint {
+    Keep,
+    Array,
+    Auto,
+    Spawn(bool),
+}
+type Hints = Option<std::collections::VecDeque<Hint>>;
+
+// Existing WAT omits the shared keyword even for shared closures. Resolve
+// unqualified spawns from declarations, including imported outer types.
+fn resolve_spawns(bytes: &[u8], hints: &mut std::collections::VecDeque<Hint>) -> Res<()> {
+    if !hints.iter().any(|h| matches!(h, Hint::Auto)) {
+        return Ok(());
+    }
+    let mut entries = hints.iter_mut();
+    let mut types = vec![];
+    let mut stack = vec![];
+    for item in Parser::new(0).parse_all(bytes) {
+        match item? {
+            Payload::Version { .. } => stack.push(std::mem::take(&mut types)),
+            Payload::End(_) => types = stack.pop().ok_or("invalid spawn scope")?,
+            Payload::CoreTypeSection(section) => {
+                for ty in section {
+                    match ty? {
+                        CoreType::Module(_) => types.push(false),
+                        CoreType::Rec(group) => {
+                            types.extend(group.types().map(|t| t.composite_type.shared));
+                        }
+                    }
+                }
+            }
+            Payload::ComponentAliasSection(section) => {
+                for alias in section {
+                    if let ComponentAlias::Outer {
+                        kind: ComponentOuterAliasKind::CoreType,
+                        count,
+                        index,
+                    } = alias?
+                    {
+                        let origin = if count == 0 {
+                            &types
+                        } else {
+                            &stack[stack.len().checked_sub(count as usize).ok_or("bad outer depth")?]
+                        };
+                        types.push(*origin.get(index as usize).ok_or("bad outer type")?);
+                    }
+                }
+            }
+            Payload::ComponentCanonicalSection(section) => {
+                use CanonicalFunction::*;
+                for op in section {
+                    match op? {
+                        ThreadSpawnRef { func_ty_index }
+                        | ThreadSpawnIndirect { func_ty_index, .. } => {
+                            if let Some(hint @ Hint::Auto) = entries.next() {
+                                let bit = types.get(func_ty_index as usize).ok_or("bad closure")?;
+                                *hint = Hint::Spawn(*bit);
+                            }
+                        }
+                        ThreadAvailableParallelism | ThreadNewIndirect { .. } => {
+                            entries.next();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
     if !text.contains("waitable-set.")
         && !text.contains("array.new-")
         && !text.contains("resource.")
         && !text.contains("error-context.drop")
+        && !text.contains("thread.")
     {
         return Ok(None);
     }
@@ -26,7 +112,8 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
     let mut at = 0;
     let mut count = 0;
     let lexer = Lexer::new(text);
-    let mut tokens=lexer.iter(0).filter(|t| !matches!(t,Ok(t) if matches!(t.kind,TokenKind::Whitespace|TokenKind::LineComment|TokenKind::BlockComment)));
+    let tokens=lexer.iter(0).filter(|t| !matches!(t,Ok(t) if matches!(t.kind,TokenKind::Whitespace|TokenKind::LineComment|TokenKind::BlockComment)));
+    let mut tokens = tokens.peekable();
     let mut canon_start = 0;
     let mut tables = std::collections::VecDeque::new();
     while let Some(tok) = tokens.next() {
@@ -36,9 +123,38 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
             canon_start = tok.offset;
             match word {
                 // Resolve operands in their original index spaces with wast.
-                "thread.new-indirect" => tables.push_back(false),
+                "thread.new-indirect" => tables.push_back(Hint::Keep),
+                "thread.spawn-ref"
+                | "thread.spawn-indirect"
+                | "thread.available-parallelism"
+                | "thread.available_parallelism" => {
+                    let shared =
+                        matches!(tokens.peek(), Some(Ok(next)) if next.src(text) == "shared");
+                    if shared || word == "thread.available-parallelism" {
+                        let end = if shared {
+                            tokens.next().ok_or("missing shared option")??.offset + "shared".len()
+                        } else {
+                            tok.offset + word.len()
+                        };
+                        out.push_str(&text[at..tok.offset]);
+                        out.push_str(if word == "thread.available-parallelism" {
+                            "thread.available_parallelism"
+                        } else {
+                            word
+                        });
+                        out.push(' ');
+                        at = end;
+                        tables.push_back(Hint::Spawn(shared));
+                        count += 1;
+                    } else if word == "thread.available_parallelism" {
+                        tables.push_back(Hint::Keep);
+                    } else {
+                        tables.push_back(Hint::Auto);
+                        count += 1;
+                    }
+                }
                 "array.new-table" => {
-                    tables.push_back(true);
+                    tables.push_back(Hint::Array);
                     out.push_str(&text[at..tok.offset]);
                     out.push_str("thread.new-indirect");
                     at = tok.offset + word.len();
@@ -101,6 +217,7 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
     }
     out.push_str(&text[at..]);
     let bytes = wat::parse_str(out)?;
+    resolve_spawns(&bytes, &mut tables)?;
     let mut converted = 0;
     let bytes = rewrite(&bytes, 0, &mut Some(tables), &mut converted)?;
     if count != converted {
@@ -116,7 +233,7 @@ pub(super) fn decode(bytes: &[u8]) -> Res<Cow<'_, [u8]>> {
 fn rewrite<'a>(
     bytes: &'a [u8],
     depth: usize,
-    encode: &mut Option<std::collections::VecDeque<bool>>,
+    encode: &mut Hints,
     count: &mut usize,
 ) -> Res<Cow<'a, [u8]>> {
     if depth > 100 || !Parser::is_component(bytes) {
@@ -132,15 +249,18 @@ fn rewrite<'a>(
         let raw = r.read_bytes(len)?;
         let changed = match id {
             4 => rewrite(raw, depth + 1, encode, count)?,
-            8 => match canonical(raw, encode, count) {
+            8 => match canonical(raw, encode, count, false) {
                 Ok(data) => data,
                 Err(original) if encode.is_none() => {
                     // Pinned binaries use 0x08 plus an index for core-type.
                     // Prefer that grammar whenever the section parses.
-                    let Some(view) = draft_gc(raw).ok().flatten() else {
+                    if let Ok(data) = canonical(raw, encode, count, true) {
+                        data
+                    } else if let Some(view) = draft_gc(raw).ok().flatten() {
+                        Cow::Owned(canonical(&view, encode, count, true)?.into_owned())
+                    } else {
                         return Err(original);
-                    };
-                    Cow::Owned(canonical(&view, encode, count)?.into_owned())
+                    }
                 }
                 Err(err) => return Err(err),
             },
@@ -162,8 +282,9 @@ fn rewrite<'a>(
 
 fn canonical<'a>(
     raw: &'a [u8],
-    encode: &mut Option<std::collections::VecDeque<bool>>,
+    encode: &mut Hints,
     count: &mut usize,
+    draft: bool,
 ) -> Res<Cow<'a, [u8]>> {
     let mut reader = BinaryReader::new(raw, 0);
     let mut output = Vec::new();
@@ -172,7 +293,41 @@ fn canonical<'a>(
     for _ in 0..n {
         let start = reader.original_position() as usize;
         let tag = reader.clone().read_u8()?;
-        if encode.is_none() && tag == 0x48 {
+        if draft && matches!(tag, 0x40..=0x42) {
+            reader.read_u8()?;
+            let shared = reader.read_u8()?;
+            let ty = if tag == 0x42 {
+                0
+            } else {
+                reader.read_var_u32()?
+            };
+            let table = if tag == 0x41 {
+                reader.read_var_u32()?
+            } else {
+                0
+            };
+            output.extend_from_slice(&raw[at..start]);
+            match shared {
+                0 => {
+                    output.extend_from_slice(&[0x1c, 4, 8]);
+                    SENTINEL.encode(&mut output);
+                    output.extend_from_slice(&[8, tag, 8]);
+                    ty.encode(&mut output);
+                    output.push(8);
+                    table.encode(&mut output);
+                }
+                1 => {
+                    output.push(tag);
+                    if tag != 0x42 {
+                        ty.encode(&mut output);
+                    }
+                    if tag == 0x41 {
+                        table.encode(&mut output);
+                    }
+                }
+                _ => return Err("invalid thread sharedness".into()),
+            }
+        } else if encode.is_none() && tag == 0x48 {
             reader.read_u8()?;
             if reader.read_var_u32()? != 1 || reader.read_u8()? != 8 {
                 return Err("expected GC option on canonical handle".into());
@@ -207,6 +362,20 @@ fn canonical<'a>(
             SENTINEL.encode(&mut output);
         } else {
             let op = reader.read::<CanonicalFunction>()?;
+            if local_spawn(&op).is_some() {
+                return Err("invalid cooperative spawn marker".into());
+            }
+            if matches!(tag, 0x40..=0x42)
+                && let Some(hints) = encode.as_mut()
+                && let Some(Hint::Spawn(shared)) = hints.pop_front()
+            {
+                output.extend_from_slice(&raw[at..start]);
+                output.extend_from_slice(&[tag, u8::from(shared)]);
+                at = reader.original_position() as usize;
+                output.extend_from_slice(&raw[start + 1..at]);
+                *count += 1;
+                continue;
+            }
             let array = match (&op, encode.as_mut()) {
                 (
                     CanonicalFunction::ThreadNewIndirect {
@@ -214,14 +383,11 @@ fn canonical<'a>(
                         table_index,
                     },
                     Some(tables),
-                ) => tables
-                    .pop_front()
-                    .unwrap_or(false)
-                    .then_some(gc_array::Array {
-                        tag: 0x45,
-                        dst: *func_ty_index,
-                        src: *table_index,
-                    }),
+                ) => matches!(tables.pop_front(), Some(Hint::Array)).then_some(gc_array::Array {
+                    tag: 0x45,
+                    dst: *func_ty_index,
+                    src: *table_index,
+                }),
                 _ => gc_array::Array::from(&op),
             };
             if let Some(handle) = gc_handles::Handle::from(&op) {
