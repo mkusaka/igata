@@ -305,6 +305,28 @@ static inline wasm_global_t *wasm_global_new(wasm_store_t *store, const wasm_glo
     return g;
 }
 
+static inline wasm_table_t *wasm_table_new(wasm_store_t *store, const wasm_tabletype_t *type, wasm_ref_t *init) {
+    if (!store || !type || type->kind != WASM_EXTERN_TABLE ||
+            !igata_ref_valid(init ? init->id : 0, type->element.kind, init)) return NULL;
+    wasm_table_t *t = (wasm_table_t *)calloc(1, sizeof *t);
+    if (!t) return NULL;
+    t->native = (igata_native_t *)calloc(1, sizeof *t->native);
+    if (!t->native) { free(t); return NULL; }
+    t->native->type = wasm_functype_copy(type);
+    if (!t->native->type) { free(t->native); free(t); return NULL; }
+    uint32_t max = type->limits.max;
+    if (max > store->limits.max_table) max = store->limits.max_table;
+    igata_words_t id = igata_abi_table(max, 1, type->limits.min,
+        init ? init->raw : UINT64_MAX, init ? init->id : 0);
+    if (id.error) { free(t->native->type); free(t->native); free(t); return NULL; }
+    t->raw = id.lo;
+    t->index = SIZE_MAX;
+    t->kind = WASM_EXTERNREF;
+    t->native->refs = 1;
+    t->native->store = store;
+    return t;
+}
+
 static inline wasm_memory_t *wasm_memory_new(wasm_store_t *store, const wasm_memorytype_t *type) {
     if (!store || !type || type->kind != WASM_EXTERN_MEMORY) return NULL;
     wasm_memory_t *m = (wasm_memory_t *)calloc(1, sizeof *m);
