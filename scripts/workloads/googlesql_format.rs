@@ -386,7 +386,11 @@ fn week_and_ordinal_round_trips() -> ResultOf<()> {
             let Text(text) = format(fmt, &date, &[], &db)? else {
                 unreachable!()
             };
-            assert_eq!(parse("parse_date",fmt,&text,&[],&db)?, date, "{fmt} {text}");
+            assert_eq!(
+                parse("parse_date", fmt, &text, &[], &db)?,
+                date,
+                "{fmt} {text}"
+            );
         }
     }
     Ok(())
@@ -396,11 +400,15 @@ fn week_and_ordinal_round_trips() -> ResultOf<()> {
 fn guest_week_zero_and_iso_year_boundary() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
     let r = db.query("SELECT PARSE_DATE('%Y-%U-%w','2024-00-1'), PARSE_DATE('%Y-%W-%u','2024-01-1'), PARSE_DATE('%G-%J','2020-371'), SAFE.PARSE_DATE('%Y-%U-%w','2024-01-7'), SAFE.PARSE_DATE('%G-%J','2021-371')")?;
-    assert_eq!(r.rows, [vec![
-        Date("2024-01-01".parse()?),
-        Date("2024-01-01".parse()?),
-        Date("2021-01-03".parse()?),
-        Null, Null,
-    ]]);
+    assert_eq!(
+        r.rows,
+        [vec![
+            Date("2024-01-01".parse()?),
+            Date("2024-01-01".parse()?),
+            Date("2021-01-03".parse()?),
+            Null,
+            Null,
+        ]]
+    );
     Ok(())
 }

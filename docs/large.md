@@ -603,7 +603,9 @@ before releasing AnalyzerOutput. The [Rust executor](../scripts/workloads/google
 reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
-The pinned catalog exposes 577 function entries and 1,118 signatures,
+The [builtin inventory](googlesql-functions.md) separates dispatch entries,
+guest rewrites and unimplemented names. The pinned catalog exposes 577
+function entries and 1,118 signatures,
 including internal operations, aliases and types that the executor cannot
 yet run. There are 555 distinct names and 1,081 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with

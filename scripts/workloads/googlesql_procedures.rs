@@ -241,7 +241,8 @@ impl Script<'_> {
             if !ty.accepts(&value) {
                 return Err("procedure argument type mismatch".into());
             }
-            self.bindings.bytes(key.len() + std::mem::size_of::<Value>())?;
+            self.bindings
+                .bytes(key.len() + std::mem::size_of::<Value>())?;
             self.bindings.payload(&value)?;
             inputs.push((key.clone(), VariableType::Regular(*ty), value));
         }

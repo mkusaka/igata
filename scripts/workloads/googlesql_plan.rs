@@ -144,6 +144,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
+        // Integer and floating point bit casts to and from BYTES.
+        181,
         74, 120, 14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030,
         14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026,
         14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004,

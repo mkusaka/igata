@@ -721,7 +721,8 @@ impl Script<'_> {
                         if !declared.insert(name) || self.db.analyzer.variables.contains_key(name) {
                             return Err(format!("duplicate variable {name}"));
                         }
-                        self.bindings.bytes(name.len() + std::mem::size_of::<Value>())?;
+                        self.bindings
+                            .bytes(name.len() + std::mem::size_of::<Value>())?;
                         self.bindings.payload(&value)?;
                     }
                     for name in names {
@@ -963,8 +964,14 @@ fn procedural_labeled_control() -> ResultOf<()> {
 #[test]
 fn wide_declarations_and_procedure_parameters() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
-    let names = (0..130).map(|n|format!("v{n}")).collect::<Vec<_>>().join(",");
-    let params = (0..130).map(|n|format!("a{n} INT64")).collect::<Vec<_>>().join(",");
+    let names = (0..130)
+        .map(|n| format!("v{n}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let params = (0..130)
+        .map(|n| format!("a{n} INT64"))
+        .collect::<Vec<_>>()
+        .join(",");
     let r = db.script(&format!(
         "DECLARE {names} INT64 DEFAULT 1; DECLARE result INT64;
          CREATE PROCEDURE combine({params}, OUT answer INT64)

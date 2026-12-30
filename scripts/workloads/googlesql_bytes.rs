@@ -78,17 +78,18 @@ pub fn from_base64(s: &str) -> ResultOf<Vec<u8>> {
     decode_bits(s, B64, 6, 4)
 }
 pub(super) fn supported(name: &str) -> bool {
-    functions::supports(name) || matches!(
-        name,
-        "to_base64"
-            | "from_base64"
-            | "to_hex"
-            | "from_hex"
-            | "to_base32"
-            | "from_base32"
-            | "code_points_to_bytes"
-            | "safe_convert_bytes_to_string"
-    )
+    functions::supports(name)
+        || matches!(
+            name,
+            "to_base64"
+                | "from_base64"
+                | "to_hex"
+                | "from_hex"
+                | "to_base32"
+                | "from_base32"
+                | "code_points_to_bytes"
+                | "safe_convert_bytes_to_string"
+        )
 }
 
 // A one-to-one byte to code point map lets the two overloads share
