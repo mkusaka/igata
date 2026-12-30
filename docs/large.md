@@ -383,6 +383,27 @@ functions alongside tables. The catalog supports up to 127 functions with
 a single signature per name and 48 nested expression evaluations.
 Remote and templated implementations are unsupported.
 
+### Stored SQL procedures
+
+[Stored procedures](../scripts/workloads/googlesql_procedures.rs) retain
+a parsed signature and SQL body until DROP PROCEDURE. CREATE OR REPLACE
+and conditional DDL follow the session catalog. CALL accepts positional
+arguments and trailing named arguments. IN, OUT and INOUT use typed scalar
+or array values. Output arguments require distinct writable variables and
+are copied back together only after successful return.
+
+```sh
+target/sql/target/debug/igata-googlesql \
+  --execute 'CREATE PROCEDURE inc(INOUT i INT64) BEGIN SET i=i+1; END' \
+  --script 'DECLARE x INT64 DEFAULT 8; CALL inc(x); SELECT x;'
+```
+
+Each call creates its own variable scope and shares the caller's tables,
+transaction and statement budget. The guest resolves SQL against the catalog
+visible at execution. A call chain may contain up to 16 active procedures.
+Tests cover nested calls, returning values by name, caller scope restoration,
+read-write transactions and failure inside an exception handler.
+
 ### Scripts and transaction control
 
 Use `Database::script`, `Database::script_with` or `--script` for a batch.
@@ -552,14 +573,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 46 invalid inputs. These include
+status, empty stdout and a diagnostic for 47 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-two valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-three valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -606,8 +627,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 32 successful CLI invocations and
-46 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 33 successful CLI invocations and
+47 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

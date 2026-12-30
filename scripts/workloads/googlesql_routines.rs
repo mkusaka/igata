@@ -9,7 +9,7 @@ impl Analyzer {
         routines: &Routines,
     ) -> ResultOf<Self> {
         let mut a = Self::new(tables, rules)?;
-        for (name, sql) in routines {
+        for (name, sql) in &routines.functions {
             let owner = a.analyze("w_0_2", sql, &[])?;
             // Keep the guest signature alive until the catalog is destroyed.
             a.routine_owners.push(owner.clone());
@@ -52,7 +52,8 @@ impl Analyzer {
 
 impl Database {
     pub(super) fn change_routine(&mut self, name: String, mode: u64, sql: &str) -> ResultOf<()> {
-        let mut definitions = self.routines.clone();
+        let mut catalog = self.routines.clone();
+        let definitions = &mut catalog.functions;
         let existing = definitions
             .iter()
             .position(|(n, _)| n.eq_ignore_ascii_case(&name));
@@ -74,8 +75,8 @@ impl Database {
         }
         // Rebuild in declaration order. A broken replacement or a DROP of a
         // function still needed by another definition leaves the old catalog.
-        self.analyzer = Analyzer::with_routines(&self.tables, &self.rules, &definitions)?;
-        self.routines = definitions;
+        self.analyzer = Analyzer::with_routines(&self.tables, &self.rules, &catalog)?;
+        self.routines = catalog;
         Ok(())
     }
 }

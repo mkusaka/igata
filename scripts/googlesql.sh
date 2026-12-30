@@ -112,10 +112,13 @@ fi
     --entry w_1570_117 --entry w_1570_150 --entry w_653_37 --entry w_756_36 \
     --entry w_1117_10 --entry w_1117_8 --entry w_1570_144 \
     --entry w_1570_108 --entry w_1570_109 --entry w_1570_113 \
+    --entry w_137_11 --entry w_137_3 --entry w_137_6 --entry w_137_7 --entry w_137_8 --entry w_137_9 \
+    --entry w_146_3 --entry w_146_4 --entry w_181_3 --entry w_181_4 --entry w_181_5 --entry w_223_12 \
+    --entry w_223_4 --entry w_223_6 --entry w_223_7 --entry w_92_1 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -334,3 +337,7 @@ expect_error --param 'bad:JSON=[1,]' 'SELECT @bad'
 printf 'utc\tlocal_time\tepoch\n2023-12-31 15:00:00+00\t00:00:00\t-1\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param t:TIME=24:00:00 'SELECT @t'
+"$cli" --execute 'CREATE PROCEDURE inc(INOUT i INT64) BEGIN SET i=i+1; END' --script 'DECLARE x INT64 DEFAULT 8; CALL inc(x); SELECT x;' > "$work/out.tsv"
+printf 'x\n9\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --script 'CREATE PROCEDURE p(OUT x INT64) BEGIN SET x=1; END; CALL p(1);'

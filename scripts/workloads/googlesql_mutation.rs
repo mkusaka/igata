@@ -84,6 +84,9 @@ impl Database {
         sql: &str,
         parameters: &[Parameter],
     ) -> ResultOf<(usize, Option<ResultSet>)> {
+        if let Some(outcome) = self.procedure_statement(sql, parameters)? {
+            return Ok((0, outcome));
+        }
         let mut returned = None;
         let mut rules = self.rules.clone();
         let a = &mut self.analyzer;

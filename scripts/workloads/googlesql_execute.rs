@@ -335,7 +335,16 @@ pub struct Database {
     tables: Vec<Table>,
 }
 
-type Routines = Vec<(String, Rc<str>)>;
+#[derive(Clone)]
+struct Procedure {
+    parameters: Vec<(String, Type, u64)>,
+    body: Rc<str>,
+}
+#[derive(Clone, Default)]
+struct Routines {
+    functions: Vec<(String, Rc<str>)>,
+    procedures: BTreeMap<String, Rc<Procedure>>,
+}
 impl Database {
     pub fn new(tables: Vec<Table>) -> ResultOf<Self> {
         let rules = tables
@@ -345,7 +354,7 @@ impl Database {
                 ..Default::default()
             })
             .collect();
-        Self::from_catalog(tables, rules, vec![])
+        Self::from_catalog(tables, rules, Routines::default())
     }
     fn from_catalog(
         tables: Vec<Table>,

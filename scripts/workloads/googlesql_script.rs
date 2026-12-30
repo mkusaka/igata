@@ -2,7 +2,12 @@
 //! replaces the analyzer. Re-analyze each executed statement in its catalog.
 use super::*;
 
+#[path = "googlesql_procedures.rs"]
+mod procedures;
+use procedures::{Actual, Definition};
 enum Statement<'s> {
+    Define(Definition<'s>),
+    Call(String, Vec<Actual<'s>>),
     Query(&'s str),
     Write(&'s str),
     Begin(bool),
@@ -162,6 +167,9 @@ impl Analyzer {
             let n = &node;
             let kind = string(&self.read("w_380_7", n)?)?;
             let statement = match kind.as_str() {
+                "CreateProcedureStatement" => Define(self.procedure_definition(sql, n)?),
+                "DropStatement" if self.num("w_181_5", n)? == 11 => Define(self.procedure_drop(n)?),
+                "CallStatement" => self.procedure_call(sql, n)?,
                 "QueryStatement" => Query(self.span(sql, n)?),
                 "BeginStatement" => {
                     let modes = self.read("w_75_0", n)?;
@@ -400,6 +408,7 @@ struct Script<'a> {
     variables: Vec<(String, VariableType, Value)>,
     transaction: Option<(Vec<Table>, Rules, Routines, bool)>,
     last: Option<ResultSet>,
+    call_depth: u8,
     remaining: usize,
     message: Option<String>,
 }
@@ -422,6 +431,7 @@ impl Database {
             variables: vec![],
             transaction: None,
             last: None,
+            call_depth: 0,
             remaining: 10_000,
             message: None,
         };
@@ -656,6 +666,8 @@ impl Script<'_> {
                         self.reload()?;
                     }
                 }
+                Define(def) => self.define_procedure(def)?,
+                Call(name, args) => self.call_procedure(name, args)?,
                 Query(sql) => self.last = Some(self.db.query_with(sql, self.parameters)?),
                 Write(sql) => {
                     if matches!(self.transaction, Some((_, _, _, true))) {
