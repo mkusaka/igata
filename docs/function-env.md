@@ -177,6 +177,15 @@ visits all 64 values. These measurements cover the dense, equal-length
 case and include removal of the old guest matcher function. They do not
 predict speedups for unrelated code or guests without hints.
 
+The [shared-memory run](https://github.com/mkusaka/igata/actions/runs/52726715194)
+used the same 12,000 calls and seven alternating pairs, including a locked
+byte write on every call. The fixed, rotating and repeated decoder cases for
+seven bytes took 2.029, 2.036 and 2.226 ms with an eager snapshot and
+2.084, 1.972 and 2.054 ms with lookup under the lock. For 39 bytes these
+were 2.088, 2.065 and 3.400 ms versus 2.018, 1.937 and 3.204 ms.
+These single-threaded measurements include both improvements and a small
+slowdown in the seven-byte fixed case. They do not measure lock contention.
+
 ## Memory bindings
 
 An environment can list memory bindings alongside functions and globals.

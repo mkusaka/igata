@@ -1502,6 +1502,78 @@ mod tests {
     }
 
     #[test]
+    fn every_operator_has_an_explicit_environment_outcome() {
+        use std::collections::BTreeSet;
+        use wasm_encoder::Encode;
+        macro_rules! catalog {
+            ($( @$proposal:ident $name:ident $({ $($arg:ident: $ty:ty),* })? => $visit:ident ($($ann:tt)*))*) => {
+                (BTreeSet::from([$(stringify!($name)),*]), |op: Operator<'_>| match op {
+                    $(Operator::$name $({ $($arg: _),* })? => stringify!($name),)*
+                    _ => panic!("unknown operator"),
+                })
+            }
+        }
+        let (mut missing, name) = wasmparser::for_each_operator!(catalog);
+        let env = Env {
+            funcs: vec!["0"],
+            globals: vec!["0"],
+            memories: vec!["0"],
+            tables: vec!["0"],
+            tags: vec!["0"],
+            types: vec!["0"],
+            ..Default::default()
+        };
+        // Enumerate wire codes independently of the published catalog.
+        // The probe checks immediate encoding, not stack types. Use zero
+        // operands except for structured delimiters and typed select.
+        let mut inspect = |mut code: Vec<u8>, nested: bool| {
+            code.extend_from_slice(&[0; 32]);
+            let f = FunctionBody::new(BinaryReader::new(&code, 0));
+            let mut r = f.get_operators_reader().unwrap();
+            if nested {
+                r.read().unwrap();
+            }
+            let Ok(op) = r.read() else {
+                return;
+            };
+            let op = name(op);
+            missing.remove(op);
+            code.truncate(r.original_position() as usize);
+            if matches!(op, "Block" | "Loop" | "If" | "Try" | "TryTable" | "Else" | "Catch" | "CatchAll") {
+                code.push(11);
+            }
+            if op != "End" {
+                code.push(11);
+            }
+            if matches!(op, "ArrayNewData" | "ArrayNewElem" | "ArrayInitData" | "ArrayInitElem"
+                | "MemoryInit" | "DataDrop" | "TableInit" | "ElemDrop" | "TypedSelectMulti") {
+                assert!(body(&code, &env).is_err(), "{op}");
+                return;
+            }
+            let text = body(&code, &env).unwrap_or_else(|e| panic!("{op}: {e}"));
+            let bytes = wat::parse_str(format!("(module (type (func)) (memory 1 1 shared) (func {text}))"))
+                .unwrap_or_else(|e| panic!("{op}: {e}"));
+            assert!(bytes.ends_with(&code), "{op}: {text} {code:x?}");
+        };
+        for op in 0..=0xfa {
+            match op {
+                5 => inspect(vec![0, 4, 64, op], true),
+                7 | 24 | 25 => inspect(vec![0, 6, 64, op], true),
+                _ => inspect(vec![0, op], false),
+            }
+        }
+        inspect(vec![0, 28, 1, 127], false);
+        for prefix in 0xfb..=0xfe {
+            for sub in 0u32..=0x1ff {
+                let mut code = vec![0, prefix];
+                sub.encode(&mut code);
+                inspect(code, false);
+            }
+        }
+        assert!(missing.is_empty(), "unprobed operators: {missing:?}");
+    }
+
+    #[test]
     fn simd_and_threads_round_trip_every_opcode() {
         let env = Env {
             memories: vec!["0"],
