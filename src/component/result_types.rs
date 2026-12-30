@@ -25,8 +25,14 @@ enum Node<'a> {
 }
 
 #[derive(Default)]
+struct Index<'a> {
+    nodes: BTreeMap<Node<'a>, u32>,
+    channels: BTreeMap<(bool, u32), u32>,
+}
+
+#[derive(Default)]
 pub(super) struct Identities<'a> {
-    nodes: Rc<RefCell<BTreeMap<Node<'a>, u32>>>,
+    index: Rc<RefCell<Index<'a>>>,
     aliases: BTreeMap<ct::ComponentDefinedTypeId, u32>,
 }
 
@@ -35,9 +41,16 @@ impl Identities<'_> {
     // element type in the same table, with aliases local to each instance.
     pub(super) fn child(&self) -> Self {
         Self {
-            nodes: Rc::clone(&self.nodes),
+            index: Rc::clone(&self.index),
             aliases: BTreeMap::new(),
         }
+    }
+
+    // Dense, one-based channel IDs double as indices in the generated table.
+    pub(super) fn channel(&self, future: bool, element: u32) -> u32 {
+        let mut index = self.index.borrow_mut();
+        let next = index.channels.len() as u32 + 1;
+        *index.channels.entry((future, element)).or_insert(next)
     }
 }
 
@@ -91,7 +104,7 @@ impl Schema<'_> {
                 }
             }
         };
-        let mut nodes = self.results.nodes.borrow_mut();
+        let nodes = &mut self.results.index.borrow_mut().nodes;
         let next = nodes.len() as u32 + 1;
         let n = *nodes.entry(node).or_insert(next);
         if let ct::ComponentValType::Type(id) = ty {

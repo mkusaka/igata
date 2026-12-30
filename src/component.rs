@@ -160,13 +160,11 @@ impl Schema<'_> {
         let mut sub = |x| self.ty(x, depth);
         Ok(match def {
             D::Future { ty, .. } | D::Stream { ty, .. } => {
-                let kind = if matches!(def, D::Future { .. }) {
-                    "Future"
-                } else {
-                    "Stream"
-                };
+                let future = matches!(def, D::Future { .. });
+                let kind = if future { "Future" } else { "Stream" };
                 let item = self.optional(ty, depth)?;
-                let id = self.result_id(Some(t));
+                let element = self.result_id(ty);
+                let id = self.results.channel(future, element);
                 let descriptor = format!("T::{kind}((&{item},{id}))");
                 self.channels.insert(id, descriptor.clone());
                 descriptor

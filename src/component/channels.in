@@ -23,10 +23,8 @@ fn channel_id(ty: T) -> u32 {
 }
 
 fn host_channel(ty: T) -> R<usize> {
-    CHANNELS
-        .binary_search_by_key(&channel_id(ty), |&t| channel_id(t))
-        .map(|index| LOWER.len() + index)
-        .map_err(|_| BAD)
+    let index = channel_id(ty).checked_sub(1).ok_or(BAD)? as usize;
+    Ok(LOWER.len() + index)
 }
 
 fn element(ty: T) -> R<T> {
