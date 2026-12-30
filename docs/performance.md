@@ -241,11 +241,16 @@ like f32 accesses during validation but touch only two bytes.
 
 ### Checked memory64 batches
 
-The same pass now handles private memory64 at index zero. It matches
-64-bit pointer increments and retains a 32-bit countdown. The guard
+The pass handles private memory64 with 64-bit pointer increments and
+a 32-bit countdown. Forward fills also recognize a 64-bit countdown
+when the loop decrements by one and tests the full result with
+`i64.eqz; i32.eqz; br_if 0`. The two tests count toward the fuel cost.
+The `memory64_fill_preserves_wide_countdown` test compares the emitted
+loop with a scalar control for zero and large counts, partial writes,
+polling and fuel exhaustion. The guard
 uses the full pointer and displacement. A saturating effective address
 or an incomplete span fails the check before conversion to a host
-slice index. Shared memories and other memory indices use scalar access.
+slice index. Shared memories use scalar access for these fills.
 
 The `contiguous64` fixture in `scripts/perf-passes.sh` processes the
 same 8,000 elements and uses the same reference driver as memory32.

@@ -96,6 +96,29 @@ fn countdowns(
         {
             continue;
         }
+        if let [
+            body @ ..,
+            (
+                LocalGet {
+                    local_index: counter,
+                },
+                ..,
+            ),
+            (I64Const { value }, ..),
+            (step, ..),
+            (LocalTee { local_index }, ..),
+            (I64Eqz, ..),
+            (I32Eqz, ..),
+            (BrIf { relative_depth: 0 }, ..),
+        ] = &ops[start..end]
+            && counter == local_index
+            && matches!((step, *value), (I64Sub, 1) | (I64Add, -1))
+            && !ops[start..end].iter().any(|it| it.3)
+            && let Some(header) = bulk::header(m, body, *counter, ops[end - 1].2 - 1, true)
+        {
+            headers.insert(start, header);
+            continue;
+        }
         let [
             body @ ..,
             (
@@ -120,7 +143,7 @@ fn countdowns(
         }
         let condition = ops[end - 1].2 - 1;
         if let Some(header) = atomic_batch::header(m, body, *counter, condition, raw, start)
-            .or_else(|| bulk::header(m, body, *counter, condition))
+            .or_else(|| bulk::header(m, body, *counter, condition, false))
         {
             headers.insert(start, header);
             continue;

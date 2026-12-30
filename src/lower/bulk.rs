@@ -70,6 +70,7 @@ pub(super) fn header(
     body: &[Instruction<'_>],
     counter: u32,
     condition: usize,
+    wide_counter: bool,
 ) -> Option<String> {
     // Binary16 loads and stores carry f32 placeholders through validation.
     // Their physical width and conversion semantics differ.
@@ -125,6 +126,10 @@ pub(super) fn header(
                 value: i64::MIN..=-1
             }
         );
+    // An i64 counter currently specializes only forward private memory64 fills.
+    if wide_counter && (body.len() != 7 || !memory.memory64 || backwards) {
+        return None;
+    }
     let step = if backwards {
         -i64::from(width)
     } else {
@@ -140,7 +145,7 @@ pub(super) fn header(
         let kind = if wide { "u64" } else { "u32" };
         format!("x[{index}]=(x[{index}] as {kind}).wrapping_{update}(bytes as {kind}) as u64;")
     };
-    let cost = body.len() + 5;
+    let cost = body.len() + if wide_counter { 7 } else { 5 };
     let batch = |setup: String, span: String, action: String| {
         Some(format!(
             "let len={length};
@@ -198,6 +203,23 @@ pub(super) fn header(
             }
             let single_fill = emit("d as usize..end");
             let chunk_fill = emit(&format!("at..at+{}", 64 * width));
+            let (remaining, consume) = if wide_counter {
+                (
+                    format!("x[{counter}].wrapping_sub(1)"),
+                    format!(
+                        "x[{counter}]=x[{counter}].wrapping_sub(trips);
+                        x[{condition}]=u64::from(x[{counter}]!=0);"
+                    ),
+                )
+            } else {
+                (
+                    format!("(x[{counter}] as u32).wrapping_sub(1) as u64"),
+                    format!(
+                        "x[{counter}]=(x[{counter}] as u32).wrapping_sub(trips as u32) as u64;
+                        x[{condition}]=x[{counter}];"
+                    ),
+                )
+            };
             // Bound the full writable prefix once. Long fills can issue a
             // single slice operation only if interruption is impossible.
             // Otherwise keep fixed-size chunks and poll every 64 elements.
@@ -207,7 +229,7 @@ pub(super) fn header(
             return Some(format!(
                 "let d=x[{dst}].saturating_add({offset});
                 let len={length};
-                let funded=((x[{counter}] as u32).wrapping_sub(1) as u64).min(rt.limits.fuel/{cost})+1;
+                let funded=({remaining}).min(rt.limits.fuel/{cost})+1;
                 let writable=len.saturating_sub(d)/{width};
                 let ready=funded.min(writable);
                 if ready>1 {{
@@ -230,8 +252,7 @@ pub(super) fn header(
                         }}
                     }}
                     {advance_dst}
-                    x[{counter}]=(x[{counter}] as u32).wrapping_sub(trips as u32) as u64;
-                    x[{condition}]=x[{counter}];
+                    {consume}
                 }} else {{"
             ));
         }

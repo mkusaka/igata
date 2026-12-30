@@ -281,6 +281,8 @@ conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
 VARIANT preserves native scalar and nested values through explicit casts,
 fields, array offsets, object subscripts and VARIANT_QUERY. A missing key
 yields SQL NULL. An existing null field satisfies IS_VARIANT_NULL.
+VARIANT_QUERY treats a parsed bracket index outside the INT64 key range
+as a missing key.
 VARIANT_QUERY_STRING extracts scalar text. VARIANT_TYPE and SCHEMA_OF_VARIANT
 inspect the runtime value. SCHEMA_OF_VARIANT_AGG keeps identical schemas
 and falls back to VARIANT for differing schemas. The guest cannot serialize
@@ -870,6 +872,7 @@ because VECTOR is outside the guest's simple type factory.
 Dense inputs stream through the evaluator. Sparse cosine and Euclidean
 inputs use key unions and reject duplicate dimensions. Cosine accumulation
 rescales each axis to avoid overflowing or underflowing the dot product.
+Rounded finite cosine distances stay in the interval from 0 to 2.
 The APPROX variants compute exact distances and products, ignoring tuning
 options. Arrays support ARRAY_FIRST_N, ARRAY_LAST_N and their REMOVE
 variants with explicit negative-length diagnostics.
@@ -1226,9 +1229,15 @@ and nearest neighbors.
 
 Name coverage does not certify every overload. Coordinates are longitude
 and latitude in degrees. Distances use meters and default to a sphere.
-The spheroidal distance option operates on points. Topology uses a
-gnomonic projection and requires a common open hemisphere. The covering
-uses a bounding cap. It can include excess cells. Point buffers use spherical destinations. Lines, polygons and collections
+The spheroidal distance option operates on points. ST_CLOSESTPOINT uses
+spherical distance and returns SQL NULL if either geography is empty.
+For a point as the second argument, the first argument can be a point,
+line, polygon or collection. The search considers interior-ring
+boundaries and skips empty collection members. A POINT first argument also
+supports other nonempty target shapes.
+Topology uses a gnomonic projection and requires a common open hemisphere.
+The covering uses a bounding cap. It can include excess cells.
+Point buffers use spherical destinations. Lines, polygons and collections
 use a local gnomonic projection, so distances become approximate away from
 the projection center. Negative distances erode polygons. KML input accepts
 nested MultiGeometry collections with a depth limit of 32. Planar WKT and GeoJSON edges use adaptive

@@ -43,6 +43,9 @@ fn main() {
         let mut vm = Instance::new(Loans(false, trap), Limits::default()).unwrap();
         // Inspect cleanup and retry after intentional traps.
         vm.set_legacy_trap_recovery(true).unwrap();
+        // Keep a different nominal resource alive with the same representation
+        // as the external resource borrowed by the pending host operation.
+        assert_eq!(vm.invoke_component("stash-widget", &[Unsigned(101)]), Ok(None));
         assert_eq!(vm.invoke_component("premature", &[Handle(101)]), Err(Trap::InvalidReference));
         for _ in 0..32 {
             assert_eq!(vm.invoke_component("move-set", &[]), Ok(None));
@@ -60,8 +63,12 @@ fn main() {
         let s = &vm.rt.resources.as_ref().unwrap().scheduler;
         assert!(s.tasks.is_empty() && s.membership.is_empty());
         assert!(s.lent.is_empty() && s.loans.is_empty() && s.outstanding == 0);
+        assert!(!vm.host.0);
         assert_eq!(vm.invoke_component("recover", &[]), Ok(None));
         assert!(vm.host.0);
+        assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(0))));
+        assert_eq!(vm.invoke_component("drop-widget", &[]), Ok(None));
+        assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(101))));
     }
     let mut vm = Instance::new(Loans(false, false), Limits::default()).unwrap();
     // Inspect cleanup and retry after intentional traps.
@@ -126,6 +133,7 @@ fn main() {
         Err(Trap::Unreachable)
     );
     assert_eq!(vm.invoke_component("release", &[Handle(42)]), Ok(None));
+    assert_eq!(vm.invoke_component("stash-widget", &[Unsigned(101)]), Ok(None));
     assert_eq!(
         vm.invoke_component("premature", &[Handle(101)]),
         Err(Trap::InvalidReference)
@@ -133,6 +141,9 @@ fn main() {
     assert!(!vm.host.0);
     assert_eq!(vm.invoke_component("revoke", &[]), Ok(None));
     assert!(vm.host.0);
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(29))));
+    assert_eq!(vm.invoke_component("drop-widget", &[]), Ok(None));
+    assert_eq!(vm.invoke_component("seen", &[]), Ok(Some(Unsigned(101))));
     assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.outstanding, 0);
     assert!(vm.rt.resources.unwrap().entries.is_empty());
 }

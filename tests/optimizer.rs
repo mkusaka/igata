@@ -15,10 +15,29 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         },
     )
     .unwrap();
-    let source = fs::read_to_string(out.join("src/part0.rs")).unwrap();
+    let source = fs::read_dir(out.join("src"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "rs")
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("part"))
+        })
+        .map(|path| fs::read_to_string(path).unwrap())
+        .collect::<String>();
     assert!(!source.contains("Step::Tail(0,"));
     if name == "descending" {
         assert_eq!(source.matches("let ready=funded.min(available/").count(), 6);
+    }
+    if name == "wide-counter-fill" {
+        assert_eq!(
+            source.matches("let writable=len.saturating_sub(d)").count(),
+            2
+        );
+        assert_eq!(source.matches("rt.tick(64*14)").count(), 2);
+        assert_eq!(source.matches(".wrapping_sub(trips);").count(), 2);
+        assert_eq!(source.matches("=u64::from(x[1]!=0);").count(), 2);
     }
     if name == "multibulk" {
         assert_eq!(source.matches("rt.copy_between(").count(), 4);
@@ -26,14 +45,7 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
     }
     if name == "reductions" {
-        assert_eq!(
-            source.matches("let words=").count()
-                + fs::read_to_string(out.join("src/part1.rs"))
-                    .unwrap()
-                    .matches("let words=")
-                    .count(),
-            72
-        );
+        assert_eq!(source.matches("let words=").count(), 72);
     }
     if name == "rotations" {
         assert_eq!(source.matches("let prefix=extra").count(), 24);
@@ -244,6 +256,69 @@ fn contiguous_loops_preserve_first_trap_and_partial_writes() {
 #[test]
 fn memory64_batches_preserve_full_addresses_and_first_trap() {
     check_contiguous("bulk64", include_str!("fixtures/contiguous64.wat"));
+}
+
+#[test]
+fn memory64_fill_preserves_wide_countdown() {
+    let mut wat = String::from("(module (memory i64 1)");
+    for (name, stride, store, step, literal) in [
+        ("byte", 1, "i64.store8", "i64.sub", "i64.const 1"),
+        ("word", 8, "i64.store", "i64.add", "i64.const -1"),
+    ] {
+        for (kind, decrement) in [("batch", literal), ("scalar", "local.get 3")] {
+            wat.push_str(&format!(
+                r#"
+                (func (export "{kind}_{name}") (param i64 i64 i64 i64) (result i64)
+                    loop
+                        local.get 0 local.get 2 {store} offset=3
+                        local.get 0 i64.const {stride} i64.add local.set 0
+                        local.get 1 {decrement} {step} local.tee 1 i64.eqz i32.eqz br_if 0
+                    end local.get 0)"#
+            ));
+        }
+    }
+    wat.push(')');
+    guest(
+        "wide-counter-fill",
+        &wat,
+        r#"
+        use igata_guest::{Instance, Limits};
+
+        fn main() {
+            let mut batch = Instance::new((), Limits::default()).unwrap();
+            let mut scalar = Instance::new((), Limits::default()).unwrap();
+            for polling in [false, true] {
+                let token = polling.then(|| batch.rt.limits.cancel.clone());
+                assert_eq!(batch.rt.can_batch_without_poll(), !polling);
+                for (fast, control, delta) in [
+                    ("batch_byte", "scalar_byte", 1),
+                    ("batch_word", "scalar_word", u64::MAX),
+                ] {
+                    for dst in [0, 5, 65_017, 65_531, 65_535, 1 << 32, u64::MAX - 2] {
+                        for count in [0, 1, 63, 64, 65, 128, (1 << 32) + 64, u64::MAX] {
+                            let args = [dst, count, 0x0123_4567_89ab_cdef, delta];
+                            for fuel in [0, 13, 15, 14 * 63 + 1, 14 * 64 + 1, 14 * 65 + 2, 4096] {
+                                batch.rt.memory.fill(0x55);
+                                scalar.rt.memory.fill(0x55);
+                                batch.rt.limits.fuel = fuel;
+                                scalar.rt.limits.fuel = fuel;
+                                assert_eq!(
+                                    batch.invoke(fast, &args),
+                                    scalar.invoke(control, &args),
+                                    "{fast} {args:?} {fuel} polling={polling}",
+                                );
+                                assert_eq!(batch.rt.limits.fuel, scalar.rt.limits.fuel);
+                                assert!(batch.rt.memory == scalar.rt.memory);
+                            }
+                        }
+                    }
+                }
+                drop(token);
+            }
+        }
+        "#,
+        false,
+    );
 }
 
 fn check_contiguous(name: &str, fixture: &str) {

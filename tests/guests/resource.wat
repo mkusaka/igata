@@ -44,6 +44,11 @@
    (func (export "current-set") (result i32) global.get $set)
    (global $pending (mut i32) (i32.const 0))
    (global $saved (mut i32) (i32.const 0))
+   (global $widget (mut i32) (i32.const 0))
+   (func (export "stash-widget") (param i32)
+     local.get 0 call $make global.set $widget)
+   (func (export "drop-widget")
+     global.get $widget call $drop)
    (func (export "premature") (param i32)
      local.get 0 global.set $saved
      local.get 0 call $hold i32.const 4 i32.shr_u global.set $pending
@@ -97,6 +102,9 @@
    (canon lift (core func $poll)))
  (func (export "current-set") (result u32) (canon lift (core func $app "current-set")))
  (func (export "recover") (canon lift (core func $app "recover")))
+ (func (export "stash-widget") (param "rep" u32)
+   (canon lift (core func $app "stash-widget")))
+ (func (export "drop-widget") (canon lift (core func $app "drop-widget")))
  (func (export "move-set") (canon lift (core func $app "move-set")))
  (func (export "invalid-set") (canon lift (core func $app "invalid-set")))
  (alias core export $app "mix" (core func $mix))
