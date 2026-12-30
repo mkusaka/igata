@@ -1,13 +1,13 @@
 //! A typed TSV frontend. Guest code never receives a host path.
 use igata_googlesql::{
-    Database, Numeric, Parameter, ResultSet, Table, Type, Value, base64, from_base64,
+    Database, Json, Numeric, Parameter, ResultSet, Table, Type, Value, base64, from_base64,
 };
 use std::{
     env, fs,
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, BOOL, STRING, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -40,6 +40,8 @@ fn kind(ty: &str) -> Result<Type, String> {
         "DOUBLE" => Type::Double,
         "DATE" => Type::Date,
         "BOOL" => Type::Bool,
+        "ARRAY<JSON>" => Type::Array(&Type::Json),
+        "JSON" => Type::Json,
         "NUMERIC" => Type::Numeric,
         "BIGNUMERIC" => Type::BigNumeric,
         "ARRAY<NUMERIC>" => Type::Array(&Type::Numeric),
@@ -69,9 +71,17 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Numeric | Type::BigNumeric => {
             Value::Numeric(Numeric::parse(s, ty == Type::BigNumeric)?)
         }
+        Type::Json => Value::Json(unescape(s)?.parse()?),
         Type::Bytes => Value::Bytes(from_base64(s)?),
         Type::String => Value::Text(unescape(s)?),
         Type::Struct(_) => return Err("STRUCT inputs require the Rust API".into()),
+        Type::Array(Type::Json) => Value::Array(
+            s.parse::<Json>()?
+                .into_array()?
+                .into_iter()
+                .map(Value::Json)
+                .collect(),
+        ),
         Type::Array(element) => array(*element, s)?,
     })
 }
@@ -190,6 +200,7 @@ fn json(v: &Value) -> String {
         Value::Int(i) => i.to_string(),
         Value::Enum { name, .. } => json(&Value::Text(name.clone())),
         Value::Double(n) => n.to_string(),
+        Value::Json(j) => j.to_string(),
         Value::Numeric(n) => n.to_string(),
         Value::Bytes(b) => json(&Value::Text(base64(b))),
         Value::Date(d) => format!("\"{d}\""),
@@ -356,6 +367,7 @@ fn run() -> Result<(), String> {
                     Value::Int(i) => i.to_string(),
                     Value::Enum { name, .. } => escape(&name),
                     Value::Double(n) => n.to_string(),
+                    Value::Json(j) => escape(&j.to_string()),
                     Value::Numeric(n) => n.to_string(),
                     Value::Bytes(b) => base64(&b),
                     Value::Date(d) => d.to_string(),

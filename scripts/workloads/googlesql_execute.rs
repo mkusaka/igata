@@ -19,6 +19,9 @@ pub use binary::{base64, from_base64};
 #[path = "googlesql_decimal.rs"]
 mod decimal;
 pub use decimal::Numeric;
+#[path = "googlesql_json.rs"]
+mod document;
+pub use document::Json;
 type Column = u64;
 // An outer binding can hold the same large array for every UNNEST row.
 // Share immutable cells across row copies, including join candidates.
@@ -82,6 +85,7 @@ impl<'a> Execution<'a> {
     }
     fn payload(&self, v: &Value) -> ResultOf<()> {
         match v {
+            Value::Json(j) => self.bytes(j.bytes()?),
             Bytes(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) => {
@@ -111,6 +115,7 @@ pub enum Type {
     Double,
     Date,
     Bool,
+    Json,
     Numeric,
     BigNumeric,
     Bytes,
@@ -127,6 +132,7 @@ pub enum Value {
     Struct(Vec<(String, Value)>),
     Double(Float64),
     Date(CivilDate),
+    Json(Json),
     Numeric(Numeric),
     Bytes(Vec<u8>),
     Text(String),
@@ -182,6 +188,7 @@ impl Type {
                 | (Type::Bool, Bool(_))
                 | (Type::Double, Double(_))
                 | (Type::Date, Date(_))
+                | (Type::Json, Value::Json(_))
                 | (Type::Bytes, Bytes(_))
                 | (Type::String, Text(_))
         )
@@ -193,6 +200,7 @@ impl Type {
             Type::Int64 => 3,
             Type::Bool => 6,
             Type::Double => 8,
+            Type::Json => 27,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
             Type::Bytes => 10,
@@ -454,6 +462,7 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (v, Type::Json) => Json::cast(&v),
         (Value::Numeric(n), Type::String) => Ok(Text(n.to_string())),
         (Value::Numeric(n), Type::Int64) => n.int().map(Int),
         (Value::Numeric(n), Type::Double) => n.to_string().parse().map(Double),
@@ -740,6 +749,7 @@ impl Expr {
             {
                 Bool(false)
             }
+            (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,
             (_, a)
                 if binary::supported(name)

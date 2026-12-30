@@ -3,8 +3,8 @@ use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 
 mod googlesql_execute;
 pub use googlesql_execute::{
-    CivilDate, Database, Float64, Numeric, Parameter, Query, ResultSet, Table, Type, Value, base64,
-    from_base64,
+    CivilDate, Database, Float64, Json, Numeric, Parameter, Query, ResultSet, Table, Type, Value,
+    base64, from_base64,
 };
 type ResultOf<T> = Result<T, String>;
 type Vm = Instance<SqlHost>;

@@ -182,6 +182,7 @@ impl Analyzer {
             3 => &Type::Int64,
             6 => &Type::Bool,
             8 => &Type::Double,
+            27 => &Type::Json,
             24 => &Type::Numeric,
             25 => &Type::BigNumeric,
             10 => &Type::Bytes,

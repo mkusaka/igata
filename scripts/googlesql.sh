@@ -110,9 +110,10 @@ fi
     --entry w_1099_11 --entry w_1099_22 --entry w_1099_28 --entry w_1102_24 --entry w_1233_10 --entry w_1233_14 \
     --entry w_1570_119 \
     --entry w_1570_117 --entry w_1570_150 --entry w_653_37 --entry w_756_36 \
+    --entry w_1117_10 --entry w_1117_8 --entry w_1570_144 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -323,3 +324,7 @@ expect_error --param data:BYTES=A 'SELECT @data'
 printf 'n\tb\n0.3\t2.00000000000000000000002\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param x:NUMERIC=1e30 'SELECT @x'
+"$cli" --param 'doc:JSON={"a":[{"id":"42"},null]}' "SELECT LAX_INT64(@doc.a[0].id) AS n,JSON_TYPE(@doc.a[1]) AS kind,JSON_SET(@doc,'$.a[0].id',1) AS edited" > "$work/out.tsv"
+printf 'n\tkind\tedited\n42\tnull\t{"a":[{"id":1},null]}\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param 'bad:JSON=[1,]' 'SELECT @bad'

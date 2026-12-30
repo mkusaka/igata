@@ -100,7 +100,7 @@ target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
 
 The output has columns `item` and `total` with rows `apple`, 7 and `bread`, 2.
 Repeat `--table NAME=FILE` to supply more tables. Use a tab-separated header
-of `name:TYPE` fields with types `INT64`, `NUMERIC`, `BIGNUMERIC`, `STRING`, `BYTES`, `BOOL`, finite `DOUBLE` or
+of `name:TYPE` fields with types `INT64`, `JSON`, `NUMERIC`, `BIGNUMERIC`, `STRING`, `BYTES`, `BOOL`, finite `DOUBLE` or
 `DATE` (YYYY-MM-DD). A one-dimensional `ARRAY<T>` of these types uses a
 JSON array in a single field. Use JSON null for a missing element and
 `\N` for a missing array. String and date elements use JSON double quotes.
@@ -116,6 +116,18 @@ private timezone mount and a bounded diagnostic buffer for Abseil.
 
 Use repeated `--param NAME:TYPE=VALUE` entries for named parameters
 or `--param TYPE=VALUE` for positional parameters. Keep one mode per query.
+The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
+typed JSON columns, parameters and literals. A JSON null differs from a
+missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
+element as JSON, including null. SQL constructors, scalar and array
+conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
+JSON_CONTAINS, JSON_FLATTEN and mutations use an ordered tree. The parser
+retains the first duplicate key and checks escapes and numeric precision.
+It limits depth to 64 and input nodes to one million. JSONPath supports
+field names, quoted keys and indexes. Lax traversal is available for
+JSON_QUERY on typed JSON. String input to extractors must parse as a
+complete document.
+
 The [fixed-point decimal implementation](../scripts/workloads/googlesql_decimal.rs)
 accepts NUMERIC and BIGNUMERIC literals, typed columns, parameters and arrays.
 The host reads literal digits through the guest decimal accessors. Arithmetic,
@@ -526,14 +538,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 44 invalid inputs. These include
+status, empty stdout and a diagnostic for 45 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-one valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -578,8 +590,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 30 successful CLI invocations and
-44 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 31 successful CLI invocations and
+45 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 
