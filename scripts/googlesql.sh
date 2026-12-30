@@ -121,10 +121,11 @@ fi
     --entry w_701_48 --entry w_702_16 --entry w_708_38 \
     --entry w_1005_17 --entry w_1005_19 --entry w_1005_23 --entry w_1005_27 --entry w_1005_29 \
     --entry w_1243_11 \
+    --entry w_1299_11 --entry w_1299_13 --entry w_1299_17 --entry w_1299_32 --entry w_1299_34 --entry w_1299_38 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal,procedures,format,conflict}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -363,3 +364,7 @@ expect_error --execute 'CREATE VIEW v AS SELECT 1 AS y' --execute 'DELETE v WHER
 printf 'item\ttotal\napple\t7\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error 'SELECT 1 AS a UNION ALL BY NAME SELECT 2 AS b'
+"$cli" --script 'CREATE TABLE t(id INT64 PRIMARY KEY,n INT64); INSERT t VALUES(1,2); INSERT t VALUES(1,3),(2,4) ON CONFLICT(id) DO UPDATE SET n=t.n+excluded.n; SELECT * FROM t ORDER BY id;' > "$work/out.tsv"
+printf 'id\tn\n1\t5\n2\t4\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --script 'CREATE TABLE t(id INT64 PRIMARY KEY,n INT64); INSERT t VALUES(1,2) ON CONFLICT(n) DO NOTHING;'

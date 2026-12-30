@@ -367,6 +367,17 @@ For the sales fixture, both apple rows gain one unit, the bread row is
 removed and the pear row is inserted. The output rows are apple 4,
 apple 5 and pear 4.
 
+### Insert conflicts
+
+[Conflict handling](../scripts/workloads/googlesql_conflict.rs) indexes
+enforced primary keys, including composite keys. INSERT OR IGNORE skips
+existing keys. INSERT OR UPDATE preserves omitted columns and INSERT OR
+REPLACE applies defaults for omitted columns. ON CONFLICT accepts DO NOTHING
+or DO UPDATE SET with an optional WHERE predicate, with separate bindings
+for the target and excluded row. Each action observes earlier changes in
+the same input. Generated columns are recomputed and errors discard the
+candidate table. Skipped rows do not count towards ASSERT_ROWS_MODIFIED.
+
 ### Query composition
 
 The guest resolves pipe query operators into scans. The executor supports
@@ -624,14 +635,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 51 invalid inputs. These include
+status, empty stdout and a diagnostic for 52 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-seven valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-eight valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -678,8 +689,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 37 successful CLI invocations and
-51 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 38 successful CLI invocations and
+52 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

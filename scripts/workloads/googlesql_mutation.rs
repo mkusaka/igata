@@ -2,6 +2,8 @@
 //! Collect each change without touching the live table until evaluation succeeds.
 use super::*;
 
+#[path = "googlesql_conflict.rs"]
+mod conflict;
 #[path = "googlesql_constraints.rs"]
 mod constraints;
 #[path = "googlesql_nested.rs"]
@@ -317,10 +319,7 @@ impl Analyzer {
         db: &Execution<'_>,
         outer: &Row,
     ) -> ResultOf<Vec<Vec<Value>>> {
-        if self.num("w_1241_36", s)? != 1 {
-            return Err("unsupported INSERT mode".into());
-        }
-        self.reject_clauses(s, &["w_1241_32", "w_1241_49", "w_1241_102"])?;
+        self.reject_clauses(s, &["w_1241_32", "w_1241_102"])?;
         let mut targets = vec![];
         for c in self.list("w_1241_28", s)? {
             targets.push(index(table, &string(&self.read("w_915_9", &c)?)?)?);
@@ -463,7 +462,7 @@ impl Analyzer {
             let action = if holder.is_empty() {
                 None
             } else {
-                Some((self.column("w_922_6", &holder)?, action))
+                Some(self.column("w_922_6", &holder)?)
             };
             let mut result = ResultSet {
                 columns: vec![],
@@ -477,7 +476,7 @@ impl Analyzer {
             let expressions = self.expressions("w_1361_12", &ret)?;
             Some((action, expressions, ids, returned.insert(result)))
         };
-        let mut emit = |values: &[Value]| -> ResultOf<()> {
+        let mut emit = |values: &[Value], verb: &str| -> ResultOf<()> {
             let Some((action, expressions, ids, result)) = &mut projection else {
                 return Ok(());
             };
@@ -485,8 +484,8 @@ impl Analyzer {
             for (&id, &col) in scan.ids.iter().zip(cols) {
                 row.insert(id, values[col].clone())
             }
-            if let Some((id, text)) = action {
-                row.insert(*id, Text((*text).into()))
+            if let Some(id) = action {
+                row.insert(*id, Text(verb.into()))
             }
             for (id, expr) in expressions {
                 let value = expr.eval(&row, db)?;
@@ -503,17 +502,27 @@ impl Analyzer {
             Ok(())
         };
         if kind == 64 {
-            let mut rows = self.insert_rows(s, original, &rules[i].columns, db, outer)?;
-            let n = rows.len();
-            if original.rows.len().saturating_add(n) > 1_000_000 {
-                return Err("table row limit exceeded".into());
-            }
+            let mut conflict = self.conflict(s, &scan, original, &rules[i], db)?;
+            let rows = self.insert_rows(s, original, &rules[i].columns, db, outer)?;
+            let mut n = 0;
             table.rows = original.rows.clone();
-            for row in &mut rows {
-                rules[i].generate(row, db)?;
-                emit(row)?;
+            for mut row in rows {
+                rules[i].generate(&mut row, db)?;
+                if let Some(plan) = &mut conflict {
+                    let Some((pos, verb)) = plan.apply(&mut table, row, &rules[i], outer, db)?
+                    else {
+                        continue;
+                    };
+                    emit(&table.rows[pos], verb)?;
+                } else {
+                    emit(&row, action)?;
+                    table.rows.push(row);
+                }
+                if table.rows.len() > 1_000_000 {
+                    return Err("table row limit exceeded".into());
+                }
+                n += 1;
             }
-            table.rows.extend(rows);
             self.assert_rows("w_1241_18", s)?.check(n, outer, db)?;
             return Ok(Change::Data(i, table, n));
         }
@@ -566,7 +575,7 @@ impl Analyzer {
             if let Some(row) = matched {
                 count += 1;
                 if kind == 65 {
-                    emit(input)?;
+                    emit(input, action)?;
                     continue;
                 }
                 let mut output = input.clone();
@@ -574,7 +583,7 @@ impl Analyzer {
                     expr.apply(&mut output[*col], &row, db)?
                 }
                 rules[i].generate(&mut output, db)?;
-                emit(&output)?;
+                emit(&output, action)?;
                 table.rows.push(output);
             } else {
                 table.rows.push(input.clone())
