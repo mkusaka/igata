@@ -111,12 +111,13 @@ impl Analyzer {
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
         register(&mut vm, "w_742_20", &language)?;
         // Pinned wasmify enum values for analytics, recursive WITH,
-        // multiway UNNEST, implicit INSERT columns, ROLLUP, GROUPING,
+        // multiway UNNEST, implicit INSERT columns, type changes, renaming, ROLLUP, GROUPING,
         // GROUPING SETS, GROUP BY ALL
         // and combined grouping sets. The final four features enable
         // aggregate ordering, limits and analytic/aggregate NULL handling.
         for feature in [
-            2, 13012, 14034, 13006, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+            2, 13012, 14034, 13006, 63, 68, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010,
+            11011,
         ] {
             register(&mut vm, "w_742_6", &argument(language.clone(), feature))?;
         }

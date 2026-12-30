@@ -159,10 +159,7 @@ impl Analyzer {
         }
         let mut columns = vec![];
         for c in self.list("w_1002_19", s)? {
-            self.reject_clauses(&c, &["w_920_9", "w_920_13", "w_920_15", "w_920_17"])?;
-            let field = string(&self.read("w_920_19", &c)?)?;
-            let ty = self.read("w_920_33", &c)?;
-            columns.push((field, self.declared_type(&ty)?));
+            columns.push(self.definition(&c)?);
         }
         let rows = if ctas {
             let src = self.read("w_996_23", s)?;
@@ -248,6 +245,8 @@ impl Analyzer {
     fn change(&mut self, s: &[u8], db: &Execution<'_>, outer: &Row) -> ResultOf<Change> {
         let kind = self.num("w_1293_23", s)?;
         let getter = match kind {
+            116 => return self.alter(s, db),
+            102 => return self.merge(s, db, outer),
             91 | 41 => return self.create_table(s, kind == 41, db, outer),
             51 => {
                 let ty = string(&self.read("w_1051_17", s)?)?;
@@ -302,20 +301,12 @@ impl Analyzer {
         }
         let where_node = self.read(if kind == 67 { "w_1447_70" } else { "w_1023_44" }, s)?;
         let predicate = self.expr(&where_node)?;
-        let mut updates = vec![];
-        if kind == 67 {
-            for item in self.list("w_1447_66", s)? {
-                let target = self.read("w_1441_40", &item)?;
-                if self.num("w_1293_23", &target)? != 7 {
-                    return Err("expected simple update target".into());
-                }
-                let col = self.read("w_925_6", &target)?;
-                let name = string(&self.read("w_915_9", &col)?)?;
-                let val = self.read("w_1441_38", &item)?;
-                let expr = self.read("w_1015_12", &val)?;
-                updates.push((index(original, &name)?, self.expr(&expr)?));
-            }
-        }
+        let updates = if kind == 67 {
+            let items = self.list("w_1447_66", s)?;
+            self.assignments(items, original)?
+        } else {
+            vec![]
+        };
         db.rows(original.rows.len())?;
         let mut count = 0;
         for input in &original.rows {
@@ -338,6 +329,293 @@ impl Analyzer {
             }
         }
         Ok(Change::Data(i, table, count))
+    }
+}
+
+enum MergeAction {
+    Update(Vec<(usize, Expr)>),
+    Delete,
+    Insert(Vec<(usize, Expr)>),
+}
+
+struct Clause {
+    kind: u64,
+    condition: Option<Expr>,
+    action: MergeAction,
+}
+
+// The analyzer guarantees clause order and disjoint name scopes.
+fn choose<'a>(
+    clauses: &'a [Clause],
+    kind: u64,
+    row: &Row,
+    db: &Execution<'_>,
+) -> ResultOf<Option<&'a MergeAction>> {
+    for clause in clauses {
+        if clause.kind != kind {
+            continue;
+        }
+        if let Some(test) = &clause.condition
+            && test.eval(row, db)? != Bool(true)
+        {
+            continue;
+        }
+        return Ok(Some(&clause.action));
+    }
+    Ok(None)
+}
+
+impl Analyzer {
+    fn definition(&mut self, c: &[u8]) -> ResultOf<(String, Type)> {
+        self.reject_clauses(c, &["w_920_9", "w_920_13", "w_920_15", "w_920_17"])?;
+        let name = string(&self.read("w_920_19", c)?)?;
+        let ty = self.read("w_920_33", c)?;
+        Ok((name, self.declared_type(&ty)?))
+    }
+
+    fn alter(&mut self, s: &[u8], db: &Execution<'_>) -> ResultOf<Change> {
+        let name = self.single_name("w_847_17", s)?;
+        let mut tables = db.tables.to_vec();
+        let Some(table) = tables
+            .iter_mut()
+            .find(|t| t.name.eq_ignore_ascii_case(&name))
+        else {
+            if self.num("w_847_14", s)? != 0 {
+                return Ok(Change::Catalog(tables, 0));
+            }
+            return Err(format!("unknown table {name}"));
+        };
+        db.rows(table.rows.len())?;
+        for action in self.list("w_847_10", s)? {
+            let kind = self.num("w_1293_23", &action)?;
+            db.work(table.rows.len())?;
+            match kind {
+                132 => {
+                    let c = self.read("w_785_8", &action)?;
+                    let field = self.definition(&c)?;
+                    if index(table, &field.0).is_ok() {
+                        if self.num("w_785_10", &action)? != 0 {
+                            continue;
+                        }
+                        return Err(format!("duplicate column {}", field.0));
+                    }
+                    if table.columns.len() >= 127 {
+                        return Err("column limit exceeded".into());
+                    }
+                    db.bytes(
+                        table
+                            .rows
+                            .len()
+                            .saturating_mul(std::mem::size_of::<Value>()),
+                    )?;
+                    table.columns.push(field);
+                    for row in &mut table.rows {
+                        row.push(Null)
+                    }
+                }
+                139 => table.name = self.single_name("w_1353_7", &action)?,
+                133 | 186 | 182 => {
+                    let (col, if_exists) = match kind {
+                        133 => ("w_1033_7", "w_1033_5"),
+                        186 => ("w_1349_7", "w_1349_5"),
+                        _ => ("w_815_5", "w_815_7"),
+                    };
+                    let column = string(&self.read(col, &action)?)?;
+                    let pos = match index(table, &column) {
+                        Ok(i) => i,
+                        Err(_) if self.num(if_exists, &action)? != 0 => continue,
+                        Err(e) => return Err(e),
+                    };
+                    if kind == 133 {
+                        table.columns.remove(pos);
+                        for row in &mut table.rows {
+                            row.remove(pos);
+                        }
+                    } else if kind == 186 {
+                        let new_name = string(&self.read("w_1349_9", &action)?)?;
+                        if index(table, &new_name).is_ok_and(|i| i != pos) {
+                            return Err(format!("duplicate column {new_name}"));
+                        }
+                        table.columns[pos].0 = new_name;
+                    } else {
+                        self.reject_clauses(&action, &["w_825_14"])?;
+                        let params = self.read("w_825_17", &action)?;
+                        if !params.is_empty() && self.num("w_1566_6", &params)? == 0 {
+                            return Err("parameterized types unsupported".into());
+                        }
+                        let ty = self.read("w_825_16", &action)?;
+                        let ty = self.declared_type(&ty)?;
+                        if table.columns[pos].1 == ty {
+                            continue;
+                        }
+                        if (table.columns[pos].1, ty) != (Type::Int64, Type::Double) {
+                            return Err("unsupported column type change".into());
+                        }
+                        for row in &mut table.rows {
+                            row[pos] = cast(row[pos].clone(), ty)?;
+                        }
+                        table.columns[pos].1 = ty;
+                    }
+                }
+                _ => return Err(format!("unsupported ALTER TABLE action {kind}")),
+            }
+        }
+        Ok(Change::Catalog(tables, 0))
+    }
+
+    fn assignments(&mut self, items: Vec<Handle>, table: &Table) -> ResultOf<Vec<(usize, Expr)>> {
+        let mut updates = vec![];
+        for item in items {
+            let target = self.read("w_1441_40", &item)?;
+            if self.num("w_1293_23", &target)? != 7 {
+                return Err("expected simple update target".into());
+            }
+            let col = self.read("w_925_6", &target)?;
+            let name = string(&self.read("w_915_9", &col)?)?;
+            let val = self.read("w_1441_38", &item)?;
+            let expr = self.read("w_1015_12", &val)?;
+            updates.push((index(table, &name)?, self.expr(&expr)?));
+        }
+        Ok(updates)
+    }
+
+    fn clauses(&mut self, s: &[u8], table: &Table) -> ResultOf<Vec<Clause>> {
+        let mut clauses = vec![];
+        for c in self.list("w_1283_33", s)? {
+            let kind = self.num("w_1285_20", &c)?;
+            let expr = self.read("w_1285_18", &c)?;
+            let condition = if expr.is_empty() {
+                None
+            } else {
+                Some(self.expr(&expr)?)
+            };
+            let action = match (kind, self.num("w_1285_8", &c)?) {
+                (1 | 2, 3) => MergeAction::Delete,
+                (1 | 2, 2) => {
+                    let items = self.list("w_1285_35", &c)?;
+                    MergeAction::Update(self.assignments(items, table)?)
+                }
+                (3, 1) => {
+                    let cols = self.list("w_1285_12", &c)?;
+                    let item = self.read("w_1285_16", &c)?;
+                    let values = self.list("w_1237_13", &item)?;
+                    if cols.len() != values.len() {
+                        return Err("MERGE insert width mismatch".into());
+                    }
+                    let mut pairs = vec![];
+                    for (col, val) in cols.iter().zip(values) {
+                        let name = string(&self.read("w_915_9", col)?)?;
+                        let expr = self.read("w_1015_12", &val)?;
+                        pairs.push((index(table, &name)?, self.expr(&expr)?));
+                    }
+                    MergeAction::Insert(pairs)
+                }
+                _ => return Err("unsupported MERGE clause".into()),
+            };
+            clauses.push(Clause {
+                kind,
+                condition,
+                action,
+            });
+        }
+        Ok(clauses)
+    }
+
+    fn merge(&mut self, s: &[u8], db: &Execution<'_>, outer: &Row) -> ResultOf<Change> {
+        let target = self.input("w_1283_31", s)?;
+        let Op::Table(i, _) = target.op else {
+            return Err("expected MERGE target table".into());
+        };
+        let table = &db.tables[i];
+        let source = self.input("w_1283_14", s)?;
+        let cond = self.read("w_1283_16", s)?;
+        let on = self.expr(&cond)?;
+        let clauses = self.clauses(s, table)?;
+        // Materialize both sides before writing. Inserted rows never
+        // participate in matching, even in a self-merge.
+        let rhs = source.rows(db, outer)?;
+        let mut matched = vec![false; rhs.len()];
+        let mut keys = BTreeMap::<&Value, Vec<usize>>::new();
+        let mut all = vec![];
+        let pair = equality_keys(&on, &target, &source)
+            .filter(|(_, key)| !rhs.iter().any(|r| matches!(r[key], Struct(_))));
+        if let Some((_, key)) = pair {
+            for (j, r) in rhs.iter().enumerate() {
+                if r[&key] != Null {
+                    keys.entry(&r[&key]).or_default().push(j)
+                }
+            }
+        } else {
+            all.extend(0..rhs.len())
+        }
+        let mut result = Table {
+            name: table.name.clone(),
+            columns: table.columns.clone(),
+            rows: vec![],
+        };
+        let mut count = 0;
+        for (input, left) in table.rows.iter().zip(target.rows(db, outer)?) {
+            let candidates = if let Some((key, _)) = pair {
+                keys.get(&left[&key]).map_or(&[][..], Vec::as_slice)
+            } else {
+                &all
+            };
+            db.work(candidates.len())?;
+            let mut hits = 0;
+            let mut write = None;
+            for &j in candidates {
+                let mut row = left.clone();
+                row.0.extend(rhs[j].0.clone());
+                if pair.is_none() && on.eval(&row, db)? != Bool(true) {
+                    continue;
+                }
+                matched[j] = true;
+                hits += 1;
+                if let Some(action) = choose(&clauses, 1, &row, db)? {
+                    write = Some((action, row))
+                }
+                if hits > 1 && write.is_some() {
+                    return Err("multiple source rows match one MERGE target".into());
+                }
+            }
+            if hits == 0
+                && let Some(action) = choose(&clauses, 2, &left, db)?
+            {
+                write = Some((action, left))
+            }
+            let mut output = input.clone();
+            if let Some((action, row)) = write {
+                count += 1;
+                match action {
+                    MergeAction::Delete => continue,
+                    MergeAction::Update(items) => {
+                        for (pos, expr) in items {
+                            output[*pos] = expr.eval(&row, db)?
+                        }
+                    }
+                    _ => return Err("invalid matched action".into()),
+                }
+            }
+            result.rows.push(output);
+        }
+        for (row, hit) in rhs.iter().zip(matched) {
+            if hit {
+                continue;
+            }
+            if let Some(MergeAction::Insert(items)) = choose(&clauses, 3, row, db)? {
+                if result.rows.len() >= 1_000_000 {
+                    return Err("table row limit exceeded".into());
+                }
+                db.bytes(result.columns.len() * std::mem::size_of::<Value>())?;
+                let mut output = vec![Null; result.columns.len()];
+                for (pos, expr) in items {
+                    output[*pos] = expr.eval(row, db)?
+                }
+                result.rows.push(output);
+                count += 1;
+            }
+        }
+        Ok(Change::Data(i, result, count))
     }
 }
 
@@ -425,5 +703,87 @@ fn statement_atomicity_and_catalog_transactions() -> ResultOf<()> {
     assert!(db.execute("SELECT 1").is_err());
     assert!(db.query("DELETE pairs WHERE TRUE").is_err());
     assert_eq!(db.tables()[0].rows.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn merge_snapshot_and_first_clause() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE stock(id INT64, qty INT64)")?;
+    db.execute("INSERT stock VALUES (1,8),(2,4),(3,6),(NULL,5)")?;
+    db.execute("CREATE TABLE incoming(id INT64, qty INT64)")?;
+    db.execute("INSERT incoming VALUES (1,-1),(2,7),(4,2),(NULL,3)")?;
+    let merge = "MERGE stock t USING incoming s ON t.id=s.id
+        WHEN MATCHED AND s.qty<0 THEN DELETE
+        WHEN MATCHED THEN UPDATE SET qty=t.qty+s.qty
+        WHEN NOT MATCHED BY SOURCE THEN UPDATE SET qty=0
+        WHEN NOT MATCHED BY TARGET THEN INSERT (qty,id) VALUES (s.qty,s.id)";
+    assert_eq!(db.execute(merge)?, 6);
+    assert_eq!(
+        db.query("SELECT id,qty FROM stock ORDER BY id,qty")?.rows,
+        [
+            vec![Null, Int(0)],
+            vec![Null, Int(3)],
+            vec![Int(2), Int(11)],
+            vec![Int(3), Int(0)],
+            vec![Int(4), Int(2)]
+        ]
+    );
+    let before = db.tables().to_vec();
+    let result = db.transaction(|tx| {
+        tx.execute("INSERT incoming VALUES (2,77)")?;
+        tx.execute(merge)
+    });
+    assert!(result.unwrap_err().contains("multiple source rows"));
+    assert_eq!(db.tables(), before);
+    assert_eq!(
+        db.execute("MERGE stock t USING stock s ON FALSE WHEN NOT MATCHED THEN INSERT ROW")?,
+        5
+    );
+    assert_eq!(db.tables()[0].rows.len(), 10);
+    assert_eq!(db.execute("MERGE stock t USING (SELECT 2 AS k) s ON t.id>=s.k WHEN MATCHED AND t.qty=0 THEN DELETE")?,2);
+    Ok(())
+}
+
+#[test]
+fn alter_catalog_widening_and_rollback() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.execute("CREATE TABLE t(id INT64, value STRING)")?;
+    db.execute("INSERT t VALUES (7,'a'),(NULL,'b')")?;
+    let q = db.prepare("SELECT * FROM t")?;
+    db.execute("ALTER TABLE t ADD COLUMN note STRING")?;
+    db.execute("ALTER TABLE t ADD COLUMN IF NOT EXISTS note STRING")?;
+    assert!(q.execute(db.tables()).is_err());
+    db.execute("ALTER TABLE t RENAME COLUMN value TO label")?;
+    db.execute("ALTER TABLE t ALTER COLUMN id SET DATA TYPE DOUBLE")?;
+    assert_eq!(
+        db.query("SELECT id,label,note FROM t ORDER BY label")?.rows,
+        [
+            vec![number(7.0)?, Text("a".into()), Null],
+            vec![Null, Text("b".into()), Null]
+        ]
+    );
+    let before = db.tables().to_vec();
+    assert!(
+        db.transaction(|tx| {
+            tx.execute("ALTER TABLE t DROP COLUMN note")?;
+            tx.execute("ALTER TABLE t RENAME COLUMN label TO id")
+        })
+        .is_err()
+    );
+    assert_eq!(db.tables(), before);
+    assert!(
+        db.execute("ALTER TABLE t ALTER COLUMN id SET DATA TYPE STRING")
+            .is_err()
+    );
+    db.execute("ALTER TABLE t DROP COLUMN note")?;
+    db.execute("ALTER TABLE t DROP COLUMN IF EXISTS note")?;
+    db.execute("ALTER TABLE t RENAME TO renamed")?;
+    db.execute("ALTER TABLE IF EXISTS t ADD COLUMN x BOOL")?;
+    assert_eq!(
+        db.query("SELECT COUNT(*) FROM renamed")?.rows,
+        [vec![Int(2)]]
+    );
+    assert!(db.query("SELECT * FROM t").is_err());
     Ok(())
 }

@@ -221,9 +221,40 @@ DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
 INSERT column receives NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
 zero. Use one unqualified table name. Constraints, defaults, generated
-columns, partitioned tables, nested update targets, UPDATE FROM, RETURNING,
-MERGE and ALTER TABLE are outside this subset. Use the closure API for
-transactions instead of submitting a multi-statement SQL script.
+columns, partitioned tables, nested update targets, UPDATE FROM and
+RETURNING are outside this subset. Use the closure API for transactions
+instead of submitting a multi-statement SQL script.
+
+ALTER TABLE supports ADD COLUMN (existing rows receive NULL), DROP COLUMN,
+RENAME COLUMN, RENAME TO and ALTER COLUMN SET DATA TYPE for widening
+INT64 to DOUBLE. The conversion follows floating-point rounding, so large
+integers may lose precision. Column positions track renames and drops.
+A prepared query rejects a changed schema. A failed change leaves the
+prior catalog intact.
+
+MERGE accepts a table or resolved query as its source. Each target row
+uses the first applicable WHEN MATCHED or WHEN NOT MATCHED BY SOURCE
+clause to update or delete. Unmatched source rows can insert named
+columns or INSERT ROW. The executor reads both sides before writing any
+changes. Direct equality predicates use an index and skip NULL keys.
+Other predicates use a bounded nested loop. A target row selected for
+modification by multiple matching source rows causes a statement error.
+The affected count includes all inserted, updated and deleted rows.
+
+```sh
+target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
+  --execute 'ALTER TABLE sales RENAME COLUMN qty TO units' \
+  --execute "MERGE sales t USING (SELECT 'apple' AS item,1 AS units UNION ALL SELECT 'pear',4) s
+             ON s.item=t.item
+             WHEN MATCHED THEN UPDATE SET units=t.units+s.units
+             WHEN NOT MATCHED THEN INSERT ROW
+             WHEN NOT MATCHED BY SOURCE THEN DELETE" \
+  'SELECT item,units FROM sales ORDER BY item,units'
+```
+
+For the sales fixture, both apple rows gain one unit, the bread row is
+removed and the pear row is inserted. The output rows are apple 4,
+apple 5 and pear 4.
 
 ### Execution model and limits
 
@@ -306,12 +337,12 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 27 invalid inputs. These include
+status, empty stdout and a diagnostic for 29 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Five
+invalid parameter declarations, malformed arrays and malformed SQL. Six
 cases also require specific diagnostics for invalid mode names, negative
-window offsets, unknown columns, excessive cross joins and negative
-aggregate limits. Fifteen valid calls compare exact TSV, including the
+window offsets, unknown columns, excessive cross joins, ambiguous MERGE
+matches and negative aggregate limits. Sixteen valid calls compare exact TSV, including the
 signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans

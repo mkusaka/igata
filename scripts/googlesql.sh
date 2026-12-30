@@ -69,6 +69,12 @@ fi
     --entry w_651_14 --entry w_742_20 --entry w_915_9 --entry w_920_13 --entry w_920_15 --entry w_920_17 \
     --entry w_920_19 --entry w_920_33 --entry w_920_9 --entry w_993_11 --entry w_993_6 --entry w_993_8 \
     --entry w_996_11 --entry w_996_15 --entry w_996_19 --entry w_996_23 \
+    --entry w_1033_5 --entry w_1033_7 --entry w_1283_14 --entry w_1283_16 --entry w_1283_31 --entry w_1283_33 \
+    --entry w_1285_12 --entry w_1285_16 --entry w_1285_18 --entry w_1285_20 --entry w_1285_35 --entry w_1285_8 \
+    --entry w_1349_5 --entry w_1349_7 --entry w_1349_9 --entry w_1353_7 --entry w_785_10 --entry w_785_8 \
+    --entry w_815_5 --entry w_815_7 --entry w_825_14 --entry w_825_16 --entry w_825_17 --entry w_847_10 \
+    --entry w_847_14 --entry w_847_17 \
+    --entry w_1566_6 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation}.rs "$out/src/"
@@ -197,3 +203,12 @@ expect_error --execute 'DROP TABLE missing' 'SELECT 1'
 printf 'affected_rows\n2\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' | cmp - "$work/sales.tsv"
+"$cli" --table "sales=$work/sales.tsv" \
+    --execute 'ALTER TABLE sales RENAME COLUMN qty TO units' \
+    --execute "MERGE sales t USING (SELECT 'apple' AS item,1 AS units UNION ALL SELECT 'pear',4) s ON s.item=t.item WHEN MATCHED THEN UPDATE SET units=t.units+s.units WHEN NOT MATCHED THEN INSERT ROW WHEN NOT MATCHED BY SOURCE THEN DELETE" \
+    'SELECT item,units FROM sales ORDER BY item,units' > "$work/out.tsv"
+printf 'item\tunits\napple\t4\napple\t5\npear\t4\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --table "sales=$work/sales.tsv" --execute 'MERGE sales t USING sales s ON s.item=t.item WHEN MATCHED THEN UPDATE SET qty=s.qty'
+grep -Fq 'multiple source rows' "$work/err"
+expect_error --table "sales=$work/sales.tsv" --execute 'ALTER TABLE sales RENAME COLUMN item TO qty'
