@@ -50,8 +50,10 @@ Providers can import earlier providers. The result exposes the final
 module's exports and retains the identity of re-exported memories, tables,
 globals and functions. The [generated example](../tests/core_link.rs)
 mutates memory through a relay and observes the write through an indirect
-call. Static linking rejects starts because moving them past later data
-segments can change observable state. Exact dynamic function re-exports
+call. The linker emits a start function that calls each provider in order.
+Active segments after the first start use private initializers before the
+corresponding module start. The memory64 and table64 test checks that
+each start sees the right values and that used segments are dropped. Exact dynamic function re-exports
 that lose static precision are recovered even alongside memory, table,
 tag and global imports. This fallback requires matching global types,
 checks table element identity and applies memory and table limits.

@@ -4,8 +4,7 @@ use super::*;
 use wasm_encoder::{Component, InstanceSection, ModuleArg, RawSection};
 
 /// Instantiate providers in order and expose the final module's exports.
-/// Every provider is instantiated exactly once. Starts would require barriers
-/// between data initializers, so this static operation rejects them.
+/// Every provider is instantiated once. Replay its start before later active segments.
 pub fn link_core(providers: &[(&str, &[u8])], consumer: &[u8]) -> Result<Vec<u8>, String> {
     link(providers, consumer).map_err(|e| e.to_string())
 }
@@ -41,9 +40,6 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
                     for e in s {
                         exports.push(e?)
                     }
-                }
-                Payload::StartSection { .. } => {
-                    return Err("ordered core link requires start-free modules".into());
                 }
                 _ => {}
             }
@@ -85,6 +81,10 @@ fn link<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) -> Res<Vec<u8
     let mut instances = vec![];
     for (module, args) in code.into_iter().zip(args) {
         let exports = linker.instantiate(module, &args, &instances)?;
+        if let Some(start) = linker.start.take() {
+            linker.core_starts.push(start);
+            linker.after_start = true;
+        }
         instances.push(exports);
     }
     let result = instances.last().unwrap();

@@ -279,9 +279,10 @@ result out of the instance once. Unknown and already-consumed names return
 `Trap::UnknownExport`. A trap in any initializer aborts construction. Host
 side effects before that trap are visible.
 
-Core memory, table and global initialization is fused. To avoid reordering
-observable writes, the linker rejects later modules that import these objects
-after a start. External root value imports are unsupported. The
+A module instantiated after a start initializes its active table and
+memory segments at that point. The linker turns them into passive
+segments, emits a private initializer and drops each segment after use.
+Imported state can therefore be shared across a start. The
 [start fixture](../tests/guests/start.wat) checks ordering across instances,
 value movement and failure during startup.
 

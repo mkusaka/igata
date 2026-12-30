@@ -27,6 +27,10 @@ fn main() {
             instance.invoke_component("worker#read", &[]),
             Ok(Some(sum.clone()))
         );
+        assert_eq!(
+            instance.invoke_component("byte", &[]),
+            Ok(Some(V::Unsigned(42)))
+        );
         assert_eq!(instance.take_component_value("worker#result"), Ok(sum));
         assert_eq!(
             instance.take_component_value("worker#result"),

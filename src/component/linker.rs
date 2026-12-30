@@ -37,6 +37,7 @@ pub(super) struct Linker<'a> {
     pub start: Option<Symbol>,
     pub memory64: Vec<bool>,
     pub after_start: bool,
+    pub core_starts: Vec<Symbol>,
     pub gc_abi: bool,
     pub compact_strings: bool,
 }
@@ -46,6 +47,8 @@ struct Part<'a> {
     types: u32,
     data: u32,
     elements: u32,
+    barrier: bool,
+    start: Option<Symbol>,
     items: [Vec<Symbol>; 5],
 }
 
@@ -67,6 +70,8 @@ impl<'a> Linker<'a> {
             types: self.type_count,
             data: self.data_count,
             elements: self.element_count,
+            barrier: false,
+            start: None,
             items: Default::default(),
         };
         let mut result = Exports::new();
@@ -83,18 +88,6 @@ impl<'a> Linker<'a> {
                 ImportSection(s) => {
                     for item in s.into_imports() {
                         let Import { module, name, ty } = item?;
-                        // Module initialization is fused before replaying starts. A
-                        // later imported memory/table/global could make that observable.
-                        if self.after_start
-                            && matches!(
-                                ty,
-                                TypeRef::Memory(_) | TypeRef::Table(_) | TypeRef::Global(_)
-                            )
-                        {
-                            return Err(
-                                "cannot share state through a later module after a start".into()
-                            );
-                        }
                         let inst = args
                             .iter()
                             .find(|a| a.name == module)
@@ -132,10 +125,20 @@ impl<'a> Linker<'a> {
                 TagSection(s) => (K::Tag, s.count()),
                 ElementSection(s) => {
                     add(&mut self.element_count, s.count())?;
+                    if self.after_start {
+                        for seg in s {
+                            part.barrier |= matches!(seg?.kind, ElementKind::Active { .. });
+                        }
+                    }
                     continue;
                 }
                 DataSection(s) => {
                     add(&mut self.data_count, s.count())?;
+                    if self.after_start {
+                        for seg in s {
+                            part.barrier |= matches!(seg?.kind, DataKind::Active { .. });
+                        }
+                    }
                     continue;
                 }
                 ExportSection(s) => {
@@ -162,6 +165,13 @@ impl<'a> Linker<'a> {
             let first = *total;
             add(total, count)?;
             part.items[kind as usize].extend((first..*total).map(Symbol::Defined));
+        }
+        if part.barrier {
+            // Insert a private initializer after this module's functions.
+            // Reserve its index before assigning any later module indices.
+            let count = &mut self.totals[K::Func as usize];
+            part.start = self.start.replace(Symbol::Defined(*count));
+            add(count, 1)?;
         }
         self.modules.push(part);
         Ok(result)
@@ -200,7 +210,9 @@ impl<'a> Linker<'a> {
         for (name, kind, index) in self.public_items {
             exports.export(name, kind.into(), index);
         }
+        let init_type = self.type_count;
         for part in &self.modules {
+            let mut init = enc::Function::new([]);
             let mut map = Map {
                 part,
                 imports: &self.imports,
@@ -213,12 +225,79 @@ impl<'a> Linker<'a> {
                     Payload::MemorySection(s) => map.parse_memory_section(&mut memories, s)?,
                     Payload::TagSection(s) => map.parse_tag_section(&mut tags, s)?,
                     Payload::GlobalSection(s) => map.parse_global_section(&mut globals, s)?,
+                    Payload::ElementSection(s) if part.barrier => {
+                        for entry in s {
+                            let seg = entry?;
+                            if let ElementKind::Active {
+                                table_index,
+                                offset_expr,
+                            } = seg.kind
+                            {
+                                let table = map.table_index(table_index.unwrap_or(0))?;
+                                let len = match &seg.items {
+                                    ElementItems::Functions(f) => f.count(),
+                                    ElementItems::Expressions(_, e) => e.count(),
+                                };
+                                let elem_index = elements.len();
+                                elements.passive(map.element_items(seg.items)?);
+                                map.offset(&mut init, offset_expr, len)?;
+                                init.instruction(&enc::Instruction::TableInit {
+                                    elem_index,
+                                    table,
+                                })
+                                .instruction(&enc::Instruction::ElemDrop(elem_index));
+                            } else {
+                                map.parse_element(&mut elements, seg)?;
+                            }
+                        }
+                    }
                     Payload::ElementSection(s) => map.parse_element_section(&mut elements, s)?,
                     Payload::CodeSectionEntry(b) => map.parse_function_body(&mut code, b)?,
+                    Payload::DataSection(s) if part.barrier => {
+                        for entry in s {
+                            let seg = entry?;
+                            if let DataKind::Active {
+                                memory_index,
+                                offset_expr,
+                            } = seg.kind
+                            {
+                                let mem = map.memory_index(memory_index)?;
+                                let data_index = data.len();
+                                data.passive(seg.data.iter().copied());
+                                map.offset(&mut init, offset_expr, seg.data.len().try_into()?)?;
+                                init.instruction(&enc::Instruction::MemoryInit { mem, data_index })
+                                    .instruction(&enc::Instruction::DataDrop(data_index));
+                            } else {
+                                map.parse_data(&mut data, seg)?;
+                            }
+                        }
+                    }
                     Payload::DataSection(s) => map.parse_data_section(&mut data, s)?,
                     _ => {}
                 }
             }
+            if part.barrier {
+                if let Some(f) = part.start {
+                    init.instruction(&enc::Instruction::Call(resolve(f)?));
+                }
+                init.instruction(&enc::Instruction::End);
+                functions.function(init_type);
+                code.function(&init);
+            }
+        }
+        let mut driver = None;
+        if !self.core_starts.is_empty() {
+            driver = Some(imports.len() + functions.len());
+            let mut init = enc::Function::new([]);
+            for f in &self.core_starts {
+                init.instruction(&enc::Instruction::Call(resolve(*f)?));
+            }
+            init.instruction(&enc::Instruction::End);
+            functions.function(init_type);
+            code.function(&init);
+        }
+        if driver.is_some() || self.modules.iter().any(|p| p.barrier) {
+            types.ty().function([], []);
         }
         if self.compact_strings {
             // Canonical private immutable array types. Append them after all
@@ -236,6 +315,9 @@ impl<'a> Linker<'a> {
             module.section(&tags);
         }
         module.section(&globals).section(&exports);
+        if let Some(function_index) = driver {
+            module.section(&enc::StartSection { function_index });
+        }
         module
             .section(&elements)
             .section(&enc::DataCountSection { count: data.len() })
@@ -270,6 +352,21 @@ impl Map<'_> {
         Err(Error::UserError(std::io::Error::other(
             "unknown linked index",
         )))
+    }
+}
+
+impl Map<'_> {
+    fn offset(&mut self, init: &mut enc::Function, expr: ConstExpr<'_>, len: u32) -> Res<()> {
+        for op in expr.get_operators_reader() {
+            let op = op?;
+            if matches!(op, Operator::End) {
+                break;
+            }
+            init.instruction(&self.instruction(op)?);
+        }
+        init.instruction(&enc::Instruction::I32Const(0))
+            .instruction(&enc::Instruction::I32Const(len as i32));
+        Ok(())
     }
 }
 

@@ -100,3 +100,65 @@ fn dynamic_function_types_do_not_hide_invalid_non_function_imports() {
         assert!(!check(bad));
     }
 }
+
+#[test]
+fn starts_observe_only_preceding_active_segments() {
+    let a = wat::parse_str(
+        r#"(module
+      (memory (export "m") i64 1)
+      (table (export "t") i64 1 funcref)
+      (global $saved (export "g") (mut i32) i32.const 0)
+      (data (i64.const 0) "\07")
+      (func $first (result i32) i32.const 5)
+      (elem (i64.const 0) func $first)
+      (func $start
+        i64.const 0 i32.load8_u
+        i64.const 0 call_indirect (result i32)
+        i32.add global.set $saved)
+      (start $start))"#,
+    )
+    .unwrap();
+    let b = wat::parse_str(
+        r#"(module
+      (import "a" "m" (memory i64 1))
+      (import "a" "t" (table i64 1 funcref))
+      (import "a" "g" (global $saved (mut i32)))
+      (data "passive")
+      (data (i64.const 0) "\14")
+      (func $second (result i32) i32.const 10)
+      (elem declare func $second)
+      (elem (i64.const 0) funcref (ref.func $second))
+      (func $start
+        global.get $saved i64.const 0 i32.load8_u i32.add
+        i64.const 0 call_indirect (result i32)
+        i32.add global.set $saved)
+      (start $start)
+      (func (export "answer") (result i32) global.get $saved)
+      (func (export "dropped") i64.const 0 i32.const 0 i32.const 1 memory.init 1))"#,
+    )
+    .unwrap();
+    let bytes = link_core(&[("a", &a)], &b).unwrap();
+    let dir = std::env::temp_dir().join(format!("igata-ordered-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("linked.wasm");
+    fs::write(&input, bytes).unwrap();
+    let out = dir.join("out");
+    igata::compile(&input, &out).unwrap();
+    fs::write(
+        out.join("src/main.rs"),
+        r#"use igata_guest::{Instance,Limits};
+      fn main(){
+        let mut vm=Instance::new((),Limits::default()).unwrap();
+        assert_eq!(vm.export_answer(),Ok(42));
+        assert!(vm.export_dropped().is_err());
+      }"#,
+    )
+    .unwrap();
+    let status = Command::new(env!("CARGO"))
+        .current_dir(out)
+        .args(["run", "--offline", "--quiet"])
+        .status()
+        .unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert!(status.success());
+}
