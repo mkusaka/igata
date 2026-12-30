@@ -335,7 +335,8 @@ impl Heap {
             fields.extend_from_slice(&object.fields[range]);
         })
     }
-    pub(crate) fn array_slice(&self, source: u64, src: u64, len: u64) -> Result<&[u128], Trap> {
+    #[doc(hidden)]
+    pub fn array_slice(&self, source: u64, src: u64, len: u64) -> Result<&[u128], Trap> {
         let range = self.span(source, src, len)?;
         Ok(&self.fields(source, true)?[range])
     }

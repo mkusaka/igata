@@ -7,6 +7,11 @@ impl Host for NoHost {
 }
 fn main() {
     let mut vm = Instance::new(NoHost, Limits::default()).unwrap();
+    assert_eq!(
+        vm.invoke_component("bulk", &[V::Unsigned(600_000)]),
+        Ok(None)
+    );
+    vm.rt.collect(&[]).unwrap();
     for n in [0, 1, 64, 8192] {
         assert_eq!(vm.invoke_component("run", &[V::Unsigned(n)]), Ok(None));
         vm.rt.collect(&[]).unwrap();

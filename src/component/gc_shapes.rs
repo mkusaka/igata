@@ -54,6 +54,7 @@ pub(super) fn emit(
     let mut shapes = Vec::new();
     let mut shared = Vec::new();
     let mut immutable = Vec::new();
+    let mut cases = Vec::new();
     let mut packed = [u32::MAX; 2];
     let mut lift = vec![u32::MAX; lifts];
     let mut lower = vec![u32::MAX; lowers];
@@ -67,10 +68,25 @@ pub(super) fn emit(
             match payload {
                 Payload::TypeSection(groups) => {
                     for group in groups {
-                        for ty in group?.into_types() {
+                        let group = group?;
+                        let base = shapes.len() as u32;
+                        let variant = group.types().len() > 1
+                            && group.types().skip(1).all(|t| {
+                                t.is_final && matches!(t.supertype_idxs.as_slice(), [id] if id.as_module_index() == Some(base))
+                            });
+                        for ty in group.into_types() {
+                            // A validated variant can only inhabit a concrete
+                            // case in its own group. Its enclosing containers
+                            // are reusable when every case is immutable.
+                            let variant_base = variant && shapes.len() as u32 == base;
+                            for parent in &ty.supertype_idxs {
+                                if let Some(index) = parent.as_module_index() {
+                                    cases.push((index as usize, shapes.len()));
+                                }
+                            }
                             shared.push(ty.composite_type.shared);
                             immutable.push(
-                                ty.is_final
+                                (ty.is_final || variant_base)
                                     && match &ty.composite_type.inner {
                                         CompositeInnerType::Array(a) => !a.0.mutable,
                                         CompositeInnerType::Struct(s) => {
@@ -134,6 +150,10 @@ pub(super) fn emit(
         let canonical: Vec<_> = (0..types.core_type_count_in_module())
             .map(|i| *seen.entry(types.core_type_at_in_module(i)).or_insert(i))
             .collect();
+        for (parent, child) in &mut cases {
+            *parent = canonical[*parent] as usize;
+            *child = canonical[*child] as usize;
+        }
         if compact {
             packed.copy_from_slice(&canonical[canonical.len() - 2..]);
         }
@@ -152,9 +172,13 @@ pub(super) fn emit(
     // Propagate mutability through references once, including cycles.
     // An immutable container of mutable children must still be copied.
     let mut parents = vec![Vec::new(); shapes.len()];
+    for (base, case) in cases {
+        parents[case].push(base);
+    }
     let mut queue = vec![];
     for (i, (_, children)) in shapes.iter().enumerate() {
-        if !immutable[i] {
+        if !immutable[i] || children.contains(&EXTERN_REF) {
+            immutable[i] = false;
             queue.push(i);
         } else {
             for &child in children {

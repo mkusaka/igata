@@ -236,8 +236,14 @@ fn lift(t: T, flat: &[u64], memory: &[u8], sig: Sig, budget: &mut usize) -> R<V>
         T::S32 => V::Signed(y as i32 as i64),
         T::U64 => V::Unsigned(x),
         T::S64 => V::Signed(x as i64),
-        T::F32 => V::F32(f32::from_bits(y)),
-        T::F64 => V::F64(f64::from_bits(x)),
+        T::F32 => {
+            let f = f32::from_bits(y);
+            V::F32(if f.is_nan() { f32::NAN } else { f })
+        }
+        T::F64 => {
+            let f = f64::from_bits(x);
+            V::F64(if f.is_nan() { f64::NAN } else { f })
+        }
         T::Char => V::Char(char::from_u32(y).ok_or(BAD)?),
         T::Own(_) | T::Borrow(_) | T::ErrorContext | T::Future(_) | T::Stream(_) => V::Handle(y),
         T::Flags(n) => V::Unsigned((y as u64) & ((1u64 << n) - 1)),

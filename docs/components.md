@@ -239,12 +239,17 @@ their elements share the same key and value types.
 
 [GC-to-GC calls](../tests/guests/gc-reuse.wat) preserve source reference
 identity for immutable arrays and records with matching core types,
-including packed async results. The compiler propagates mutability through
+including lists of variants and packed async results. A container of
+variants can be reused only when every case and its payload are immutable.
+Lifting floats into host values canonicalizes NaN bits, including in an
+async task result, while preserving signed zero. The compiler propagates mutability through
 the core type graph. An adapter copies mutable storage and converts handles
 in the destination component's namespace. Nested immutable children can
 still retain their references. Strings require matching encodings and
-still undergo validation. Immutable byte arrays can cross without
-materializing a Rust byte vector. Calls through the host or linear memory
+still undergo validation. Immutable numeric lists can cross without
+constructing per-element host values. The fixture checks reference equality
+for a 600,000-element u32 list. UTF-8, UTF-16 and compact string lifting
+read a single checked slice. UTF-16 decoding writes directly to the output string. Calls through the host or linear memory
 use ordinary component values.
 
 [Shared GC objects](../tests/guests/gc-shared.wat) are allocated and

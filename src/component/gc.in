@@ -157,14 +157,25 @@ impl<H: Host> Instance<H> {
             None
         };
         let shared = *GC_SHARED.get(slot as usize).ok_or(BAD)?;
-        if !shared && source.is_some() && ty == T::List(&T::U8) {
-            // Every byte is valid. Defer materialization until a different
-            // destination type actually requires a copy.
-            debit(
-                budget,
-                usize::try_from(rt.heap.array_len(raw)?).map_err(|_| LIMIT)?,
-            )?;
-            return Ok(V::GcSource(raw, slot, u8::MAX, None));
+        if !shared
+            && source.is_some()
+            && let T::List(element) = ty
+        {
+            // Every bit pattern is valid for numeric lists. Delay decoding
+            // until a destination with a different core type needs a copy.
+            // Character, bool, enum and flag arrays still require validation.
+            let width = match element {
+                T::U8 | T::S8 => 1,
+                T::U16 | T::S16 => 2,
+                T::U32 | T::S32 | T::F32 => 4,
+                T::U64 | T::S64 | T::F64 => 8,
+                _ => 0,
+            };
+            if width != 0 {
+                let n = usize::try_from(rt.heap.array_len(raw)?).map_err(|_| LIMIT)?;
+                debit(budget, n.checked_mul(width).ok_or(LIMIT)?)?;
+                return Ok(V::GcSource(raw, slot, u8::MAX, None));
+            }
         }
         let value = if shared {
             rt.entities(true, |rt| {
@@ -248,25 +259,30 @@ impl<H: Host> Instance<H> {
             }
             T::String if sig.encoding == 1 => {
                 debit(budget, n.checked_mul(3).ok_or(LIMIT)?)?;
-                let mut units = Vec::with_capacity(n);
-                for i in 0..n {
-                    units.push(at(rt, i)? as u16);
+                let units = rt
+                    .heap
+                    .array_slice(raw, 0, n as u64)?
+                    .iter()
+                    .map(|&u| u as u16);
+                let mut text = String::with_capacity(n);
+                for c in char::decode_utf16(units) {
+                    text.push(c.map_err(|_| BAD)?);
                 }
-                Ok(V::String(String::from_utf16(&units).map_err(|_| BAD)?))
+                Ok(V::String(text))
             }
             T::String | T::List(&T::U8) => {
                 debit(budget, n)?;
-                let mut bytes = Vec::with_capacity(n);
-                for i in 0..n {
-                    bytes.push(at(rt, i)? as u8);
-                }
+                let source = rt.heap.array_slice(raw, 0, n as u64)?;
+                let bytes = source.iter().map(|&u| u as u8);
                 if ty == T::String && sig.encoding == 2 {
                     debit(budget, n)?;
-                    Ok(V::String(bytes.into_iter().map(char::from).collect()))
+                    Ok(V::String(bytes.map(char::from).collect()))
                 } else if ty == T::String {
-                    Ok(V::String(String::from_utf8(bytes).map_err(|_| BAD)?))
+                    Ok(V::String(
+                        String::from_utf8(bytes.collect()).map_err(|_| BAD)?,
+                    ))
                 } else {
-                    Ok(V::Bytes(bytes))
+                    Ok(V::Bytes(bytes.collect()))
                 }
             }
             T::List(_) | T::Product(_) => {
