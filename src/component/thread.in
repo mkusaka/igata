@@ -364,9 +364,8 @@ impl<H: Host> Instance<H> {
                         let event = self.wait_event(set, false)?;
                         if event[0] == 0 {
                             let s = self.scheduler();
-                            pending |= s.membership.iter().any(|(id, &member)| {
-                                member == set && s.tasks.get(id).is_some_and(|t| !t.delivered)
-                            });
+                            pending |= s.waitables(set)
+                                .any(|id| s.tasks.get(&id).is_some_and(|t| !t.delivered));
                             continue;
                         }
                         if let ThreadWait::Set(_, memory, p) = *wait {
