@@ -5,9 +5,19 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rev=28ecb9af6d2040e474a70f7cb7f43666740141fb
+mode=${1:-smoke}
+if [[ ${IGATA_WORKLOAD_GENERATION:-} == 1 && $mode != large ]]; then
+    echo 'IGATA_WORKLOAD_GENERATION=1 requires the large suite' >&2
+    exit 2
+fi
 bin=${IGATA_BIN:-target/debug/igata}
 if [[ -z ${IGATA_BIN:-} ]]; then
-    cargo build --locked --bin igata
+    if [[ ${IGATA_WORKLOAD_GENERATION:-} == 1 ]]; then
+        cargo build --locked --release --bin igata >&2
+        bin=${CARGO_TARGET_DIR:-target}/release/igata
+    else
+        cargo build --locked --bin igata
+    fi
 fi
 
 fixture() {
@@ -24,10 +34,67 @@ fixture() {
     printf '%s  %s\n' "$hash" "$input" | sha256sum --check --status
 }
 
+measure_generation() {
+    python3 - "$@" <<'PYTHON'
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import time
+
+name, compiler, source, project, *compile_args = sys.argv[1:]
+source = Path(source)
+project = Path(project)
+data = source.read_bytes()
+if not data.startswith(b"\0asm\x01\0\0\0"):
+    sys.exit(f"{name}: expected a core Wasm binary")
+input_bytes = len(data)
+digest = hashlib.sha256(data).hexdigest()
+del data
+
+start = time.monotonic_ns()
+with subprocess.Popen(
+    [compiler, "compile", source, "-o", project, *compile_args],
+    stdout=sys.stderr,
+) as child:
+    _, status, usage = os.wait4(child.pid, 0)
+    child.returncode = os.waitstatus_to_exitcode(status)
+elapsed = time.monotonic_ns() - start
+if child.returncode:
+    sys.exit(f"{name}: generation failed (status {child.returncode})")
+
+peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
+generated_bytes = sum(path.stat().st_size for path in project.rglob("*.rs") if path.is_file())
+print(json.dumps({
+    "workload": name,
+    "arch": platform.machine(),
+    "os": platform.system(),
+    "compile_args": compile_args,
+    "input_wasm_bytes": input_bytes,
+    "input_wasm_sha256": digest,
+    "generated_rs_bytes": generated_bytes,
+    "rust_bytes_per_wasm_byte": round(generated_bytes / input_bytes, 3),
+    "generate": {
+        "ms": round(elapsed / 1e6, 3),
+        "peak_kib": peak_kib,
+        "wasm_mb_per_s": round(input_bytes * 1000 / elapsed, 6),
+        "peak_rss_per_wasm_byte": round(peak_kib * 1024 / input_bytes, 3),
+    },
+}, sort_keys=True), flush=True)
+PYTHON
+}
+
 test_guest() {
     local name=$1 harness=$2
     local project="$work/$name"
     shift 2
+    if [[ ${IGATA_WORKLOAD_GENERATION:-} == 1 ]]; then
+        measure_generation "$name" "$bin" "$work/$name.wasm" "$project" "$@"
+        return
+    fi
     "$bin" compile "$work/$name.wasm" -o "$project" "$@"
     mkdir -p "$project/tests"
     cp "scripts/workloads/$harness.rs" "$project/tests/workload.rs"
@@ -77,7 +144,7 @@ png_guest() {
     test_guest png png --split-crates 12 --entry _initialize --entry png_input --entry png_decode
 }
 
-case ${1:-smoke} in
+case $mode in
     png) png_guest ;;
     smoke)
         fixture "wasm3/wasm3/$rev/test/wasi/coremark/coremark-minimal.wasm" coremark-minimal \

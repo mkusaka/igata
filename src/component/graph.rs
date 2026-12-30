@@ -301,10 +301,7 @@ impl<'a> Graph<'a> {
             }
             path.push('#');
             name = next;
-            item = types[id]
-                .exports
-                .get(name)
-                .ok_or("unknown linked member")?;
+            item = types[id].exports.get(name).ok_or("unknown linked member")?;
         }
     }
 
@@ -815,10 +812,8 @@ impl<'a> Graph<'a> {
                         match exp.kind {
                             K::Value => {
                                 let slot = values[exp.index as usize];
-                                exports.insert(
-                                    Cow::Borrowed(exp.name.name),
-                                    LinkedItem::Value(slot),
-                                );
+                                exports
+                                    .insert(Cow::Borrowed(exp.name.name), LinkedItem::Value(slot));
                                 values.push(slot);
                             }
                             K::Func => {

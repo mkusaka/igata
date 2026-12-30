@@ -38,6 +38,18 @@ Shared memories and cancellation tokens keep their identities across
 branches. Deadlines remain absolute. To roll back an existing instance
 under its current limits, use `restore` instead.
 
+Restoring preserves the target's remaining fuel, absolute deadline and
+request cancellation token. Restoring an older snapshot cannot disarm a
+current cancellation request. The runtime checks saved linear memories,
+tables and GC heap usage against live quotas before replacing guest or
+host state. A failed quota check leaves the target unchanged.
+
+A growth request counts all memories, including every index that aliases
+the same imported buffer. For example, one private page and two bindings
+to a one-page import consume three pages. Growing that import by one page
+raises the total to five and fails if the caller's current limit is four.
+An imported buffer also retains the limits registered by its owners.
+
 Run `cargo test --release --test snapshot_cost -- --ignored --nocapture`
 to compare fork, checkpoint clone and first-write latency for 64 KiB and
 4 MiB private memories. Each operation reports 101 samples after warm-up.

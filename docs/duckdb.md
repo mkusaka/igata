@@ -69,3 +69,18 @@ address and byte count. The [upstream binding](https://github.com/duckdb/duckdb-
 reads those fields from guest memory. A caller must copy the Arrow IPC
 result before clearing its guest-owned buffer. The signature check does
 not initialize the Emscripten runtime or execute SQL.
+
+## Official SQL reference
+
+Run `node scripts/workloads/duckdb-reference.cjs duckdb-wasm-1.32.0.tgz`
+or enable **Run the official DuckDB-Wasm SQL reference** in the manual
+workflow. This check loads the pinned browser worker and MVP Wasm from
+the verified archive in Node. It supplies the module bytes through an
+in-memory fetch handler. SQL raises an error unless the sum of 10, 11 and
+21 equals 42. The driver checks the Arrow file signature on the response.
+
+The reference passed locally with 1.32.0. The query ABI probe found all
+five signatures and one memory. The module has a core start function and
+a dynamic linking section. Its imports include 285 globals across
+`env`, `GOT.func` and `GOT.mem`. Executing this reference exercises the
+upstream loader. Executing SQL in a translated Rust guest remains open.

@@ -37,6 +37,24 @@ the emitted Rust source before adding the benchmark driver. Encoding
 the WAT is outside the measured command. On this small fixture, process
 startup and the fixed runtime dominate these ratios.
 
+### Pinned workload generation
+
+Run `IGATA_WORKLOAD_GENERATION=1 bash scripts/workloads.sh large` to
+measure fresh Rust generation for the five pinned Wasm workloads. This
+mode builds a release translator by default. If you set `IGATA_BIN`,
+use a release build for comparisons and record its revision. With
+`IGATA_WORKLOAD_DIR`, the script checks the local inputs against the same
+pinned SHA-256 digests.
+
+Each JSON line identifies the workload, Wasm digest and size, host OS and
+architecture, and compiler arguments. It records generated Rust bytes
+across all emitted crates and uses the binary-input field names and units
+described above. Wall time and peak RSS cover only the translator process.
+Input acquisition, hash checks and output sizing happen outside the
+timer. The mode skips the generated Cargo builds and correctness tests.
+
+### Instance startup
+
 `first_launch` measures the first process launch through initialization,
 destruction and exit. It does not flush filesystem caches.
 `first_launch.init_ns` measures instance construction inside this first

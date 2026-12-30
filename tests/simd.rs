@@ -112,7 +112,11 @@ fn generated_guest_preserves_high_bits_and_traps() {
             &dir,
             &igata::Options {
                 split_crates: 3,
-                profile: if release { profile.into() } else { String::new() },
+                profile: if release {
+                    profile.into()
+                } else {
+                    String::new()
+                },
                 ..Default::default()
             },
         )
@@ -132,7 +136,10 @@ fn generated_guest_preserves_high_bits_and_traps() {
             cargo.arg("--release");
         }
         let status = cargo.status().unwrap();
-        assert!(status.success(), "{profile} SIMD guest exited with {status}");
+        assert!(
+            status.success(),
+            "{profile} SIMD guest exited with {status}"
+        );
     }
     fs::remove_dir_all(root).unwrap();
 }
