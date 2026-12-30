@@ -1,0 +1,69 @@
+use V::{List, Product, String as Text, Unsigned as N};
+use igata_guest::{ComponentCall, ComponentValue as V, Host, Instance, Limits, Trap};
+
+fn input(n: u64) -> V {
+    List(vec![
+        Product(vec![Text(format!("été-{n}")), List(vec![N(n), N(65535)])]),
+        Product(vec![Text("森🌲".into()), List(vec![N(0), N(n + 1)])]),
+    ])
+}
+
+fn reply(n: u64) -> V {
+    let mut fields = vec![input(n)];
+    fields.extend((0..16).map(|i| N(255 - i)));
+    Product(fields)
+}
+
+#[derive(Default)]
+struct Exchange {
+    next: u64,
+}
+impl Host for Exchange {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<ComponentCall, Trap> {
+        self.next += 1;
+        assert_eq!(name, "exchange");
+        assert_eq!(
+            args,
+            [input(self.next), N(255), N(65535), N(u32::MAX as u64), N(u64::MAX)]
+        );
+        Ok(ComponentCall::Pending(self.next * 8))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert!(!cancel);
+        if token % 8 < 3 {
+            return Ok(ComponentCall::Pending(token + 1));
+        }
+        Ok(ComponentCall::Ready(Some(reply(token / 8))))
+    }
+}
+
+fn main() {
+    let mut vm = Instance::new(Exchange::default(), Limits::default()).unwrap();
+    let mut jobs = vec![];
+    for n in 1..=32 {
+        let ComponentCall::Pending(id) = vm.component_start("run", &[input(n)]).unwrap() else {
+            panic!()
+        };
+        jobs.push((n, id));
+    }
+    vm.rt.collect(&[]).unwrap();
+    for (n, id) in jobs.into_iter().rev() {
+        let mut result = None;
+        for _ in 0..5 {
+            vm.rt.collect(&[]).unwrap();
+            match vm.component_poll(id, false).unwrap() {
+                ComponentCall::Pending(next) => assert_eq!(next, id),
+                ComponentCall::Ready(v) => {
+                    result = v;
+                    break;
+                }
+                _ => panic!(),
+            }
+        }
+        assert_eq!(result, Some(reply(n)));
+    }
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+}
