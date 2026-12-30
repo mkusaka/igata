@@ -4,6 +4,7 @@ use crate::gc;
 #[derive(Debug)]
 pub(super) enum Action {
     Object(u8, &'static Layout, usize),
+    Atomic(u8, Target, u8),
     Length,
     Descriptor(Ty),
     MatchDescriptor(Ty),
@@ -87,7 +88,10 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
                     s.push(I31 | REQUIRED)?;
                 }
                 _ => {
-                    s.pop(I31)?;
+                    let t = s.pop(0)?;
+                    if t != 0 && !subtype(t, I31 | (t & SHARED)) {
+                        return Err(BAD);
+                    }
                     s.push(I)?;
                 }
             }
@@ -244,6 +248,7 @@ pub(super) fn accepts(rt: &mut Runtime, raw: u64, target: Ty) -> R<bool> {
 impl Action {
     pub(super) fn apply(&self, rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], h: usize) -> R<()> {
         let (n, t, imm) = match *self {
+            Self::Atomic(op, target, bits) => return target.execute(op, bits, rt, x, h),
             Self::Descriptor(ty) => {
                 let read = |rt: &mut Runtime| rt.heap.descriptor(x[h - 1]);
                 x[h - 1] = if ty & SHARED != 0 {
@@ -392,5 +397,162 @@ impl Action {
         } else {
             exec(rt)
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Target {
+    Global(usize),
+    Table(usize),
+    Struct(bool, usize),
+    Array(bool),
+}
+
+pub(super) fn atomic(n: u8, r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Action> {
+    if n == 0x72 {
+        s.pop(I)?;
+        s.push(I31 | SHARED | REQUIRED)?;
+        return Ok(Action::Convert(28));
+    }
+    if r.byte()? > 1 {
+        return Err(BAD);
+    }
+    let i = r.idx()?;
+    // Normalize the four opcode ranges to get, get_s, get_u, set, add
+    // through xor, exchange and compare-exchange.
+    let (op, target, field, addr) = match n {
+        0x4f..=0x57 => {
+            let &(id, ty, mutable, _) = site.globals.get(i).ok_or(BAD)?;
+            (
+                if n == 0x4f { 0 } else { n - 0x50 + 3 },
+                Target::Global(id),
+                Field {
+                    ty,
+                    bits: 0,
+                    mutable,
+                },
+                0,
+            )
+        }
+        0x58..=0x5b => {
+            let t = site.tables.get(i).ok_or(BAD)?;
+            (
+                [0, 3, 9, 10][n as usize - 0x58],
+                Target::Table(t.index),
+                Field {
+                    ty: t.element,
+                    bits: 0,
+                    mutable: true,
+                },
+                t.addr,
+            )
+        }
+        0x5c..=0x71 => {
+            let t = site.types.get(i).ok_or(BAD)?;
+            let shared = t.ty & SHARED != 0;
+            if n < 0x67 && kind(t.ty) == STRUCT {
+                let j = r.idx()?;
+                (
+                    n - 0x5c,
+                    Target::Struct(shared, j),
+                    *t.fields.get(j).ok_or(BAD)?,
+                    t.ty,
+                )
+            } else if n >= 0x67 && kind(t.ty) == ARRAY {
+                (n - 0x67, Target::Array(shared), t.fields[0], t.ty)
+            } else {
+                return Err(BAD);
+            }
+        }
+        _ => return Err(BAD),
+    };
+    let ty = field.ty;
+    let top = if op == 10 { EQ } else { ANY } | if n >= 0x58 { SHARED } else { 0 };
+    if (op >= 3 && !field.mutable)
+        || (field.bits != 0 && !matches!(op, 1..=3))
+        || (field.bits == 0 && matches!(op, 1 | 2))
+        || (!matches!(ty, I | L) && (matches!(op, 4..=8) || !subtype(ty, top)))
+    {
+        return Err(BAD);
+    }
+    if op == 10 {
+        s.pop(ty)?;
+    }
+    if op >= 3 {
+        s.pop(ty)?;
+    }
+    if matches!(target, Target::Array(_)) {
+        s.pop(I)?;
+    }
+    if addr != 0 {
+        s.pop(addr)?;
+    }
+    if op != 3 {
+        s.push(ty)?;
+    }
+    let bits = if field.bits != 0 {
+        field.bits
+    } else if ty == I {
+        32
+    } else {
+        64
+    };
+    Ok(Action::Atomic(op, target, bits))
+}
+
+impl Target {
+    fn execute(self, op: u8, bits: u8, rt: &mut Runtime, x: &mut [u64], h: usize) -> R<()> {
+        let args = match op {
+            0..=2 => 0,
+            10 => 2,
+            _ => 1,
+        };
+        let dst = h
+            - args
+            - match self {
+                Self::Global(_) => 0,
+                Self::Array(_) => 2,
+                _ => 1,
+            };
+        let mask = u64::MAX >> (64 - bits);
+        rt.entities(
+            matches!(self, Self::Struct(true, _) | Self::Array(true)),
+            |rt| {
+                let old = match self {
+                    Self::Global(i) => rt.globals[i],
+                    Self::Table(i) => rt.table_get_at(i, x[dst])?,
+                    Self::Struct(_, f) => rt.heap.struct_get(x[dst], f as u32)? as u64,
+                    Self::Array(_) => rt.heap.array_get(x[dst], x[dst + 1])? as u64,
+                } & mask;
+                if args != 0 {
+                    let arg = x[h - 1];
+                    let new = match op {
+                        3 | 9 => arg,
+                        4 => old.wrapping_add(arg),
+                        5 => old.wrapping_sub(arg),
+                        6 => old & arg,
+                        7 => old | arg,
+                        8 => old ^ arg,
+                        10 if old == (x[h - 2] & mask) => arg,
+                        10 => old,
+                        _ => return Err(BAD),
+                    } & mask;
+                    match self {
+                        Self::Global(i) => rt.globals[i] = new,
+                        Self::Table(i) => rt.table_set_at(i, x[dst], new)?,
+                        Self::Struct(_, f) => rt.heap.struct_set(x[dst], f as u32, new as u128)?,
+                        Self::Array(_) => rt.heap.array_set(x[dst], x[dst + 1], new as u128)?,
+                    }
+                }
+                if op != 3 {
+                    x[dst] = if op == 1 {
+                        gc::unpack(old as u128, bits, true) as u64
+                    } else {
+                        old
+                    };
+                }
+                Ok(())
+            },
+        )
     }
 }

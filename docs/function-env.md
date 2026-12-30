@@ -121,7 +121,9 @@ registers in the current frame and suspended callers.
   Lane immediates, constants and shuffle masks survive remapping. Atomic
   operations use the ordinary threads implementation, including fences,
   read-modify-write operations and wait/notify on shared data memory.
-  Shared code memory uses a single coherent snapshot.
+  Managed atomics on globals, tables, struct fields and array elements
+  hold the entity lock across the entire operation. Shared code memory
+  uses a single coherent snapshot.
 - Control includes empty and single scalar or vector result blocks, loops,
   conditionals, branches, branch tables, select, return and direct tail
   calls. Direct calls, global accesses, scalar memory loads and stores,
@@ -197,4 +199,5 @@ The [runtime heap test](../tests/fixtures/environment_gc.in) passes
 references across typed static and dynamic calls. It checks custom
 descriptor identity, both branch directions, packed arrays, shared
 layouts and wrong-type rejections, then forces 200 collections with
-a reference reachable from a global.
+a reference reachable from a global. Four worker instances also add to
+a shared counter using the same runtime function.

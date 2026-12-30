@@ -1075,6 +1075,9 @@ fn atomic(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
         return Err(BAD);
     }
     let op = u8::try_from(r.idx()?).map_err(|_| BAD)?;
+    if op >= 0x4f {
+        return Ok(Op::Gc(gc_ops::atomic(op, r, s, site)?));
+    }
     if op == 4 {
         return Ok(Op::Pause);
     }
