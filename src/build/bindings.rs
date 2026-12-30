@@ -195,7 +195,7 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
                     item["scoped"] = json!(true);
                 }
             }
-            if kind == "CXXRecordDecl"
+            if matches!(kind, "RecordDecl" | "CXXRecordDecl")
                 && node["completeDefinition"] != true
                 && api.contains_key(&format!("{kind}:{qualified}"))
             {
@@ -224,6 +224,17 @@ fn scoped(node: &Value, cfg: &Config, api: &mut BTreeMap<String, Value>, scope: 
                         .unwrap_or(Value::Null);
                 }
                 fields.push(member);
+            }
+            // Clang does not report completeDefinition for an enum.
+            // A forward declaration has no enumerators to replace.
+            if kind == "EnumDecl"
+                && fields.is_empty()
+                && api
+                    .get(&format!("{kind}:{qualified}"))
+                    .and_then(|previous| previous["members"].as_array())
+                    .is_some_and(|members| !members.is_empty())
+            {
+                return;
             }
             item["members"] = json!(fields);
         }
@@ -657,6 +668,44 @@ mod tests {
         let ordinary = snapshot(&node);
         assert!(ordinary.get("underlying_type").is_none());
         assert!(ordinary.get("scoped").is_none());
+    }
+
+    #[test]
+    fn forward_redeclarations_keep_record_fields_and_enumerators() {
+        let cfg = Config {
+            include: vec!["api_*".into()],
+            ..Default::default()
+        };
+        let declarations = [
+            json!({"kind":"RecordDecl","name":"api_record","tagUsed":"struct"}),
+            json!({"kind":"EnumDecl","name":"api_state",
+                "fixedUnderlyingType":{"qualType":"unsigned int"},"scopedEnumTag":"class"}),
+        ];
+        let mut definitions = declarations.clone();
+        definitions[0]["completeDefinition"] = json!(true);
+        definitions[0]["inner"] = json!([
+            {"kind":"FieldDecl","name":"value","type":{"qualType":"unsigned int"}}
+        ]);
+        definitions[1]["inner"] = json!([
+            {"kind":"EnumConstantDecl","name":"ready","type":{"qualType":"api_state"}}
+        ]);
+        let snapshot = |nodes: &[Value]| {
+            let mut api = BTreeMap::new();
+            extract(
+                &json!({"kind":"TranslationUnitDecl","inner":nodes}),
+                &cfg,
+                &mut api,
+            );
+            api
+        };
+        let expected = snapshot(&definitions);
+        let incomplete = snapshot(&declarations);
+        assert_ne!(incomplete, expected);
+        assert_eq!(
+            snapshot(&[declarations.clone(), definitions.clone()].concat()),
+            expected
+        );
+        assert_eq!(snapshot(&[definitions, declarations].concat()), expected);
     }
 
     #[test]
