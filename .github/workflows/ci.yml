@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       large_workload_generation:
-        description: Benchmark Rust generation for pinned large Wasm workloads
+        description: Benchmark filtered and full-module Rust generation on pinned Wasm
         type: boolean
         default: false
       lua_profile:
@@ -70,15 +70,17 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.large_workload_generation }}
         shell: bash
         run: |
-          report="$RUNNER_TEMP/large-workload-generation.jsonl"
-          IGATA_WORKLOAD_GENERATION=1 bash scripts/workloads.sh large > "$report"
-          test -s "$report"
+          pairs="$RUNNER_TEMP/generation-pairs.jsonl"
+          IGATA_WORKLOAD_GENERATION=paired bash scripts/workloads.sh large > "$pairs"
+          node scripts/workloads/check-generation.cjs "$pairs" "$RUNNER_TEMP"
       - name: Upload large workload generation measurements
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.large_workload_generation }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: large-workload-generation
-          path: ${{ runner.temp }}/large-workload-generation.jsonl
+          path: |
+            ${{ runner.temp }}/large-workload-generation.jsonl
+            ${{ runner.temp }}/large-workload-generation-full.jsonl
           if-no-files-found: error
           retention-days: 7
       - run: bash scripts/workloads.sh inflate

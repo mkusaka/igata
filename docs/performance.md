@@ -49,9 +49,29 @@ pinned SHA-256 digests.
 Each JSON line identifies the workload, Wasm digest and size, host OS and
 architecture, and compiler arguments. It records generated Rust bytes
 across all emitted crates and uses the binary-input field names and units
-described above. Wall time and peak RSS cover only the translator process.
-Input acquisition, hash checks and output sizing happen outside the
-timer. The mode skips the generated Cargo builds and correctness tests.
+described above. Timing starts before launching the translator and
+ends after it exits. Input acquisition, hash checks and output sizing
+happen outside the timer. The mode skips generated Cargo builds and
+correctness tests. The child peak RSS reported by `wait4` can include
+memory inherited from Python at process launch.
+
+Use `IGATA_WORKLOAD_GENERATION=paired bash scripts/workloads.sh large`
+for a filtered run followed by a full-module run on each verified input.
+The second invocation removes the entry selection, preserves other
+compiler flags and writes to a fresh directory. The ten JSON lines have
+a `scope` of `entry-filtered` or `full-module`. The original `=1` command
+still emits five filtered rows without this extra field.
+
+Select **Benchmark filtered and full-module Rust generation on pinned Wasm**
+in the manual CI workflow to collect both reports. The
+`large-workload-generation` artifact contains the original five-row
+`large-workload-generation.jsonl` and a separate
+`large-workload-generation-full.jsonl`. Before upload, the workflow
+checks the workload list, input sizes, digests and compiler arguments
+for each pair. The filenames identify the scope in these reports.
+
+A single filtered-first pair can reflect cache warmth and scheduler load.
+Use repeated trials with alternating order for performance decisions.
 
 ### Instance startup
 

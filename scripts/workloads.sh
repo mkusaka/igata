@@ -6,13 +6,18 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 rev=28ecb9af6d2040e474a70f7cb7f43666740141fb
 mode=${1:-smoke}
-if [[ ${IGATA_WORKLOAD_GENERATION:-} == 1 && $mode != large ]]; then
-    echo 'IGATA_WORKLOAD_GENERATION=1 requires the large suite' >&2
+generation=${IGATA_WORKLOAD_GENERATION:-0}
+measure=0
+if [[ $generation == 1 || $generation == paired ]]; then
+    measure=1
+fi
+if [[ $measure == 1 && $mode != large ]]; then
+    echo 'Generation measurements require the large suite' >&2
     exit 2
 fi
 bin=${IGATA_BIN:-target/debug/igata}
 if [[ -z ${IGATA_BIN:-} ]]; then
-    if [[ ${IGATA_WORKLOAD_GENERATION:-} == 1 ]]; then
+    if [[ $measure == 1 ]]; then
         cargo build --locked --release --bin igata >&2
         bin=${CARGO_TARGET_DIR:-target}/release/igata
     else
@@ -68,7 +73,7 @@ if child.returncode:
 
 peak_kib = usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
 generated_bytes = sum(path.stat().st_size for path in project.rglob("*.rs") if path.is_file())
-print(json.dumps({
+record = {
     "workload": name,
     "arch": platform.machine(),
     "os": platform.system(),
@@ -83,7 +88,10 @@ print(json.dumps({
         "wasm_mb_per_s": round(input_bytes * 1000 / elapsed, 6),
         "peak_rss_per_wasm_byte": round(peak_kib * 1024 / input_bytes, 3),
     },
-}, sort_keys=True), flush=True)
+}
+if os.environ.get("IGATA_WORKLOAD_GENERATION") == "paired":
+    record["scope"] = "entry-filtered" if "--entry" in compile_args else "full-module"
+print(json.dumps(record, sort_keys=True), flush=True)
 PYTHON
 }
 
@@ -91,8 +99,20 @@ test_guest() {
     local name=$1 harness=$2
     local project="$work/$name"
     shift 2
-    if [[ ${IGATA_WORKLOAD_GENERATION:-} == 1 ]]; then
+    if [[ $measure == 1 ]]; then
         measure_generation "$name" "$bin" "$work/$name.wasm" "$project" "$@"
+        if [[ $generation == paired ]]; then
+            local -a full=("$name" "$bin" "$work/$name.wasm" "$project-full")
+            while (( $# )); do
+                if [[ $1 == --entry ]]; then
+                    shift 2
+                else
+                    full+=("$1")
+                    shift
+                fi
+            done
+            measure_generation "${full[@]}"
+        fi
         return
     fi
     "$bin" compile "$work/$name.wasm" -o "$project" "$@"
