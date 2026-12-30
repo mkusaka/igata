@@ -14,7 +14,48 @@ struct Env<'a> {
     tags: Vec<&'a str>,
 }
 
+fn binding<'a>(items: &[&'a str], index: u32) -> Res<&'a str> {
+    items
+        .get(index as usize)
+        .copied()
+        .ok_or_else(|| "index outside environment".into())
+}
+
 impl Env<'_> {
+    fn heap(&self, ht: HeapType) -> Res<String> {
+        Ok(match ht {
+            HeapType::Abstract { shared, ty } => type_link::Abstract { shared, ty }.to_string(),
+            HeapType::Concrete(i) | HeapType::Exact(i) => {
+                let index = i.as_module_index().ok_or("invalid environment type")?;
+                let t = binding(&self.types, index)?;
+                if matches!(ht, HeapType::Exact(_)) {
+                    format!("(exact {t})")
+                } else {
+                    t.to_owned()
+                }
+            }
+        })
+    }
+
+    fn value(&self, ty: ValType) -> Res<String> {
+        Ok(match ty {
+            ValType::Ref(r) => {
+                let null = if r.is_nullable() { "null " } else { "" };
+                format!("(ref {null}{})", self.heap(r.heap_type())?)
+            }
+            _ => ty.to_string(),
+        })
+    }
+
+    fn block(&self, s: &mut String, ty: BlockType) -> Res<()> {
+        match ty {
+            BlockType::Empty => {}
+            BlockType::Type(t) => write!(s, " (result {})", self.value(t)?)?,
+            BlockType::FuncType(i) => write!(s, " (type {})", binding(&self.types, i)?)?,
+        }
+        Ok(())
+    }
+
     fn memory(&self, index: u32) -> Res<&str> {
         self.memories
             .get(index as usize)
@@ -160,13 +201,10 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
     let mut slots = 0;
     for local in b.get_locals_reader()? {
         let (n, t) = local?;
-        if !matches!(
-            t,
-            ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64 | ValType::V128
-        ) || n > 256 - slots
-        {
-            return Err("unsupported environment local".into());
+        if n > 256 - slots {
+            return Err("too many environment locals".into());
         }
+        let t = env.value(t)?;
         slots += n;
         for _ in 0..n {
             write!(s, "(local {t})")?
@@ -188,30 +226,97 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
                 }
                 write!(s, " {}", targets.default())?;
             }
-            TypedSelect {
-                ty: ty @ (ValType::I32 | ValType::I64 | ValType::F32 | ValType::F64 | ValType::V128),
-            } => {
-                write!(s, " select (result {ty})")?;
-            }
-            Block { blockty } | Loop { blockty } | If { blockty } => {
+            TypedSelect { ty } => write!(s, " select (result {})", env.value(ty)?)?,
+            Block { blockty } | Loop { blockty } | If { blockty } | Try { blockty } => {
                 let keyword = match op {
                     Block { .. } => "block",
                     Loop { .. } => "loop",
+                    Try { .. } => "try",
                     _ => "if",
                 };
                 write!(s, " {keyword}")?;
-                match blockty {
-                    BlockType::Empty => {}
-                    BlockType::Type(
-                        t @ (ValType::I32
-                        | ValType::I64
-                        | ValType::F32
-                        | ValType::F64
-                        | ValType::V128),
-                    ) => write!(s, " (result {t})")?,
-                    _ => return Err("unsupported environment block type".into()),
+                env.block(&mut s, blockty)?;
+            }
+            TryTable { try_table } => {
+                s.push_str(" try_table");
+                env.block(&mut s, try_table.ty)?;
+                for clause in try_table.catches {
+                    use wasmparser::Catch::*;
+                    match clause {
+                        One { tag, label } => {
+                            write!(s, " (catch {} {label})", binding(&env.tags, tag)?)?
+                        }
+                        OneRef { tag, label } => {
+                            write!(s, " (catch_ref {} {label})", binding(&env.tags, tag)?)?
+                        }
+                        All { label } => write!(s, " (catch_all {label})")?,
+                        AllRef { label } => write!(s, " (catch_all_ref {label})")?,
+                    }
                 }
             }
+            Throw { tag_index } => write!(s, " throw {}", binding(&env.tags, tag_index)?)?,
+            ThrowRef => s.push_str(" throw_ref"),
+            Catch { tag_index } => write!(s, " catch {}", binding(&env.tags, tag_index)?)?,
+            CatchAll => s.push_str(" catch_all"),
+            Rethrow { relative_depth } => write!(s, " rethrow {relative_depth}")?,
+            Delegate { relative_depth } => write!(s, " delegate {relative_depth}")?,
+            RefCastNonNull { hty } => write!(s, " ref.cast (ref {})", env.heap(hty)?)?,
+            RefCastNullable { hty } => write!(s, " ref.cast (ref null {})", env.heap(hty)?)?,
+            RefTestNonNull { hty } => write!(s, " ref.test (ref {})", env.heap(hty)?)?,
+            RefTestNullable { hty } => write!(s, " ref.test (ref null {})", env.heap(hty)?)?,
+            RefNull { hty } => write!(s, " ref.null {}", env.heap(hty)?)?,
+            RefIsNull => s.push_str(" ref.is_null"),
+            RefAsNonNull => s.push_str(" ref.as_non_null"),
+            BrOnNull { relative_depth } => write!(s, " br_on_null {relative_depth}")?,
+            BrOnNonNull { relative_depth } => write!(s, " br_on_non_null {relative_depth}")?,
+            CallRef { type_index } => write!(s, " call_ref {}", binding(&env.types, type_index)?)?,
+            ReturnCallRef { type_index } => {
+                write!(s, " return_call_ref {}", binding(&env.types, type_index)?)?
+            }
+            CallIndirect {
+                type_index,
+                table_index,
+            }
+            | ReturnCallIndirect {
+                type_index,
+                table_index,
+            } => {
+                let prefix = if matches!(op, CallIndirect { .. }) {
+                    ""
+                } else {
+                    "return_"
+                };
+                write!(
+                    s,
+                    " {prefix}call_indirect {} (type {})",
+                    binding(&env.tables, table_index)?,
+                    binding(&env.types, type_index)?
+                )?;
+            }
+            TableGet { table }
+            | TableSet { table }
+            | TableGrow { table }
+            | TableSize { table }
+            | TableFill { table } => {
+                let name = match op {
+                    TableGet { .. } => "get",
+                    TableSet { .. } => "set",
+                    TableGrow { .. } => "grow",
+                    TableSize { .. } => "size",
+                    _ => "fill",
+                };
+                write!(s, " table.{name} {}", binding(&env.tables, table)?)?;
+            }
+            TableCopy {
+                dst_table,
+                src_table,
+            } => write!(
+                s,
+                " table.copy {} {}",
+                binding(&env.tables, dst_table)?,
+                binding(&env.tables, src_table)?
+            )?,
+            MemoryDiscard { mem } => write!(s, " memory.discard {}", env.memory(mem)?)?,
             LocalGet { local_index } => write!(s, " local.get {local_index}")?,
             LocalSet { local_index } => write!(s, " local.set {local_index}")?,
             LocalTee { local_index } => write!(s, " local.tee {local_index}")?,
@@ -936,6 +1041,29 @@ mod tests {
         assert_eq!(map.len(), 2);
         // One caller, two matchers, two runtime sites and one body.
         assert_eq!(parse(&bytes).unwrap().1.len(), 6);
+    }
+
+    #[test]
+    fn bound_calls_and_exception_handlers_specialize_independently() {
+        let text = include_str!("../tests/guests/environment_bindings.wat");
+        let count = |source: &str| {
+            let (bytes, _) = encode(source, &mut Default::default()).unwrap();
+            parse(&bytes).unwrap().1.len()
+        };
+        let base = count(&text.replace("$code_", "$opaque_"));
+        let valid = text.matches("$code_").count();
+        assert_eq!(count(text), base + valid);
+        let extra = text.replacen(
+            "(memory 1)",
+            r#"(memory 1)
+            (data $code_bad_type "\00\20\00\41\00\11\02\00\0b")
+            (data $code_bad_table "\00\fc\10\09\0b")
+            (data $code_bad_tag "\00\20\00\08\09\0b")
+            (data $code_bad_local "\01\01\63\09\41\00\0b")
+            (data $code_bad_stack "\00\11\00\00\0b")"#,
+            1,
+        );
+        assert_eq!(count(&extra), base + valid);
     }
 
     #[test]

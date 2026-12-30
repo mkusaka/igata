@@ -23,6 +23,9 @@ fn main() {
         Err(Trap::TableOutOfBounds)
     );
     assert_eq!(run(&[32, 0, 65, 7, 106, 8, 0], 35), Ok(42));
+    for op in [20, 21] {
+        assert_eq!(run(&[32, 0, 65, 0, 37, 0, 251, 22, 0, op, 0], 21), Ok(42));
+    }
     // Parameterized block/loop and two-result block.
     assert_eq!(run(&[32, 0, 2, 1, 65, 5, 11, 106], 37), Ok(42));
     assert_eq!(
