@@ -103,7 +103,12 @@ in the manual CI workflow to collect both reports. The
 `large-workload-generation.jsonl` and a separate
 `large-workload-generation-full.jsonl`. Before upload, the workflow
 checks the workload list, input sizes, digests and compiler arguments
-for each pair. The filenames identify the scope in these reports.
+for each pair. All ten measurements must report the same operating system
+and architecture. The checker compares the byte ratios against the raw
+sizes and checks throughput against elapsed time, allowing for rounding
+in both fields. Run `node scripts/workloads/test-generation.cjs` to check
+the report validator without downloading guests. The filenames identify
+the scope in these reports.
 
 A single filtered-first pair can reflect cache warmth and scheduler load.
 Use repeated trials with alternating order for performance decisions.
