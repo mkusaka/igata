@@ -185,7 +185,7 @@ fn guest_bit_cast_and_zstd() -> ResultOf<()> {
 #[test]
 fn guest_zstd() -> ResultOf<()> {
     let mut db = Database::new(vec![])?;
-    let r=db.query("SELECT ZSTD_DECOMPRESS_TO_BYTES(ZSTD_COMPRESS(b'abc')),ZSTD_DECOMPRESS_TO_STRING(ZSTD_COMPRESS('日本',3)),SAFE.ZSTD_DECOMPRESS_TO_BYTES(ZSTD_COMPRESS('abc'),2),SAFE.ZSTD_DECOMPRESS_TO_BYTES(b'not a frame')")?;
+    let r=db.query("SELECT ZSTD_DECOMPRESS_TO_BYTES(ZSTD_COMPRESS(b'abc')),ZSTD_DECOMPRESS_TO_STRING(ZSTD_COMPRESS('日本',3)),SAFE.ZSTD_DECOMPRESS_TO_BYTES(ZSTD_COMPRESS('abc'),size_limit=>2),SAFE.ZSTD_DECOMPRESS_TO_BYTES(b'not a frame')")?;
     assert_eq!(
         r.rows,
         [vec![
