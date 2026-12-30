@@ -2,8 +2,11 @@
 use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 
 mod googlesql_execute;
+#[cfg(feature="opendp")]
+pub use googlesql_execute::OpenDpCount;
 pub use googlesql_execute::{
     CivilDate, CivilDateTime, Database, Float64, Json, KeyInput, KeyProvider, Numeric, Parameter,
+    Contribution, PrivacyCall, PrivacyMode, PrivacyProvider, PrivacyRequest,
     Query, ResultSet, SqlInterval, SqlRange, SqlTimestamp, SqlUuid, Table, TimeOfDay, Type, Value,
     base64, from_base64,
 };

@@ -166,11 +166,12 @@ fi
     --entry w_1102_16 --entry w_1303_8 --entry w_1455_11 --entry w_802_18 --entry w_913_2 --entry w_913_4 \
     --entry w_1017_10 --entry w_1017_18 --entry w_1017_8 --entry w_742_4 \
     --entry w_805_11 \
+    --entry w_1031_13 --entry w_1031_9 --entry w_873_13 --entry w_873_9 \
     --entry w_1119_19 --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
 python3 scripts/workloads/googlesql_unicode.py "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths,recognize,protection,dynamic,tvfs,cluster,cast,pipeline,variant,collation,threshold}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths,recognize,protection,dynamic,tvfs,cluster,cast,pipeline,variant,collation,threshold,privacy}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_overloads.tsv "$out/src/overloads.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
@@ -201,6 +202,7 @@ prost-reflect = "=0.16.2"
 prost = "=0.14.1"
 roxmltree = "=0.20.0"
 icu_collator = "=2.1.1"
+opendp = { version = "=0.15.1", default-features = false, features = ["use-openssl", "contrib"], optional = true }
 
 [workspace]
 exclude = ["guest"]

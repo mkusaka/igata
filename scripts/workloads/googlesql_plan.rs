@@ -20,6 +20,8 @@ mod reshape;
 pub(super) mod sample;
 #[path="googlesql_threshold.rs"]
 pub(super) mod threshold;
+#[path="googlesql_privacy.rs"]
+pub(super) mod privacy;
 #[path = "googlesql_template.rs"]
 mod template;
 #[path = "googlesql_tvfs.rs"]
@@ -174,6 +176,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         // Lateral references, aggregate UDF nesting, typed literals, angle and
         // lambda overloads, geography parsers, and extended networking.
+        25,84,86,89,90,91,96,101,105,123,143,145,
         14055,14120,93,
         11002,13027,13028,14035,14014,14015,
         178,175,14119,14117,14046,13015,13011,144,14032,14103,14104,198,14110,183,26,13024,14131,
@@ -1258,6 +1261,7 @@ impl Analyzer {
     fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
+            kind @ (113|222)=>self.private_scan(node,kind)?,
             177 => {
                 let mut cols=self.expressions("w_1213_9",node)?;
                 cols.retain(|(id,_)|ids.contains(id));
@@ -1698,7 +1702,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for entry in &entries {
         println!("{entry}")
     }
-    assert_eq!((functions.len(), entries.len()), (596, 1168));
+    assert_eq!((functions.len(), entries.len()), (626, 1240));
     Ok(())
 }
 
