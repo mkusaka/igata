@@ -1,0 +1,96 @@
+use igata_guest::{ComponentCall, ComponentValue as V, Instance, Limits, Trap};
+use std::task::Poll::{Pending, Ready};
+use V::{Handle, Unsigned as N};
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    assert_eq!(vm.component_channel("sum", 1), Err(Trap::InvalidArguments));
+    assert_eq!(vm.component_channel("missing", 0), Err(Trap::UnknownExport));
+    let (r, w) = vm.component_channel("sum", 0).unwrap();
+    assert_eq!(vm.component_write(w, &[N(1)]), Ok(Pending));
+    assert_eq!(vm.component_write(r, &[N(1)]), Err(Trap::InvalidReference));
+    assert_eq!(vm.component_read(w, 1), Err(Trap::InvalidReference));
+    let ComponentCall::Pending(token) = vm.component_start("sum", &[Handle(r)]).unwrap() else {
+        panic!("read should suspend")
+    };
+    assert_eq!(vm.component_close(r), Err(Trap::InvalidReference));
+    assert_eq!(vm.component_write(w, &[]), Err(Trap::InvalidArguments));
+    assert_eq!(vm.component_write(w, &[N(1), N(1 << 32)]), Err(Trap::InvalidArguments));
+    assert_eq!(vm.component_write(w, &[N(1)]), Ok(Ready(Some(1))));
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.component_write(w, &[N(2), N(39), N(99)]), Ok(Ready(Some(2))));
+    assert_eq!(vm.component_write(w, &[N(99)]), Ok(Pending));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(42)))));
+    assert_eq!(vm.component_write(w, &[N(99)]), Ok(Ready(None)));
+    vm.component_close(w).unwrap();
+    assert_eq!(vm.component_close(w), Err(Trap::InvalidReference));
+
+    for n in 0..3 {
+        let (r, w) = vm.component_channel("sum", 0).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("sum", &[Handle(r)]).unwrap() else {
+            panic!()
+        };
+        if n > 0 {
+            assert_eq!(vm.component_write(w, &vec![N(7); n]), Ok(Ready(Some(n))));
+        }
+        vm.component_close(w).unwrap();
+        assert!(matches!(vm.component_poll(token, false).unwrap(),
+            ComponentCall::Ready(Some(N(status))) if status == (n as u64 * 16 + 1)));
+    }
+
+    let (r, w) = vm.component_channel("probe", 0).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("probe", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(vm.component_write(w, &[N(42)]), Ok(Pending));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+    assert_eq!(vm.component_write(w, &[N(42)]), Ok(Ready(Some(1))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(42)))));
+    vm.component_close(w).unwrap();
+
+    let (r, w) = vm.component_channel("text", 0).unwrap();
+    assert_eq!(vm.component_close(w), Err(Trap::InvalidReference));
+    let ComponentCall::Pending(token) = vm.component_start("text", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    vm.rt.collect(&[]).unwrap();
+    let text = V::String("awaited 🌲".into());
+    assert_eq!(vm.component_write(w, &[N(1)]), Err(Trap::InvalidArguments));
+    assert_eq!(vm.component_write(w, &[text.clone(), text.clone()]), Err(Trap::InvalidArguments));
+    assert_eq!(vm.component_write(w, std::slice::from_ref(&text)), Ok(Ready(Some(1))));
+    assert_eq!(vm.component_write(w, &[N(2)]), Err(Trap::InvalidReference));
+    vm.component_close(w).unwrap();
+    vm.rt.collect(&[]).unwrap();
+    assert!(matches!(vm.component_poll(token, false).unwrap(),
+        ComponentCall::Ready(Some(v)) if v == text));
+
+    // The readable end is moved to a sibling with a separate memory and
+    // handle namespace. Its writer stays in the original export's scope.
+    let (r, w) = vm.component_channel("sum", 0).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("nested", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    assert_eq!(vm.component_write(w, &[N(71)]), Ok(Ready(Some(1))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(71)))));
+    vm.component_close(w).unwrap();
+
+    // Allocate every destination before filling any. A collection must keep
+    // both empty cells and populated cells reachable through parked tasks.
+    let mut tasks = Vec::new();
+    for i in 0..32 {
+        let (r, w) = vm.component_channel("text", 0).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("text", &[Handle(r)]).unwrap() else {
+            panic!()
+        };
+        tasks.push((token, w, V::String(format!("async {i} 🌲"))));
+    }
+    for (_, w, text) in tasks.iter().rev() {
+        assert_eq!(vm.component_write(*w, std::slice::from_ref(text)), Ok(Ready(Some(1))));
+        vm.component_close(*w).unwrap();
+        vm.rt.collect(&[]).unwrap();
+    }
+    for (token, _, expected) in tasks {
+        assert!(matches!(vm.component_poll(token, false).unwrap(),
+            ComponentCall::Ready(Some(v)) if v == expected));
+    }
+}

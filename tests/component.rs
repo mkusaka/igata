@@ -463,6 +463,11 @@ fn gc_channel_buffers_survive_collection() {
 }
 
 #[test]
+fn live_host_stream_and_future_inputs() {
+    run_fixture("live-input", include_str!("fixtures/live-input.in"));
+}
+
+#[test]
 fn mixed_streams_copy_both_directions_with_nonzero_offsets() {
     run_fixture(
         "gc-mixed-stream",
