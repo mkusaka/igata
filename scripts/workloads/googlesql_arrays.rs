@@ -229,11 +229,14 @@ impl Call {
                 let mut n = 0;
                 let mut total = 0i128;
                 let mut sum = None;
+                let mut unsigned=false;
                 for v in values {
                     n += 1;
                     match v {
                         Int(i) => total += i128::from(*i),
-                        Double(f) => *sum.get_or_insert(0.0) += f.get(),
+                        Int32(i)=>total+=i128::from(*i),
+                        Uint32(_)|Uint64(_)=>{unsigned=true;total+=widths::integer(v).unwrap()},
+                        Double(f)|Float32(f) => *sum.get_or_insert(0.0) += f.get(),
                         _ => return Err("unsupported array reduction".into()),
                     }
                 }
@@ -243,6 +246,8 @@ impl Call {
                     values::arithmetic(sum.unwrap_or(total as f64) / f64::from(n), items)?
                 } else if let Some(f) = sum {
                     values::arithmetic(f, items)?
+                } else if unsigned {
+                    Uint64(total.try_into().map_err(|_|"UINT64 arithmetic error")?)
                 } else {
                     Int(total.try_into().map_err(|_| "INT64 arithmetic error")?)
                 }
