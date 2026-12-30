@@ -302,3 +302,94 @@ fn public_supertypes_can_follow_their_subtype_in_the_client() {
         }
     }
 }
+
+#[test]
+fn abstract_exports_preserve_heap_references_across_binary_and_text_inputs() {
+    let root = Temp::new("abstract-heaps");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+      (export "x" (type extern))
+      (export "v" (type i31)))"#
+            .into(),
+    );
+    let path = root.0.join("in.wasm");
+    let client = r#"(module
+        (import "p" "x" (type $handle (sub extern)))
+        (import "p" "v" (type $value (sub eq)))
+        (type (func (result i32)))
+        (func (export "run") (type 2) (local (ref null $handle))
+            ref.null 0 local.set 0 local.get 0 ref.is_null
+            i32.const 41 ref.i31 ref.test (ref $value)
+            i32.const 40 i32.add i32.add))"#;
+    for invalid in [
+        client.replace("sub extern", "sub any"),
+        client.replace("sub eq", "sub struct"),
+        client.replace("ref.null 0", "struct.new_default 0"),
+        client.replace("ref.null 0", "struct.new_default $handle"),
+    ] {
+        fs::write(&path, invalid).unwrap();
+        assert!(igata::generate(&path, &root.0.join("bad"), &opts).is_err());
+    }
+    fs::write(&path, client).unwrap();
+    execute(&root, &opts, false);
+    let mut provider = b"\0asm\x01\0\0\0".to_vec();
+    provider.extend([7, 9, 2, 1, b'x', 5, 0x6f, 1, b'v', 5, 0x6c]);
+    opts.type_providers
+        .insert("p".into(), igata::type_provider(&provider).unwrap());
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    let code = &[
+        1, 1, 0x63, 0, 0xd0, 0, 0x21, 0, 0x20, 0, 0xd1, 0x41, 41, 0xfb, 28, 0xfb, 20, 1, 0x41, 40,
+        0x6a, 0x6a, 0xb,
+    ];
+    for (id, part) in [
+        (
+            2,
+            &[
+                2, 1, b'p', 1, b'x', 5, 0, 0x6f, 1, b'p', 1, b'v', 5, 0, 0x6d,
+            ][..],
+        ),
+        (1, &[1, 0x60, 0, 1, 0x7f]),
+        (3, &[1, 2]),
+        (7, &[1, 3, b'r', b'u', b'n', 0, 0]),
+    ] {
+        bytes.extend([id, part.len() as u8]);
+        bytes.extend(part);
+    }
+    bytes.extend([10, 2 + code.len() as u8, 1, code.len() as u8]);
+    bytes.extend(code);
+    opts.binary_draft = "type-imports".into();
+    fs::write(&path, bytes).unwrap();
+    execute(&root, &opts, true);
+}
+
+#[test]
+fn concrete_layout_and_abstract_export_share_the_type_index_space() {
+    let root = Temp::new("abstract-mixed");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module
+      (type $parent (sub (struct)))
+      (type $child (sub final $parent (struct (field i32))))
+      (export "child" (type $child))
+      (export "x" (type (shared noextern)))
+      (export "n" (type none)))"#
+            .into(),
+    );
+    fs::write(
+        root.0.join("in.wasm"),
+        r#"(module
+        (import "p" "x" (type $handle (sub (shared extern))))
+        (import "p" "child" (type $record (sub struct)))
+        (import "p" "n" (type $n (sub array)))
+        (type (func (result i32)))
+        (func (export "run") (type 3)
+            ref.null $handle ref.is_null
+            ref.null 2 ref.is_null i32.add
+            i32.const 40 struct.new 1 struct.get 1 0 i32.add))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
+}

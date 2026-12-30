@@ -766,6 +766,23 @@ impl wasm_encoder::reencode::Reencode for Relocate {
             wasm_encoder::reencode::Error::UserError(std::io::Error::other("type index overflow"))
         })
     }
+    fn heap_type(
+        &mut self,
+        heap: HeapType,
+    ) -> Result<wasm_encoder::HeapType, wasm_encoder::reencode::Error<Self::Error>> {
+        let heap = if let HeapType::Concrete(index) = heap
+            && let Some(i) = index.as_module_index()
+            && let Some(a) = self.indices.heaps.get(&i)
+        {
+            HeapType::Abstract {
+                shared: a.shared,
+                ty: a.ty,
+            }
+        } else {
+            heap
+        };
+        wasm_encoder::reencode::utils::heap_type(self, heap)
+    }
     fn parse_type_section(
         &mut self,
         to: &mut wasm_encoder::TypeSection,
@@ -811,22 +828,10 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
                 if s.read_u8()? != 5 || s.read_u8()? != 0 {
                     return Err("invalid binary type import".into());
                 }
-                let bound = s.read_var_s33()?;
-                let shared = bound == -27;
-                let ty = match if shared { s.read_var_s33()? } else { bound } {
-                    -18 => "any",
-                    -19 => "eq",
-                    -21 => "struct",
-                    -22 => "array",
-                    -16 => "func",
-                    -24 => "cont",
-                    _ => return Err("unsupported type import bound".into()),
+                let HeapType::Abstract { shared, ty } = s.read()? else {
+                    return Err("unsupported type import bound".into());
                 };
-                let ty = if shared {
-                    format!("(shared {ty})")
-                } else {
-                    ty.to_owned()
-                };
+                let ty = type_link::Abstract { shared, ty };
                 write!(imports, "(import {module} {name} (type $t{i} (sub {ty})))")?;
             }
             done(&s)?;
@@ -834,6 +839,11 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
             let (text, indices) = type_link::expand(&imports, providers)?;
             let linked = wat::parse_str(text)?;
             let mut section = BinaryReader::new(&linked[8..], 8);
+            if section.eof() && !indices.heaps.is_empty() {
+                total = 0;
+                relocate = Some(Relocate { indices, groups: 0 });
+                continue;
+            }
             if section.read_u8()? != 1 {
                 return Err("missing imported types".into());
             }
@@ -920,7 +930,7 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
                 let name = s.read_string()?;
                 match s.read_u8()? {
                     5 => {
-                        let idx = usize::try_from(s.read_var_s33()?)?;
+                        let idx = s.read::<HeapType>()?;
                         if exports.insert(name, idx).is_some() {
                             return Err("duplicate type export".into());
                         }
@@ -952,13 +962,21 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
         }
         result.push(')');
     }
-    for (name, index) in exports {
-        if index >= fields.len() {
-            return Err("type export out of bounds".into());
-        }
+    for (name, heap) in exports {
+        let target = match heap {
+            HeapType::Abstract { shared, ty } => type_link::Abstract { shared, ty }.to_string(),
+            HeapType::Concrete(i) => {
+                let index = i.as_module_index().ok_or("invalid type export")? as usize;
+                if index >= fields.len() {
+                    return Err("type export out of bounds".into());
+                }
+                format!("$provider_{index}")
+            }
+            HeapType::Exact(_) => return Err("exact type export is not a heap layout".into()),
+        };
         write!(
             result,
-            "(export {} (type $provider_{index}))",
+            "(export {} (type {target}))",
             quoted(name.as_bytes())
         )?;
     }

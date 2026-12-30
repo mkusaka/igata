@@ -70,6 +70,75 @@ fn name(s: &str) -> Res<&str> {
     }
     Ok(s)
 }
+// An abstract export has no definition in the linked module. Its consumers
+// refer directly to the exported heap type, preserving the nullable bit.
+#[derive(Clone, Copy)]
+pub(super) struct Abstract {
+    pub(super) shared: bool,
+    pub(super) ty: wasmparser::AbstractHeapType,
+}
+impl Abstract {
+    const NAMES: &[(wasmparser::AbstractHeapType, &'static str)] = {
+        use wasmparser::AbstractHeapType::*;
+        &[
+            (Any, "any"),
+            (Eq, "eq"),
+            (Struct, "struct"),
+            (Array, "array"),
+            (I31, "i31"),
+            (None, "none"),
+            (Extern, "extern"),
+            (NoExtern, "noextern"),
+            (Func, "func"),
+            (NoFunc, "nofunc"),
+            (Cont, "cont"),
+            (NoCont, "nocont"),
+            (Exn, "exn"),
+            (NoExn, "noexn"),
+        ]
+    };
+    fn parse(tokens: &[&str]) -> Res<Self> {
+        let (kind, shared) = match tokens {
+            [kind] => (*kind, false),
+            ["(", "shared", kind, ")"] => (*kind, true),
+            _ => return Err("expected an abstract heap type".into()),
+        };
+        let &(ty, _) = Self::NAMES
+            .iter()
+            .find(|(_, name)| *name == kind)
+            .ok_or("unknown abstract heap type")?;
+        Ok(Self { shared, ty })
+    }
+    fn admits(self, actual: Self) -> bool {
+        use wasmparser::AbstractHeapType::*;
+        self.shared == actual.shared
+            && (self.ty == actual.ty
+                || matches!(
+                    (actual.ty, self.ty),
+                    (Eq | Struct | Array | I31 | None, Any)
+                        | (Struct | Array | I31 | None, Eq)
+                        | (None, Struct | Array | I31)
+                        | (NoExtern, Extern)
+                        | (NoFunc, Func)
+                        | (NoCont, Cont)
+                        | (NoExn, Exn)
+                ))
+    }
+}
+impl std::fmt::Display for Abstract {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let &(_, name) = Self::NAMES
+            .iter()
+            .find(|(ty, _)| *ty == self.ty)
+            .ok_or(std::fmt::Error)?;
+        if self.shared {
+            write!(f, "(shared {name})")
+        } else {
+            f.write_str(name)
+        }
+    }
+}
+
 // The wrappers are retained verbatim. Their operand determines the
 // abstract heap bound, including the shared and private heap distinction.
 fn composite<'a>(tokens: &[&'a str]) -> Res<(&'a str, bool)> {
@@ -87,6 +156,7 @@ fn composite<'a>(tokens: &[&'a str]) -> Res<(&'a str, bool)> {
 }
 
 struct Layout<'a> {
+    heap: Abstract,
     name: &'a str,
     tokens: Vec<&'a str>,
 }
@@ -132,9 +202,14 @@ fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
         }
     }
     for field in &fields {
-        if let ["(", "export", key, "(", "type", id, ")", ")"] = field.tokens.as_slice() {
-            let body = types.get(name(id)?).ok_or("unknown exported type")?;
-            composite(body)?;
+        let ["(", "export", key, "(", "type", ty @ .., ")", ")"] = field.tokens.as_slice() else {
+            continue;
+        };
+        let layout = if let [id] = ty
+            && id.starts_with('$')
+        {
+            let body = types.get(id).ok_or("unknown exported type")?;
+            let (kind, shared) = composite(body)?;
             if body.iter().enumerate().any(|(i, t)| {
                 let binding = i > 0 && matches!(body[i - 1], "field" | "param");
                 (t.starts_with('$') && !binding && !types.contains_key(t))
@@ -142,18 +217,23 @@ fn exports(s: &str) -> Res<BTreeMap<String, Layout<'_>>> {
             }) {
                 return Err("type export requires named provider references".into());
             }
-            if exports
-                .insert(
-                    string(key)?,
-                    Layout {
-                        name: id,
-                        tokens: body.to_vec(),
-                    },
-                )
-                .is_some()
-            {
-                return Err("duplicate type export".into());
+            Layout {
+                name: id,
+                tokens: body.to_vec(),
+                heap: Abstract {
+                    shared,
+                    ..Abstract::parse(&[kind])?
+                },
             }
+        } else {
+            Layout {
+                name: "",
+                tokens: vec![],
+                heap: Abstract::parse(ty)?,
+            }
+        };
+        if exports.insert(string(key)?, layout).is_some() {
+            return Err("duplicate type export".into());
         }
     }
     Ok(exports)
@@ -202,7 +282,10 @@ fn private_closure(source: &str, providers: &BTreeMap<String, String>) -> Res<Op
         }
         let mut work = Vec::new();
         for k in keys {
-            work.push(public.get(&k).ok_or("unresolved type import")?.name);
+            let target = public.get(&k).ok_or("unresolved type import")?;
+            if !target.name.is_empty() {
+                work.push(target.name);
+            }
         }
         let mut seen = BTreeSet::new();
         let mut extra = String::new();
@@ -268,17 +351,22 @@ fn private_closure(source: &str, providers: &BTreeMap<String, String>) -> Res<Op
 #[derive(Default)]
 pub(super) struct Relocation {
     public: Vec<u32>,
-    hidden: u32,
+    local_start: u32,
+    pub(super) heaps: BTreeMap<u32, Abstract>,
+    names: BTreeMap<String, Abstract>,
 }
 impl Relocation {
     pub(super) fn index(&self, i: u32) -> Option<u32> {
-        self.public
-            .get(i as usize)
-            .copied()
-            .or_else(|| i.checked_add(self.hidden))
+        if self.heaps.contains_key(&i) {
+            return None;
+        }
+        self.public.get(i as usize).copied().or_else(|| {
+            i.checked_sub(self.public.len() as u32)?
+                .checked_add(self.local_start)
+        })
     }
     pub(super) fn identity(&self) -> bool {
-        self.public.is_empty() && self.hidden == 0
+        self.public.is_empty() && self.local_start == 0
     }
 }
 
@@ -323,18 +411,31 @@ fn relocate(source: &str, relocation: &Relocation) -> Res<String> {
                 prev[0],
                 "array.copy" | "array.new_array" | "cont.bind" | "ref.freeze"
             );
-        if index && matches!(token.kind, TokenKind::Integer(_)) {
+        let heap_position = matches!(prev[1], "ref" | "null" | "ref.null");
+        if index
+            && word.starts_with('$')
+            && let Some(ty) = relocation.names.get(word)
+        {
+            if !heap_position {
+                return Err("abstract type requires a heap operand".into());
+            }
+            write!(linked, "{ty}")?;
+        } else if index && matches!(token.kind, TokenKind::Integer(_)) {
             let n = word.replace('_', "");
             let i = if let Some(h) = n.strip_prefix("0x") {
                 u32::from_str_radix(h, 16)?
             } else {
                 n.parse()?
             };
-            write!(
-                linked,
-                "{}",
-                relocation.index(i).ok_or("type index overflow")?
-            )?;
+            if heap_position && let Some(ty) = relocation.heaps.get(&i) {
+                write!(linked, "{ty}")?;
+            } else {
+                write!(
+                    linked,
+                    "{}",
+                    relocation.index(i).ok_or("invalid concrete type index")?
+                )?;
+            }
         } else {
             linked.push_str(word);
         }
@@ -373,6 +474,8 @@ fn link_named(
     }
     let mut fields = fields(source)?;
     let mut imports = Vec::new();
+    let mut relocation = Relocation::default();
+    let mut type_names = std::collections::BTreeSet::new();
     // Resolve names only inside the provider namespace. A same-spelled
     // consumer declaration cannot satisfy a missing import.
     let mut aliases = BTreeMap::new();
@@ -393,6 +496,14 @@ fn link_named(
             };
             let index = imports.len();
             imports.push((pos, module.clone(), parent));
+            if !type_names.insert(*id) {
+                return Err("duplicate type import name".into());
+            }
+            if def.name.is_empty() {
+                relocation.heaps.insert(u32::try_from(index)?, def.heap);
+                relocation.names.insert(id.to_string(), def.heap);
+                continue;
+            }
             aliases
                 .entry(module)
                 .or_insert_with(BTreeMap::new)
@@ -424,26 +535,37 @@ fn link_named(
     }
     let mut indices = vec![0; imports.len()];
     let mut arranged = Vec::with_capacity(order.len());
-    for (dest, &src) in order.iter().enumerate() {
-        indices[src] = u32::try_from(dest)?;
+    for &src in &order {
+        indices[src] = relocation.local_start;
+        if !relocation.heaps.contains_key(&u32::try_from(src)?) {
+            relocation.local_start = relocation
+                .local_start
+                .checked_add(1)
+                .ok_or("type count overflow")?;
+        }
         arranged.push(std::mem::take(&mut fields[imports[src].0].tokens));
     }
     for ((pos, _, _), tokens) in imports.iter().zip(arranged) {
         fields[*pos].tokens = tokens;
     }
+    let mut positions = vec![0; order.len()];
+    for (rank, &original) in order.iter().enumerate() {
+        positions[original] = rank;
+    }
     for map in aliases.values_mut() {
         for (pos, _) in map.values_mut() {
-            *pos = imports[indices[*pos] as usize].0;
+            *pos = imports[positions[*pos]].0;
         }
     }
     indices.truncate(indices.len() - hidden as usize);
-    if hidden == 0 && indices.iter().enumerate().all(|(i, &v)| v as usize == i) {
-        indices.clear();
+    if hidden == 0
+        && relocation.heaps.is_empty()
+        && indices.iter().enumerate().all(|(i, &v)| v as usize == i)
+    {
+        relocation.local_start = 0;
+    } else {
+        relocation.public = indices;
     }
-    let relocation = Relocation {
-        public: indices,
-        hidden,
-    };
     let mut out = String::new();
     let mut at = 0;
     let mut group_end = 0;
@@ -467,23 +589,23 @@ fn link_named(
                 return Err("type imports must precede type definitions".into());
             }
             let ty = name(id)?;
-            let (constraint, shared_bound) = match bound {
-                [] => ("any", false),
-                ["(", "sub", t, ")"] => (*t, false),
-                ["(", "sub", "(", "shared", t, ")", ")"] => (*t, true),
+            let bound = match bound {
+                [] => Abstract::parse(&["any"])?,
+                ["(", "sub", heap @ .., ")"] => Abstract::parse(heap)?,
                 _ => return Err("invalid type import bound".into()),
             };
-            if !matches!(
-                constraint,
-                "any" | "eq" | "struct" | "array" | "func" | "cont"
-            ) {
-                return Err("invalid type import bound".into());
-            }
             let def = catalog
                 .get(&string(module)?)
                 .and_then(|x| x.get(&string(key).ok()?))
                 .ok_or("unresolved type import")?;
             out.push_str(&source[at..field.start]);
+            if !bound.admits(def.heap) {
+                return Err("provider type does not satisfy the import bound".into());
+            }
+            if def.name.is_empty() {
+                at = field.end;
+                continue;
+            }
             let names = &aliases[&string(module)?];
             let mut body = String::new();
             let inside = pos <= group_end && group_end != 0;
@@ -508,16 +630,6 @@ fn link_named(
             if inside && group_end == pos {
                 out.push(')');
             }
-            // A synthetic witness function would make out-of-range numeric
-            // function references observable. Closed layouts need only this test.
-            let (kind, shared) = composite(&def.tokens)?;
-            let matches = match constraint {
-                "any" | "eq" => matches!(kind, "array" | "struct"),
-                _ => kind == constraint,
-            };
-            if !matches || shared_bound != shared {
-                return Err("provider type does not satisfy the import bound".into());
-            }
             at = field.end;
         } else if pos < group_end {
             return Err("recursive type imports must be contiguous".into());
@@ -533,6 +645,58 @@ fn link_named(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary_abstract_exports_obey_the_same_bounds_as_text() {
+        for (code, kind, bound) in [
+            (0x75, "nocont", "cont"),
+            (0x74, "noexn", "exn"),
+            (0x73, "nofunc", "func"),
+            (0x72, "noextern", "extern"),
+            (0x71, "none", "array"),
+            (0x70, "func", "func"),
+            (0x6f, "extern", "extern"),
+            (0x6e, "any", "any"),
+            (0x6d, "eq", "any"),
+            (0x6c, "i31", "eq"),
+            (0x6b, "struct", "eq"),
+            (0x6a, "array", "any"),
+            (0x69, "exn", "exn"),
+            (0x68, "cont", "cont"),
+        ] {
+            for shared in [false, true] {
+                let mut binary = b"\0asm\x01\0\0\0".to_vec();
+                binary.extend([7, 5 + u8::from(shared), 1, 1, b'h', 5]);
+                if shared {
+                    binary.push(0x65);
+                }
+                binary.push(code);
+                let catalog =
+                    BTreeMap::from([("p".into(), crate::type_provider(&binary).unwrap())]);
+                let client = |shared| {
+                    let bound = if shared {
+                        format!("(shared {bound})")
+                    } else {
+                        bound.to_owned()
+                    };
+                    format!(
+                        r#"(module (import "p" "h" (type $x (sub {bound})))
+                       (func (param (ref null $x)) ref.null 0 drop))"#
+                    )
+                };
+                let linked = link(&client(shared), &catalog).unwrap();
+                let kind = if shared {
+                    format!("(shared {kind})")
+                } else {
+                    kind.to_owned()
+                };
+                assert!(linked.contains(&format!("ref.null {kind}")));
+                assert!(linked.contains(&format!("(ref null {kind})")));
+                wat::parse_str(linked).unwrap();
+                assert!(link(&client(!shared), &catalog).is_err());
+            }
+        }
+    }
 
     #[test]
     fn recursion_uses_provider_scopes_and_preserves_field_names() {

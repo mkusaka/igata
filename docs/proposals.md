@@ -172,6 +172,11 @@ draft binary encodings are outside these tests.
   and ignores provider code. Imports precede local type definitions.
   The implicit bound is `(sub any)`. Use `(sub func)` for function layouts
   and `(sub cont)` for [continuations](../tests/private_types.rs).
+  An abstract provider export such as `(export "Handle" (type extern))`
+  satisfies a matching `(sub extern)` import. WAT and binary linking
+  substitute the heap type in reference positions, preserving nullability
+  without adding a dummy layout. Checks cover top types, bottom types,
+  intermediate GC types and separate shared and private heaps.
   The linker exposes concrete layouts after linking. It does not
   implement dynamic type identity.
 - [JIT interface](../tests/guests/environment_live.wat) supports runtime
