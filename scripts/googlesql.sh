@@ -143,11 +143,16 @@ fi
     --entry w_5_38 \
     --entry w_1570_132 --entry w_1570_136 --entry w_1570_159 --entry w_1570_160 --entry w_1572_164 --entry w_1572_165 \
     --entry w_1572_52 --entry w_1572_85 \
+    --entry w_1265_5 --entry w_1271_11 --entry w_1271_13 --entry w_1273_10 --entry w_1273_14 --entry w_1273_23 \
+    --entry w_1273_8 --entry w_1275_5 --entry w_1277_12 --entry w_1277_14 --entry w_1277_18 --entry w_1277_20 \
+    --entry w_1277_22 --entry w_1277_24 --entry w_1277_26 --entry w_1277_32 --entry w_1277_36 --entry w_1277_37 \
+    --entry w_1277_38 --entry w_1277_40 --entry w_1279_12 --entry w_1279_8 --entry w_1281_15 --entry w_1281_9 \
+    --entry w_1301_10 --entry w_1301_21 \
     --entry w_10_19 --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
 python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
 python3 scripts/workloads/googlesql_unicode.py "$out/src"
-cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths}.rs "$out/src/"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,binary_functions,decimal,decimal_math,json,temporal,procedures,format,conflict,sample,schema,template,regex,vectors,strings,interval,range,maps,map_literal,distribution,printer,unicode,proto,graph,widths,recognize}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"

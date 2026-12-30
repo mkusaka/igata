@@ -2,6 +2,8 @@
 use super::*;
 #[path = "googlesql_graph.rs"]
 mod graph;
+#[path="googlesql_recognize.rs"]
+pub(super) mod recognize;
 #[path = "googlesql_map_literal.rs"]
 mod map_literal;
 #[path = "googlesql_mutation.rs"]
@@ -149,6 +151,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         181, // Property graph DDL, directed patterns, paths and graph operators.
         14009, 14037, 14042, 14060, 14063, 14064, 14070, 14068,
         // UUID, proto wrappers and fields, nested arrays.
+        // MATCH_RECOGNIZE and caller-provided session attributes.
+        14069,168,
         13016, 14056, 29, 14058, 83, 13002, 13003, 13013, 13014, 14084, 15001, 74, 120, 14044, 14127,
         14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030, 14029, 13021, 14028,
         14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026, 14027, 14048, 14128,
@@ -162,6 +166,10 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
+    let mut row_keyword=language.clone();
+    row_keyword.extend(encode(18,b"MATCH_RECOGNIZE"));
+    row_keyword.extend([24,1]);
+    register(vm,"w_742_9",&row_keyword)?;
     let mut graph_keyword = language.clone();
     graph_keyword.extend(encode(18, b"GRAPH_TABLE"));
     graph_keyword.extend([24, 1]);
@@ -188,6 +196,7 @@ pub(super) struct Analyzer {
     table_functions: BTreeMap<String, Rc<TableFunction>>,
     templates: BTreeMap<String, template::Template>,
     graphs: BTreeMap<String, graph::Graph>,
+    pub(super) session:Rc<Session>,
     routines: BTreeMap<String, Rc<Expr>>,
     arguments: Vec<String>,
     routine_owners: Vec<Handle>,
@@ -273,6 +282,7 @@ impl Analyzer {
             table_functions: BTreeMap::new(),
             templates: BTreeMap::new(),
             graphs: BTreeMap::new(),
+            session:Rc::default(),
             routines: BTreeMap::new(),
             arguments: vec![],
             routine_owners: vec![],
@@ -571,7 +581,11 @@ impl Analyzer {
                 Expr::Function("$make_map".into(), args)
             }
             9 => {
-                let (name, args, safe) = self.function(node)?;
+                let (name, mut args, safe) = self.function(node)?;
+                if name=="session_user" {return Ok(Expr::Literal(Text(self.session.user.clone())))}
+                if name=="secure_context" {
+                    return Ok(Expr::Context(self.session.clone(),Box::new(args.pop().ok_or("missing context key")?)))
+                }
                 if let Some(body) = self.routines.get(&name.to_ascii_lowercase()) {
                     return Ok(Expr::User(body.clone(), args, safe));
                 }
@@ -1016,6 +1030,7 @@ impl Analyzer {
     fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
+            266 => self.match_scan(node)?,
             20 => Op::Single,
             32 => self.sample(node)?,
             82 => self.tvf_call(node)?,
