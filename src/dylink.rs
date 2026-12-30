@@ -34,6 +34,8 @@ impl Default for Layout {
 pub struct Allocation {
     pub memory_base: u64,
     pub table_base: u64,
+    /// Byte offset within one agent's TLS block.
+    pub tls_offset: Option<u64>,
 }
 
 /// A closed core module and its load map in dependency initialization order.
@@ -42,6 +44,9 @@ pub struct Image {
     pub wasm: Vec<u8>,
     pub libraries: Vec<(String, Allocation)>,
     pub heap_base: u64,
+    pub tls_base: u64,
+    pub tls_bytes: u64,
+    pub tls_alignment: u64,
 }
 
 /// Resolve the root and its transitive `dylink.0` dependencies. Each selected
@@ -66,6 +71,7 @@ struct Library<'a> {
     imported_funcs: Vec<&'a str>,
     imported_globals: Vec<&'a str>,
     globals: Vec<GlobalType>,
+    constants: BTreeMap<u32,u64>,
     imports: Vec<Import<'a>>,
     exports: BTreeMap<&'a str, (Kind, u32)>,
     start: Option<u32>,
@@ -187,7 +193,18 @@ impl<'a> Library<'a> {
                 }
                 Payload::GlobalSection(s) => {
                     for g in s {
-                        lib.globals.push(g?.ty);
+                        use wasmparser::Operator;
+                        let g=g?;
+                        let mut reader=g.init_expr.get_operators_reader();
+                        let literal=match reader.read()? {
+                            Operator::I32Const{value}=>Some(u64::from(value as u32)),
+                            Operator::I64Const{value}=>Some(value as u64),
+                            _=>None,
+                        };
+                        if let Some(n)=literal && !g.ty.mutable && matches!(reader.read()?,Operator::End) {
+                            lib.constants.insert(lib.globals.len() as u32,n);
+                        }
+                        lib.globals.push(g.ty);
                     }
                 }
                 Payload::ExportSection(s) => {
@@ -207,6 +224,14 @@ impl<'a> Library<'a> {
             }
         }
         Ok(lib)
+    }
+
+    fn constant(&self, name:&str) -> Res<Option<u64>> {
+        match self.exports.get(name) {
+            None => Ok(None),
+            Some((Kind::Global,i)) if self.constants.contains_key(i) => Ok(Some(self.constants[i])),
+            _ => Err(format!("expected an immutable integer constant for {name}").into())
+        }
     }
 
     fn function(&self, i: u32) -> &FuncType {
@@ -389,6 +414,7 @@ struct Loader {
     bindings: BTreeMap<(usize, String), usize>,
     elements: String,
     fixups: String,
+    tls_fixups: String,
     exports: String,
 }
 
@@ -518,8 +544,8 @@ impl Loader {
                 if let Some(provider) = target {
                     let source = &libs[provider];
                     let flags = source.flags.get(name).copied().unwrap_or_else(Flags::empty);
-                    if flags.contains(Flags::TLS) {
-                        return Err("TLS requires a thread-local loader".into());
+                    if flags.contains(Flags::TLS) && (flags.contains(Flags::ABSOLUTE) || import.module!="GOT.mem") {
+                        return Err("invalid TLS symbol kind".into());
                     }
                     match (import.module, source.exports[name]) {
                         ("GOT.func", (Kind::Func, function)) => {
@@ -545,10 +571,16 @@ impl Loader {
                                 self.imports,
                                 "(import \"env\" \"{field}\" (global $got_{field} (mut {ty})))"
                             )?;
-                            writeln!(
-                                self.fixups,
-                                "global.get $r{reference} {ty}.const {base} {ty}.add global.set $got_{field}"
-                            )?;
+                            if flags.contains(Flags::TLS) {
+                                let offset=source.at.tls_offset.ok_or("TLS symbol lacks size metadata")?;
+                                writeln!(self.tls_fixups,
+                                    "local.get 0 {ty}.const {offset} {ty}.add global.get $r{reference} {ty}.add global.set $got_{field}")?;
+                            } else {
+                                writeln!(
+                                    self.fixups,
+                                    "global.get $r{reference} {ty}.const {base} {ty}.add global.set $got_{field}"
+                                )?;
+                            }
                         }
                         _ => return Err(format!("wrong symbol kind for {name}").into()),
                     }
@@ -581,7 +613,15 @@ fn build(root: &str, libraries: &[(&str, &[u8])], layout: Layout) -> Res<Image> 
     let mut stack = layout.stack_bytes;
     reserve(&mut stack, 0, 4)?;
     let mut address = stack;
+    let mut tls_bytes=0;
+    let mut tls_alignment=1;
     for lib in &mut libs {
+        if let Some(size)=lib.constant("__tls_size")? && size!=0 {
+            let align=lib.constant("__tls_align")?.unwrap_or(1);
+            if !align.is_power_of_two() { return Err("invalid TLS alignment".into()); }
+            tls_alignment=tls_alignment.max(align);
+            lib.at.tls_offset=Some(reserve(&mut tls_bytes,size,align.trailing_zeros())?);
+        }
         lib.at.memory_base = reserve(&mut address, u64::from(lib.size.0), lib.alignment.0)?;
         lib.at.table_base = reserve(
             &mut loader.next_slot,
@@ -605,6 +645,7 @@ fn build(root: &str, libraries: &[(&str, &[u8])], layout: Layout) -> Res<Image> 
             }
         }
     }
+    let tls_base=reserve(&mut address,tls_bytes,tls_alignment.trailing_zeros())?;
     let heap_base = reserve(&mut address, layout.heap_bytes, 4)?;
     let word = loader.memory.word();
     if word == "i32" && (address > 1u64 << 32 || heap_base >= 1u64 << 32) {
@@ -678,7 +719,43 @@ fn build(root: &str, libraries: &[(&str, &[u8])], layout: Layout) -> Res<Image> 
         let reference = loader.require(root_id, symbol, keyword, &ty)?;
         writeln!(loader.exports, "(export {name} ({keyword} $r{reference}))")?;
     }
+    let agent=tls_bytes!=0 && loader.memory.shared==Some(true);
+    if tls_bytes!=0 {
+        if !agent { return Err("per-thread TLS requires shared memory".into()); }
+        let mut init=String::new();
+        for (id,lib) in libs.iter().enumerate() {
+            let Some(offset)=lib.at.tls_offset else {continue};
+            let Some(&(Kind::Func,i))=lib.exports.get("__wasm_init_tls") else {
+                return Err("missing __wasm_init_tls".into());
+            };
+            let signature=sig(lib.function(i));
+            if signature!=format!(" (param {word})") {return Err("invalid TLS initializer".into());}
+            let reference=loader.require(id,"__wasm_init_tls","func",&signature)?;
+            writeln!(init,"local.get 0 {word}.const {offset} {word}.add call $r{reference}")?;
+        }
+        // Growth returns the old page count atomically even when multiple
+        // agents prepare at once. Round the TLS base independently of the
+        // chosen stack size and keep the stack pointer 16-byte aligned.
+        let mask=tls_alignment-1;
+        let pages=stack.checked_add(mask).and_then(|n|n.checked_add(tls_bytes))
+            .ok_or("TLS layout overflow")?.div_ceil(65536);
+        writeln!(loader.imports,"(import \"env\" \"__stack_pointer\" (global $sp (mut {word})))")?;
+        writeln!(loader.exports,r#"
+            (func $tls (param {word}) {} {init})
+            (func (export "__igata_prepare_agent") (local $p {word})
+                {word}.const {pages} memory.grow local.tee $p
+                {word}.const -1 {word}.eq if unreachable end
+                local.get $p {word}.const 16 {word}.shl {word}.const {stack} {word}.add
+                local.tee $p global.set $sp
+                local.get $p {word}.const {mask} {word}.add
+                {word}.const -{tls_alignment} {word}.and call $tls)"#,loader.tls_fixups)?;
+    } else if !loader.tls_fixups.is_empty() {
+        return Err("TLS symbol lacks storage".into());
+    }
     for entry in ["__wasm_apply_data_relocs", START, "__wasm_call_ctors"] {
+        if agent && entry=="__wasm_call_ctors" {
+            writeln!(loader.fixups,"{word}.const {tls_base} call $tls")?;
+        }
         for (id, lib) in libs.iter().enumerate() {
             let present = if entry == START {
                 lib.start.is_some()
@@ -711,7 +788,13 @@ fn build(root: &str, libraries: &[(&str, &[u8])], layout: Layout) -> Res<Image> 
             .iter()
             .map(|(name, bytes)| (name.as_str(), bytes.as_slice())),
     );
-    let wasm = crate::component::link_core(&providers, &driver)?;
+    let mut wasm = crate::component::link_core(&providers, &driver)?;
+    if agent {
+        use wasm_encoder::{Encode,Section};
+        let marker=wasm_encoder::CustomSection {name:"igata.dylink.agent".into(),data:(&[1u8][..]).into()};
+        wasm.push(marker.id());
+        marker.encode(&mut wasm);
+    }
     Ok(Image {
         wasm,
         libraries: libs
@@ -719,5 +802,8 @@ fn build(root: &str, libraries: &[(&str, &[u8])], layout: Layout) -> Res<Image> 
             .map(|lib| (lib.name.into(), lib.at))
             .collect(),
         heap_base,
+        tls_base,
+        tls_bytes,
+        tls_alignment,
     })
 }

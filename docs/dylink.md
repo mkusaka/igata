@@ -53,6 +53,26 @@ fn load(app: &[u8], math: &[u8]) -> Result<Vec<u8>, String> {
   start functions, then every `__wasm_call_ctors`. Dependencies come
   first in each pass.
 
+## Thread-local storage
+
+Libraries with nonempty TLS export immutable integer constants `__tls_size`
+and optionally `__tls_align` in bytes, along with `__wasm_init_tls` taking a
+pointer. The loader lays out one aligned region per library and resolves
+`GOT.mem` imports of symbols marked TLS against the relevant region.
+Initial TLS setup follows the start functions and precedes constructors.
+The load map reports the initial TLS base, byte count, alignment and each
+library's offset.
+
+With shared memory, the linked module includes a versioned
+`igata.dylink.agent` section. For these images, generated `spawn_export`
+and WASI `thread-spawn` run `__igata_prepare_agent` once before entering
+each child. The initializer grows shared memory to reserve a private
+stack and TLS block, sets the child's stack pointer, fixes up thread-local
+addresses and calls the TLS initializers. Growth failure traps before
+guest entry. The pages remain allocated for the lifetime of the memory.
+An embedder using raw `fork()` to start a distinct agent must call this
+initializer itself. A plain snapshot fork retains the current addresses.
+
 ## Limits and verification
 
 `--stack-bytes` defaults to 65536, rounded up to a multiple of 16.
@@ -65,8 +85,8 @@ The loader targets position-independent applications and libraries with
 C-compatible function signatures. They must share the imported memory
 (64 KiB pages) and nullable function table when using these resources.
 The loader does not open further binaries after compilation. Relocatable
-object files, independently defined memories or tables, and thread-local
-address fixups require a different loader. Missing strong symbols,
+object files and independently defined memories or tables require a
+different loader. Missing strong symbols,
 incompatible signatures and invalid initialization functions are errors.
 
 The [integration suite](../tests/dylink.rs) runs generated Rust binaries

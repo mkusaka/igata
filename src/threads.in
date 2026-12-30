@@ -33,7 +33,10 @@ mod guest_threads {
             let mut child = self.fork();
             let args = args.to_vec();
             Builder::new()
-                .spawn(move || child.execute(id, &args))
+                .spawn(move || {
+                    // @agent-tls
+                    child.execute(id, &args)
+                })
                 .map_err(|_| Trap::ResourceLimitExceeded)
         }
 
@@ -74,6 +77,7 @@ mod guest_threads {
             let mut child = Instance::with_state(self.group.initial.clone(), self.clone());
             let thread = Builder::new()
                 .spawn(move || {
+                    // @agent-tls
                     child
                         .execute(start, &[tid.into(), argument.into()])
                         .map(|_| ())

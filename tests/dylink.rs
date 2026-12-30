@@ -345,3 +345,69 @@ fn clang_position_independent_data_and_function_pointers() {
     }
     fs::remove_dir_all(path).unwrap();
 }
+
+#[test]
+fn thread_local_got_and_stack_are_initialized_once_per_agent() {
+    let provider=library(r#"(module
+        (@dylink.0 (export-info "number" tls))
+        (import "env" "memory" (memory 1 6 shared))
+        (global $pointer (mut i32) (i32.const 0))
+        (global (export "__tls_size") i32 (i32.const 4))
+        (global (export "__tls_align") i32 (i32.const 32))
+        (global (export "number") i32 (i32.const 0))
+        (func (export "__wasm_init_tls") (param i32)
+            local.get 0 global.set $pointer
+            global.get $pointer i32.const 20 i32.store)
+        (func (export "bump")
+            global.get $pointer global.get $pointer i32.load i32.const 1 i32.add i32.store))"#);
+    let client=library(r#"(module
+        (@dylink.0 (needed "counter"))
+        (import "env" "memory" (memory 1 8 shared))
+        (import "env" "__stack_pointer" (global $stack (mut i32)))
+        (import "env" "bump" (func $bump))
+        (import "GOT.mem" "number" (global $number (mut i32)))
+        (func (export "probe") (result i32 i32 i32)
+            call $bump global.get $number i32.load global.get $number global.get $stack))"#);
+    let image=dylink::link("app",&[("counter",&provider),("app",&client)],Layout::default()).unwrap();
+    assert_eq!(image.tls_alignment,32);
+    assert_eq!(image.tls_bytes,4);
+    assert_eq!(image.tls_base,65536);
+    run("tls",&image,r#"
+        assert_eq!(vm.invoke("probe",&[]).unwrap(),vec![21,65536,65536]);
+        let a=vm.spawn_export("probe",&[]).unwrap();
+        let b=vm.spawn_export("probe",&[]).unwrap();
+        let mut children=[a.join().unwrap().unwrap(),b.join().unwrap().unwrap()];
+        children.sort();
+        assert_eq!(children,[vec![21,196608,196608],vec![21,327680,327680]]);
+        let error=vm.spawn_export("probe",&[]).unwrap().join().unwrap();
+        assert_eq!(error,Err(igata_guest::Trap::Unreachable));
+        assert_eq!(vm.invoke("probe",&[]).unwrap(),vec![22,65536,65536]);
+    "#);
+}
+
+#[test]
+fn invalid_tls_metadata_is_rejected_and_unmarked_names_do_not_initialize_agents() {
+    let build = |extra:&str| {
+        let module=library(&format!(r#"(module (@dylink.0)
+            (import "env" "memory" (memory 1 4 shared))
+            {extra})"#));
+        dylink::link("app",&[("app",&module)], Layout::default())
+    };
+    for extra in [
+        r#"(global (export "__tls_size") (mut i32) (i32.const 4))"#,
+        r#"(global (export "__tls_size") i32 (i32.const 4))
+            (global (export "__tls_align") i32 (i32.const 3))"#,
+        r#"(global (export "__tls_size") i32 (i32.const 4))"#,
+        r#"(global (export "__tls_size") i32 (i32.const 4))
+            (func (export "__wasm_init_tls") (param i64))"#,
+    ] {
+        assert!(build(extra).is_err(),"{extra}");
+    }
+    let image=build(r#"(global (export "__tls_size") i32 (i32.const 0))
+            (global (export "__tls_align") i32 (i32.const 0))
+            (func (export "__igata_prepare_agent") unreachable)
+            (func (export "ping") (result i32) i32.const 42)"#).unwrap();
+    run("empty_tls",&image,r#"
+        assert_eq!(vm.spawn_export("ping",&[]).unwrap().join().unwrap().unwrap(),vec![42]);
+    "#);
+}

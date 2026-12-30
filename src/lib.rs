@@ -52,6 +52,7 @@ struct Module {
     shared_types: Vec<bool>,
     has_entities: bool,
     global_types: Vec<GlobalType>,
+    dylink_agent: bool,
     capi_trace: bool,
     capi_globals: usize,
     capi_global_exports: Vec<usize>,
@@ -201,6 +202,12 @@ fn parse_with_bindings<'a>(
         }
         use Payload::*;
         match p {
+            CustomSection(c) if c.name() == "igata.dylink.agent" => {
+                if m.dylink_agent || c.data()!=[1] {
+                    return Err("invalid agent initialization marker".into());
+                }
+                m.dylink_agent=true;
+            }
             CustomSection(c) if c.name() == private::SECTION => {
                 for id in std::str::from_utf8(c.data())?.split_ascii_whitespace() {
                     m.private
@@ -668,7 +675,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
                 return Err(format!("unknown entry {name:?}").into());
             }
         }
-        m.exports.retain(|e| o.entries.contains(&e.0));
+        m.exports.retain(|e| o.entries.contains(&e.0) || (m.dylink_agent && e.0=="__igata_prepare_agent"));
     }
     if o.hot_funcs.iter().any(|&id| id >= m.funcs.len()) {
         return Err("profile references an unknown function".into());
@@ -939,7 +946,18 @@ native-simd=[]
             "const VALID_THREAD_ABI:bool={};",
             valid_spawn && valid_start
         )?;
-        root.push_str(include_str!("threads.in"));
+        let threads=include_str!("threads.in");
+        if m.dylink_agent {
+            let &(_,id)=m.exports.iter().find(|(name,_)|name=="__igata_prepare_agent")
+                .ok_or("missing thread-local initializer")?;
+            let ty=m.sig(id);
+            if !ty.params().is_empty() || !ty.results().is_empty() {
+                return Err("invalid thread-local initializer type".into());
+            }
+            root.push_str(&threads.replace("// @agent-tls",&format!("child.execute({id},&[])?;")));
+        } else {
+            root.push_str(threads);
+        }
     }
     root.push_str("fn export(name:&str)->Option<usize>{match name{\n");
     for (name, id) in &m.exports {
