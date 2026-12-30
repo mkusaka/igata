@@ -228,7 +228,8 @@ typed fields. Casting back to BYTES or printing a message uses the encoded
 wire form, with base64 for CLI output. SQL tables can declare registered
 message types directly. Bind Rust parameters with Type::Message and
 Value::Message after registering a descriptor. The pool accepts at most
-4,096 message types per catalog. Descriptor registration precedes table
+4,096 message and enum types per catalog. Type::Enum parameters must
+carry a Value::Enum whose label agrees with the registered number. Descriptor registration precedes table
 construction, preserving typed columns across schema refreshes.
 EXTRACT(ONEOF_CASE(...)), REPLACE_FIELDS and FILTER_FIELDS resolve field
 paths against these descriptors. REPLACE_FIELDS can also update nested
