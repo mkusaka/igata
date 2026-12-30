@@ -22,6 +22,23 @@ set `IGATA_WORKLOAD_DIR` to the directory containing the named inputs and
 The generated projects are tested with Cargo's offline mode. The host needs
 Bash, curl, sha256sum and Node.
 
+## libpng memory reader
+
+With Git and WASI SDK 35 available, run
+`WASI_SDK_PATH="$PWD/sdk" bash scripts/workloads.sh png`. The SDK suite
+also runs this case. It fetches pinned revisions of libpng 1.6.59 and
+zlib 1.3.1 into temporary directories and builds a WASI Preview 1 reactor.
+The binary fixture mirror is unused for this source build.
+
+The [reader](../scripts/workloads/png.c) uses libpng's classic API with a
+bounded input callback. The [guest test](../scripts/workloads/png.rs)
+supplies an eight-bit indexed image with all five row filters, two IDAT
+chunks and palette transparency. It compares every RGBA byte twice on the
+same instance, and checks signature and input-length rejection. The build
+omits stdio, simplified APIs and setjmp recovery. Fatal errors inside
+libpng can trap the guest. This fixture covers a single encoding and
+does not run the full upstream suite.
+
 ## What passed locally
 
 | Suite | Fixture | Coverage |

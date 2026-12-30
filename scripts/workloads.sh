@@ -52,7 +52,33 @@ test_guest() {
         cargo "${flags[@]}" test --offline -j1 --manifest-path "$project/Cargo.toml" --test workload
 }
 
+checkout_source() {
+    local dir=$1 repo=$2 rev=$3
+    git init -q "$dir"
+    git -C "$dir" fetch --quiet --no-tags --depth=1 "https://github.com/$repo.git" "$rev"
+    test "$(git -C "$dir" rev-parse FETCH_HEAD)" = "$rev"
+    git -C "$dir" checkout --quiet --detach "$rev"
+}
+
+png_guest() {
+    : "${WASI_SDK_PATH:?set WASI_SDK_PATH to a WASI SDK root}"
+    local png="$work/libpng" z="$work/zlib"
+    checkout_source "$png" pnggroup/libpng cd952f49f95bb27154ae77dbb103032d95f6e580
+    checkout_source "$z" madler/zlib 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+    # Use the classic memory reader without stdio or setjmp recovery.
+    sed -E '/^#define PNG_(CONSOLE_IO|STDIO|SETJMP|SIMPLIFIED_[A-Z_]+)_SUPPORTED/d' \
+        "$png/scripts/pnglibconf.h.prebuilt" > "$png/pnglibconf.h"
+    "$WASI_SDK_PATH/bin/clang" --target=wasm32-wasip1 -mexec-model=reactor -Oz \
+        -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,--strip-all \
+        "-ffile-prefix-map=$work=." -DZ_SOLO -I"$png" -I"$z" scripts/workloads/png.c \
+        "$png"/png{,error,get,mem,pread,read,rio,rtran,rutil,set,trans}.c \
+        "$z"/{adler32,crc32,inffast,inflate,inftrees,zutil}.c -lm \
+        -Wl,--export=png_input -Wl,--export=png_decode -o "$work/png.wasm"
+    test_guest png png --split-crates 12 --entry _initialize --entry png_input --entry png_decode
+}
+
 case ${1:-smoke} in
+    png) png_guest ;;
     smoke)
         fixture "wasm3/wasm3/$rev/test/wasi/coremark/coremark-minimal.wasm" coremark-minimal \
             3de536ce33ccbfd66b9d935186f1210bb02fed9f04433b637c94103e35d4242f
@@ -138,6 +164,7 @@ case ${1:-smoke} in
         for recipe in zlib lua sqlite; do
             "$bin" test "recipes/$recipe/igata.toml"
         done
+        png_guest
         ;;
-    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|cpython|googlesql|sdk]' >&2; exit 2 ;;
+    *) echo 'usage: bash scripts/workloads.sh [smoke|large|inflate|javascript|micropython|database|cpython|googlesql|png|sdk]' >&2; exit 2 ;;
 esac
