@@ -255,3 +255,30 @@ found seven missing entries and one unused entry. The build now gathers
 quoted wasmify method names directly from the Rust workload before
 reachability analysis. Keep method names as complete string literals.
 The guest tests must run through both paths to verify export selection.
+
+## Extended core and guest verification
+
+The Core 3 profile (`--wasm-profile core3`) checks the cast subtype
+restriction before lowering. The default profile also supports custom
+descriptors, whose branch rules are less restrictive. The first expanded
+[upstream run](https://github.com/mkusaka/igata/actions/runs/52762801198)
+executed 237 scripts, 44,578 invocations and 4,301 negative cases.
+We count a script only after checking every directive. Script workspaces
+are isolated because global fixture state and generated Cargo targets
+cannot safely be shared.
+
+For hosts interleaving operations with instantiation, `link_core_store`
+returns an ordered list of initializers. Use a fresh instance and call
+each present initializer exactly once, in sequence. Access instance
+`i` through `i/export` only after its initializer succeeds. The host is
+responsible for this ordering. Memory and table minima are checked against
+current sizes before applying any segments. A trapping start retains
+writes to earlier instances. The ordinary `link_core` API keeps static
+minimum checks. See [the staged regression](../tests/core_link.rs).
+
+The generated GoogleSQL [test and CLI run](https://github.com/mkusaka/igata/actions/runs/52766297595)
+passed 235 tests with two ignored. An earlier failure was traced to loss
+of ARRAY_ZIP_MODE context in an enum conversion error. The regression
+now checks the diagnostic as well as rejection of the parameter. V8
+serves as an independent fast check of the host evaluator. Release
+verification still runs the translated guest.
