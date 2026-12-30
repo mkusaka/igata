@@ -1,0 +1,24 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-geographic-query]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          rustfmt --edition 2024 --config skip_children=true scripts/workloads/googlesql_{execute,plan,map_literal,cli,schema,geography}.rs
+          git diff --no-color
+          sed '/^cargo .* test /,$d' scripts/googlesql.sh > scripts/sql-check.sh
+          IGATA_LARGE_JOBS=2 bash scripts/sql-check.sh --output target/sql
+          export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+          cargo check --offline -j4 --manifest-path target/sql/Cargo.toml --target-dir target/sql/target --tests --bins
+          cargo test --offline -j3 --manifest-path target/sql/Cargo.toml --target-dir target/sql/target --lib -- geographic --nocapture
