@@ -7,12 +7,18 @@ fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     let numbers = (i16::MIN..=i16::MAX).map(|n| V::Signed(i64::from(n)));
     let bytes = (0..=u8::MAX).cycle().take(65536);
+    let numbers = V::List(numbers.collect());
+    let bytes = V::Bytes(bytes.collect());
     let text = "aé🌲x".repeat(8192);
     for (export, value) in [
-        ("numbers", V::List(numbers.collect())),
-        ("bytes", V::Bytes(bytes.collect())),
+        ("numbers", numbers.clone()),
+        ("bytes", bytes.clone()),
         ("text", V::String(text.clone())),
-        ("wide", V::String(text)),
+        ("wide", V::String(text.clone())),
+        ("linear-numbers", numbers),
+        ("linear-bytes", bytes),
+        ("linear-text", V::String(text.clone())),
+        ("linear-wide", V::String(text)),
     ] {
         let args = [value];
         let mut nanos = [0; 31];
