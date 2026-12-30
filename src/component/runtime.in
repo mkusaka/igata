@@ -42,6 +42,7 @@ struct Sig {
     encoding: u8,
     has_memory: bool,
     gc: bool,
+    reuse: bool,
     packed: bool,
     async_: bool,
     callback: Option<&'static str>,
@@ -635,7 +636,7 @@ impl<H: Host> Instance<H> {
         };
         if let Some(ordinal) = guest {
             if sig.async_ {
-                let call = self.start_bridge(ordinal, &values)?;
+                let call = self.start_bridge(ordinal, &values, false)?;
                 return self.start_subtask(
                     index,
                     sig,
@@ -644,7 +645,7 @@ impl<H: Host> Instance<H> {
                     loans,
                 );
             }
-            let value = self.bridge(ordinal, &values)?;
+            let value = self.bridge(ordinal, &values, false)?;
             return self.lower_result(sig, value, dst);
         }
         if sig.async_ {
@@ -689,15 +690,17 @@ impl<H: Host> Instance<H> {
     }
 
     fn invoke_lift(&mut self, ordinal: usize, args: &[V]) -> R<Option<V>> {
-        self.begin_lift(ordinal, args, None)
+        self.begin_lift(ordinal, args, None, false)
     }
     fn begin_lift(
         &mut self,
         ordinal: usize,
         args: &[V],
         bridge_token: Option<u64>,
+        reuse: bool,
     ) -> R<Option<V>> {
-        let (_, core, sig) = LIFT[ordinal];
+        let (_, core, mut sig) = LIFT[ordinal];
+        sig.reuse = reuse;
         if args.len() != sig.params.len() {
             return Err(BAD);
         }
@@ -747,6 +750,7 @@ impl<H: Host> Instance<H> {
         let nesting = self.rt.resources.as_ref().map_or(0, |t| t.nesting);
         self.scheduler().task = Some(Task {
             lift: ordinal,
+            reuse,
             bridge_token,
             nesting,
             ..Task::default()
@@ -759,6 +763,10 @@ impl<H: Host> Instance<H> {
             return Ok(None);
         }
         let mut task = self.scheduler().task.take().ok_or(BAD)?;
+        let sig = Sig {
+            reuse: task.reuse,
+            ..sig
+        };
         if let Some(group) = task.threads.take() {
             self.release_threads(*group)?;
         }

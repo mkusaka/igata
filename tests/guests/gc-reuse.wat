@@ -1,0 +1,71 @@
+(component
+  (component $child
+    (core type $bytes (array i8))
+    (core type $ret (func (param (ref null $bytes))))
+    (core func $ret (canon task.return (result (list u8)) gc (core-type $ret)))
+    (core instance $env (export "ret" (func $ret)))
+    (core module $lib
+      (type $bytes (array i8))
+      (type $mut (array (mut i8)))
+      (type $pair (struct (field (ref null $bytes) i32)))
+      (import "" "ret" (func $ret (param (ref null $bytes))))
+      (func (export "complete") (param (ref null $bytes)) local.get 0 call $ret)
+      (func (export "id") (param (ref null $bytes)) (result (ref null $bytes)) local.get 0)
+      (func (export "changed") (param (ref null $mut)) (result (ref null $mut))
+        local.get 0 i32.const 0 i32.const 55 array.set $mut local.get 0)
+      (func (export "pair") (param (ref null $pair)) (result (ref null $pair)) local.get 0))
+    (core instance $lib (instantiate $lib (with "" (instance $env))))
+    (func (export "complete") async (param "v" (list u8)) (result (list u8))
+      (canon lift (core func $lib "complete") async gc))
+    (func (export "id") (param "v" (list u8)) (result (list u8)) (canon lift (core func $lib "id") gc))
+    (func (export "text") (param "v" string) (result string) (canon lift (core func $lib "id") gc))
+    (func (export "changed") (param "v" (list u8)) (result (list u8)) (canon lift (core func $lib "changed") gc))
+    (func (export "pair") (param "v" (tuple (list u8) u32)) (result (tuple (list u8) u32))
+      (canon lift (core func $lib "pair") gc)))
+  (instance $c (instantiate $child))
+  (core type $bytes (array i8))
+  (core type $mut (array (mut i8)))
+  (core type $pair (struct (field (ref null $bytes) i32)))
+  (core type $a (func (param (ref null $bytes)) (result (ref null $bytes))))
+  (core type $b (func (param (ref null $mut)) (result (ref null $mut))))
+  (core type $p (func (param (ref null $pair)) (result (ref null $pair))))
+  (core type $cell (struct (field (mut (ref null $bytes)))))
+  (core type $async (func (param (ref null $bytes) (ref $cell)) (result i32)))
+  (core func $complete (canon lower (func $c "complete") async gc (core-type $async)))
+  (core func $id (canon lower (func $c "id") gc (core-type $a)))
+  (core func $text (canon lower (func $c "text") gc (core-type $a)))
+  (core func $changed (canon lower (func $c "changed") gc (core-type $b)))
+  (core func $pair (canon lower (func $c "pair") gc (core-type $p)))
+  (core instance $api
+    (export "complete" (func $complete))
+    (export "id" (func $id)) (export "text" (func $text))
+    (export "changed" (func $changed)) (export "pair" (func $pair)))
+  (core module $m
+    (type $bytes (array i8))
+    (type $mut (array (mut i8)))
+    (type $pair (struct (field (ref null $bytes) i32)))
+    (type $cell (struct (field (mut (ref null $bytes)))))
+    (import "" "complete" (func $complete (param (ref null $bytes) (ref $cell)) (result i32)))
+    (import "" "id" (func $id (param (ref null $bytes)) (result (ref null $bytes))))
+    (import "" "text" (func $text (param (ref null $bytes)) (result (ref null $bytes))))
+    (import "" "changed" (func $changed (param (ref null $mut)) (result (ref null $mut))))
+    (import "" "pair" (func $pair (param (ref null $pair)) (result (ref null $pair))))
+    (func (export "run") (param i32)
+      (local $cell (ref $cell))
+      (local $b (ref $bytes)) (local $p (ref $pair)) (local $m (ref $mut))
+      local.get 0 array.new_default $bytes local.tee $b call $id local.get $b
+      ref.eq i32.eqz if unreachable end
+      local.get $b struct.new_default $cell local.tee $cell call $complete
+      i32.const 2 i32.ne if unreachable end
+      local.get $cell struct.get $cell 0 local.get $b ref.eq i32.eqz if unreachable end
+      local.get $b call $text local.get $b ref.eq i32.eqz if unreachable end
+      local.get $b i32.const 11 struct.new $pair local.tee $p call $pair
+      local.get $p ref.eq i32.eqz if unreachable end
+      i32.const 1 array.new_default $mut local.tee $m call $changed
+      local.get $m ref.eq if unreachable end
+      local.get $m i32.const 0 array.get_u $mut if unreachable end)
+    (func (export "invalid")
+      i32.const 255 array.new_fixed $bytes 1 call $text drop))
+  (core instance $m (instantiate $m (with "" (instance $api))))
+  (func (export "run") (param "n" u32) (canon lift (core func $m "run")))
+  (func (export "invalid") (canon lift (core func $m "invalid"))))

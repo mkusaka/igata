@@ -55,6 +55,9 @@ pub enum ComponentValue {
     Handle(u32),
     /// Local resource representation with a 64-bit core type.
     Handle64(u64),
+    /// A validated source reference, reserved for internal GC-to-GC transfers.
+    #[doc(hidden)]
+    GcSource(u64, u32, u8, Option<Box<ComponentValue>>),
 }
 
 #[doc(hidden)]

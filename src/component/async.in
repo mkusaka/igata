@@ -130,6 +130,10 @@ impl<H: Host> Instance<H> {
         self.check_resolution_scope()?;
         let lift_sig = self.task_sig()?;
         let task = self.task()?;
+        let sig = Sig {
+            reuse: task.reuse,
+            ..sig
+        };
         if !lift_sig.async_
             || task.result.is_some()
             || task.cancelled
@@ -210,13 +214,18 @@ impl<H: Host> Instance<H> {
         let (_, fields) = gc_shape(slots[slots.len() - 2])?;
         self.lower_checked(|vm| {
             let mut budget = MAX_BYTES;
+            let mut roots = vec![destination];
+            let reuse = matches!(LOWER[binding],Lower::Guest(ordinal,_) if LIFT[ordinal].2.gc);
+            if reuse {
+                value.source_roots(&mut roots);
+            }
             let word = vm.gc_lower(
-                sig,
+                Sig { reuse, ..sig },
                 sig.result,
                 fields[0],
                 &value,
                 &mut budget,
-                &mut vec![destination],
+                &mut roots,
             )?;
             vm.rt.heap.struct_set(destination, 0, word as u128)
         })

@@ -34,6 +34,20 @@ pub struct Scheduler {
     pub cursor: u32,
 }
 
+impl ComponentValue {
+    pub fn source_roots(&self, roots: &mut Vec<u64>) {
+        match self {
+            Self::GcSource(raw, ..) => roots.push(*raw),
+            Self::Product(fields) | Self::List(fields) => {
+                for value in fields {
+                    value.source_roots(roots);
+                }
+            }
+            Self::Case(_, Some(value)) => value.source_roots(roots),
+            _ => {}
+        }
+    }
+}
 impl Scheduler {
     pub fn gc_roots(&self, roots: &mut Vec<u64>) {
         roots.extend(
@@ -43,6 +57,12 @@ impl Scheduler {
                 .map(|t| t.destination),
         );
         roots.extend(self.ends.values().filter_map(|e| e.buffer?.gc));
+        if let Some(task) = &self.task
+            && task.reuse
+            && let Some(Some(value)) = &task.result
+        {
+            value.source_roots(roots);
+        }
         for table in self.parked.values() {
             table.scheduler.gc_roots(roots);
         }
@@ -82,6 +102,7 @@ impl Scheduler {
 #[derive(Clone, Debug, Default)]
 pub struct Task {
     pub lift: usize,
+    pub reuse: bool,
     pub nesting: usize,
     pub context: [u64; 2],
     pub threads: Option<Box<ThreadGroup>>,

@@ -219,6 +219,16 @@ in a temporary validation view. It restores maps before printing the
 world, preserving ordinary lists and fixed lists of pairs even when
 their elements share the same key and value types.
 
+[GC-to-GC calls](../tests/guests/gc-reuse.wat) preserve source reference
+identity for immutable arrays and records with matching core types,
+including packed async results. The compiler propagates mutability through
+the core type graph. An adapter copies mutable storage and converts handles
+in the destination component's namespace. Nested immutable children can
+still retain their references. Strings require matching encodings and
+still undergo validation. Immutable byte arrays can cross without
+materializing a Rust byte vector. Calls through the host or linear memory
+use ordinary component values.
+
 [Shared GC objects](../tests/guests/gc-shared.wat) are allocated and
 read under the same runtime lock as guest operations. A private struct
 can reference a shared struct or array. Reads of nested shared fields
@@ -563,13 +573,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 34
+With `wit` enabled, [the component suite](../tests/component.rs) runs 36
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 14 input and adapter tests | Scalar, reference, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 16 input and adapter tests | Scalar, reference, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 5 resource tests | 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

@@ -41,6 +41,7 @@ pub(super) fn emit(
     let mut funcs = Vec::new();
     let mut shapes = Vec::new();
     let mut shared = Vec::new();
+    let mut immutable = Vec::new();
     let mut packed = [u32::MAX; 2];
     let mut lift = vec![u32::MAX; lifts];
     let mut lower = vec![u32::MAX; lowers];
@@ -56,6 +57,16 @@ pub(super) fn emit(
                     for group in groups {
                         for ty in group?.into_types() {
                             shared.push(ty.composite_type.shared);
+                            immutable.push(
+                                ty.is_final
+                                    && match &ty.composite_type.inner {
+                                        CompositeInnerType::Array(a) => !a.0.mutable,
+                                        CompositeInnerType::Struct(s) => {
+                                            s.fields.iter().all(|f| !f.mutable)
+                                        }
+                                        _ => false,
+                                    },
+                            );
                             let data = match ty.composite_type.inner {
                                 CompositeInnerType::Array(a) => {
                                     (true, vec![field(a.0.element_type)])
@@ -126,6 +137,29 @@ pub(super) fn emit(
         out,
         "const GC_ARRAY_REF:u32={ARRAY_REF};const GC_PACKED:[u32;2]={packed:?};"
     )?;
+    // Propagate mutability through references once, including cycles.
+    // An immutable container of mutable children must still be copied.
+    let mut parents = vec![Vec::new(); shapes.len()];
+    let mut queue = vec![];
+    for (i, (_, children)) in shapes.iter().enumerate() {
+        if !immutable[i] {
+            queue.push(i);
+        } else {
+            for &child in children {
+                if child < ARRAY_REF {
+                    parents[child as usize].push(i);
+                }
+            }
+        }
+    }
+    while let Some(i) = queue.pop() {
+        for &parent in &parents[i] {
+            if std::mem::replace(&mut immutable[parent], false) {
+                queue.push(parent);
+            }
+        }
+    }
+    writeln!(out, "static GC_IMMUTABLE:&[bool]=&{immutable:?};")?;
     writeln!(out, "static GC_SHARED:&[bool]=&{shared:?};")?;
     writeln!(out, "static GC_LIFTS:&[u32]=&{lift:?};")?;
     writeln!(out, "static GC_LOWERS:&[u32]=&{lower:?};")?;

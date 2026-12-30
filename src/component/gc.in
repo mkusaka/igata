@@ -10,6 +10,20 @@ fn gc_handle(ty: T) -> bool {
         T::Own(_) | T::Borrow(_) | T::Stream(_) | T::Future(_) | T::ErrorContext
     )
 }
+// Only immutable objects without handles retain identity across instances.
+// A value without strings is independent of the encoding options.
+fn source_encoding(ty: T, encoding: u8) -> Option<u8> {
+    match ty {
+        T::String => Some(encoding),
+        T::List(t) => source_encoding(*t, encoding),
+        T::Product(ts) => ts
+            .iter()
+            .try_fold(u8::MAX, |e, t| Some(e.min(source_encoding(*t, encoding)?))),
+        T::Sum(_) => None,
+        _ if gc_handle(ty) => None,
+        _ => Some(u8::MAX),
+    }
+}
 const GC_TOKEN: u64 = 0xc001_0000_0000_0000;
 
 impl<H: Host> Instance<H> {
@@ -37,16 +51,39 @@ impl<H: Host> Instance<H> {
             } else {
                 return Err(BAD);
             };
-            return Self::gc_read_object(rt, Sig { encoding, ..sig }, ty, id, raw, budget);
-        }
-        if *GC_SHARED.get(slot as usize).ok_or(BAD)? {
-            // Hold the same lock as guest field and array operations. Nested
-            // shared reads re-use the scope already installed by entities.
-            return rt.entities(true, |rt| {
-                Self::gc_read_object(rt, sig, ty, slot, raw, budget)
+            let value = Self::gc_read_object(rt, Sig { encoding, ..sig }, ty, id, raw, budget)?;
+            return Ok(if sig.reuse {
+                V::GcSource(raw, slot, sig.encoding, Some(Box::new(value)))
+            } else {
+                value
             });
         }
-        Self::gc_read_object(rt, sig, ty, slot, raw, budget)
+        let source = if sig.reuse && *GC_IMMUTABLE.get(slot as usize).ok_or(BAD)? {
+            source_encoding(ty, sig.encoding)
+        } else {
+            None
+        };
+        let shared = *GC_SHARED.get(slot as usize).ok_or(BAD)?;
+        if !shared && source.is_some() && ty == T::List(&T::U8) {
+            // Every byte is valid. Defer materialization until a different
+            // destination type actually requires a copy.
+            debit(
+                budget,
+                usize::try_from(rt.heap.array_len(raw)?).map_err(|_| LIMIT)?,
+            )?;
+            return Ok(V::GcSource(raw, slot, u8::MAX, None));
+        }
+        let value = if shared {
+            rt.entities(true, |rt| {
+                Self::gc_read_object(rt, sig, ty, slot, raw, budget)
+            })?
+        } else {
+            Self::gc_read_object(rt, sig, ty, slot, raw, budget)?
+        };
+        Ok(match source {
+            Some(encoding) => V::GcSource(raw, slot, encoding, Some(Box::new(value))),
+            None => value,
+        })
     }
 
     fn gc_read_object(
@@ -149,6 +186,30 @@ impl<H: Host> Instance<H> {
         budget: &mut usize,
         roots: &mut Vec<u64>,
     ) -> R<u64> {
+        if let V::GcSource(raw, origin, encoding, value) = v {
+            if !sig.reuse {
+                return Err(BAD);
+            }
+            if *origin == slot && (*encoding == u8::MAX || *encoding == sig.encoding) {
+                roots.push(*raw);
+                return Ok(*raw);
+            }
+            if let Some(v) = value {
+                return self.gc_lower(sig, ty, slot, v, budget, roots);
+            }
+            let mut limit = MAX_BYTES;
+            let copy = self.gc_lift(
+                Sig {
+                    reuse: false,
+                    ..sig
+                },
+                ty,
+                *origin,
+                *raw,
+                &mut limit,
+            )?;
+            return self.gc_lower(sig, ty, slot, &copy, budget, roots);
+        }
         debit(budget, std::mem::size_of::<V>())?;
         if slot == u32::MAX {
             let mut words = Vec::new();
@@ -242,6 +303,8 @@ impl<H: Host> Instance<H> {
     }
 
     fn gc_import(&mut self, index: usize, sig: Sig, base: usize, count: usize) -> R<Vec<u64>> {
+        let reuse = matches!(LOWER[index],Lower::Guest(i,_) if LIFT[i].2.gc);
+        let sig = Sig { reuse, ..sig };
         let cell = sig.packed && sig.result != T::Unit;
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
         let mut budget = MAX_BYTES;
@@ -252,7 +315,8 @@ impl<H: Host> Instance<H> {
             }
             V::Product(args)
         } else if count == 1 + usize::from(cell) && sig.packed {
-            self.gc_lift(
+            Self::gc_read_object(
+                &mut self.rt,
                 sig,
                 T::Product(sig.params),
                 slots[0],
@@ -275,7 +339,7 @@ impl<H: Host> Instance<H> {
         };
         if sig.packed {
             let call = match LOWER[index] {
-                Lower::Guest(ordinal, _) => self.start_bridge(ordinal, &args)?,
+                Lower::Guest(ordinal, _) => self.start_bridge(ordinal, &args, reuse)?,
                 Lower::Host(interface, name, _) => {
                     self.host.canonical_start(interface, name, &args)?
                 }
@@ -284,7 +348,7 @@ impl<H: Host> Instance<H> {
             return self.start_subtask(index, sig, destination, call, loans);
         }
         let result = match LOWER[index] {
-            Lower::Guest(ordinal, _) => self.bridge(ordinal, &args)?,
+            Lower::Guest(ordinal, _) => self.bridge(ordinal, &args, reuse)?,
             Lower::Host(interface, name, _) if sig.async_ => {
                 // The GC core signature has a direct result, with no status
                 // slot. Drive pending host work before resuming the caller.
@@ -311,13 +375,17 @@ impl<H: Host> Instance<H> {
             (T::Unit, _) | (_, None) => Err(BAD),
             (ty, Some(v)) => self.lower_checked(|vm| {
                 let mut budget = MAX_BYTES;
+                let mut roots = Vec::new();
+                if reuse {
+                    v.source_roots(&mut roots);
+                }
                 Ok(vec![vm.gc_lower(
                     sig,
                     ty,
                     slots[count],
                     &v,
                     &mut budget,
-                    &mut Vec::new(),
+                    &mut roots,
                 )?])
             }),
         }

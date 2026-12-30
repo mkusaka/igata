@@ -335,7 +335,7 @@ impl Schema<'_> {
             4
         };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},packed:false,async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},reuse:false,packed:false,async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

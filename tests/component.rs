@@ -602,3 +602,8 @@ fn main(){
 "#,
     );
 }
+
+#[test]
+fn gc_nested_calls_reuse_immutable_objects_and_isolate_mutation() {
+    run_fixture("gc-reuse", include_str!("fixtures/gc-reuse.in"));
+}
