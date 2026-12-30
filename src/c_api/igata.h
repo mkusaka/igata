@@ -479,6 +479,37 @@ static inline bool igata_unpack(wasm_store_t *store, uint64_t id, const igata_pa
     return true;
 }
 
+/* A catch can consume a provider exception, then raise a different one.
+ * Keep the original traps by invocation-local ordinal until Rust tells
+ * us which exception actually escaped the outermost call. */
+typedef struct {
+    wasm_trap_t *host;
+    wasm_trap_t **linked;
+    size_t size, capacity;
+} igata_pending_t;
+static inline uint32_t igata_forward(igata_pending_t *p, wasm_trap_t *trap) {
+    if (p->size == UINT32_MAX) return 0;
+    if (p->size == p->capacity) {
+        if (p->capacity > SIZE_MAX / (2 * sizeof *p->linked)) return 0;
+        size_t n = p->capacity ? p->capacity * 2 : 4;
+        void *data = realloc(p->linked, n * sizeof *p->linked);
+        if (!data) return 0;
+        p->linked = (wasm_trap_t **)data;
+        p->capacity = n;
+    }
+    p->linked[p->size++] = trap;
+    return (uint32_t)p->size;
+}
+static inline wasm_trap_t *igata_pending_take(igata_pending_t *p, uint64_t selected) {
+    wasm_trap_t *out = p->host;
+    for (size_t i = 0; i < p->size; ++i) {
+        if (i + 1 == selected) { wasm_trap_delete(out); out = p->linked[i]; }
+        else wasm_trap_delete(p->linked[i]);
+    }
+    free(p->linked);
+    return out;
+}
+
 static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, uint64_t id, size_t index, igata_packet_t p) {
     p.error = 1;
     if (!context) return p;
@@ -524,19 +555,28 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     memset(p.high, 0, sizeof p.high);
     if (trap) {
         p.error = trap->code ? trap->code : 1;
+        bool linked = p.error == 22 && slot;
+        p.tag_index = 0;
+        if (linked) {
+            p.tag_index = igata_forward((igata_pending_t *)slot, trap);
+            if (!p.tag_index) { linked = false; p.error = 10; }
+            else p.error = 24;
+        }
         if (p.error == 24) {
-            p.tag = trap->tag;
+            p.tag = trap->owner ? 0 : trap->tag;
             p.count = (uint32_t)trap->payload.size;
             if (trap->payload.size > IGATA_PACKET_SLOTS) p.error = 23;
             else for (size_t i = 0; i < trap->payload.size; ++i) {
                 if (!igata_pack(vm->store, id, &p, i, &trap->payload.data[i])) { p.error = 2; break; }
             }
         }
-        if (slot && (trap->text.data || trap->trace.size)) {
-            wasm_trap_t **target = (wasm_trap_t **)slot;
-            wasm_trap_delete(*target);
-            *target = trap;
-        } else wasm_trap_delete(trap);
+        if (!linked) {
+            if (slot && (trap->text.data || trap->trace.size)) {
+                igata_pending_t *target = (igata_pending_t *)slot;
+                wasm_trap_delete(target->host);
+                target->host = trap;
+            } else wasm_trap_delete(trap);
+        }
     } else if (results.size == sig->outputs && results.data == out) {
         p.count = (uint32_t)sig->outputs;
         p.error = 0;
@@ -622,8 +662,9 @@ static inline wasm_instance_t *igata_bind(wasm_store_t *store,
         if (!vm->bindings) { free(vm); if (trap) *trap = igata_trap(10); return NULL; }
         memcpy(vm->bindings, bindings, count * sizeof *bindings);
     }
-    wasm_trap_t *host = NULL;
-    igata_status_t s = igata_abi_new(limits, (uintptr_t)vm, igata_dispatch, (uintptr_t)&host);
+    igata_pending_t pending = {NULL, NULL, 0, 0};
+    igata_status_t s = igata_abi_new(limits, (uintptr_t)vm, igata_dispatch, (uintptr_t)&pending);
+    wasm_trap_t *host = igata_pending_take(&pending, 0);
     if (s.error) {
         free(vm->bindings);
         free(vm);
@@ -810,9 +851,11 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
         if (v->kind != (wasm_valkind_t)s->params[i]) return igata_trap(1);
         if (!igata_pack(f->store, f->id, &p, i, v)) return igata_trap(2);
     }
-    wasm_trap_t *host = NULL;
+    igata_pending_t pending = {NULL, NULL, 0, 0};
     igata_trace_t trace = {{0, NULL}, 0};
-    p = igata_abi_call(f->id, f->index, p, (uintptr_t)&host, (uintptr_t)&trace, igata_record_frame);
+    p = igata_abi_call(f->id, f->index, p, (uintptr_t)&pending, (uintptr_t)&trace, igata_record_frame);
+    uint64_t selected = p.error == 22 && p.tag_index == UINT32_MAX ? p.tag : 0;
+    wasm_trap_t *host = igata_pending_take(&pending, selected);
     if (p.error) {
         wasm_trap_t *trap = host ? host : p.error == 22 ? igata_escaped(f, &p) : igata_trap(p.error);
         if (trap->owned && !trap->identity.store) trap->identity.store = f->store;

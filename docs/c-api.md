@@ -132,6 +132,11 @@ or exported tag, use `igata_exception_matches(trap, tag)` to verify its
 identity. `igata_exception_payload(trap)` returns a borrowed vector.
 A trap copy owns its own vector and references. Unexported private tags
 and instantiation failures report the trap code without that payload.
+A linked guest can catch an exception raised by a provider with the
+same imported tag. A different tag with the same signature reaches
+only a catch-all. When the exception escapes the consumer during
+the same invocation, the caller receives the provider's payload and
+the combined trace. A newly raised exception retains its own payload.
 The [C example](../tests/fixtures/c_api_tags.c) tests both directions,
 including v128, externref, aliased tags and copied trap ownership.
 

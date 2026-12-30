@@ -118,7 +118,7 @@ pub(super) fn with_tables(runtime: &str) -> String {
             "pub trait Host {
              fn register_import(&mut self, _:&str, _:usize, _:usize, _:usize, _:&mut[u64], _:&mut[u64])->Option<Result<(),Trap>> { None }
              fn callback_exception(&mut self, _:u32, _:&mut Runtime) -> Result<Option<u64>,Trap> { Ok(None) }
-             fn escaped_exception(&mut self, _:&GuestException) {}
+             fn escaped_exception(&mut self, _:u64, _:&GuestException) {}
              fn bound_tags(&self) -> Vec<u64> { Vec::new() }
              fn bind_tables(&self, _: &mut Runtime) -> Result<(),Trap> { Err(Trap::UnknownImport) }",
         )

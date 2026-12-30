@@ -74,6 +74,7 @@ struct Bindings {
     tables: Vec<BoundTable>,
     tags: Vec<u64>,
     payload: Option<Box<Packet>>,
+    forwarded: Vec<(u64,u32)>,
     escaped: Option<Box<Packet>>,
     next_global: usize,
     id: u64,
@@ -140,13 +141,22 @@ impl Bindings {
             20 => Err(Trap::UninitializedElement),
             21 => Err(Trap::UnknownImport),
             24 => {
-                let index = self.tags.iter().position(|&key| key == result.tag)
-                    .ok_or(Trap::InvalidException)?;
-                if result.count as usize != TAG_ARITIES[index] || result.count as usize > ABI_SLOTS {
+                let mut p = result;
+                let tag = if let Some(index) = self.tags.iter().position(|&key| key == p.tag) {
+                    if p.count as usize != TAG_ARITIES[index] || p.count as usize > ABI_SLOTS {
+                        return Err(Trap::InvalidException);
+                    }
+                    index as u32
+                } else if p.tag_index != 0 {
+                    // An unbound provider tag can reach a catch-all but
+                    // must never match the consumer's local tag indices.
+                    p.count = 0;
+                    u32::MAX
+                } else {
                     return Err(Trap::InvalidException);
-                }
-                self.payload = Some(Box::new(result));
-                Err(Trap::HostException(index as u32))
+                };
+                self.payload = Some(Box::new(p));
+                Err(Trap::HostException(tag))
             }
             _ => Err(Trap::InvalidArguments),
         }
@@ -176,10 +186,15 @@ impl Host for Bindings {
     fn callback_exception(&mut self, tag: u32, rt: &mut Runtime) -> Result<Option<u64>, Trap> {
         let Some(p) = self.payload.take() else { return Ok(None); };
         let n = p.count as usize;
-        rt.throw(tag, &p.words[..n], &p.high[..n]).map(Some)
+        let handle = rt.throw(tag, &p.words[..n], &p.high[..n])?;
+        if p.tag_index != 0 {
+            self.forwarded.try_reserve(1).map_err(|_| Trap::ResourceLimitExceeded)?;
+            self.forwarded.push((handle,p.tag_index));
+        }
+        Ok(Some(handle))
     }
 
-    fn escaped_exception(&mut self, ex: &igata_guest::GuestException) {
+    fn escaped_exception(&mut self, handle: u64, ex: &igata_guest::GuestException) {
         if ex.low.len() > ABI_SLOTS || ex.high.len() > ABI_SLOTS { return; }
         let mut packet = Box::new(Packet {
             count: ex.low.len() as u32, error: 22,
@@ -188,6 +203,10 @@ impl Host for Bindings {
         });
         packet.words[..ex.low.len()].copy_from_slice(&ex.low);
         packet.high[..ex.high.len()].copy_from_slice(&ex.high);
+        if let Some(&(_,slot)) = self.forwarded.iter().rev().find(|&&(raw,_)| raw == handle) {
+            packet.tag_index = u32::MAX;
+            packet.tag = u64::from(slot);
+        }
         self.escaped = Some(packet);
     }
     fn bound_tags(&self) -> Vec<u64> { self.tags.clone() }
@@ -339,7 +358,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, escaped: None, next_global: 0 };
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), payload: None, forwarded: Vec::new(), escaped: None, next_global: 0 };
         for &(slot, local) in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
@@ -447,6 +466,7 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet, slot
             _ => return Err(Trap::InvalidArguments),
         };
         vm.host.escaped = None;
+        vm.host.forwarded.clear();
         let context = vm.host.context;
         let frame = |id:usize, pc:usize| {
             let Some(report) = report else { return; };

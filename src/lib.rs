@@ -901,7 +901,7 @@ native-simd=[]
                 )
                 .replace(
                     "// @escaped-exception",
-                    "self.host.escaped_exception(self.rt.exception(ex)?);",
+                    "self.host.escaped_exception(ex,self.rt.exception(ex)?);",
                 ),
         );
     }
