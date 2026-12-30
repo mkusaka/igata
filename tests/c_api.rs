@@ -81,6 +81,12 @@ fn imported_memories_alias_before_data_segments_and_across_callbacks() {
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[test]
+fn guest_memory_exports_link_across_instances_and_charge_each_alias() {
+    link("c_api_memory_links");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
 fn imported_tables_alias_through_bulk_ops_and_indirect_calls() {
     link("c_api_tables");
 }
