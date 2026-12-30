@@ -77,13 +77,14 @@ static inline wasm_mutability_t wasm_globaltype_mutability(const wasm_globaltype
 static inline void wasm_globaltype_delete(wasm_globaltype_t *t) { free(t); }
 static inline uint32_t igata_global_get(const wasm_global_t *g, wasm_val_t *out) {
     if (!out || wasm_extern_kind(g) != WASM_EXTERN_GLOBAL) return 1;
-    igata_words_t bits = g->native ? igata_abi_global(g->raw, 1, 0, 0) :
+    bool ref = g->native && igata_ref_kind(g->native->type->value.kind);
+    igata_words_t bits = g->native ? igata_abi_global(g->raw, ref ? 4 : 1, 0, 0) :
         igata_abi_resource(g->id, g->index, 0, 0, 0);
     if (bits.error) return bits.error;
     igata_packet_t p;
     p.words[0] = bits.lo; p.high[0] = bits.hi;
     out->kind = g->native ? g->native->type->value.kind : igata_entities[g->index].value;
-    return igata_unpack(g->store, g->id, &p, 0, out) ? 0 : 10;
+    return igata_unpack(g->store, ref ? bits.hi : g->id, &p, 0, out) ? 0 : 10;
 }
 static inline uint32_t igata_global_set(wasm_global_t *g, const wasm_val_t *v) {
     if (!v || wasm_extern_kind(g) != WASM_EXTERN_GLOBAL) return 1;
@@ -92,6 +93,12 @@ static inline uint32_t igata_global_set(wasm_global_t *g, const wasm_val_t *v) {
     } else if (v->kind != igata_entities[g->index].value) return 1;
     igata_packet_t p;
     p.words[0] = 0; p.high[0] = 0;
+    if (g->native && igata_ref_kind(v->kind)) {
+        const wasm_ref_t *r = v->of.ref;
+        uint64_t owner = r ? r->id : 0;
+        if ((r && r->store != g->store) || !igata_pack(g->store, owner, &p, 0, v)) return 2;
+        return igata_abi_global(g->raw, 5, p.words[0], owner).error;
+    }
     if (!igata_pack(g->store, g->id, &p, 0, v)) return 2;
     if (g->native) return igata_abi_global(g->raw, 2, p.words[0], p.high[0]).error;
     return igata_abi_resource(g->id, g->index, 1, p.words[0], p.high[0]).error;

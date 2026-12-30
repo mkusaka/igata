@@ -64,6 +64,13 @@ fn types(values: &[ValType]) -> Res<String> {
 pub(super) fn with_globals(runtime: &str) -> String {
     runtime
         .replace(
+            "roots.extend_from_slice(&self.globals);",
+            "roots.extend_from_slice(&self.globals);
+             for cell in &self.bound_globals {
+                 roots.push(*cell.lock().map_err(|_| Trap::ResourceLimitExceeded)? as u64);
+             }",
+        )
+        .replace(
             "pub trait Host {",
             "pub type GlobalCell = std::sync::Arc<std::sync::Mutex<u128>>;
              pub trait Host {
@@ -221,13 +228,9 @@ impl Adapter {
                                 function += 1;
                                 (0, 0, params, results)
                             }
-                            TypeRef::Global(g)
-                                if !g.shared
-                                    && (!matches!(g.content_type, ValType::Ref(_))
-                                        || (!g.mutable
-                                            && g.content_type == ValType::EXTERNREF)) =>
-                            {
-                                global_slots.push(slot);
+                            TypeRef::Global(g) if !g.shared => {
+                                let local = g.mutable && matches!(g.content_type, ValType::Ref(_));
+                                global_slots.push((slot, local));
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
                             }
                             TypeRef::Tag(t) => {
@@ -436,7 +439,10 @@ impl Adapter {
         references.push_str(&ids);
         references.push_str("    {UINT32_MAX,0}};\n");
         writeln!(functions, "const ABI_SLOTS:usize={slots};")?;
-        writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
+        writeln!(
+            functions,
+            "static GLOBAL_SLOTS:&[(usize,bool)]=&{global_slots:?};"
+        )?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
         writeln!(functions, "static TAG_ARITIES:&[usize]=&{tag_arities:?};")?;
         writeln!(functions, "static TAG_SLOTS:&[usize]=&{tag_slots:?};")?;
