@@ -69,6 +69,7 @@ struct Bindings {
     globals: Vec<CellHandle>,
     memories: Vec<MemoryHandle>,
     tables: Vec<BoundTable>,
+    tags: Vec<u64>,
     next_global: usize,
     id: u64,
     context: usize,
@@ -129,6 +130,11 @@ impl Bindings {
             19 => Err(Trap::IndirectCallTypeMismatch),
             20 => Err(Trap::UninitializedElement),
             21 => Err(Trap::UnknownImport),
+            24 => {
+                let index = self.tags.iter().position(|&key| key == result.words[0])
+                    .ok_or(Trap::InvalidException)?;
+                Err(Trap::HostException(index as u32))
+            }
             _ => Err(Trap::InvalidArguments),
         }
     }
@@ -136,6 +142,7 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
+    fn bound_tags(&self) -> Vec<u64> { self.tags.clone() }
     fn bind_tables(&self, rt: &mut Runtime) -> Result<(), Trap> {
         rt.bind_tables(self.id, &self.tables)
     }
@@ -284,7 +291,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), next_global: 0 };
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), tags: Vec::new(), next_global: 0 };
         for slot in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
@@ -305,6 +312,11 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             let table = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
                 .tables.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
             bindings.tables.push(table);
+        }
+        for slot in TAG_SLOTS {
+            let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
+            if p.count != 1 || p.words[0] == 0 { return Err(Trap::UnknownImport); }
+            bindings.tags.push(p.words[0]);
         }
         let vm = Instance::new(bindings, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
@@ -496,6 +508,15 @@ fn memory(rt: &mut Runtime, index: usize) -> Result<&mut Runtime, Trap> {
     } else {
         rt.extra.get_mut(index - 1).ok_or(Trap::MemoryOutOfBounds)
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_tag_new() -> Status {
+    status(|| {
+        let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        registry.last = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
+        Ok(registry.last)
+    })
 }
 
 #[unsafe(no_mangle)]

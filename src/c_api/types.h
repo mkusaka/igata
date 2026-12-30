@@ -149,6 +149,8 @@ static inline void wasm_module_imports(const wasm_module_t *m, wasm_importtype_v
         } else if (ok && item->kind == WASM_EXTERN_MEMORY) {
             type = wasm_memorytype_new(&item->limits);
             if (type) { type->flags = item->flags; type->page_log2 = item->page_log2; }
+        } else if (ok && item->kind == WASM_EXTERN_TAG) {
+            type = wasm_tagtype_new(igata_signature_type(sig));
         } else if (ok) type = igata_signature_type(sig);
         out->data[i] = wasm_importtype_new(&module, &name, type);
         if (!out->data[i]) { wasm_importtype_vec_delete(out); return; }

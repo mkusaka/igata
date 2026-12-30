@@ -28,6 +28,7 @@ igata_status_t igata_abi_memory(uint64_t, size_t, uint64_t, uint32_t, uint32_t, 
 typedef struct { uint64_t lo, hi; uint32_t error; } igata_words_t;
 igata_status_t igata_abi_memory_new(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 igata_status_t igata_abi_memory_control(uint64_t, uint32_t, uint32_t);
+igata_status_t igata_abi_tag_new(void);
 igata_words_t igata_abi_table(uint64_t, uint32_t, uint32_t, uint64_t, uint64_t);
 igata_words_t igata_abi_global(uint64_t, uint32_t, uint64_t, uint64_t);
 igata_words_t igata_abi_resource(uint64_t, size_t, uint32_t, uint64_t, uint64_t);
@@ -88,7 +89,7 @@ typedef byte_t wasm_byte_t;
 typedef struct { size_t size; byte_t *data; } wasm_byte_vec_t;
 typedef wasm_byte_vec_t wasm_name_t;
 typedef wasm_name_t wasm_message_t;
-typedef struct { uint32_t code; uint8_t owned; wasm_message_t text; } wasm_trap_t;
+typedef struct { uint32_t code; uint8_t owned; wasm_message_t text; uint64_t tag; } wasm_trap_t;
 
 typedef struct {
     const char *name;
@@ -171,9 +172,9 @@ static inline const char *igata_error(uint32_t code) {
 }
 static inline wasm_trap_t *igata_trap(uint32_t code) {
     wasm_trap_t *t = (wasm_trap_t *)malloc(sizeof *t);
-    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}};
+    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}, 0};
     if (!t) return &allocation_failure;
-    t->code = code; t->owned = 1; t->text.size = 0; t->text.data = NULL;
+    t->code = code; t->owned = 1; t->tag = 0; t->text.size = 0; t->text.data = NULL;
     return t;
 }
 static inline void wasm_trap_delete(wasm_trap_t *t) {
@@ -206,6 +207,7 @@ static inline void wasm_extern_delete(wasm_extern_t *e) {
         if (e->native->type->kind == WASM_EXTERN_GLOBAL) (void)igata_abi_global(e->raw, 3, 0, 0);
         if (e->native->type->kind == WASM_EXTERN_MEMORY) (void)igata_abi_memory_control(e->raw, 2, 0);
         if (e->native->type->kind == WASM_EXTERN_TABLE) (void)igata_abi_table(e->raw, 0, 0, 0, 0);
+        free(e->native->type->tag_signature);
         free(e->native->type);
         free(e->native);
     }
@@ -313,7 +315,6 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     p.error = 1;
     if (!context || index >= igata_import_count()) return p;
     const igata_signature_t *sig = &igata_imports[index].signature;
-    if (p.count != sig->inputs) return p;
     igata_host_func_t *f = &((igata_host_func_t *)context)[index];
     if (igata_imports[index].kind != WASM_EXTERN_FUNC) {
         const wasm_extern_t *g = (const wasm_extern_t *)f->env;
@@ -322,6 +323,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
         p.words[0] = g->raw;
         return p;
     }
+    if (p.count != sig->inputs) return p;
     wasm_val_t in[64], out[64];
     for (size_t i = 0; i < sig->inputs; ++i) {
         in[i].kind = (wasm_valkind_t)sig->params[i];
@@ -336,6 +338,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     wasm_trap_t *trap = f->callback(f->env, &args, &results);
     if (trap) {
         p.error = trap->code ? trap->code : 1;
+        if (p.error == 24) p.words[0] = trap->tag;
         if (slot && trap->text.data) {
             wasm_trap_t **target = (wasm_trap_t **)slot;
             wasm_trap_delete(*target);
@@ -354,6 +357,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     return p;
 }
 
+static inline bool igata_signature_matches(const igata_signature_t *, const wasm_functype_t *);
 static inline wasm_instance_t *igata_instance_with_imports(
         igata_limits_t limits, const igata_host_func_t *bindings, size_t count, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
@@ -367,6 +371,13 @@ static inline wasm_instance_t *igata_instance_with_imports(
             if (bindings[i].callback || !g || !g->native || g->native->type->kind != WASM_EXTERN_GLOBAL ||
                     g->native->type->writable != igata_imports[i].writable ||
                     g->native->type->value.kind != (wasm_valkind_t)igata_imports[i].signature.results[0]) {
+                if (trap) *trap = igata_trap(21);
+                return NULL;
+            }
+        } else if (igata_imports[i].kind == WASM_EXTERN_TAG) {
+            const wasm_tag_t *t = (const wasm_tag_t *)bindings[i].env;
+            if (bindings[i].callback || !t || !t->native || t->native->type->kind != WASM_EXTERN_TAG ||
+                    !igata_signature_matches(&igata_imports[i].signature, t->native->type->tag_signature)) {
                 if (trap) *trap = igata_trap(21);
                 return NULL;
             }
@@ -478,7 +489,7 @@ static inline void wasm_instance_exports(const wasm_instance_t *vm, wasm_extern_
     if (!out->data) return;
     for (size_t i = 0; i < IGATA_EXPORT_COUNT; ++i) {
         wasm_externkind_t kind = igata_entities[i].kind;
-        if (kind == WASM_EXTERN_GLOBAL || kind == WASM_EXTERN_MEMORY || kind == WASM_EXTERN_TABLE) {
+        if (kind == WASM_EXTERN_GLOBAL || kind == WASM_EXTERN_MEMORY || kind == WASM_EXTERN_TABLE || kind == WASM_EXTERN_TAG) {
             size_t index = 0;
             const wasm_extern_t *bound = NULL;
             for (size_t j = 0; j < igata_import_count(); ++j) {

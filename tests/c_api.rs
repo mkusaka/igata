@@ -86,6 +86,12 @@ fn imported_tables_alias_through_bulk_ops_and_indirect_calls() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn tag_imports_use_runtime_identity_for_catches_and_host_throws() {
+    link("c_api_tags");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");

@@ -104,7 +104,7 @@ impl<H: Host> Instance<H> {
             }
             Suspend { tag, .. } | Switch { tag, .. } => {
                 let switching = matches!(event, Switch { .. });
-                let (index, handler) = self.rt.fibers.find(tag, switching)?;
+                let (index, handler) = self.rt.fibers.find_by(tag, switching, |a,b| self.rt.same_tag(a,b))?;
                 let next = if switching {
                     Some(self.rt.fibers.take(self.values[dst + n])?)
                 } else {
