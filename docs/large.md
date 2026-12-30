@@ -803,10 +803,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The configured catalog exposes 594
-function entries and 1,165 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 595
+function entries and 1,166 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 568 distinct names and 1,118 distinct name/signature
+yet run. There are 569 distinct names and 1,119 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -904,6 +904,13 @@ DATE arithmetic clips to the last valid day of the target month.
 DATE_DIFF counts boundaries, including custom week starts and ISO years.
 GENERATE_DATE_ARRAY accepts positive and negative intervals. The date
 tests cover leap days, ISO week 53 and year transitions.
+
+COLLATE and ORDER BY COLLATE support literal und:ci through ICU root
+collation at secondary strength. String comparisons, equality grouping,
+DISTINCT aggregates, window partitions and ranking peers use the same
+comparison and preserve original text. Nested and locale-specific
+collations remain outside these scalar string paths. Enabling annotations
+also lets the analyzer reject unknown literal VECTOR encodings.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

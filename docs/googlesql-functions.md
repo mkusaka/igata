@@ -1,12 +1,12 @@
 # GoogleSQL builtin inventory
 
 The pinned v0.5.0 guest with the executor's language features declares
-594 function entries and 1,165 signatures. The default catalog provides
+595 function entries and 1,166 signatures. The default catalog provides
 577 entries and 1,118 signatures. Registering the configured catalog
 enables ARRAY_REDUCE, RADIANS, DEGREES, BYTES edit distance and a
 predicate overload of NULLIF. VECTOR enables four more functions and
 nine additional metric overloads. VARIANT adds six names and two subscript
-overloads. Deduplication yields 568 names and 1,118 distinct name and
+overloads. COLLATE adds one signature. Deduplication yields 569 names and 1,119 distinct name and
 signature pairs. Reproduce this list from the guest after building with
 the GoogleSQL script and retaining the output directory.
 
@@ -25,7 +25,7 @@ Deterministic encryption uses Tink for serialized keysets. Wrapped keysets
 and FPE require a caller-supplied provider. See [the workload guide](large.md)
 for limits on these operations and registered protocol messages.
 
-## Native expression, aggregate and analytic dispatch (448)
+## Native expression, aggregate and analytic dispatch (449)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -53,7 +53,7 @@ for limits on these operations and registered protocol messages.
 `bit_cast_to_int64`, `bit_cast_to_uint32`, `bit_cast_to_uint64`, `bit_count`,
 `bit_or`, `bit_xor`, `bool`, `bool_array`, `byte_length`, `cbrt`, `ceil`,
 `char_length`, `chr`, `coalesce`, `code_points_to_bytes`,
-`code_points_to_string`, `concat`, `corr`, `cos`, `cosh`, `cosine_distance`,
+`code_points_to_string`, `collate`, `concat`, `corr`, `cos`, `cosh`, `cosine_distance`,
 `cot`, `coth`, `count`, `countif`, `covar_pop`, `covar_samp`, `csc`, `csch`,
 `cume_dist`, `current_date`, `current_datetime`, `current_time`,
 `current_timestamp`, `date`, `date_add`, `date_bucket`, `date_diff`,

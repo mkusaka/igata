@@ -180,8 +180,9 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         // Lateral references, aggregate UDF nesting, typed literals, angle and
         // lambda overloads, geography parsers, and extended networking.
-        178, 175, 14119, 14117, 14046, 13015, 13011, 144, 14032, 14103, 14104, 198, 14110, 183, 26,
-        13024, 14131, 13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
+        11002, 13027, 13028, 14035, 14014, 14015, 178, 175, 14119, 14117, 14046, 13015, 13011, 144,
+        14032, 14103, 14104, 198, 14110, 183, 26, 13024, 14131,
+        13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
         140,   // Descriptor-aware ONEOF_CASE, REPLACE_FIELDS and FILTER_FIELDS.
@@ -727,6 +728,32 @@ impl Analyzer {
             }
             9 => {
                 let (name, mut args, safe) = self.function(node)?;
+                if name == "collate" {
+                    let [_, Expr::Literal(Text(label))] = args.as_slice() else {
+                        return Err("expected a literal collation".into());
+                    };
+                    collation::enabled(label)?;
+                    return Ok(args.remove(0));
+                }
+                if matches!(
+                    name.as_str(),
+                    "$equal"
+                        | "$not_equal"
+                        | "$less"
+                        | "$less_or_equal"
+                        | "$greater"
+                        | "$greater_or_equal"
+                        | "$is_distinct_from"
+                        | "$is_not_distinct_from"
+                        | "$in"
+                        | "$in_array"
+                        | "$between"
+                        | "$case_with_value"
+                        | "nullif"
+                ) && self.collated_call(node)?
+                {
+                    return Ok(Expr::Ci(name, args));
+                }
                 if matches!(
                     name.as_str(),
                     "$proto_map_at_key"
@@ -1006,6 +1033,20 @@ impl Analyzer {
         let child = self.read(method, node)?;
         self.scan(&child).map(Box::new)
     }
+    fn collation(&mut self, c: &[u8]) -> ResultOf<bool> {
+        if c.is_empty() || self.num("w_913_4", c)? != 0 {
+            return Ok(false);
+        }
+        collation::enabled(&string(&self.read("w_913_2", c)?)?)
+    }
+    fn collated_call(&mut self, node: &[u8]) -> ResultOf<bool> {
+        for c in self.list("w_1102_16", node)? {
+            if self.collation(&c)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
     fn order(&mut self, method: &str, node: &[u8]) -> ResultOf<Vec<Order>> {
         self.list(method, node)?
             .iter()
@@ -1021,7 +1062,9 @@ impl Analyzer {
                     3 => false,
                     _ => return Err("unknown null order".into()),
                 };
+                let c = self.read("w_1303_8", key)?;
                 Ok(Order {
+                    collated: self.collation(&c)?,
                     id,
                     descending,
                     nulls_first,
@@ -1054,8 +1097,14 @@ impl Analyzer {
         let part = self.read("w_867_17", group)?;
         let mut partition = vec![];
         if !part.is_empty() {
-            for col in self.list("w_1455_22", &part)? {
-                partition.push(self.column("w_925_6", &col)?);
+            let collations = self.list("w_1455_11", &part)?;
+            for (i, col) in self.list("w_1455_22", &part)?.into_iter().enumerate() {
+                let ci = if let Some(c) = collations.get(i) {
+                    self.collation(c)?
+                } else {
+                    false
+                };
+                partition.push((self.column("w_925_6", &col)?, ci));
             }
         }
         let mut calls = vec![];
@@ -1111,6 +1160,7 @@ impl Analyzer {
             calls.push((
                 id,
                 Aggregate {
+                    collated: self.collated_call(&expr)?,
                     group_rows: None,
                     safe,
                     user: None,
@@ -1161,6 +1211,7 @@ impl Analyzer {
         match self.num("w_1293_23", agg)? {
             18 => {
                 return Ok(Aggregate {
+                    collated: false,
                     group_rows: Some(Box::new(self.expr(agg)?)),
                     safe: false,
                     user: None,
@@ -1229,6 +1280,7 @@ impl Analyzer {
         };
 
         Ok(Aggregate {
+            collated: self.collated_call(agg)?,
             group_rows: None,
             safe,
             user: self
@@ -1380,7 +1432,13 @@ impl Analyzer {
             162 => self.pivot(node)?,
             173 => self.unpivot(node)?,
             26 => {
-                let keys = self.expressions("w_802_22", node)?;
+                let mut keys = self.expressions("w_802_22", node)?;
+                for ((_, expr), c) in keys.iter_mut().zip(self.list("w_802_18", node)?) {
+                    if self.collation(&c)? {
+                        let original = std::mem::replace(expr, Expr::Literal(Null));
+                        *expr = Expr::CiKey(Box::new(original))
+                    }
+                }
                 let mut flags = vec![];
                 for call in self.list("w_802_26", node)? {
                     let reference = self.read("w_1215_8", &call)?;
@@ -1684,7 +1742,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for entry in &entries {
         println!("{entry}")
     }
-    assert_eq!((functions.len(), entries.len()), (594, 1165));
+    assert_eq!((functions.len(), entries.len()), (595, 1166));
     Ok(())
 }
 
