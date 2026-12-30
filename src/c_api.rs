@@ -60,25 +60,37 @@ fn types(values: &[ValType]) -> Res<String> {
 }
 
 // Keep the ordinary guest runtime free of embedding storage. This method
-// supplies one cell per imported global in the core global index space.
+// gives imported globals and linkable definitions a cell at their original index.
 pub(super) fn with_globals(runtime: &str) -> String {
     runtime
         .replace(
             "roots.extend_from_slice(&self.globals);",
             "roots.extend_from_slice(&self.globals);
-             for cell in &self.bound_globals {
+             for cell in self.bound_globals.iter().flatten() {
                  roots.push(*cell.lock().map_err(|_| Trap::ResourceLimitExceeded)? as u64);
              }",
         )
         .replace(
             "pub trait Host {",
             "pub type GlobalCell = std::sync::Arc<std::sync::Mutex<u128>>;
+             impl Runtime {
+                 pub fn bound_global(&self, index: usize) -> Option<&GlobalCell> {
+                     self.bound_globals.get(index).and_then(Option::as_ref)
+                 }
+                 pub fn bind_exports(&mut self, indices: &[usize]) {
+                     self.bound_globals.resize(self.globals.len(), None);
+                     for &i in indices {
+                         let value = u128::from(self.globals[i]) | (u128::from(self.high_globals[i]) << 64);
+                         self.bound_globals[i] = Some(std::sync::Arc::new(std::sync::Mutex::new(value)));
+                     }
+                 }
+             }
              pub trait Host {
              fn bound_globals(&self) -> Result<Vec<GlobalCell>,Trap> { Err(Trap::UnknownImport) }",
         )
         .replace(
             "// @dynamic-field",
-            "pub bound_globals: Vec<GlobalCell>,\n    // @dynamic-field",
+            "pub bound_globals: Vec<Option<GlobalCell>>,\n    // @dynamic-field",
         )
         .replace(
             "// @dynamic-init",
@@ -94,7 +106,7 @@ pub(super) fn with_atomic_globals(source: &str) -> String {
             "// @lock-global",
             "let handle = if let Self::Global(g) = self {
                  g.check(rt)?;
-                 rt.bound_globals.get(g.index).cloned()
+                 rt.bound_global(g.index).cloned()
              } else { None };
              let mut bound = handle.as_ref().map(|c|c.lock()).transpose()
                  .map_err(|_| Trap::ResourceLimitExceeded)?;",
@@ -391,6 +403,9 @@ impl Adapter {
                 ExternalKind::Global => {
                     let ty = m.global_types[index];
                     value = value_kind(ty.content_type)?;
+                    if m.capi_globals != 0 && index >= m.capi_globals && !ty.content_type.is_ref() {
+                        m.capi_global_exports.push(index);
+                    }
                     mutable = ty.mutable;
                     shared = ty.shared;
                     (1, format!("Global({index},{mutable},{shared})"), None)
@@ -538,6 +553,13 @@ impl Adapter {
         for &(index, _) in &m.capi_memory_exports {
             m.memories[index].shared = true;
         }
+        m.capi_global_exports.sort_unstable();
+        m.capi_global_exports.dedup();
+        functions.push_str(if m.capi_global_exports.is_empty() {
+            "fn linked_global(_: &Runtime, _: usize) -> Option<CellHandle> { None }\n"
+        } else {
+            "fn linked_global(rt: &Runtime, i: usize) -> Option<CellHandle> { rt.bound_global(i).cloned() }\n"
+        });
         functions.push_str(&resources);
         functions.push_str("];\n");
         writeln!(

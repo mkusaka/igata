@@ -87,6 +87,12 @@ fn guest_memory_exports_link_across_instances_and_charge_each_alias() {
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[test]
+fn guest_global_exports_alias_across_instantiation_and_dynamic_atomics() {
+    link("c_api_global_links");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
 fn imported_tables_alias_through_bulk_ops_and_indirect_calls() {
     link("c_api_tables");
 }
@@ -183,7 +189,7 @@ fn link(name: &str) {
                 .success()
         );
         let binary = tmp.0.join("original.wasm");
-        if name == "c_api_shared_globals" {
+        if matches!(name, "c_api_shared_globals" | "c_api_global_links") {
             // The func.new draft has no encoder in wat.
             fs::copy(dir.join("module.wasm"), &binary).unwrap();
         } else {
