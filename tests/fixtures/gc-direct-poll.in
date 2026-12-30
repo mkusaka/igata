@@ -49,7 +49,29 @@ fn main() {
     ).unwrap();
     let limit = vm.rt.limits.max_stack_values;
     let value = V::String("queued 🦀".repeat(128));
-    assert_eq!(vm.invoke_component("child#block", &[]), Ok(None));
+    let depth = vm.rt.limits.max_call_depth;
+    let C::Pending(sibling) = vm.component_start("echo", std::slice::from_ref(&value)).unwrap() else {
+        panic!()
+    };
+    let parked_limit = vm.rt.limits.max_stack_values;
+    let parked_depth = vm.rt.limits.max_call_depth;
+    for blocked in [false, true] {
+        if blocked {
+            assert_eq!(vm.invoke_component("child#block", &[]), Ok(None));
+        }
+        for _ in 0..16 {
+            assert!(matches!(vm.component_start("orphan", std::slice::from_ref(&value)), Err(Trap::Unreachable)));
+            assert_eq!(vm.rt.limits.max_stack_values, parked_limit);
+            assert_eq!(vm.rt.limits.max_call_depth, parked_depth);
+            let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+            assert!(s.direct_starts.is_empty());
+            assert_eq!(s.parked.values().map(|r| r.scheduler.suspended.len()).sum::<usize>(), 1);
+            vm.rt.collect(&[]).unwrap();
+        }
+    }
+    assert!(matches!(vm.component_poll(sibling, false), Ok(C::Ready(Some(v))) if v == value));
+    assert_eq!(vm.rt.limits.max_stack_values, limit);
+    assert_eq!(vm.rt.limits.max_call_depth, depth);
     for cancel in [true, false] {
         let C::Pending(token) = vm.component_start("echo", std::slice::from_ref(&value)).unwrap() else {
             panic!()

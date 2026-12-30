@@ -158,7 +158,7 @@ pub struct Task {
 }
 
 impl Task {
-    fn parked_handles(&self) -> usize {
+    pub(super) fn parked_handles(&self) -> usize {
         self.borrowed.len() + self.threads.as_ref().map_or(0, |g| 1 + g.parked.len())
     }
 }
