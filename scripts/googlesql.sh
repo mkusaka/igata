@@ -58,6 +58,7 @@ publish = false
 igata-guest = { path = "guest" }
 regex = "=1.13.2"
 roxmltree = "=0.20.0"
+icu_collator = "=2.1.1"
 md-5 = "=0.10.6"
 sha1 = "=0.10.6"
 sha2 = "=0.10.9"

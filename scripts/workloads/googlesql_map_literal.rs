@@ -130,7 +130,9 @@ impl Analyzer {
                     f64::from_le_bytes(b[1..].try_into().map_err(|_| "invalid double")?)
                 })
             }
-            Type::Vector => return Err("unsupported folded vector literal".into()),
+            Type::Variant | Type::Vector => {
+                return Err("unsupported folded extended literal".into());
+            }
             Type::Geography => return Err("geography literal requires a constructor".into()),
             Type::Json => Value::Json(string(&self.read("w_1572_88", p)?)?.parse()?),
             Type::Array(ty) => {

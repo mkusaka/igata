@@ -1,5 +1,7 @@
 //! JSON values preserve object order and distinguish JSON null from SQL NULL.
 use super::*;
+#[path = "googlesql_variant.rs"]
+pub(super) mod variant;
 use std::{fmt, fmt::Write, str::FromStr};
 
 #[derive(Clone, Debug)]
@@ -492,6 +494,7 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
     Ok(match v {
         Null => Nil,
         Value::Json(j) => j.0.clone(),
+        Variant(v) => child(v)?,
         Bool(b) => Boolean(*b),
         Int(n) if as_string && n.unsigned_abs() > 1 << 53 => Str(n.to_string()),
         Int(n) => Number(n.to_string()),
@@ -731,7 +734,12 @@ fn collect_keys(node: &Node, mode: &str, prefix: &str, limit: i64, out: &mut BTr
 pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
-        "json_value"
+        "variant_type"
+            | "variant_query"
+            | "variant_query_string"
+            | "schema_of_variant"
+            | "is_variant_null"
+            | "json_value"
             | "json_query"
             | "json_value_array"
             | "json_query_array"
@@ -796,6 +804,10 @@ pub(super) fn supported(name: &str) -> bool {
 pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<Value> {
     let wrap = |n| Value::Json(Json(n));
     Ok(match (name, args) {
+        (
+            "variant_type" | "variant_query" | "variant_query_string" | "schema_of_variant",
+            [Variant(v), tail @ ..],
+        ) => variant::eval(name, v, tail, db)?,
         ("json_array", a) => wrap(List(
             a.iter()
                 .map(|v| to_node(v, false, false))

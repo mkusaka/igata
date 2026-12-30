@@ -114,7 +114,7 @@ impl<'a> Execution<'a> {
         match v {
             Geography(wkt) => self.bytes(wkt.len()),
             Value::Json(j) => self.bytes(j.bytes()?),
-            Proto(v) => self.payload(v),
+            Proto(v) | Variant(v) => self.payload(v),
             Bytes(b) | Message(b) => self.bytes(b.len()),
             Text(s) | Enum { name: s, .. } => self.bytes(s.len()),
             Array(a) | Vector(a) => {
@@ -170,6 +170,7 @@ pub enum Type {
     Geography,
     Json,
     Vector,
+    Variant,
     Message(&'static str),
     Enum(&'static str),
     Numeric,
@@ -204,6 +205,7 @@ pub enum Value {
     Geography(String),
     Json(Json),
     Vector(Vec<Value>),
+    Variant(Box<Value>),
     Numeric(Numeric),
     Bytes(Vec<u8>),
     Text(String),
@@ -287,6 +289,7 @@ impl Type {
                 | (Type::Date, Date(_))
                 | (Type::Geography, Geography(_))
                 | (Type::Json, Value::Json(_))
+                | (Type::Variant, Variant(_))
                 | (Type::Message(_), Message(_))
                 | (Type::Enum(_), Enum { .. })
                 | (Type::Uuid, Uuid(_))
@@ -308,6 +311,7 @@ impl Type {
             Type::Geography => 23,
             Type::Json => 27,
             Type::Vector => 38,
+            Type::Variant => 40,
             Type::Numeric => 24,
             Type::BigNumeric => 25,
             Type::Message(_) => 19,
@@ -704,6 +708,9 @@ enum Expr {
 fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
+        (v @ Variant(_), Type::Variant) => Ok(v),
+        (v, Type::Variant) => document::variant::wrap(v),
+        (Variant(v), ty) => cast(*v, ty),
         (v @ Vector(_), Type::Vector) => Ok(v),
         (Array(xs), Type::Array(t)) => xs
             .into_iter()
@@ -1153,6 +1160,8 @@ impl Expr {
             ("$is_true", [v]) => Bool(*v == Bool(true)),
             ("$is_false", [v]) => Bool(*v == Bool(false)),
             ("$make_map", _) => arrays::make_map(&args)?,
+            ("$subscript", [Variant(inner), key]) => document::variant::field(inner, key)?,
+            ("is_variant_null", [v]) => Bool(matches!(v,Variant(inner) if **inner==Null)),
             ("$subscript", [Map(m), key]) => m.get(key).ok_or("missing map key")?.clone(),
             _ if name.starts_with("st_") || name.starts_with("s2_") => {
                 return geography::eval(name, &args);
@@ -1695,6 +1704,14 @@ impl Accumulator {
             return Ok(());
         }
         match (func.name.as_str(), &v) {
+            ("schema_of_variant_agg", Variant(inner)) => {
+                let item = document::variant::schema(inner);
+                self.value = match &self.value {
+                    Null => Text(item),
+                    Text(prev) if *prev == item => Text(item),
+                    _ => Text("VARIANT".into()),
+                }
+            }
             ("count", _) | ("countif", Bool(true)) => {}
             ("countif", Bool(false)) => return Ok(()),
             ("sum" | "avg", Interval(i)) => {
@@ -1875,6 +1892,7 @@ impl Accumulator {
                 None => Ok(Null),
             },
             "st_nearest_neighbors"
+            | "schema_of_variant_agg"
             | "any_value"
             | "array_concat_agg"
             | "min"
