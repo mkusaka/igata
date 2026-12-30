@@ -652,7 +652,7 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     }
     m.hot.extend(&o.hot_funcs);
     let dir = out.join("src");
-    let adapter = capi.then(|| c_api::Adapter::new(&m, &bytes)).transpose()?;
+    let adapter = capi.then(|| c_api::Adapter::new(&mut m, &bytes)).transpose()?;
     let mut output = output::Output::new(out)?;
     if let Some(adapter) = adapter {
         adapter.stage(out, &mut output)?;

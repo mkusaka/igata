@@ -22,7 +22,8 @@ fn rejects_unsupported_abis_before_publication() {
     let input = tmp.0.join("guest.wat");
     let out = tmp.0.join("out");
     for module in [
-        r#"(module (import "env" "f" (func)) (export "foo" (func 0)))"#,
+        r#"(module (import "env" "m" (memory 1)) (func (export "foo")))"#,
+        r#"(module (import "env" "f" (func (param externref))) (func (export "foo")))"#,
         r#"(module (func (export "ref") (result externref) ref.null extern))"#,
         "(module (memory 1))",
         &format!(
@@ -39,8 +40,20 @@ fn rejects_unsupported_abis_before_publication() {
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 #[test]
 fn c_and_cpp_link_the_same_standalone_archive() {
-    let tmp = Temp::new("link");
-    let input = Path::new("tests/guests/c_api.wat");
+    link("c_api");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn callbacks_preserve_slot_order_and_check_results() {
+    link("c_api_imports");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn link(name: &str) {
+    let tmp = Temp::new(name);
+    let path = format!("tests/guests/{name}.wat");
+    let input = Path::new(&path);
     let out = tmp.0.join("out");
     assert!(
         Command::new(env!("CARGO_BIN_EXE_igata"))
@@ -77,7 +90,7 @@ fn c_and_cpp_link_the_same_standalone_archive() {
                     "-I"
                 ])
                 .arg(&dir)
-                .arg(format!("tests/fixtures/c_api.{file}"))
+                .arg(format!("tests/fixtures/{name}.{file}"))
                 .arg(target.join("debug/libigata_c_api.a"))
                 .args(["-ldl", "-lpthread", "-lm", "-o"])
                 .arg(&exe)

@@ -1,6 +1,7 @@
 // Only fixed-layout integers cross the ABI. The exported symbols are
 // defined once in this adapter and must not be linked twice.
-use igata_guest::{Instance, Limits, Trap};
+use igata_guest::{Host, Instance, Limits, Trap};
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -39,11 +40,91 @@ fn deadline(ms: u64) -> Result<Option<Instant>, Trap> {
     }
 }
 
+pub type Callback = extern "C" fn(usize, usize, Packet) -> Packet;
+
+#[derive(Clone)]
+struct Bindings {
+    context: usize,
+    callback: Option<Callback>,
+}
+
+thread_local! {
+    static IN_CALLBACK: Cell<bool> = const { Cell::new(false) };
+}
+
+impl Bindings {
+    fn invoke(&self, name: &str, n: usize, args: impl Iterator<Item = u128>) -> Result<Packet, Trap> {
+        let index = name.parse::<usize>().map_err(|_| Trap::UnknownImport)?;
+        let callback = self.callback.ok_or(Trap::UnknownImport)?;
+        if n > 64 {
+            return Err(Trap::InvalidArguments);
+        }
+        let mut packet = Packet { count: n as u32, error: 0, words: [0; 64], high: [0; 64] };
+        for (i, arg) in args.enumerate() {
+            packet.words[i] = arg as u64;
+            packet.high[i] = (arg >> 64) as u64;
+        }
+        let nested = IN_CALLBACK.replace(true);
+        let result = callback(self.context, index, packet);
+        IN_CALLBACK.set(nested);
+        match result.error {
+            0 if result.count <= 64 => Ok(result),
+            2 => Err(Trap::InvalidReference),
+            3 => Err(Trap::UnknownExport),
+            4 => Err(Trap::Unreachable),
+            5 => Err(Trap::IntegerDivisionByZero),
+            6 => Err(Trap::IntegerOverflow),
+            7 => Err(Trap::MemoryOutOfBounds),
+            8 => Err(Trap::FuelExhausted),
+            9 => Err(Trap::StackOverflow),
+            10 => Err(Trap::ResourceLimitExceeded),
+            11 => Err(Trap::InvalidConversionToInteger),
+            12 => Err(Trap::TableOutOfBounds),
+            13 => Err(Trap::DeadlineExceeded),
+            14 => Err(Trap::Cancelled),
+            15 => Err(Trap::NullReference),
+            16 => Err(Trap::ArrayOutOfBounds),
+            17 => Err(Trap::UnalignedAtomic),
+            18 => Err(Trap::WaitOnUnsharedMemory),
+            19 => Err(Trap::IndirectCallTypeMismatch),
+            20 => Err(Trap::UninitializedElement),
+            21 => Err(Trap::UnknownImport),
+            _ => Err(Trap::InvalidArguments),
+        }
+    }
+}
+
+impl Host for Bindings {
+    fn call(&mut self, _: &str, name: &str, args: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        let p = self.invoke(name, args.len(), args.iter().copied().map(u128::from))?;
+        Ok(p.words[..p.count as usize].to_vec())
+    }
+
+    fn call128(&mut self, _: &str, name: &str, args: &[u128], _: &mut [u8]) -> Result<Vec<u128>, Trap> {
+        let p = self.invoke(name, args.len(), args.iter().copied())?;
+        Ok((0..p.count as usize)
+            .map(|i| u128::from(p.words[i]) | (u128::from(p.high[i]) << 64))
+            .collect())
+    }
+}
+
 #[derive(Clone)]
 struct Guest {
-    vm: Arc<Mutex<Instance<()>>>,
+    vm: Arc<Mutex<Instance<Bindings>>>,
     cancel: Arc<AtomicBool>,
 }
+impl Guest {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Instance<Bindings>>, Trap> {
+        // Guest calls are serialized. A synchronous import may enter a
+        // different free instance but must never block on its own caller.
+        if IN_CALLBACK.get() {
+            self.vm.try_lock().map_err(|_| Trap::InvalidArguments)
+        } else {
+            self.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)
+        }
+    }
+}
+
 struct Registry {
     last: u64,
     handles: BTreeMap<u64, Guest>,
@@ -116,7 +197,7 @@ pub extern "C" fn igata_abi_defaults() -> Config {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn igata_abi_new(config: Config) -> Status {
+pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option<Callback>) -> Status {
     status(|| {
         let limits = Limits {
             fuel: config.fuel,
@@ -128,7 +209,7 @@ pub extern "C" fn igata_abi_new(config: Config) -> Status {
             ..Limits::default()
         };
         let cancel = limits.cancel.clone();
-        let vm = Instance::new((), limits)?;
+        let vm = Instance::new(Bindings { context, callback }, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
         let id = registry
             .last
@@ -149,7 +230,7 @@ pub extern "C" fn igata_abi_control(id: u64, op: u32, value: u64) -> Status {
             guest.cancel.store(true, Ordering::Release);
             return Ok(0);
         }
-        let mut vm = guest.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let mut vm = guest.lock()?;
         match op {
             0 => return Ok(vm.rt.limits.fuel),
             1 => vm.rt.limits.fuel = value,
@@ -176,7 +257,7 @@ pub extern "C" fn igata_abi_call(id: u64, index: usize, mut packet: Packet) -> P
             return Err(Trap::InvalidArguments);
         }
         let guest = instance(id)?;
-        let mut vm = guest.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let mut vm = guest.lock()?;
         if vector {
             let mut args = [0u128; 64];
             for (i, a) in args[..params].iter_mut().enumerate() {
@@ -221,7 +302,7 @@ pub extern "C" fn igata_abi_memory(
 ) -> Status {
     status(|| {
         let guest = instance(id)?;
-        let mut vm = guest.vm.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        let mut vm = guest.lock()?;
         if size == 0 && write == 2 {
             return Ok(vm.rt.with_memory(|buf| buf.len() as u64));
         }
