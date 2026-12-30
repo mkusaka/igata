@@ -66,7 +66,7 @@ host. Enabling forwarding replaces host import validation and execution
 for the selected function, so opt in only for known wrappers.
 
 The first argument is an i32 table index. The suffix gives the result
-type followed by the remaining argument types. Supported codes are `i`
+type followed by the remaining argument types. Direct scalar codes are `i`
 (i32), `f` (f32), `d` (f64) and `v` (no result). The compiler requires
 an unshared 32-bit funcref table at index zero and an unambiguous target
 signature. The caller and target share fuel and stack limits. A forwarded
@@ -74,9 +74,18 @@ call charges one fuel unit before looking up the slot, then dispatches
 as a tail call. Null slots, out-of-range indices and mismatched signatures
 trap. A changed table entry takes effect on the next call.
 
+A suffix containing `j` describes the Emscripten convention for passing
+64-bit integers across a 32-bit JavaScript ABI. Each such argument occupies
+two i32 slots and the immediate return slot of a `j` result holds the low
+word. The compiler requires a matching, guest-defined `dynCall_*` export
+with the same lowered signature as the import. It tail-calls that export
+with all the arguments, including the table index. The guest handles
+reconstruction and any high-result storage. Selecting public entry points
+can hide this export while keeping its implementation reachable.
+
 This covers the normal typed call path. JavaScript can coerce arguments
 or ignore extra ones. In particular the upstream `invoke_iii` accepted
 a zero-argument function in a small probe, while the typed path rejects
-it. This option does not implement legalized i64 calls, JS exception
-handling or Emscripten stack restoration. Full DuckDB SQL execution also
+it. This option does not implement JS exception handling or Emscripten
+stack restoration. Full DuckDB SQL execution also
 depends on the other loader and host bindings listed above.

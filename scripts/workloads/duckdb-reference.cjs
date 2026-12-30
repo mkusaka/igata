@@ -80,7 +80,7 @@ function traceLoader(browser, bytes, output) {
     };
 }
 
-function traceImportCalls(browser, bytes) {
+function traceImportCalls(browser, bytes, destination) {
     const wasm = runInContext('WebAssembly', browser);
     const declarations = wasm.Module.imports(new wasm.Module(bytes));
     const functions = new Set(declarations.filter(({ kind }) => kind === 'function')
@@ -127,6 +127,20 @@ function traceImportCalls(browser, bytes) {
         setPhase(name) { phase = phases.get(name); },
         report() {
             assert.ok(streamed, 'The DuckDB worker did not stream the main module');
+            if (destination) {
+                const fields = new Set();
+                for (const counts of phases.values()) {
+                    for (const key of counts.keys()) {
+                        if (key.startsWith('env.invoke_')) {
+                            const field = key.slice(4);
+                            assert.match(field, /^invoke_[vifdj][ifdj]*$/);
+                            fields.add(field);
+                        }
+                    }
+                }
+                assert.ok(fields.size > 0);
+                writeFileSync(destination, [...fields].sort().join('\n') + '\n', { flag: 'wx' });
+            }
             for (const [name, counts] of phases) {
                 const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
                 console.log('Direct Wasm import calls', JSON.stringify({
@@ -140,10 +154,11 @@ function traceImportCalls(browser, bytes) {
 async function main(args) {
     const output = args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
     const trace = args[0] === '--trace-imports' || Boolean(output);
-    const inventory = args[0] === '--trace-import-calls';
+    const invokes = args[0] === '--capture-invokes' ? args.splice(1, 1)[0] : undefined;
+    const inventory = args[0] === '--trace-import-calls' || Boolean(invokes);
     const [archive, ...rest] = trace || inventory ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--trace-import-calls] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--trace-import-calls|--capture-invokes FILE] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -171,7 +186,7 @@ async function main(args) {
         },
     });
     const reportBindings = trace ? traceLoader(browser, wasm, output) : undefined;
-    const calls = inventory ? traceImportCalls(browser, wasm) : undefined;
+    const calls = inventory ? traceImportCalls(browser, wasm, invokes) : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
     runInContext(member(filename).toString('utf8'), browser, { filename });

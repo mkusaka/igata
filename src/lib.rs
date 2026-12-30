@@ -78,7 +78,7 @@ struct Module {
     cm_closures: Vec<u8>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
-    forwarded: std::collections::BTreeMap<usize, usize>,
+    forwarded: std::collections::BTreeMap<usize, invoke::Target>,
     exact_imports: std::collections::BTreeSet<u32>,
     exports: Vec<(String, u32)>,
     start: Option<u32>,
@@ -1649,7 +1649,10 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<V
         }
         live[i] = true;
         if let Some(&target) = m.forwarded.get(&i) {
-            pending.append(&mut by_type[target]);
+            match target {
+                invoke::Target::Table(sig) => pending.append(&mut by_type[sig]),
+                invoke::Target::DynCall(function) => pending.push(function),
+            }
         }
         let Some(j) = i.checked_sub(m.imports.len()) else {
             continue;

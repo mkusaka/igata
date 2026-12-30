@@ -1,0 +1,68 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+
+struct NoHostCalls;
+
+impl Host for NoHostCalls {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        panic!("legalized invoke reached the host");
+    }
+}
+
+fn main() {
+    let mut guest = Instance::new(NoHostCalls, Limits::default()).unwrap();
+    let low = 0x89ab_cdef_u32 as i32;
+    let high = 0xf234_5678_u32 as i32;
+
+    assert_eq!(
+        guest.invoke("dynCall_ji", &[0, 0]),
+        Err(Trap::UnknownExport)
+    );
+    assert_eq!(
+        guest.invoke("dynCall_iij", &[2, 0, 0, 0]),
+        Err(Trap::UnknownExport)
+    );
+
+    // The legalized trampoline pays the original import tick before the
+    // guest dynCall and indirect target consume the rest of the same fuel.
+    guest.rt.limits.fuel = 17;
+    assert_eq!(guest.export_run_ji(0, low), Ok(low));
+    assert_eq!(guest.rt.limits.fuel, 0);
+    guest.rt.limits.fuel = 22;
+    assert_eq!(
+        guest.export_run_iij(2, 3, low, high),
+        Ok(low.wrapping_add(3) ^ high)
+    );
+    assert_eq!(guest.rt.limits.fuel, 0);
+    guest.rt.limits.fuel = 1;
+    assert_eq!(
+        guest.export_run_iij(2, 3, low, high),
+        Err(Trap::FuelExhausted)
+    );
+    assert_eq!(guest.rt.limits.fuel, 0);
+    guest.rt.limits.fuel = 1;
+    assert_eq!(guest.export_run_ji(0, low), Err(Trap::FuelExhausted));
+    assert_eq!(guest.rt.limits.fuel, 0);
+
+    guest.rt.limits.fuel = Limits::default().fuel;
+    assert_eq!(guest.export_read_high(), Ok(0x9234_5678_u32 as i32));
+    assert_eq!(
+        guest.export_run_ji(4, low),
+        Err(Trap::IndirectCallTypeMismatch)
+    );
+    assert_eq!(
+        guest.export_run_iij(0, 3, low, high),
+        Err(Trap::IndirectCallTypeMismatch)
+    );
+    assert_eq!(
+        guest.export_run_iij(6, 3, low, high),
+        Err(Trap::UninitializedElement)
+    );
+    assert_eq!(guest.export_run_ji(-1, low), Err(Trap::TableOutOfBounds));
+    assert_eq!(guest.export_run_ji(5, low), Err(Trap::Unreachable));
+    assert_eq!(guest.export_read_high(), Ok(0x9234_5678_u32 as i32));
+
+    guest.export_swap().unwrap();
+    assert_eq!(guest.export_run_ji(0, low), Ok(low));
+    assert_eq!(guest.export_read_high(), Ok(0x1234_5678));
+    assert_eq!(guest.export_run_iij(2, 3, low, high), Ok(high));
+}

@@ -4,13 +4,15 @@ set -euo pipefail
 run_feature=0
 query_abi=0
 query_check=0
+forward=0
 case ${1:-} in
     --run-feature) run_feature=1; shift ;;
+    --check-forwarded-query) query_check=1; forward=1; shift ;;
     --check-query) query_check=1; shift ;;
     --query-abi) query_abi=1; shift ;;
 esac
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s [--run-feature|--query-abi|--check-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -59,6 +61,12 @@ if (( query_abi || query_check )); then
         )
         args=()
         for name in "${exports[@]}"; do args+=(--entry "$name"); done
+        if (( forward )); then
+            node "$repo/scripts/workloads/duckdb-reference.cjs" --capture-invokes "$work/invokes" "$archive"
+            while IFS= read -r field; do
+                args+=(--forward-invoke "$field")
+            done < "$work/invokes"
+        fi
         "$bin" compile "$wasm" --split-crates 256 -o "$work/guest" "${args[@]}"
         CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 "${CARGO:-cargo}" check \
             --offline -j1 --manifest-path "$work/guest/Cargo.toml"

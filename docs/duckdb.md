@@ -127,3 +127,11 @@ observed in the official worker.
 
 The compiler at `eb1ecb82` emitted 394,627,436 bytes of Rust for the
 256-way split. Type checking does not exercise the loader or run SQL.
+
+Use `--check-forwarded-query` to run the same translation and type check
+with the wrappers observed by the official SQL reference. This variant
+records the distinct direct `env.invoke_*` names in temporary storage and
+passes one `--forward-invoke` option per name. The local reference exercised
+72 wrapper names. Of these, 25 take the scalar table path and 47 use a
+guest `dynCall_*` export. This set is specific to the reference workload.
+An unobserved import still goes through the host interface.
