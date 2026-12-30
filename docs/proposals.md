@@ -243,9 +243,10 @@ does not change browser policies or invoke the generated Rust crate.
 Native Rust applications need no JavaScript engine.
 
 For native embedding, `igata capi INPUT -o DIR` generates a standalone
-[static library adapter for C11 and C++17](c-api.md). Its scalar subset
-of the WebAssembly C API covers typed function calls, result vectors,
-traps and instance lifetime for precompiled, import-free core modules.
+[static library adapter for C11 and C++17](c-api.md). Its source-level
+WebAssembly C API subset covers numeric and vector calls, host function
+imports, typed external handles for globals, tables, tags and memories,
+execution limits, cancellation and traps for precompiled core modules.
 
 ## Drafts in component core modules
 
