@@ -836,6 +836,7 @@ impl Expr {
             ("$is_false", [v]) => Bool(*v == Bool(false)),
             ("$make_map", _) => arrays::make_map(&args)?,
             ("$subscript", [Map(m), key]) => m.get(key).ok_or("missing map key")?.clone(),
+            ("format", _) => return printer::eval(&args,tables),
             ("$make_array", _) => Array(args),
             ("$in_array", [v, Array(items)]) => contains(v, items.iter().cloned()),
             ("$in", [v, items @ ..]) => contains(v, items.iter().cloned()),
@@ -1097,11 +1098,16 @@ struct Aggregate {
 // each row once, including peers sharing the same RANGE result.
 #[path = "googlesql_statistics.rs"]
 mod statistics;
+#[path="googlesql_distribution.rs"]
+mod distribution;
+#[path="googlesql_printer.rs"]
+mod printer;
 struct Accumulator {
     inner: Vec<Accumulator>,
     groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
     best: Option<Box<Value>>,
     decimal: Option<Box<decimal::Total>>,
+    distribution: Option<Box<distribution::State>>,
     interval: Option<Box<temporal::IntervalTotal>>,
     moments: Option<Box<statistics::Moments>>,
     pending: Vec<Row>,
@@ -1119,6 +1125,7 @@ impl Accumulator {
             groups: None,
             best: None,
             decimal: None,
+            distribution: None,
             interval: None,
             moments: None,
             pending: vec![],
@@ -1310,6 +1317,12 @@ impl Accumulator {
             return Err(format!("missing argument for {}", func.name));
         };
         let v = expr.eval(row, tables)?;
+        if distribution::supports(&func.name) {
+            if v==Null&&(func.ignore_nulls||func.name.starts_with("elementwise_")) || func.distinct&&!self.seen.insert(v.clone()){
+                return Ok(())
+            }
+            return self.distribution.get_or_insert_with(Default::default).push(func,v,row,tables);
+        }
         if (v == Null && (func.name != "array_agg" || func.ignore_nulls))
             || (func.distinct && !self.seen.insert(v.clone()))
         {
@@ -1441,6 +1454,7 @@ impl Accumulator {
     }
     fn final_value(&self, func: &Aggregate) -> ResultOf<Value> {
         match func.name.as_str() {
+            name if distribution::supports(name)=>self.distribution.as_ref().map_or(Ok(Null),|s|s.finish(name)),
             "$count_star" | "count" | "countif" => Ok(Int(self.count)),
             "sum" | "avg" if self.count == 0 => Ok(Null),
             "sum" | "avg" if self.interval.is_some() => self.interval.as_ref().unwrap().divide(if func.name == "sum" {1} else {self.count}),

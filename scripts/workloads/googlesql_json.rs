@@ -591,7 +591,7 @@ pub(super) fn supported(name: &str) -> bool {
             | "json_extract_scalar"
             | "json_extract_array"
             | "json_extract_string_array"
-            | "json_exists"
+            | "json_exists"|"json_exists_any"|"json_exists_all"|"safe_to_json"
             | "json_contains"
             | "json_flatten"
             | "string_array"
@@ -660,6 +660,7 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             }
             wrap(Object(result))
         }
+        ("safe_to_json",[v])=>wrap(to_node(v,true,false)?),
         ("to_json", [v, Bool(stringify)]) => wrap(to_node(v, *stringify, false)?),
         ("to_json_string", [v]) => Text(to_node(v, true, true)?.render(false)),
         ("to_json_string", [v, Bool(pretty)]) => Text(to_node(v, true, true)?.render(*pretty)),
@@ -689,6 +690,17 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
             Array(out)
         }
         ("json_contains", [Value::Json(a), Value::Json(b)]) => Bool(contains_node(&a.0, &b.0, db)?),
+        ("json_exists_any"|"json_exists_all",[Value::Json(j),Array(paths)])=>{
+            let all=name=="json_exists_all";
+            let mut result=Bool(all);
+            for p in paths {
+                db.work(1)?;
+                let Text(path_str)=p else{result=Null;continue};
+                let found=get(&j.0,&path(path_str)?).is_some();
+                if found!=all{return Ok(Bool(found))}
+            }
+            result
+        }
         ("json_exists", [Value::Json(j), Text(path_str)]) => {
             Bool(get(&j.0, &path(path_str)?).is_some())
         }
@@ -1040,5 +1052,13 @@ fn document_nested_queries_and_arrays() -> ResultOf<()> {
             Array(vec![Value::Json("1".parse()?), Value::Json("2".parse()?)])
         ]]
     );
+    Ok(())
+}
+
+#[test]
+fn document_multi_path()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query(r#"SELECT JSON_EXISTS_ANY(JSON '{"n":null}', ['$.n','$.x']), JSON_EXISTS_ALL(JSON '{"n":null}', ['$.n','$.x']),SAFE_TO_JSON(12)"#)?;
+    assert_eq!(r.rows,[vec![Bool(true),Bool(false),Value::Json("12".parse()?)]]);
     Ok(())
 }

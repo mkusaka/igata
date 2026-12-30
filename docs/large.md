@@ -145,7 +145,8 @@ values such as `1-2 3 4:5:6.770`. Comparisons and fractional arithmetic
 use 30 days per month. Calendar addition clamps the day to the new month.
 Operations include interval literals, MAKE_INTERVAL, extraction, JUSTIFY
 functions, SUM and AVG, subtraction of temporal values and DATE_BUCKET,
-DATETIME_BUCKET and TIMESTAMP_BUCKET. Default bucket origins use 1950-01-01.
+DATETIME_BUCKET and TIMESTAMP_BUCKET. ADD_MONTHS preserves month ends. MONTHS_BETWEEN,
+NEXT_DAY and TIMESTAMP_FROM_UNIX aliases are supported. Default bucket origins use 1950-01-01.
 
 [Temporal formatting](../scripts/workloads/googlesql_format.rs) supports
 PARSE_DATE, PARSE_TIME, PARSE_DATETIME and PARSE_TIMESTAMP and their
@@ -162,7 +163,8 @@ a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
 through ordinary expression evaluation.
 
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
-typed JSON columns, parameters and literals. A JSON null differs from a
+typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
+JSON_EXISTS_ALL test lists of paths. SAFE_TO_JSON handles wide numbers. A JSON null differs from a
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
 element as JSON, including null. SQL constructors, scalar and array
 conversions, JSON_VALUE, JSON_QUERY, JSON_EXTRACT, JSON_KEYS, JSON_EXISTS,
@@ -598,6 +600,13 @@ count bytes. Replacement text uses backslash-number capture references.
 Each thread retains eight compiled patterns. Patterns use Rust regex
 syntax and Unicode classes, which can differ from RE2.
 
+[FORMAT](../scripts/workloads/googlesql_printer.rs) supports printf
+flags, dynamic widths, precision, integers, floating-point values,
+strings, JSON and typed value descriptions. Decimal fixed-point
+formatting rounds in decimal. Scientific and general decimal formatting
+convert through DOUBLE. The output limit is 1 MiB and the maximum
+precision is 16,384.
+
 [String operations](../scripts/workloads/googlesql_strings.rs) include
 SOUNDEX, UNICODE, SPLIT_SUBSTR, bounded Levenshtein distance and
 Jaro-Winkler similarity. Decimal square and cube roots use integer Newton
@@ -610,6 +619,14 @@ limits.
 Quantified comparisons and LIKE with ANY, SOME and ALL accept lists,
 UNNEST and subqueries. The analyzer rewrites these and TYPEOF to ordinary
 expressions and scans. Chained calls resolve with the same catalog.
+
+[Distribution aggregates](../scripts/workloads/googlesql_distribution.rs)
+use the bounded in-memory input directly. APPROX_COUNT_DISTINCT uses an
+exact set. APPROX_QUANTILES selects rounded ranks from ordered counts.
+APPROX_TOP_COUNT and APPROX_TOP_SUM keep one total per key and partially
+sort the winning keys, using ascending keys to break ties. These results
+may differ from approximate sketches. ELEMENTWISE_SUM and ELEMENTWISE_AVG
+keep independent accumulators for each position of equal-length arrays.
 
 [Vector functions](../scripts/workloads/googlesql_vectors.rs) include L1
 and L2 norms, dot product, Manhattan, cosine and Euclidean distance.

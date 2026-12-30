@@ -603,6 +603,7 @@ impl Analyzer {
                         | "nullif"
                         | "ifnull"
                         | "coalesce"
+                        | "format"
                         | "$make_array"
                         | "array_length"
                         | "array_reverse"
@@ -923,6 +924,7 @@ impl Analyzer {
         };
         let distinct = self.num("w_1295_8", agg)? != 0;
         let (name, args, safe) = self.function(agg)?;
+        let (name,distinct)=if name=="approx_count_distinct"{(String::from("count"),true)}else{(name,distinct)};
         let order = self.order("w_797_34", agg)?;
         let limit = self.read("w_797_30", agg)?;
         let limit = if limit.is_empty() {
@@ -939,9 +941,9 @@ impl Analyzer {
             return Err(format!("unsupported aggregate modifiers on {name}"));
         }
         let ignore_nulls = match self.num("w_1295_10", agg)? {
-            1 => false,
+            1 => name=="approx_quantiles",
             2 => true,
-            3 if name == "array_agg" => false,
+            3 if matches!(name.as_str(),"array_agg"|"approx_quantiles") => false,
             _ => return Err(format!("unsupported NULL handling on {name}")),
         };
 

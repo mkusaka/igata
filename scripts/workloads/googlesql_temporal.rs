@@ -391,6 +391,8 @@ pub(super) fn supported(name: &str) -> bool {
             | "timestamp"
             | "time"
             | "datetime"
+            | "timestamp_from_unix_micros" | "timestamp_from_unix_millis" | "timestamp_from_unix_seconds"
+            | "add_months" | "next_day" | "months_between"
             | "timestamp_micros"
             | "timestamp_millis"
             | "timestamp_seconds"
@@ -467,7 +469,36 @@ pub(super) fn eval(name: &str, args: &[Value], db: &Execution<'_>) -> ResultOf<V
                 _ => DateTime(local),
             }
         }
-        ("timestamp_micros" | "timestamp_millis" | "timestamp_seconds", [Int(n)]) => Timestamp(
+        ("timestamp_from_unix_micros"|"timestamp_from_unix_millis"|"timestamp_from_unix_seconds",[v @ Timestamp(_)])=>v.clone(),
+        ("add_months",[v,Int(n)])=>{
+            let dt=civil(v,Zone::Fixed(0))?;
+            let date=dt.date();
+            let mut new=date.add(*n,2)?;
+            if date==date.truncate(2,true)?{new=new.truncate(2,true)?}
+            match v {
+                Date(_)=>Date(new),
+                _=>DateTime(CivilDateTime::build(new,dt.time()))
+            }
+        }
+        ("next_day",[v,Text(day)])=>{
+            let input=civil(v,Zone::Fixed(0))?.date();
+            let day=day.trim().to_ascii_lowercase();
+            let weekday=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"].iter().position(|s|day.len()>=2&&s.starts_with(&day)).ok_or("invalid weekday")?;
+            let today=(input.days()as i64+4).rem_euclid(7);
+            Date(input.add((weekday as i64-today-1).rem_euclid(7)+1,3)?)
+        }
+        ("months_between",[a,b])=>{
+            let x=civil(a,Zone::Fixed(0))?;
+            let y=civil(b,Zone::Fixed(0))?;
+            let (from,to)=(x.date(),y.date());
+            let (start,end)=(from.components().2,to.components().2);
+            let months=from.diff(to,2)? as f64;
+            let fraction=if start==end||from==from.truncate(2,true)?&&to==to.truncate(2,true)?{
+                0.0
+            }else{(f64::from(start-end)+(x.time().0-y.time().0)as f64/DAY as f64)/31.0};
+            number(months+fraction)?
+        }
+        ("timestamp_from_unix_micros" | "timestamp_from_unix_millis" | "timestamp_from_unix_seconds" | "timestamp_micros" | "timestamp_millis" | "timestamp_seconds", [Int(n)]) => Timestamp(
             SqlTimestamp::new(n.checked_mul(factor(name)).ok_or(RANGE)?)?,
         ),
         ("unix_seconds" | "unix_millis" | "unix_micros", [Timestamp(t)]) => {
@@ -669,5 +700,20 @@ fn temporal_guest_conversion() -> ResultOf<()> {
             Int(3)
         ]]
     );
+    Ok(())
+}
+
+#[test]
+fn extra_dates_aliases()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT ADD_MONTHS(DATE '2024-02-29',1),NEXT_DAY(DATE '1970-01-01','Thu'),MONTHS_BETWEEN(DATE '2024-02-29',DATE '2024-01-31'),TIMESTAMP_FROM_UNIX_MICROS(-1),TIMESTAMP_FROM_UNIX_SECONDS(TIMESTAMP_FROM_UNIX_MILLIS(1))")?;
+    assert_eq!(r.rows,[vec![Date("2024-03-31".parse()?),Date("1970-01-08".parse()?),number(1.)?,Timestamp(SqlTimestamp::new(-1)?),Timestamp(SqlTimestamp::new(1000)?)]]);
+    Ok(())
+}
+#[test]
+fn extra_dates_named_interval()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT MAKE_INTERVAL(month=>3),TO_SECONDS_INTERVAL(INTERVAL 1 DAY),DATE '2000-02-28'+1")?;
+    assert_eq!(r.rows,[vec![Interval(SqlInterval::new(3,0,0)?),Interval(SqlInterval::new(0,0,DAY)?),Date("2000-02-29".parse()?)]]);
     Ok(())
 }
