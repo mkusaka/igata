@@ -158,7 +158,13 @@ draft binary encodings are outside these tests.
   `--type-provider records=records.wat` resolves imports from
   `"records"` against named type exports. The linker accepts function, continuation,
   struct and array layouts, including self references and references to other
-  imported types from the same provider. Explicitly import referenced public layouts.
+  imported types from the same provider. For a standalone provider,
+  import each referenced public layout. [Provider graphs](../src/type_link/providers.rs)
+  can also forward imports across WAT and binary modules. The linker
+  checks each intermediate bound, preserves aliases of the original
+  declaration and resolves reachable fields across module boundaries.
+  Mutually recursive declarations work across providers. A cycle of
+  re-exports without a defining type fails during linking.
   Shared imports require matching shared bounds such as `(sub (shared struct))`.
   The linker preserves descriptor pairs and orders supertypes before
   subtypes even for private supertypes or a different client import order.

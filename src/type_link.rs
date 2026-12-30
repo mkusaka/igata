@@ -1,5 +1,6 @@
 //! Static linking for named type imports in the type-imports text draft.
 //! A provider exports named WAT type declarations. Its code is never run.
+mod providers;
 use super::Res;
 use std::collections::BTreeMap;
 use wast::lexer::{Lexer, TokenKind};
@@ -78,6 +79,13 @@ pub(super) struct Abstract {
     pub(super) ty: wasmparser::AbstractHeapType,
 }
 impl Abstract {
+    fn bound(tokens: &[&str]) -> Res<Self> {
+        match tokens {
+            [] => Self::parse(&["any"]),
+            ["(", "sub", heap @ .., ")"] => Self::parse(heap),
+            _ => Err("invalid type import bound".into()),
+        }
+    }
     const NAMES: &[(wasmparser::AbstractHeapType, &'static str)] = {
         use wasmparser::AbstractHeapType::*;
         &[
@@ -488,6 +496,12 @@ pub(super) fn expand(
     source: &str,
     providers: &BTreeMap<String, String>,
 ) -> Res<(String, Relocation)> {
+    if let Some(result) = providers::expand(source, providers)? {
+        return Ok(result);
+    }
+    expand_local(source, providers)
+}
+fn expand_local(source: &str, providers: &BTreeMap<String, String>) -> Res<(String, Relocation)> {
     if let Some(expanded) = private_closure(source, providers)? {
         link_named(&expanded.source, &expanded.providers, expanded.hidden)
     } else {
@@ -632,11 +646,7 @@ fn link_named(
                 return Err("type imports must precede type definitions".into());
             }
             let ty = name(id)?;
-            let bound = match bound {
-                [] => Abstract::parse(&["any"])?,
-                ["(", "sub", heap @ .., ")"] => Abstract::parse(heap)?,
-                _ => return Err("invalid type import bound".into()),
-            };
+            let bound = Abstract::bound(bound)?;
             let def = catalog
                 .get(&string(module)?)
                 .and_then(|x| x.get(&string(key).ok()?))

@@ -803,6 +803,28 @@ impl wasm_encoder::reencode::Reencode for Relocate {
     }
 }
 
+fn read_type_imports(raw: &[u8], imports: &mut String, prefix: &str) -> Res<u32> {
+    let mut s = BinaryReader::new(raw, 0);
+    let total = s.read_var_u32()?;
+    for i in 0..total {
+        let module = quoted(s.read_string()?.as_bytes());
+        let name = quoted(s.read_string()?.as_bytes());
+        if s.read_u8()? != 5 || s.read_u8()? != 0 {
+            return Err("invalid binary type import".into());
+        }
+        let HeapType::Abstract { shared, ty } = s.read()? else {
+            return Err("unsupported type import bound".into());
+        };
+        let ty = type_link::Abstract { shared, ty };
+        write!(
+            imports,
+            "(import {module} {name} (type ${prefix}{i} (sub {ty})))"
+        )?;
+    }
+    done(&s)?;
+    Ok(total)
+}
+
 fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
     let mut r = BinaryReader::new(&input[8..], 8);
     let mut out = input[..8].to_vec();
@@ -821,21 +843,7 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
         }
         if id == 2 && first {
             first = false;
-            let mut s = BinaryReader::new(raw, 0);
-            total = s.read_var_u32()?;
-            for i in 0..total {
-                let module = quoted(s.read_string()?.as_bytes());
-                let name = quoted(s.read_string()?.as_bytes());
-                if s.read_u8()? != 5 || s.read_u8()? != 0 {
-                    return Err("invalid binary type import".into());
-                }
-                let HeapType::Abstract { shared, ty } = s.read()? else {
-                    return Err("unsupported type import bound".into());
-                };
-                let ty = type_link::Abstract { shared, ty };
-                write!(imports, "(import {module} {name} (type $t{i} (sub {ty})))")?;
-            }
-            done(&s)?;
+            read_type_imports(raw, &mut imports, "t")?;
             imports.push(')');
             let (text, indices) = type_link::expand(&imports, providers)?;
             let text = if text.contains("igata.opaque") {
@@ -925,10 +933,32 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
     let mut module = input[..8].to_vec();
     let mut exports = BTreeMap::new();
     let mut seen = false;
+    let mut result = String::from("(module ");
+    let mut imported = 0usize;
+    let mut first = true;
     while !r.eof() {
         let id = r.read_u8()?;
         let raw = blob(&mut r)?;
+        if id == 0 {
+            continue;
+        }
+        if first && id == 2 {
+            // Regular value imports can occur without a preceding type
+            // section. Only kind 5 in the initial section names a type.
+            let mut probe = BinaryReader::new(raw, 0);
+            if probe.read_var_u32()? != 0 {
+                probe.read_string()?;
+                probe.read_string()?;
+                if probe.read_u8()? == 5 {
+                    imported = read_type_imports(raw, &mut result, "provider_")? as usize;
+                }
+            }
+        }
+        first = false;
         if id == 1 {
+            if module.len() != 8 {
+                return Err("duplicate provider type section".into());
+            }
             module.push(1);
             bytes(&mut module, raw)?;
         } else if id == 7 {
@@ -955,11 +985,15 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
             done(&s)?;
         }
     }
-    Validator::new_with_features(WasmFeatures::all()).validate_all(&module)?;
+    // Open layouts depend on another provider's definitions. Their
+    // references are validated together after the graph is resolved.
+    if imported == 0 {
+        Validator::new_with_features(WasmFeatures::all()).validate_all(&module)?;
+    }
     let text = wasmprinter::print_bytes(module)?;
     let fields = type_link::declarations(&type_link::fields(&text)?)?;
-    let mut result = String::from("(module ");
     for (i, f) in fields.iter().enumerate() {
+        let i = imported + i;
         let ["(", "type", body @ .., ")"] = f.as_slice() else {
             return Err("expected a closed type declaration".into());
         };
@@ -978,7 +1012,7 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
             HeapType::Abstract { shared, ty } => type_link::Abstract { shared, ty }.to_string(),
             HeapType::Concrete(i) => {
                 let index = i.as_module_index().ok_or("invalid type export")? as usize;
-                if index >= fields.len() {
+                if index >= imported + fields.len() {
                     return Err("type export out of bounds".into());
                 }
                 format!("$provider_{index}")

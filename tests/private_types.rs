@@ -572,3 +572,130 @@ fn binary_clients_can_reference_but_not_construct_a_private_wat_export() {
         }
     }
 }
+
+#[test]
+fn forwarded_private_and_abstract_imports_keep_their_origin() {
+    let root = Temp::new("forwarded-types");
+    let path = root.0.join("in.wasm");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "origin".into(),
+        r#"(module
+        (type $secret (export "Key") (private i32))
+        (export "Handle" (type extern)))"#
+            .into(),
+    );
+    opts.type_providers.insert(
+        "proxy".into(),
+        r#"(module
+        (import "origin" "Key" (type $key))
+        (import "origin" "Handle" (type $h (sub extern)))
+        (export "Key" (type $key))
+        (export "Alias" (type $h)))"#
+            .into(),
+    );
+    let api = r#"(module
+        (import "proxy" "Key" (type $key))
+        (import "proxy" "Alias" (type $external (sub extern)))
+        (type $record (struct (field (ref null $key)) (field (ref null $external)) (field i32)))
+        (export "Row" (type $record))
+        (export "Handle" (type $external))
+        (export "Token" (type $key)))"#;
+    fs::write(
+        &path,
+        r#"(module
+      (import "api" "Row" (type $r (sub struct)))
+      (import "api" "Handle" (type $h (sub extern)))
+      (import "api" "Token" (type $t))
+      (import "origin" "Key" (type $original))
+      (func $pass (param (ref null $original)) (result (ref null $t)) local.get 0)
+      (func (export "run") (result i32)
+          ref.null 3 call $pass ref.null $h i32.const 42
+          struct.new $r struct.get $r 2))"#,
+    )
+    .unwrap();
+    for invalid in [
+        api.replace("(type $key)", "(type $key (sub eq))"),
+        api.replace("\"proxy\" \"Alias\"", "\"api\" \"Handle\""),
+        api.replace("\"proxy\" \"Alias\"", "\"proxy\" \"absent\""),
+    ] {
+        opts.type_providers.insert("api".into(), invalid);
+        assert!(igata::generate(&path, &root.0.join("bad"), &opts).is_err());
+    }
+    opts.type_providers.insert("api".into(), api.into());
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn cross_provider_recursion_is_distinct_from_a_reexport_cycle() {
+    let root = Temp::new("provider-cycle");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "a".into(),
+        r#"(module
+        (import "b" "Edges" (type $e (sub array)))
+        (type $n (export "Node") (struct (field (ref null $e)) (field i32))))"#
+            .into(),
+    );
+    opts.type_providers.insert(
+        "b".into(),
+        r#"(module
+        (import "a" "Node" (type $n (sub struct)))
+        (type $e (export "Edges") (array (ref null $n))))"#
+            .into(),
+    );
+    fs::write(
+        root.0.join("in.wasm"),
+        r#"(module
+      (import "a" "Node" (type $n (sub struct)))
+      (type (func (result i32)))
+      (func (export "run") (type 1)
+        struct.new_default 0 struct.get 0 0 ref.is_null i32.const 41 i32.add))"#,
+    )
+    .unwrap();
+    execute(&root, &opts, false);
+}
+
+#[test]
+fn binary_provider_reexports_and_uses_an_imported_type() {
+    let root = Temp::new("binary-forwarded");
+    let mut opts = igata::Options::default();
+    opts.type_providers.insert(
+        "p".into(),
+        r#"(module (type $n (export "n") (struct (field i32))))"#.into(),
+    );
+    let mut proxy = b"\0asm\x01\0\0\0".to_vec();
+    for (id, raw) in [
+        (2, &[1, 1, b'p', 1, b'n', 5, 0, 0x6b][..]),
+        (1, &[1, 0x5f, 1, 0x63, 0, 0]),
+        (7, &[2, 1, b'r', 5, 1, 1, b'k', 5, 0]),
+    ] {
+        proxy.extend([id, raw.len() as u8]);
+        proxy.extend(raw);
+    }
+    opts.type_providers
+        .insert("q".into(), igata::type_provider(&proxy).unwrap());
+    let mut bytes = b"\0asm\x01\0\0\0".to_vec();
+    let code = &[
+        0, 0x41, 42, 0xfb, 0, 1, 0xfb, 0, 0, 0xfb, 2, 0, 0, 0xfb, 2, 1, 0, 11,
+    ];
+    for (id, part) in [
+        (
+            2,
+            &[
+                2, 1, b'q', 1, b'r', 5, 0, 0x6b, 1, b'q', 1, b'k', 5, 0, 0x6b,
+            ][..],
+        ),
+        (1, &[1, 0x60, 0, 1, 0x7f]),
+        (3, &[1, 2]),
+        (7, &[1, 3, b'r', b'u', b'n', 0, 0]),
+    ] {
+        bytes.extend([id, part.len() as u8]);
+        bytes.extend(part);
+    }
+    bytes.extend([10, 2 + code.len() as u8, 1, code.len() as u8]);
+    bytes.extend(code);
+    opts.binary_draft = "type-imports".into();
+    fs::write(root.0.join("in.wasm"), bytes).unwrap();
+    execute(&root, &opts, true);
+}
