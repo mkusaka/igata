@@ -154,7 +154,7 @@ fn run() -> Result<(), String> {
         Some("link-component") => link_component(&args[1..]),
         Some("run" | "bench") => runner::run(&args),
         None | Some("help" | "--help" | "-h") => {
-            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER] [--wasm-profile full|core3|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
+            println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER] [--wasm-profile full|core3|legacy-eh|threads-v1|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata capi INPUT [-o DIR]
 igata inspect INPUT
 igata reflect INPUT [--esm]

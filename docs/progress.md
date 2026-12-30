@@ -282,3 +282,14 @@ of ARRAY_ZIP_MODE context in an enum conversion error. The regression
 now checks the diagnostic as well as rejection of the parameter. V8
 serves as an independent fast check of the host evaluator. Release
 verification still runs the translated guest.
+
+### Core validation profiles and metadata
+
+The pinned inventory includes the legacy, custom annotation and proposal
+directories. The [additional 17 scripts](https://github.com/mkusaka/igata/actions/runs/52774286707)
+passed individually. `threads-v1` models the historical single-memory,
+single-table validation context. `legacy-eh` checks incompatible opcodes
+within an original module, before combining different exception dialects.
+Folded handlers are normalized at lexer token boundaries. Use
+`igata::validate_metadata` for explicit checks of extended name maps and
+branch hints. Custom sections are optional during ordinary compilation.
