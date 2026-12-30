@@ -150,6 +150,31 @@ fn link(name: &str) {
         fs::write(&binary, wat::parse_file(input).unwrap()).unwrap();
         assert!(Command::new(exe).arg(binary).status().unwrap().success());
     }
+    if name == "c_api" {
+        let exe = tmp.0.join("allocations");
+        assert!(
+            Command::new("cc")
+                .args([
+                    "-std=c11",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-pedantic",
+                    "-fuse-ld=mold",
+                    "-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=posix_memalign",
+                    "-I",
+                ])
+                .arg(&dir)
+                .arg("tests/fixtures/c_api_alloc.c")
+                .arg(target.join("debug/libigata_c_api.a"))
+                .args(["-ldl", "-lpthread", "-lm", "-o"])
+                .arg(&exe)
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(Command::new(exe).status().unwrap().success());
+    }
     let header = fs::read(dir.join("igata.h")).unwrap();
     igata::c_api::generate(input, &out).unwrap();
     assert_eq!(header, fs::read(dir.join("igata.h")).unwrap());
