@@ -17,7 +17,9 @@
   (core func $release (canon resource.drop $item))
   (core type $ret (func (param i32)))
   (core func $finish (canon task.return (result u32) gc (core-type $ret)))
+  (core func $yield-parent (canon thread.yield))
   (core instance $env
+    (export "yield-parent" (func $yield-parent))
     (export "new" (func $new)) (export "rep" (func $rep)) (export "drop" (func $drop))
     (export "linear" (func $linear)) (export "unbox" (func $unbox))
     (export "release" (func $release)) (export "finish" (func $finish)))
@@ -30,6 +32,13 @@
     (import "" "unbox" (func $unbox (param i32) (result (ref any))))
     (import "" "release" (func $release (param i32)))
     (import "" "finish" (func $finish (param i32)))
+    (import "" "yield-parent" (func $yield-parent (result i32)))
+    (global $after (mut i32) (i32.const 0))
+    (func (export "after") (result i32) global.get $after)
+    (func (export "read-later") (param (ref any))
+      local.get 0 ref.cast (ref $box) struct.get $box 0 call $finish
+      call $yield-parent drop
+      local.get 0 ref.cast (ref $box) struct.get $box 0 global.set $after)
     (func (export "create") (param i32) (result (ref extern))
       local.get 0 struct.new $box call $new)
     (func (export "read") (param (ref any))
@@ -44,6 +53,9 @@
   (func (export "create") (param "n" u32) (result (own $public)) (canon lift (core func $i "create") gc))
   (func (export "read") async (param "v" (borrow $public)) (result u32)
     (canon lift (core func $i "read") async gc))
+  (func (export "after") (result u32) (canon lift (core func $i "after")))
+  (func (export "read-later") async (param "v" (borrow $public)) (result u32)
+    (canon lift (core func $i "read-later") async gc))
   (func (export "consume") (param "v" (own $public)) (result u32)
     (canon lift (core func $i "consume") gc))
   (func (export "alias") (param "a" (borrow $public)) (param "b" (own $public))

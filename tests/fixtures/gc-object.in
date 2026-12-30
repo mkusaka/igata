@@ -25,6 +25,18 @@ fn main() {
     );
     assert_eq!(vm.invoke_component("resume", &[]), Ok(None));
     assert_eq!(vm.invoke_component("last", &[]), Ok(Some(V::Unsigned(701))));
+    // Return ends a direct loan even while the guest retains a raw
+    // representation on the parked stack for background work.
+    let token = vm.invoke_component("create", &[V::Unsigned(804)]).unwrap().unwrap();
+    assert!(matches!(
+        vm.component_start("read-later", std::slice::from_ref(&token)),
+        Ok(C::Ready(Some(V::Unsigned(804))))
+    ));
+    assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(0))));
+    assert_eq!(vm.invoke_component("consume", &[token]), Ok(Some(V::Unsigned(804))));
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.component_drive(), Ok(0));
+    assert_eq!(vm.invoke_component("after", &[]), Ok(Some(V::Unsigned(804))));
     for case in 0..3 {
         let value = V::Unsigned(800 + case);
         let owner = vm.invoke_component("create", std::slice::from_ref(&value)).unwrap().unwrap();
