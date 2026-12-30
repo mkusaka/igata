@@ -84,7 +84,7 @@ fn argument(mut req: Handle, mut i: u64) -> Handle {
 
 fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     register(vm, "w_742_20", &language)?;
-    // Pinned wasmify enum values for analytics, recursive WITH,
+    // Pinned wasmify enum values for nested DML correlation, array updates, offsets, analytics, recursive WITH,
     // multiway UNNEST, implicit INSERT columns, type changes, renaming,
     // NOT NULL, column defaults, UPDATE FROM, THEN RETURN,
     // foreign keys, CHECK, unenforced primary keys, generated columns, ROLLUP, GROUPING,
@@ -92,8 +92,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // and combined grouping sets. The final four features enable
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
-        2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
-        14040, 14102, 11005, 11008, 11010, 11011,
+        12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41,
+        12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }

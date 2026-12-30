@@ -90,9 +90,12 @@ fi
     --entry w_585_1 --entry w_585_2 --entry w_589_0 --entry w_663_5 --entry w_68_0 --entry w_68_1 \
     --entry w_74_0 --entry w_74_2 --entry w_74_3 --entry w_758_4 --entry w_759_13 --entry w_759_8 \
     --entry w_75_0 --entry w_765_11 --entry w_766_5 --entry w_88_2 --entry w_941_5 \
+    --entry w_1023_9 --entry w_1441_12 --entry w_1441_16 --entry w_1441_18 --entry w_1441_42 --entry w_1441_46 \
+    --entry w_1442_15 --entry w_1442_17 --entry w_1442_18 --entry w_1447_12 \
+    --entry w_887_11 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script}.rs "$out/src/"
+cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -265,3 +268,8 @@ printf 'x\ts\n2\ta;b\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --script "SELECT 2; BEGIN TRANSACTION; ASSERT FALSE AS 'rollback requested'; COMMIT;"
 grep -Fq 'rollback requested' "$work/err"
+"$cli" --script 'CREATE TEMP TABLE t(a ARRAY<INT64>); INSERT t VALUES([4,-1,5]); UPDATE t SET (DELETE a AS x WHERE x<0), (UPDATE a AS x WITH OFFSET AS i SET x=x+i WHERE TRUE), (INSERT a VALUES (9)) WHERE TRUE ASSERT_ROWS_MODIFIED 1; SELECT a FROM t;' > "$work/out.tsv"
+printf 'a\n[4,7,9]\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --script 'CREATE TEMP TABLE t(x INT64); INSERT t VALUES(1) ASSERT_ROWS_MODIFIED 2;'
+grep -Fq 'ASSERT_ROWS_MODIFIED failed' "$work/err"

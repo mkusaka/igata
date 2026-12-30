@@ -4,9 +4,12 @@ use super::*;
 
 #[path = "googlesql_constraints.rs"]
 mod constraints;
+#[path = "googlesql_nested.rs"]
+mod nested;
 #[path = "googlesql_script.rs"]
 mod script;
 use constraints::*;
+use nested::Update;
 
 type Rules = Vec<TableRules>;
 
@@ -203,7 +206,7 @@ impl Analyzer {
         db: &Execution<'_>,
         outer: &Row,
     ) -> ResultOf<Change> {
-        if self.num("w_993_8", s)? != 1 || self.num("w_1002_30", s)? != 0 {
+        if !matches!(self.num("w_993_8", s)?, 1 | 4) || self.num("w_1002_30", s)? != 0 {
             return Err("unsupported table scope or value table".into());
         }
         self.reject_clauses(
@@ -296,7 +299,7 @@ impl Analyzer {
         if self.num("w_1241_36", s)? != 1 {
             return Err("unsupported INSERT mode".into());
         }
-        self.reject_clauses(s, &["w_1241_18", "w_1241_32", "w_1241_49", "w_1241_102"])?;
+        self.reject_clauses(s, &["w_1241_32", "w_1241_49", "w_1241_102"])?;
         let mut targets = vec![];
         for c in self.list("w_1241_28", s)? {
             targets.push(index(table, &string(&self.read("w_915_9", &c)?)?)?);
@@ -367,11 +370,11 @@ impl Analyzer {
             }
             64 => "w_1241_100",
             65 => {
-                self.reject_clauses(s, &["w_1023_11", "w_1023_42"])?;
+                self.reject_clauses(s, &["w_1023_42"])?;
                 "w_1023_38"
             }
             67 => {
-                self.reject_clauses(s, &["w_1447_14", "w_1447_58"])?;
+                self.reject_clauses(s, &["w_1447_58"])?;
                 "w_1447_56"
             }
             134 => {
@@ -457,6 +460,7 @@ impl Analyzer {
                 emit(row)?;
             }
             table.rows.extend(rows);
+            self.assert_rows("w_1241_18", s)?.check(n, outer, db)?;
             return Ok(Change::Data(i, table, n));
         }
         let where_node = self.read(if kind == 67 { "w_1447_70" } else { "w_1023_44" }, s)?;
@@ -513,7 +517,7 @@ impl Analyzer {
                 }
                 let mut output = input.clone();
                 for (col, expr) in &updates {
-                    output[*col] = expr.eval(&row, db)?
+                    expr.apply(&mut output[*col], &row, db)?
                 }
                 rules[i].generate(&mut output, db)?;
                 emit(&output)?;
@@ -522,6 +526,8 @@ impl Analyzer {
                 table.rows.push(input.clone())
             }
         }
+        self.assert_rows(if kind == 65 { "w_1023_11" } else { "w_1447_14" }, s)?
+            .check(count, outer, db)?;
         Ok(Change::Data(i, table, count))
     }
 }
@@ -564,7 +570,7 @@ impl<'a> MatchIndex<'a> {
 }
 
 enum MergeAction {
-    Update(Vec<(usize, Expr)>),
+    Update(Vec<(usize, Update)>),
     Delete,
     Insert(Vec<(usize, Expr)>),
 }
@@ -783,28 +789,6 @@ impl Analyzer {
         Ok(Change::Catalog(tables, 0))
     }
 
-    fn assignments(
-        &mut self,
-        items: Vec<Handle>,
-        table: &Table,
-        rules: &[ColumnRule],
-    ) -> ResultOf<Vec<(usize, Expr)>> {
-        let mut updates = vec![];
-        for item in items {
-            let target = self.read("w_1441_40", &item)?;
-            if self.num("w_1293_23", &target)? != 7 {
-                return Err("expected simple update target".into());
-            }
-            let col = self.read("w_925_6", &target)?;
-            let name = string(&self.read("w_915_9", &col)?)?;
-            let val = self.read("w_1441_38", &item)?;
-            let expr = self.read("w_1015_12", &val)?;
-            let pos = index(table, &name)?;
-            updates.push((pos, self.dml_value(&expr, &rules[pos])?));
-        }
-        Ok(updates)
-    }
-
     fn clauses(&mut self, s: &[u8], table: &Table, rules: &[ColumnRule]) -> ResultOf<Vec<Clause>> {
         let mut clauses = vec![];
         for c in self.list("w_1283_33", s)? {
@@ -907,7 +891,7 @@ impl Analyzer {
                     MergeAction::Delete => continue,
                     MergeAction::Update(items) => {
                         for (pos, expr) in items {
-                            output[*pos] = expr.eval(&row, db)?
+                            expr.apply(&mut output[*pos], &row, db)?
                         }
                     }
                     _ => return Err("invalid matched action".into()),

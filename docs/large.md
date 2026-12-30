@@ -220,8 +220,18 @@ INSERT VALUES and INSERT SELECT with optional target columns, UPDATE,
 DELETE, TRUNCATE TABLE and DROP TABLE with optional IF EXISTS. An omitted
 INSERT column receives its DEFAULT or NULL. CREATE AS SELECT reports the number of rows
 created. TRUNCATE reports the number removed. Other schema changes report
-zero. Use one unqualified table name. Partitioned tables and
-nested update targets are outside this subset.
+zero. Use one unqualified table name. The lifetime of a TEMP table is the owning
+in-memory database, like any other table in this catalog. TEMP and
+ordinary tables share one namespace. Partitioned tables are unsupported.
+
+[Nested DML](../scripts/workloads/googlesql_nested.rs) covers struct
+fields, array elements addressed by OFFSET, nested DELETE and UPDATE
+with optional offsets, and nested INSERT VALUES or INSERT SELECT. Read
+expressions see the original row. Nested updates use the original offsets
+even when deletes remove earlier elements. Null containers, out-of-range
+or duplicate offsets and multiple updates matching the same element
+abort the statement. ASSERT_ROWS_MODIFIED applies before publication
+and counts each nested clause separately per target array.
 
 CREATE TABLE and ADD COLUMN accept NOT NULL and typed DEFAULT expressions
 from the deterministic scalar subset. Place DEFAULT before NOT NULL.
@@ -432,14 +442,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 36 invalid inputs. These include
+status, empty stdout and a diagnostic for 37 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
-invalid parameter declarations, malformed arrays and malformed SQL. Twelve
+invalid parameter declarations, malformed arrays and malformed SQL. Thirteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
-failures, failed assertions and negative aggregate limits.
-Twenty-one valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+failures, failed assertions, row count mismatches and negative aggregate limits.
+Twenty-two valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -485,8 +495,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 21 successful CLI invocations and
-36 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 22 successful CLI invocations and
+37 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 
