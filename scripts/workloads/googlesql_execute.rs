@@ -2724,7 +2724,10 @@ impl Scan {
                         lists.push((*column, list.into_iter()));
                     }
                     let lengths = lists.iter().map(|(_, list)| list.len());
-                    let count = match mode.eval(&row, tables)? {
+                    let mode = mode
+                        .eval(&row, tables)
+                        .map_err(|err| format!("UNNEST ARRAY_ZIP_MODE: {err}"))?;
+                    let count = match mode {
                         Int(1) | Enum { number: 1, .. } => lengths.max().unwrap_or(0),
                         Enum { number: 2, .. } => lengths.min().unwrap_or(0),
                         Enum { number: 3, .. } => {
@@ -3706,7 +3709,10 @@ fn dynamic_modes_and_offsets() -> ResultOf<()> {
     );
     assert_eq!(db.query_with(sql, &[mode("PAD")])?.rows, [vec![Int(2)]]);
     assert!(db.query_with(sql, &[mode("STRICT")]).is_err());
-    assert!(db.query_with(sql, &[mode("OTHER")]).is_err());
+    assert!(matches!(
+        db.query_with(sql, &[mode("OTHER")]),
+        Err(message) if message.contains("ARRAY_ZIP_MODE")
+    ));
     let sql = "SELECT SUM(n) OVER (ORDER BY n ROWS BETWEEN @d PRECEDING AND CURRENT ROW) FROM UNNEST([1,2,3]) n ORDER BY n";
     let d = |n| Parameter::named("d", Type::Int64, Int(n));
     assert_eq!(

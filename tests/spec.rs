@@ -439,7 +439,8 @@ fn upstream_spec() {
             let Some(name) = queue.lock().unwrap().next() else {
                 return totals;
             };
-            let source = fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
+            let source =
+                fs::read_to_string(Path::new(&fixtures).join(format!("{name}.wast"))).unwrap();
             let work = dir.join(name);
             fs::create_dir_all(&work).unwrap();
             let (invoked, negative) = script(&work, name, &source);
