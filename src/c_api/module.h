@@ -3,7 +3,6 @@
 #define WASM_ARRAY_VEC(a) {sizeof(a) / sizeof((a)[0]), (a)}
 typedef igata_limits_t wasm_config_t;
 typedef struct { igata_limits_t limits; } wasm_engine_t;
-typedef struct { const wasm_store_t *store; } wasm_module_t;
 typedef struct { const uint8_t *image; } wasm_shared_module_t;
 const uint8_t *igata_abi_module(void);
 size_t igata_abi_module_size(void);
@@ -66,13 +65,14 @@ static inline void wasm_name_new_from_string_nt(wasm_name_t *v, const char *name
 static inline wasm_trap_t *wasm_trap_new(wasm_store_t *store, const wasm_message_t *message) {
     if (!store || !message) return NULL;
     wasm_trap_t *t = igata_trap(4);
-    if (t->owned) wasm_byte_vec_copy(&t->text, message);
+    if (t->owned) { t->identity.store = store; wasm_byte_vec_copy(&t->text, message); }
     return t;
 }
 static inline wasm_trap_t *wasm_trap_copy(const wasm_trap_t *src) {
     if (!src) return NULL;
     wasm_trap_t *t = igata_trap(src->code);
     if (t->owned) {
+        t->identity = src->identity;
         t->tag = src->tag;
         t->owner = src->owner;
         wasm_byte_vec_copy(&t->text, &src->text);
@@ -84,8 +84,15 @@ static inline wasm_trap_t *wasm_trap_copy(const wasm_trap_t *src) {
 }
 static inline wasm_module_t *igata_module_new(wasm_store_t *store) {
     if (!store) return NULL;
-    wasm_module_t *m = (wasm_module_t *)malloc(sizeof *m);
-    if (m) m->store = store;
+    igata_status_t key = igata_abi_identity();
+    if (key.error) return NULL;
+    wasm_module_t *m = (wasm_module_t *)calloc(1, sizeof *m);
+    if (m) {
+        m->identity.store = store;
+        m->identity.raw = key.value;
+        m->identity.index = SIZE_MAX;
+        m->identity.kind = IGATA_MODULE_REF;
+    }
     return m;
 }
 static inline void wasm_module_delete(wasm_module_t *m) { free(m); }
@@ -454,7 +461,7 @@ static inline bool igata_signature_matches(const igata_signature_t *s, const was
 static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_module_t *m,
         const wasm_extern_vec_t *imports, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
-    if (!s || !m || m->store != s || !imports || imports->size != igata_import_count() ||
+    if (!s || !m || m->identity.store != s || !imports || imports->size != igata_import_count() ||
             (imports->size && !imports->data)) {
         if (trap) *trap = igata_trap(1);
         return NULL;

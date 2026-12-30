@@ -29,6 +29,18 @@ int main(int argc, char **argv) {
     assert(wasm_module_validate(store, &bytes));
     wasm_module_t *m = wasm_module_new(store, &bytes);
     assert(m);
+    int module_info = 10, trap_info = 20;
+    wasm_val_t pointer;
+    wasm_val_init_ptr(&pointer, &module_info);
+    assert(wasm_val_ptr(&pointer) == &module_info);
+    wasm_module_set_host_info_with_finalizer(m, &module_info, finish);
+    wasm_ref_t *alias = wasm_ref_copy(wasm_module_as_ref(m));
+    assert(!wasm_ref_as_extern(alias) && !wasm_ref_as_trap(alias));
+    assert(wasm_module_same(m, wasm_ref_as_module(alias)));
+    wasm_module_delete(m);
+    m = wasm_module_copy(wasm_ref_as_module_const(alias));
+    wasm_ref_delete(alias);
+    assert(wasm_module_get_host_info(m) == &module_info);
     bytes.data[0] ^= 1;
     assert(!wasm_module_new(store, &bytes));
     wasm_byte_vec_delete(&bytes);
@@ -121,10 +133,19 @@ int main(int argc, char **argv) {
     wasm_name_new_from_string_nt(&text, "callback refused");
     trap = wasm_trap_new(store, &text);
     wasm_name_delete(&text);
+    wasm_trap_set_host_info_with_finalizer(trap, &trap_info, finish);
+    alias = wasm_ref_copy(wasm_trap_as_ref(trap));
+    assert(!wasm_ref_as_extern(alias) && !wasm_ref_as_module(alias));
+    assert(wasm_trap_same(trap, wasm_ref_as_trap(alias)));
+    wasm_trap_delete(trap);
+    trap = wasm_trap_copy(wasm_ref_as_trap_const(alias));
+    wasm_ref_delete(alias);
+    assert(wasm_trap_get_host_info(trap) == &trap_info);
     wasm_trap_message(trap, &out);
     assert(!strcmp(out.data, "callback refused"));
     wasm_name_delete(&out);
     wasm_trap_delete(trap);
     wasm_store_delete(store);
+    assert(module_info == 11 && trap_info == 21);
     wasm_engine_delete(engine);
 }
