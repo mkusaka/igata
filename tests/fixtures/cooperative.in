@@ -53,9 +53,15 @@ fn main() {
     }
     let ComponentCall::Pending(a) = pair.component_start("left", &[N(1)]).unwrap() else { panic!() };
     let ComponentCall::Pending(b) = pair.component_start("sync-right", &[]).unwrap() else { panic!() };
-    assert!(matches!(pair.component_poll(b, false), Ok(ComponentCall::Pending(t)) if t == b));
+    // A direct handoff must run left before the first poll of either token.
+    assert_eq!(pair.invoke_component("turns", &[]), Ok(Some(N(n + 1))));
     assert!(matches!(pair.component_poll(a, false), Ok(ComponentCall::Ready(Some(N(41))))));
     assert!(matches!(pair.component_poll(b, false), Ok(ComponentCall::Ready(Some(N(43))))));
+    let ComponentCall::Pending(a) = pair.component_start("ping", &[N(4096)]).unwrap() else { panic!() };
+    let ComponentCall::Pending(b) = pair.component_start("right", &[N(4096)]).unwrap() else { panic!() };
+    assert_eq!(pair.invoke_component("turns", &[]), Ok(Some(N(n + 4097))));
+    assert!(matches!(pair.component_poll(a, false), Ok(ComponentCall::Ready(Some(N(44))))));
+    assert!(matches!(pair.component_poll(b, false), Ok(ComponentCall::Ready(Some(N(42))))));
     assert_eq!(pair.rt.limits.max_stack_values, stack);
     assert_eq!(pair.rt.resources.as_ref().unwrap().scheduler.count(), 0);
     let mut backend = Instance::new(Backend::default(), Limits::default()).unwrap();

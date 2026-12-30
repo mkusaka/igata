@@ -61,11 +61,11 @@ impl<H: Host> Instance<H> {
     }
     // A canonical thread index belongs to its instance, not to the task
     // that happened to allocate it. Do not resume another task on this
-    // Rust stack. Its next poll installs the selected register stack.
+    // Rust stack. The bridge installs it after parking the current stack.
     fn wake_suspended_thread(&mut self, id: u32, promote: bool, first: bool) -> R<()> {
-        let group = self.scheduler().suspended.values_mut()
-            .filter_map(|task| task.threads.as_deref_mut())
-            .find(|g| g.parked.contains_key(&id))
+        let (token, group) = self.scheduler().suspended.iter_mut()
+            .filter_map(|(&token, task)| Some((token, task.threads.as_deref_mut()?)))
+            .find(|(_, g)| g.parked.contains_key(&id))
             .ok_or(INVALID)?;
         if let Some(i) = group.ready.iter().position(|&x| x == id) {
             if !promote {
@@ -79,6 +79,7 @@ impl<H: Host> Instance<H> {
         }
         if first {
             group.ready.push_front(id);
+            self.scheduler().handoff = Some(token);
         } else {
             group.ready.push_back(id);
         }

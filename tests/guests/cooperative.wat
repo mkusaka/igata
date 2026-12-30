@@ -220,10 +220,24 @@
     (func (export "self") call $index call $later)
     (global $left (mut i32) (i32.const 0))
     (global $right (mut i32) (i32.const 0))
+    (global $turns (mut i32) (i32.const 0))
+    (func (export "turns") (result i32) global.get $turns)
+    (func (export "ping") (param i32)
+      call $index global.set $left
+      call $suspend drop
+      loop
+        global.get $turns i32.const 1 i32.add global.set $turns
+        local.get 0 i32.const 1 i32.sub local.tee 0 if
+          global.get $right call $sr drop br 1
+        end
+      end
+      global.get $right call $later
+      i32.const 44 call $resolve)
     (func (export "left") (param i32)
       call $index global.set $left
       loop
         call $suspend drop
+        global.get $turns i32.const 1 i32.add global.set $turns
         global.get $right call $later
         local.get 0 i32.const 1 i32.sub local.tee 0 br_if 0
       end
@@ -243,6 +257,9 @@
   (core instance $a (instantiate $app (with "s" (instance $s)) (with "a" (instance $api))))
   (func (export "run") (param "n" u32) (result u32) (canon lift (core func $a "run")))
   (alias core export $a "callback" (core func $callback))
+  (func (export "turns") (result u32) (canon lift (core func $a "turns")))
+  (func (export "ping") async (param "n" u32) (result u32)
+    (canon lift (core func $a "ping") async))
   (func (export "left") async (param "n" u32) (result u32)
     (canon lift (core func $a "left") async))
   (func (export "right") async (param "n" u32) (result u32)
