@@ -98,7 +98,76 @@ impl Analyzer {
                 let end=self.read("w_1578_12",&range)?;
                 Range(Box::new(SqlRange::new(self.proto_value(&start,*t)?,self.proto_value(&end,*t)?)?))
             }
-            Type::Timestamp => return Err("use MAP_FROM_ARRAY for a folded timestamp map".into()),
+            Type::Timestamp => Timestamp(timestamp_proto(&self.read("w_10_19", p)?)?),
         })
     }
+}
+
+// Decode ValueProto field 16 through MessageLite.SerializeAsString.
+// Signed seconds and positive fractional nanos are distinct on both
+// sides of the epoch. Empty Timestamp messages encode the epoch.
+fn timestamp_proto(raw: &[u8]) -> ResultOf<SqlTimestamp> {
+    fn varint(bytes: &mut &[u8]) -> ResultOf<u64> {
+        let mut out = 0;
+        for shift in (0..64).step_by(7) {
+            let (&b, next) = bytes.split_first().ok_or("truncated timestamp")?;
+            if shift == 63 && b > 1 {
+                return Err("timestamp integer overflow".into());
+            }
+            *bytes = next;
+            out |= u64::from(b & 127) << shift;
+            if b < 128 {
+                return Ok(out);
+            }
+        }
+        Err("invalid timestamp integer".into())
+    }
+    let (mut bytes, rest) = take_field(10, raw)?;
+    if !rest.is_empty() || varint(&mut bytes)? != 130 || varint(&mut bytes)? != bytes.len() as u64 {
+        return Err("invalid timestamp payload".into());
+    }
+    let (mut seconds, mut nanos) = (None, None);
+    while !bytes.is_empty() {
+        match varint(&mut bytes)? {
+            8 if seconds.is_none() => seconds = Some(varint(&mut bytes)? as i64),
+            16 if nanos.is_none() => nanos = Some(varint(&mut bytes)?),
+            _ => return Err("invalid timestamp field".into()),
+        }
+    }
+    let nanos = nanos.unwrap_or_default();
+    if nanos >= 1_000_000_000 || !nanos.is_multiple_of(1000) {
+        return Err("invalid or submicrosecond timestamp fraction".into());
+    }
+    SqlTimestamp::new(
+        seconds.unwrap_or_default().checked_mul(1_000_000)
+            .and_then(|s| s.checked_add((nanos / 1000) as i64))
+            .ok_or("timestamp overflow")?,
+    )
+}
+
+#[test]
+fn maps_timestamp_literals() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query("SELECT MAP{1:TIMESTAMP '1970-01-01 00:00:00+00',2:TIMESTAMP '1969-12-31 23:59:59.999999+00',3:TIMESTAMP '0001-01-01 00:00:00+00'}, MAP{TIMESTAMP '9999-12-31 23:59:59.999999+00':STRUCT(TIMESTAMP '2000-01-01 12:34:56+00' AS t)}")?;
+    assert_eq!(r.rows, [vec![
+        Map(BTreeMap::from([
+            (Int(1), Timestamp(SqlTimestamp::new(0)?)),
+            (Int(2), Timestamp(SqlTimestamp::new(-1)?)),
+            (Int(3), Timestamp(SqlTimestamp::new(-62135596800000000)?)),
+        ])),
+        Map(BTreeMap::from([(
+            Timestamp(SqlTimestamp::new(253402300799999999)?),
+            Struct(vec![("t".into(), Timestamp(SqlTimestamp::new(946730096000000)?))]),
+        )])),
+    ]]);
+    for data in [
+        &[130, 1, 2, 16, 1][..],
+        &[130, 1, 1, 8],
+        &[130, 1, 4, 8, 1, 8, 2],
+        &[130, 1, 6, 16, 128, 148, 235, 220, 3],
+        &[130, 1, 11, 8, 255, 255, 255, 255, 255, 255, 255, 255, 255, 2],
+    ] {
+        assert!(timestamp_proto(&encode(10, data)).is_err());
+    }
+    Ok(())
 }
