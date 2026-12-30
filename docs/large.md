@@ -161,7 +161,56 @@ MAP_FROM_ARRAY, typed catalog columns and Rust parameters. The CLI prints
 arrays of key/value records to preserve key types. Operations include
 lookup, membership, sorted keys, values and entries, filtering, immutable
 insertion, replacement with a lambda and deletion. Folded literals use
-a reusable guest ValueProto. Timestamp keys and nested values use serialized seconds and nanoseconds. Tests cover the epoch, the preceding microsecond and both supported extrema.
+a reusable guest ValueProto. MAP_FROM_ARRAY can construct timestamp maps
+through ordinary expression evaluation.
+
+[Row pattern matching](../scripts/workloads/googlesql_recognize.rs) uses
+the guest MATCH_RECOGNIZE plan. A prioritized instruction sequence handles
+anchors, concatenation, alternatives, reluctant and greedy repetition.
+The executor supports PARTITION BY, ORDER BY, DEFINE with PREV and NEXT,
+named and unqualified aggregate measures, FIRST, LAST, MATCH_NUMBER,
+MATCH_ROW_NUMBER, CLASSIFIER, AFTER MATCH SKIP and use_longest_match.
+It deduplicates instruction and row pairs during each search and bounds
+the compiled program to 65,536 instructions. IS_FIRST and IS_LAST work
+as analytic functions with OVER.
+
+`Database::with_context(tables, user, attributes)` supplies SESSION_USER()
+and SECURE_CONTEXT(key) without consulting the host environment.
+An absent attribute returns NULL. Prepared plans retain their context.
+
+[Data protection](../scripts/workloads/googlesql_protection.rs) accepts
+a serialized Tink keyset as a BYTES parameter for deterministic encryption
+and authenticated decryption. Supply ephemeral test material via the Rust
+parameter API. Avoid embedding keys in SQL, command lines or logs.
+The host reads no credentials and contacts no external services.
+Wrapped keysets and format-preserving operations require an explicit
+`Database::set_key_provider` callback. An absent provider rejects those
+operations. Prepared plans retain the provider selected at analysis time.
+
+[Additional numeric widths](../scripts/workloads/googlesql_widths.rs)
+retain INT32, UINT32, UINT64 and FLOAT in literal decoding, table schemas,
+CLI input and output, bit casts, JSON scalar and array conversions.
+Unsigned integer sums use a wider accumulator and check the final range.
+
+[Protocol buffer conversions](../scripts/workloads/googlesql_proto.rs)
+support TO_PROTO and FROM_PROTO on scalar wrappers and well-known date,
+time, timestamp and duration messages. Resolved field reads and BYTES
+casts use the wrapped SQL value. An interval with calendar months cannot
+be represented by a protobuf Duration. ENUM_VALUE_DESCRIPTOR_PROTO exposes
+name, number and the serialized descriptor. UUID values support generated and
+cast inputs, canonical string output and UUID table columns.
+
+[Property graphs](../scripts/workloads/googlesql_graph.rs) retain
+CREATE PROPERTY GRAPH definitions in the transactional catalog. GRAPH
+MATCH and GRAPH_TABLE use the guest's query AST to turn directed paths
+into joins, then analyze those joins in the same catalog. The executor
+supports fixed-length patterns with unique labels, inline property
+filters, derived properties, scalar WHERE clauses, endpoint and label
+predicates, explicit PATH construction, concatenation, length and identity
+tests. Public projections exclude the internal endpoint key fields.
+Identifiers are derived from table aliases and JSON-encoded keys.
+Variable length paths, ambiguous labels, dynamic properties and graph
+writes are outside this subset.
 
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. JSON_EXISTS_ANY and
@@ -968,6 +1017,7 @@ These are source sizes, not measurements of peak process memory.
 `cargo test --test sharding` exercises a single guest body across two
 crates, direct calls, signed arithmetic, branches and a fuel trap.
 
+
 ### Geographic queries
 
 The generated library and CLI accept GEOGRAPHY columns as WKT. The guest
@@ -988,14 +1038,3 @@ from points. Non-default repair, planar edge interpretation, complex KML,
 large oriented polygon interiors and some mixed-dimension overlays remain
 outside the tested subset. Serialized MAP values require ordinary geography
 constructors. Spatial workloads retain the query work and memory limits.
-
-### Sliding frames
-
-Bounded MIN, MAX, BIT_AND, BIT_OR, BIT_XOR, LOGICAL_AND and LOGICAL_OR
-over plain columns or constants use two stacks of partial reductions.
-Each row moves between stacks at most once for monotone frame endpoints.
-The implementation resets the stacks on a backward boundary. It charges
-the query for retained values and preserves NULL on empty frames.
-The [window regression](../scripts/workloads/googlesql_execute.rs) checks
-10,000 ordered rows with up to 4,021 inputs per output and compares
-the transition points with independent integer reductions.

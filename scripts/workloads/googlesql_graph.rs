@@ -100,11 +100,11 @@ impl Analyzer {
                 let props = p.all("GraphDerivedProperty");
                 if props.is_empty() && !p.span.trim_start().to_ascii_lowercase().starts_with("no ")
                 {
-                    if p.find("ColumnList").is_some() {
-                        return Err("unsupported graph exclusion".into());
-                    }
+                    let excluded = p.find("ColumnList").map(Node::ids).unwrap_or_default();
                     for (column, _) in &table.columns {
-                        properties.insert(column.clone(), quote(column));
+                        if !excluded.iter().any(|n| eq(n, column)) {
+                            properties.insert(column.clone(), quote(column));
+                        }
                     }
                 }
                 for prop in props {
@@ -202,11 +202,17 @@ struct Pattern<'a> {
     sources: Vec<String>,
     conditions: Vec<String>,
 }
+fn key_alias(name: &str) -> String {
+    format!("__igata_graph_key_{name}")
+}
+fn key_field(var: &str, col: &str) -> String {
+    field(&key_alias(var), col)
+}
 fn identity(name: &str, cols: &[String], var: &str) -> String {
     let fields = cols
         .iter()
         .enumerate()
-        .map(|(i, k)| format!("{} AS k{i}", field(var, k)))
+        .map(|(i, k)| format!("{} AS k{i}", key_field(var, k)))
         .collect::<Vec<_>>()
         .join(",");
     format!("CONCAT({},TO_JSON_STRING(STRUCT({fields})))", literal(name))
@@ -240,8 +246,42 @@ impl<'a> Pattern<'a> {
                 return Err("inconsistent graph binding".into());
             }
         } else {
-            self.sources
-                .push(format!("{} AS {}", quote(&element.source), quote(&alias)));
+            // Keep endpoint keys distinct from the graph's public projection.
+            // Derived and renamed properties are evaluated in the source table scope.
+            let props = element
+                .properties
+                .iter()
+                .map(|(name, expr)| format!("({expr}) AS {}", quote(name)))
+                .collect::<Vec<_>>()
+                .join(",");
+            let mut keys = element.keys.clone();
+            for link in &element.refs {
+                keys.extend(link.edge.iter().cloned())
+            }
+            if !edge {
+                for link in self
+                    .graph
+                    .elements
+                    .values()
+                    .flat_map(|e| &e.refs)
+                    .filter(|l| eq(&l.node, &element.alias))
+                {
+                    keys.extend(link.keys.iter().cloned())
+                }
+            }
+            keys.sort_by_key(|n| n.to_ascii_lowercase());
+            keys.dedup_by(|a, b| eq(a, b));
+            let keys = keys
+                .iter()
+                .map(|k| format!("{} AS {}", quote(k), quote(k)))
+                .collect::<Vec<_>>()
+                .join(",");
+            self.sources.push(format!(
+                "(SELECT STRUCT({props}) AS {},STRUCT({keys}) AS {} FROM {})",
+                quote(&alias),
+                quote(&key_alias(&alias)),
+                quote(&element.source)
+            ));
         }
         for p in node.all("GraphPropertyNameAndValue") {
             let expr = p.children.get(1).ok_or("missing property value")?;
@@ -277,7 +317,7 @@ impl<'a> Pattern<'a> {
                     return Err("graph key mismatch".into());
                 }
                 for (left, right) in keys.iter().zip(&link.edge) {
-                    tests.push(format!("{}={}", field(var, left), field(e, right)))
+                    tests.push(format!("{}={}", key_field(var, left), key_field(e, right)))
                 }
             }
             if !tests.is_empty() {
@@ -342,6 +382,153 @@ impl<'a> Pattern<'a> {
             format!("({})", conditions.join(" AND "))
         })
     }
+    fn endpoint(&self, var: &str, edge: &str, dest: bool) -> ResultOf<String> {
+        let link = self
+            .vars
+            .get(edge)
+            .and_then(|e| e.refs.get(usize::from(dest)))
+            .ok_or("expected graph edge")?;
+        let element = self.vars.get(var).ok_or("expected graph node")?;
+        if !element.refs.is_empty() {
+            return Err("expected graph node".into());
+        }
+        if !eq(&element.alias, &link.node) {
+            return Ok("FALSE".into());
+        }
+        let keys = if link.keys.is_empty() {
+            &element.keys
+        } else {
+            &link.keys
+        };
+        if keys.len() != link.edge.len() {
+            return Err("graph endpoint key count mismatch".into());
+        }
+        Ok(format!(
+            "({})",
+            keys.iter()
+                .zip(&link.edge)
+                .map(|(k, e)| format!("{}={}", key_field(var, k), key_field(edge, e)))
+                .collect::<Vec<_>>()
+                .join(" AND ")
+        ))
+    }
+    fn path(&self, n: &Node) -> ResultOf<Option<(Vec<String>, Vec<String>)>> {
+        if n.kind == "PathExpression" {
+            return Ok(self
+                .paths
+                .get(&n.span.to_ascii_lowercase())
+                .map(|p| (p.clone(), vec![])));
+        }
+        if n.kind == "ConcatExpr" {
+            let mut path = Vec::<String>::new();
+            let mut checks = vec![];
+            for item in &n.children {
+                let Some((part, tests)) = self.path(item)? else {
+                    return Ok(None);
+                };
+                checks.extend(tests);
+                if let Some(last) = path.last() {
+                    if last != &part[0] {
+                        checks.push(format!("{}={}", self.id(last)?, self.id(&part[0])?))
+                    }
+                    path.extend(part.into_iter().skip(1));
+                } else {
+                    path = part
+                }
+            }
+            if path.is_empty() {
+                return Err("empty graph concatenation".into());
+            }
+            return Ok(Some((path, checks)));
+        }
+        if n.kind == "FunctionCall" && eq(n.get("PathExpression")?.span, "path") {
+            let path = n.children[1..]
+                .iter()
+                .map(|v| v.span.to_ascii_lowercase())
+                .collect::<Vec<_>>();
+            if path.len() % 2 == 0 {
+                return Err("expected alternating graph nodes and edges".into());
+            }
+            let mut checks = vec![];
+            for i in (1..path.len()).step_by(2) {
+                let (a, e, b) = (&path[i - 1], &path[i], &path[i + 1]);
+                checks.push(format!(
+                    "(({} AND {}) OR ({} AND {}))",
+                    self.endpoint(a, e, false)?,
+                    self.endpoint(b, e, true)?,
+                    self.endpoint(b, e, false)?,
+                    self.endpoint(a, e, true)?
+                ))
+            }
+            return Ok(Some((path, checks)));
+        }
+        Ok(None)
+    }
+    fn checked(value: String, tests: Vec<String>) -> String {
+        if tests.is_empty() {
+            value
+        } else {
+            format!(
+                "IF({}, {value}, ERROR('disconnected graph path'))",
+                tests.join(" AND ")
+            )
+        }
+    }
+    fn special(&self, n: &Node) -> ResultOf<Option<String>> {
+        if n.kind == "GraphIsLabeledPredicate" {
+            let var = n.get("PathExpression")?.span.to_ascii_lowercase();
+            let label = n.get("GraphElementLabel")?.key()?;
+            let e = self.vars.get(&var).ok_or("unknown labeled element")?;
+            let yes = e.labels.iter().any(|l| eq(l, &label));
+            return Ok(Some(
+                (yes ^ n.span.split_whitespace().any(|x| eq(x, "not"))).to_string(),
+            ));
+        }
+        if n.kind == "BinaryExpression"
+            && let [a, e] = &n.children[..]
+        {
+            let start = a.span.as_ptr() as usize + a.span.len() - n.span.as_ptr() as usize;
+            let end = e.span.as_ptr() as usize - n.span.as_ptr() as usize;
+            if let Some(op) = n.span.get(start..end) {
+                let op = op
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_ascii_uppercase();
+                if matches!(
+                    op.as_str(),
+                    "IS SOURCE OF"
+                        | "IS DESTINATION OF"
+                        | "IS NOT SOURCE OF"
+                        | "IS NOT DESTINATION OF"
+                ) {
+                    let test = self.endpoint(
+                        &a.span.to_ascii_lowercase(),
+                        &e.span.to_ascii_lowercase(),
+                        op.contains("DESTINATION"),
+                    )?;
+                    return Ok(Some(if op.contains("NOT") {
+                        format!("NOT {test}")
+                    } else {
+                        test
+                    }));
+                }
+            }
+        }
+        if let Some((path, checks)) = self.path(n)? {
+            let fields = path
+                .iter()
+                .enumerate()
+                .map(|(i, v)| format!("{} AS part{i}", quote(v)))
+                .collect::<Vec<_>>()
+                .join(",");
+            return Ok(Some(Self::checked(format!("STRUCT({fields})"), checks)));
+        }
+        if n.kind == "FunctionCall" {
+            return self.call(n);
+        }
+        Ok(None)
+    }
     fn call(&self, n: &Node) -> ResultOf<Option<String>> {
         let func = n.get("PathExpression")?.span.to_ascii_lowercase();
         let args = &n.children[1..];
@@ -356,24 +543,29 @@ impl<'a> Pattern<'a> {
                 .collect::<Vec<_>>();
             return self.compare(&names, func == "same", false).map(Some);
         }
-        if let Some(path) = self.paths.get(&key) {
+        if let Some((path, checks)) = self.path(arg)? {
             let nodes = path.iter().step_by(2).cloned().collect::<Vec<_>>();
             let edges = path.iter().skip(1).step_by(2).cloned().collect::<Vec<_>>();
-            return Ok(Some(match func.as_str() {
-                "path_length" => edges.len().to_string(),
-                "path_first" => quote(&path[0]),
-                "path_last" => quote(path.last().unwrap()),
-                "nodes" | "edges" => {
-                    let vars = if func == "nodes" { nodes } else { edges };
-                    format!(
-                        "[{}]",
-                        vars.iter().map(|v| quote(v)).collect::<Vec<_>>().join(",")
-                    )
-                }
-                "is_trail" => self.compare(&edges, false, false)?,
-                "is_simple" | "is_acyclic" => self.compare(&nodes, false, func == "is_simple")?,
-                _ => return Ok(None),
-            }));
+            return Ok(Some(Self::checked(
+                match func.as_str() {
+                    "path_length" => edges.len().to_string(),
+                    "path_first" => quote(&path[0]),
+                    "path_last" => quote(path.last().unwrap()),
+                    "nodes" | "edges" => {
+                        let vars = if func == "nodes" { nodes } else { edges };
+                        format!(
+                            "[{}]",
+                            vars.iter().map(|v| quote(v)).collect::<Vec<_>>().join(",")
+                        )
+                    }
+                    "is_trail" => self.compare(&edges, false, false)?,
+                    "is_simple" | "is_acyclic" => {
+                        self.compare(&nodes, false, func == "is_simple")?
+                    }
+                    _ => return Ok(None),
+                },
+                checks,
+            )));
         }
         let Some(e) = self.vars.get(&key) else {
             return Ok(None);
@@ -406,9 +598,7 @@ impl<'a> Pattern<'a> {
         let mut out = n.span.to_owned();
         let mut pending = vec![n];
         while let Some(c) = pending.pop() {
-            if c.kind == "FunctionCall"
-                && let Some(value) = self.call(c)?
-            {
+            if let Some(value) = self.special(c)? {
                 let start = c.span.as_ptr() as usize - n.span.as_ptr() as usize;
                 if value.len() + out.len() > 1 << 20 {
                     return Err("expanded graph expression limit".into());
@@ -529,6 +719,43 @@ fn graph_catalog_lifetime() -> ResultOf<()> {
     db.execute("DROP PROPERTY GRAPH social")?;
     assert!(
         db.query("GRAPH social MATCH (a:Person) RETURN a.name AS name")
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn graph_explicit_paths_and_endpoints() -> ResultOf<()> {
+    let mut db = graph_db()?;
+    let r=db.query("GRAPH social MATCH p=(a)-[e]->(b),q=(b)-[f]->(c) RETURN a IS SOURCE OF e AS src,b IS DESTINATION OF e AS dst,b IS SOURCE OF e AS wrong,PATH_LENGTH(p || q) AS hops,PATH_LENGTH(PATH(a,e,b)) AS steps, a IS LABELED Person AS human,e IS NOT LABELED Knows AS unknown")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Bool(true),
+            Bool(true),
+            Bool(false),
+            Int(2),
+            Int(1),
+            Bool(true),
+            Bool(false)
+        ]]
+    );
+    Ok(())
+}
+#[test]
+fn graph_derived_property_projection() -> ResultOf<()> {
+    let mut db = graph_db()?;
+    db.execute("CREATE PROPERTY GRAPH projected NODE TABLES (people KEY(id) LABEL Person PROPERTIES (UPPER(name) AS label)) EDGE TABLES (friends KEY(src,dst) SOURCE KEY(src) REFERENCES people(id) DESTINATION KEY(dst) REFERENCES people(id) LABEL Knows)")?;
+    let r=db.query("GRAPH projected MATCH (a:Person)-[e]->(b:Person) RETURN a.label AS first_name,b.label AS last_name ORDER BY first_name")?;
+    assert_eq!(
+        r.rows,
+        [
+            vec![Text("ADA".into()), Text("BOB".into())],
+            vec![Text("BOB".into()), Text("CY".into())]
+        ]
+    );
+    assert!(
+        db.query("GRAPH projected MATCH (a:Person) RETURN a.name AS hidden")
             .is_err()
     );
     Ok(())
