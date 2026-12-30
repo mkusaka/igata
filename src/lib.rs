@@ -1193,7 +1193,8 @@ native-simd=[]
     let mut hot_files = std::collections::BTreeSet::new();
     let mut dispatchers = String::new();
     let mut direct = vec![false; if shards > 1 { m.funcs.len() } else { 0 }];
-    let plan = plan_functions(&m, &bodies, &mut direct)?;
+    let mut operator_counts = vec![0; m.funcs.len()];
+    let plan = plan_functions(&m, &bodies, &mut direct, &mut operator_counts)?;
     if o.debug_map {
         let map=bodies.iter().map(|(f,b)|serde_json::json!({"index":f.index,"source_start":b.range().start,"source_end":b.range().end,"emitted":plan[f.index as usize]})).collect::<Vec<_>>();
         output.put(
@@ -1305,15 +1306,16 @@ native-simd=[]
     let mut sizes = vec![0; m.funcs.len()];
     while iter.len() > 0 {
         let outputs = partition::lower_batch(&mut iter, jobs, |(f, b)| {
+            let operator_capacity = operator_counts[f.index as usize];
             if plan[f.index as usize] != Some(f.index as usize) {
                 if m.relaxed_dead_code {
-                    lower::lower(&m, f, b, &bytes, false)?;
+                    lower::lower(&m, f, b, &bytes, false, operator_capacity)?;
                 } else {
                     f.into_validator(Default::default()).validate(&b)?;
                 }
                 return Ok(lower::Lowered::default());
             }
-            lower::lower(&m, f, b, &bytes, shards > 1)
+            lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)
         })?;
         for lowered in outputs {
             if let Some(helper) = lowered.shared_leaf {
@@ -1641,7 +1643,12 @@ pub fn inspect(path: &Path) -> Result<(), String> {
 // Keep original indices for tables. Every omitted body is still validated.
 // Retain every compatible signature for indirect calls. Host-provided references
 // may target any matching function. Only identical, typed bodies share code.
-fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<Vec<Option<usize>>> {
+fn plan_functions(
+    m: &Module,
+    bodies: &[Body<'_>],
+    direct: &mut [bool],
+    operator_counts: &mut [usize],
+) -> Res<Vec<Option<usize>>> {
     let mut pending: Vec<_> = m.exports.iter().map(|e| e.1).chain(m.start).collect();
     pending.extend_from_slice(&m.capi_refs);
     for calls in m.constructors.values().filter_map(|c| c.bindings()) {
@@ -1677,7 +1684,10 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<V
         let Some(j) = i.checked_sub(m.imports.len()) else {
             continue;
         };
+        // Lowering reserves from this count without decoding the body again.
+        // Bodies skipped by discovery keep zero and grow only if needed.
         for op in bodies[j].1.get_operators_reader()? {
+            operator_counts[i] += 1;
             match op? {
                 Operator::Call { function_index } => {
                     if let Some(target) = direct.get_mut(function_index as usize) {

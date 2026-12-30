@@ -17,6 +17,73 @@ struct Label {
     base: usize,
     count: usize,
 }
+/// Keep control labels only at real branch targets. The smaller position
+/// table preserves direct lookups by instruction index.
+struct Labels {
+    positions: Vec<u32>,
+    values: Vec<Label>,
+}
+
+impl Labels {
+    fn new(root: Label) -> Self {
+        Self {
+            positions: vec![0],
+            values: vec![root],
+        }
+    }
+
+    fn insert(&mut self, position: usize, label: Label) -> Res<()> {
+        debug_assert!(position >= self.positions.len());
+        let slot = u32::try_from(self.values.len())?;
+        self.positions.resize(position, u32::MAX);
+        self.positions.push(slot);
+        self.values.push(label);
+        Ok(())
+    }
+}
+
+impl std::ops::Index<usize> for Labels {
+    type Output = Label;
+
+    fn index(&self, position: usize) -> &Label {
+        &self.values[self.positions[position] as usize]
+    }
+}
+
+impl std::ops::IndexMut<usize> for Labels {
+    fn index_mut(&mut self, position: usize) -> &mut Label {
+        &mut self.values[self.positions[position] as usize]
+    }
+}
+
+#[test]
+fn control_labels_keep_instruction_indices_without_padding_label_values() {
+    let mut labels = Labels::new(Label::default());
+    labels
+        .insert(
+            129,
+            Label {
+                base: 3,
+                ..Label::default()
+            },
+        )
+        .unwrap();
+    labels
+        .insert(
+            513,
+            Label {
+                target: 513,
+                ..Label::default()
+            },
+        )
+        .unwrap();
+    labels[129].target = 514;
+    assert_eq!(labels.values.len(), 3);
+    assert_eq!(labels[0].base, 0);
+    assert_eq!((labels[129].base, labels[129].target), (3, 514));
+    assert_eq!(labels[513].target, 513);
+}
+
 fn memory(i: u32) -> String {
     if i == 0 {
         "rt".into()
@@ -199,6 +266,7 @@ pub(super) fn lower(
     body: FunctionBody,
     raw: &[u8],
     sharded: bool,
+    operator_capacity: usize,
 ) -> Res<Lowered> {
     let id = f.index;
     let mut v = f.into_validator(Default::default());
@@ -229,12 +297,12 @@ pub(super) fn lower(
     }
     let locals = declared + legacy.len();
     let mut slots = locals;
-    let mut ops = vec![];
-    let mut labels = vec![Label {
+    let mut ops = Vec::with_capacity(operator_capacity);
+    let mut labels = Labels::new(Label {
         count: m.sig(id).results().len(),
         base: locals,
         ..Label::default()
-    }];
+    });
     let mut stack = vec![0];
     let mut starts = std::collections::BTreeSet::from([0]);
     let mut inline_returns = Vec::new();
@@ -282,13 +350,15 @@ pub(super) fn lower(
                 stack.push(i + 1);
                 let loop_ = matches!(op, Loop { .. });
                 let base = locals + v.get_control_frame(0).unwrap().height;
-                labels.resize(i + 1, Label::default());
-                labels.push(Label {
-                    base,
-                    count: if loop_ { p } else { n },
-                    target: if loop_ { i + 1 } else { 0 },
-                    otherwise: 0,
-                });
+                labels.insert(
+                    i + 1,
+                    Label {
+                        base,
+                        count: if loop_ { p } else { n },
+                        target: if loop_ { i + 1 } else { 0 },
+                        otherwise: 0,
+                    },
+                )?;
                 if loop_ || matches!(op, If { .. }) {
                     starts.insert(i + 1);
                 }

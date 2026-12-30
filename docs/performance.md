@@ -615,6 +615,28 @@ The smaller executable ran more slowly in this trial. Use the speed
 profile when optimizing for runtime. Separately, all 19 upstream Lua
 scripts selected by the suite passed on the generated guest.
 
+## Lowering storage
+
+A local release-translator probe with LTO disabled compared compact control
+labels and operator reservation against dense labels and geometric vector
+growth. It ran five trials of each configuration for each of the five
+pinned full-module inputs, with default workers and streaming source
+staging in both variants. All 100 generated file trees matched across the
+four tested configurations.
+
+| Workload | Baseline peak RSS KiB | Compact labels and reservation peak RSS KiB |
+|---|---:|---:|
+| Lua | 14,040 | 11,800 |
+| SQLite | 14,936 | 13,120 |
+| Graphviz | 17,524 | 15,752 |
+| QuickJS | 18,776 | 17,892 |
+| MicroPython | 16,144 | 15,156 |
+
+These are medians from a contended shared host. The Lua result is still
+above the 20× peak RSS target. Timing varied across workloads, so this
+probe supports the memory comparison without establishing a throughput
+gain.
+
 ## Parallel generation
 
 ```sh
