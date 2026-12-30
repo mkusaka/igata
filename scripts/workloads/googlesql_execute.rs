@@ -608,6 +608,8 @@ mod conversion;
 #[path = "googlesql_scalars.rs"]
 mod scalars;
 enum Expr {
+    Let(Vec<(Column,Expr)>,Box<Expr>),
+    Flatten(Box<Expr>,Vec<(Expr,bool)>),
     Collection(Box<arrays::Call>),
     Safe(String, Vec<Expr>),
     User(Rc<Expr>, Vec<Expr>, bool),
@@ -797,6 +799,47 @@ impl Expr {
     }
     fn eval_inner(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
         let (name, children) = match self {
+            Self::Let(bindings,body)=>{
+                let mut scope=row.clone();
+                for (id,expr) in bindings{
+                    let value=expr.eval(&scope,tables)?;
+                    scope.insert(*id,value)
+                }
+                return body.eval(&scope,tables)
+            }
+            Self::Flatten(source,steps)=>{
+                let value=source.eval(row,tables)?;
+                if value==Null{return Ok(Null)}
+                let Array(mut items)=value else{return Err("expected FLATTEN array".into())};
+                let mut scope=row.clone();
+                for (expr,repeated) in steps{
+                    tables.work(items.len())?;
+                    let mut next=Vec::with_capacity(items.len());
+                    for item in items{
+                        // Move direct struct fields instead of cloning the input
+                        // struct for each element in a repeated projection.
+                        let value=if let Self::Field(parent,i)=expr&&matches!(parent.as_ref(),Self::Ref(0)){
+                            match item{
+                                Null=>Null,
+                                Struct(mut fields) if *i<fields.len()=>fields.swap_remove(*i).1,
+                                _=>return Err("invalid FLATTEN field".into())
+                            }
+                        }else{
+                            scope.insert(0,item);
+                            expr.eval(&scope,tables)?
+                        };
+                        if *repeated{
+                            match value{
+                                Null=>{},
+                                Array(children)=>next.extend(children),
+                                _=>return Err("invalid repeated FLATTEN field".into())
+                            }
+                        }else{next.push(value)}
+                    }
+                    items=next;
+                }
+                return Ok(Array(items))
+            }
             Self::Collection(call) => return call.eval(row, tables),
             Self::Struct(fields) => {
                 return Ok(Struct(

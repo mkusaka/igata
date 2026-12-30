@@ -542,3 +542,13 @@ fn generated_widths_and_bounds() -> ResultOf<()> {
     assert!(db.query("SELECT GENERATE_ARRAY(1.0,5.0,0.0)").is_err());
     Ok(())
 }
+
+#[test]
+fn native_with_let_bindings_and_flattened_fields()->ResultOf<()>{
+    let mut db=Database::new(vec![])?;
+    let r=db.query("SELECT WITH(x AS 2,y AS x+3,x*y),WITH(r AS RAND(),r=r),WITH(a AS [1,2],ARRAY_TRANSFORM(a,x->x+ARRAY_LENGTH(a)))")?;
+    assert_eq!(r.rows,[vec![Int(10),Bool(true),Array(vec![Int(3),Int(4)])]]);
+    let r=db.query("SELECT FLATTEN([STRUCT([1,2] AS xs),STRUCT([3] AS xs)].xs),FLATTEN([STRUCT(1 AS id),STRUCT(2 AS id)].id),FLATTEN([[1],[2,3]])")?;
+    assert_eq!(r.rows,[vec![Array(vec![Int(1),Int(2),Int(3)]),Array(vec![Int(1),Int(2)]),Array(vec![Int(1),Int(2),Int(3)])]]);
+    Ok(())
+}
