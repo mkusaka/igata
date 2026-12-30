@@ -93,6 +93,29 @@ fn main() {
         ),
         Ok(42)
     );
+    // Explicit exact targets permit assigning a cast or branch result
+    // to an exact local. A plain target forgets that information.
+    for (body, valid) in [
+        (&[
+            2, 1, 99, 98, 9, 1, 99, 98, 8, 65, 1, 32, 0, 251, 0, 9, 34, 1, 251, 32, 8,
+            32, 1, 251, 35, 98, 8, 33, 2, 32, 0,
+        ][..], true),
+        (&[
+            2, 1, 99, 98, 9, 1, 99, 98, 8, 2, 99, 98, 8, 65, 1, 32, 0, 251, 0, 9, 34, 1,
+            251, 32, 8, 32, 1, 251, 37, 0, 0, 8, 98, 8, 0, 11, 26, 32, 0,
+        ][..], true),
+        (&[
+            2, 1, 99, 98, 9, 1, 99, 98, 8, 65, 1, 32, 0, 251, 0, 9, 34, 1, 251, 32, 8,
+            32, 1, 251, 35, 8, 33, 2, 32, 0,
+        ][..], false),
+        (&[
+            2, 1, 99, 98, 9, 1, 99, 98, 8, 2, 99, 98, 8, 65, 1, 32, 0, 251, 0, 9, 34, 1,
+            251, 32, 8, 32, 1, 251, 37, 0, 0, 8, 8, 0, 11, 26, 32, 0,
+        ][..], false),
+    ] {
+        let expected = if valid { Ok(42) } else { Err(Trap::Unreachable) };
+        assert_eq!(run(body, 42), expected, "{body:x?}");
+    }
     // A descriptor belongs to the actual instance, not just its shape.
     assert_eq!(
         run(
@@ -201,6 +224,11 @@ fn main() {
     ] {
         assert_eq!(run(bad, 0), Err(Trap::Unreachable), "{bad:x?}");
     }
+    // The bottom reference is admissible at an exact descriptor site.
+    // Check installation separately from the expected null dereference.
+    let n = load(&mut vm, &[1, 1, 99, 98, 9, 208, 113, 251, 34, 8, 33, 1, 32, 0]);
+    vm.export_install(n).unwrap();
+    assert!(vm.export_run(42).is_err());
     let n = load(
         &mut vm,
         &[

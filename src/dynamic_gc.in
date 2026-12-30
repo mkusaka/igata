@@ -24,7 +24,9 @@ pub(super) fn check_descriptor(site: &Site, s: &mut Stack, target: Ty) -> R<Ty> 
     if actual != 0 && !subtype(actual, desc | (target & EXACT)) {
         return Err(BAD);
     }
-    Ok(target | (actual & EXACT))
+    // A descriptor can be exact even when the cast deliberately erases
+    // exactness. Only the cast's target determines the result type.
+    Ok(target)
 }
 pub(super) fn same_descriptor(rt: &mut Runtime, raw: u64, d: u64, ty: Ty) -> R<bool> {
     let read = |rt: &mut Runtime| rt.heap.matches_descriptor(raw, d, ty & REQUIRED == 0);
@@ -43,7 +45,10 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
             if actual != 0 && !subtype(actual, layout.ty) {
                 return Err(BAD);
             }
-            s.push(descriptor | REQUIRED | (actual & EXACT))?;
+            // An exact subtype does not imply that its descriptor is an
+            // exact instance of the supertype's descriptor.
+            let exact = actual == 0 || subtype(actual, layout.ty | EXACT);
+            s.push(descriptor | REQUIRED | if exact { EXACT } else { 0 })?;
             return Ok(Action::Descriptor(descriptor));
         }
         35 | 36 => {
