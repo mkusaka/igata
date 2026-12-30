@@ -1,3 +1,4 @@
+use component_state::DirectSlot;
 // GC adapters use one direct argument per component value. Reference slots
 // name relocated core types, including the nested children in heap objects.
 fn gc_shape(slot: u32) -> R<(bool, &'static [u32])> {
@@ -546,22 +547,14 @@ impl<H: Host> Instance<H> {
         let sig = Sig { reuse, ..sig };
         let cell = sig.packed && sig.result != T::Unit;
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
-        let defer = !sig.packed && sig.async_ && (self.has_ready_thread() || self.can_defer());
+        let defer = !sig.packed && sig.async_type && (self.has_ready_thread() || self.can_defer());
         if defer
             && let Lower::Guest(ordinal, _) = LOWER[index]
             && self.under_pressure(ordinal)?
         {
-            // A direct lower has no status output. Keep the original GC
-            // arguments rooted and delay all handle transfers until entry.
-            let loan = self.reserve_handles(1)?;
-            let words = self.values[base..base + count].to_vec();
-            self.park_wait(base, ThreadWait::DirectGc {
-                binding: index, count, token: 0, cancel: false, loan,
-            })?;
-            self.scheduler().direct_starts.insert(loan, words);
-            return Ok(vec![0; slots.len() - count]);
+            return self.queue_direct(index, base, count, DirectSlot::Gc(count));
         }
-        let mut values = Self::gc_arguments(&mut self.rt, sig, slots, &self.values[base..base + count])?;
+        let values = Self::gc_arguments(&mut self.rt, sig, slots, &self.values[base..base + count])?;
         let destination = if cell {
             let r = self.values[base + count - 1];
             self.rt.heap.struct_get(r, 0)?;
@@ -572,11 +565,42 @@ impl<H: Host> Instance<H> {
         if sig.packed {
             return self.start_subtask(index, sig, destination, values, queued);
         }
+        self.direct_import(index, sig, base, DirectSlot::Gc(count), values, defer)
+    }
+
+    fn direct_words(index: usize, slot: DirectSlot) -> R<Vec<u64>> {
+        let n = match slot {
+            DirectSlot::Gc(count) => gc_shape(GC_LOWERS[index])?.1.len() - count,
+            DirectSlot::Flat => match LOWER[index] {
+                Lower::Guest(_, sig) | Lower::Host(_, _, sig) => sig.result.layout(sig.word).flat,
+                _ => return Err(BAD),
+            },
+            DirectSlot::Indirect(_) => 0,
+        };
+        Ok(vec![0; n])
+    }
+
+    // A synchronous lower has no status slot. Save original words and
+    // delay lifting until the target clears its backpressure gate.
+    fn queue_direct(&mut self, index: usize, base: usize, count: usize, slot: DirectSlot) -> R<Vec<u64>> {
+        let loan = self.reserve_handles(1)?;
+        let words = self.values[base..base + count].to_vec();
+        self.park_wait(base, ThreadWait::Direct {
+            binding: index, slot, token: 0, cancel: false, loan,
+        })?;
+        self.scheduler().direct_starts.insert(loan, words);
+        Self::direct_words(index, slot)
+    }
+
+    fn direct_import(
+        &mut self, index: usize, sig: Sig, base: usize, slot: DirectSlot,
+        mut values: V, defer: bool,
+    ) -> R<Vec<u64>> {
+        let reuse = sig.reuse;
         let loans = self.take_handles(T::Product(sig.params), &mut values, defer)?;
         let V::Product(args) = values else {
             return Err(BAD);
         };
-        // Legacy explicit types return a value, with no status slot.
         // Keep the borrow until the result reaches the caller's registers.
         if defer {
             let loan = if loans.is_empty() { 0 } else { self.reserve_handles(1)? };
@@ -586,24 +610,24 @@ impl<H: Host> Instance<H> {
                 _ => return Err(BAD),
             };
             match call {
-                ComponentCall::Ready(value) => return self.gc_direct_result(sig, &slots[count..], value),
+                ComponentCall::Ready(value) => return self.direct_result(index, sig, slot, value),
                 ComponentCall::Cancelled => return Err(Trap::Cancelled),
                 ComponentCall::Pending(token) => {
-                    let wait = ThreadWait::DirectGc {
-                        binding: index, count, token, cancel: false, loan,
+                    let wait = ThreadWait::Direct {
+                        binding: index, slot, token, cancel: false, loan,
                     };
                     if let Err(error) = self.park_wait(base, wait) {
                         self.abandon_wait(wait)?;
                         return Err(error);
                     }
                     self.retain_loans(loan, loans);
-                    return Ok(vec![0; slots.len() - count]);
+                    return Self::direct_words(index, slot);
                 }
             }
         }
         let result = match LOWER[index] {
             Lower::Guest(ordinal, _) => self.bridge(ordinal, &args, reuse)?,
-            Lower::Host(interface, name, _) if sig.async_ => {
+            Lower::Host(interface, name, _) if sig.async_type => {
                 let mut call = self.host.canonical_start(interface, name, &args)?;
                 let mut cancel = false;
                 loop {
@@ -612,7 +636,7 @@ impl<H: Host> Instance<H> {
                         ComponentCall::Cancelled => return Err(Trap::Cancelled),
                         ComponentCall::Pending(token) => {
                             self.rt.tick(1)?;
-                            cancel |= self.host.canonical_cancel_requested();
+                            cancel |= sig.async_ && self.host.canonical_cancel_requested();
                             call = self.host.canonical_poll(token, cancel)?;
                             std::thread::yield_now();
                         }
@@ -622,10 +646,25 @@ impl<H: Host> Instance<H> {
             Lower::Host(interface, name, _) => self.host.canonical(interface, name, &args)?,
             _ => return Err(BAD),
         };
-        self.gc_direct_result(sig, &slots[count..], result)
+        self.direct_result(index, sig, slot, result)
     }
 
-    fn finish_direct_gc(&mut self, loan: u32) -> R<()> {
+    fn direct_result(&mut self, index: usize, sig: Sig, slot: DirectSlot, result: Option<V>) -> R<Vec<u64>> {
+        match slot {
+            DirectSlot::Gc(count) => {
+                let (_, slots) = gc_shape(GC_LOWERS[index])?;
+                self.gc_direct_result(sig, &slots[count..], result)
+            }
+            DirectSlot::Flat => self.lower_result(sig, result, None),
+            DirectSlot::Indirect(ptr) => {
+                let layout = sig.result.layout(sig.word);
+                let dst = span(self.mem(sig)?.len(), ptr, layout.size, layout.align)?;
+                self.lower_result(sig, result, Some(dst))
+            }
+        }
+    }
+
+    fn finish_direct(&mut self, loan: u32) -> R<()> {
         if loan != 0 {
             self.scheduler().direct_starts.remove(&loan);
             self.release_loans(loan)?;
@@ -633,13 +672,17 @@ impl<H: Host> Instance<H> {
         Ok(())
     }
 
-    fn start_direct_gc(&mut self, id: u32, binding: usize, ordinal: usize, sig: Sig) -> R<ComponentCall> {
+    fn start_direct(&mut self, id: u32, binding: usize, ordinal: usize, sig: Sig) -> R<ComponentCall> {
         if self.under_pressure(ordinal)? {
             return Ok(ComponentCall::Pending(0));
         }
         let words = self.scheduler().direct_starts.remove(&id).ok_or(BAD)?;
-        let (_, slots) = gc_shape(GC_LOWERS[binding])?;
-        let mut values = Self::gc_arguments(&mut self.rt, sig, slots, &words)?;
+        let mut values = if sig.gc {
+            let (_, slots) = gc_shape(GC_LOWERS[binding])?;
+            Self::gc_arguments(&mut self.rt, sig, slots, &words)?
+        } else {
+            self.linear_import_values(sig, &words)?.0
+        };
         let loans = self.take_handles(T::Product(sig.params), &mut values, true)?;
         let V::Product(args) = values else { return Err(BAD) };
         // Preserve source references during a zero-copy guest handoff.
@@ -653,23 +696,28 @@ impl<H: Host> Instance<H> {
         result
     }
 
-    fn poll_direct_gc(&mut self, wait: &mut ThreadWait) -> R<Option<Vec<u64>>> {
-        let ThreadWait::DirectGc { binding, count, token, cancel, loan } = wait else {
+    fn poll_direct(&mut self, wait: &mut ThreadWait) -> R<Option<Vec<u64>>> {
+        let ThreadWait::Direct { binding, slot, token, cancel, loan } = wait else {
             return Err(BAD);
         };
         let reply = (|| {
             self.rt.tick(1)?;
-            *cancel |= self.task()?.cancel_requested || self.host.canonical_cancel_requested();
+            // A sync lower of an async function blocks non-cancellably.
+            let abi = match LOWER[*binding] {
+                Lower::Host(_, _, sig) | Lower::Guest(_, sig) => sig.async_,
+                _ => return Err(BAD),
+            };
+            *cancel |= abi && (self.task()?.cancel_requested || self.host.canonical_cancel_requested());
             match LOWER[*binding] {
                 Lower::Host(_, _, sig) => Ok((sig, self.host.canonical_poll(*token, *cancel)?)),
                 Lower::Guest(ordinal, sig) => {
-                    let sig = Sig { reuse: LIFT[ordinal].2.gc, ..sig };
+                    let sig = Sig { reuse: sig.gc && LIFT[ordinal].2.gc, ..sig };
                     let call = if *token != 0 {
                         self.poll_bridge(ordinal, *token, *cancel)?
                     } else if *cancel {
                         ComponentCall::Cancelled
                     } else {
-                        self.start_direct_gc(*loan, *binding, ordinal, sig)?
+                        self.start_direct(*loan, *binding, ordinal, sig)?
                     };
                     Ok((sig, call))
                 }
@@ -679,15 +727,15 @@ impl<H: Host> Instance<H> {
         let (sig, call) = match reply {
             Ok(reply) => reply,
             Err(error) => {
-                let abandoned = ThreadWait::DirectGc {
-                    binding: *binding, count: *count, token: *token, cancel: *cancel, loan: *loan,
+                let abandoned = ThreadWait::Direct {
+                    binding: *binding, slot: *slot, token: *token, cancel: *cancel, loan: *loan,
                 };
                 self.abandon_wait(abandoned)?;
                 return Err(error);
             }
         };
         if !matches!(call, ComponentCall::Pending(_)) {
-            self.finish_direct_gc(*loan)?;
+            self.finish_direct(*loan)?;
         }
         match call {
             ComponentCall::Pending(next) => {
@@ -701,8 +749,7 @@ impl<H: Host> Instance<H> {
                 Err(Trap::Cancelled)
             }
             ComponentCall::Ready(result) => {
-                let (_, slots) = gc_shape(GC_LOWERS[*binding])?;
-                self.gc_direct_result(sig, &slots[*count..], result).map(Some)
+                self.direct_result(*binding, sig, *slot, result).map(Some)
             }
         }
     }

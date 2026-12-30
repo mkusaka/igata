@@ -252,7 +252,7 @@ impl<H: Host> Instance<H> {
                 let (slot, mut wait) = stack.0;
                 let mut direct = None;
                 let status = match wait {
-                    ThreadWait::DirectGc { .. } => self.poll_direct_gc(&mut wait).map(|reply| {
+                    ThreadWait::Direct { .. } => self.poll_direct(&mut wait).map(|reply| {
                         reply.map(|words| {
                             direct = Some(words);
                             [0; 3]
@@ -303,7 +303,7 @@ impl<H: Host> Instance<H> {
     }
     fn bridge_status(&mut self, wait: ThreadWait) -> R<Option<u32>> {
         match wait {
-            ThreadWait::GcSet(_) | ThreadWait::DirectGc { .. } => Err(BAD),
+            ThreadWait::GcSet(_) | ThreadWait::Direct { .. } => Err(BAD),
             ThreadWait::Yield => Ok(Some(0)),
             ThreadWait::Cancel(handle) => self.poll_subtask(handle),
             ThreadWait::Copy(handle) => Ok(self.take_event(handle)?.map(|event| event[2])),
@@ -329,7 +329,7 @@ impl<H: Host> Instance<H> {
             return self.invoke_lift(ordinal, args).map(ComponentCall::Ready);
         }
         let token = self.reserve_handles(1)? as u64;
-        if sig.async_ && self.scheduler().pressure != 0 {
+        if sig.async_type && self.scheduler().pressure != 0 {
             let mut budget = MAX_BYTES.checked_sub(self.scheduler().queued_bytes).ok_or(LIMIT)?;
             let initial = budget;
             if sig.params.len() != args.len() {

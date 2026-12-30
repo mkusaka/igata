@@ -1,0 +1,42 @@
+use igata_guest::{ComponentCall as C, ComponentValue as V, Host, Instance, Limits, Trap};
+use V::Unsigned as N;
+struct Backend;
+impl Host for Backend {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical_start(&mut self, _: &str, name: &str, args: &[V]) -> Result<C, Trap> {
+        let [N(n)] = args else { panic!() };
+        Ok(C::Pending(n * 4 + if name == "pair" { 2 } else { 0 }))
+    }
+    fn canonical_poll(&mut self, token: u64, cancel: bool) -> Result<C, Trap> {
+        assert!(!cancel, "a synchronous lower cannot be cancelled");
+        let n = token / 4;
+        Ok(match token & 3 {
+            0 | 2 => C::Pending(token + 1),
+            1 => C::Ready(Some(N(n + 3))),
+            _ => C::Ready(Some(V::Product(vec![N(n), N(3)]))),
+        })
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Backend, Limits::default()).unwrap();
+    for n in 1..=32 {
+        let args = [N(n)];
+        for name in ["slow", "gc", "pair"] {
+            assert_eq!(vm.invoke_component(name, &args), Ok(Some(N(n + 3))));
+            let C::Pending(token) = vm.component_start(name, &args).unwrap() else { panic!() };
+            assert!(matches!(vm.component_poll(token, true), Ok(C::Pending(t)) if t == token));
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(N(v)))) if v == n + 3));
+        }
+        for (name, root) in [("linear", "child#linear"), ("heap", "child#heap")] {
+            assert_eq!(vm.invoke_component("child#block", &[]), Ok(None));
+            let C::Pending(call) = vm.component_start(root, &args).unwrap() else { panic!() };
+            assert!(matches!(vm.component_poll(call, true), Ok(C::Cancelled)));
+            let C::Pending(token) = vm.component_start(name, &args).unwrap() else { panic!() };
+            assert!(matches!(vm.component_poll(token, true), Ok(C::Pending(t)) if t == token));
+            assert_eq!(vm.invoke_component("child#unblock", &[]), Ok(None));
+            assert!(matches!(vm.component_poll(token, false), Ok(C::Ready(Some(N(v)))) if v == n + 3));
+        }
+    }
+}

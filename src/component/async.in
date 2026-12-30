@@ -268,7 +268,7 @@ impl<H: Host> Instance<H> {
     fn under_pressure(&mut self, ordinal: usize) -> R<bool> {
         let (owner, _, sig) = *LIFT.get(ordinal).ok_or(BAD)?;
         let s = self.scheduler();
-        Ok(sig.async_
+        Ok(sig.async_type
             && owner != s.owner
             && s.parked
                 .get(&owner)

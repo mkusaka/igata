@@ -155,8 +155,8 @@ impl<H: Host> Instance<H> {
         Ok(())
     }
     fn free_wait(&mut self, wait: ThreadWait, children: &mut Vec<(u32, u64)>) -> R<()> {
-        if let ThreadWait::DirectGc { loan, binding, token, .. } = wait {
-            self.finish_direct_gc(loan)?;
+        if let ThreadWait::Direct { loan, binding, token, .. } = wait {
+            self.finish_direct(loan)?;
             if token != 0 && let Lower::Guest(ordinal, _) = LOWER[binding] {
                 children.push((LIFT[ordinal].0, token));
             }
@@ -338,7 +338,7 @@ impl<H: Host> Instance<H> {
     // alias one another even when different kinds of wait coexist.
     fn has_waiter(&self, id: u32) -> bool {
         let matches = |wait: ThreadWait| match wait {
-            ThreadWait::Yield | ThreadWait::DirectGc { .. } => false,
+            ThreadWait::Yield | ThreadWait::Direct { .. } => false,
             ThreadWait::GcSet(x)
             | ThreadWait::Set(x, ..)
             | ThreadWait::Copy(x)
@@ -400,8 +400,8 @@ impl<H: Host> Instance<H> {
                 }
                 self.rt.tick(1)?;
                 let status = match *wait {
-                    ThreadWait::DirectGc { .. } => {
-                        let Some(words) = self.poll_direct_gc(wait)? else {
+                    ThreadWait::Direct { .. } => {
+                        let Some(words) = self.poll_direct(wait)? else {
                             pending = true;
                             continue;
                         };

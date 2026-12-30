@@ -287,14 +287,21 @@ pub struct GuestThread {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum DirectSlot {
+    Gc(usize),
+    Flat,
+    Indirect(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub enum ThreadWait {
     Yield,
     Set(u32, usize, usize),
     GcSet(u32),
-    DirectGc {
+    Direct {
         loan: u32,
         binding: usize,
-        count: usize,
+        slot: DirectSlot,
         token: u64,
         cancel: bool,
     },
