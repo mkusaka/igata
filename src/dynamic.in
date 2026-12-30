@@ -469,46 +469,38 @@ impl Bytes<'_> {
     fn idx(&mut self) -> R<usize> {
         Ok(self.leb(32, false)? as usize)
     }
+    fn shared_heap(&mut self) -> R<Ty> {
+        let ty = self.byte()? as Ty;
+        if !reference(ty) || DYNAMIC_PROFILE == "deterministic" {
+            return Err(BAD);
+        }
+        Ok(ty | SHARED)
+    }
     fn heap(&mut self, site: &Site) -> R<Ty> {
-        let flag = match self.0.first() {
+        // Exact is followed by u32, ordinary concrete indices are s33.
+        // Abstract types are literal tags, never padded negative LEBs.
+        match self.0.first() {
             Some(0x62) => {
                 self.byte()?;
-                EXACT
+                Ok(site.types.get(self.idx()?).ok_or(BAD)?.ty | EXACT)
             }
             Some(0x65) => {
-                if DYNAMIC_PROFILE == "deterministic" {
-                    return Err(BAD);
-                }
                 self.byte()?;
-                SHARED
+                self.shared_heap()
             }
-            _ => 0,
-        };
-        let id = self.leb(33, true)? as i64;
-        if id < 0 {
-            if !(-24..=-11).contains(&id) || flag == EXACT {
-                return Err(BAD);
+            Some(0x68..=0x75) => Ok(self.byte()? as Ty),
+            _ => {
+                let id = usize::try_from(self.leb(33, true)? as i64).map_err(|_| BAD)?;
+                Ok(site.types.get(id).ok_or(BAD)?.ty)
             }
-            Ok(flag | (id + 128) as Ty)
-        } else {
-            if flag == SHARED {
-                return Err(BAD);
-            }
-            Ok(flag | site.types.get(id as usize).ok_or(BAD)?.ty)
         }
     }
     fn val(&mut self, site: &Site) -> R<Ty> {
         let t = self.byte()?;
-        if matches!(t, 0x63 | 0x64) {
-            Ok(self.heap(site)? | if t == 0x64 { REQUIRED } else { 0 })
-        } else if t == 0x65 {
-            let abstract_type = self.byte()? as Ty;
-            if !reference(abstract_type) || DYNAMIC_PROFILE == "deterministic" {
-                return Err(BAD);
-            }
-            Ok(abstract_type | SHARED)
-        } else {
-            value(t as Ty)
+        match t {
+            0x63 | 0x64 => Ok(self.heap(site)? | if t == 0x64 { REQUIRED } else { 0 }),
+            0x65 => self.shared_heap(),
+            _ => value(t as Ty),
         }
     }
     fn memarg(
