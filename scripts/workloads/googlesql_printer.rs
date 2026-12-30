@@ -67,7 +67,7 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
                 s.clone()
             }
         }
-        Bytes(b) => {
+        Bytes(b) | Message(b) => {
             let s = quoted(b, true)?;
             if typed { s } else { s[2..s.len() - 1].into() }
         }

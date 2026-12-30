@@ -14,9 +14,13 @@ The categories track names, including internal operators. A native entry
 means that a dispatch path exists for at least one overload. Type support,
 argument restrictions and null handling can still vary by signature.
 An analyzer rewrite is counted separately, even if its lowered expression
-uses a native operation. See [the workload guide](large.md) for limits.
+uses a native operation. Graph operators include dedicated translations
+from the parsed graph pattern. AGG resolves graph measure properties.
+Deterministic encryption uses Tink for serialized keysets. Wrapped keysets
+and FPE require a caller-supplied provider. See [the workload guide](large.md)
+for limits on these operations and registered protocol messages.
 
-## Native expression, aggregate and analytic dispatch (431)
+## Native expression, aggregate and analytic dispatch (435)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -26,14 +30,15 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `$in_array`, `$interval`, `$is_distinct_from`, `$is_false`,
 `$is_not_distinct_from`, `$is_null`, `$is_true`, `$less`, `$less_or_equal`,
 `$like`, `$make_array`, `$multiply`, `$not`, `$not_equal`, `$or`,
-`$safe_array_at_offset`, `$safe_array_at_ordinal`, `$safe_subscript_with_key`,
-`$subscript`, `$subscript_with_key`, `$subtract`, `$unary_minus`, `abs`, `acos`,
-`acosh`, `add_months`, `all_different`, `any_value`, `apply`,
-`approx_cosine_distance`, `approx_count_distinct`, `approx_dot_product`,
-`approx_euclidean_distance`, `approx_quantiles`, `approx_top_count`,
-`approx_top_sum`, `array_agg`, `array_avg`, `array_concat`, `array_concat_agg`,
-`array_distinct`, `array_filter`, `array_find`, `array_find_all`, `array_first`,
-`array_first_n`, `array_includes`, `array_includes_all`, `array_includes_any`,
+`$proto_map_at_key`, `$safe_array_at_offset`, `$safe_array_at_ordinal`,
+`$safe_proto_map_at_key`, `$safe_subscript_with_key`, `$subscript`,
+`$subscript_with_key`, `$subtract`, `$unary_minus`, `abs`, `acos`, `acosh`,
+`add_months`, `all_different`, `any_value`, `apply`, `approx_cosine_distance`,
+`approx_count_distinct`, `approx_dot_product`, `approx_euclidean_distance`,
+`approx_quantiles`, `approx_top_count`, `approx_top_sum`, `array_agg`,
+`array_avg`, `array_concat`, `array_concat_agg`, `array_distinct`,
+`array_filter`, `array_find`, `array_find_all`, `array_first`, `array_first_n`,
+`array_includes`, `array_includes_all`, `array_includes_any`,
 `array_is_distinct`, `array_last`, `array_last_n`, `array_length`, `array_max`,
 `array_min`, `array_offset`, `array_offsets`, `array_remove_first_n`,
 `array_remove_last_n`, `array_reverse`, `array_slice`, `array_sum`,
@@ -86,15 +91,16 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `parse_numeric`, `parse_time`, `parse_timestamp`, `path`, `path_first`,
 `path_last`, `path_length`, `percent_rank`, `percentile_cont`, `percentile_disc`,
 `pi`, `pi_bignumeric`, `pi_numeric`, `pow`, `prev`, `property_exists`,
-`property_names`, `rand`, `range`, `range_bucket`, `range_contains`, `range_end`,
-`range_intersect`, `range_is_end_unbounded`, `range_is_start_unbounded`,
-`range_overlaps`, `range_start`, `rank`, `regexp_contains`, `regexp_extract`,
-`regexp_extract_all`, `regexp_extract_groups`, `regexp_instr`, `regexp_match`,
-`regexp_replace`, `repeat`, `replace`, `reverse`, `right`, `round`, `row_number`,
-`rpad`, `rtrim`, `safe_add`, `safe_convert_bytes_to_string`, `safe_divide`,
-`safe_multiply`, `safe_negate`, `safe_subtract`, `safe_to_json`, `same`, `sec`,
-`sech`, `secure_context`, `session_user`, `sha1`, `sha256`, `sha512`, `sign`,
-`sin`, `sinh`, `soundex`, `source_node_id`, `split`, `split_substr`, `sqrt`,
+`property_names`, `proto_map_contains_key`, `proto_modify_map`, `rand`, `range`,
+`range_bucket`, `range_contains`, `range_end`, `range_intersect`,
+`range_is_end_unbounded`, `range_is_start_unbounded`, `range_overlaps`,
+`range_start`, `rank`, `regexp_contains`, `regexp_extract`, `regexp_extract_all`,
+`regexp_extract_groups`, `regexp_instr`, `regexp_match`, `regexp_replace`,
+`repeat`, `replace`, `reverse`, `right`, `round`, `row_number`, `rpad`, `rtrim`,
+`safe_add`, `safe_convert_bytes_to_string`, `safe_divide`, `safe_multiply`,
+`safe_negate`, `safe_subtract`, `safe_to_json`, `same`, `sec`, `sech`,
+`secure_context`, `session_user`, `sha1`, `sha256`, `sha512`, `sign`, `sin`,
+`sinh`, `soundex`, `source_node_id`, `split`, `split_substr`, `sqrt`,
 `starts_with`, `stddev_pop`, `stddev_samp`, `string`, `string_agg`,
 `string_array`, `strpos`, `substr`, `sum`, `tan`, `tanh`, `time`, `time_add`,
 `time_diff`, `time_sub`, `time_trunc`, `timestamp`, `timestamp_add`,
@@ -108,18 +114,18 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `var_samp`, `zeroifnull`, `zstd_compress`, `zstd_decompress_to_bytes`,
 `zstd_decompress_to_string`.
 
-## Resolved by the guest or a dedicated plan node (44)
+## Resolved by the guest or a dedicated plan node (46)
 
-`$concat_op`, `$eq_all`, `$eq_all_array`, `$eq_any`, `$eq_any_array`, `$ge_all`,
-`$ge_all_array`, `$ge_any`, `$ge_any_array`, `$gt_all`, `$gt_all_array`,
-`$gt_any`, `$gt_any_array`, `$is_dest_node`, `$is_source_node`, `$le_all`,
-`$le_all_array`, `$le_any`, `$le_any_array`, `$like_all`, `$like_all_array`,
-`$like_any`, `$like_any_array`, `$lt_all`, `$lt_all_array`, `$lt_any`,
-`$lt_any_array`, `$ne_all`, `$ne_all_array`, `$ne_any`, `$ne_any_array`,
-`$not_like_all`, `$not_like_all_array`, `$not_like_any`, `$not_like_any_array`,
-`$path_concat`, `$unchecked_path`, `$unchecked_path_concat`, `classifier`,
-`grouping`, `match_number`, `match_row_number`, `proto_default_if_null`,
-`typeof`.
+`$concat_op`, `$dynamic_property_equals`, `$eq_all`, `$eq_all_array`, `$eq_any`,
+`$eq_any_array`, `$ge_all`, `$ge_all_array`, `$ge_any`, `$ge_any_array`,
+`$gt_all`, `$gt_all_array`, `$gt_any`, `$gt_any_array`, `$is_dest_node`,
+`$is_source_node`, `$le_all`, `$le_all_array`, `$le_any`, `$le_any_array`,
+`$like_all`, `$like_all_array`, `$like_any`, `$like_any_array`, `$lt_all`,
+`$lt_all_array`, `$lt_any`, `$lt_any_array`, `$ne_all`, `$ne_all_array`,
+`$ne_any`, `$ne_any_array`, `$not_like_all`, `$not_like_all_array`,
+`$not_like_any`, `$not_like_any_array`, `$path_concat`, `$unchecked_path`,
+`$unchecked_path_concat`, `AGG`, `classifier`, `grouping`, `match_number`,
+`match_row_number`, `proto_default_if_null`, `typeof`.
 
 ## Native geography and S2 dispatch with partial signature coverage (74)
 
@@ -140,16 +146,3 @@ uses a native operation. See [the workload guide](large.md) for limits.
 `st_nearest_neighbors`, `st_numgeometries`, `st_numpoints`, `st_perimeter`,
 `st_pointn`, `st_simplify`, `st_snaptogrid`, `st_startpoint`, `st_touches`,
 `st_unaryunion`, `st_union`, `st_union_agg`, `st_within`, `st_x`, `st_y`.
-
-## Graph elements and paths awaiting execution (1)
-
-`$dynamic_property_equals`.
-
-## Protocol buffer operations awaiting execution (4)
-
-`$proto_map_at_key`, `$safe_proto_map_at_key`, `proto_map_contains_key`,
-`proto_modify_map`.
-
-## Pattern matching and measures awaiting execution (1)
-
-`AGG`.
