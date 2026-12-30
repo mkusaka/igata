@@ -18,6 +18,8 @@ impl Display for Value {
             Self::Slot(i) => write!(f, "x[{i}]"),
             Self::Word(i) => write!(f, "(x[{i}] as u32 as u64)"),
             Self::Bits(bits) => write!(f, "{bits}u64"),
+            // A complete branch or assignment RHS needs no grouping.
+            Self::Choice(text) if !f.alternate() => write!(f, "({text})"),
             Self::Term(text) | Self::Choice(text) => f.write_str(text),
         }
     }
@@ -28,12 +30,8 @@ impl Value {
         if let Self::Word(src) = self {
             return writeln!(out, "x[{dst}]=x[{src}] as u32 as u64;");
         }
-        if let Self::Choice(text) = self {
-            // Keep parentheses in nested expressions, omit them for a full RHS.
-            return writeln!(out, "x[{dst}]={};", &text[1..text.len() - 1]);
-        }
         if !matches!(self, Self::Slot(src) if *src == dst) {
-            writeln!(out, "x[{dst}]={self};")?;
+            writeln!(out, "x[{dst}]={self:#};")?;
         }
         Ok(())
     }
@@ -100,7 +98,7 @@ impl Expressions {
                         then
                     }
                     _ => Value::Choice(format!(
-                        "(if {condition} as u32 != 0 {{{then}}} else {{{otherwise}}})"
+                        "if {condition} as u32 != 0 {{{then:#}}} else {{{otherwise:#}}}"
                     )),
                 };
                 self.pending.push((h - 3, value));
@@ -191,7 +189,7 @@ impl Reduction {
                 // Terms producing i32 already truncate to the low word.
                 match v {
                     Value::Slot(i) if word => Value::Word(i),
-                    Value::Choice(s) if word => Value::Term(format!("({s} as u32 as u64)")),
+                    Value::Choice(_) if word => Value::Term(format!("({v} as u32 as u64)")),
                     Value::Bits(n) if word => Value::Bits(n as u32 as u64),
                     _ => v,
                 }

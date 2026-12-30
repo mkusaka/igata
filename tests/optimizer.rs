@@ -44,6 +44,12 @@ fn guest(name: &str, module: &str, driver: &str, profile_funcs: bool) {
         assert_eq!(source.matches("let ready=funded.min(available/").count(), 7);
         assert!(source.contains("rt.extra[0].memory[d as usize..end].fill"));
     }
+    if name == "identities" {
+        assert!(source.contains(concat!(
+            "if x[5] as u32 != 0 {if x[3] as u32 != 0 {x[0]} else {x[1]}}",
+            " else {if x[4] as u32 != 0 {x[1]} else {x[2]}}",
+        )));
+    }
     if name == "reductions" {
         assert_eq!(source.matches("let words=").count(), 72);
     }
@@ -846,6 +852,18 @@ fn integer_identities_preserve_traps_and_word_width() {
       i64.const 3 local.get 0 i64.div_u i64.const 0 i64.mul)
     (func (export "choose") (param i32 i32 i32) (result i32)
       local.get 0 local.get 1 local.get 2 select i32.const 0 i32.add)
+    (func (export "nested-choose") (param i64 i64 i64 i32 i32 i32) (result i64)
+      local.get 0 local.get 1 local.get 3 select
+      local.get 1 local.get 2 local.get 4 select
+      local.get 5 select)
+    (func (export "choose-condition") (param i64 i64 i32 i32 i32) (result i64)
+      local.get 0 local.get 1
+      local.get 2 local.get 3 local.get 4 select
+      select)
+    (func (export "choose-cast") (param i64 i64 i32) (result i32)
+      local.get 0 local.get 1 local.get 2 select i32.wrap_i64)
+    (func (export "choose-method") (param i64 i64 i32) (result i64)
+      local.get 0 local.get 1 local.get 2 select i64.popcnt)
     (func (export "teed") (param i64 i64) (result i64)
       local.get 0 local.get 1 local.tee 0 i64.sub local.get 0 i64.add)
     (func (export "trapping-select") (param i64) (result i64)
@@ -874,6 +892,36 @@ fn integer_identities_preserve_traps_and_word_width() {
               let expected=if c as u32==0 { 19 } else { x as u32 as u64 };
               assert_eq!(vm.invoke("choose",&[x,19,c]),Ok(vec![expected]));
           }
+      }
+      let a = 1 << 63;
+      let b = 17;
+      let c = u64::MAX;
+      for left in [0, 1] {
+          for right in [0, 1] {
+              for outer in [0, 1] {
+                  let expected = if outer != 0 {
+                      if left != 0 { a } else { b }
+                  } else if right != 0 {
+                      b
+                  } else {
+                      c
+                  };
+                  assert_eq!(vm.invoke("nested-choose", &[a,b,c,left,right,outer]),
+                             Ok(vec![expected]));
+              }
+          }
+      }
+      for flag in [0, 1, 1 << 32, u64::MAX] {
+          let choose = flag as u32 != 0;
+          let value = if choose { a } else { c };
+          assert_eq!(vm.invoke("choose-condition", &[a,c,0,1,flag]),
+                     Ok(vec![if choose { c } else { a }]));
+          assert_eq!(vm.invoke("choose-condition", &[a,c,1,0,flag]),
+                     Ok(vec![value]));
+          assert_eq!(vm.invoke("choose-cast", &[a,c,flag]),
+                     Ok(vec![u64::from(value as u32)]));
+          assert_eq!(vm.invoke("choose-method", &[a,c,flag]),
+                     Ok(vec![u64::from(value.count_ones())]));
       }
       assert_eq!(vm.invoke("trap",&[0]),Err(Trap::IntegerDivisionByZero));
       assert_eq!(vm.invoke("chain",&[u64::MAX]),Ok(vec![u32::MAX as u64]));
