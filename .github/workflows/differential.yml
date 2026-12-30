@@ -12,6 +12,8 @@ on:
       - scripts/perf.sh
       - scripts/llvm-pass-diagnostics.py
       - scripts/wasmtime-linux-x64.txt
+      - src/snapshot.in
+      - tests/snapshot_cost.rs
       - tests/fixtures/mix.wat
 permissions:
   contents: read
@@ -40,9 +42,29 @@ jobs:
       - name: Replay one Wasmtime trace across five builds
         run: IGATA_DIFF_MATRIX=1 .venv/bin/python scripts/differential.py
       - name: Compare native C, Rust, Wasmtime and V8
+        shell: bash
         run: |
           source .venv/bin/activate
-          IGATA_COMPARE=1 bash scripts/perf.sh balanced
+          reports="$RUNNER_TEMP/igata-benchmark-reports"
+          mkdir -p "$reports"
+          IGATA_COMPARE=1 bash scripts/perf.sh balanced | tee "$reports/engine-comparison.jsonl"
+          test -s "$reports/engine-comparison.jsonl"
+      - name: Measure snapshot cloning and first write
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/igata-benchmark-reports/snapshot-cost.txt"
+          cargo test --locked --release --test snapshot_cost -- --ignored --nocapture \
+            | sed -n 's/^.*\(snapshot bytes=.*\)$/\1/p' | tee "$report"
+          test "$(wc -l < "$report")" -eq 6
+      - name: Upload benchmark measurements
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: igata-benchmark-measurements
+          path: |
+            ${{ runner.temp }}/igata-benchmark-reports/engine-comparison.jsonl
+            ${{ runner.temp }}/igata-benchmark-reports/snapshot-cost.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Check LLVM pass reporting in a separate build
         run: |
           "$IGATA_BIN" compile tests/fixtures/mix.wat -o target/pass-guest
