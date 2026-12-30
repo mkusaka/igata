@@ -112,13 +112,32 @@ pub struct Table {
     pub element: Ty,
 }
 #[derive(Debug)]
+pub struct Global {
+    pub index: usize,
+    pub ty: Ty,
+    pub mutable: bool,
+    pub shared: bool,
+    pub guard: Option<(usize, u32)>,
+}
+impl Global {
+    fn check(&self, rt: &Runtime) -> R<()> {
+        if let Some((clock, start)) = self.guard {
+            let phase = rt.globals[clock] as u32;
+            if phase < start || self.mutable && phase != start {
+                return Err(BAD);
+            }
+        }
+        Ok(())
+    }
+}
+#[derive(Debug)]
 pub struct Site {
     pub id: usize,
     pub code: usize,
     pub ty: usize,
     pub signature: Signature,
     pub functions: &'static [(usize, Ty, Signature)],
-    pub globals: &'static [(usize, Ty, bool, bool)],
+    pub globals: &'static [Global],
     pub memories: &'static [(usize, Ty)],
     pub tables: &'static [Table],
     pub types: &'static [Layout],
@@ -191,7 +210,7 @@ enum Op {
     Table(u8, &'static Table, Option<&'static Table>),
     IsNull,
     Local(u8, usize),
-    Global(bool, usize, bool),
+    Global(bool, &'static Global),
     Select,
     Const(u128),
     Unary(u8),
@@ -968,7 +987,8 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 Op::Local(op, i)
             }
             35 | 36 => {
-                let &(i, t, mutable, shared) = site.globals.get(r.idx()?).ok_or(BAD)?;
+                let g = site.globals.get(r.idx()?).ok_or(BAD)?;
+                let (t, mutable) = (g.ty, g.mutable);
                 if op == 36 {
                     if !mutable {
                         return Err(BAD);
@@ -977,7 +997,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 } else {
                     s.push(t)?
                 }
-                Op::Global(op == 36, i, shared)
+                Op::Global(op == 36, g)
             }
             0xcf if table == Some(18) => {
                 let &(i, t) = site.memories.get(r.idx()?).ok_or(BAD)?;
@@ -1371,7 +1391,7 @@ fn vector(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
     Ok(Op::Vector(op, count, imm))
 }
 
-fn atomic(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
+fn atomic(r: &mut Bytes, s: &mut Stack, site: &'static Site) -> R<Op> {
     if DYNAMIC_PROFILE == "deterministic" {
         return Err(BAD);
     }
@@ -1682,7 +1702,9 @@ pub fn run(
             }
             Op::Local(32, i) => set!(h, get!(i)),
             Op::Local(_, i) => set!(i, get!(h - 1)),
-            Op::Global(store, i, shared) => {
+            Op::Global(store, g) => {
+                g.check(rt)?;
+                let (i, shared) = (g.index, g.shared);
                 let mut access = |rt: &mut Runtime| -> R<()> {
                     if store {
                         rt.globals[i] = x[h - 1];

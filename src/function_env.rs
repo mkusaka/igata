@@ -7,6 +7,7 @@ use wast::lexer::{Lexer, TokenKind};
 struct Env<'a> {
     funcs: Vec<&'a str>,
     globals: Vec<&'a str>,
+    guards: BTreeMap<usize, (String, u32, bool)>,
     memories: Vec<&'a str>,
     types: Vec<&'a str>,
     tables: Vec<&'a str>,
@@ -245,20 +246,30 @@ fn body(data: &[u8], env: &Env) -> Res<String> {
                     .get(function_index as usize)
                     .ok_or("function outside environment")?
             )?,
-            GlobalGet { global_index } => write!(
-                s,
-                " global.get {}",
-                env.globals
-                    .get(global_index as usize)
-                    .ok_or("global outside environment")?
-            )?,
-            GlobalSet { global_index } => write!(
-                s,
-                " global.set {}",
-                env.globals
-                    .get(global_index as usize)
-                    .ok_or("global outside environment")?
-            )?,
+            GlobalGet { global_index } | GlobalSet { global_index } => {
+                let i = global_index as usize;
+                let name = env.globals.get(i).ok_or("global outside environment")?;
+                let write = matches!(op, GlobalSet { .. });
+                let guard = env.guards.get(&i);
+                if let Some((clock, start, frozen)) = guard {
+                    if write && *frozen {
+                        return Err("frozen global is immutable".into());
+                    }
+                    let cmp = if *frozen { "lt_u" } else { "ne" };
+                    write!(
+                        s,
+                        " global.get {clock} i32.const {start} i32.{cmp} if unreachable end"
+                    )?;
+                }
+                if write {
+                    write!(s, " global.set {name}")?;
+                } else {
+                    write!(s, " global.get {name}")?;
+                    if guard.is_some_and(|g| g.2) {
+                        s.push_str(" ref.as_non_null");
+                    }
+                }
+            }
             other => intrinsic(other, env, &mut s)?,
         }
     }
@@ -360,6 +371,13 @@ fn match_bytes(out: &mut String, mem: &str, mut bytes: &[u8]) -> Res<()> {
 }
 
 pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, constructors::Map)> {
+    encode_with_phase(text, globals, None)
+}
+pub(super) fn encode_with_phase(
+    text: &str,
+    globals: &mut string_text::Globals,
+    phase: Option<&phase::Environment>,
+) -> Res<(Vec<u8>, constructors::Map)> {
     use TokenKind::{BlockComment, Id, LineComment, RParen, Whitespace};
     let mut tokens = vec![];
     for t in Lexer::new(text).iter(0) {
@@ -512,6 +530,11 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
     } else {
         usize::MAX
     };
+    if let Some(p) = phase
+        && !sites.is_empty()
+    {
+        write!(probe, r#"(export "{prefix}_clock" (global {}))"#, p.clock)?;
+    }
     for i in 0..sites.len().max(1) {
         if let Some((mem, ty, _)) = sites.get(i) {
             write!(
@@ -546,7 +569,9 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
         for id in &env.funcs {
             if !id.starts_with('$') {
                 let buf = wast::parser::ParseBuffer::new(id)?;
-                if wast::parser::parse::<u32>(&buf)? as usize >= m.imports.len() + offset {
+                if wast::parser::parse::<u32>(&buf)? as usize
+                    >= phase.map_or(m.imports.len() + offset, |p| p.functions)
+                {
                     return Err("function outside original module".into());
                 }
             }
@@ -560,6 +585,22 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
                 bindings.insert(entry.name, entry.index);
             }
             break;
+        }
+    }
+    if let Some(p) = phase {
+        for (i, env) in envs.values_mut().enumerate() {
+            for j in 0..env.globals.len() {
+                let index = bindings
+                    .get(format!("{prefix}_global_{i}_{j}").as_str())
+                    .ok_or("missing phase binding")?;
+                if let Some((start, frozen)) = p
+                    .globals
+                    .get(*index as usize)
+                    .ok_or("global outside original module")?
+                {
+                    env.guards.insert(j, (p.clock.clone(), *start, *frozen));
+                }
+            }
         }
     }
     let mut bound_types = Vec::new();
@@ -703,13 +744,28 @@ pub fn encode(text: &str, globals: &mut string_text::Globals) -> Res<(Vec<u8>, c
             )?;
         }
         let mut vars = String::new();
-        for g in indices("global", env.globals.len())? {
+        for (j, g) in indices("global", env.globals.len())?
+            .into_iter()
+            .enumerate()
+        {
             let v = &m.global_types[g as usize];
+            let mut ty = value_type(&m, v.content_type);
+            let mut mutable = v.mutable;
+            let guard = if let Some((_, start, frozen)) = env.guards.get(&j) {
+                let clock = bindings
+                    .get(format!("{prefix}_clock").as_str())
+                    .ok_or("missing phase clock")?;
+                if *frozen {
+                    ty |= 0x200;
+                    mutable = false;
+                }
+                Some((*clock, *start))
+            } else {
+                None
+            };
             write!(
                 vars,
-                "({g},{},{},{}),",
-                value_type(&m, v.content_type),
-                v.mutable,
+                "dynamic::Global{{index:{g},ty:{ty},mutable:{mutable},shared:{},guard:{guard:?}}},",
                 v.shared
             )?;
         }

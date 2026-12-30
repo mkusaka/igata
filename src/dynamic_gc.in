@@ -418,13 +418,13 @@ impl Action {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Target {
-    Global(usize),
+    Global(&'static Global),
     Table(usize),
     Struct(bool, usize),
     Array(bool),
 }
 
-pub(super) fn atomic(n: u8, r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Action> {
+pub(super) fn atomic(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -> R<Action> {
     if n == 0x72 {
         s.pop(I)?;
         s.push(I31 | SHARED | REQUIRED)?;
@@ -438,10 +438,11 @@ pub(super) fn atomic(n: u8, r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Acti
     // through xor, exchange and compare-exchange.
     let (op, target, field, addr) = match n {
         0x4f..=0x57 => {
-            let &(id, ty, mutable, _) = site.globals.get(i).ok_or(BAD)?;
+            let g = site.globals.get(i).ok_or(BAD)?;
+            let (ty, mutable) = (g.ty, g.mutable);
             (
                 if n == 0x4f { 0 } else { n - 0x50 + 3 },
-                Target::Global(id),
+                Target::Global(g),
                 Field {
                     ty,
                     bits: 0,
@@ -535,7 +536,10 @@ impl Target {
             matches!(self, Self::Struct(true, _) | Self::Array(true)),
             |rt| {
                 let old = match self {
-                    Self::Global(i) => rt.globals[i],
+                    Self::Global(g) => {
+                        g.check(rt)?;
+                        rt.globals[g.index]
+                    }
                     Self::Table(i) => rt.table_get_at(i, x[dst])?,
                     Self::Struct(_, f) => rt.heap.struct_get(x[dst], f as u32)? as u64,
                     Self::Array(_) => rt.heap.array_get(x[dst], x[dst + 1])? as u64,
@@ -554,7 +558,7 @@ impl Target {
                         _ => return Err(BAD),
                     } & mask;
                     match self {
-                        Self::Global(i) => rt.globals[i] = new,
+                        Self::Global(g) => rt.globals[g.index] = new,
                         Self::Table(i) => rt.table_set_at(i, x[dst], new)?,
                         Self::Struct(_, f) => rt.heap.struct_set(x[dst], f as u32, new as u128)?,
                         Self::Array(_) => rt.heap.array_set(x[dst], x[dst + 1], new as u128)?,

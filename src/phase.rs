@@ -58,7 +58,14 @@ fn body_start(words: &[&str]) -> Res<usize> {
     Ok(pos)
 }
 
-pub fn lower(text: &str) -> Res<String> {
+// JIT bindings must see the source module's indices and access rules,
+// never private helper globals or the mutable storage for frozen roots.
+pub(super) struct Environment {
+    pub functions: usize,
+    pub globals: Vec<Option<(u32, bool)>>,
+    pub clock: String,
+}
+pub(super) fn lower(text: &str) -> Res<(String, Environment)> {
     let mut prefix = "$__phase".to_owned();
     while text.contains(&prefix) {
         prefix.push('_');
@@ -112,7 +119,8 @@ pub fn lower(text: &str) -> Res<String> {
         field.tokens.iter().any(|word| {
             matches!(
                 *word,
-                "call_ref"
+                "func.new"
+                    | "call_ref"
                     | "return_call_ref"
                     | "call_indirect"
                     | "return_call_indirect"
@@ -208,7 +216,7 @@ pub fn lower(text: &str) -> Res<String> {
                     return Err("source global is already frozen".into());
                 }
                 let n = frozen.len();
-                frozen.insert(*id, (phase, n));
+                frozen.insert(*id, (phase, n, *ty));
                 write!(out, "(global {id} (mut (ref null {ty})) (ref.null {ty}))")?;
                 write!(
                     helpers,
@@ -226,7 +234,7 @@ pub fn lower(text: &str) -> Res<String> {
             }
             [
                 "(",
-                "type" | "rec" | "memory" | "data" | "table" | "elem" | "tag",
+                "type" | "rec" | "memory" | "data" | "table" | "elem" | "tag" | "env",
                 ..,
             ] if phase == 0 => {
                 if tokens.contains(&"global.get") {
@@ -291,6 +299,7 @@ pub fn lower(text: &str) -> Res<String> {
              (func {prefix}_set{index} (param (ref null {ty})) {guard} local.get 0 global.set {id})"
         )?;
     }
+    let mut atomic_access = 0;
     for (phase, tokens) in bodies {
         let first = if indirect && phase > 0 {
             let pos = body_start(&tokens)?;
@@ -317,11 +326,60 @@ pub fn lower(text: &str) -> Res<String> {
                         }
                         write!(out, "call {prefix}_{op}{n} ")?;
                     } else {
-                        let &(available, n) = frozen.get(id).ok_or("unknown phase global")?;
+                        let &(available, n, _) = frozen.get(id).ok_or("unknown phase global")?;
                         if available > phase || op == "set" {
                             return Err("invalid access to frozen global".into());
                         }
                         write!(out, "call {prefix}_read{n} ")?;
+                    }
+                }
+                opname if opname.starts_with("global.atomic.") => {
+                    let order = words.next().ok_or("missing atomic ordering")?;
+                    let id = words.next().ok_or("missing atomic global")?;
+                    if ordinary.contains(id) {
+                        write!(out, "{opname} {order} {id} ")?;
+                        continue;
+                    }
+                    // A typed helper preserves folded syntax and leaves
+                    // the actual atomic instruction under the entity lock.
+                    let label = format!("{prefix}_atomic{atomic_access}");
+                    atomic_access += 1;
+                    write!(out, "call {label} ")?;
+                    if let Some((ty, n, owner)) = sources.get(id) {
+                        if *owner > phase {
+                            return Err("forward atomic global reference".into());
+                        }
+                        let count = match opname {
+                            "global.atomic.get" => 0,
+                            "global.atomic.set" | "global.atomic.rmw.xchg" => 1,
+                            "global.atomic.rmw.cmpxchg" => 2,
+                            _ => {
+                                return Err(
+                                    "invalid atomic operation on a freezable reference".into()
+                                );
+                            }
+                        };
+                        write!(helpers, "(func {label} ")?;
+                        for _ in 0..count {
+                            write!(helpers, "(param (ref null {ty})) ")?;
+                        }
+                        if opname != "global.atomic.set" {
+                            write!(helpers, "(result (ref null {ty})) ")?;
+                        }
+                        write!(helpers, "global.get {prefix}_done{n} if unreachable end ")?;
+                        for i in 0..count {
+                            write!(helpers, "local.get {i} ")?;
+                        }
+                        write!(helpers, "{opname} {order} {id})")?;
+                    } else {
+                        let &(available, _, ty) = frozen.get(id).ok_or("unknown atomic global")?;
+                        if available > phase || opname != "global.atomic.get" {
+                            return Err("invalid atomic access to frozen global".into());
+                        }
+                        write!(
+                            helpers,
+                            "(func {label} (result (ref {ty})) {opname} {order} {id} ref.as_non_null)"
+                        )?;
                     }
                 }
                 "call" | "return_call" | "ref.func" => {
@@ -356,5 +414,27 @@ pub fn lower(text: &str) -> Res<String> {
         }
     }
     write!(out, ")(start {prefix}_start))")?;
-    Ok(out)
+    let globals = fields
+        .iter()
+        .filter_map(|f| match f.tokens.as_slice() {
+            ["(", "global", name, ..] | ["(", "import", _, _, "(", "global", name, ..] => {
+                Some(*name)
+            }
+            _ => None,
+        })
+        .map(|name| {
+            sources
+                .get(name)
+                .map(|(_, _, p)| (*p, false))
+                .or_else(|| frozen.get(name).map(|(p, _, _)| (*p, true)))
+        })
+        .collect();
+    Ok((
+        out,
+        Environment {
+            functions: func_count,
+            globals,
+            clock: format!("{prefix}_current"),
+        },
+    ))
 }

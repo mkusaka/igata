@@ -113,8 +113,8 @@ draft binary encodings are outside these tests.
 - [More array constructors](../tests/guests/constructors.wat) reads slices
   of another array, memory or table. Length is an element count. The
   memory start is a byte address. A field probe checks element subtyping.
-  When the element types permit it, [array.new_array](../tests/array_heaps.rs)
-  copies between shared and private heaps under the shared entity lock.
+  When the element types permit it, [array.new_array and array.copy](../tests/array_heaps.rs)
+  copy between shared and private heaps under the shared entity lock.
 - [Flexible vectors](../src/flex.rs) fixes the target length at 128 bits.
   Each of the six lane types has the corresponding lane count. Operations
   use ordinary SIMD or explicit lane logic. The [table suite](../tests/flex.rs)
@@ -170,7 +170,10 @@ draft binary encodings are outside these tests.
   implement dynamic type identity.
 - [JIT interface](../tests/guests/environment_live.wat) supports runtime
   `func.new` bodies in private and shared memory. Named environments bind
-  functions, memories, globals, tables, tags and function types. A matching `$code_` data segment lets the translator
+  functions, memories, globals, tables, tags and types, including GC
+  layouts and continuations. [Phased bindings](../tests/guests/environment_phase.wat)
+  check availability even for functions saved across transitions.
+  A matching `$code_` data segment lets the translator
   specialize a body ahead of time. Other bytes go through a generated Rust
   validator and register interpreter. Saved functions retain their decoded
   instructions across memory writes and snapshots. See the [function

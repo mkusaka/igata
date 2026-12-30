@@ -392,3 +392,11 @@ fn function_environments_switch_between_translated_and_runtime_bodies() {
         include_str!("fixtures/environment_cont.in"),
     );
 }
+
+#[test]
+fn function_environments_obey_phase_boundaries() {
+    check(
+        "environment_phase",
+        include_str!("fixtures/environment_phase.in"),
+    );
+}

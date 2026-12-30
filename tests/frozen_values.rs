@@ -165,3 +165,37 @@ fn shared_frozen_graph_keeps_namespace_and_retires_aliases() {
         "let mut vm=vm.unwrap();assert_eq!(vm.export_value(), Ok(42));assert!(vm.export_old().is_err());",
     );
 }
+
+#[test]
+fn dynamic_entries_check_frozen_roots_and_later_function_phases() {
+    let source = include_str!("guests/environment_phase.wat");
+    for (label, addr, len) in [("early-frozen", 16, 8), ("early-bound-call", 48, 4)] {
+        let start = source.replace(
+            "(func $init (phase 0)",
+            &format!("(func $init (phase 0) i32.const {addr} i32.const {len} call $run drop"),
+        );
+        execute(
+            label,
+            &start,
+            "assert!(matches!(vm,Err(igata_guest::Trap::Unreachable)));",
+        );
+    }
+}
+
+#[test]
+fn phased_environments_cannot_capture_private_helpers() {
+    let dir = Temp::new("private-phase");
+    let path = dir.0.join("private.wat");
+    let source = include_str!("guests/environment_phase.wat");
+    for bad in [
+        source.replace("(global $g 1)", "(global $g 3)"),
+        source.replace("(func $future)", "(func 7)"),
+        source.replace(
+            "global.atomic.get seqcst $f struct.get $snapshot 0",
+            "ref.null $snapshot global.atomic.set seqcst $f i32.const 0",
+        ),
+    ] {
+        fs::write(&path, bad).unwrap();
+        assert!(igata::compile(&path, &dir.0.join("out")).is_err());
+    }
+}

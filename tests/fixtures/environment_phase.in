@@ -1,0 +1,17 @@
+use igata_guest::{Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    // The start successfully read the original storage via both paths.
+    assert_eq!(vm.export_check(), Ok(13));
+    assert_eq!(vm.export_expired(), Err(Trap::Unreachable));
+    assert_eq!(vm.export_read(), Ok(42));
+    for i in [0, 1] {
+        assert_eq!(vm.export_saved(i), Err(Trap::Unreachable));
+    }
+    for (addr, len) in [(0, 7), (8, 5), (24, 7), (32, 8), (40, 8)] {
+        assert_eq!(vm.export_run(addr, len), Err(Trap::Unreachable), "{addr}");
+    }
+    assert_eq!(vm.export_run(16, 8), Ok(42));
+    assert_eq!(vm.export_run(48, 4), Ok(42));
+    assert_eq!(vm.fork().export_saved(0), Err(Trap::Unreachable));
+}

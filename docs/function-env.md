@@ -162,6 +162,19 @@ a protected register below its operands. Each call records the handler
 chain at its instruction index. A callee that throws can resume the matching handler in the parent,
 including when that callee uses static guest code.
 
+## Phased bindings
+
+[Phased modules](../tests/guests/environment_phase.wat) can declare
+function environments before or after the first phase annotation. Each
+global binding retains its original index, mutability and availability.
+Reading or writing a freezable source is valid only during its owning
+phase. A frozen destination becomes a non-null, immutable binding when
+the transition completes. Checks occur on access, so a function saved
+in a table cannot keep accessing retired storage. This includes atomic
+instructions and precompiled matches. Calls into later phases check
+availability at the target entry. The probes reject numeric bindings
+to generated clock globals and private helper functions.
+
 ## Runtime heap values
 
 The [aggregate decoder](../src/dynamic_gc.in) uses the enclosing module's

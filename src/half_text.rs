@@ -41,15 +41,12 @@ pub fn fallback(
     // Each stage appends its helpers after the previous stage. Probe
     // passes discount the inner helper suffix to preserve function IDs.
     let mut draft = false;
+    let mut phase = false;
+    let mut jit = false;
     for token in Lexer::new(text).iter(0) {
         let word = token?.src(text);
-        if word == "phase" {
-            let lowered = super::phase::lower(text)?;
-            return super::freeze::encode(&lowered, globals);
-        }
-        if matches!(word, "func.new" | "env") {
-            return super::function_env::encode(text, globals);
-        }
+        phase |= word == "phase";
+        jit |= matches!(word, "func.new" | "env");
         draft |= word == "ref.freeze"
             || word.starts_with("vec.")
             || word.starts_with("string")
@@ -58,6 +55,17 @@ pub fn fallback(
             || word.ends_with("_ceil")
             || word.ends_with("_floor")
             || word.ends_with("_trunc");
+    }
+    if phase {
+        let (lowered, env) = super::phase::lower(text)?;
+        return if jit {
+            super::function_env::encode_with_phase(&lowered, globals, Some(&env))
+        } else {
+            super::freeze::encode(&lowered, globals)
+        };
+    }
+    if jit {
+        return super::function_env::encode(text, globals);
     }
     if !draft {
         return Err(original.into());
