@@ -7,6 +7,8 @@ fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
     for (name, value) in [
         ("maybe", Case(0, None)),
+        ("tagged", Case(0, None)),
+        ("tagged", arm(1, N(4294967295))),
         ("answer", arm(0, N(1 << 42))),
         ("answer", arm(1, V::String("oops 🌲".into()))),
         ("kind", Case(0, None)),
@@ -24,10 +26,13 @@ fn main() {
         vm.invoke_component("maybe", &[arm(1, N(41))]),
         Ok(Some(arm(1, N(42))))
     );
-    assert_eq!(
-        vm.invoke_component("invalid", &[]),
-        Err(Trap::InvalidArguments)
-    );
+    for name in ["invalid", "bad-tag", "out-of-range"] {
+        assert_eq!(
+            vm.invoke_component(name, &[]),
+            Err(Trap::InvalidArguments),
+            "{name}"
+        );
+    }
     for bad in [Case(1, None), arm(0, N(1)), arm(3, N(0)), arm(1, N(256))] {
         assert_eq!(
             vm.invoke_component("kind", &[bad]),

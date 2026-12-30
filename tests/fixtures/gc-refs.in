@@ -69,26 +69,28 @@ fn main() {
         vm.invoke_component("short", &[]),
         Err(Trap::InvalidArguments)
     );
-    let bytes = V::Bytes(vec![0, 254, 42]);
-    let message = V::String("ready".into());
-    let bundle = V::Product(vec![
-        V::List(vec![bytes.clone()]),
-        V::Case(0, Some(Box::new(message.clone()))),
-    ]);
-    let Some(V::Product(ends)) = vm.invoke_component("bundle", &[bundle]).unwrap() else {
-        panic!()
-    };
-    for (end, value) in ends.iter().zip([bytes, message]) {
-        let V::Handle(id) = *end else { panic!() };
-        assert_eq!(
-            vm.component_read(id, 1),
-            Ok(std::task::Poll::Ready(Some(vec![value])))
-        );
-        assert_eq!(vm.component_read(id, 1), Ok(std::task::Poll::Ready(None)));
-        vm.component_close(id).unwrap();
-        assert_eq!(vm.component_read(id, 1), Err(Trap::InvalidReference));
+    for export in ["indices", "indices-flat", "bundle"] {
+        let bytes = V::Bytes(vec![0, 254, 42]);
+        let message = V::String("ready".into());
+        let bundle = V::Product(vec![
+            V::List(vec![bytes.clone()]),
+            V::Case(0, Some(Box::new(message.clone()))),
+        ]);
+        let Some(V::Product(ends)) = vm.invoke_component(export, &[bundle]).unwrap() else {
+            panic!()
+        };
+        for (end, value) in ends.iter().zip([bytes, message]) {
+            let V::Handle(id) = *end else { panic!() };
+            assert_eq!(
+                vm.component_read(id, 1),
+                Ok(std::task::Poll::Ready(Some(vec![value])))
+            );
+            assert_eq!(vm.component_read(id, 1), Ok(std::task::Poll::Ready(None)));
+            vm.component_close(id).unwrap();
+            assert_eq!(vm.component_read(id, 1), Err(Trap::InvalidReference));
+        }
+        vm.rt.collect(&[]).unwrap();
     }
-    vm.rt.collect(&[]).unwrap();
     vm.rt.heap.set_limit(48).unwrap();
     vm.rt.heap.set_automatic(true);
     for _ in 0..100 {

@@ -16,10 +16,9 @@ fn source_encoding(ty: T, encoding: u8) -> Option<u8> {
     match ty {
         T::String => Some(encoding),
         T::List(t) => source_encoding(*t, encoding),
-        T::Product(ts) => ts
+        T::Product(ts) | T::Sum(ts) => ts
             .iter()
             .try_fold(u8::MAX, |e, t| Some(e.min(source_encoding(*t, encoding)?))),
-        T::Sum(_) => None,
         _ if gc_handle(ty) => None,
         _ => Some(u8::MAX),
     }
@@ -147,7 +146,12 @@ impl<H: Host> Instance<H> {
                 value
             });
         }
-        let source = if sig.reuse && *GC_IMMUTABLE.get(slot as usize).ok_or(BAD)? {
+        // A variant's non-final base is never itself reusable. Check the
+        // concrete case (including its payload) under the matching heap lock.
+        let source = if sig.reuse
+            && !matches!(ty, T::Sum(_))
+            && *GC_IMMUTABLE.get(slot as usize).ok_or(BAD)?
+        {
             source_encoding(ty, sig.encoding)
         } else {
             None
@@ -173,6 +177,23 @@ impl<H: Host> Instance<H> {
             Some(encoding) => V::GcSource(raw, slot, encoding, Some(Box::new(value))),
             None => value,
         })
+    }
+
+    // Flat bool and flags slots accept noncanonical high bits. Reusable
+    // immutable object fields must already have the canonical bit pattern.
+    fn gc_stored(
+        rt: &mut Runtime,
+        sig: Sig,
+        ty: T,
+        slot: u32,
+        raw: u64,
+        budget: &mut usize,
+    ) -> R<V> {
+        match ty {
+            T::Bool if raw > 1 => Err(BAD),
+            T::Flags(n) if raw >= 1u64 << n => Err(BAD),
+            _ => Self::gc_read(rt, sig, ty, slot, raw, budget),
+        }
     }
 
     fn gc_read_object(
@@ -202,16 +223,28 @@ impl<H: Host> Instance<H> {
                 let actual = rt.heap.type_id(raw)?;
                 let index = actual.checked_sub(slot + 1).ok_or(BAD)?;
                 let case = *cases.get(index as usize).ok_or(BAD)?;
+                // The draft encodes both the concrete subtype and a packed
+                // discriminant. A mismatch must trap before reading payloads.
+                if n == 1 && at(rt, 0)? != u64::from(index) {
+                    return Err(BAD);
+                }
                 let payload = if case == T::Unit {
                     None
                 } else {
                     let (_, fields) = gc_shape(actual)?;
-                    let value = rt.heap.struct_get(raw, 0)? as u64;
-                    Some(Box::new(Self::gc_read(
-                        rt, sig, case, fields[0], value, budget,
+                    let value = rt.heap.struct_get(raw, n as u32)? as u64;
+                    Some(Box::new(Self::gc_stored(
+                        rt, sig, case, fields[n], value, budget,
                     )?))
                 };
-                Ok(V::Case(index, payload))
+                let result = V::Case(index, payload);
+                if sig.reuse
+                    && *GC_IMMUTABLE.get(actual as usize).ok_or(BAD)?
+                    && let Some(encoding) = source_encoding(ty, sig.encoding)
+                {
+                    return Ok(V::GcSource(raw, slot, encoding, Some(Box::new(result))));
+                }
+                Ok(result)
             }
             T::String if sig.encoding == 1 => {
                 debit(budget, n.checked_mul(3).ok_or(LIMIT)?)?;
@@ -254,7 +287,7 @@ impl<H: Host> Instance<H> {
                     };
                     let child = children[if array { 0 } else { i }];
                     let value = at(rt, i)?;
-                    fields.push(Self::gc_read(rt, sig, inner, child, value, budget)?);
+                    fields.push(Self::gc_stored(rt, sig, inner, child, value, budget)?);
                 }
                 Ok(if matches!(ty, T::List(_)) {
                     V::List(fields)
@@ -338,12 +371,22 @@ impl<H: Host> Instance<H> {
             (T::Sum(cases), V::Case(i, payload)) => {
                 let case = *cases.get(*i as usize).ok_or(BAD)?;
                 concrete = slot + 1 + *i;
+                if !children.is_empty() {
+                    fields.push(u128::from(*i));
+                }
                 match (case, payload) {
                     (T::Unit, None) => {}
                     (T::Unit, _) | (_, None) => return Err(BAD),
                     (_, Some(value)) => {
                         let (_, slots) = gc_shape(concrete)?;
-                        fields.push(self.gc_lower(sig, case, slots[0], value, budget, roots)? as u128);
+                        fields.push(self.gc_lower(
+                            sig,
+                            case,
+                            slots[children.len()],
+                            value,
+                            budget,
+                            roots,
+                        )? as u128);
                     }
                 }
             }
@@ -531,7 +574,12 @@ impl<H: Host> Instance<H> {
             }
             _ => return Err(BAD),
         };
-        self.gc_lift(sig, element(sig.result)?, slot, word, budget)
+        let ty = element(sig.result)?;
+        if matches!(sig.result, T::Stream(_)) {
+            Self::gc_stored(&mut self.rt, sig, ty, slot, word, budget)
+        } else {
+            self.gc_lift(sig, ty, slot, word, budget)
+        }
     }
 
     fn gc_buffer_store(&mut self, b: Buffer, sig: Sig, values: &[V]) -> R<()> {

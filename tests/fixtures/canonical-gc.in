@@ -23,6 +23,10 @@ fn main() {
         ("signed", V::Signed(-113)),
         ("enum-value", V::Case(1, None)),
         ("flag-value", V::Unsigned(3)),
+        (
+            "bits",
+            V::Product(vec![V::Case(1, None), V::Unsigned(3), V::Unsigned(511)]),
+        ),
         ("narrow", V::F32(1.25)),
     ] {
         assert_eq!(
@@ -35,7 +39,14 @@ fn main() {
         Ok(Some(V::F64(3.0)))
     );
     assert_eq!(
-        vm.invoke_component("invalid", &[]),
-        Err(Trap::InvalidArguments)
+        vm.invoke_component("flat-bool", &[]),
+        Ok(Some(V::Bool(true)))
     );
+    for name in ["invalid", "bad-bits", "bad-bool"] {
+        assert_eq!(
+            vm.invoke_component(name, &[]),
+            Err(Trap::InvalidArguments),
+            "{name}"
+        );
+    }
 }

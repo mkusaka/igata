@@ -111,8 +111,12 @@ calls a host function with 17 arguments and no linear memory.
 
 The [reference guest](../tests/guests/gc-refs.wat) uses concrete core
 arrays for strings and lists, structs for records and tuples, and opaque
-external references for error contexts. Resources and readable channel ends
-also use tagged external references backed by the component's handle table.
+external references for error contexts. Resources use tagged external references backed by the component's
+handle table. Readable channel ends accept i32 indices and the earlier
+external-reference layout, both in flat signatures and inside objects.
+Enum and flag fields support packed i8 and i16 storage. Lifting a heap
+field rejects a boolean other than zero or one and set bits beyond the
+last flag. Flat slots retain the canonical ABI's permissive bit rules.
 The compiler resolves each field and argument type after the core linker
 relocates module indices. UTF-8 strings use byte arrays and UTF-16 strings
 use arrays of 16-bit units. Null objects, malformed strings and fixed-length
@@ -245,15 +249,17 @@ end traps. The [reference guest](../tests/guests/gc-refs.wat) passes both
 readable ends together in a GC struct, calls an async UTF-16 child from
 a UTF-8 parent and checks that a cancelled import permits the next call.
 
-[GC cases](../tests/guests/gc-cases.wat) use a constrained layout from the
-[GC ABI proposal discussion](https://github.com/WebAssembly/component-model/issues/525).
-A variant, option or result refers to an empty base struct at the start of
-a recursion group. The remaining members must be its direct struct subtypes
-in case order, with zero fields for an empty case and exactly one correctly
-typed field for a payload. The compiler checks these conditions in addition
-to the validator's empty-base check. At runtime a bare base instance traps.
-This convention is experimental. Arbitrary subtype orders and null-as-none
-encodings are unsupported.
+[GC cases](../tests/guests/gc-cases.wat) support variants, options and
+results in the [draft GC format](https://github.com/WebAssembly/component-model/pull/773).
+A recursion group starts with the base struct and its immutable tag.
+The tag uses i8 for up to 256 cases and i16 for up to 65,536 cases,
+then i32. Each case is a final subtype with the same tag field and
+an optional immutable payload. Lifting checks the tag against the actual
+subtype before reading a payload, including in an async `task.return`.
+A bare base or a mismatched tag traps. Matching immutable cases retain
+their identity through nested GC calls. The compiler also accepts the
+[earlier empty-base convention](https://github.com/WebAssembly/component-model/issues/525)
+where the runtime obtains the index from the concrete subtype alone.
 
 ### Canonical memory32 and memory64
 

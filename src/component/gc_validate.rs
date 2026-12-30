@@ -13,6 +13,14 @@ struct Check<'a> {
     lift_params: bool,
 }
 
+fn discriminant_storage(count: usize) -> StorageType {
+    match count {
+        ..=256 => StorageType::I8,
+        ..=65536 => StorageType::I16,
+        _ => StorageType::Val(ValType::I32),
+    }
+}
+
 impl Check<'_> {
     fn cases(
         &mut self,
@@ -25,6 +33,21 @@ impl Check<'_> {
         if group.next() != Some(base) || group.len() != cases.len() {
             return false;
         }
+        let CompositeInnerType::Struct(base_fields) = &self.types[base].composite_type.inner else {
+            return false;
+        };
+        let tag_width = discriminant_storage(cases.len());
+        let tagged = match base_fields.fields.as_ref() {
+            [] => false,
+            [field]
+                if !field.mutable
+                    && field.element_type == tag_width
+                    && types.supertype_of(base).is_none() =>
+            {
+                true
+            }
+            _ => return false,
+        };
         for (case, payload) in group.zip(cases) {
             if types.supertype_of(case) != Some(base) {
                 return false;
@@ -32,7 +55,18 @@ impl Check<'_> {
             let CompositeInnerType::Struct(s) = &self.types[case].composite_type.inner else {
                 return false;
             };
-            match (payload, s.fields.as_ref()) {
+            let fields = if tagged {
+                if !self.types[case].is_final
+                    || s.fields.iter().any(|f| f.mutable)
+                    || s.fields.first() != base_fields.fields.first()
+                {
+                    return false;
+                }
+                &s.fields[1..]
+            } else {
+                s.fields.as_ref()
+            };
+            match (payload, fields) {
                 (None, []) => {}
                 (Some(t), [f]) if self.value(t, f.element_type, depth + 1) => {}
                 _ => return false,
@@ -79,9 +113,21 @@ impl Check<'_> {
                 D::Primitive(P::U64 | P::S64) => field == StorageType::Val(ValType::I64),
                 D::Primitive(P::F32) => field == StorageType::Val(ValType::F32),
                 D::Primitive(P::F64) => field == StorageType::Val(ValType::F64),
-                D::Primitive(P::U32 | P::S32 | P::Char) | D::Flags(_) | D::Enum(_) => {
-                    field == StorageType::Val(ValType::I32)
+                D::Flags(names) if depth > 0 && field != StorageType::Val(ValType::I32) => {
+                    match names.len() {
+                        ..=8 => field == StorageType::I8,
+                        ..=16 => field == StorageType::I16,
+                        _ => false,
+                    }
                 }
+                D::Enum(names) if depth > 0 && field != StorageType::Val(ValType::I32) => {
+                    field == discriminant_storage(names.len())
+                }
+                D::Primitive(P::U32 | P::S32 | P::Char)
+                | D::Flags(_)
+                | D::Enum(_)
+                | D::Stream { .. }
+                | D::Future { .. } => field == StorageType::Val(ValType::I32),
                 _ => false,
             };
         };
@@ -161,7 +207,7 @@ impl Check<'_> {
                         .zip(t.types.iter())
                         .all(|(f, t)| self.value(*t, f.element_type, depth + 1))
             }
-            (CompositeInnerType::Struct(s), _) if s.fields.is_empty() => match def {
+            (CompositeInnerType::Struct(_), _) => match def {
                 D::Variant(v) => self.cases(id, v.cases.values().map(|case| case.ty), depth),
                 D::Option { ty, .. } => self.cases(id, [None, Some(*ty)].into_iter(), depth),
                 D::Result { ok, err, .. } => self.cases(id, [*ok, *err].into_iter(), depth),
