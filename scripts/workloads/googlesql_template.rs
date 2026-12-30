@@ -191,9 +191,13 @@ impl Analyzer {
                 let mut changes = vec![];
                 let mut size = text.len();
                 while let Some(node) = pending.pop() {
-                    if string(&a.read("w_380_7", &node)?)? == "FunctionCall"
-                        && let Some(expanded) = a.template_call(&text, &node)?
-                    {
+                    let kind=string(&a.read("w_380_7",&node)?)?;
+                    let expansion=match kind.as_str(){
+                        "FunctionCall"=>a.template_call(&text,&node)?,
+                        "TVF"=>a.expand_tvf(&text,&node)?,
+                        _=>None
+                    };
+                    if let Some(expanded)=expansion{
                         let call = a.span(&text, &node)?;
                         let start = call.as_ptr() as usize - text.as_ptr() as usize;
                         size = size - call.len() + expanded.len();
