@@ -440,3 +440,32 @@ against Wasmtime 51.0.0 using seed 6779. All five profiles passed.
 The [lowering measurements](performance.md#lowering-storage) show the
 separate effect on peak RSS across five pinned Wasm inputs. The Lua
 result still exceeds the 20× target.
+
+### WASI directory snapshots
+
+At `5bc8d4f1`, the [core WASI runner](wasi.md) read a nested file
+from a directory snapshot and rejected a tree larger than the configured
+scratch budget. The CLI checks also rejected a symbolic link inside the
+tree, a symbolic link supplied as the root with a trailing slash and a
+named pipe. The virtual directory test opened and enumerated an empty
+directory, rejected duplicate names and rejected parent traversal.
+These checks used stable source trees on Linux. A host modifying the tree
+concurrently is outside the scope of this snapshot mechanism.
+
+### Clang API compatibility checks
+
+The [binding extractor](build.md#bindings) was checked with WASI SDK 35
+and Clang 23. Moving the same C or C++ declarations between directories
+kept anonymous type snapshots identical. Changing a pointer to a value
+or changing the enclosing function's return type changed the snapshot.
+A trailing forward declaration preserved earlier C fields and C++ enum
+members. Separate fixtures detected changes to named and unnamed bit
+widths, explicit numeric alignments and an enum initializer inside an
+implicit cast. Clang's JSON did not distinguish two numeric packing
+limits with the same maximum field alignment attribute.
+
+At `ed058154`, a filtered API still detected an excluded typedef changing
+from `unsigned short` to `unsigned long long` in fields, parameters and
+direct alias returns. A later alias in a C++ namespace did not change the
+earlier function's recorded return type. The compiler library and recipe
+suites passed 44 and 10 tests respectively.
