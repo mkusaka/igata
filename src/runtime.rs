@@ -179,6 +179,34 @@ impl Host for () {
     }
 }
 
+/// Signature of a host callback installed into a guest function table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TableCallbackType {
+    /// `() -> i32`
+    I32,
+    /// `(i32) -> i32`
+    I32ToI32,
+}
+
+impl TableCallbackType {
+    #[doc(hidden)]
+    pub fn params(self) -> &'static [&'static str] {
+        match self {
+            Self::I32 => &[],
+            Self::I32ToI32 => &["i32"],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+#[doc(hidden)]
+pub struct InstalledTableCallback {
+    id: usize,
+    pub kind: TableCallbackType,
+    pub module: &'static str,
+    pub name: &'static str,
+}
+
 /// Cloning this configuration shares the cancellation token.
 #[derive(Clone, Debug)]
 pub struct Limits {
@@ -225,6 +253,7 @@ pub struct Runtime {
     #[doc(hidden)]
     pub extra: Vec<Runtime>,
     pub table: Vec<u64>,
+    table_callbacks: Vec<InstalledTableCallback>,
     extra_tables: Vec<Vec<u64>>,
     table_caps: Vec<u32>,
     pub globals: Vec<u64>,
@@ -392,6 +421,7 @@ impl Runtime {
             growth_budget: None,
             extra: Vec::new(),
             table: Vec::new(),
+            table_callbacks: Vec::new(),
             extra_tables: Vec::new(),
             table_caps: Vec::new(),
             globals: Vec::new(),
@@ -437,6 +467,9 @@ impl Runtime {
     /// Retain live execution limits and cancellation when replacing guest state.
     #[doc(hidden)]
     pub fn apply_restore_limits(&mut self, current: &Self) -> Result<(), Trap> {
+        if self.table_callbacks.len() > current.limits.max_table as usize {
+            return Err(Trap::ResourceLimitExceeded);
+        }
         self.heap.set_limit(current.limits.max_stack_values)?;
         self.limits.clone_from(&current.limits);
         self.request_cancel.clone_from(&current.request_cancel);
@@ -821,6 +854,62 @@ impl Runtime {
     }
     pub fn table_grow(&mut self, init: u64, delta: u64) -> u64 {
         self.table_grow_at(0, init, delta)
+    }
+
+    #[doc(hidden)]
+    pub fn table_callback(&self, id: usize) -> Option<InstalledTableCallback> {
+        self.table_callbacks
+            .binary_search_by_key(&id, |callback| callback.id)
+            .ok()
+            .map(|index| self.table_callbacks[index])
+    }
+
+    #[doc(hidden)]
+    pub fn register_table_callback(
+        &mut self,
+        slot: u32,
+        function_count: usize,
+        kind: TableCallbackType,
+        module: &'static str,
+        name: &'static str,
+    ) -> Result<(), Trap> {
+        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+        static NEXT_CALLBACK: AtomicUsize = AtomicUsize::new(0);
+
+        let entry = self
+            .table
+            .get_mut(slot as usize)
+            .ok_or(Trap::TableOutOfBounds)?;
+        if *entry != u64::MAX {
+            return Err(Trap::InvalidArguments);
+        }
+        if self.table_callbacks.len() >= self.limits.max_table as usize {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        self.table_callbacks
+            .try_reserve(1)
+            .map_err(|_| Trap::ResourceLimitExceeded)?;
+        // A checkpoint can retain a callback after its original branch installs
+        // another. Never recycle IDs across branches or after restoring a checkpoint.
+        let mut next = NEXT_CALLBACK.load(Relaxed);
+        let id = loop {
+            let id = function_count
+                .checked_add(next)
+                .filter(|&id| id < usize::MAX)
+                .ok_or(Trap::ResourceLimitExceeded)?;
+            match NEXT_CALLBACK.compare_exchange_weak(next, next + 1, Relaxed, Relaxed) {
+                Ok(_) => break id,
+                Err(current) => next = current,
+            }
+        };
+        self.table_callbacks.push(InstalledTableCallback {
+            id,
+            kind,
+            module,
+            name,
+        });
+        *entry = id as u64;
+        Ok(())
     }
     #[inline]
     pub fn table_get_at(&self, t: usize, index: u64) -> Result<u64, Trap> {

@@ -1,0 +1,122 @@
+use igata_guest::{Host, Instance, Limits, TableCallbackType, Trap};
+
+#[derive(Clone, Default)]
+struct Callbacks {
+    calls: usize,
+}
+
+impl Host for Callbacks {
+    fn validate_import(
+        &self,
+        module: &str,
+        name: &str,
+        params: &[&str],
+        results: &[&str],
+    ) -> Result<(), Trap> {
+        match (module, name, params, results) {
+            ("test", "zero", [], ["i32"]) | ("test", "one", ["i32"], ["i32"]) => Ok(()),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+
+    fn call(
+        &mut self,
+        module: &str,
+        name: &str,
+        args: &[u64],
+        _: &mut [u8],
+    ) -> Result<Vec<u64>, Trap> {
+        self.calls += 1;
+        match (module, name, args) {
+            ("test", "zero", []) => Ok(vec![41]),
+            ("test", "one", [a]) => Ok(vec![a.wrapping_add(1)]),
+            _ => Err(Trap::UnknownImport),
+        }
+    }
+}
+
+fn main() {
+    use TableCallbackType::{I32, I32ToI32};
+    let mut guest = Instance::new(Callbacks::default(), Limits::default()).unwrap();
+    assert_eq!(guest.export_started(), Ok(1));
+    assert_eq!(
+        guest.install_table_callback(1, "test", "zero", I32),
+        Err(Trap::TableOutOfBounds)
+    );
+    assert_eq!(guest.rt.table_grow(u64::MAX, 2), 1);
+    let empty = guest.snapshot();
+    assert_eq!(
+        guest.install_table_callback(0, "test", "zero", I32),
+        Err(Trap::InvalidArguments)
+    );
+    assert_eq!(
+        guest.install_table_callback(1, "test", "zero", I32ToI32),
+        Err(Trap::UnknownImport)
+    );
+    assert_eq!(guest.export_indirect_zero(0), Ok(7));
+    assert_eq!(
+        guest.export_indirect_zero(1),
+        Err(Trap::UninitializedElement)
+    );
+    guest
+        .install_table_callback(1, "test", "zero", I32)
+        .unwrap();
+    guest
+        .install_table_callback(2, "test", "one", I32ToI32)
+        .unwrap();
+    let original = guest.rt.table[1];
+    let installed = guest.snapshot();
+    assert_eq!(guest.export_indirect_zero(1), Ok(41));
+    assert_eq!(guest.export_indirect_one(2, 41), Ok(42));
+    assert_eq!(
+        guest.export_indirect_zero(2),
+        Err(Trap::IndirectCallTypeMismatch)
+    );
+
+    guest.rt.limits.fuel = 1;
+    assert_eq!(guest.export_forward_one(2, 41), Err(Trap::FuelExhausted));
+    assert_eq!(guest.host.calls, 2);
+    guest.rt.limits.fuel = 2;
+    assert_eq!(guest.export_forward_one(2, 41), Ok(42));
+    assert_eq!(guest.rt.limits.fuel, 0);
+    guest.rt.limits.fuel = Limits::default().fuel;
+
+    let mut branch = Instance::from_snapshot(&installed);
+    assert_eq!(branch.export_forward_zero(1), Ok(41));
+    guest.restore(&empty).unwrap();
+    assert_eq!(
+        guest.export_indirect_zero(1),
+        Err(Trap::UninitializedElement)
+    );
+    guest
+        .install_table_callback(1, "test", "one", I32ToI32)
+        .unwrap();
+    assert_ne!(guest.rt.table[1], original);
+    guest.rt.table[2] = original;
+    assert_eq!(
+        guest.export_forward_zero(2),
+        Err(Trap::IndirectCallTypeMismatch)
+    );
+    assert_eq!(guest.export_forward_one(1, 9), Ok(10));
+    assert_eq!(branch.export_forward_zero(1), Ok(41));
+
+    guest.restore(&installed).unwrap();
+    assert_eq!(guest.rt.table[1], original);
+    assert_eq!(guest.export_forward_zero(1), Ok(41));
+    assert_eq!(guest.export_forward_one(2, 41), Ok(42));
+
+    guest.rt.limits.max_table = 3;
+    guest.rt.table[0] = u64::MAX;
+    guest
+        .install_table_callback(0, "test", "zero", I32)
+        .unwrap();
+    guest.rt.table[0] = u64::MAX;
+    assert_eq!(
+        guest.install_table_callback(0, "test", "zero", I32),
+        Err(Trap::ResourceLimitExceeded)
+    );
+    assert_eq!(
+        guest.export_indirect_zero(0),
+        Err(Trap::UninitializedElement)
+    );
+}

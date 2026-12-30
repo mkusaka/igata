@@ -620,6 +620,7 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
 }
 mod invoke;
 mod output;
+mod table_callbacks;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     emit_inner(input, out, o, false)
 }
@@ -915,10 +916,20 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         }
         root.push_str(include_str!("dynamic_driver.in"));
     } else {
-        support.push_str("#[inline(always)]pub fn function_signature(_: &Runtime,i:usize)->Option<usize>{SIGNATURES.get(i).copied()}\n");
-        root.push_str(r#"
+        #[cfg(feature = "components")]
+        let core = component_plan.is_none();
+        #[cfg(not(feature = "components"))]
+        let core = true;
+        if !(core && !capi && m.emit_table_callbacks(&mut root, &mut support)?) {
+            support.push_str("#[inline(always)]pub fn function_signature(_: &Runtime,i:usize)->Option<usize>{SIGNATURES.get(i).copied()}\n");
+            root.push_str(
+                r#"
 #[inline(always)]
 fn dispatch_target(_: &Runtime,id:usize)->Result<&'static Func,Trap>{Ok(&FUNCS[id])}
+"#,
+            );
+        }
+        root.push_str(r#"
 #[inline(always)]
 fn dispatch_code(code:Option<Code>,rt:&mut Runtime,x:&mut [u64],hi:&mut [u64],pc:usize,base:usize,_:usize)->Result<Step,Trap>{
     code.ok_or(Trap::UnknownImport)?(rt,x,hi,pc,base)

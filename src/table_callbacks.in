@@ -1,0 +1,34 @@
+#[inline]
+fn dispatch_target(rt: &Runtime, id: usize) -> Result<Func, Trap> {
+    if let Some(func) = FUNCS.get(id) {
+        return Ok(*func);
+    }
+    let callback = rt.table_callback(id).ok_or(Trap::InvalidReference)?;
+    Ok(Func {
+        vector_params: &[],
+        vector_abi: false,
+        vectors: &[],
+        params: callback.kind.params().len(),
+        results: 1,
+        slots: 1,
+        code: None,
+        import: Some((callback.module, callback.name)),
+    })
+}
+
+impl<H: Host> Instance<H> {
+    /// Install a typed host callback in an empty, already allocated slot of table zero.
+    pub fn install_table_callback(
+        &mut self,
+        slot: u32,
+        module: &'static str,
+        name: &'static str,
+        kind: TableCallbackType,
+    ) -> Result<(), Trap> {
+        let params = kind.params();
+        TABLE_CALLBACK_TYPES[params.len()].ok_or(Trap::InvalidArguments)?;
+        self.host.validate_import(module, name, params, &["i32"])?;
+        self.rt
+            .register_table_callback(slot, FUNCS.len(), kind, module, name)
+    }
+}
