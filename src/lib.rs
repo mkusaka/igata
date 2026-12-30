@@ -78,6 +78,7 @@ struct Module {
     cm_closures: Vec<u8>,
     funcs: Vec<u32>,
     imports: Vec<(String, String)>,
+    forwarded: std::collections::BTreeMap<usize, usize>,
     exact_imports: std::collections::BTreeSet<u32>,
     exports: Vec<(String, u32)>,
     start: Option<u32>,
@@ -605,6 +606,8 @@ pub struct Options {
     pub split_crates: usize,
     pub profile: String,
     pub entries: Vec<String>,
+    /// Explicit env.invoke_* wrappers forwarded through table zero.
+    pub forward_invoke: Vec<String>,
     pub profile_funcs: bool,
     pub hot_funcs: Vec<usize>,
     pub debug_map: bool,
@@ -615,6 +618,7 @@ pub fn generate(input: &Path, output: &Path, opts: &Options) -> Result<(), Strin
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
+mod invoke;
 mod output;
 fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
     emit_inner(input, out, o, false)
@@ -707,6 +711,16 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
         return Err("floating point and pause disabled by deterministic profile".into());
     }
     private::validate(&m, &bodies, &bytes)?;
+    for name in &o.forward_invoke {
+        #[cfg(feature = "components")]
+        if component_plan.is_some() {
+            return Err("invoke forwarding requires a core module".into());
+        }
+        if capi {
+            return Err("invoke forwarding is unavailable for C bindings".into());
+        }
+        m.forward_invoke(name)?;
+    }
     #[cfg(feature = "components")]
     if matches!(component_plan, Some((_, true))) {
         m.cm_closures = m
@@ -1027,6 +1041,9 @@ native-simd=[]
     // Validate the declared host ABI before global initializers or the start
     // function can trigger side effects. Use static type names, never guest code.
     for (i, (module, name)) in m.imports.iter().enumerate() {
+        if m.forwarded.contains_key(&i) {
+            continue;
+        }
         let sig = m.sig(i as u32);
         let types = |values: &[ValType]| values.iter().map(ToString::to_string).collect::<Vec<_>>();
         writeln!(
@@ -1154,7 +1171,9 @@ native-simd=[]
     for (name, id) in &m.exports {
         typed(&mut root, name, m.sig(*id), *id)?
     }
-    root.push_str("}\nstatic FUNCS:&[Func]=&[\n");
+    root.push_str("}\n");
+    m.emit_invoke_wrappers(&mut root)?;
+    root.push_str("static FUNCS:&[Func]=&[\n");
     // Profiled split builds keep cold and hot code in separate files
     // so stable Cargo can choose optimization levels per package.
     let guided = shards > 1 && !m.hot.is_empty() && matches!(o.profile.as_str(), "" | "balanced");
@@ -1256,14 +1275,18 @@ native-simd=[]
     let mut iter = bodies.into_iter();
     let mut id = 0;
     for (module, name) in &m.imports {
-        metadata(
-            &mut root,
-            &m,
-            id,
-            0,
-            "None",
-            &format!("Some(({module:?},{name:?}))"),
-        )?;
+        if m.forwarded.contains_key(&id) {
+            metadata(&mut root, &m, id, 0, &format!("Some(forward_{id})"), "None")?;
+        } else {
+            metadata(
+                &mut root,
+                &m,
+                id,
+                0,
+                "None",
+                &format!("Some(({module:?},{name:?}))"),
+            )?;
+        }
         root.push_str(",\n");
         id += 1;
     }
@@ -1625,6 +1648,9 @@ fn plan_functions(m: &Module, bodies: &[Body<'_>], direct: &mut [bool]) -> Res<V
             continue;
         }
         live[i] = true;
+        if let Some(&target) = m.forwarded.get(&i) {
+            pending.append(&mut by_type[target]);
+        }
         let Some(j) = i.checked_sub(m.imports.len()) else {
             continue;
         };

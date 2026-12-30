@@ -1,0 +1,63 @@
+use igata_guest::{Host, Instance, Limits, Trap};
+
+struct NoHostCalls;
+
+impl Host for NoHostCalls {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        panic!("enabled invoke_iii reached the host");
+    }
+}
+
+fn main() {
+    if std::env::args().nth(1).as_deref() == Some("default") {
+        let mut guest = Instance::new((), Limits::default()).unwrap();
+        assert_eq!(guest.export_forward(0, 35, 7), Err(Trap::UnknownImport));
+        return;
+    }
+
+    assert!(matches!(
+        Instance::new(
+            NoHostCalls,
+            Limits {
+                max_table: 4,
+                ..Limits::default()
+            },
+        ),
+        Err(Trap::ResourceLimitExceeded)
+    ));
+
+    let mut guest = Instance::new(NoHostCalls, Limits::default()).unwrap();
+    // Charge one tick for the import and four for the add target, including End.
+    guest.rt.limits.fuel = 5;
+    assert_eq!(guest.export_forward(0, 35, 7), Ok(42));
+    assert_eq!(guest.rt.limits.fuel, 0);
+    // The import pays its tick before looking up the table slot.
+    assert_eq!(guest.export_forward(4, 35, 7), Err(Trap::FuelExhausted));
+    guest.rt.limits.fuel = 1;
+    assert_eq!(guest.export_forward(0, 35, 7), Err(Trap::FuelExhausted));
+    assert_eq!(guest.rt.limits.fuel, 0);
+    guest.rt.limits.fuel = 1;
+    assert_eq!(
+        guest.export_forward(4, 35, 7),
+        Err(Trap::UninitializedElement)
+    );
+    assert_eq!(guest.rt.limits.fuel, 0);
+
+    guest.rt.limits.fuel = Limits::default().fuel;
+    assert_eq!(
+        guest.export_forward(2, 35, 7),
+        Err(Trap::IndirectCallTypeMismatch)
+    );
+    assert_eq!(guest.export_forward(-1, 35, 7), Err(Trap::TableOutOfBounds));
+    assert_eq!(guest.export_forward(3, 35, 7), Err(Trap::Unreachable));
+    assert_eq!(guest.export_nested(0, 35, 7), Ok(43));
+
+    guest.export_use_difference().unwrap();
+    assert_eq!(guest.export_forward(0, 35, 7), Ok(28));
+    assert_eq!(guest.export_nested(0, 35, 7), Ok(29));
+
+    guest.rt.limits.max_stack_values = 3;
+    assert_eq!(guest.export_forward(0, 35, 7), Err(Trap::StackOverflow));
+    guest.rt.limits.max_stack_values = Limits::default().max_stack_values;
+    assert_eq!(guest.export_forward(0, 35, 7), Ok(28));
+}

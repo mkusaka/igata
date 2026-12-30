@@ -55,3 +55,28 @@ trampolines, import values, and the calls the loader makes directly to
 guest exports for relocation and constructors. The inventory therefore
 does not describe the full loader contract or establish SQL support in a
 translated guest. See the [ABI probe and official SQL reference](duckdb.md).
+
+## Opting into typed table forwarding
+
+For a core module, `igata compile INPUT -o OUTPUT --forward-invoke invoke_iii`
+routes that specific `env` function import through the current slot in
+table zero. Repeat the option for other imports, or list their field names
+in `Options::forward_invoke`. With no option, these imports still go to the
+host. Enabling forwarding replaces host import validation and execution
+for the selected function, so opt in only for known wrappers.
+
+The first argument is an i32 table index. The suffix gives the result
+type followed by the remaining argument types. Supported codes are `i`
+(i32), `f` (f32), `d` (f64) and `v` (no result). The compiler requires
+an unshared 32-bit funcref table at index zero and an unambiguous target
+signature. The caller and target share fuel and stack limits. A forwarded
+call charges one fuel unit before looking up the slot, then dispatches
+as a tail call. Null slots, out-of-range indices and mismatched signatures
+trap. A changed table entry takes effect on the next call.
+
+This covers the normal typed call path. JavaScript can coerce arguments
+or ignore extra ones. In particular the upstream `invoke_iii` accepted
+a zero-argument function in a small probe, while the typed path rejects
+it. This option does not implement legalized i64 calls, JS exception
+handling or Emscripten stack restoration. Full DuckDB SQL execution also
+depends on the other loader and host bindings listed above.
