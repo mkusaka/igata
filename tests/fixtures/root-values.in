@@ -1,33 +1,48 @@
 use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
-struct Values(u8, bool);
+const INNER: &str = "settings#example:catalog/group@1.2.3#inner";
+const CODE: &str = "settings#example:catalog/group@1.2.3#code";
+
+#[derive(Default)]
+struct Values {
+    invalid: u8,
+    saw_inner: bool,
+    saw_code: bool,
+}
 impl Host for Values {
     fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
         Err(Trap::UnknownImport)
     }
     fn component_value(&mut self, name: &str) -> Result<V, Trap> {
-        if name == "settings#group#inner" {
-            assert!(!std::mem::replace(&mut self.1, true));
-        }
         Ok(match name {
             "settings#count" => V::Unsigned(71),
-            "settings#group#inner" if self.0 == 4 => V::Bool(true),
-            "settings#group#inner" => V::String("nested".into()),
-            "offset" if self.0 == 1 => V::Unsigned(1 << 32),
+            INNER => {
+                assert!(!std::mem::replace(&mut self.saw_inner, true));
+                if self.invalid == 4 {
+                    V::Bool(true)
+                } else {
+                    V::String("nested".into())
+                }
+            }
+            CODE => {
+                assert!(!std::mem::replace(&mut self.saw_code, true));
+                V::Unsigned(if self.invalid == 5 { 1 << 16 } else { 29 })
+            }
+            "offset" if self.invalid == 1 => V::Unsigned(1 << 32),
             "offset" => V::Unsigned(41),
-            "labels" if self.0 == 2 => V::List(vec![V::Bool(true)]),
+            "labels" if self.invalid == 2 => V::List(vec![V::Bool(true)]),
             "labels" => V::List(vec![V::String("abc".into())]),
             _ => return Err(Trap::UnknownImport),
         })
     }
     fn canonical(&mut self, interface: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
         if name == "keep" {
-            assert_eq!(interface, "settings#group");
+            assert_eq!(interface, "settings#example:catalog/group@1.2.3");
             assert!(args.is_empty());
             return Ok(Some(V::Unsigned(72)));
         }
         assert_eq!(name, "transform");
         assert_eq!(args, &[V::Unsigned(41)]);
-        Ok(Some(V::Unsigned(if self.0 == 3 { 256 } else { 42 })))
+        Ok(Some(V::Unsigned(if self.invalid == 3 { 256 } else { 42 })))
     }
 }
 fn main() {
@@ -35,13 +50,17 @@ fn main() {
         Instance::new((), Limits::default()),
         Err(Trap::UnknownImport)
     ));
-    for i in 1..=4 {
+    for invalid in 1..=5 {
+        let host = Values {
+            invalid,
+            ..Values::default()
+        };
         assert!(matches!(
-            Instance::new(Values(i, false), Limits::default()),
+            Instance::new(host, Limits::default()),
             Err(Trap::InvalidArguments)
-        ))
+        ));
     }
-    let mut vm = Instance::new(Values(0, false), Limits::default()).unwrap();
+    let mut vm = Instance::new(Values::default(), Limits::default()).unwrap();
     assert_eq!(
         vm.invoke_component("config#part#keep", &[]),
         Ok(Some(V::Unsigned(72)))
@@ -51,6 +70,12 @@ fn main() {
         Err(Trap::UnknownExport)
     );
     assert_eq!(vm.take_component_value("count"), Ok(V::Unsigned(71)));
+    assert_eq!(
+        vm.take_component_value("config#part#code"),
+        Err(Trap::UnknownExport)
+    );
+    assert_eq!(vm.take_component_value("code"), Ok(V::Unsigned(29)));
+    assert_eq!(vm.take_component_value("code"), Err(Trap::UnknownExport));
     assert_eq!(
         vm.take_component_value("config#part#inner"),
         Ok(V::String("nested".into()))

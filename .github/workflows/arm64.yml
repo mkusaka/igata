@@ -1,0 +1,44 @@
+name: ARM64 execution
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/arm64.yml
+      - src/simd*
+      - src/simd/**
+      - src/component/graph.rs
+      - tests/simd.rs
+      - tests/flex.rs
+      - tests/fixtures/simd.cjs
+      - tests/fixtures/root-values.in
+      - tests/guests/root-values.wat
+      - tests/fixtures/reexport.in
+      - tests/guests/reexport.wat
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y mold
+      - name: Check native toolchain
+        run: |
+          rustup default stable
+          rustc -Vv
+          rustc --print cfg | grep -Fx 'target_arch="aarch64"'
+          rustc --print cfg | grep -Fx 'target_feature="neon"'
+          node --version
+      - name: Compare SIMD with V8 and portable arithmetic
+        run: cargo test --locked --features native-simd --lib --test simd --test flex
+      - name: Run generated component guests
+        run: cargo test --locked --features components --test component component_start_order_and_traps -- --exact

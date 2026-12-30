@@ -332,14 +332,15 @@ result out of the instance once. Unknown and already-consumed names return
 side effects before that trap are visible.
 
 Root value imports call `Host::component_value(name)` once at construction.
-Nested host members use the same separator as function exports, for example
-`settings#group#inner`. An alias keeps the original slot even when another
-interface exports it under a new path. The host receives the original
-import path when the value is fetched.
+Nested host members use `#` between segments. For the versioned group in the
+root value fixture, the host receives `settings#example:catalog/group@1.2.3#inner`.
+An alias preserves the original slot and host import path when another
+interface exports the value under a new name.
 The runtime checks the complete shape and integer range of each value and
 host start result, even if no core function consumes it. The default host
 reports a missing import. [Root value tests](../tests/fixtures/root-values.in)
-check nested lists, result widths and one-time export ownership.
+check nested lists, integer ranges, value visibility after interface narrowing
+and one-time export ownership.
 
 A module instantiated after a start initializes its active table and
 memory segments at that point. The linker turns them into passive

@@ -261,8 +261,44 @@ fn reject_colliding_public_interface_versions() {
     .unwrap();
     let out = tmp.0.join("out");
     let err = igata::generate(&input, &out, &Default::default()).unwrap_err();
-    assert!(err.to_string().contains("ambiguous public interface"), "{err}");
+    assert!(err.contains("ambiguous public interface"), "{err}");
     assert!(!out.join("src/lib.rs").exists());
+}
+
+#[test]
+fn reject_colliding_host_interface_versions() {
+    let cases = [
+        (
+            "root-host-version-collision",
+            r#"(component
+              (import "demo:pkg/api@1" (version-suffix ".2.3") (instance $first
+                (export "left" (func))))
+              (import "demo:pkg/api@1.2.3" (instance
+                (export "right" (func))))
+              (export "first" (instance $first)))"#,
+            "ambiguous host interface",
+        ),
+        (
+            "nested-host-version-collision",
+            r#"(component
+              (import "settings" (instance $settings
+                (export "demo:pkg/api@1" (version-suffix ".2.3") (instance
+                  (export "left" (func))))
+                (export "demo:pkg/api@1.2.3" (instance
+                  (export "right" (func))))))
+              (export "config" (instance $settings)))"#,
+            "ambiguous nested host interface",
+        ),
+    ];
+    for (name, source, diagnostic) in cases {
+        let tmp = Scratch::new(name);
+        let input = tmp.0.join("collision.wat");
+        std::fs::write(&input, source).unwrap();
+        let out = tmp.0.join("out");
+        let err = igata::generate(&input, &out, &Default::default()).unwrap_err();
+        assert!(err.contains(diagnostic), "{name}: {err}");
+        assert!(!out.join("src/lib.rs").exists());
+    }
 }
 
 #[test]
