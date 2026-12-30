@@ -509,7 +509,7 @@ impl Adapter {
         let dir = out.join("capi");
         files.put(&dir.join("offsets.bin"), offsets)?;
         files.put(&dir.join("module.wasm"), module)?;
-        files.put(&dir.join("wasm.h"), "#include \"igata.h\"\n")?;
+        files.put(&dir.join("wasm.h"), include_str!("c_api/wasm.h"))?;
         files.put(
             &dir.join("Cargo.toml"),
             r#"[package]

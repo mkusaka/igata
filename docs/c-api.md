@@ -386,7 +386,12 @@ and guest resource allocation can still allocate.
 
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
-`wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
+`wasm.h`, `igata.h` or `igata.hpp` by itself.
+The [C and C++ name check](../tests/fixtures/c_api_surface.h) covers
+the public function names in [the upstream header](https://github.com/WebAssembly/wasm-c-api/blob/9d6b93764ac96cdd9db51081c363e09d2d488b4d/include/wasm.h).
+This checks name resolution only. It provides no binary compatibility
+guarantee with other engines. The `wasm.h` wrapper also defines `own`,
+`float32_t`, `float64_t` and `MEMORY_PAGE_SIZE`. The archive embeds one precompiled module.
 Runtime compilation and typed GC references are outside this adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64, v128, funcref or externref. The Igata extension
 `igata_v128(lo, hi)` represents a vector as two 64-bit bit patterns in
