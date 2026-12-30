@@ -105,8 +105,11 @@ impl<'a> Execution<'a> {
             }
             Range(_) => self.bytes(std::mem::size_of::<SqlRange>()),
             Map(m) => {
-                self.bytes(m.len().saturating_mul(std::mem::size_of::<(Value,Value)>()))?;
-                for (k,v) in m {
+                self.bytes(
+                    m.len()
+                        .saturating_mul(std::mem::size_of::<(Value, Value)>()),
+                )?;
+                for (k, v) in m {
                     self.payload(k)?;
                     self.payload(v)?;
                 }
@@ -190,11 +193,12 @@ impl Type {
         }
         match self {
             Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
-            Type::Range(t) if !matches!(t, Type::Date | Type::DateTime | Type::Timestamp) =>
-                Err("invalid temporal range type".into()),
-            Type::Map(k,v) => {
-                k.validate(depth+1)?;
-                v.validate(depth+1)
+            Type::Range(t) if !matches!(t, Type::Date | Type::DateTime | Type::Timestamp) => {
+                Err("invalid temporal range type".into())
+            }
+            Type::Map(k, v) => {
+                k.validate(depth + 1)?;
+                v.validate(depth + 1)
             }
             Type::Array(element) => element.validate(depth + 1),
             Type::Struct(fields) => fields.iter().try_for_each(|(_, ty)| ty.validate(depth + 1)),
@@ -206,7 +210,7 @@ impl Type {
             return t.accepts(r.start()) && t.accepts(r.end());
         }
         if let (Self::Map(k, v), Map(m)) = (self, v) {
-            return m.iter().all(|(x,y)| k.accepts(x) && v.accepts(y));
+            return m.iter().all(|(x, y)| k.accepts(x) && v.accepts(y));
         }
         if let (Self::Struct(fields), Struct(values)) = (self, v) {
             return fields.len() == values.len()
@@ -540,7 +544,7 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
         (Range(v), Type::String) => Ok(Text(v.to_string())),
-        (Text(v), Type::Range(t)) => SqlRange::parse(&v,*t).map(|r|Range(Box::new(r))),
+        (Text(v), Type::Range(t)) => SqlRange::parse(&v, *t).map(|r| Range(Box::new(r))),
         (v @ Range(_), Type::Range(_)) => Ok(v),
         (Interval(v), Type::String) => Ok(Text(v.to_string())),
         (Text(v), Type::Interval) => v.parse().map(Interval),
@@ -836,7 +840,7 @@ impl Expr {
             ("$is_false", [v]) => Bool(*v == Bool(false)),
             ("$make_map", _) => arrays::make_map(&args)?,
             ("$subscript", [Map(m), key]) => m.get(key).ok_or("missing map key")?.clone(),
-            ("format", _) => return printer::eval(&args,tables),
+            ("format", _) => return printer::eval(&args, tables),
             ("$make_array", _) => Array(args),
             ("$in_array", [v, Array(items)]) => contains(v, items.iter().cloned()),
             ("$in", [v, items @ ..]) => contains(v, items.iter().cloned()),
@@ -1096,12 +1100,12 @@ struct Aggregate {
 
 // One accumulator per aggregate and partition. Prefix windows consume
 // each row once, including peers sharing the same RANGE result.
+#[path = "googlesql_distribution.rs"]
+mod distribution;
+#[path = "googlesql_printer.rs"]
+mod printer;
 #[path = "googlesql_statistics.rs"]
 mod statistics;
-#[path="googlesql_distribution.rs"]
-mod distribution;
-#[path="googlesql_printer.rs"]
-mod printer;
 struct Accumulator {
     inner: Vec<Accumulator>,
     groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
@@ -1318,10 +1322,15 @@ impl Accumulator {
         };
         let v = expr.eval(row, tables)?;
         if distribution::supports(&func.name) {
-            if v==Null&&(func.ignore_nulls||func.name.starts_with("elementwise_")) || func.distinct&&!self.seen.insert(v.clone()){
-                return Ok(())
+            if v == Null && (func.ignore_nulls || func.name.starts_with("elementwise_"))
+                || func.distinct && !self.seen.insert(v.clone())
+            {
+                return Ok(());
             }
-            return self.distribution.get_or_insert_with(Default::default).push(func,v,row,tables);
+            return self
+                .distribution
+                .get_or_insert_with(Default::default)
+                .push(func, v, row, tables);
         }
         if (v == Null && (func.name != "array_agg" || func.ignore_nulls))
             || (func.distinct && !self.seen.insert(v.clone()))
@@ -1331,7 +1340,9 @@ impl Accumulator {
         match (func.name.as_str(), &v) {
             ("count", _) | ("countif", Bool(true)) => {}
             ("countif", Bool(false)) => return Ok(()),
-            ("sum" | "avg", Interval(i)) => self.interval.get_or_insert_with(Default::default).push(*i),
+            ("sum" | "avg", Interval(i)) => {
+                self.interval.get_or_insert_with(Default::default).push(*i)
+            }
             ("sum" | "avg", Value::Numeric(_)) => {
                 self.decimal.get_or_insert_with(Default::default).push(&v)?
             }
@@ -1444,7 +1455,10 @@ impl Accumulator {
                 if func.safe
                     && matches!(
                         e.as_str(),
-                        "INT64 overflow" | "interval out of range" | "decimal out of range" | "non-finite DOUBLE"
+                        "INT64 overflow"
+                            | "interval out of range"
+                            | "decimal out of range"
+                            | "non-finite DOUBLE"
                     ) =>
             {
                 Ok(Null)
@@ -1454,10 +1468,17 @@ impl Accumulator {
     }
     fn final_value(&self, func: &Aggregate) -> ResultOf<Value> {
         match func.name.as_str() {
-            name if distribution::supports(name)=>self.distribution.as_ref().map_or(Ok(Null),|s|s.finish(name)),
+            name if distribution::supports(name) => self
+                .distribution
+                .as_ref()
+                .map_or(Ok(Null), |s| s.finish(name)),
             "$count_star" | "count" | "countif" => Ok(Int(self.count)),
             "sum" | "avg" if self.count == 0 => Ok(Null),
-            "sum" | "avg" if self.interval.is_some() => self.interval.as_ref().unwrap().divide(if func.name == "sum" {1} else {self.count}),
+            "sum" | "avg" if self.interval.is_some() => self
+                .interval
+                .as_ref()
+                .unwrap()
+                .divide(if func.name == "sum" { 1 } else { self.count }),
             "sum" | "avg" if self.decimal.is_some() => {
                 self.decimal.as_ref().unwrap().finish(&func.name)
             }

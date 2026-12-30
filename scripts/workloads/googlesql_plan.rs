@@ -1,5 +1,7 @@
 //! Decode the pinned wasmify ABI into an owned query plan.
 use super::*;
+#[path = "googlesql_map_literal.rs"]
+mod map_literal;
 #[path = "googlesql_mutation.rs"]
 mod mutation;
 #[path = "googlesql_reshape.rs"]
@@ -8,8 +10,6 @@ mod reshape;
 pub(super) mod sample;
 #[path = "googlesql_template.rs"]
 mod template;
-#[path = "googlesql_map_literal.rs"]
-mod map_literal;
 
 fn scalar(data: &[u8]) -> ResultOf<u64> {
     if data.is_empty() {
@@ -86,17 +86,17 @@ fn catalog_type(vm: &mut Vm, factory: &Handle, kind: Type) -> ResultOf<Handle> {
     match kind {
         Type::Array(Type::Array(_)) => Err("nested arrays unsupported".into()),
         Type::Range(t) => {
-            let h = catalog_type(vm,factory,*t)?;
-            request.extend(encode(18,take_field(10,&h)?.0));
-            let reply = register(vm,"w_1561_31",&request)?;
-            Ok(encode(10,take_field(18,&reply)?.0))
+            let h = catalog_type(vm, factory, *t)?;
+            request.extend(encode(18, take_field(10, &h)?.0));
+            let reply = register(vm, "w_1561_31", &request)?;
+            Ok(encode(10, take_field(18, &reply)?.0))
         }
-        Type::Map(k,v) => {
-            for (tag,ty) in [(18,k),(26,v)] {
-                let h = catalog_type(vm,factory,*ty)?;
-                request.extend(encode(tag,take_field(10,&h)?.0));
+        Type::Map(k, v) => {
+            for (tag, ty) in [(18, k), (26, v)] {
+                let h = catalog_type(vm, factory, *ty)?;
+                request.extend(encode(tag, take_field(10, &h)?.0));
             }
-            register(vm,"w_1561_24",&request)
+            register(vm, "w_1561_24", &request)
         }
         Type::Array(child) => {
             let ty = catalog_type(vm, factory, *child)?;
@@ -144,15 +144,15 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
         // Pipe queries, SELECT star modifiers, null ordering, name-based
         // set operations, dynamic limits, lateral joins and LIMIT ALL.
-        74,120,14044,14127,14133,14115,50,72,106,13020,14105,
-        14137, 14036, 73, 78, 14030, 14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050,
-        14051, 13042, 13039, 14026, 14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27,
-        14072, 102, 136, 146, 11004, 13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090,
-        14114, 9, 10, 11, 12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99,
-        119, 14054, 17, 42, 32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124,
-        12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037,
-        13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28,
-        30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        74, 120, 14044, 14127, 14133, 14115, 50, 72, 106, 13020, 14105, 14137, 14036, 73, 78, 14030,
+        14029, 13021, 14028, 14091, 14081, 14008, 14047, 14049, 14050, 14051, 13042, 13039, 14026,
+        14027, 14048, 14128, 13018, 14, 20, 57, 107, 154, 3, 23, 27, 14072, 102, 136, 146, 11004,
+        13009, 13029, 14019, 14024, 14043, 14071, 14076, 14087, 14090, 14114, 9, 10, 11, 12002,
+        13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32,
+        13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031,
+        13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010,
+        12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021,
+        14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -338,20 +338,20 @@ impl Analyzer {
         } else {
             match self.num("w_1570_158", &v)? {
                 28 => {
-                    let data = self.read("w_1570_138",&v)?;
-                    if self.num("w_737_18",&data)? != 0 {
+                    let data = self.read("w_1570_138", &v)?;
+                    if self.num("w_737_18", &data)? != 0 {
                         return Err("submicrosecond interval unsupported".into());
                     }
                     Interval(SqlInterval::new(
-                        self.num("w_737_17",&data)? as i64,
-                        self.num("w_737_15",&data)? as i64,
-                        self.num("w_737_16",&data)? as i64,
+                        self.num("w_737_17", &data)? as i64,
+                        self.num("w_737_15", &data)? as i64,
+                        self.num("w_737_16", &data)? as i64,
                     )?)
                 }
                 30 => {
-                    let a = self.read("w_1570_154",&v)?;
-                    let b = self.read("w_1570_127",&v)?;
-                    Range(Box::new(SqlRange::new(self.literal(a)?,self.literal(b)?)?))
+                    let a = self.read("w_1570_154", &v)?;
+                    let b = self.read("w_1570_127", &v)?;
+                    Range(Box::new(SqlRange::new(self.literal(a)?, self.literal(b)?)?))
                 }
                 32 => self.map_literal(&v)?,
                 3 => Int(self.num("w_1570_137", &v)? as i64),
@@ -532,13 +532,13 @@ impl Analyzer {
             }
             324 => {
                 let mut args = vec![];
-                for e in self.list("w_1255_9",node)? {
-                    for method in ["w_1256_8","w_1256_16"] {
-                        let expr = self.read(method,&e)?;
+                for e in self.list("w_1255_9", node)? {
+                    for method in ["w_1256_8", "w_1256_16"] {
+                        let expr = self.read(method, &e)?;
                         args.push(self.expr(&expr)?);
                     }
                 }
-                Expr::Function("$make_map".into(),args)
+                Expr::Function("$make_map".into(), args)
             }
             9 => {
                 let (name, args, safe) = self.function(node)?;
@@ -924,7 +924,11 @@ impl Analyzer {
         };
         let distinct = self.num("w_1295_8", agg)? != 0;
         let (name, args, safe) = self.function(agg)?;
-        let (name,distinct)=if name=="approx_count_distinct"{(String::from("count"),true)}else{(name,distinct)};
+        let (name, distinct) = if name == "approx_count_distinct" {
+            (String::from("count"), true)
+        } else {
+            (name, distinct)
+        };
         let order = self.order("w_797_34", agg)?;
         let limit = self.read("w_797_30", agg)?;
         let limit = if limit.is_empty() {
@@ -941,9 +945,9 @@ impl Analyzer {
             return Err(format!("unsupported aggregate modifiers on {name}"));
         }
         let ignore_nulls = match self.num("w_1295_10", agg)? {
-            1 => name=="approx_quantiles",
+            1 => name == "approx_quantiles",
             2 => true,
-            3 if matches!(name.as_str(),"array_agg"|"approx_quantiles") => false,
+            3 if matches!(name.as_str(), "array_agg" | "approx_quantiles") => false,
             _ => return Err(format!("unsupported NULL handling on {name}")),
         };
 

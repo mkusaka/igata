@@ -82,7 +82,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
         Type::Time => Value::Time(s.parse()?),
         Type::Timestamp => Value::Timestamp(s.parse()?),
         Type::Interval => Value::Interval(s.parse()?),
-        Type::Range(t) => Value::Range(Box::new(igata_googlesql::SqlRange::parse(s,*t)?)),
+        Type::Range(t) => Value::Range(Box::new(igata_googlesql::SqlRange::parse(s, *t)?)),
         Type::Map(..) => return Err("MAP inputs require the Rust API".into()),
         Type::DateTime => Value::DateTime(s.parse()?),
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
@@ -179,7 +179,9 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
             match element {
                 Type::Bytes => Value::Bytes(from_base64(&text)?),
                 Type::String => Value::Text(text),
-                Type::Time | Type::DateTime | Type::Timestamp | Type::Interval | Type::Range(_) => value(element, &text)?,
+                Type::Time | Type::DateTime | Type::Timestamp | Type::Interval | Type::Range(_) => {
+                    value(element, &text)?
+                }
                 Type::Date => Value::Date(text.parse()?),
                 _ => return Err("unexpected string in array".into()),
             }
@@ -229,10 +231,19 @@ fn json(v: &Value) -> String {
         Value::Time(t) => format!("\"{t}\""),
         Value::DateTime(t) => format!("\"{t}\""),
         Value::Interval(t) => format!("\"{t}\""),
-        Value::Range(r) => format!("{{\"start\":{},\"end\":{}}}",json(r.start()),json(r.end())),
-        Value::Map(entries) => format!("[{}]",entries.iter().map(|(k,v)|
-            format!("{{\"key\":{},\"value\":{}}}",json(k),json(v))
-        ).collect::<Vec<_>>().join(",")),
+        Value::Range(r) => format!(
+            "{{\"start\":{},\"end\":{}}}",
+            json(r.start()),
+            json(r.end())
+        ),
+        Value::Map(entries) => format!(
+            "[{}]",
+            entries
+                .iter()
+                .map(|(k, v)| format!("{{\"key\":{},\"value\":{}}}", json(k), json(v)))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
         Value::Timestamp(t) => format!("\"{t}\""),
         Value::Date(d) => format!("\"{d}\""),
         Value::Struct(fields) => format!(

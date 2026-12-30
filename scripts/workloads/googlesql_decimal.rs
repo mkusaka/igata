@@ -145,24 +145,28 @@ impl Numeric {
             big,
         })
     }
-    pub(super) fn from_coefficient(bytes:&[u8],big:bool)->ResultOf<Self>{
-        if bytes.len() > if big {32} else {16} {return Err(RANGE.into())}
+    pub(super) fn from_coefficient(bytes: &[u8], big: bool) -> ResultOf<Self> {
+        if bytes.len() > if big { 32 } else { 16 } {
+            return Err(RANGE.into());
+        }
         let neg = bytes.last().is_some_and(|b| *b >= 128);
         let mut digits = vec![];
         for &byte in bytes.iter().rev() {
-            let mut carry = usize::from(if neg {!byte} else {byte});
+            let mut carry = usize::from(if neg { !byte } else { byte });
             for d in &mut digits {
-                carry += usize::from(*d)*256;
-                *d = (carry%10) as u8;
+                carry += usize::from(*d) * 256;
+                *d = (carry % 10) as u8;
                 carry /= 10;
             }
-            while carry>0 {
-                digits.push((carry%10)as u8);
+            while carry > 0 {
+                digits.push((carry % 10) as u8);
                 carry /= 10;
             }
         }
-        if neg {add(&mut digits,&[1])}
-        Self::checked(digits,neg,big)
+        if neg {
+            add(&mut digits, &[1])
+        }
+        Self::checked(digits, neg, big)
     }
     pub fn big(&self) -> bool {
         self.big
