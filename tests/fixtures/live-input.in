@@ -124,6 +124,18 @@ fn main() {
         }
     }
 
+    let (r, w) = vm.component_channel("bulk", 0).unwrap();
+    let ComponentCall::Pending(token) = vm.component_start("bulk", &[Handle(r)]).unwrap() else {
+        panic!()
+    };
+    let values = (1..=770).map(N).collect::<Vec<_>>();
+    assert_eq!(vm.component_write(w, &values), Ok(Ready(Some(257))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Pending(t) if t == token));
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.component_write(w, &values[257..]), Ok(Ready(Some(513))));
+    assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(1286)))));
+    vm.component_close(w).unwrap();
+
     // Allocate every destination before filling any. A collection must keep
     // both empty cells and populated cells reachable through parked tasks.
     let mut tasks = Vec::new();
