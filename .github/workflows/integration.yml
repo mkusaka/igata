@@ -1,0 +1,72 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-table-functions-all]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          rustfmt --edition 2024 --config skip_children=true scripts/workloads/googlesql_{execute,plan,routines,mutation,constraints,geography,graph,nested,conflict,statistics,decimal,widths,arrays,bytes,temporal,vectors,values,tvfs,cluster,template}.rs
+          git diff --no-color
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('scripts/googlesql.sh').read_text()
+          f=f[:f.index('if [[ -z ${IGATA_BIN')]+'cp "$work/tzdata.whl" "$work/googlesql.wasm" "$work/Los_Angeles" "$out/"\n'+f[f.index('mkdir "$out/src"'):]
+          f=f[:f.index('flags=()')].replace('igata-guest = { path = "guest" }','')
+          Path('scripts/fast.sh').write_text(f)
+          PY
+          bash scripts/fast.sh --output target/sql
+          cd target/sql
+          mkdir -p tz
+          mkdir -p tz/America tz/Asia
+          unzip -p tzdata.whl tzdata/zoneinfo/Asia/Tokyo >tz/Asia/Tokyo
+          cp Los_Angeles tz/America/
+          echo "200d05754f6d83a371cf408d7085125797657b3b0bebeba1e508cffe86a3e5c8  tz/America/Los_Angeles" | sha256sum --check --status
+          cat >bridge.cjs <<'JS'
+          const wasi=new(require("wasi").WASI)({version:"preview1",args:[],env:{TZDIR:"/tz"},preopens:{"/tz":"tz"},returnOnExit:true})
+          const moduleW=new WebAssembly.Module(require("fs").readFileSync("googlesql.wasm"))
+          const vm=new WebAssembly.Instance(moduleW,{wasi_snapshot_preview1:wasi.wasiImport,wasmify:new Proxy({},{get(){return ()=>0}}),env:new Proxy({},{get(_,k){return (p)=>{if(k.includes("WriteToStderr")){const buf=Buffer.from(m.memory.buffer);console.error(buf.toString("utf8",buf.readUInt32LE(p),buf.readUInt32LE(p)+buf.readUInt32LE(p+4)))}return 0}}})})
+          wasi.initialize(vm)
+          const m=vm.exports
+          if(m.wasm_init()!==0)throw Error('init')
+          require("readline").createInterface({input:process.stdin}).on("line",line=>{
+           const [method,hex]=line.split(" ");const b=Buffer.from(hex,"hex");const p=b.length?m.wasm_alloc(b.length):0;
+           if(p)Buffer.from(m.memory.buffer).set(b,p)
+           const r=m[method](p,b.length);if(p)m.wasm_free(p)
+           const ptr=Number(BigInt.asUintN(64,r)>>32n),n=Number(r&0xffffffffn)
+           console.log(Buffer.from(m.memory.buffer,ptr,n).toString("hex"))
+           if(ptr)m.wasm_free(ptr)
+          })
+          JS
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('src/lib.rs').read_text()
+          Path('src/lib.rs').write_text(s[s.index('mod googlesql_execute;'):s.index('type Vm =')]+s[s.index('fn encode('):s.index('fn instance()')])
+          PY
+          cat >>src/lib.rs <<'RS'
+          use std::process::*;
+          use std::io::{Write,BufRead,BufReader};
+          struct Vm(ChildStdin,BufReader<ChildStdout>,Child);
+          impl Drop for Vm{fn drop(&mut self){let _=self.2.kill();let _=self.2.wait();}}
+          fn instance()->ResultOf<Vm>{
+          let mut c=Command::new("node").args(["--no-warnings","--liftoff-only","--no-wasm-tier-up","--wasm-num-compilation-tasks=1","bridge.cjs"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+          Ok(Vm(c.stdin.take().unwrap(),BufReader::new(c.stdout.take().unwrap()),c))
+          }
+          fn invoke(vm:&mut Vm,m:&str,b:&[u8])->ResultOf<Vec<u8>>{
+          write!(vm.0,"{m} ").unwrap();for byte in b{write!(vm.0,"{byte:02x}").unwrap();}writeln!(vm.0).unwrap();
+          let mut s=String::new();
+          if vm.1.read_line(&mut s).unwrap()==0{return Err(format!("closed: {m}"))}
+          let s=s.trim();Ok((0..s.len()).step_by(2).map(|i|u8::from_str_radix(&s[i..i+2],16).unwrap()).collect())
+          }
+          RS
+          cp ../../scripts/workloads/googlesql_deps.lock Cargo.lock
+          CARGO_PROFILE_DEV_DEBUG=0 cargo test -j4 --lib -- --include-ignored --nocapture --test-threads=1
