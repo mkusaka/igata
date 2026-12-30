@@ -4,6 +4,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      lua_profile:
+        description: Benchmark profiled Lua release builds
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -87,6 +92,8 @@ jobs:
       - run: WASI_SDK_PATH="$PWD/sdk" bash scripts/linux-boot.sh
       - run: WASI_SDK_PATH="$PWD/sdk" bash scripts/pthreads.sh
       - run: WASI_SDK_PATH="$PWD/sdk" IGATA_LARGE_JOBS=2 bash scripts/lua-suite.sh
+        env:
+          IGATA_LUA_PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.lua_profile && '1' || '0' }}
       - name: Exercise the memory-only SQLite API
         run: WASI_SDK_PATH="$PWD/sdk" CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 target/debug/igata test recipes/sqlite-memory/igata.toml
   portability:

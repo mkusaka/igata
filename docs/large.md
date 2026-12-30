@@ -145,8 +145,9 @@ last partial range.
 days and microseconds separately. The CLI accepts YEAR-MONTH DAY HOUR:MINUTE:SECOND
 values such as `1-2 3 4:5:6.770`. Comparisons and fractional arithmetic
 use 30 days per month. Calendar addition clamps the day to the new month.
-DATE and DATETIME interval shifts validate the calendar result after applying
-months and days, before applying the clock component.
+DATE and DATETIME interval shifts validate the calendar result after the
+month component and again after the day component, before applying the
+clock component.
 Operations include interval literals, MAKE_INTERVAL, extraction, JUSTIFY
 functions, SUM and AVG, and subtraction of temporal values. ADD_MONTHS
 preserves month ends. MONTHS_BETWEEN, NEXT_DAY and TIMESTAMP_FROM_UNIX
@@ -203,7 +204,9 @@ CLI input and output, bit casts, JSON scalar and array conversions.
 Unsigned integer sums use a wider accumulator and check the final range.
 Bitwise SQL aggregates support INT32, UINT32 and UINT64, plus BYTES with
 STRICT or PAD mode. Indexed window reductions use the same operators as
-grouped queries. FLOAT vector functions and elementwise sums widen to DOUBLE.
+grouped queries. MIN, MAX, ARRAY_MIN and ARRAY_MAX preserve FLOAT and DOUBLE
+input widths, including when returning NaN. Vector metrics and elementwise
+sums widen FLOAT inputs to DOUBLE.
 
 [The overload matrix](../scripts/workloads/googlesql_overloads.tsv)
 contains 995 distinct SQL queries and expected result categories. The
@@ -322,6 +325,8 @@ stores binary payloads independently of UTF-8. TSV fields, array elements
 and parameters use base64. SQL literals use the guest syntax. Binary casts,
 bitwise operations, byte indexing through SUBSTR, STRING_AGG and codecs
 are covered by tests using zero and non-UTF-8 bytes.
+BYTES shifts preserve the input width. Negative counts produce errors, and
+counts at or above the input bit length yield all-zero bytes.
 [Additional binary functions](../scripts/workloads/googlesql_binary_functions.rs)
 include MD5, SHA1, SHA256, SHA512, FARM_FINGERPRINT, 64-bit bit casts and
 Zstandard compression. Streaming decompression bounds output to the
@@ -973,8 +978,10 @@ the PAD mode to STRING returns `PAD`, while INT64 returns `1`. The CLI
 uses names for enum output, including elements inside JSON arrays.
 
 ARRAY_AGG, ARRAY_CONCAT_AGG and STRING_AGG accept an internal ORDER BY and a nonnegative
-LIMIT, including parameterized limits. Ordered aggregates buffer shared
-rows per group and sort by their own keys. Unordered aggregates retain
+LIMIT, including parameterized limits. STRING_AGG rejects an explicit NULL
+separator, including in an empty global aggregate or empty window frame.
+Ordered aggregates buffer shared rows per group and sort by their own
+keys. Unordered aggregates retain
 the streaming path. ARRAY_AGG supports both IGNORE NULLS and RESPECT
 NULLS. Its limit applies to accepted values after duplicate and NULL
 handling. An empty array aggregate returns NULL. HAVING MIN and HAVING MAX
@@ -1069,9 +1076,10 @@ materialized and can be large. The generated CLI links the generated
 guest crates and the host libraries. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
-tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 40 successful CLI invocations and
-54 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+tests were also run with the pinned GoogleSQL guest on V8. The generated
+Rust workload script checks 44 successful CLI invocations, plus one on
+64-bit hosts, and 55 invocations expected to exit with status 1. The CLI
+and library use the generated Rust guest and do not require Wasmtime.
 
 SAFE aggregate and analytic calls handle function-domain errors at the
 output row. An overflowing prefix sum can return NULL and later recover
@@ -1094,8 +1102,9 @@ expansion. They do not bound total resident memory or elapsed time.
   rows. A scan accepts up to 4,096 expanded grouping sets. A cross join
   checks its product before building the result. A separate 20 million
   unit work budget covers candidate pairs, array expansion, grouping set
-  updates, aggregate rescans and LIKE matching. A wildcard pattern uses
-  the product of the input byte lengths as a conservative estimate.
+  updates, aggregate rescans and LIKE matching. BYTES shifts charge one
+  work unit per destination byte copied or combined. A wildcard pattern
+  uses the product of the input byte lengths as a conservative estimate.
 - A 256 MiB logical budget charges copied text and nested values, output
   cells and selected intermediate payloads. Repeated expressions can charge
   the same value several times. Immutable cells are shared across copied

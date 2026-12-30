@@ -343,6 +343,12 @@ wall time, peak RSS and executable bytes. Profile training and verification
 calls are outside the measured builds. Fresh build targets can still use
 warm filesystem caches.
 
+To measure Lua on a GitHub-hosted runner, manually run the CI workflow with
+the **Benchmark profiled Lua release builds** input enabled. The upstream
+job reuses its verified WASI SDK and the Lua binary built by the ordinary
+suite. Pushes, pull requests and manual runs with the input disabled run
+the ordinary Lua test suite.
+
 The previously measured Lua 5.4.7 binary built with WASI SDK 35 had SHA-256
 `530e8a23a4d5c187be1897e69a8afb926995ca1da1c0e65a2fca3a8e14243889`.
 A 2,500-iteration Lua command generated the profile. Both variants used

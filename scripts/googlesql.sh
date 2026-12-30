@@ -106,8 +106,15 @@ cmp "$work/expected.tsv" "$work/out.tsv"
 printf 'value\n14\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error() {
+    local status
     if "$cli" "$@" > "$work/out.tsv" 2> "$work/err"; then
         echo "invalid CLI input unexpectedly succeeded" >&2
+        exit 1
+    else
+        status=$?
+    fi
+    if [[ $status != 1 ]]; then
+        printf 'invalid CLI input exited with status %s instead of 1\n' "$status" >&2
         exit 1
     fi
     [[ ! -s $work/out.tsv && -s $work/err ]]
