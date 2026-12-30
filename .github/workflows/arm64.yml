@@ -21,6 +21,9 @@ on:
       - tests/guests/reexport.wat
 permissions:
   contents: read
+concurrency:
+  group: arm64-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
 jobs:
   native:
     strategy:
@@ -36,6 +39,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y mold
       - name: Check native toolchain
+        shell: bash
         run: |
           rustup default stable
           rustc -Vv

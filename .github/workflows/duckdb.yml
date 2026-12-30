@@ -29,6 +29,9 @@ on:
       - scripts/workloads/duckdb-sum.sql
 permissions:
   contents: read
+concurrency:
+  group: duckdb-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
 jobs:
   inspect:
     runs-on: ubuntu-24.04

@@ -17,6 +17,9 @@ on:
       - tests/fixtures/mix.wat
 permissions:
   contents: read
+concurrency:
+  group: differential-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: false
 jobs:
   replay:
     runs-on: ubuntu-24.04
