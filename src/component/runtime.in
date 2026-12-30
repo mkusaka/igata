@@ -978,8 +978,25 @@ impl<H: Host> Instance<H> {
         self.finish_lift(sig, raw)
     }
     fn finish_lift(&mut self, sig: Sig, raw: R<Vec<u64>>) -> R<Option<V>> {
-        if raw.is_ok() && self.task()?.pause.is_some() {
-            return Ok(None);
+        if let Ok(words) = &raw {
+            let task = self.task()?;
+            if task.pause.is_some() {
+                return Ok(None);
+            }
+            // Exiting the last thread does not resolve an async call.
+            // Preserve its loans even if the caller requests cancellation.
+            // Direct GC lifts may instead return values in core result slots.
+            let direct = sig.gc && sig.callback.is_none()
+                && (sig.result == T::Unit || !words.is_empty());
+            if sig.async_ && !direct && task.bridge_token.is_some()
+                && !task.cancelled && task.result.is_none()
+            {
+                task.pause = Some(Pause::Unresolved);
+                if let Some(group) = task.threads.take() {
+                    self.release_threads(*group)?;
+                }
+                return Ok(None);
+            }
         }
         let mut task = self.scheduler().task.take().ok_or(BAD)?;
         let sig = Sig {

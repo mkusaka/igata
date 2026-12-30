@@ -216,6 +216,10 @@ impl<H: Host> Instance<H> {
     }
     fn resume_bridge(&mut self, sig: Sig, pause: Pause) -> R<Vec<u64>> {
         match pause {
+            Pause::Unresolved => {
+                self.task()?.pause = Some(Pause::Unresolved);
+                Ok(Vec::new())
+            }
             Pause::Threads => {
                 let mut group = self.task()?.threads.take().ok_or(BAD)?;
                 let next = self.dispatch_threads(&mut group, 0);

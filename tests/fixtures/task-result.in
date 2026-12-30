@@ -1,8 +1,21 @@
-use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+use igata_guest::{ComponentCall, ComponentValue as V, Instance, Limits, Trap};
 
 fn main() {
     let mut vm = Instance::new((), Limits::default()).unwrap();
-    for _ in 0..32 {
+    let mut calls = Vec::new();
+    for name in ["exit", "exit-cb"] {
+        let ComponentCall::Pending(token) = vm.component_start(name, &[]).unwrap() else {
+            panic!("a task that never resolves must remain pending")
+        };
+        calls.push(token);
+    }
+    for n in 0..32 {
+        for &token in &calls {
+            assert!(matches!(
+                vm.component_poll(token, n == 8),
+                Ok(ComponentCall::Pending(t)) if t == token
+            ));
+        }
         assert_eq!(vm.invoke_component("wrong", &[]), Err(Trap::InvalidReference));
         assert_eq!(vm.invoke_component("close", &[]), Ok(None));
         for (source, wrong) in [("take", "take-size"), ("take-size", "take")] {
