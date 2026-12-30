@@ -741,20 +741,10 @@ impl Analyzer {
         let value = self.expr(&node)?.eval(&Row::default(), db)?;
         Ok(Rc::new(value))
     }
-    fn definition(
-        &mut self,
-        c: &[u8],
-        db: &Execution<'_>,
-    ) -> ResultOf<((String, Type), ColumnRule)> {
-        self.reject_clauses(c, &["w_920_17"])?;
-        let name = string(&self.read("w_920_19", c)?)?;
-        let ty = self.read("w_920_33", c)?;
-        let ty = self.declared_type(&ty)?;
-        let mut rule = ColumnRule::default();
-        let generated = self.read("w_920_15", c)?;
+    fn configure_generation(&mut self,rule:&mut ColumnRule,ty:Type,generated:&[u8])->ResultOf<()>{
         if !generated.is_empty() {
-            rule.by_default = self.num("w_1115_10", &generated)? == 2;
-            let id = self.read("w_1115_12", &generated)?;
+            rule.by_default = self.num("w_1115_10", generated)? == 2;
+            let id = self.read("w_1115_12", generated)?;
             if !id.is_empty() {
                 let mut number = |method: &str| -> ResultOf<i128> {
                     let h = self.read(method, &id)?;
@@ -783,11 +773,25 @@ impl Analyzer {
                     ty,
                 }));
             } else {
-                rule.volatile = self.num("w_1115_22", &generated)? == 3;
-                let expr = self.read("w_1115_8", &generated)?;
+                rule.volatile = self.num("w_1115_22", generated)? == 3;
+                let expr = self.read("w_1115_8", generated)?;
                 rule.generated = Some(self.formula(&expr)?);
             }
         }
+        Ok(())
+    }
+    fn definition(
+        &mut self,
+        c: &[u8],
+        db: &Execution<'_>,
+    ) -> ResultOf<((String, Type), ColumnRule)> {
+        self.reject_clauses(c, &["w_920_17"])?;
+        let name = string(&self.read("w_920_19", c)?)?;
+        let ty = self.read("w_920_33", c)?;
+        let ty = self.declared_type(&ty)?;
+        let mut rule = ColumnRule::default();
+        let generated = self.read("w_920_15", c)?;
+        self.configure_generation(&mut rule,ty,&generated)?;
         let annotations = self.read("w_920_9", c)?;
         if !annotations.is_empty() {
             self.reject_clauses(&annotations, &["w_916_11", "w_916_15", "w_916_21"])?;
@@ -871,7 +875,7 @@ impl Analyzer {
                     rename(rules, i, &table.name, None, &new);
                     table.name = new;
                 }
-                133 | 186 | 182 | 179 | 199 | 200 | 244 => {
+                133 | 186 | 182 | 179 | 199 | 200 | 244 | 305 => {
                     let (col, if_exists) = match kind {
                         133 => ("w_1033_7", "w_1033_5"),
                         186 => ("w_1349_7", "w_1349_5"),
@@ -892,7 +896,13 @@ impl Analyzer {
                     {
                         return Err("cannot set the type or default of a generated column".into());
                     }
-                    if kind == 244 {
+                    if kind == 305 {
+                        let info=self.read("w_829_8",&action)?;
+                        let rule=&mut checks[pos];
+                        if rule.generated.is_some()||rule.identity.is_some()||rule.default.is_some(){return Err("drop existing default or generator first".into())}
+                        self.configure_generation(rule,table.columns[pos].1,&info)?;
+                        if rule.identity.is_none(){return Err("SET GENERATED requires IDENTITY".into())}
+                    } else if kind == 244 {
                         checks[pos].by_default = false;
                         checks[pos].volatile = false;
                         if checks[pos].generated.take().is_none()
