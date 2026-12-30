@@ -818,11 +818,18 @@ impl Expr {
         let args = children.iter().map(eval).collect::<ResultOf<Vec<_>>>()?;
         // SAFE applies to the call itself. Argument evaluation failures and
         // host resource limits are never converted to SQL NULL.
-        Self::call_result(Self::scalar(name, args, tables), matches!(self, Self::Safe(..)))
+        Self::call_result(
+            Self::scalar(name, args, tables),
+            matches!(self, Self::Safe(..)),
+        )
     }
     fn call_result(result: ResultOf<Value>, safe: bool) -> ResultOf<Value> {
         match result {
-            Err(message) if safe && !message.contains("limit") && !message.starts_with("unsupported") => Ok(Null),
+            Err(message)
+                if safe && !message.contains("limit") && !message.starts_with("unsupported") =>
+            {
+                Ok(Null)
+            }
             other => other,
         }
     }

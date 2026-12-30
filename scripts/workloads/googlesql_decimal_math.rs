@@ -43,7 +43,11 @@ fn small(d: &mut Mag, n: u32) {
 
 fn exp(mut x: Mag, negative: bool) -> ResultOf<Mag> {
     if x.len() > P + 2 {
-        return if negative { Ok(vec![]) } else { Err(RANGE.into()) };
+        return if negative {
+            Ok(vec![])
+        } else {
+            Err(RANGE.into())
+        };
     }
     // Taylor terms for x/1024 decrease by at least a factor of ten.
     small(&mut x, 1024);
@@ -60,7 +64,11 @@ fn exp(mut x: Mag, negative: bool) -> ResultOf<Mag> {
     for _ in 0..10 {
         sum = product(&sum, &sum);
     }
-    if negative { ratio(unit(), &sum) } else { Ok(sum) }
+    if negative {
+        ratio(unit(), &sum)
+    } else {
+        Ok(sum)
+    }
 }
 
 // ln(x) = 2 atanh((x-1)/(x+1)). Restrict x to [1, 2] so that
@@ -104,8 +112,17 @@ fn ln(mut x: Mag) -> ResultOf<(Mag, bool)> {
     let mut sign = false;
     if k != 0 {
         static LN2: std::sync::OnceLock<ResultOf<Mag>> = std::sync::OnceLock::new();
-        let ln2 = LN2.get_or_init(|| reduced(two)).as_ref().map_err(Clone::clone)?;
-        let n: Mag = k.unsigned_abs().to_string().bytes().rev().map(|c| c - b'0').collect();
+        let ln2 = LN2
+            .get_or_init(|| reduced(two))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let n: Mag = k
+            .unsigned_abs()
+            .to_string()
+            .bytes()
+            .rev()
+            .map(|c| c - b'0')
+            .collect();
         accumulate(&mut d, &mut sign, &mul(ln2, &n), k < 0);
     }
     Ok((d, sign))
@@ -140,7 +157,11 @@ fn power(x: &Numeric, y: &Numeric) -> ResultOf<(Mag, bool)> {
                 result = product(&result, &factor);
             }
             if result.len() > P + 40 || factor.len() > P + 40 {
-                return if n < 0 { Ok((vec![], false)) } else { Err(RANGE.into()) };
+                return if n < 0 {
+                    Ok((vec![], false))
+                } else {
+                    Err(RANGE.into())
+                };
             }
             exponent >>= 1;
             if exponent > 0 {
@@ -195,18 +216,43 @@ mod tests {
     #[test]
     fn decimal_transcendentals() {
         for (op, x, y, expected) in [
-            ("exp","1",None,"2.71828182845904523536028747135266249776"),
-            ("exp","-1",None,"0.36787944117144232159552377016146086745"),
-            ("ln","2",None,"0.69314718055994530941723212145817656808"),
-            ("ln","0.1",None,"-2.30258509299404568401799145468436420760"),
-            ("ln","1.00000000000000000000000000000000000001",None,"1e-38"),
-            ("log10","1e-38",None,"-38"),
-            ("log","8",Some("0.5"),"-3"),
-            ("pow","2",Some("0.5"),"1.41421356237309504880168872420969807857"),
-            ("pow","-2",Some("-3"),"-0.125"),
-            ("pow","0",Some("0"),"1"),
-            ("pow","1.00000000000000000000000000000000000001",Some("1e38"),"2.71828182845904523536028747135266249774"),
-            ("pow","10",Some("-1e38"),"0"),
+            ("exp", "1", None, "2.71828182845904523536028747135266249776"),
+            (
+                "exp",
+                "-1",
+                None,
+                "0.36787944117144232159552377016146086745",
+            ),
+            ("ln", "2", None, "0.69314718055994530941723212145817656808"),
+            (
+                "ln",
+                "0.1",
+                None,
+                "-2.30258509299404568401799145468436420760",
+            ),
+            (
+                "ln",
+                "1.00000000000000000000000000000000000001",
+                None,
+                "1e-38",
+            ),
+            ("log10", "1e-38", None, "-38"),
+            ("log", "8", Some("0.5"), "-3"),
+            (
+                "pow",
+                "2",
+                Some("0.5"),
+                "1.41421356237309504880168872420969807857",
+            ),
+            ("pow", "-2", Some("-3"), "-0.125"),
+            ("pow", "0", Some("0"), "1"),
+            (
+                "pow",
+                "1.00000000000000000000000000000000000001",
+                Some("1e38"),
+                "2.71828182845904523536028747135266249774",
+            ),
+            ("pow", "10", Some("-1e38"), "0"),
         ] {
             let mut args = vec![num(x)];
             args.extend(y.map(num));
@@ -216,16 +262,19 @@ mod tests {
     #[test]
     fn decimal_domains() {
         for (op, x, y) in [
-            ("pow","-1","0.5"),
-            ("pow","0","-1"),
-            ("pow","10","39"),
-            ("log","1","1"),
-            ("log","1","0"),
-            ("log","0","10"),
-            ("ln","-1","0"),
-            ("exp","90","0"),
+            ("pow", "-1", "0.5"),
+            ("pow", "0", "-1"),
+            ("pow", "10", "39"),
+            ("log", "1", "1"),
+            ("log", "1", "0"),
+            ("log", "0", "10"),
+            ("ln", "-1", "0"),
+            ("exp", "90", "0"),
         ] {
-            assert!(super::super::eval(op, &[num(x),num(y)]).is_err(),"{op} {x}");
+            assert!(
+                super::super::eval(op, &[num(x), num(y)]).is_err(),
+                "{op} {x}"
+            );
         }
     }
 }

@@ -583,7 +583,10 @@ fn guest_decimal_math() -> ResultOf<()> {
         r.rows,
         [vec![
             Value::Numeric(Numeric::parse("2.718281828", false)?),
-            Value::Numeric(Numeric::parse("0.69314718055994530941723212145817656808", true)?),
+            Value::Numeric(Numeric::parse(
+                "0.69314718055994530941723212145817656808",
+                true
+            )?),
             Value::Numeric(Numeric::parse("3", false)?),
             Value::Numeric(Numeric::parse("2", false)?),
             Value::Numeric(Numeric::parse("-0.125", false)?),
