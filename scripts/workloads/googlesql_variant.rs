@@ -75,6 +75,7 @@ fn label(v: &Value) -> &'static str {
         Uuid(_) => "UUID",
         Range(_) => "RANGE",
         Vector(_) => "VECTOR",
+        Geography(_) => "GEOGRAPHY",
         Value::Json(_) => "JSON",
         Variant(_) => "VARIANT",
     }
@@ -172,5 +173,12 @@ fn typed_variant_access() -> ResultOf<()> {
             .rows,
         [vec![Int(3)]]
     );
+    Ok(())
+}
+
+#[test]
+fn geography_variant_schema() -> ResultOf<()> {
+    let value = wrap(Geography("POINT(1 2)".into()))?;
+    assert_eq!(schema(&value), "GEOGRAPHY");
     Ok(())
 }
