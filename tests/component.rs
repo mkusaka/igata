@@ -731,3 +731,8 @@ fn gc_infers_async_shapes_without_core_type_hints() {
         );
     }
 }
+
+#[test]
+fn forward_finite_inputs_to_pending_cross_instance_reads() {
+    run_fixture("gc-forward", include_str!("fixtures/gc-forward.in"));
+}

@@ -161,12 +161,13 @@ impl<H: Host> Instance<H> {
     }
 
     fn take_event(&mut self, id: u32) -> R<Option<Event>> {
+        let input = self.scheduler().inputs.contains_key(&id);
         let e = self.end_mut(id)?;
         let Some(mut payload) = e.event.take() else {
             return Ok(None);
         };
         let future = matches!(channel_type(*e)?, T::Future(_));
-        if e.peer == 0 && (!future || payload != 0) {
+        if !input && e.peer == 0 && (!future || payload != 0) {
             payload = (payload & !15) | 1;
         }
         e.buffer = None;
@@ -184,6 +185,7 @@ impl<H: Host> Instance<H> {
         let e = self.guest_end(id, ty, write)?;
         if e.done
             || e.buffer.is_some()
+            || (e.event.is_some() && (e.peer != 0 || self.scheduler().inputs.contains_key(&id)))
             || (!sig.async_ && self.scheduler().membership.contains_key(&id))
         {
             return Err(INVALID);
@@ -432,7 +434,7 @@ impl<H: Host> Instance<H> {
     fn drop_end(&mut self, id: u32, ty: T, write: bool) -> R<()> {
         let e = self.guest_end(id, ty, write)?;
         if e.buffer.is_some()
-            || (e.event.is_some() && e.peer != 0)
+            || (e.event.is_some() && (e.peer != 0 || self.scheduler().inputs.contains_key(&id)))
             || (matches!(ty, T::Future(_)) && write && !e.done)
         {
             return Err(INVALID);
@@ -451,14 +453,35 @@ impl<H: Host> Instance<H> {
                 return Err(INVALID);
             }
         }
-        if r.peer == writer || r.peer == 0 || w.peer == 0 {
-            if w.peer != 0 && r.peer == 0 {
-                if let Some(values) = self.scheduler().inputs.remove(&reader) {
-                    self.scheduler().inputs.insert(w.peer, values);
-                    self.end_mut(w.peer)?.peer = 0;
-                    self.end_mut(writer)?.peer = 0;
+        if w.peer != 0
+            && r.peer == 0
+            && let Some(values) = self.scheduler().inputs.remove(&reader)
+        {
+            // Finite host inputs have no writer endpoint. Move the queue to
+            // the destination's namespace and complete a previously blocked
+            // read using its own canonical options, memory and allocator.
+            let target = w.peer;
+            let owner = self.scheduler().endpoint_owner(target).ok_or(INVALID)?;
+            self.end_mut(target)?.peer = 0;
+            self.end_mut(writer)?.peer = 0;
+            self.detach_end(reader)?;
+            self.detach_end(writer)?;
+            let caller = self.select_component(owner, false)?;
+            let result = (|| {
+                self.scheduler().inputs.insert(target, values);
+                if let Some(buffer) = self.endpoint(target)?.buffer {
+                    let status = self.read_input(target, copy_sig(buffer)?, buffer)?;
+                    let end = self.end_mut(target)?;
+                    end.done = false;
+                    end.buffer = None;
+                    end.event = Some(status);
                 }
-            }
+                Ok(())
+            })();
+            self.select_component(caller, false)?;
+            return result;
+        }
+        if r.peer == writer || r.peer == 0 || w.peer == 0 {
             self.detach_end(reader)?;
             return self.detach_end(writer);
         }

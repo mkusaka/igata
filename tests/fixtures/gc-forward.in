@@ -1,0 +1,31 @@
+use igata_guest::{ComponentValue as V, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for values in [vec![4, 9, 210], vec![]] {
+        let handle = vm.invoke_component("open", &[]).unwrap().unwrap();
+        assert_eq!(vm.invoke_component("sink#stream", &[handle]), Ok(None));
+        vm.rt.collect(&[]).unwrap();
+        let stream = V::List(values.iter().map(|&n| V::Unsigned(n as u64)).collect());
+        assert_eq!(vm.invoke_component("send", &[stream]), Ok(None));
+        vm.rt.collect(&[]).unwrap();
+        if values.is_empty() {
+            assert_eq!(vm.invoke_component("sink#empty", &[]), Ok(None));
+        } else {
+            assert_eq!(
+                vm.invoke_component("sink#bytes", &[]),
+                Ok(Some(V::Bytes(values)))
+            );
+        }
+    }
+    let handle = vm.invoke_component("promise", &[]).unwrap().unwrap();
+    assert_eq!(vm.invoke_component("sink#future", &[handle]), Ok(None));
+    vm.rt.collect(&[]).unwrap();
+    let value = V::String("forêt 🌳".into());
+    assert_eq!(
+        vm.invoke_component("resolve", &[V::Case(0, Some(Box::new(value.clone())))]),
+        Ok(None)
+    );
+    vm.rt.collect(&[]).unwrap();
+    assert_eq!(vm.invoke_component("sink#text", &[]), Ok(Some(value)));
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+}
