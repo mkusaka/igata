@@ -1,0 +1,283 @@
+//! Native array functions, including guest-resolved inline lambdas.
+use super::*;
+
+pub(super) fn supports(name: &str) -> bool {
+    matches!(
+        name,
+        "array_first"
+            | "array_last"
+            | "array_min"
+            | "array_max"
+            | "array_avg"
+            | "array_sum"
+            | "array_slice"
+            | "array_distinct"
+            | "array_is_distinct"
+            | "array_filter"
+            | "array_transform"
+            | "array_includes"
+            | "array_includes_any"
+            | "array_includes_all"
+            | "array_find"
+            | "array_offset"
+            | "array_find_all"
+            | "array_offsets"
+            | "array_zip"
+    )
+}
+
+pub(super) struct Call {
+    pub(super) name: String,
+    pub(super) args: Vec<Expr>,
+    pub(super) aliases: Vec<String>,
+    pub(super) lambda: Option<(Vec<Column>, Expr)>,
+    pub(super) safe: bool,
+}
+
+impl Call {
+    pub(super) fn eval(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
+        let args = self
+            .args
+            .iter()
+            .map(|e| e.eval(row, tables))
+            .collect::<ResultOf<Vec<_>>>()?;
+        if args.contains(&Null) {
+            return Ok(Null);
+        }
+        let result = self.apply(&args, row, tables);
+        match result {
+            Err(message)
+                if self.safe
+                    && matches!(
+                        message.as_str(),
+                        "empty array"
+                            | "INT64 arithmetic error"
+                            | "STRICT requires equal array lengths"
+                            | "non-finite DOUBLE"
+                    ) =>
+            {
+                Ok(Null)
+            }
+            other => other,
+        }
+    }
+    fn apply(&self, args: &[Value], row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
+        let name = self.name.as_str();
+        let Some(Array(items)) = args.first() else {
+            return Err("expected array argument".into());
+        };
+        let mut scope = row.clone();
+        let mut invoke = |values: &[&Value]| -> ResultOf<Value> {
+            let (ids, body) = self.lambda.as_ref().ok_or("missing lambda")?;
+            if ids.len() > values.len() {
+                return Err("wrong lambda arity".into());
+            }
+            for (id, v) in ids.iter().zip(values) {
+                scope.insert(*id, (**v).clone());
+            }
+            body.eval(&scope, tables)
+        };
+        if name == "array_zip" {
+            let (mode, rest) = args.split_last().ok_or("missing ZIP mode")?;
+            let lists = rest
+                .iter()
+                .map(|v| match v {
+                    Array(xs) => Ok(xs),
+                    _ => Err("expected ARRAY"),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let lengths = lists.iter().map(|xs| xs.len());
+            let n = match mode {
+                Enum { number: 1, .. } => lengths.max().unwrap_or(0),
+                Enum { number: 2, .. } => lengths.min().unwrap_or(0),
+                Enum { number: 3, .. } if lengths.into_iter().all(|n| n == items.len()) => {
+                    items.len()
+                }
+                Enum { number: 3, .. } => return Err("STRICT requires equal array lengths".into()),
+                _ => return Err("invalid ARRAY_ZIP mode".into()),
+            };
+            tables.work(n.saturating_mul(lists.len()))?;
+            let mut output = vec![];
+            let mut cells = Vec::with_capacity(lists.len());
+            for i in 0..n {
+                cells.clear();
+                cells.extend(lists.iter().map(|a| a.get(i).unwrap_or(&Null)));
+                output.push(if self.lambda.is_some() {
+                    invoke(&cells)?
+                } else {
+                    Struct(
+                        cells
+                            .iter()
+                            .enumerate()
+                            .map(|(j, v)| {
+                                (
+                                    self.aliases.get(j).cloned().unwrap_or_default(),
+                                    (**v).clone(),
+                                )
+                            })
+                            .collect(),
+                    )
+                });
+            }
+            return Ok(Array(output));
+        }
+        tables.work(items.len())?;
+        let values = items.iter().filter(|v| **v != Null);
+        Ok(match (name, args) {
+            ("array_first", _) => items.first().ok_or("empty array")?.clone(),
+            ("array_last", _) => items.last().ok_or("empty array")?.clone(),
+            ("array_min", _) => values.min().cloned().unwrap_or(Null),
+            ("array_max", _) => values.max().cloned().unwrap_or(Null),
+            ("array_sum" | "array_avg", _) => {
+                let mut n = 0;
+                let mut total = 0i128;
+                let mut sum = None;
+                for v in values {
+                    n += 1;
+                    match v {
+                        Int(i) => total += i128::from(*i),
+                        Double(f) => *sum.get_or_insert(0.0) += f.get(),
+                        _ => return Err("unsupported array reduction".into()),
+                    }
+                }
+                if n == 0 {
+                    Null
+                } else if name == "array_avg" {
+                    number(sum.unwrap_or(total as f64) / f64::from(n))?
+                } else if let Some(f) = sum {
+                    number(f)?
+                } else {
+                    Int(total.try_into().map_err(|_| "INT64 arithmetic error")?)
+                }
+            }
+            ("array_slice", [_, Int(lo), Int(hi)]) => {
+                let n = items.len() as i64;
+                let offset = |v: i64| if v < 0 { n + v } else { v };
+                let start = offset(*lo).max(0) as usize;
+                let end = offset(*hi).min(n - 1).max(-1) + 1;
+                Array(items.get(start..end as usize).unwrap_or_default().to_vec())
+            }
+            ("array_distinct" | "array_is_distinct", _) => {
+                let mut seen = BTreeSet::new();
+                if name == "array_is_distinct" {
+                    Bool(items.iter().all(|v| seen.insert(v)))
+                } else {
+                    Array(items.iter().filter(|v| seen.insert(*v)).cloned().collect())
+                }
+            }
+            ("array_includes_all" | "array_includes_any", [_, Array(needles)]) => {
+                tables.work(items.len().saturating_mul(needles.len()))?;
+                let found = |v: &Value| items.iter().any(|x| equal(v, x) == Bool(true));
+                Bool(if name == "array_includes_all" {
+                    needles.iter().all(found)
+                } else {
+                    needles.iter().any(found)
+                })
+            }
+            _ => {
+                let single = matches!(name, "array_find" | "array_offset");
+                let last = matches!(args.last(),Some(Enum{name,..}) if name=="LAST");
+                let mut output = vec![];
+                for (i, v) in items.iter().enumerate() {
+                    let index = Int(i as i64);
+                    let result = if self.lambda.is_some() {
+                        invoke(&[v, &index])?
+                    } else {
+                        equal(v, args.get(1).ok_or("missing search value")?)
+                    };
+                    if name == "array_transform" {
+                        output.push(result);
+                        continue;
+                    }
+                    if result != Bool(true) {
+                        continue;
+                    }
+                    if name == "array_includes" {
+                        return Ok(Bool(true));
+                    }
+                    let value = if matches!(name, "array_offset" | "array_offsets") {
+                        index
+                    } else {
+                        v.clone()
+                    };
+                    if single {
+                        if !last {
+                            return Ok(value);
+                        }
+                        output.clear();
+                    }
+                    output.push(value);
+                }
+                if single {
+                    output.pop().unwrap_or(Null)
+                } else if name == "array_includes" {
+                    Bool(false)
+                } else {
+                    Array(output)
+                }
+            }
+        })
+    }
+}
+#[test]
+fn collection_reductions_and_distinct() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("WITH t AS(SELECT [NULL,4,2,4] a) SELECT ARRAY_MAX(a),ARRAY_MIN(a),ARRAY_SUM(a),ARRAY_AVG(a),ARRAY_DISTINCT(a),ARRAY_IS_DISTINCT(a),ARRAY_SLICE(a,-3,-2),ARRAY_LAST(a),SAFE.ARRAY_FIRST(ARRAY<INT64>[]) FROM t")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Int(4),
+            Int(2),
+            Int(10),
+            number(10.0 / 3.0)?,
+            Array(vec![Null, Int(4), Int(2)]),
+            Bool(false),
+            Array(vec![Int(4), Int(2)]),
+            Int(4),
+            Null
+        ]]
+    );
+    assert_eq!(
+        db.query("SELECT [1,NULL]=[1,NULL],[2]<[3],[4,5][1]")?.rows,
+        [vec![Null, Bool(true), Int(5)]]
+    );
+    Ok(())
+}
+#[test]
+fn collection_lambdas_and_search() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("WITH t AS(SELECT [3,1,3] a,2 k) SELECT ARRAY_TRANSFORM(ARRAY_FILTER(a,x->x>k),(v,i)->v+i),ARRAY_FIND(a,x->x<2),ARRAY_OFFSET(a,3,'LAST'),ARRAY_OFFSETS(a,3),ARRAY_INCLUDES(a,x->x>5),ARRAY_INCLUDES_ANY(a,[1,2]),ARRAY_INCLUDES_ALL(a,[1,2]) FROM t")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Array(vec![Int(3), Int(4)]),
+            Int(1),
+            Int(2),
+            Array(vec![Int(0), Int(2)]),
+            Bool(false),
+            Bool(true),
+            Bool(false)
+        ]]
+    );
+    Ok(())
+}
+#[test]
+fn collection_zip_modes() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ARRAY_ZIP([1,2],[3],(x,y)->x+y,mode=>'PAD'), ARRAY_ZIP([1,2] AS a,[3] AS b,mode=>'TRUNCATE')")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Array(vec![Int(4), Null]),
+            Array(vec![Struct(vec![
+                ("a".into(), Int(1)),
+                ("b".into(), Int(3))
+            ])])
+        ]]
+    );
+    assert!(
+        db.query("SELECT ARRAY_ZIP([1,2],[3],mode=>'STRICT')")
+            .is_err()
+    );
+    Ok(())
+}

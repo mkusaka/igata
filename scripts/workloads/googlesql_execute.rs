@@ -410,9 +410,12 @@ fn lookup(row: &Row, id: Column) -> ResultOf<Value> {
         .ok_or_else(|| format!("unbound resolved column {id}"))
 }
 
+#[path = "googlesql_arrays.rs"]
+mod arrays;
 #[path = "googlesql_scalars.rs"]
 mod scalars;
 enum Expr {
+    Collection(Box<arrays::Call>),
     Safe(String, Vec<Expr>),
     User(Rc<Expr>, Vec<Expr>),
     Literal(Value),
@@ -482,6 +485,17 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
 fn equal(a: &Value, b: &Value) -> Value {
     match (a, b) {
         (Null, _) | (_, Null) => Null,
+        (Array(xs), Array(ys)) if xs.len() == ys.len() => {
+            let mut result = Bool(true);
+            for (x, y) in xs.iter().zip(ys) {
+                match equal(x, y) {
+                    Bool(false) => return Bool(false),
+                    Null => result = Null,
+                    _ => {}
+                }
+            }
+            result
+        }
         (Struct(xs), Struct(ys)) if xs.len() == ys.len() => {
             let mut result = Bool(true);
             for ((_, x), (_, y)) in xs.iter().zip(ys) {
@@ -524,6 +538,7 @@ impl Expr {
     }
     fn eval_inner(&self, row: &Row, tables: &Execution<'_>) -> ResultOf<Value> {
         let (name, children) = match self {
+            Self::Collection(call) => return call.eval(row, tables),
             Self::Struct(fields) => {
                 return Ok(Struct(
                     fields

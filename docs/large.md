@@ -450,7 +450,14 @@ typed parameters, scalar array subqueries and correlated LEFT JOIN UNNEST
 with offsets. An empty array or a NULL array yields no elements. A left
 join still returns an unmatched input row. ARRAY_AGG, ARRAY_LENGTH,
 ARRAY_TO_STRING, SPLIT, ARRAY_CONCAT and ARRAY_REVERSE work on supported
-elements. OFFSET and ORDINAL reject invalid indices. Their SAFE variants
+elements. [Native array calls](../scripts/workloads/googlesql_arrays.rs)
+support FIRST, LAST, SLICE, MIN, MAX, SUM, AVG, DISTINCT, IS_DISTINCT,
+INCLUDES, INCLUDES_ANY, INCLUDES_ALL, FIND, FIND_ALL, OFFSET and OFFSETS
+with the ARRAY_ prefix. ARRAY_FILTER, ARRAY_TRANSFORM and ARRAY_ZIP accept
+inline lambdas. Lambda arguments use guest column IDs and preserve references
+to enclosing rows. ZIP accepts field aliases and a named mode argument.
+The host disables the builtin inliner to consume the resolved call directly
+and avoid per-element scans. OFFSET and ORDINAL reject invalid indices. Their SAFE variants
 return NULL. GENERATE_ARRAY accepts an integer step and caps each generated
 array at one million elements. Multi-array UNNEST accepts the
 modes PAD (default), TRUNCATE and STRICT. The executor pads missing values
@@ -506,14 +513,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 41 invalid inputs. These include
+status, empty stdout and a diagnostic for 42 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Twenty-seven valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Twenty-eight valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -558,8 +565,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 27 successful CLI invocations and
-41 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 28 successful CLI invocations and
+42 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

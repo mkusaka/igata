@@ -94,9 +94,11 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // and combined grouping sets. The final four features enable
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
-        12004, 12006, 13026, 13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037,
-        13040, 13043, 12008, 12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28,
-        30, 41, 12012, 13, 14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
+        // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
+        32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026,
+        13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008,
+        12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13,
+        14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -145,7 +147,8 @@ impl Analyzer {
         let language = register(&mut vm, "w_611_47", &encode(10, &options))?;
         configure_language(&mut vm, language)?;
         // Preserve resolved UNPIVOT, PIVOT and array scans for native execution.
-        for rewrite in [6, 7, 26] {
+        // Rewrite 17 would expand builtins into per-element subqueries.
+        for rewrite in [6, 7, 17, 26] {
             register(
                 &mut vm,
                 "w_611_31",
@@ -410,6 +413,33 @@ impl Analyzer {
                         return Err("SAFE SQL function calls unsupported".into());
                     }
                     return Ok(Expr::User(body.clone(), args));
+                }
+                if arrays::supports(&name) {
+                    let mut call = arrays::Call {
+                        name,
+                        args,
+                        safe,
+                        aliases: vec![],
+                        lambda: None,
+                    };
+                    if call.args.is_empty() {
+                        for arg in self.list("w_1102_24", node)? {
+                            let expr = self.read("w_1099_22", &arg)?;
+                            if !expr.is_empty() {
+                                call.args.push(self.expr(&expr)?);
+                                call.aliases.push(string(&self.read("w_1099_11", &arg)?)?);
+                                continue;
+                            }
+                            let lambda = self.read("w_1099_28", &arg)?;
+                            if lambda.is_empty() || call.lambda.is_some() {
+                                return Err("unsupported array function argument".into());
+                            }
+                            let ids = self.ids("w_1233_10", &lambda)?;
+                            let body = self.read("w_1233_14", &lambda)?;
+                            call.lambda = Some((ids, self.expr(&body)?));
+                        }
+                    }
+                    return Ok(Expr::Collection(Box::new(call)));
                 }
                 if !matches!(
                     name.as_str(),
