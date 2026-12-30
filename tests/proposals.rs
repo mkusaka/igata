@@ -319,6 +319,7 @@ fn function_environments_decode_without_candidate_hints() {
     // names removed. The generator has no precompiled targets here.
     for (fixture, driver) in [
         ("environment", include_str!("fixtures/environment.in")),
+        ("environment_gc", include_str!("fixtures/environment_gc.in")),
         (
             "environment_bindings",
             include_str!("fixtures/environment_bindings.in"),
