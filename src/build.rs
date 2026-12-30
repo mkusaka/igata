@@ -485,14 +485,22 @@ impl Recipe {
         work: &Path,
         wasm: &Path,
         lock: &Value,
-    ) -> crate::Res<()> {
-        let out = work.join("crate");
+        packaging: bool,
+    ) -> crate::Res<PathBuf> {
+        // Cargo cannot publish the generated workspace's local path dependencies.
+        // Keep its tests and build cache intact while emitting a standalone crate.
+        let standalone = packaging && self.codegen.split_crates > 1;
+        let out = work.join(if standalone { "package" } else { "crate" });
         let pkg = &self.package;
         let options = crate::Options {
             entries: self.codegen.entry.clone(),
             jobs: self.codegen.jobs,
             split: self.codegen.split,
-            split_crates: self.codegen.split_crates,
+            split_crates: if standalone {
+                0
+            } else {
+                self.codegen.split_crates
+            },
             profile: self.codegen.profile.clone(),
             ..Default::default()
         };
@@ -601,7 +609,8 @@ impl Recipe {
                 format!("{}\n", serde_json::to_string_pretty(value)?),
             )?;
         }
-        stage.commit()
+        stage.commit()?;
+        Ok(out)
     }
 }
 
@@ -703,9 +712,6 @@ pub fn run(args: &[String]) -> Res<()> {
     {
         return Err("igata.lock differs from recipe inputs".into());
     }
-    if cmd == "package" && recipe.codegen.split_crates > 1 {
-        return Err("a distributable package requires single-crate output".into());
-    }
     let tool = if cmd == "generate" {
         before
             .as_ref()
@@ -725,8 +731,8 @@ pub fn run(args: &[String]) -> Res<()> {
     if before.is_some_and(|v| v != lock) {
         return Err("igata.lock differs from build output".into());
     }
-    recipe
-        .emit(&src, base, &work, &wasm, &lock)
+    let out = recipe
+        .emit(&src, base, &work, &wasm, &lock, cmd == "package")
         .map_err(|e| e.to_string())?;
     if !locked && cmd != "generate" {
         json_file(&lock_path, &lock)?;
@@ -741,9 +747,7 @@ pub fn run(args: &[String]) -> Res<()> {
         execute(&mut command(&src, base, &work, step)?)?;
     }
     let mut cargo = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-    cargo
-        .current_dir(work.join("crate"))
-        .args([cargo_cmd, "--offline"]);
+    cargo.current_dir(out).args([cargo_cmd, "--offline"]);
     if cmd == "package" {
         cargo.arg("--allow-dirty");
     }

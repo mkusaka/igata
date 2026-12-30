@@ -62,7 +62,7 @@ directory or name. Use fresh build directories in CI to avoid stale products.
 | `build` tests | `rust_tests` copies recipe-relative integration tests. `tests` and `benches` are command arrays run in the source directory |
 | `build` adapters | `support_files` locks extra recipe-relative sources. `rust_api` adds a recipe-local Rust module as `crate::api` |
 | `bindings` | `headers`, allowlist `include` (exact name or trailing star), `flags`, `nullable`, `errors`, `resources`, and `methods` |
-| `codegen` | Optional `entry` export names, `jobs`, `split`, `split_crates`, `profile`. Packaging requires single-crate output |
+| `codegen` | Optional `entry` export names, `jobs`, `split`, `split_crates`, `profile`. Packaging emits a standalone crate |
 
 The `clang` and `clang++` backends select wasm32-wasip1 with `WASI_SDK_PATH`
 and use the legacy wasm32-wasi spelling for older system Clang installations. Use `-nostdlib` for freestanding code or
@@ -141,6 +141,12 @@ types alone.
    The Cargo package allowlist tracks generated source files, including
    unchanged files. Obsolete sources left on disk by earlier builds are
    excluded. No command publishes a crate.
+
+When `split_crates` exceeds one, `package` regenerates a standalone crate
+in `target/igata/<package>/package/` from the same Wasm and lock data.
+It preserves the split workspace in `crate/` for subsequent tests. Cargo
+verifies the package with a single crate, which may require more compiler
+memory than a split build.
 
 ## SQLite owner example
 

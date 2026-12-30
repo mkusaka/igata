@@ -288,3 +288,35 @@ fn init_preflights_dangling_links_before_writing_support_files() {
     assert_eq!(fs::read_dir(&f.0).unwrap().count(), 1);
     assert!(f.0.join("igata.toml").is_symlink());
 }
+
+#[test]
+fn package_split_recipe_without_replacing_workspace() {
+    let f = Fixture::new("split-package");
+    f.put(
+        "igata.toml",
+        &format!(
+            "{}\n[codegen]\nsplit_crates = 2\n",
+            include_str!("../recipes/wat/igata.toml")
+        ),
+    );
+    f.put(
+        "gcd.wat",
+        &include_str!("../recipes/wat/gcd.wat").replacen(
+            "(module",
+            r#"(module (func (export "extra") (result i32) i32.const 7)"#,
+            1,
+        ),
+    );
+    f.put("smoke.rs", include_str!("../recipes/wat/smoke.rs"));
+    f.run(&["build"], true);
+    let lock = f.get("igata.lock");
+    let split = f.get("target/igata/igata-gcd/crate/Cargo.toml");
+    assert!(split.contains("igata-group"));
+    f.run(&["package", "--locked"], true);
+    assert_eq!(f.get("target/igata/igata-gcd/crate/Cargo.toml"), split);
+    assert_eq!(f.get("target/igata/igata-gcd/package/igata.lock"), lock);
+    let package = f.get("target/igata/igata-gcd/package/Cargo.toml");
+    assert!(!package.contains("igata-group"));
+    assert!(package.contains("/tests/recipe_0.rs"));
+    f.run(&["test", "--locked"], true);
+}
