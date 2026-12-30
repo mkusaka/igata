@@ -334,6 +334,13 @@ static inline wasm_extern_t *wasm_extern_copy(const wasm_extern_t *e) {
 static inline bool igata_is_foreign(const wasm_ref_t *r) {
     return r && r->kind == WASM_EXTERNREF && r->index == SIZE_MAX && (r->raw >> 60) == 3;
 }
+static inline const wasm_func_t *igata_bound_function(const wasm_instance_t *vm, uint64_t index) {
+    if (!vm || index >= vm->count) return NULL;
+    for (size_t i = 0; i < vm->count; ++i) {
+        if (igata_imports[i].kind == WASM_EXTERN_FUNC && index-- == 0) return vm->retained[i];
+    }
+    return NULL;
+}
 /* callbacks */
 static inline wasm_ref_t *igata_reference(wasm_store_t *store, uint64_t id, wasm_valkind_t kind, uint64_t raw) {
     if (raw == UINT64_MAX) return NULL;
@@ -346,6 +353,12 @@ static inline wasm_ref_t *igata_reference(wasm_store_t *store, uint64_t id, wasm
     if (igata_is_foreign(r)) r->id = 0;
     r->instance = igata_retain_guest(store, r->id);
     if (r->kind == WASM_FUNCREF) {
+        const wasm_func_t *bound = igata_bound_function(r->instance, raw);
+        if (bound) {
+            wasm_ref_t *result = wasm_extern_copy(bound);
+            wasm_extern_delete(r);
+            return result;
+        }
         size_t lo = 0, hi = igata_ref_count();
         while (lo < hi) {
             size_t mid = lo + (hi - lo) / 2;
@@ -373,6 +386,22 @@ static inline bool igata_ref_valid(wasm_store_t *store, uint64_t id, wasm_valkin
 }
 static inline bool igata_raw_ref(wasm_store_t *store, uint64_t id, wasm_valkind_t kind,
         const wasm_ref_t *r, uint64_t *out) {
+    if (kind == WASM_FUNCREF && r && r->kind == WASM_FUNCREF && store && id && r->id != id) {
+        wasm_instance_t *vm = store->instances;
+        while (vm && vm->id != id) vm = vm->next;
+        if (vm) {
+            size_t index = 0;
+            for (size_t i = 0; i < vm->count; ++i) {
+                if (igata_imports[i].kind != WASM_EXTERN_FUNC) continue;
+                const wasm_func_t *bound = vm->retained[i];
+                if (bound->native == r->native && bound->id == r->id && bound->raw == r->raw) {
+                    *out = index;
+                    return true;
+                }
+                ++index;
+            }
+        }
+    }
     if (kind == WASM_FUNCREF && r && r->native && r->kind == WASM_FUNCREF)
         return igata_register_callback(store, r, out);
     if (!igata_ref_valid(store, id, kind, r)) return false;
@@ -497,7 +526,7 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
                 if (!igata_pack(vm->store, id, &p, i, &trap->payload.data[i])) { p.error = 2; break; }
             }
         }
-        if (slot && trap->text.data) {
+        if (slot && (trap->text.data || trap->trace.size)) {
             wasm_trap_t **target = (wasm_trap_t **)slot;
             wasm_trap_delete(*target);
             *target = trap;
@@ -680,6 +709,15 @@ static inline void wasm_instance_exports(const wasm_instance_t *vm, wasm_extern_
     if (!out->data) return;
     for (size_t i = 0; i < IGATA_EXPORT_COUNT; ++i) {
         wasm_externkind_t kind = igata_entities[i].kind;
+        if (kind == WASM_EXTERN_FUNC) {
+            const wasm_func_t *bound = igata_bound_function(vm, igata_entities[i].index);
+            if (bound) {
+                wasm_func_t *copy = wasm_extern_copy(bound);
+                if (!copy) { wasm_extern_vec_delete(out); return; }
+                out->data[out->size++] = copy;
+                continue;
+            }
+        }
         if (kind == WASM_EXTERN_GLOBAL || kind == WASM_EXTERN_MEMORY || kind == WASM_EXTERN_TABLE || kind == WASM_EXTERN_TAG) {
             size_t index = 0;
             const wasm_extern_t *bound = NULL;
@@ -709,6 +747,8 @@ static inline wasm_func_t *igata_find(const wasm_instance_t *vm, const char *nam
     if (!vm || !name) return NULL;
     for (size_t i = 0; i < IGATA_EXPORT_COUNT; ++i) {
         if (igata_entities[i].kind == WASM_EXTERN_FUNC && igata_exports[i].len == len && !memcmp(igata_exports[i].name, name, len)) {
+            const wasm_func_t *bound = igata_bound_function(vm, igata_entities[i].index);
+            if (bound) return wasm_extern_copy(bound);
             wasm_func_t *f = (wasm_func_t *)malloc(sizeof *f);
             if (f) {
                 igata_init_handle(f, vm->id, i);

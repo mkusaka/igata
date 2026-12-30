@@ -78,6 +78,12 @@ the environment finalizer runs when the last copy is deleted. Serialize
 ownership changes to native handles and release all store-local objects
 before deleting their store.
 
+A same-store instance can also import a matching function exported by
+another instance of the compiled module. The importer retains the
+provider. Re-exporting that function or returning it through `ref.func`
+preserves its identity. Nested traps include both sets of Wasm frames.
+See the [linking example](../tests/fixtures/c_api_link.c).
+
 The standard `wasm_instance_new` path supports `wasm_instance_copy` and
 instance reference casts. Module and trap references also support
 identity comparison, store metadata and owned copies through

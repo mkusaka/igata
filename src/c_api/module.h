@@ -461,6 +461,20 @@ static inline bool igata_signature_matches(const igata_signature_t *s, const was
         if ((wasm_valkind_t)s->results[i] != t->results.data[i]->kind) return false;
     return true;
 }
+static inline wasm_trap_t *wasm_func_call(const wasm_func_t *, const wasm_val_vec_t *, wasm_val_vec_t *);
+static inline wasm_trap_t *igata_guest_dispatch(void *context, const wasm_val_vec_t *args, wasm_val_vec_t *results) {
+    return wasm_func_call((const wasm_func_t *)context, args, results);
+}
+static inline bool igata_import_matches(wasm_store_t *store, const igata_import_t *item, const wasm_extern_t *e) {
+    if (!e || e->store != store || wasm_extern_kind(e) != item->kind) return false;
+    if (item->kind != WASM_EXTERN_FUNC) return e->native != NULL;
+    if (e->native) return igata_signature_matches(&item->signature, e->native->type);
+    const igata_signature_t *source = igata_function_signature(e);
+    const igata_signature_t *target = &item->signature;
+    return e->instance && source && source->inputs == target->inputs && source->outputs == target->outputs &&
+        (!source->inputs || !memcmp(source->params, target->params, source->inputs)) &&
+        (!source->outputs || !memcmp(source->results, target->results, source->outputs));
+}
 static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_module_t *m,
         const wasm_extern_vec_t *imports, wasm_trap_t **trap) {
     if (trap) *trap = NULL;
@@ -473,8 +487,7 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
     for (size_t i = 0; i < imports->size; ++i) {
         const wasm_extern_t *e = imports->data[i];
         const igata_import_t *item = &igata_imports[i];
-        if (!e || !e->native || e->native->store != s || wasm_extern_kind(e) != item->kind ||
-                (item->kind == WASM_EXTERN_FUNC && !igata_signature_matches(&item->signature, e->native->type))) {
+        if (!igata_import_matches(s, item, e)) {
             if (trap) *trap = igata_trap(21);
             return NULL;
         }
@@ -490,6 +503,9 @@ static inline wasm_instance_t *wasm_instance_new(wasm_store_t *s, const wasm_mod
     }
     for (size_t i = 0; i < imports->size; ++i) {
         if (igata_imports[i].kind != WASM_EXTERN_FUNC) {
+            slots[i].env = retained.data[i];
+        } else if (!retained.data[i]->native) {
+            slots[i].callback = igata_guest_dispatch;
             slots[i].env = retained.data[i];
         } else {
             slots[i].callback = igata_native_dispatch;

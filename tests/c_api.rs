@@ -122,6 +122,12 @@ fn standalone_native_functions_cross_tables_globals_and_typed_calls() {
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[test]
+fn guest_exports_bind_other_instances_and_preserve_nested_traces() {
+    link("c_api_link");
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
 fn link(name: &str) {
     let tmp = Temp::new(name);
     let path = format!("tests/guests/{name}.wat");
