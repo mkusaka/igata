@@ -670,9 +670,8 @@ fn import_types(input: &[u8], providers: &Providers) -> Res<String> {
                 return Err("missing imported types".into());
             }
             let mut group = section.read_reader()?;
-            if group.read_var_u32()? != total {
-                return Err("invalid type count".into());
-            }
+            // The local section counts recursion groups, not individual imports.
+            total = group.read_var_u32()?;
             types.extend_from_slice(group.read_bytes(group.bytes_remaining())?);
             continue;
         }
@@ -755,16 +754,16 @@ pub(super) fn provider(input: &[u8]) -> Res<String> {
     }
     Validator::new_with_features(WasmFeatures::all()).validate_all(&module)?;
     let text = wasmprinter::print_bytes(module)?;
-    let fields = type_link::fields(&text)?;
+    let fields = type_link::declarations(&type_link::fields(&text)?)?;
     let mut result = String::from("(module ");
     for (i, f) in fields.iter().enumerate() {
-        let ["(", "type", body @ .., ")"] = f.tokens.as_slice() else {
+        let ["(", "type", body @ .., ")"] = f.as_slice() else {
             return Err("expected a closed type declaration".into());
         };
         write!(result, "(type $provider_{i} ")?;
         for token in body {
-            if token.parse::<usize>() == Ok(i) {
-                write!(result, "$provider_{i} ")?
+            if let Ok(index) = token.parse::<usize>() {
+                write!(result, "$provider_{index} ")?
             } else {
                 write!(result, "{token} ")?
             }

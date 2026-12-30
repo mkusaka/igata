@@ -47,7 +47,15 @@ fn run(mode: &str, b: &[u8], expected: i32) {
         let p = dir.join("types.wasm");
         fs::write(
             &p,
-            module(&[(1, &[1, 0x5f, 1, 0x7f, 0]), (7, &[1, 1, b'r', 5, 0])]),
+            module(&[
+                (
+                    1,
+                    &[
+                        2, 0x5f, 1, 0x7f, 0, 0x4e, 2, 0x5f, 1, 0x63, 2, 0, 0x5e, 0x63, 1, 0,
+                    ],
+                ),
+                (7, &[3, 1, b'r', 5, 0, 1, b's', 5, 1, 1, b'a', 5, 2]),
+            ]),
         )
         .unwrap();
         cmd.arg("--type-provider").arg(format!("p={}", p.display()));
@@ -333,4 +341,28 @@ fn active_and_passive_string_segments_keep_their_declared_table() {
         ),
     ]);
     run("stringref", &b, 2);
+}
+
+#[test]
+fn recursive_provider_imports_remap_both_sides_and_keep_function_indices() {
+    // Provider types 1 and 2 become consumer types 0 and 1. Their two
+    // declarations occupy one recursion group before local function type 2.
+    let b = module(&[
+        (
+            2,
+            &[
+                2, 1, b'p', 1, b's', 5, 0, 0x6b, 1, b'p', 1, b'a', 5, 0, 0x6a,
+            ],
+        ),
+        (1, FUNC),
+        (3, &[1, 2]),
+        (7, EXPORT),
+        (
+            10,
+            &code(&[
+                0x41, 17, 0xfb, 7, 1, 0xfb, 0, 0, 0xfb, 2, 0, 0, 0xd4, 0xfb, 15,
+            ]),
+        ),
+    ]);
+    run("type-imports", &b, 17);
 }
