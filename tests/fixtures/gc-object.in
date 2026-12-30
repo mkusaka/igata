@@ -16,6 +16,10 @@ fn main() {
         Err(Trap::InvalidReference)
     );
     assert_eq!(
+        vm.invoke_component("read", std::slice::from_ref(&token)),
+        Err(Trap::InvalidReference)
+    );
+    assert_eq!(
         vm.invoke_component("consume", &[token]),
         Err(Trap::InvalidReference)
     );

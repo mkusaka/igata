@@ -468,12 +468,21 @@ impl<H: Host> Instance<H> {
                     V::Handle64(x) if wide_resource(ty) => *x,
                     _ => return Err(BAD),
                 };
-                if local(ty).is_some() && self.scheduler().owner == ty >> 20 {
-                    if OBJECT_TYPES.contains(&ty) {
-                        object_rep(self.rt.resources.as_mut().ok_or(INVALID)?, ty, rep)?.raw
-                    } else {
-                        rep
+                let value = if OBJECT_TYPES.contains(&ty) {
+                    let table = self.rt.resources.as_mut().ok_or(INVALID)?;
+                    let host = table.nesting == 0;
+                    let object = object_rep(table, ty, rep)?;
+                    // A nested lower can lend its guest-owned resource. A
+                    // host token relinquished to a guest cannot lend it again.
+                    if host && object.holder.is_some() {
+                        return Err(INVALID);
                     }
+                    object.raw
+                } else {
+                    rep
+                };
+                if local(ty).is_some() && self.scheduler().owner == ty >> 20 {
+                    value
                 } else {
                     self.insert_handle(ty, rep, false)? as u64
                 }
