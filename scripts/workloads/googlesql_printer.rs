@@ -58,7 +58,7 @@ fn describe(v: &Value, typed: bool) -> ResultOf<String> {
             }
             s
         }
-        Proto(inner) => describe(inner, typed)?,
+        Proto(inner)|Variant(inner) => describe(inner, typed)?,
         Uuid(id) => tagged("UUID", id.to_string()),
         Text(s) | Enum { name: s, .. } => {
             if typed {

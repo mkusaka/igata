@@ -172,7 +172,7 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         // Lateral references, aggregate UDF nesting, typed literals, angle and
         // lambda overloads, geography parsers, and extended networking.
-        175,14119,14117,14046,13015,13011,144,14032,14103,14104,198,14110,183,26,13024,14131,
+        178,175,14119,14117,14046,13015,13011,144,14032,14103,14104,198,14110,183,26,13024,14131,
         13022, // GROUP ROWS and WITH alias() AS GROUP ROWS.
         11003, 15002, // Cast operators, array element conversions and SQL format models.
         182, 11006, 13030, 13046, // Enable comparisons between native JSON expressions.
@@ -545,6 +545,11 @@ impl Analyzer {
                 let v = self.read("w_1247_17", node)?;
                 Expr::Literal(self.literal(v)?)
             }
+            336=>{
+                let obj=self.read("w_1127_8",node)?;
+                let field=string(&self.read("w_1127_10",node)?)?;
+                Expr::Function("$subscript".into(),vec![self.expr(&obj)?,Expr::Literal(Text(field))])
+            }
             198=>{
                 let bindings=self.expressions("w_1459_9",node)?;
                 let body=self.read("w_1459_13",node)?;
@@ -886,6 +891,7 @@ impl Analyzer {
                     22 => Type::DateTime,
                     27 => Type::Json,
                     38 => Type::Vector,
+                    40=>Type::Variant,
                     24 => Type::Numeric,
                     25 => Type::BigNumeric,
                     33 => Type::Uuid,
@@ -1512,6 +1518,10 @@ impl Analyzer {
             expansion = self.expand_templates(sql, method == "w_0_0")?;
             expansion.as_str()
         };
+        // ValueProto serialization in the guest rejects non-null VARIANTs.
+        // Preserve their CAST nodes so native execution sees the typed value.
+        let fold=!sql.as_bytes().windows(7).any(|s|s.eq_ignore_ascii_case(b"variant"));
+        self.read("w_611_73",&argument(encode(10,&self.options),u64::from(fold)))?;
         let mut options = encode(10, &self.options);
         // The guest stores positional and named declarations separately.
         for op in ["w_611_21", "w_611_22"] {
@@ -1624,7 +1634,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for entry in &entries {
         println!("{entry}")
     }
-    assert_eq!((functions.len(), entries.len()), (588, 1157));
+    assert_eq!((functions.len(), entries.len()), (594, 1165));
     Ok(())
 }
 

@@ -65,6 +65,7 @@ fn kind(ty: &str) -> Result<Type, String> {
         "ARRAY<JSON>" => Type::Array(&Type::Json),
         "JSON" => Type::Json,
         "VECTOR"=>Type::Vector,
+        "VARIANT"=>Type::Variant,
         "NUMERIC" => Type::Numeric,
         "BIGNUMERIC" => Type::BigNumeric,
         "ARRAY<NUMERIC>" => Type::Array(&Type::Numeric),
@@ -123,6 +124,7 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
                 .map(Value::Json)
                 .collect(),
         ),
+        Type::Variant=>Value::Variant(Box::new(Value::Json(unescape(s)?.parse()?))),
         Type::Vector=>match array(Type::Float32,s)?{
             Value::Array(items)=>Value::Vector(items),
             _=>return Err("invalid VECTOR".into())
@@ -262,6 +264,7 @@ fn json(v: &Value) -> String {
             .special()
             .map_or_else(|| n.to_string(), |s| format!("\"{s}\"")),
         Value::Json(j) => j.to_string(),
+        Value::Variant(inner)=>json(inner),
         Value::Numeric(n) => n.to_string(),
         Value::Proto(inner) => json(inner),
         Value::Uuid(id) => json(&Value::Text(id.to_string())),
@@ -482,7 +485,7 @@ fn run() -> Result<(), String> {
                     Value::Range(r) => r.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
-                    Value::Vector(_) | Value::Map(_) | Value::Array(_) | Value::Struct(_) => json(&v),
+                    Value::Variant(_) | Value::Vector(_) | Value::Map(_) | Value::Array(_) | Value::Struct(_) => json(&v),
                 })
                 .collect(),
         )?;
