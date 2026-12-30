@@ -440,7 +440,15 @@ including final page contents in the memory tests. The script requires one
 well-formed timing line for each kernel in fixture order and checks the
 result checksums across translators.
 
-The historical wasm2rs measurements in this document used direct calls
+Python 3.9 or newer with Unix `wait4` measures one offline, single-job
+release build per translator in a fresh Cargo target directory. After a
+suite passes all checksum comparisons, its JSON line identifies the input
+by byte count and SHA-256. Generated Rust bytes exclude the shared driver.
+Elapsed build time, peak RSS in KiB and executable size include the driver.
+RSS is the reported high-water mark, not a sum across processes. Igata
+builds first and filesystem caches remain warm between builds.
+
+The early wasm2rs measurements below used direct calls
 to numbered functions. All six kernel checksums in the comparison below
 matched in every round. Each number is the median of the three reported
 medians in nanoseconds per iteration on the shared x86-64 host.
@@ -798,3 +806,23 @@ For the comparison with memory64 addresses and i64 trip counters, run
 The i64 loop tests its post-decrement counter with `i64.eqz; i32.eqz`.
 Both variants execute the same number of Wasm instructions, and the scalar
 variant takes its decrement from a parameter.
+
+## GitHub-hosted Ubuntu comparison with named exports
+
+[Run 52805293772](https://github.com/mkusaka/igata/actions/runs/52805293772)
+used Ubuntu 24.04, rustc 1.100.1 and WABT 1.0.34 at `09394e93`.
+All 18 checksum pairs matched. Each entry is the median of three round
+medians in ns per iteration, with the execution order reversed in round two.
+
+| Kernel | Igata | wasm2rs 0.8.1 |
+| --- | ---: | ---: |
+| Self tail recursion | 0.2023 | 0.4657 |
+| Pre-tested scan | 0.1993 | 0.4628 |
+| Arithmetic | 2.0981 | 2.0864 |
+| Copy | 0.0464 | 0.4420 |
+| Byte fill | 0.0112 | 0.0138 |
+| Integer sum | 0.0614 | 0.2266 |
+
+The arithmetic ranges overlapped (2.0539–2.1027 and 2.0032–2.0894).
+This run predates the JSON build measurements. The runner also differs
+from the earlier series, so these timings cannot isolate wrapper overhead.

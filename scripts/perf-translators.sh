@@ -39,9 +39,43 @@ for suite in passes contiguous; do
             let actual = [f(black_box(\&mut vm),a,b,c,d) as u32 as u64];'
         fi
     } >"$reference/src/main.rs"
-    for dir in "$output" "$reference"; do
-        cargo build --release --offline --quiet -j1 --manifest-path "$dir/Cargo.toml"
-    done
+    python3 - "$suite" "$wasm" "$output" "$reference" >"$work/build.json" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+suite, source, igata, external = sys.argv[1:]
+data = Path(source).read_bytes()
+if not data.startswith(b"\0asm\x01\0\0\0"):
+    sys.exit("expected a core Wasm binary")
+report = dict(suite=suite, input_wasm_bytes=len(data),
+              input_wasm_sha256=hashlib.sha256(data).hexdigest())
+for name, root, binary in [("igata", Path(igata), "igata-guest"),
+                           ("wasm2rs", Path(external), "external")]:
+    target = root / "target"
+    if target.exists():
+        sys.exit("expected an empty build destination")
+    rust = sum(p.stat().st_size for p in root.rglob("*.rs") if p != root / "src/main.rs")
+    if not rust:
+        sys.exit("missing translated source")
+    command = ["cargo", "build", "--release", "--offline", "--quiet", "-j1",
+               "--manifest-path", root / "Cargo.toml", "--target-dir", target]
+    start = time.monotonic_ns()
+    with subprocess.Popen(command, stdout=sys.stderr) as child:
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
+    elapsed = time.monotonic_ns() - start
+    if child.returncode:
+        sys.exit(f"{name} guest build failed")
+    report[name] = dict(generated_rs_bytes=rust, build_ms=round(elapsed / 1e6, 3),
+                        peak_kib=usage.ru_maxrss // (1024 if sys.platform == "darwin" else 1),
+                        binary_bytes=(target / "release" / binary).stat().st_size)
+print(json.dumps(report, sort_keys=True))
+PY
     for round in 1 2 3; do
         order=(igata external)
         if [[ $round == 2 ]]; then order=(external igata); fi
@@ -67,4 +101,5 @@ for suite in passes contiguous; do
         done
         diff -u "$work/igata.sum" "$work/external.sum"
     done
+    cat "$work/build.json"
 done

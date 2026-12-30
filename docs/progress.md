@@ -311,3 +311,15 @@ The [host comparison](https://github.com/mkusaka/igata/actions/runs/52781065822)
 and [CLI checks](https://github.com/mkusaka/igata/actions/runs/52781050639)
 exercise the same analyzer through V8. Passing these fixtures is not a claim
 of general SQL equivalence.
+
+### Native ARM64 execution and paired translator measurements
+
+The [macOS ARM64 job](https://github.com/mkusaka/igata/actions/runs/52806158884/job/163455816666)
+at `a0c0f809` passed 33 library tests, five flexible-vector tests, three
+SIMD tests and the component start-order and trap test. That selected
+component test includes nested values and host re-exports. The run
+predates the async start changes. Linux ARM64 needs independent evidence.
+
+The [Ubuntu comparison](performance.md#github-hosted-ubuntu-comparison-with-named-exports)
+at `09394e93` matched 18 checksum pairs across six kernels. Arithmetic
+timings overlapped across the three rounds.
