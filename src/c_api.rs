@@ -86,6 +86,29 @@ pub(super) fn with_globals(runtime: &str) -> String {
         )
 }
 
+// Hold one cell lock across the complete dynamic atomic update. Clone
+// the Arc before locking so the table and heap arms may still borrow rt.
+pub(super) fn with_atomic_globals(source: &str) -> String {
+    source
+        .replace(
+            "// @lock-global",
+            "let handle = if let Self::Global(g) = self {
+                 g.check(rt)?;
+                 rt.bound_globals.get(g.index).cloned()
+             } else { None };
+             let mut bound = handle.as_ref().map(|c|c.lock()).transpose()
+                 .map_err(|_| Trap::ResourceLimitExceeded)?;",
+        )
+        .replace(
+            "// @read-global",
+            "Self::Global(_) if bound.is_some() => **bound.as_ref().unwrap() as u64,",
+        )
+        .replace(
+            "// @write-global",
+            "Self::Global(_) if bound.is_some() => **bound.as_mut().unwrap() = new as u128,",
+        )
+}
+
 // Only C guests carry table bindings. Preserve the usual direct local-table
 // access when an index falls outside the imported prefix.
 pub(super) fn with_tables(runtime: &str) -> String {
@@ -228,7 +251,8 @@ impl Adapter {
                                 function += 1;
                                 (0, 0, params, results)
                             }
-                            TypeRef::Global(g) if !g.shared => {
+                            TypeRef::Global(g) => {
+                                flags = u8::from(g.shared);
                                 let local = g.mutable && matches!(g.content_type, ValType::Ref(_));
                                 global_slots.push((slot, local));
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
