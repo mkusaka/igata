@@ -316,14 +316,22 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
         }
         ("st_buffer" | "st_bufferwithtolerance", [d, opts @ ..]) => {
             let d = real(d)?;
-            let o = p()?;
-            if d < 0. {
-                return output(G::GeometryCollection(
-                    geo::GeometryCollection::<f64>::default(),
-                ));
-            }
             if d == 0. {
-                return output(o);
+                return output(g);
+            }
+            if opts.get(1) == Some(&Bool(true)) {
+                return Err("spheroid buffer unsupported".into());
+            }
+            let flat = match opts.get(2) {
+                None => false,
+                Some(Text(v)) if v.eq_ignore_ascii_case("round") => false,
+                Some(Text(v)) if v.eq_ignore_ascii_case("flat") => true,
+                _ => return Err("invalid endcap".into()),
+            };
+            if let Some(side) = opts.get(3)
+                && !matches!(side,Text(s) if s.eq_ignore_ascii_case("both"))
+            {
+                return Err("expected two-sided buffer".into());
             }
             let n = match opts.first() {
                 Some(v) if name == "st_bufferwithtolerance" => {
@@ -331,7 +339,7 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                     if tol <= 0. {
                         return Err("expected a positive tolerance".into());
                     }
-                    (std::f64::consts::PI / (1. - tol / d).clamp(-1., 1.).acos())
+                    (std::f64::consts::PI / (1. - tol / d.abs()).clamp(-1., 1.).acos())
                         .ceil()
                         .max(3.)
                 }
@@ -341,6 +349,41 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
             if !(3.0..=100000.).contains(&n) {
                 return Err("invalid buffer vertex count".into());
             }
+            if !matches!(g, G::Point(_)) {
+                use geo::{
+                    Buffer,
+                    algorithm::buffer::{BufferStyle, LineCap, LineJoin},
+                };
+                if d.abs() >= R * TAU / 4. {
+                    return Err("buffer exceeds projection range".into());
+                }
+                if g.coords_count().saturating_mul(n as usize) > 4_000_000 {
+                    return Err("buffer vertex budget exceeded".into());
+                }
+                let center = origin_for(&g, &g)?;
+                let angle = TAU / n;
+                let cap = if flat {
+                    LineCap::Butt
+                } else {
+                    LineCap::Round(angle)
+                };
+                let style = BufferStyle::new((d / R).tan())
+                    .line_join(LineJoin::Round(angle))
+                    .line_cap(cap);
+                let mut result = project(&g, center, false)?.buffer_with_style(style);
+                let shape = if result.0.len() == 1 {
+                    G::Polygon(result.0.remove(0))
+                } else {
+                    G::MultiPolygon(result)
+                };
+                return output(project(&shape, center, true)?);
+            }
+            if d < 0. {
+                return output(G::GeometryCollection(
+                    geo::GeometryCollection::<f64>::default(),
+                ));
+            }
+            let o = p()?;
             let mut points = (0..n as usize)
                 .map(|i| along(o, -TAU * i as f64 / n, d).map(|p| p.0))
                 .collect::<ResultOf<Vec<_>>>()?;
@@ -1295,6 +1338,37 @@ fn from_kml(src: &str) -> ResultOf<Value> {
     if s.len() > 1 << 22 || s.contains("<!") {
         return Err("invalid KML input".into());
     }
+    let mut rest = s;
+    let geom = kml_element(&mut rest, 0)?;
+    if !rest.trim().is_empty() {
+        return Err("trailing KML input".into());
+    }
+    output(geom)
+}
+fn kml_element(rest: &mut &str, depth: usize) -> ResultOf<G> {
+    if depth >= 32 {
+        return Err("KML nesting limit".into());
+    }
+    let src = rest.trim_start();
+    if let Some(inner) = src.strip_prefix("<MultiGeometry>") {
+        *rest = inner;
+        let mut children = vec![];
+        loop {
+            if let Some(end) = rest.trim_start().strip_prefix("</MultiGeometry>") {
+                *rest = end;
+                return Ok(G::GeometryCollection(geo::GeometryCollection(children)));
+            }
+            children.push(kml_element(rest, depth + 1)?);
+        }
+    }
+    let tag = ["Point", "LineString", "Polygon"]
+        .into_iter()
+        .find(|v| src.starts_with(&format!("<{v}>")))
+        .ok_or("invalid KML element")?;
+    let end = format!("</{tag}>");
+    let pos = src.find(&end).ok_or("unclosed KML element")? + end.len();
+    let (s, tail) = src.split_at(pos);
+    *rest = tail;
     let mut rings = vec![];
     for segment in s.split("<coordinates>").skip(1) {
         let (values, _) = segment
@@ -1319,11 +1393,11 @@ fn from_kml(src: &str) -> ResultOf<Value> {
     let first = rings.remove(0);
     if s.starts_with("<Point>") && s.ends_with("</Point>") && first.0.len() == 1 && rings.is_empty()
     {
-        output(P::from(first.0[0]))
+        Ok(G::Point(P::from(first.0[0])))
     } else if s.starts_with("<LineString>") && s.ends_with("</LineString>") && rings.is_empty() {
-        output(first)
+        Ok(G::LineString(first))
     } else if s.starts_with("<Polygon>") && s.ends_with("</Polygon>") {
-        output(Polygon::new(first, rings))
+        Ok(G::Polygon(Polygon::new(first, rings)))
     } else {
         Err("unsupported KML element".into())
     }
@@ -1572,5 +1646,29 @@ fn geographic_polygon_operations() -> ResultOf<()> {
     );
     let r = db.query("SELECT ST_EXTENT(ST_GEOGPOINT(x,2)).xmax FROM UNNEST([0,1,2,3]) x")?;
     assert_eq!(r.rows, [vec![number(3.)?]]);
+    Ok(())
+}
+
+#[test]
+fn geographic_nonpoint_buffer() -> ResultOf<()> {
+    // One degree near the equator spans 111.195 km. Removing 100 m
+    // on each side leaves roughly 12,320 square km.
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ST_CONTAINS(ST_BUFFER(ST_GEOGFROMTEXT('LINESTRING(179.99 0,-179.99 0)'),100),ST_GEOGPOINT(180,0)), ST_AREA(ST_BUFFERWITHTOLERANCE(ST_GEOGFROMTEXT('POLYGON((0 0,1 0,1 1,0 1,0 0))'),-100,1)) BETWEEN 1.231e10 AND 1.233e10,ST_ISEMPTY(ST_BUFFER(ST_GEOGFROMTEXT('LINESTRING(0 0,1 1)'),-10))")?;
+    assert_eq!(r.rows, [vec![Bool(true); 3]]);
+    Ok(())
+}
+#[test]
+fn geographic_kml_collections() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ST_NUMGEOMETRIES(ST_GEOGFROMKML(ST_ASKML(ST_GEOGFROMTEXT('MULTIPOINT((2 3),(4 5))')))),ST_ISEMPTY(ST_GEOGFROMKML('<MultiGeometry></MultiGeometry>'))")?;
+    assert_eq!(r.rows, [vec![Int(2), Bool(true)]]);
+    for bad in [
+        "<MultiGeometry>",
+        "<MultiGeometry></MultiGeometry>extra",
+        &"<MultiGeometry>".repeat(33),
+    ] {
+        assert!(from_kml(bad).is_err())
+    }
     Ok(())
 }
