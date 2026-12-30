@@ -34,6 +34,27 @@ fn main() -> Result<(), Trap> {
 }
 ```
 
+## Build and package a bundled recipe
+
+To build the in-memory SQLite example, install Git, a host C toolchain,
+Make and Tcl. Put `igata` on your PATH and set `WASI_SDK_PATH` to the
+WASI SDK installation directory.
+
+```sh
+igata init --from https://github.com/sqlite/sqlite sqlite-memory
+cd sqlite-memory
+igata build
+igata test --locked
+igata package --locked
+```
+
+Initialization is offline. Review the generated recipe before building.
+The build fetches the pinned revision and writes `igata.lock`. The two
+locked commands check the recipe inputs and build output against that
+file. Cargo verifies the standalone `.crate` archive locally.
+
+`init --from` also supports [Lua](https://github.com/lua/lua) for selected object helpers and [zlib](https://github.com/madler/zlib) for Adler-32. All three URLs accept an optional `.git` suffix. See the [recipe guide](docs/build.md) for toolchain details and custom recipes.
+
 ## Choose an interface
 
 | Task | Command or API |

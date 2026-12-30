@@ -56,7 +56,7 @@ directory or name. Use fresh build directories in CI to avoid stale products.
 
 | Section | Fields |
 | --- | --- |
-| `package` | Cargo `name`, `version`, SPDX `license`, optional `notices` copied from the source tree |
+| `package` | Cargo `name`, `version`, SPDX `license`, optional Cargo `description`, optional `notices` copied from the source tree |
 | `source` | Optional public HTTPS `git` and 40-hex `rev`. `sha256` maps relative file names to expected digests |
 | `build` | `system`, `files`, `exports`, `flags`, optional numeric Clang `tool_version`, `steps`, `artifact` |
 | `build` tests | `rust_tests` copies recipe-relative integration tests. `tests` and `benches` are command arrays run in the source directory |
@@ -140,7 +140,9 @@ types alone.
    upstream tests and offline Cargo packaging. Run `test` before packaging.
    The Cargo package allowlist tracks generated source files, including
    unchanged files. Obsolete sources left on disk by earlier builds are
-   excluded. No command publishes a crate.
+   excluded. The generated crate includes Igata's MIT notice in
+   `LICENSE-IGATA` alongside any `NOTICE-*` files from the source recipe.
+   No command publishes a crate.
 
 When `split_crates` exceeds one, `package` regenerates a standalone crate
 in `target/igata/<package>/package/` from the same Wasm and lock data.

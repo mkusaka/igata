@@ -45,6 +45,7 @@ struct Package {
     name: String,
     version: String,
     license: String,
+    description: Option<String>,
     #[serde(default)]
     notices: Vec<String>,
 }
@@ -520,6 +521,12 @@ impl Recipe {
         ] {
             package.insert(key.into(), toml::Value::String(value.clone()));
         }
+        if let Some(description) = &pkg.description {
+            package.insert(
+                "description".into(),
+                toml::Value::String(description.clone()),
+            );
+        }
         // Explicit test targets keep files from a previous recipe revision out
         // of Cargo discovery. A stale build.rs must never be executed.
         for field in [
@@ -537,6 +544,7 @@ impl Recipe {
             "/api.json".to_owned(),
             "/igata.lock".into(),
             "/bom.cdx.json".into(),
+            "/LICENSE-IGATA".into(),
         ];
         for file in generated {
             if file.starts_with("src") {
@@ -584,6 +592,7 @@ impl Recipe {
             stage.put(&lib, source)?;
         }
         stage.put(&out.join("api.json"), fs::read(work.join("api.json"))?)?;
+        stage.put(&out.join("LICENSE-IGATA"), include_str!("../LICENSE"))?;
         for (i, notice) in pkg.notices.iter().enumerate() {
             stage.put(
                 &out.join(format!("NOTICE-{i}")),

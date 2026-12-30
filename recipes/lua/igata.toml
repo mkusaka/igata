@@ -1,6 +1,7 @@
 [package]
 name = "igata-lua-object"
 version = "5.4.7"
+description = "Selected Lua 5.4 object helpers compiled from WebAssembly to Rust"
 license = "MIT"
 notices = ["lua.h"]
 

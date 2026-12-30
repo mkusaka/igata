@@ -16,6 +16,9 @@ impl Fixture {
     fn run(&self, args: &[&str], success: bool) {
         let result = Command::new(env!("CARGO_BIN_EXE_igata"))
             .current_dir(&self.0)
+            // Keep nested Cargo package verification inside this fixture.
+            .env_remove("CARGO_TARGET_DIR")
+            .env_remove("CARGO_BUILD_TARGET_DIR")
             .args(args)
             .output()
             .unwrap();
@@ -125,6 +128,8 @@ jobs=2
     let manifest = f.get("target/igata/igata-select/crate/Cargo.toml");
     assert!(manifest.contains("igata-select") && manifest.contains("0.5.0"));
     assert!(manifest.contains("opt-level = \"z\""));
+    let manifest: toml::Table = toml::from_str(&manifest).unwrap();
+    assert!(manifest["package"].get("description").is_none());
 }
 
 #[cfg(unix)]
@@ -296,7 +301,10 @@ fn package_split_recipe_without_replacing_workspace() {
         "igata.toml",
         &format!(
             "{}\n[codegen]\nsplit_crates = 2\n",
-            include_str!("../recipes/wat/igata.toml")
+            include_str!("../recipes/wat/igata.toml").replace(
+                r#"license = "MIT""#,
+                "license = \"MIT\"\ndescription = \"Guest GCD for package verification\"",
+            )
         ),
     );
     f.put(
@@ -318,5 +326,15 @@ fn package_split_recipe_without_replacing_workspace() {
     let package = f.get("target/igata/igata-gcd/package/Cargo.toml");
     assert!(!package.contains("igata-group"));
     assert!(package.contains("/tests/recipe_0.rs"));
+    let verified = "target/igata/igata-gcd/package/target/package/igata-gcd-0.1.0";
+    let archived: toml::Table = toml::from_str(&f.get(&format!("{verified}/Cargo.toml"))).unwrap();
+    assert_eq!(
+        archived["package"]["description"].as_str(),
+        Some("Guest GCD for package verification")
+    );
+    assert_eq!(
+        f.get(&format!("{verified}/LICENSE-IGATA")),
+        include_str!("../LICENSE")
+    );
     f.run(&["test", "--locked"], true);
 }
