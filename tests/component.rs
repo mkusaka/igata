@@ -609,3 +609,22 @@ fn main(){
 fn gc_nested_calls_reuse_immutable_objects_and_isolate_mutation() {
     run_fixture("gc-reuse", include_str!("fixtures/gc-reuse.in"));
 }
+
+#[test]
+fn gc_records_and_nested_tuples_flatten_to_core_multivalue_calls() {
+    run_fixture("gc-flat", include_str!("fixtures/gc-flat.in"));
+    let tmp = Scratch::new("gc-flat-invalid");
+    let input = tmp.0.join("bad.wat");
+    let body = include_str!("guests/gc-flat.wat");
+    for (from, to) in [
+        ("(tuple u8 string)", "(tuple u64 string)"),
+        ("(field \"b\" u32)", "(field \"b\" string)"),
+        (
+            "(param i32 i32) (result i32 i32) local.get 1 local.get 0",
+            "(param i32 i32) (result i32) local.get 1",
+        ),
+    ] {
+        std::fs::write(&input, body.replace(from, to)).unwrap();
+        assert!(igata::generate(&input, &tmp.0.join("bad"), &Default::default()).is_err());
+    }
+}

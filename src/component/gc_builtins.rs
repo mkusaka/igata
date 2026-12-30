@@ -12,7 +12,13 @@ type E = Error<std::io::Error>;
 pub(super) fn options(op: &CanonicalFunction) -> Option<&[CanonicalOption]> {
     use CanonicalFunction::*;
     let options = match op {
-        Lower { options, .. } if options.contains(&CanonicalOption::Async) => options,
+        Lower { options, .. } | TaskReturn { options, .. }
+            if options
+                .iter()
+                .any(|o| matches!(o, CanonicalOption::CoreType(_))) =>
+        {
+            options
+        }
         StreamRead { options, .. }
         | StreamWrite { options, .. }
         | FutureRead { options, .. }
@@ -41,7 +47,8 @@ fn declaration(op: &CanonicalFunction) -> Res<Option<u32>> {
             Async
                 if !matches!(
                     op,
-                    CanonicalFunction::ErrorContextNew { .. }
+                    CanonicalFunction::TaskReturn { .. }
+                        | CanonicalFunction::ErrorContextNew { .. }
                         | CanonicalFunction::ErrorContextDebugMessage { .. }
                 ) =>
             {
@@ -407,7 +414,7 @@ pub(super) fn validate_scopes(
                             channels: Default::default(),
                             owner: 0,
                         };
-                        schema.check_async_lift(s.funcs, core_func_index, options, s.core)?;
+                        schema.check_gc_call(s.funcs, core_func_index, options, false, s.core)?;
                     }
                     if let Some(handle) = gc_handles::Handle::from(&item) {
                         handle.check(
@@ -426,6 +433,10 @@ pub(super) fn validate_scopes(
                     }
                     if let Some(opts) = options(&item) {
                         match item {
+                            F::TaskReturn {
+                                result: Some(wasmparser::ComponentValType::Type(i)),
+                                ..
+                            } if i >= s.types => return Err("forward GC task result type".into()),
                             F::Lower { func_index, .. } if func_index >= s.funcs => {
                                 return Err("forward GC import".into());
                             }
@@ -449,7 +460,7 @@ pub(super) fn validate_scopes(
                             channels: Default::default(),
                             owner: 0,
                         };
-                        if s.core >= schema.types.as_ref().function_count() {
+                        if s.core >= schema.types.funcs() {
                             return Err("unknown GC function".into());
                         }
                         schema.check_builtin(&item, opts, s.core)?;

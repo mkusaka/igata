@@ -190,7 +190,7 @@ impl Array {
         let dst = array(self.dst)?;
         let (src, table) = match self.tag {
             0x43 => (array(self.src)?, false),
-            0x44 if self.src < t.memory_count() => {
+            0x44 if types.memory(self.src) < t.memory_count() => {
                 let width = match dst {
                     StorageType::I8 => 1,
                     StorageType::I16 => 2,

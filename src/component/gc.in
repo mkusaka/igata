@@ -26,6 +26,95 @@ fn source_encoding(ty: T, encoding: u8) -> Option<u8> {
 }
 const GC_TOKEN: u64 = 0xc001_0000_0000_0000;
 
+// Fixed lists and variant payloads stay in the heap. Only records and
+// tuples selected during signature validation expand into core stack slots.
+#[derive(Clone, Copy)]
+enum Form {
+    One,
+    Fields(&'static [Form]),
+}
+impl Sig {
+    fn form(self, i: usize) -> Form {
+        self.input.get(i).copied().unwrap_or(Form::One)
+    }
+}
+
+impl<H: Host> Instance<H> {
+    fn gc_emit(
+        &mut self,
+        sig: Sig,
+        ty: T,
+        form: Form,
+        value: &V,
+        slots: &[u32],
+        dst: &mut Vec<u64>,
+        budget: &mut usize,
+        roots: &mut Vec<u64>,
+    ) -> R<()> {
+        match form {
+            Form::One => {
+                let slot = *slots.get(dst.len()).ok_or(BAD)?;
+                dst.push(self.gc_lower(sig, ty, slot, value, budget, roots)?);
+            }
+            Form::Fields(forms) => {
+                let value = match value {
+                    V::GcSource(_, _, _, Some(value)) if sig.reuse => value.as_ref(),
+                    value => value,
+                };
+                let (T::Product(ts), V::Product(vs)) = (ty, value) else {
+                    return Err(BAD);
+                };
+                if ts.len() != vs.len() || ts.len() != forms.len() {
+                    return Err(BAD);
+                }
+                for ((&t, v), &next) in ts.iter().zip(vs).zip(forms) {
+                    self.gc_emit(sig, t, next, v, slots, dst, budget, roots)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn gc_flat_value(
+        rt: &mut Runtime,
+        sig: Sig,
+        ty: T,
+        form: Form,
+        slots: &[u32],
+        words: &[u64],
+        pos: &mut usize,
+        budget: &mut usize,
+    ) -> R<V> {
+        match form {
+            Form::One => {
+                let i = *pos;
+                *pos += 1;
+                Self::gc_read(
+                    rt,
+                    sig,
+                    ty,
+                    *slots.get(i).ok_or(BAD)?,
+                    *words.get(i).ok_or(BAD)?,
+                    budget,
+                )
+            }
+            Form::Fields(forms) => {
+                let T::Product(ts) = ty else {
+                    return Err(BAD);
+                };
+                debit(budget, std::mem::size_of::<V>())?;
+                let values = ts
+                    .iter()
+                    .zip(forms)
+                    .map(|(&t, &next)| {
+                        Self::gc_flat_value(rt, sig, t, next, slots, words, pos, budget)
+                    })
+                    .collect::<R<Vec<_>>>()?;
+                Ok(V::Product(values))
+            }
+        }
+    }
+}
 impl<H: Host> Instance<H> {
     fn gc_lift(&mut self, sig: Sig, ty: T, slot: u32, raw: u64, budget: &mut usize) -> R<V> {
         Self::gc_read(&mut self.rt, sig, ty, slot, raw, budget)
@@ -308,13 +397,26 @@ impl<H: Host> Instance<H> {
         let cell = sig.packed && sig.result != T::Unit;
         let (_, slots) = gc_shape(GC_LOWERS[index])?;
         let mut budget = MAX_BYTES;
-        let mut values = if count == sig.params.len() + usize::from(cell) {
-            let mut args = Vec::with_capacity(count);
+        let mut values = if !sig.spill {
+            let mut args = Vec::with_capacity(sig.params.len());
+            let mut pos = 0;
             for (i, &ty) in sig.params.iter().enumerate() {
-                args.push(self.gc_lift(sig, ty, slots[i], self.values[base + i], &mut budget)?);
+                args.push(Self::gc_flat_value(
+                    &mut self.rt,
+                    sig,
+                    ty,
+                    sig.form(i),
+                    slots,
+                    &self.values[base..base + count],
+                    &mut pos,
+                    &mut budget,
+                )?);
+            }
+            if pos + usize::from(cell) != count {
+                return Err(BAD);
             }
             V::Product(args)
-        } else if count == 1 + usize::from(cell) && sig.packed {
+        } else if count == 1 + usize::from(cell) {
             Self::gc_read_object(
                 &mut self.rt,
                 sig,
@@ -379,14 +481,18 @@ impl<H: Host> Instance<H> {
                 if reuse {
                     v.source_roots(&mut roots);
                 }
-                Ok(vec![vm.gc_lower(
+                let mut words = Vec::new();
+                vm.gc_emit(
                     sig,
                     ty,
-                    slots[count],
+                    sig.output,
                     &v,
+                    &slots[count..],
+                    &mut words,
                     &mut budget,
                     &mut roots,
-                )?])
+                )?;
+                Ok(words)
             }),
         }
     }

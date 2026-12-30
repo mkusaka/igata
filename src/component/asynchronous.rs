@@ -2,15 +2,27 @@
 use super::*;
 
 impl Schema<'_> {
-    fn value(&self, value: Option<wasmparser::ComponentValType>) -> Option<ct::ComponentValType> {
-        value.map(|v| match v {
-            wasmparser::ComponentValType::Type(i) => {
-                ct::ComponentValType::Type(self.types.component_defined_type_at(i))
+    pub(super) fn value(
+        &self,
+        value: Option<wasmparser::ComponentValType>,
+    ) -> Res<Option<ct::ComponentValType>> {
+        Ok(match value {
+            Some(wasmparser::ComponentValType::Type(i))
+                if i < self.types.as_ref().component_type_count() =>
+            {
+                let ct::ComponentAnyTypeId::Defined(id) = self.types.component_any_type_at(i)
+                else {
+                    return Err("expected a defined task result type".into());
+                };
+                Some(ct::ComponentValType::Type(id))
             }
-            wasmparser::ComponentValType::Primitive(p) => ct::ComponentValType::Primitive(p),
+            Some(wasmparser::ComponentValType::Primitive(p)) => {
+                Some(ct::ComponentValType::Primitive(p))
+            }
+            None => None,
+            _ => return Err("unknown task result type".into()),
         })
     }
-
     fn channel(&mut self, ty: u32) -> Res<String> {
         self.ty(
             ct::ComponentValType::Type(self.types.component_defined_type_at(ty)),
@@ -66,7 +78,7 @@ impl Schema<'_> {
             && matches!(op, ErrorContextNew { .. } | ErrorContextDebugMessage { .. })
         {
             let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
-            let f = self.types[self.types.as_ref().core_function_at(idx)].unwrap_func();
+            let f = self.types[self.types.func(idx)].unwrap_func();
             matches!(
                 if matches!(op, ErrorContextNew { .. }) {
                     f.results()[0]
@@ -87,16 +99,15 @@ impl Schema<'_> {
             ContextGet { slot, ty } => format!("Get({slot},{})", ty == ValType::I32),
             ContextSet { slot, ty } => format!("Set({slot},{})", ty == ValType::I32),
             TaskReturn { result, options } => {
-                let ty = self.value(result);
+                let ty = self.value(result)?;
                 let gc = options.contains(&CanonicalOption::Gc);
+                let result = self.optional(ty, 0)?;
+                let mut sig = Self::descriptor(String::new(), result, &options, core, linker, gc)?;
                 if gc {
                     linker.gc_abi = true;
-                    // The graph has already appended the imported intrinsic.
                     let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
-                    self.check_gc(ty.into_iter(), idx, &options)?;
+                    sig = self.check_gc_return(ty, idx, &options)?.apply(sig);
                 }
-                let result = self.optional(ty, 0)?;
-                let sig = Self::descriptor(String::new(), result, &options, core, linker, gc)?;
                 format!("Return({sig})")
             }
             TaskCancel => "CancelTask".into(),

@@ -173,8 +173,16 @@ impl<H: Host> Instance<H> {
             let mut budget = MAX_BYTES;
             let mut v = if sig.gc {
                 let (_, slots) = gc_shape(GC_LOWERS[index])?;
-                let [raw] = flat else { return Err(BAD) };
-                self.gc_lift(sig, ty, slots[0], *raw, &mut budget)?
+                Self::gc_flat_value(
+                    &mut self.rt,
+                    sig,
+                    ty,
+                    sig.output,
+                    slots,
+                    flat,
+                    &mut 0,
+                    &mut budget,
+                )?
             } else {
                 lift(ty, flat, mem, sig, &mut budget)?
             };

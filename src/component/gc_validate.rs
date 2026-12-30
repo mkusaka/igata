@@ -178,50 +178,17 @@ impl Schema<'_> {
                 .unwrap_or(CanonicalOption::UTF8),
         }
     }
-
-    pub(super) fn check_gc(
-        &self,
-        args: impl Iterator<Item = C>,
-        core_index: u32,
-        options: &[CanonicalOption],
-    ) -> Res<()> {
-        let id = self.types.as_ref().core_function_at(core_index);
-        let core = self.types[id].unwrap_func();
-        let mut check = self.gc_check(options);
-        if options
-            .iter()
-            .any(|o| matches!(o, CanonicalOption::Callback(_)))
-            && core.results() != [ValType::I32]
-        {
-            return Err("GC callback requires a single i32 control result".into());
-        }
-        if !args
-            .zip(core.params().iter().chain(core.results()))
-            .all(|(ty, &val)| check.value(ty, StorageType::Val(val), 0))
-        {
-            return Err("unsupported GC canonical layout".into());
-        }
-        Ok(())
-    }
 }
 
 impl Check<'_> {
     // Oversized GC argument vectors use one immutable struct, with packed
     // integer storage just like nested component record fields.
-    fn params(
+    fn spill(
         &mut self,
         params: impl ExactSizeIterator<Item = C>,
         core: &[ValType],
-        limit: usize,
     ) -> Option<usize> {
         let n = params.len();
-        if n <= limit || core.len() >= n {
-            return (core.len() >= n
-                && params
-                    .zip(core)
-                    .all(|(ty, v)| self.value(ty, StorageType::Val(*v), 0)))
-            .then_some(n);
-        }
         let ValType::Ref(r) = core.first()? else {
             return None;
         };
@@ -293,7 +260,7 @@ impl Schema<'_> {
         use CanonicalFunction::*;
         use ValType::I32;
         let types = self.types.as_ref();
-        let core = types.core_function_at(index);
+        let core = self.types.func(index);
         let declared = options.iter().find_map(|o| {
             if let CanonicalOption::CoreType(t) = o {
                 Some(*t)
@@ -312,8 +279,13 @@ impl Schema<'_> {
         {
             return Err("GC builtin core type mismatch".into());
         }
+        if let TaskReturn { result, .. } = op {
+            let ty = self.value(*result)?;
+            self.check_gc_return(ty, index, options)?;
+            return Ok(());
+        }
         if let Lower { func_index, .. } = op {
-            self.check_async_lower(*func_index, index, options)?;
+            self.check_gc_call(*func_index, index, options, true, self.types.funcs())?;
             return Ok(());
         }
         let sig = self.types[core].unwrap_func();
@@ -368,104 +340,4 @@ impl Schema<'_> {
         Ok(())
     }
 }
-impl Schema<'_> {
-    pub(super) fn check_async_lower(
-        &self,
-        func: u32,
-        index: u32,
-        options: &[CanonicalOption],
-    ) -> Res<bool> {
-        if func >= self.types.component_function_count() {
-            return Err("unknown asynchronous function".into());
-        }
-        let sig = &self.types[self.types.component_function_at(func)];
-        let core = self.types[self.types.as_ref().core_function_at(index)].unwrap_func();
-        if !sig.async_ {
-            return Err("asynchronous GC lowering requires an async function".into());
-        }
-        let mut check = self.gc_check(options);
-        let n = check
-            .params(sig.params.iter().map(|(_, ty)| *ty), core.params(), 4)
-            .ok_or("invalid GC subtask argument type")?;
-        if n == sig.params.len()
-            && core.params().len() == n
-            && core.results().len() == usize::from(sig.result.is_some())
-        {
-            if let Some(t) = sig.result
-                && !check.value(t, StorageType::Val(core.results()[0]), 0)
-            {
-                return Err("invalid direct GC result type".into());
-            }
-            return Ok(false);
-        }
-        if core.results() != [ValType::I32]
-            || core.params().len() != n + usize::from(sig.result.is_some())
-            || sig
-                .result
-                .is_some_and(|t| !check.buffer(t, core.params()[n], false, true))
-        {
-            return Err("invalid GC subtask result cell or status".into());
-        }
-        Ok(true)
-    }
-}
-
-impl Schema<'_> {
-    pub(super) fn check_async_lift(
-        &self,
-        func: u32,
-        index: u32,
-        options: &[CanonicalOption],
-        limit: u32,
-    ) -> Res<()> {
-        use CanonicalOption::*;
-        let t = self.types.as_ref();
-        if func >= t.component_function_count() || index >= limit || limit > t.function_count() {
-            return Err("unknown asynchronous GC lift".into());
-        }
-        let mut flags = 0;
-        let mut callback = false;
-        for option in options {
-            let bit = match option {
-                UTF8 | UTF16 | CompactUTF16 => 1,
-                Gc => 2,
-                Async => 4,
-                Callback(i) if *i < limit => {
-                    let f = self.types[t.core_function_at(*i)].unwrap_func();
-                    if f.params() != [ValType::I32; 3] || f.results() != [ValType::I32] {
-                        return Err("invalid GC callback signature".into());
-                    }
-                    callback = true;
-                    8
-                }
-                _ => return Err("invalid async GC lift option".into()),
-            };
-            if flags & bit != 0 {
-                return Err("duplicate async GC lift option".into());
-            }
-            flags |= bit;
-        }
-        let sig = &self.types[t.component_function_at(func)];
-        let core = self.types[t.core_function_at(index)].unwrap_func();
-        let mut check = self.gc_check(options);
-        if !sig.async_
-            || check.params(sig.params.iter().map(|(_, ty)| *ty), core.params(), 16)
-                != Some(core.params().len())
-        {
-            return Err("invalid async GC lift arguments".into());
-        }
-        if callback {
-            if core.results() != [ValType::I32] {
-                return Err("GC callback requires a single i32 control result".into());
-            }
-        } else if !core.results().is_empty()
-            && !(core.results().len() == 1
-                && sig
-                    .result
-                    .is_some_and(|ty| check.value(ty, StorageType::Val(core.results()[0]), 0)))
-        {
-            return Err("invalid async GC lift result".into());
-        }
-        Ok(())
-    }
-}
+mod flat;

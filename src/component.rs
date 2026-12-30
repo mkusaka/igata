@@ -52,11 +52,11 @@ fn features() -> WasmFeatures {
         | WasmFeatures::CM_ERROR_CONTEXT
         | WasmFeatures::CM_NESTED_NAMES
 }
+use gc_lift::Types;
 use linker::{Exports, Linker, Symbol};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use wasmparser::component_types as ct;
-use wasmparser::types::Types;
 
 // Exact function references share the function index space.
 fn core_space(kind: ExternalKind) -> usize {
@@ -244,24 +244,17 @@ impl Schema<'_> {
         let id = self.types.component_function_at(func);
         let sig = &self.types[id];
         let gc = options.contains(&CanonicalOption::Gc);
-        let packed = gc
-            && lower
-            && options.contains(&CanonicalOption::Async)
-            && self.check_async_lower(func, core_index, options)?;
-        if gc {
+        let plan = if gc {
             linker.gc_abi = true;
-        }
-        if !lower && gc_lift::candidate(options) {
-            self.check_async_lift(
-                func,
-                core_index,
-                options,
-                core[ExternalKind::Func as usize].len() as u32,
-            )?;
-        } else if gc && !packed {
-            let args = sig.params.iter().map(|(_, ty)| *ty).chain(sig.result);
-            self.check_gc(args, core_index, options)?;
-        }
+            let limit = if lower {
+                self.types.funcs()
+            } else {
+                core[ExternalKind::Func as usize].len() as u32
+            };
+            Some(self.check_gc_call(func, core_index, options, lower, limit)?)
+        } else {
+            None
+        };
         self.lift_borrows = !lower && !gc;
         let params = sig
             .params
@@ -272,10 +265,9 @@ impl Schema<'_> {
         self.lift_borrows = false;
         let result = self.optional(sig.result, 0)?;
         let sig = Self::descriptor(params, result, options, core, linker, gc)?;
-        Ok(if packed {
-            format!("Sig{{packed:true,..{sig}}}")
-        } else {
-            sig
+        Ok(match plan {
+            Some(plan) => plan.apply(sig),
+            None => sig,
         })
     }
     fn descriptor(
@@ -335,7 +327,7 @@ impl Schema<'_> {
             4
         };
         Ok(format!(
-            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},reuse:false,packed:false,async_:{async_},callback:{callback:?}}}"
+            "Sig{{params:&[{params}],result:{result},memory:{memory},word:{word},realloc:{realloc:?},post:{post:?},encoding:{encoding},has_memory:{has_memory},gc:{gc},input:&[],output:Form::One,spill:false,reuse:false,packed:false,async_:{async_},callback:{callback:?}}}"
         ))
     }
 }

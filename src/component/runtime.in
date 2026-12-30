@@ -43,6 +43,9 @@ struct Sig {
     has_memory: bool,
     gc: bool,
     reuse: bool,
+    input: &'static [Form],
+    output: Form,
+    spill: bool,
     packed: bool,
     async_: bool,
     callback: Option<&'static str>,
@@ -719,12 +722,24 @@ impl<H: Host> Instance<H> {
                 let (_, slots) = gc_shape(GC_LIFTS[ordinal])?;
                 let mut roots = Vec::new();
                 let mut budget = MAX_BYTES;
-                let spill = slots.len() < sig.params.len();
-                let params = if spill { gc_shape(slots[0])?.1 } else { slots };
+                let params = if sig.spill {
+                    gc_shape(slots[0])?.1
+                } else {
+                    slots
+                };
                 for (i, (&ty, value)) in sig.params.iter().zip(args).enumerate() {
-                    flat.push(vm.gc_lower(sig, ty, params[i], value, &mut budget, &mut roots)?);
+                    vm.gc_emit(
+                        sig,
+                        ty,
+                        sig.form(i),
+                        value,
+                        params,
+                        &mut flat,
+                        &mut budget,
+                        &mut roots,
+                    )?;
                 }
-                if spill {
+                if sig.spill {
                     if vm.rt.heap.pressure(flat.len() as u64) {
                         vm.rt.collect(&roots)?;
                     }
@@ -817,10 +832,17 @@ impl<H: Host> Instance<H> {
         } else {
             let mut v = if sig.gc {
                 let (_, slots) = gc_shape(GC_LIFTS[task.lift])?;
-                let [raw] = result.as_slice() else {
-                    return Err(BAD);
-                };
-                self.gc_lift(sig, ty, *slots.last().ok_or(BAD)?, *raw, &mut budget)?
+                let start = slots.len().checked_sub(result.len()).ok_or(BAD)?;
+                Self::gc_flat_value(
+                    &mut self.rt,
+                    sig,
+                    ty,
+                    sig.output,
+                    &slots[start..],
+                    &result,
+                    &mut 0,
+                    &mut budget,
+                )?
             } else {
                 lift(ty, &result, memory, sig, &mut budget)?
             };

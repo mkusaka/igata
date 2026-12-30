@@ -100,9 +100,13 @@ memories. Resource representations can be i32 or i64.
 
 Canonical `gc` lifts and lowers support scalar integers, floats,
 booleans, characters, enums and flags. The validator infers the core
-signature for a lift. A lower requires an explicit `core-type`. Every
-argument uses a direct core parameter, including arguments beyond the
-usual 16-slot limit. The [scalar guest](../tests/guests/canonical-gc.wat)
+signature for a lift. A lower requires an explicit `core-type`.
+[Records and tuples](../tests/guests/gc-flat.wat) can flatten recursively
+into core parameters and multi-value results, including nested string
+references and `task.return` arguments. Fixed lists and variant payloads
+stay in the heap. The compiler validates each core slot and emits the
+field grouping once per binding. The direct core signature supported by
+wasmparser 0.264 remains available. The [scalar guest](../tests/guests/canonical-gc.wat)
 calls a host function with 17 arguments and no linear memory.
 
 The [reference guest](../tests/guests/gc-refs.wat) uses concrete core
@@ -116,8 +120,8 @@ arrays of the wrong size trap. The [driver](../tests/fixtures/gc-refs.in)
 forces collections while constructing nested arrays under a 48-slot limit.
 
 [Large argument lists](../tests/guests/gc-spill.wat) can use a single
-reference to an immutable argument struct beyond 16 parameters on an
-async lift or four on an async lower. Packed integers occupy i8 or i16
+reference to an immutable argument struct beyond 16 flat parameters on a
+lift or synchronous lower, or four on an async lower. Packed integers occupy i8 or i16
 fields. Validation checks field order, widths and mutability, and
 requires a final private struct in its own recursion group. The optional
 result cell follows this struct on an async lower.
@@ -161,7 +165,7 @@ cancellation. A [stackful lift](../tests/guests/gc-lift.wat) may return
 no core values and deliver a component result via `task.return`. The same
 guest returns strings through a callback, whose control status is
 independent of the component result type. When the pinned validator
-requires a direct core result, an internal stackful adapter preserves the
+requires a direct core result, an internal linear adapter preserves the
 declared component signature during validation. The compiler checks the
 original core parameters, callback signature, control result and options
 separately. Only the original guest runs.
@@ -580,13 +584,13 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 36
+With `wit` enabled, [the component suite](../tests/component.rs) runs 37
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
 | Tests | Coverage |
 |---|---|
-| 16 input and adapter tests | Scalar, reference, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
+| 17 input and adapter tests | Scalar, reference, flat multi-value records, sum, map, array constructors, compact string, shared and async GC bindings, rejection of unsupported GC shapes, nested core extraction and feature validation, GC reference identity, WIT signatures, CLI invocation, memory32 and memory64, Unicode encodings, indirect arguments, invalid discriminators, bounds traps, post-return hooks and Preview 2 capabilities |
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 5 resource tests | 64-bit resource representations, GC handle operations and malformed binary prefixes, async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |

@@ -1,7 +1,8 @@
 //! Async GC lifts return a callback status or nothing, independent of the
 //! task result. The pinned validator instead requires a direct GC result.
 //! Validate the original signature separately and preserve the function type
-//! in its surrounding component via a validation-only, stackful lift.
+//! in its surrounding component via a validation-only linear lift. This
+//! also handles flattened record and tuple slots on synchronous lifts.
 use super::*;
 use ct::{ComponentDefinedType as D, ComponentValType as C};
 use wasm_encoder::{
@@ -11,29 +12,60 @@ use wasm_encoder::{
 use wasmparser::{PrimitiveValType as P, types::TypesRef};
 
 #[derive(Default)]
-struct Scope {
-    components: Vec<u32>,
+pub(super) struct Scope {
+    modules: Vec<u32>,
     instances: Vec<u32>,
+    funcs: Vec<u32>,
+    memories: Vec<u32>,
+    start: u64,
+}
+pub(super) struct Types {
+    pub raw: wasmparser::types::Types,
+    pub shifts: Scope,
+}
+impl std::ops::Deref for Types {
+    type Target = wasmparser::types::Types;
+    fn deref(&self) -> &Self::Target {
+        &self.raw
+    }
+}
+impl Types {
+    pub fn func(&self, i: u32) -> wasmparser::types::CoreTypeId {
+        self.raw
+            .as_ref()
+            .core_function_at(adjust(i, &self.shifts.funcs))
+    }
+    pub fn funcs(&self) -> u32 {
+        self.raw.as_ref().function_count() - self.shifts.funcs.len() as u32
+    }
+    pub fn memory(&self, i: u32) -> u32 {
+        adjust(i, &self.shifts.memories)
+    }
 }
 #[derive(Default)]
 struct Remap(Vec<Scope>);
-
 fn adjust(index: u32, points: &[u32]) -> u32 {
     index.saturating_add(points.partition_point(|&i| i <= index) as u32)
 }
 impl Reencode for Remap {
     type Error = std::convert::Infallible;
+    fn function_index(&mut self, i: u32) -> Result<u32, e::reencode::Error<Self::Error>> {
+        Ok(adjust(i, &self.0.last().unwrap().funcs))
+    }
+    fn memory_index(&mut self, i: u32) -> Result<u32, e::reencode::Error<Self::Error>> {
+        Ok(adjust(i, &self.0.last().unwrap().memories))
+    }
 }
 impl ReencodeComponent for Remap {
-    fn component_instance_index(&mut self, index: u32) -> u32 {
+    fn instance_index(&mut self, index: u32) -> u32 {
         adjust(index, &self.0.last().unwrap().instances)
     }
-    fn component_index(&mut self, index: u32) -> u32 {
-        adjust(index, &self.0.last().unwrap().components)
+    fn module_index(&mut self, index: u32) -> u32 {
+        adjust(index, &self.0.last().unwrap().modules)
     }
-    fn outer_component_index(&mut self, count: u32, index: u32) -> u32 {
+    fn outer_module_index(&mut self, count: u32, index: u32) -> u32 {
         if let Some(i) = self.0.len().checked_sub(count as usize + 1) {
-            adjust(index, &self.0[i].components)
+            adjust(index, &self.0[i].modules)
         } else {
             u32::MAX
         }
@@ -132,39 +164,64 @@ fn proxy(t: TypesRef<'_>, ty: u32, scope: &mut Scope) -> Res<Vec<u8>> {
     } else {
         params.join(" ")
     };
-    let c = t.component_count();
-    let i = t.component_instance_count();
-    scope.components.push(c - scope.components.len() as u32);
+    let mut results = Vec::new();
+    if !t[id].async_
+        && let Some(ty) = t[id].result
+    {
+        flat(t, ty, &mut results, &mut budget, 0)?;
+    }
+    let results = if results.len() > 1 {
+        "i32".into()
+    } else {
+        results.join(" ")
+    };
+    let c = t.module_count();
+    let i = t.core_instance_count();
+    let f = t.function_count();
+    let m = t.memory_count();
+    scope.modules.push(c - scope.modules.len() as u32);
     scope.instances.push(i - scope.instances.len() as u32);
+    scope.funcs.extend([f - scope.funcs.len() as u32; 2]);
+    scope.memories.push(m - scope.memories.len() as u32);
     let body = wat::parse_str(format!(
-        r#"(component
-        (alias outer 1 {ty} (type $sig))
-        (core module $stub
+        r#"(module
             (memory (export "m") 1)
             (func (export "r") (param i32 i32 i32 i32) (result i32) unreachable)
-            (func (export "f") (param {params}) unreachable))
-        (core instance $stub (instantiate $stub))
-        (alias core export $stub "m" (core memory $m))
-        (alias core export $stub "r" (core func $r))
-        (func (export "stub") (type $sig) (canon lift (core func $stub "f") async (memory $m) (realloc $r))))"#
+            (func (export "f") (param {params}) (result {results}) unreachable))"#
     ))?;
     let mut bytes = e::Component::new();
-    bytes.section(&e::RawSection { id: 4, data: &body });
-    let mut instances = e::ComponentInstanceSection::new();
-    instances.instantiate(c, [] as [(&str, e::ComponentExportKind, u32); 0]);
+    bytes.section(&e::RawSection { id: 1, data: &body });
+    let mut instances = e::InstanceSection::new();
+    instances.instantiate(c, [] as [(&str, e::ModuleArg); 0]);
     bytes.section(&instances);
     let mut aliases = e::ComponentAliasSection::new();
-    aliases.alias(e::Alias::InstanceExport {
-        instance: i,
-        kind: e::ComponentExportKind::Func,
-        name: "stub",
-    });
+    for (kind, name) in [
+        (e::ExportKind::Func, "r"),
+        (e::ExportKind::Func, "f"),
+        (e::ExportKind::Memory, "m"),
+    ] {
+        aliases.alias(e::Alias::CoreInstanceExport {
+            instance: i,
+            kind,
+            name,
+        });
+    }
     bytes.section(&aliases);
+    let mut lift = e::CanonicalFunctionSection::new();
+    let mut options = vec![
+        e::CanonicalOption::Memory(m),
+        e::CanonicalOption::Realloc(f),
+    ];
+    if t[id].async_ {
+        options.push(e::CanonicalOption::Async);
+    }
+    lift.lift(f + 1, ty, options);
+    bytes.section(&lift);
     Ok(bytes.finish())
 }
 
 pub(super) fn candidate(options: &[CanonicalOption]) -> bool {
-    options.contains(&CanonicalOption::Gc) && options.contains(&CanonicalOption::Async)
+    options.contains(&CanonicalOption::Gc)
 }
 fn feed(v: &mut Validator, bytes: &[u8]) -> Res<()> {
     let mut p = Parser::new(0);
@@ -191,7 +248,8 @@ fn feed(v: &mut Validator, bytes: &[u8]) -> Res<()> {
     }
     Ok(())
 }
-pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<bool>)>> {
+pub(super) type View = (Vec<u8>, BTreeMap<u64, Scope>);
+pub(super) fn project(bytes: &[u8]) -> Res<Option<View>> {
     let mut parser = Parser::new(0);
     parser.set_features(features());
     let mut found = false;
@@ -211,7 +269,7 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<bool>)>> {
         return Ok(None);
     }
     let mut v = Validator::new_with_features(features());
-    let mut keep = vec![];
+    let mut keep = BTreeMap::new();
     let mut remap = Remap::default();
     let mut output = vec![];
     let mut stack = vec![];
@@ -226,10 +284,12 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<bool>)>> {
             continue;
         }
         match p {
-            Payload::Version { .. } => {
+            Payload::Version { ref range, .. } => {
                 v.payload(&p)?;
-                keep.push(true);
-                remap.0.push(Scope::default());
+                remap.0.push(Scope {
+                    start: range.start,
+                    ..Default::default()
+                });
                 output.extend_from_slice(&bytes[..8]);
             }
             Payload::ComponentSection { .. } => {
@@ -238,7 +298,8 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<bool>)>> {
             }
             Payload::End(_) => {
                 v.payload(&p)?;
-                remap.0.pop();
+                let scope = remap.0.pop().ok_or("unexpected GC scope end")?;
+                keep.insert(scope.start, scope);
                 if let Some(mut parent) = stack.pop() {
                     parent.push(4);
                     e::Encode::encode(&output.as_slice(), &mut parent);
@@ -262,7 +323,6 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<bool>)>> {
                         )?;
                         feed(&mut v, &stub)?;
                         output.extend_from_slice(&stub[8..]);
-                        keep.push(false);
                     } else {
                         let mut section = e::CanonicalFunctionSection::new();
                         remap.parse_component_canonical(&mut section, op)?;
@@ -275,6 +335,8 @@ pub(super) fn project(bytes: &[u8]) -> Res<Option<(Vec<u8>, Vec<bool>)>> {
                 }
             }
             Payload::ComponentAliasSection(_)
+            | Payload::InstanceSection(_)
+            | Payload::ComponentTypeSection(_)
             | Payload::ComponentInstanceSection(_)
             | Payload::ComponentExportSection(_) => {
                 let mut temp = e::Component::new();

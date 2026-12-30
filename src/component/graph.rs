@@ -84,7 +84,13 @@ fn validate_raw(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
             }
             ValidPayload::End(t) => {
                 if let Some(start) = scopes.pop().ok_or("unexpected component end")? {
-                    types.insert(start, t);
+                    types.insert(
+                        start,
+                        Types {
+                            raw: t,
+                            shifts: Default::default(),
+                        },
+                    );
                 }
             }
             _ => {}
@@ -104,21 +110,13 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
             if keep.len() != types.len() {
                 return Err("unexpected GC lift scope".into());
             }
-            let offsets = Parser::new(0).parse_all(bytes).filter_map(|p| match p {
-                Ok(Payload::Version {
-                    encoding: Encoding::Component,
-                    range,
-                    ..
-                }) => Some(range.start),
-                _ => None,
-            });
-            Ok(offsets
-                .zip(
-                    types
-                        .into_values()
-                        .zip(keep)
-                        .filter_map(|(t, keep)| keep.then_some(t)),
-                )
+            Ok(keep
+                .into_iter()
+                .zip(types.into_values())
+                .map(|((start, shifts), mut t)| {
+                    t.shifts = shifts;
+                    (start, t)
+                })
                 .collect())
         }
     }

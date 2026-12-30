@@ -1,0 +1,51 @@
+use V::{Product as P, Unsigned as N};
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Change;
+impl Host for Change {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, _: &str, name: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(name, "change");
+        assert_eq!(
+            args,
+            &[P(vec![
+                N(u64::MAX),
+                P(vec![N(255), V::String("猫".into())])
+            ])]
+        );
+        Ok(Some(P(vec![
+            N(17),
+            P(vec![N(128), V::String("🦀".into())]),
+        ])))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Change, Limits::default()).unwrap();
+    let value = P(vec![N(22), P(vec![N(9), V::String("返答".into())])]);
+    assert_eq!(
+        vm.invoke_component("complete", std::slice::from_ref(&value)),
+        Ok(Some(value))
+    );
+    assert_eq!(
+        vm.invoke_component(
+            "call",
+            &[P(vec![
+                N(u64::MAX),
+                P(vec![N(255), V::String("猫".into())])
+            ])]
+        ),
+        Ok(Some(P(vec![
+            N(17),
+            P(vec![N(128), V::String("🦀".into())])
+        ])))
+    );
+    assert_eq!(
+        vm.invoke_component("reverse", &[P(vec![N(10), N(20)])]),
+        Ok(Some(P(vec![N(20), N(10)])))
+    );
+    assert_eq!(
+        vm.invoke_component("reverse", &[P(vec![N(10)])]),
+        Err(Trap::InvalidArguments)
+    );
+}
