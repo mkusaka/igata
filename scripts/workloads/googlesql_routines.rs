@@ -52,10 +52,7 @@ impl Analyzer {
                 .collect::<ResultOf<_>>()?;
             let signature = a.read("w_961_64", &stmt)?;
             if body.is_empty() {
-                if aggregate {
-                    return Err("templated aggregate requires concrete types".into());
-                }
-                a.register_template(name, &stmt, &signature)?;
+                a.register_template(name, &stmt, &signature, aggregate)?;
                 continue;
             }
             let expression = a.expr(&body)?;
