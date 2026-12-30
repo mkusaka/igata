@@ -1,0 +1,58 @@
+use igata_guest::{Instance, Limits, Trap};
+use std::time::Instant;
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for (i, b) in vm.rt.memory.iter_mut().enumerate() {
+        *b = (i as u8).wrapping_mul(197);
+    }
+    for name in /* functions */ {
+        let fast = format!("fast{name}");
+        let control = format!("plain{name}");
+        for addr in [0, 1, 65504, 65505, 65512, 65535, u64::MAX - 23, u64::MAX] {
+            for fuel in 0..=12 {
+                let mut call = |method: &str| {
+                    vm.rt.extra[0].memory.fill(0xef);
+                    vm.rt.limits.fuel = fuel;
+                    let result = vm.invoke(method, &[addr, 0xfedcba987654ba98]);
+                    let memory = &vm.rt.extra[0].memory;
+                    (result, vm.rt.limits.fuel, memory[..64].to_vec(), memory[65472..].to_vec())
+                };
+                assert_eq!(call(&fast), call(&control), "{name} {addr} {fuel}");
+            }
+        }
+    }
+    vm.rt.limits.fuel = u64::MAX;
+    assert_eq!(vm.export_mutate(0, 65534), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(vm.export_shared(0), Ok(0));
+    assert_eq!(vm.export_effects(65532), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(vm.rt.load(0x28, 65532, 0), Ok(27));
+    assert_eq!(vm.export_dead(0), Err(Trap::Unreachable));
+    assert!(vm.export_growing(0).is_ok());
+    for suffix in ["", "mixed", "store"] {
+        let names = [format!("plain{suffix}"), format!("fast{suffix}")];
+        let mut call = |i:usize| {
+            vm.rt.memory.fill(0xac);
+            let result = vm.invoke(&names[i], &[0, 2048]).unwrap();
+            (result,vm.rt.memory.clone())
+        };
+        let (expected, memory) = call(0);
+        assert_eq!(call(1), (expected.clone(),memory));
+        if /* timing */ {
+            let mut samples = [Vec::new(), Vec::new()];
+            for round in 0..11 {
+                for i in [round % 2, 1 - round % 2] {
+                    let start = Instant::now();
+                    for _ in 0..5000 {
+                        assert_eq!(vm.invoke(&names[i], &[0, 2048]).unwrap(), expected);
+                    }
+                    samples[i].push(start.elapsed());
+                }
+            }
+            for (name, mut sample) in names.into_iter().zip(samples) {
+                sample.sort();
+                println!("window {name} median {:?} {sample:?}", sample[5]);
+            }
+        }
+    }
+}
