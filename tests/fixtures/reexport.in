@@ -33,6 +33,7 @@ impl Host for Forward {
     }
 }
 fn main() {
+    interrupted_results();
     let mut vm = Instance::new(Forward::default(), Limits::default()).unwrap();
     // Inspect cleanup and retry after intentional traps.
     vm.set_legacy_trap_recovery(true).unwrap();
@@ -89,4 +90,90 @@ fn main() {
         vm.invoke_component("service#later", &args),
         Err(Trap::Cancelled)
     );
+}
+
+struct Interrupt {
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    defer: bool,
+    cancel_ready: bool,
+}
+
+impl Interrupt {
+    fn stop(&self) {
+        if self.cancel_ready {
+            self.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+impl Host for Interrupt {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, _: &str, _: &str, _: &[V]) -> Result<Option<V>, Trap> {
+        self.stop();
+        Ok(Some(V::Unsigned(42)))
+    }
+    fn canonical_start(&mut self, _: &str, _: &str, _: &[V]) -> Result<ComponentCall, Trap> {
+        if self.defer {
+            return Ok(ComponentCall::Pending(7));
+        }
+        self.stop();
+        Ok(ComponentCall::Ready(Some(V::String("immediate".into()))))
+    }
+    fn canonical_poll(&mut self, id: u64, cancel: bool) -> Result<ComponentCall, Trap> {
+        assert_eq!((id, cancel), (7, false));
+        self.stop();
+        Ok(ComponentCall::Ready(Some(V::String("delayed".into()))))
+    }
+}
+
+fn interrupted_results() {
+    let args = [V::String("key".into())];
+    for (name, polling, defer) in [
+        ("evaluate", false, false),
+        ("service#later", false, false),
+        ("service#later", false, true),
+        ("service#later", true, false),
+        ("service#later", true, true),
+    ] {
+        for cancel_ready in [false, true] {
+            let fuel = if defer { 2 } else { 1 };
+            let limits = Limits {
+                fuel,
+                ..Limits::default()
+            };
+            let host = Interrupt {
+                cancel: limits.cancel.clone(),
+                defer,
+                cancel_ready,
+            };
+            let mut vm = Instance::new(host, limits).unwrap();
+            let result = if name == "evaluate" {
+                vm.invoke_component(name, &[V::Unsigned(41)]).map(ComponentCall::Ready)
+            } else if polling {
+                match vm.component_start(name, &args) {
+                    Ok(ComponentCall::Pending(token)) => vm.component_poll(token, false),
+                    other => other,
+                }
+            } else {
+                vm.invoke_component(name, &args).map(ComponentCall::Ready)
+            };
+            if cancel_ready {
+                assert!(matches!(result, Err(Trap::Cancelled)), "{name} {polling} {defer}");
+            } else {
+                let expected = if name == "evaluate" {
+                    V::Unsigned(42)
+                } else {
+                    let response = if defer { "delayed" } else { "immediate" };
+                    V::String(response.into())
+                };
+                assert!(
+                    matches!(result, Ok(ComponentCall::Ready(Some(value))) if value == expected),
+                    "{name} {polling} {defer}"
+                );
+            }
+            assert_eq!(vm.rt.limits.fuel, 0);
+        }
+    }
 }

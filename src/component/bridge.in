@@ -450,16 +450,7 @@ impl<H: Host> Instance<H> {
                 Ok(ComponentCall::Pending(token))
             }
             ComponentCall::Ready(ref result) if host => {
-                let ty = LIFT[ordinal].2.result;
-                let checked = match result {
-                    Some(v) => {
-                        let mut budget = MAX_BYTES;
-                        ty.check_value(v, &mut budget)
-                    }
-                    None if ty == T::Unit => Ok(()),
-                    None => Err(BAD),
-                };
-                self.component_result(checked)?;
+                self.check_forwarded_result(LIFT[ordinal].2.result, result)?;
                 Ok(outcome)
             }
             _ => Ok(outcome),

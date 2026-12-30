@@ -608,6 +608,9 @@ or synchronous channel operation with no possible producer traps. Blocking
 host I/O and concurrent external entry into one component are unsupported.
 Direct host entry under backpressure returns a resource limit error. Runtime
 cancellation and deadlines remain independent of protocol cancellation.
+Forwarded host calls check both before accepting a ready result, including
+results returned directly by an async start or by a later poll. This
+checkpoint consumes no additional fuel.
 The host owns external work and any cleanup of outstanding tokens after
 a hard interrupt. Snapshots cannot rewind an external service.
 

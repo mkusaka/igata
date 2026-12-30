@@ -183,15 +183,22 @@ impl<H: Host> Instance<H> {
             let call = self.host.canonical(interface, name, args);
             self.component_result(call)?
         };
-        let checked = match &result {
+        self.check_forwarded_result(sig.result, &result)?;
+        Ok(result)
+    }
+
+    fn check_forwarded_result(&mut self, ty: T, result: &Option<V>) -> R<()> {
+        // A host can trip the cancellation flag or cross a deadline while
+        // computing a result. This checkpoint does not charge another call.
+        self.rt.tick(0)?;
+        let checked = match result {
             Some(v) => {
                 let mut budget = MAX_BYTES;
-                sig.result.check_value(v, &mut budget)
+                ty.check_value(v, &mut budget)
             }
-            None if sig.result == T::Unit => Ok(()),
+            None if ty == T::Unit => Ok(()),
             None => Err(BAD),
         };
-        self.component_result(checked)?;
-        Ok(result)
+        self.component_result(checked)
     }
 }
