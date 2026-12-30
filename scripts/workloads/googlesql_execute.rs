@@ -3692,21 +3692,35 @@ fn time_prepared_plans() -> ResultOf<()> {
         rows: (0..800).map(|i| vec![Int(i)]).collect(),
     };
     let mut db = Database::new(vec![t.clone()])?;
-    for (sql, last) in [
-        ("SELECT l.k FROM items l LEFT JOIN items r ON r.k=l.k", 799),
+    let running_sums = (0_i64..800)
+        .map(|k| vec![Int(k * (k + 1) / 2)])
+        .collect::<Vec<_>>();
+    for (sql, expected, ordered) in [
+        (
+            "SELECT l.k FROM items l LEFT JOIN items r ON r.k=l.k",
+            &t.rows,
+            false,
+        ),
         (
             "SELECT SUM(k) OVER (ORDER BY k ROWS UNBOUNDED PRECEDING) FROM items ORDER BY k",
-            319600,
+            &running_sums,
+            true,
         ),
     ] {
         let q = db.prepare(sql)?;
+        let mut results = Vec::with_capacity(3);
         let start = std::time::Instant::now();
         for _ in 0..3 {
-            let result = q.execute(std::slice::from_ref(&t))?;
-            assert_eq!(result.rows.len(), 800);
-            assert_eq!(result.rows[799], vec![Int(last)]);
+            results.push(q.execute(std::slice::from_ref(&t))?);
         }
-        println!("{} us {}", start.elapsed().as_micros(), sql);
+        let elapsed = start.elapsed();
+        for mut result in results {
+            if !ordered {
+                result.rows.sort_unstable();
+            }
+            assert_eq!(&result.rows, expected, "{sql}");
+        }
+        println!("{} us {}", elapsed.as_micros(), sql);
     }
     Ok(())
 }

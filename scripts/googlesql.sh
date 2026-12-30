@@ -351,7 +351,27 @@ fi
 
 if [[ ${IGATA_SQL_TIMINGS:-0} == 1 ]]; then
     echo 'GoogleSQL timings using the same generated guest and test profile'
-    for test in time_prepared_plans time_native_projections; do
-        cargo "${flags[@]}" test "${cargo_args[@]}" --lib "$test" -- --ignored --nocapture --test-threads=1
+    require_timing_line() {
+        local prefix=$1 pattern=$2
+        if [[ $(grep -Ec "$prefix" "$timing_log") != 1 || $(grep -Ec "$pattern" "$timing_log") != 1 ]]; then
+            printf 'Malformed or missing GoogleSQL timing output for %s (%s)\n' "$timing_test" "$prefix" >&2
+            return 1
+        fi
+    }
+    for timing_test in time_prepared_plans time_native_projections; do
+        timing_log="$work/$timing_test.log"
+        cargo "${flags[@]}" test "${cargo_args[@]}" --lib "$timing_test" -- --ignored --nocapture --test-threads=1 | tee "$timing_log"
+        require_timing_line '^test result:' '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured;'
+        if [[ $timing_test == time_prepared_plans ]]; then
+            require_timing_line 'us SELECT l\.k FROM items l LEFT JOIN' \
+                '(^|[[:space:]])[0-9]+ us SELECT l\.k FROM items l LEFT JOIN'
+            require_timing_line 'us SELECT SUM\(k\) OVER' \
+                '(^|[[:space:]])[0-9]+ us SELECT SUM\(k\) OVER'
+        else
+            for projection in bind filter includes flatten; do
+                require_timing_line "projection $projection " \
+                    "(^|[[:space:]])projection $projection median_ns [0-9]+ range_ns [0-9]+\.\.[0-9]+$"
+            done
+        fi
     done
 fi

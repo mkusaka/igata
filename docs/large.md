@@ -1129,6 +1129,11 @@ They exclude SQL preparation, compilation and CLI startup.
 
 The generated library includes the same workloads as an opt-in test.
 Run it under the desired build profile. Timing is informational.
+The hosted GoogleSQL job sets `IGATA_SQL_TIMINGS=1` to run both timing
+tests after the CLI checks, using the same guest and development profile.
+Each prepared plan reports the total microseconds for three executions.
+Validation checks every row after timing, in query order for the running
+sum and as a multiset for the unordered join.
 
 ```sh
 cargo +ohm test --manifest-path target/sql/Cargo.toml --offline --lib time_prepared_plans -- --ignored --nocapture
@@ -1141,7 +1146,9 @@ projections in the resolved tree. WITH evaluates each binding once and
 exposes it only to later bindings and the body. FLATTEN moves repeated field
 values directly into its result. This avoids building a nested relation per
 input row. The ignored `time_native_projections` test measures the prepared
-executor over 800 rows, checking row count and the last computed value.
+executor over 800 rows. After one warm-up and nine measured executions,
+the test checks every output row in each result, allowing for unordered
+input. The log reports the median and range in nanoseconds.
 
 [CI comparison](https://github.com/mkusaka/igata/actions/runs/52767725867)
 on a single Instabox medium runner, with the workload crate at optimization

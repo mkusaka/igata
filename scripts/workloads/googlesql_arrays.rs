@@ -660,30 +660,39 @@ fn time_native_projections() -> ResultOf<()> {
         rows: (0..800).map(|i| vec![Int(i)]).collect(),
     };
     let mut db = Database::new(vec![table.clone()])?;
-    for (label, expr, expected) in [
-        ("bind", "WITH(d AS k+3,d*d-d)", 642402),
+    let workloads: [(&str, &str, fn(i64) -> i64); 4] = [
+        ("bind", "WITH(d AS k+3,d*d-d)", |k| (k + 3) * (k + 2)),
         (
             "filter",
             "ARRAY_LENGTH(ARRAY_FILTER([k,k+1,k+2],x->x>k))",
-            2,
+            |_| 2,
         ),
-        ("includes", "IF(ARRAY_INCLUDES([k,k+1,k+2],x->x>k),1,0)", 1),
+        ("includes", "IF(ARRAY_INCLUDES([k,k+1,k+2],x->x>k),1,0)", |_| 1),
         (
             "flatten",
             "ARRAY_LENGTH(FLATTEN([STRUCT([k,k+1] AS vals),STRUCT([k+2] AS vals)].vals))",
-            3,
+            |_| 3,
         ),
-    ] {
+    ];
+    for (label, expr, expected_value) in workloads {
+        let expected = (0..800)
+            .map(|k| vec![Int(expected_value(k))])
+            .collect::<Vec<_>>();
         let plan = db.prepare(&format!("SELECT {expr} FROM items"))?;
-        let mut times = vec![];
+        let mut times = Vec::with_capacity(9);
+        let mut results = Vec::with_capacity(10);
         for i in 0..10 {
             let started = std::time::Instant::now();
             let result = plan.execute(std::slice::from_ref(&table))?;
+            let elapsed = started.elapsed();
             if i != 0 {
-                times.push(started.elapsed().as_nanos())
+                times.push(elapsed.as_nanos());
             }
-            assert_eq!(result.rows.len(), 800);
-            assert_eq!(result.rows[799], [Int(expected)]);
+            results.push(result);
+        }
+        for mut result in results {
+            result.rows.sort_unstable();
+            assert_eq!(result.rows, expected, "{label}");
         }
         times.sort_unstable();
         println!(
