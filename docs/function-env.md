@@ -256,6 +256,15 @@ identity tests. Allocations, including those in shared layouts, use the
 same heap as the translated functions. Automatic collections trace live
 registers in the current frame and suspended callers.
 
+The [function-reference fixture](../tests/guests/environment_exact.wat)
+covers exact and ordinary function imports alongside locally defined
+functions. A `ref.func` preserves exactness for local definitions and
+explicit exact imports. Tail calls and implicit empty `else` arms accept
+results that are subtypes of the declared results. For `br_table`,
+destinations can have distinct reference types with equal arity as long
+as each accepts the actual operands. Both execution paths check the
+reverse direction and reject a narrower target for an erased value.
+
 ## Stack switching
 
 The [continuation decoder](../src/dynamic_cont.in) validates bound function
