@@ -624,7 +624,10 @@ calculations and the row limit applies to cluster output.
 RANGE_SESSIONIZE uses a running maximum of earlier upper bounds within
 each partition. MEETS joins adjacent ranges. OVERLAPS keeps adjacent
 ranges separate. TUMBLE and HOP produce fixed timestamp windows from
-a descriptor and positive intervals. These relation rewrites are
+a descriptor and positive intervals. GAP_FILL uses a per-partition
+timestamp grid, LOCF, linear interpolation, and NULL padding. It accepts
+an optional bucket origin and an explicit input NULL policy. Integer
+interpolation uses fixed-point intermediates. These relation rewrites are
 extensions to the three builtins of the pinned guest.
 
 ```sql
@@ -632,6 +635,11 @@ CREATE TABLE FUNCTION bump(src TABLE<id INT64>, step INT64)
 AS (SELECT id + step AS id FROM src);
 SELECT * FROM bump((SELECT 3 AS id), 4);
 ```
+
+Moving sums and averages use prefix differences for integer, fixed-point
+and interval inputs. Decimal RANGE bounds compare fixed-point values
+without converting them to binary floats. Unsigned order keys retain
+their full width across PRECEDING and FOLLOWING frame calculations.
 
 ### Stored SQL procedures
 

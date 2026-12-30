@@ -208,6 +208,7 @@ pub(super) struct Analyzer {
     templates: BTreeMap<String, template::Template>,
     table_templates: BTreeMap<String, tvfs::TableTemplate>,
     native_clusters: bool,
+    tvf_columns: BTreeMap<String, Vec<(String, Type)>>,
     graphs: BTreeMap<String, graph::Graph>,
     pub(super) session: Rc<Session>,
     routines: BTreeMap<String, Rc<Expr>>,
@@ -298,6 +299,10 @@ impl Analyzer {
             templates: BTreeMap::new(),
             table_templates: BTreeMap::new(),
             native_clusters: false,
+            tvf_columns: tables
+                .iter()
+                .map(|t| (t.name.to_ascii_lowercase(), t.columns.clone()))
+                .collect(),
             graphs: BTreeMap::new(),
             session: Rc::default(),
             routines: BTreeMap::new(),
