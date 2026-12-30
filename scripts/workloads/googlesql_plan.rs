@@ -183,6 +183,8 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         65, 81, 14011, 14095, 14052, 189, 54, 14038,
         // Top-level TABLE, ASSERT, LOG, IF, DESCRIBE, FORK, TEE and FINISH.
         153, 114, 121, 126, 113, 14099, 129, 132, 165,
+        // WITH expressions and ROUNDING_MODE syntax.
+        14001, 77, 14107,
         // Unsigned Unix timestamp inputs, BYTES bit aggregates and parse precision.
         127, 14075, 14113, 14094,
         // Dynamic graph labels and properties, measure expressions and AGG.
@@ -278,7 +280,9 @@ impl Analyzer {
         // Preserve resolved UNPIVOT, PIVOT and array scans for native execution.
         // Rewrite 17 would expand builtins into per-element subqueries.
         // Rewrite 4 expands protobuf maps into nested scalar subqueries.
-        for rewrite in [4, 6, 7, 17, 26] {
+        // Keep FLATTEN, array lambdas and WITH bindings native. Otherwise
+        // a single expression becomes a tree of correlated subqueries.
+        for rewrite in [2, 4, 5, 6, 7, 8, 10, 17, 26] {
             register(
                 &mut vm,
                 "w_611_31",
@@ -524,6 +528,40 @@ impl Analyzer {
                 let v = self.read("w_1247_17", node)?;
                 Expr::Literal(self.literal(v)?)
             }
+            198 => {
+                let bindings = self.expressions("w_1459_9", node)?;
+                let body = self.read("w_1459_13", node)?;
+                Expr::Let(bindings, Box::new(self.expr(&body)?))
+            }
+            150 => {
+                let source = self.read("w_1093_11", node)?;
+                let source = self.expr(&source)?;
+                let fields = self.list("w_1093_13", node)?;
+                if fields.is_empty() {
+                    let mut args = vec![source];
+                    let depth = self.read("w_1093_9", node)?;
+                    if !depth.is_empty() {
+                        args.push(self.expr(&depth)?)
+                    }
+                    Expr::Collection(Box::new(arrays::Call {
+                        name: "flatten".into(),
+                        args,
+                        aliases: vec![],
+                        lambda: None,
+                        safe: false,
+                    }))
+                } else {
+                    let mut steps = vec![];
+                    for field in fields {
+                        let ty = self.read("w_1075_10", &field)?;
+                        let array = self.num("w_1559_96", &ty)? == 17;
+                        steps.push((self.expr(&field)?, array))
+                    }
+                    Expr::Flatten(Box::new(source), steps)
+                }
+            }
+            // Guest-assigned column identifiers are strictly positive.
+            151 => Expr::Ref(0),
             166 => {
                 let parent = self.read("w_1117_8", node)?;
                 let key = string(&self.read("w_1117_10", node)?)?;

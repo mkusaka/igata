@@ -1086,6 +1086,31 @@ Run it under the desired build profile. Timing is informational.
 cargo +ohm test --manifest-path target/sql/Cargo.toml --offline --lib time_prepared_plans -- --ignored --nocapture
 ```
 
+### Native expression projections
+
+The planner keeps WITH expression bindings, array lambdas and FLATTEN
+projections in the resolved tree. WITH evaluates each binding once and
+exposes it only to later bindings and the body. FLATTEN moves repeated field
+values directly into its result. This avoids building a nested relation per
+input row. The ignored `time_native_projections` test measures the prepared
+executor over 800 rows, checking row count and the last computed value.
+
+[CI comparison](https://github.com/mkusaka/igata/actions/runs/52767725867)
+on a single Instabox medium runner, with the workload crate at optimization
+level 3 and the guest in the development profile, used one warm-up and nine
+timed executions per expression. The control restored guest rewrites 2, 5,
+8 and 10. Medians exclude preparation.
+
+| Expression | Guest rewrites | Native |
+| --- | ---: | ---: |
+| WITH | 623 µs | 563 µs |
+| ARRAY_FILTER | 1,125 µs | 1,132 µs |
+| ARRAY_INCLUDES | 931 µs | 938 µs |
+| FLATTEN | 2,614 µs | 1,059 µs |
+
+FLATTEN was 2.47 times faster on this input. ARRAY_FILTER and ARRAY_INCLUDES
+showed less than 1% difference with overlapping ranges.
+
 ## Graphviz layout and rendering
 
 The pinned [Graphviz guest](https://github.com/goccy/go-graphviz/tree/76e04975df88d41930377420c9a3170ef0031379)

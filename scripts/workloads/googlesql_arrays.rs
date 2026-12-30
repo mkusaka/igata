@@ -542,3 +542,66 @@ fn generated_widths_and_bounds() -> ResultOf<()> {
     assert!(db.query("SELECT GENERATE_ARRAY(1.0,5.0,0.0)").is_err());
     Ok(())
 }
+
+#[test]
+fn native_with_let_bindings_and_flattened_fields() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT WITH(x AS 2,y AS x+3,x*y),WITH(r AS RAND(),r=r),WITH(a AS [1,2],ARRAY_TRANSFORM(a,x->x+ARRAY_LENGTH(a)))")?;
+    assert_eq!(
+        r.rows,
+        [vec![Int(10), Bool(true), Array(vec![Int(3), Int(4)])]]
+    );
+    let r=db.query("SELECT FLATTEN([STRUCT([1,2] AS xs),STRUCT([3] AS xs)].xs),FLATTEN([STRUCT(1 AS id),STRUCT(2 AS id)].id),FLATTEN([[1],[2,3]])")?;
+    assert_eq!(
+        r.rows,
+        [vec![
+            Array(vec![Int(1), Int(2), Int(3)]),
+            Array(vec![Int(1), Int(2)]),
+            Array(vec![Int(1), Int(2), Int(3)])
+        ]]
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "time prepared array and WITH projections"]
+fn time_native_projections() -> ResultOf<()> {
+    let table = Table {
+        name: "items".into(),
+        columns: vec![("k".into(), Type::Int64)],
+        rows: (0..800).map(|i| vec![Int(i)]).collect(),
+    };
+    let mut db = Database::new(vec![table.clone()])?;
+    for (label, expr, expected) in [
+        ("bind", "WITH(d AS k+3,d*d-d)", 642402),
+        (
+            "filter",
+            "ARRAY_LENGTH(ARRAY_FILTER([k,k+1,k+2],x->x>k))",
+            2,
+        ),
+        ("includes", "IF(ARRAY_INCLUDES([k,k+1,k+2],x->x>k),1,0)", 1),
+        (
+            "flatten",
+            "ARRAY_LENGTH(FLATTEN([STRUCT([k,k+1] AS vals),STRUCT([k+2] AS vals)].vals))",
+            3,
+        ),
+    ] {
+        let plan = db.prepare(&format!("SELECT {expr} FROM items"))?;
+        let mut times = vec![];
+        for i in 0..10 {
+            let started = std::time::Instant::now();
+            let result = plan.execute(std::slice::from_ref(&table))?;
+            if i != 0 {
+                times.push(started.elapsed().as_nanos())
+            }
+            assert_eq!(result.rows.len(), 800);
+            assert_eq!(result.rows[799], [Int(expected)]);
+        }
+        times.sort_unstable();
+        println!(
+            "projection {label} median_ns {} range_ns {}..{}",
+            times[4], times[0], times[8]
+        );
+    }
+    Ok(())
+}
