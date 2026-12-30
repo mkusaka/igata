@@ -55,6 +55,27 @@ int main(void) {
     assert(!wasm_func_call(c[15], &empty, &result));
     assert(wasm_ref_same(value.of.ref, object));
     wasm_val_delete(&value);
+    /* Two disjoint heaps can use the same local slot. Round trips via
+       a shared externref table must preserve the allocating instance. */
+    wasm_val_t left, right;
+    wasm_val_vec_t l = {1, &left}, r = {1, &right}, x = {1, &first}, y = {1, &second};
+    assert(!wasm_func_call(p[17], &x, &l));
+    assert(!wasm_func_call(c[17], &y, &r));
+    assert(!wasm_ref_same(left.of.ref, right.of.ref));
+    assert(!wasm_func_call(c[19], &l, &result));
+    assert(wasm_ref_same(left.of.ref, value.of.ref));
+    wasm_val_delete(&value);
+    assert(!wasm_func_call(c[20], &r, &empty));
+    wasm_ref_t *ref = wasm_table_get(p[2], 0);
+    assert(wasm_ref_same(ref, right.of.ref));
+    wasm_ref_delete(ref);
+    assert(!wasm_func_call(c[18], &r, &result) && value.of.i32 == 73);
+    assert(wasm_table_set(p[2], 0, left.of.ref));
+    assert(!wasm_func_call(c[15], &empty, &result));
+    assert(wasm_ref_same(value.of.ref, left.of.ref));
+    wasm_val_delete(&value);
+    wasm_val_delete(&left);
+    wasm_val_delete(&right);
     assert(!wasm_func_call(c[9], &empty, &empty));
     assert(read_slot(p[8], 1) == 73 && read_slot(c[7], 1) == 73);
     assert(!wasm_func_call(c[10], &empty, &empty));

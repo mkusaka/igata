@@ -349,7 +349,7 @@ static inline const wasm_func_t *igata_bound_function(const wasm_instance_t *vm,
 /* callbacks */
 static inline wasm_ref_t *igata_reference(wasm_store_t *store, uint64_t id, wasm_valkind_t kind, uint64_t raw) {
     if (raw == UINT64_MAX) return NULL;
-    if (kind == WASM_FUNCREF && raw >> 59 == 7)
+    if ((kind == WASM_FUNCREF && raw >> 59 == 7) || (kind == WASM_EXTERNREF && raw >> 58 == 13))
         return wasm_extern_copy(igata_callback_at(store, raw));
     wasm_ref_t *r = (wasm_ref_t *)malloc(sizeof *r);
     if (!r) return NULL;
@@ -393,6 +393,9 @@ static inline bool igata_ref_valid(wasm_store_t *store, uint64_t id, wasm_valkin
 }
 static inline bool igata_raw_ref(wasm_store_t *store, uint64_t id, wasm_valkind_t kind,
         const wasm_ref_t *r, uint64_t *out) {
+    if (kind == WASM_EXTERNREF && r && r->kind == WASM_EXTERNREF &&
+            r->instance && r->index == SIZE_MAX && r->id != id && id)
+        return igata_register_callback(store, r, out);
     if (kind == WASM_FUNCREF && r && r->kind == WASM_FUNCREF && store && id && r->id != id) {
         wasm_instance_t *vm = store->instances;
         while (vm && vm->id != id) vm = vm->next;
@@ -521,11 +524,13 @@ static inline igata_packet_t igata_dispatch(uintptr_t context, uintptr_t slot, u
     if (!context) return p;
     wasm_instance_t *vm = (wasm_instance_t *)context;
     if (index == SIZE_MAX) {
-        /* Canonicalize a function stored into a cross-instance table.
+        /* Canonicalize a reference stored into a cross-instance table.
          * The provider owns its execution lock, so dynamic signatures
          * arrive with the request instead of requiring a nested call. */
         wasm_func_t *ref;
-        if (p.high[0]) {
+        if (p.tag_index == WASM_EXTERNREF) {
+            ref = igata_reference(vm->store, id, WASM_EXTERNREF, p.words[0]);
+        } else if (p.high[0]) {
             ref = (wasm_func_t *)calloc(1, sizeof *ref);
             if (!ref) return p;
             ref->store = vm->store;

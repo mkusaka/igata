@@ -1,7 +1,7 @@
 // Host tables retain the original single-guest lease. A guest definition
 // can be imported in several instances; on the first link promote local
 // function IDs to store tokens and charge every mounted index on growth.
-type Encoder = dyn Fn(&Runtime,u64) -> Result<u64,Trap> + Send + Sync;
+type Encoder = dyn Fn(&Runtime,bool,u64) -> Result<u64,Trap> + Send + Sync;
 
 #[derive(Clone, Default)]
 struct TableCodec {
@@ -12,7 +12,7 @@ struct TableCodec {
 
 #[derive(Default)]
 struct TableTokens {
-    encode: std::collections::BTreeMap<u64,u64>,
+    encode: std::collections::BTreeMap<(bool,u64),u64>,
     decode: std::collections::BTreeMap<u64,u64>,
 }
 
@@ -24,7 +24,7 @@ impl std::fmt::Debug for TableCodec {
 
 impl TableCodec {
     fn decode(&self, raw: u64) -> u64 {
-        if raw >> 59 != 7 { return raw; }
+        if raw >> 59 != 7 && raw >> 58 != 13 { return raw; }
         self.tokens.lock().unwrap_or_else(|e| e.into_inner())
             .decode.get(&raw).copied().unwrap_or(raw)
     }
@@ -141,7 +141,7 @@ impl BoundEntries {
 
 impl Runtime {
     pub fn bind_tables(&mut self, id: u64, imports: &[BoundTable],
-        encode: impl Fn(&Runtime,u64) -> Result<u64,Trap> + Send + Sync + 'static) -> Result<(), Trap> {
+        encode: impl Fn(&Runtime,bool,u64) -> Result<u64,Trap> + Send + Sync + 'static) -> Result<(), Trap> {
         self.table_codec.id = id;
         self.table_codec.callback = Some(Arc::new(encode));
         for i in 0..imports.len() {
@@ -193,11 +193,10 @@ impl Runtime {
 
     fn export_entry(&self, function: bool, value: u64) -> Result<u64,Trap> {
         if value == u64::MAX || value >> 60 == 3 { return Ok(value); }
-        if !function { return Err(Trap::InvalidReference); }
         let mut tokens = self.table_codec.tokens.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(&token) = tokens.encode.get(&value) { return Ok(token); }
-        let token = self.table_codec.callback.as_ref().ok_or(Trap::InvalidReference)?(self,value)?;
-        tokens.encode.insert(value,token);
+        if let Some(&token) = tokens.encode.get(&(function,value)) { return Ok(token); }
+        let token = self.table_codec.callback.as_ref().ok_or(Trap::InvalidReference)?(self,function,value)?;
+        tokens.encode.insert((function,value),token);
         tokens.decode.entry(token).or_insert(value);
         Ok(token)
     }

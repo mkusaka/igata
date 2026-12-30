@@ -149,7 +149,10 @@ pub(super) fn with_tables(runtime: &str) -> String {
     for (marker, code) in [
         (
             "roots",
-            "for table in self.bound_tables.iter().flatten() { roots.extend_from_slice(&table.lock().values); }",
+            "for table in self.bound_tables.iter().flatten() { roots.extend_from_slice(&table.lock().values); }
+             let tokens = self.table_codec.tokens.lock().unwrap_or_else(|e| e.into_inner());
+             for &(function,value) in tokens.encode.keys() { if !function { roots.push(value); } }
+             drop(tokens);",
         ),
         (
             "array",

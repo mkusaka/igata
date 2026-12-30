@@ -3,7 +3,7 @@
 static inline wasm_foreign_t *wasm_foreign_new(wasm_store_t *store) {
     if (!store) return NULL;
     igata_status_t key = igata_abi_identity();
-    if (key.error || key.value >> 59) return NULL;
+    if (key.error || key.value >> 58) return NULL;
     return igata_reference(store, 0, WASM_EXTERNREF, IGATA_FOREIGN_TOKEN | key.value);
 }
 static inline wasm_foreign_t *wasm_foreign_copy(const wasm_foreign_t *f) { return wasm_ref_copy(f); }

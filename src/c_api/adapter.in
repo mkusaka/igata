@@ -212,15 +212,16 @@ impl Host for Bindings {
     fn bound_tags(&self) -> Vec<u64> { self.tags.clone() }
     fn bind_tables(&self, rt: &mut Runtime) -> Result<(), Trap> {
         let (callback,context,id) = (self.callback,self.context,self.id);
-        rt.bind_tables(id, &self.tables, move |rt,raw| {
+        rt.bind_tables(id, &self.tables, move |rt,function,raw| {
             let mut p = Packet { count: 1, error: 0, tag: 0, tag_index: 0, words: [0; ABI_SLOTS], high: [0; ABI_SLOTS] };
             p.words[0] = raw;
-            if raw >= igata_guest::SIGNATURES.len() as u64 {
+            p.tag_index = if function { 129 } else { 128 };
+            if function && raw >= igata_guest::SIGNATURES.len() as u64 {
                 p.high[0] = dynamic_type(rt,raw)?.1 as u64;
             }
             let call = callback.ok_or(Trap::UnknownImport)?;
             let result = call(context,0,id,usize::MAX,p);
-            if result.error != 0 || result.words[0] >> 59 != 7 { return Err(Trap::InvalidReference); }
+            if result.error != 0 || result.words[0] >> 60 != 3 { return Err(Trap::InvalidReference); }
             Ok(result.words[0])
         })
     }
