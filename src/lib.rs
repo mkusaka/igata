@@ -524,7 +524,7 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
 }
 fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std::path::PathBuf>> {
     let mut literals = string_text::Globals::new();
-    let (bytes, constructors) = if o.binary_draft.is_empty() && o.type_providers.is_empty() {
+    let (bytes, mut constructors) = if o.binary_draft.is_empty() && o.type_providers.is_empty() {
         half_text::read_with_globals(input, &mut literals)?
     } else {
         let data = std::fs::read(input)?;
@@ -552,8 +552,6 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
             }
         }
     };
-    #[cfg(feature = "components")]
-    let mut constructors = constructors;
     #[cfg(feature = "components")]
     let mut bytes = bytes;
     #[cfg(feature = "components")]
@@ -595,11 +593,20 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
 
     #[cfg(not(feature = "components"))]
     let mut bytes = bytes;
-    let half = half_lower::decode(&mut bytes)?;
-    if o.wasm_profile == "deterministic" && half.values().any(|&(op, _)| op != 4) {
-        return Err("floating point disabled by deterministic profile".into());
+    let mut half = half_lower::decode(&mut bytes)?;
+    let (mut m, mut bodies) = parse_profile(&bytes, &o.wasm_profile, &literals)?;
+    if matches!(o.wasm_profile.as_str(), "scalar" | "deterministic") {
+        function_env::restrict_hints(
+            &m,
+            &mut bodies,
+            &mut constructors,
+            &mut half,
+            o.wasm_profile == "deterministic",
+        );
     }
-    let (mut m, bodies) = parse_profile(&bytes, &o.wasm_profile, &literals)?;
+    if o.wasm_profile == "deterministic" && !half.is_empty() {
+        return Err("floating point and pause disabled by deterministic profile".into());
+    }
     private::validate(&m, &bodies, &bytes)?;
     #[cfg(feature = "components")]
     if matches!(component_plan, Some((_, true))) {

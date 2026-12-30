@@ -205,6 +205,12 @@ impl Constructor {
             shared: false,
         }
     }
+    pub(super) fn dynamic_mut(&mut self) -> Option<(&mut function_env::Bindings, &mut Vec<u32>)> {
+        match &mut self.source {
+            Source::Dynamic(site, calls) => Some((site, calls)),
+            _ => None,
+        }
+    }
     pub(super) fn declare_dynamic(&self, m: &Module, out: &mut String) -> Res<()> {
         if let Source::Dynamic(site, _) = &self.source {
             site.declare(m, out)?;
