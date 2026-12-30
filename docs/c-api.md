@@ -42,6 +42,34 @@ cumulative fuel limit, defaulting to 100,000,000. A missing name raises
 `std::invalid_argument`. A guest trap raises `std::runtime_error`.
 Use `vm.get()` for direct access to the C functions.
 
+## Using wasm.h
+
+The generated `wasm.h` exposes the same static library as `igata.h`. The
+[complete C example](../tests/fixtures/c_api_module.c) uses an engine,
+a store, the guest binary, two typed callbacks and a start-to-finish
+instance lifecycle. The engine takes ownership of an optional configuration
+and each store starts with its own copy of the execution limits.
+
+This is ahead-of-time loading. `wasm_module_validate` and
+`wasm_module_new` compare the core module header and each non-custom
+section byte for byte against the compiled input. They skip custom
+sections, including debug names and source maps. The archive contains
+the matching core binary without custom sections in `capi/module.wasm`.
+To use that module directly, call `igata_module_new(store)`.
+`wasm_module_serialize` emits the stripped binary. Deserialization uses
+the same match check. Sharing and obtaining a module produce separate
+store handles to the same compiled code. Compiling arbitrary new Wasm
+input at runtime is outside this adapter.
+
+Use `wasm_func_new` or `wasm_func_new_with_env` to create a callback.
+`wasm_instance_new` checks every supplied host function against the
+corresponding import, including its store and complete signature, before
+running initialization. Callers can delete their original functions and
+type descriptors after instantiation. The instance retains copies and
+the environment finalizer runs when the last copy is deleted. Serialize
+ownership changes to native handles and release all store-local objects
+before deleting their store.
+
 ## Imported functions
 
 Bind one `igata_host_func_t` per function import in declaration order using
@@ -148,8 +176,8 @@ checks instance isolation.
 
 This interface implements a source-level subset of the
 [WebAssembly C API](https://github.com/WebAssembly/wasm-c-api). Include
-`igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
-Dynamic loading, engine and store management, non-function imports, reference
+`wasm.h`, `igata.h` or `igata.hpp` by itself. The archive embeds one precompiled module.
+Runtime compilation, non-function imports, reference
 parameters and typed GC table exports are outside this
 adapter. Each exported signature may contain up to 64 parameters and 64
 results of types i32, i64, f32, f64 or v128. The Igata extension
