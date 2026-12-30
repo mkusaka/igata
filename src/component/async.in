@@ -547,7 +547,12 @@ impl<H: Host> Instance<H> {
                 .ok_or(BAD)?;
             }
             ThreadIndex => return one(self.thread_group()?.active),
-            Parallelism => return one(self.scheduler().agents.as_ref().map_or(1, |g| g.limit)),
+            Parallelism => {
+                let s = self.scheduler();
+                let width = s.agents.as_ref().map_or(1, |group| group.limit);
+                let observed = s.parallelism.get_or_insert_with(Default::default);
+                return one(*observed.get_or_init(|| width));
+            }
             Cooperative(table, bits) => {
                 let index = *args.first().ok_or(BAD)?;
                 let capture = *args.get(1).ok_or(BAD)?;

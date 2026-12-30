@@ -65,11 +65,15 @@
     (func $add (type $worker)
       i32.const 0 local.get 0 i32.atomic.rmw.add drop)
     (func $trap (type $worker) unreachable)
+    (func $probe (type $worker)
+      i32.const 0 call $count i32.atomic.store)
     (func $nested (type $worker)
       ref.func $add local.get 0 call $spawn drop)
     (func $wait (type $worker)
       i32.const 4 i32.const 0 i64.const -1 memory.atomic.wait32 drop)
-    (elem declare func $add $trap $nested $wait)
+    (elem declare func $add $trap $nested $wait $probe)
+    (func (export "probe") (result i32)
+      ref.func $probe i32.const 0 call $spawn)
     (func (export "blocked") (param i32)
       local.get 0 if
         ref.func $trap i32.const 0 call $spawn drop
@@ -110,4 +114,5 @@
   (func (export "indirect") (param "n" u32) (result u32) (canon lift (core func $i "indirect")))
   (func (export "nested") (param "n" u32) (result u32) (canon lift (core func $i "nested")))
   (func (export "count") (result u32) (canon lift (core func $i "count")))
+  (func (export "probe") (result u32) (canon lift (core func $i "probe")))
   (func (export "sum") (result u32) (canon lift (core func $i "sum"))))

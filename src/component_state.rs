@@ -34,6 +34,7 @@ pub struct Scheduler {
     pub objects: BTreeMap<u32, ObjectResource>,
     pub owner: u32,
     pub agents: Option<std::sync::Arc<AgentGroup>>,
+    pub parallelism: Option<std::sync::Arc<std::sync::OnceLock<u32>>>,
     pub values: BTreeMap<&'static str, ComponentValue>,
     pub parked_handles: usize,
     pub parked_errors: usize,
