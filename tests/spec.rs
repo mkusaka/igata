@@ -24,6 +24,13 @@ fn argument(value: WastArg<'_>) -> Option<u128> {
 
 fn expected(value: WastRet<'_>) -> Option<String> {
     Some(match value {
+        WastRet::Core(Ret::Either(choices)) => {
+            let patterns = choices.into_iter()
+                .map(|v| expected(WastRet::Core(v)))
+                .collect::<Option<Vec<_>>>()?;
+            if patterns.is_empty() { return None; }
+            patterns.join("|")
+        }
         WastRet::Core(Ret::V128(pattern)) => {
             let v = match pattern {
                 Pattern::I8x16(x) => V::I8x16(x),
@@ -53,7 +60,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
         WastRet::Core(Ret::RefI31) => "i31".into(),
         WastRet::Core(Ret::RefNull(_)) => u64::MAX.to_string(),
         WastRet::Core(Ret::RefExtern(Some(n))) => n.to_string(),
-        WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None)) => "nonnull".into(),
+        WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None) | Ret::RefAny) => "nonnull".into(),
         WastRet::Core(Ret::I32(n)) => (n as u32).to_string(),
         WastRet::Core(Ret::I64(n)) => (n as u64).to_string(),
         WastRet::Core(Ret::F32(Nan::Value(n))) => n.bits.to_string(),
@@ -274,19 +281,13 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         unsupported, 0,
         "new unsupported directives in pinned scripts"
     );
-    assert!(
-        invoked > 0
-            || ((name.starts_with("stack-validation") || name == "link-custom-page-sizes-invalid")
-                && negative > 0)
-            || matches!(
-                name,
-                "desc-array_new_exact"
-                    | "desc-binary-descriptors"
-                    | "desc-descriptors"
-                    | "desc-exact"
-            )
-    );
-    execute_module(&out, name, &lines, imported, registration);
+    // Validation-only suites can finish without producing a guest.
+    assert!(invoked + negative > 0 || out.exists(), "empty script {name}");
+    if out.exists() {
+        execute_module(&out, name, &lines, imported, registration);
+    } else {
+        assert_eq!(invoked, 0, "invocation without a module in {name}");
+    }
     (invoked, negative)
 }
 

@@ -31,6 +31,9 @@ impl Host for Spectest {
 }
 
 fn matches_value(expected: &str, actual: u128) -> bool {
+    if expected.contains('|') {
+        return expected.split('|').any(|alternative| matches_value(alternative, actual));
+    }
     if let Some((kind, lanes)) = expected.split_once(':') {
         let width = if kind == "f32" { 32 } else { 64 };
         return lanes
