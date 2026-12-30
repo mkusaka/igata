@@ -8,6 +8,7 @@ pub(super) struct Update {
 }
 
 enum Write {
+    Regenerate,
     Set(Expr),
     Elements(Box<Elements>),
 }
@@ -56,6 +57,7 @@ impl Where {
 }
 
 impl Update {
+    pub(super) fn regenerate(&self)->bool{matches!(self.value,Write::Regenerate)}
     pub(super) fn apply(
         &self,
         mut value: &mut Value,
@@ -69,6 +71,7 @@ impl Update {
             value = &mut fields.get_mut(*i).ok_or("invalid update path")?.1;
         }
         match &self.value {
+            Write::Regenerate=>{},
             Write::Set(expr) => *value = expr.eval(row, db)?,
             Write::Elements(edits) => {
                 let Array(items) = value else {
@@ -271,6 +274,9 @@ impl Analyzer {
         let val = self.read("w_1441_38", item)?;
         if !val.is_empty() {
             let expr = self.read("w_1015_12", &val)?;
+            if path.is_empty() && rule.by_default && self.num("w_1293_23",&expr)?==61{
+                return Ok(Update{path,value:Write::Regenerate})
+            }
             let val = if path.is_empty() {
                 self.dml_value(&expr, rule)?
             } else {
