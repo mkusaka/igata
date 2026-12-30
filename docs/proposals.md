@@ -134,7 +134,9 @@ draft binary encodings are outside these tests.
   frozen types and `ref.freeze`. The runtime validates a graph before
   updating generations, preserving cycles and rejecting stale aliases.
   The implementation requires equal layouts with immutable destination
-  fields. It rejects pinned objects, shared layouts and descriptors.
+  fields. Descriptor edges participate in the same traversal as ordinary
+  references. The destination must also have a compatible descriptor.
+  Pinned objects and shared layouts are rejected.
   [Phased globals](../tests/guests/phases.wat) use named functions. The compiler orders starts by phase, freezes source globals
   before running each destination phase and traps later reads or writes
   of retired globals. Named nullable source globals

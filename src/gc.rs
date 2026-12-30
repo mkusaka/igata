@@ -595,6 +595,7 @@ impl Heap {
 
 /// A checked source/destination type pair, layout and reference edges.
 /// Edges record a field index, whether null is allowed and the source type.
+/// The position usize::MAX denotes a descriptor edge.
 /// Array elements share the rule at index zero. A type of u32::MAX
 /// requires only a null check on an opaque value outside the GC heap.
 pub type FreezeRule<'a> = (u32, u32, bool, &'a [(usize, bool, u32)]);
@@ -609,7 +610,7 @@ impl Heap {
         while let Some((r, expected)) = pending.pop() {
             let i = self.index(r)?;
             let obj = self.object(r)?;
-            if obj.ty != expected || obj.descriptor != NULL || self.pins.contains_key(&r) {
+            if obj.ty != expected || self.pins.contains_key(&r) {
                 return Err(fail);
             }
             if seen.contains_key(&r) {
@@ -620,11 +621,17 @@ impl Heap {
             }
             let &(_, dst, array, edges) =
                 rules.iter().find(|rule| rule.0 == expected).ok_or(fail)?;
-            if array != obj.array {
+            if array != obj.array
+                || (obj.descriptor != NULL) != edges.iter().any(|e| e.0 == usize::MAX)
+            {
                 return Err(fail);
             }
             seen.insert(r, (i, dst, edges));
             for &(pos, nullable, ty) in edges {
+                if pos == usize::MAX {
+                    pending.push((obj.descriptor, ty));
+                    continue;
+                }
                 let fields = if array {
                     &obj.fields[..]
                 } else {
@@ -645,6 +652,10 @@ impl Heap {
             let slot = &mut self.slots[i];
             let obj = slot.object.as_mut().unwrap();
             for &(pos, _, ty) in edges {
+                if pos == usize::MAX {
+                    obj.descriptor += 1u64 << 32;
+                    continue;
+                }
                 if ty == u32::MAX {
                     continue;
                 }

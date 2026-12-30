@@ -38,6 +38,14 @@ fn rules(m: &Module, a: usize, b: usize) -> Res<String> {
             return Err("incompatible frozen layout".into());
         }
         write!(text, "({key},{value},{array},&[")?;
+        match (m.descriptors[s], m.descriptors[d]) {
+            (Some(from), Some(to)) => {
+                queue.push((from as usize, to as usize));
+                write!(text, "(usize::MAX,false,{}),", m.canonical(from))?;
+            }
+            (None, None) => {}
+            _ => return Err("incompatible frozen descriptor".into()),
+        }
         for (i, (from, to)) in src.iter().zip(dst).enumerate() {
             if to.ty.mutable {
                 return Err("mutable frozen destination".into());

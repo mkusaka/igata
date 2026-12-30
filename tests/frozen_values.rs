@@ -128,3 +128,21 @@ fn phased_roots_freeze_one_graph_and_preserve_identity() {
         "assert_eq!(vm.unwrap().export_run(),Ok(42));",
     );
 }
+
+#[test]
+fn frozen_descriptor_shares_the_ordinary_graph_edge() {
+    execute(
+        "freeze-descriptor",
+        r#"(module
+ (rec (type $src freezable (descriptor $meta) (struct (field (mut (ref $meta)))))
+      (type $meta freezable (describes $src) (struct (field (mut i32)))))
+ (rec (type $dst (freeze $src) (descriptor $fmeta) (struct (field (ref $fmeta))))
+      (type $fmeta (freeze $meta) (describes $dst) (struct (field i32))))
+ (func (export "value") (result i32) (local $m (ref (exact $meta))) (local $obj (ref $dst))
+    i32.const 41 struct.new $meta local.tee $m local.get $m struct.new_desc $src
+    ref.freeze $dst $src local.tee $obj ref.get_desc $dst
+    local.get $obj struct.get $dst 0 ref.eq
+    local.get $obj ref.get_desc $dst struct.get $fmeta 0 i32.add))"#,
+        "assert_eq!(vm.unwrap().export_value(), Ok(42));",
+    );
+}

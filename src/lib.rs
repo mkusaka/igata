@@ -44,6 +44,7 @@ struct Module {
     packed_arrays: Vec<(u32, u8)>,
     string_constants: bool,
     half: half_lower::Sites,
+    descriptors: Vec<Option<u32>>,
     shared_types: Vec<bool>,
     has_entities: bool,
     global_types: Vec<GlobalType>,
@@ -178,6 +179,11 @@ fn parse_profile<'a>(
                     let singleton = group.types().len() == 1;
                     for ty in group.into_types() {
                         m.shared_types.push(ty.composite_type.shared);
+                        m.descriptors.push(
+                            ty.composite_type
+                                .descriptor_idx
+                                .and_then(|i| i.as_module_index()),
+                        );
                         m.parents
                             .push(ty.supertype_idxs.first().and_then(|i| i.as_module_index()));
                         let mut fields = Vec::new();
