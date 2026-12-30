@@ -148,7 +148,106 @@ fn main() {
         ),
         Ok(0)
     );
+    // Compare all directed scalar opcodes to the arithmetic used by
+    // translated code. Check both halves of each binary64 result.
+    for op in 128u32..188 {
+        let k = (op - 128) % 20;
+        let mut body = Vec::new();
+        let mut values = [0u64; 2];
+        let args = if matches!(k,1..=4|6..=9) { 2 } else { 1 };
+        for (i, slot) in values[..args].iter_mut().enumerate() {
+            let val = 2. + i as f64;
+            *slot = match k {
+                0..=4 | 19 => {
+                    body.push(67);
+                    body.extend((val as f32).to_le_bytes());
+                    (val as f32).to_bits() as u64
+                }
+                5..=9 | 14 => {
+                    body.push(68);
+                    body.extend(val.to_le_bytes());
+                    val.to_bits()
+                }
+                10 | 11 | 15 | 16 => {
+                    body.extend([65, 127]);
+                    u32::MAX as u64
+                }
+                _ => {
+                    body.extend([66, 127]);
+                    u64::MAX
+                }
+            };
+        }
+        body.extend([252, op as u8, 1]);
+        let expected = igata_guest::rounding::eval(op, values[0], values[args - 1]);
+        if matches!(k,0..=4|10..=14) {
+            body.push(188);
+        } else {
+            body.extend([189, 167]);
+        }
+        assert_eq!(run(&body, 0), Ok(expected as i32), "rounding {op}");
+        if matches!(k,5..=9|15..=19) {
+            body.pop();
+            body.extend([66, 32, 136, 167]);
+            assert_eq!(
+                run(&body, 0),
+                Ok((expected >> 32) as i32),
+                "rounding {op} high"
+            );
+        }
+    }
+    // The scalar store and load use the bound scratch memory.
+    assert_eq!(
+        run(
+            &[65, 0, 32, 0, 190, 252, 49, 1, 1, 65, 1, 252, 48, 1, 0, 188],
+            1.5f32.to_bits() as i32
+        ),
+        Ok(1.5f32.to_bits() as i32)
+    );
+    for op in (0x120u32..=0x122).chain(0x130..=0x14f) {
+        let count = match op {
+            0x122 | 0x137..=0x144 => 2,
+            0x14e | 0x14f => 3,
+            _ => 1,
+        };
+        let mut v = [0u128; 3];
+        let mut body = Vec::new();
+        for (i, slot) in v[..count].iter_mut().enumerate() {
+            if op == 0x120 || op == 0x122 && i == 1 {
+                body.push(67);
+                body.extend(1.5f32.to_le_bytes());
+                *slot = 1.5f32.to_bits() as u128;
+            } else {
+                *slot = [0x3c00, 0x4000, 0x4200][i] * (u128::MAX / 65535);
+                body.extend([253, 12]);
+                body.extend(slot.to_le_bytes());
+            }
+        }
+        body.extend([253, op as u8 | 128, 2]);
+        if matches!(op, 0x121 | 0x122) {
+            body.push(7)
+        }
+        let expected = igata_guest::half::eval(op, 7, v[0], v[1], v[2]).unwrap();
+        if op == 0x121 {
+            body.push(188);
+            assert_eq!(run(&body, 0), Ok(expected as i32));
+        } else {
+            for lane in 0..4 {
+                body.extend([253, 27, lane]);
+                assert_eq!(
+                    run(&body, 0),
+                    Ok((expected >> (32 * lane)) as i32),
+                    "FP16 {op} lane {lane}"
+                );
+                body.truncate(body.len() - 3);
+            }
+        }
+    }
     for bad in [
+        &[65, 0, 252, 48, 2, 0, 188][..],
+        &[65, 0, 252, 128, 1, 188],
+        &[65, 0, 253, 17, 253, 161, 2, 8, 188],
+        &[65, 0, 253, 17, 253, 163, 2, 253, 27, 0],
         &[9, 0][..],
         &[6, 127, 9, 0, 11],
         &[6, 127, 65, 0, 25, 65, 1, 7, 0, 11],

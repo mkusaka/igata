@@ -643,13 +643,14 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
     writeln!(root, "const HAS_HEAP:bool={};", m.object.iter().any(|&b| b))?;
     writeln!(root, "const PROFILE_FUNCS:bool={};", o.profile_funcs)?;
     let mut support = String::from("pub mod gc;mod runtime;pub use runtime::*;\n");
-    if m.half.values().any(|&(op, _)| (128..188).contains(&op)) {
+    if dynamic || m.half.values().any(|&(op, _)| (128..188).contains(&op)) {
         output.put(&dir.join("rounding.rs"), include_str!("rounding.rs"))?;
         support.push_str("pub mod rounding;\n");
     }
-    if m.half
-        .values()
-        .any(|&(op, _)| matches!(op, 48 | 49 | 288..))
+    if dynamic
+        || m.half
+            .values()
+            .any(|&(op, _)| matches!(op, 48 | 49 | 288..))
     {
         output.put(&dir.join("half.rs"), include_str!("half.rs"))?;
         support.push_str("pub mod half;\n");

@@ -137,6 +137,11 @@ invalid targets, nulls and reuse.
   include comparisons, arithmetic, rounding, trapping and saturating
   conversions, promotion, demotion and bit reinterpretation. Constants
   retain negative zero, subnormal values and NaN sign and payload bits.
+  Runtime bodies also accept all 60 directed rounding instructions, both
+  binary16 memory operations and the 35 packed binary16 instructions.
+  The [binding driver](../tests/fixtures/environment_bindings.in) compares
+  each result, including every output lane, with the arithmetic helpers
+  used by translated functions.
 - SIMD and relaxed SIMD use the same lowering as static guest functions.
   Lane immediates, constants and shuffle masks survive remapping. Atomic
   operations use the ordinary threads implementation, including fences,

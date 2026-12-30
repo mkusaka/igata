@@ -189,6 +189,8 @@ enum Op {
     Unary(u8),
     Binary(u8),
     Access(u8, Address, u64),
+    HalfAccess(bool, Address, u64),
+    Round(u32, usize),
     Size(usize),
     Grow(usize),
     Fill(usize),
@@ -557,11 +559,16 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
         let h = local + s.types.len();
         let mut op = r.byte()?;
         let mut table = None;
+        let mut float_op = 0;
         if op == 0xfc {
             op = match r.idx()? {
                 n @ 0..=7 => 0xc5 + n as u8,
                 10 => 0xcd,
                 11 => 0xce,
+                sub @ (48 | 49 | 128..=187) => {
+                    float_op = sub as u32;
+                    0xfc
+                }
                 sub @ 14..=22 => {
                     table = Some(sub as u8);
                     0xcf
@@ -1098,6 +1105,33 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 }
             }
             0xe0..=0xe6 => continuation::decode(op, &mut r, &mut s, site, h, code.len() + 1)?,
+            0xfc => {
+                value(F)?;
+                if float_op < 128 {
+                    let store = float_op == 49;
+                    let (mem, off) = r.memarg(site, 1, None, store)?;
+                    if store {
+                        s.pop(F)?;
+                    }
+                    mem.validate(&mut s)?;
+                    if !store {
+                        s.push(F)?;
+                    }
+                    Op::HalfAccess(store, mem, off)
+                } else {
+                    let ordinary = match ((float_op - 128) % 20) as u8 {
+                        k @ 0..=4 => 0x91 + k,
+                        k @ 5..=9 => 0x9f + k - 5,
+                        k => 0xb2 + k - 10,
+                    };
+                    let count = if matches!(numeric(ordinary, &mut s)?, Op::Binary(_)) {
+                        2
+                    } else {
+                        1
+                    };
+                    Op::Round(float_op, count)
+                }
+            }
             0xfd => vector(&mut r, &mut s, site)?,
             0xfe => atomic(&mut r, &mut s, site)?,
             _ => return Err(BAD),
@@ -1173,6 +1207,27 @@ fn vector(r: &mut Bytes, s: &mut Stack, site: &Site) -> R<Op> {
        0x13|0x14|0x1f..=0x22|0x41..=0x4c|0x5e|0x5f|0x67..=0x6a|0x74|0x75|0x7a|0x94|0xe0..=u32::MAX)
     {
         return Err(BAD);
+    }
+    if matches!(op,0x120..=0x122|0x130..=0x14f) {
+        let args: &[Ty] = match op {
+            0x120 => &[F],
+            0x122 => &[V, F],
+            0x137..=0x144 => &[V, V],
+            0x14e | 0x14f => &[V, V, V],
+            _ => &[V],
+        };
+        let lane = if matches!(op, 0x121 | 0x122) {
+            let lane = r.byte()?;
+            if lane >= 8 {
+                return Err(BAD);
+            }
+            lane
+        } else {
+            0
+        };
+        s.consume(args)?;
+        s.push(if op == 0x121 { F } else { V })?;
+        return Ok(Op::Vector(op, args.len(), lane.into()));
     }
     if op == 12 {
         s.push(V)?;
@@ -1580,6 +1635,22 @@ pub fn run(
             Op::Const(v) => set!(h, v),
             Op::Unary(n) => x[h - 1] = unary(n, x[h - 1])?,
             Op::Binary(n) => x[h - 2] = binary(n, x[h - 2], x[h - 1])?,
+            Op::Round(op, count) => {
+                x[h - count] = crate::rounding::eval(op, x[h - count], x[h - 1])
+            }
+            Op::HalfAccess(store, m, off) => {
+                if store {
+                    let half = crate::half::narrow(f32::from_bits(x[h - 1] as u32) as f64);
+                    m.access(rt, x, h - 2, off, true, |buf, a, d| {
+                        Runtime::store_to(buf, 0x3b, a, d, u64::from(half))
+                    })?;
+                } else {
+                    let half = m.access(rt, x, h - 1, off, false, |buf, a, d| {
+                        Runtime::load_from(buf, 0x2f, a, d)
+                    })?;
+                    x[m.base(h - 1)] = u64::from(crate::half::widen(half as u16).to_bits());
+                }
+            }
             Op::Access(n, m, off) => {
                 if n < 0x36 {
                     x[m.base(h - 1)] = m.access(rt, x, h - 1, off, false, |buf, addr, off| {
@@ -1613,7 +1684,14 @@ pub fn run(
                 let a = get!(i);
                 let b = if count > 1 { get!(i + 1) } else { 0 };
                 let c = if count > 2 { get!(i + 2) } else { 0 };
-                set!(i, simd::eval(n, a, b, c, imm)?);
+                set!(
+                    i,
+                    if n >= 0x120 {
+                        crate::half::eval(n, imm as usize, a, b, c)?
+                    } else {
+                        simd::eval(n, a, b, c, imm)?
+                    }
+                );
             }
             Op::VecMem(n, m, off, lane) => {
                 let input = matches!(n, 11 | 84..=91);
