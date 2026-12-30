@@ -123,6 +123,17 @@ fn generated_bodies_relax_only_dead_operands_and_reset_on_sibling_arms() {
             let nested=[0,32,0,4,127,0,65,0,159,26,2,64,66,0,209,11,5,65,7,11,11];
             assert_eq!(run(0,&nested),if RELAXED {Ok(7)} else {bad});
             assert_eq!(run(1,&nested),bad);
+            // A missing value in a dead frame can be anything. Once a
+            // reference operation has consumed it, the result is a ref.
+            let ref_ok=[0,32,0,4,127,0,212,209,26,5,65,7,11,11];
+            assert_eq!(run(0,&ref_ok),Ok(7));
+            for bytes in [
+                &[0,32,0,4,127,0,212,69,26,5,65,7,11,11][..],
+                &[0,32,0,4,127,0,213,0,69,26,26,5,65,7,11,11],
+                &[0,32,0,4,127,0,212,65,0,65,0,27,26,5,65,7,11,11],
+            ] {
+                assert_eq!(run(0,bytes),if RELAXED {Ok(7)} else {bad});
+            }
             let thrown=[0,6,127,8,0,65,0,159,25,65,11,11,11];
             assert_eq!(run(0,&thrown),if RELAXED {Ok(11)} else {bad});
             for code in [

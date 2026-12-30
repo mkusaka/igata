@@ -70,7 +70,7 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
             let target = r.heap(site)? | if n & 1 == 0 { REQUIRED } else { 0 };
             let src = s.pop(0)?;
             if kind(family(target)) == CONT
-                || src != 0 && (!reference(src) || family(src) != family(target))
+                || src != 0 && !subtype(src, family(target))
             {
                 return Err(BAD);
             }
@@ -89,7 +89,12 @@ pub(super) fn decode(n: u8, r: &mut Bytes, s: &mut Stack, site: &'static Site) -
                     if actual != 0 && !subtype(actual, from | (actual & SHARED)) {
                         return Err(BAD);
                     }
-                    s.push(to | (actual & (REQUIRED | SHARED)))?;
+                    let flags = if actual == 0 || actual & UNKNOWN_REF != 0 {
+                        UNKNOWN_REF
+                    } else {
+                        actual & (REQUIRED | SHARED)
+                    };
+                    s.push(to | flags)?;
                 }
                 28 => {
                     s.pop(I)?;
