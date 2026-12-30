@@ -25,6 +25,7 @@ pub fn read_with_globals(
             #[cfg(feature = "components")]
             if wasmparser::Parser::is_component(&bytes)
                 && let Ok(text) = std::fs::read_to_string(path)
+                && !text.starts_with('\0')
                 && text.contains("thread.spawn-")
                 && let Some(adapted) = super::component::gc_wait::wat(&text)?
             {

@@ -140,18 +140,11 @@ impl Schema<'_> {
             }
             ThreadIndex => "ThreadIndex".into(),
             ThreadAvailableParallelism => "Parallelism".into(),
-            ThreadNewIndirect {
-                func_ty_index,
-                table_index,
-            } => {
+            ThreadNewIndirect { table_index, .. } => {
                 let table = core[ExternalKind::Table as usize][table_index as usize].defined()?;
-                let ty = self
-                    .types
-                    .as_ref()
-                    .core_type_at_in_component(func_ty_index)
-                    .unwrap_sub();
-                let sig = self.types[ty].unwrap_func();
-                let bits = if sig.params() == [ValType::I64] {
+                let idx = core[ExternalKind::Func as usize].len() as u32 - 1;
+                let sig = self.types[self.types.func(idx)].unwrap_func();
+                let bits = if sig.params()[1] == ValType::I64 {
                     64
                 } else {
                     32

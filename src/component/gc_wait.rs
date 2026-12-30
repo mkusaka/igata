@@ -150,7 +150,8 @@ pub(crate) fn wat(text: &str) -> Res<Option<Vec<u8>>> {
                         tables.push_back(Hint::Spawn(shared));
                         count += 1;
                     } else if word == "thread.available_parallelism" {
-                        tables.push_back(Hint::Keep);
+                        tables.push_back(Hint::Spawn(true));
+                        count += 1;
                     } else {
                         tables.push_back(Hint::Auto);
                         count += 1;
@@ -259,8 +260,12 @@ fn rewrite<'a>(
                     // Prefer that grammar whenever the section parses.
                     if let Ok(data) = canonical(raw, encode, count, true) {
                         data
-                    } else if let Some(view) = draft_gc(raw).ok().flatten() {
-                        Cow::Owned(canonical(&view, encode, count, true)?.into_owned())
+                    } else if let Some(data) = [false, true].into_iter().find_map(|draft| {
+                        let view = draft_gc(raw, draft).ok()??;
+                        let parsed = canonical(&view, encode, count, draft).ok()?;
+                        Some(parsed.into_owned())
+                    }) {
+                        Cow::Owned(data)
                     } else {
                         return Err(original);
                     }
@@ -435,7 +440,7 @@ fn canonical<'a>(
 
 // Draft #773 assigns bare option byte 0x08 to GC. Never search raw bytes
 // for it. Follow canonical instruction boundaries and skip all immediates.
-fn draft_gc(raw: &[u8]) -> Res<Option<Vec<u8>>> {
+fn draft_gc(raw: &[u8], draft_threads: bool) -> Res<Option<Vec<u8>>> {
     let mut r = BinaryReader::new(raw, 0);
     let n = r.read_var_u32()?;
     let mut converted = None;
@@ -465,6 +470,19 @@ fn draft_gc(raw: &[u8]) -> Res<Option<Vec<u8>>> {
             }
             0x1c | 0x1d => {
                 r.read_u8()?;
+            }
+            0x40..=0x42 if draft_threads => {
+                r.read_u8()?;
+                if r.read_u8()? > 1 {
+                    return Err("invalid thread sharedness".into());
+                }
+                if tag != 0x42 {
+                    r.read_var_u32()?;
+                }
+                if tag == 0x41 {
+                    r.read_var_u32()?;
+                }
+                continue;
             }
             0x43..=0x45 => {
                 r.read_u8()?;
@@ -516,4 +534,37 @@ fn draft_gc(raw: &[u8]) -> Res<Option<Vec<u8>>> {
         return Err("trailing bytes in draft canonical section".into());
     }
     Ok(converted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn section(raw: &[u8]) -> Vec<u8> {
+        let mut bytes = wasm_encoder::Component::new().finish();
+        bytes.push(8);
+        raw.encode(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn bare_gc_does_not_consume_spawn_immediates() {
+        for (tag, operands) in [(0x40, &[8][..]), (0x41, &[8, 8][..]), (0x42, &[][..])] {
+            for shared in [false, true] {
+                let mut input = vec![2, tag];
+                if shared {
+                    input.push(1);
+                }
+                input.extend_from_slice(operands);
+                input.extend_from_slice(&[0x1c, 1, 8]);
+                let mut pinned = vec![2, tag];
+                pinned.extend_from_slice(operands);
+                pinned.extend_from_slice(&[0x1c, 1, 9]);
+                assert_eq!(decode(&section(&input)).unwrap().as_ref(), section(&pinned));
+            }
+        }
+        let indexed = section(&[2, 0x42, 0x1c, 1, 8, 8]);
+        assert_eq!(decode(&indexed).unwrap().as_ref(), indexed);
+        assert!(decode(&section(&[2, 0x42, 2, 0x1c, 1, 8])).is_err());
+    }
 }
