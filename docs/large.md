@@ -1077,7 +1077,7 @@ guest crates and the host libraries. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. The generated
-Rust workload script checks 45 successful CLI invocations, plus one on
+Rust workload script checks 46 successful CLI invocations, plus one on
 64-bit hosts, and 55 invocations expected to exit with status 1. The CLI
 and library use the generated Rust guest and do not require Wasmtime.
 

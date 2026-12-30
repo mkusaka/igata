@@ -289,6 +289,14 @@ expect_error --param data:BYTES=A 'SELECT @data'
 ' > "$work/out.tsv"
 printf 'text_match\ttext_position\tbyte_match\tbyte_position\tfinal_anchor\n\\N\t0\t\\N\t0\t4\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
+"$cli" --param source:STRING=abc --param joined:STRING=foobar --param 'spaced:STRING=foo bar' '
+    SELECT REGEXP_EXTRACT(@source, "^b", 2) AS anchored,
+        REGEXP_INSTR(@source, "^b", 2) AS anchor_position,
+        REGEXP_EXTRACT(@joined, r"\bbar", 4) AS joined_word,
+        REGEXP_INSTR(@spaced, r"\bbar", 5) AS word_position
+' > "$work/out.tsv"
+printf 'anchored\tanchor_position\tjoined_word\tword_position\n\\N\t0\t\\N\t5\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
 "$cli" --param data:BYTES=gAE= --param count:INT64=9 --param huge:INT64=4294967296 '
     SELECT TO_HEX(@data << @count) AS shifted_left, TO_HEX(@data >> @count) AS shifted_right,
         TO_HEX(@data << @huge) AS large_left, TO_HEX(@data >> @huge) AS large_right
