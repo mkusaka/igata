@@ -2266,6 +2266,7 @@ struct TableFunction {
 enum Op {
     Sample(Box<plan::sample::Sample>),
     Relation(usize),
+    Clusters(Box<Scan>, Column, Expr, Vec<usize>),
     Call(Rc<TableFunction>, Vec<Argument>, Vec<Column>),
     Recursive {
         seed: (Box<Scan>, Vec<Column>),
@@ -2397,6 +2398,18 @@ impl Scan {
                     .iter()
                     .map(|row| remap(row, &relation.ids))
                     .collect::<ResultOf<_>>()?
+            }
+            Op::Clusters(scan, id, k, indices) => {
+                let rows = scan.rows_with(tables, outer, recursive)?;
+                plan::cluster::rows(
+                    rows,
+                    *id,
+                    k.eval(outer, tables)?,
+                    indices,
+                    data_ids,
+                    outer,
+                    tables,
+                )?
             }
             Op::Call(body, args, columns) => {
                 let mut inputs = Row::default();
