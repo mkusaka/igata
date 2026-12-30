@@ -3,8 +3,8 @@ use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 
 mod googlesql_execute;
 pub use googlesql_execute::{
-    CivilDate, Database, Float64, Json, Numeric, Parameter, Query, ResultSet, Table, Type, Value,
-    base64, from_base64,
+    CivilDate, CivilDateTime, Database, Float64, Json, Numeric, Parameter, Query, ResultSet,
+    SqlTimestamp, Table, TimeOfDay, Type, Value, base64, from_base64,
 };
 type ResultOf<T> = Result<T, String>;
 type Vm = Instance<SqlHost>;
@@ -136,13 +136,13 @@ fn take_field(tag: u8, data: &[u8]) -> ResultOf<(&[u8], &[u8])> {
 }
 
 fn instance() -> ResultOf<Vm> {
-    let host = Wasi::builder()
-        .env("TZDIR", "/tz")
-        .mount_readonly(
-            "tz/America/Los_Angeles",
-            include_bytes!("Los_Angeles").to_vec(),
-        )
-        .unwrap()
+    let mut host = Wasi::builder().env("TZDIR", "/tz");
+    for (name, record) in googlesql_execute::temporal::zones() {
+        host = host
+            .mount_readonly(&format!("tz/{name}"), record.to_vec())
+            .map_err(|_| "cannot mount timezone")?;
+    }
+    let host = host
         .clock(|_| Some(1_000_000_000))
         .random(|buf| {
             buf.fill(1);

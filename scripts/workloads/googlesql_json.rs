@@ -426,6 +426,9 @@ fn to_node(v: &Value, stringify: bool, as_string: bool) -> ResultOf<Node> {
                 _ => return Err("decimal exceeds JSON precision".into()),
             }
         }
+        Time(t) => Str(t.to_string()),
+        DateTime(dt) => Str(dt.to_string().replace(' ', "T")),
+        Timestamp(t) => Str(t.to_string().replace(' ', "T").replace("+00", "Z")),
         Date(d) => Str(d.to_string()),
         Enum { name, .. } | Text(name) => Str(name.clone()),
         Bytes(b) => Str(base64(b)),

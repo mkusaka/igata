@@ -123,11 +123,11 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
     // aggregate ordering, limits and analytic/aggregate NULL handling.
     for feature in [
         // Named arguments, inline lambdas, array comparison, access, reduction, lookup and zip.
-        116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42, 32, 13025, 11007,
-        13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026, 13031, 13034, 14059,
-        14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008, 12010, 12011, 2,
-        13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13, 14021, 14022,
-        14040, 14102, 11005, 11008, 11010, 11011,
+        12002, 13019, 13023, 116, 117, 138, 155, 174, 44, 59, 69, 82, 94, 99, 119, 14054, 17, 42,
+        32, 13025, 11007, 13005, 14005, 13045, 14006, 14007, 14033, 14124, 12004, 12006, 13026,
+        13031, 13034, 14059, 14074, 12003, 12009, 14053, 11009, 13035, 13037, 13040, 13043, 12008,
+        12010, 12011, 2, 13012, 14034, 13006, 63, 68, 18, 13036, 7, 13032, 28, 30, 41, 12012, 13,
+        14021, 14022, 14040, 14102, 11005, 11008, 11010, 11011,
     ] {
         register(vm, "w_742_6", &argument(language.clone(), feature))?;
     }
@@ -296,6 +296,9 @@ impl Analyzer {
             match self.num("w_1570_158", &v)? {
                 3 => Int(self.num("w_1570_137", &v)? as i64),
                 6 => Bool(self.num("w_1570_118", &v)? != 0),
+                20 => Timestamp(SqlTimestamp::new(self.num("w_1570_113", &v)? as i64)?),
+                21 => Time(TimeOfDay::packed(self.num("w_1570_109", &v)?)?),
+                22 => DateTime(CivilDateTime::packed(self.num("w_1570_108", &v)?)?),
                 27 => Value::Json(string(&self.read("w_1570_144", &v)?)?.parse()?),
                 kind @ (24 | 25) => {
                     let (get, fmt) = if kind == 24 {
@@ -561,6 +564,7 @@ impl Analyzer {
                         | "$between"
                 ) && !scalars::supported(&name)
                     && !document::supported(&name)
+                    && !temporal::supported(&name)
                     && !binary::supported(&name)
                 {
                     return Err(format!("unsupported function {name}"));
@@ -579,6 +583,9 @@ impl Analyzer {
                     8 => Type::Double,
                     11 => Type::Date,
                     6 => Type::Bool,
+                    20 => Type::Timestamp,
+                    21 => Type::Time,
+                    22 => Type::DateTime,
                     27 => Type::Json,
                     24 => Type::Numeric,
                     25 => Type::BigNumeric,

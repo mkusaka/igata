@@ -70,8 +70,9 @@ successful analysis after that error. It then releases the catalog before
 the type factory. V8 produced the expected resolved node kind 39. The
 analyzer's default timezone requires the Los Angeles zoneinfo record. The
 script verifies the [tzdata 2025.2](https://pypi.org/project/tzdata/2025.2/)
-wheel and extracts only that data file. No package is installed. A private
-read-only mount supplies the record. Supply `googlesql.wasm` and `tzdata.whl` under
+wheel. A [build step](../scripts/workloads/googlesql_tz.py) uses Python
+3.9 or newer to package all 598 TZif records and a searchable transition
+index. No package is installed. A private read-only mount supplies these records. Supply `googlesql.wasm` and `tzdata.whl` under
 `IGATA_WORKLOAD_DIR` for offline testing.
 
 The expression cases use AnalyzeExpression and read typed values from
@@ -100,7 +101,7 @@ target/sql/target/debug/igata-googlesql --table sales=target/sales.tsv \
 
 The output has columns `item` and `total` with rows `apple`, 7 and `bread`, 2.
 Repeat `--table NAME=FILE` to supply more tables. Use a tab-separated header
-of `name:TYPE` fields with types `INT64`, `JSON`, `NUMERIC`, `BIGNUMERIC`, `STRING`, `BYTES`, `BOOL`, finite `DOUBLE` or
+of `name:TYPE` fields with types `TIME`, `DATETIME`, `TIMESTAMP`, `INT64`, `JSON`, `NUMERIC`, `BIGNUMERIC`, `STRING`, `BYTES`, `BOOL`, finite `DOUBLE` or
 `DATE` (YYYY-MM-DD). A one-dimensional `ARRAY<T>` of these types uses a
 JSON array in a single field. Use JSON null for a missing element and
 `\N` for a missing array. String and date elements use JSON double quotes.
@@ -116,6 +117,19 @@ private timezone mount and a bounded diagnostic buffer for Abseil.
 
 Use repeated `--param NAME:TYPE=VALUE` entries for named parameters
 or `--param TYPE=VALUE` for positional parameters. Keep one mode per query.
+[Time values](../scripts/workloads/googlesql_temporal.rs) use integer
+microseconds. TIME and DATETIME represent civil time. TIMESTAMP represents
+an instant and prints in UTC. Unqualified local timestamps follow the
+analyzer default of America/Los_Angeles. An explicit offset or pinned zone
+name can override that default. Ambiguous local times select the earlier
+instant. A skipped time advances by the size of the clock change.
+The Python build step uses the pinned zone data rather than machine defaults
+and projects the final recurring rules through a 400-year Gregorian cycle.
+Tests cover the pre-epoch rounding of UNIX_SECONDS, calendar boundaries,
+TIMESTAMP_TRUNC across daylight saving, signed intervals, typed inputs and
+GENERATE_TIMESTAMP_ARRAY. CURRENT_TIMESTAMP and its civil equivalents read
+a single clock value per execution context.
+
 The [JSON implementation](../scripts/workloads/googlesql_json.rs) accepts
 typed JSON columns, parameters and literals. A JSON null differs from a
 missing field (SQL NULL). Arrays declared as ARRAY<JSON> interpret each
@@ -538,14 +552,14 @@ recursive scan. The guard runs between steps, so a single step can
 still allocate a large result.
 
 Separate processes check the CLI's complete TSV output and require nonzero
-status, empty stdout and a diagnostic for 45 invalid inputs. These include
+status, empty stdout and a diagnostic for 46 invalid inputs. These include
 bad dates, non-finite numbers, duplicate schemas, mismatched TSV rows,
 invalid parameter declarations, malformed arrays and malformed SQL. Fifteen
 cases also require specific diagnostics for invalid mode names, negative
 window offsets, unknown columns, excessive cross joins, ambiguous MERGE
 and UPDATE FROM matches, NOT NULL, PRIMARY KEY, CHECK and FOREIGN KEY
 failures, failed assertions, row count mismatches, dynamic script rejection, duplicate functions and negative aggregate limits.
-Thirty-one valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
+Thirty-two valid calls compare exact TSV, including the signed hexadecimal INT64 minimum.
 
 Enabling the analyzer's analytic functions feature makes window plans
 available. Tests cover ROW_NUMBER, RANK, DENSE_RANK, PERCENT_RANK,
@@ -592,8 +606,8 @@ library and the local generated guest crates. The guest has a 128 MiB
 linear memory limit and a 20 billion instruction fuel budget per instance.
 Earlier query tests used Wasmtime with the same Rust host. The mutation
 tests were also run with the pinned GoogleSQL guest on V8. CI builds
-and runs the generated Rust, including 31 successful CLI invocations and
-45 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
+and runs the generated Rust, including 32 successful CLI invocations and
+46 error cases. The CLI and library use the generated Rust guest and do not require Wasmtime.
 
 ### Query resource limits
 

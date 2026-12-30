@@ -22,6 +22,9 @@ pub use decimal::Numeric;
 #[path = "googlesql_json.rs"]
 mod document;
 pub use document::Json;
+#[path = "googlesql_temporal.rs"]
+pub(crate) mod temporal;
+pub use temporal::{CivilDateTime, SqlTimestamp, TimeOfDay};
 type Column = u64;
 // An outer binding can hold the same large array for every UNNEST row.
 // Share immutable cells across row copies, including join candidates.
@@ -52,12 +55,14 @@ struct Execution<'a> {
     depth: Cell<usize>,
     expr_depth: Cell<usize>,
     work: Cell<usize>,
+    now: std::cell::OnceCell<SqlTimestamp>,
     bytes: Cell<usize>,
 }
 impl<'a> Execution<'a> {
     fn new(tables: &'a [Table]) -> Self {
         Self {
             tables,
+            now: Default::default(),
             rows: Cell::new(1_000_000),
             depth: Cell::new(0),
             expr_depth: Cell::new(0),
@@ -114,6 +119,9 @@ pub enum Type {
     Struct(&'static [(&'static str, Type)]),
     Double,
     Date,
+    Timestamp,
+    DateTime,
+    Time,
     Bool,
     Json,
     Numeric,
@@ -131,6 +139,9 @@ pub enum Value {
     Array(Vec<Value>),
     Struct(Vec<(String, Value)>),
     Double(Float64),
+    Timestamp(SqlTimestamp),
+    Time(TimeOfDay),
+    DateTime(CivilDateTime),
     Date(CivilDate),
     Json(Json),
     Numeric(Numeric),
@@ -187,6 +198,9 @@ impl Type {
                 | (Type::Int64, Int(_))
                 | (Type::Bool, Bool(_))
                 | (Type::Double, Double(_))
+                | (Type::Time, Time(_))
+                | (Type::DateTime, DateTime(_))
+                | (Type::Timestamp, Timestamp(_))
                 | (Type::Date, Date(_))
                 | (Type::Json, Value::Json(_))
                 | (Type::Bytes, Bytes(_))
@@ -205,6 +219,9 @@ impl Type {
             Type::BigNumeric => 25,
             Type::Bytes => 10,
             Type::String => 9,
+            Type::Timestamp => 20,
+            Type::Time => 21,
+            Type::DateTime => 22,
             Type::Date => 11,
         }
     }
@@ -463,6 +480,8 @@ fn cast(v: Value, ty: Type) -> ResultOf<Value> {
     match (v, ty) {
         (Null, _) => Ok(Null),
         (v, Type::Json) => Json::cast(&v),
+        (v, Type::Time | Type::Timestamp | Type::DateTime)
+        | (v @ (Time(_) | Timestamp(_) | DateTime(_)), _) => temporal::cast(&v, ty),
         (Value::Numeric(n), Type::String) => Ok(Text(n.to_string())),
         (Value::Numeric(n), Type::Int64) => n.int().map(Int),
         (Value::Numeric(n), Type::Double) => n.to_string().parse().map(Double),
@@ -748,6 +767,9 @@ impl Expr {
                 if *x != Null && ((*lo != Null && x < lo) || (*hi != Null && x > hi)) =>
             {
                 Bool(false)
+            }
+            (_, a) if temporal::handles(name, a) && !a.contains(&Null) => {
+                return temporal::eval(name, a, tables);
             }
             (_, a) if document::supported(name) => return document::eval(name, a, tables),
             (_, a) if a.contains(&Null) => Null,

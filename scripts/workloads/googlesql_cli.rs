@@ -7,7 +7,7 @@ use std::{
     io::{self, Read, Write},
     process::ExitCode,
 };
-const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
+const USAGE: &str = "igata-googlesql [--table NAME=FILE.tsv]... [--param [NAME:]TYPE=VALUE]... [--execute STATEMENT]... [[--expr | --script] SQL]\nHeader: column:TYPE (INT64, DOUBLE, NUMERIC, BIGNUMERIC, DATE, TIME, DATETIME, TIMESTAMP, BOOL, STRING, JSON, BYTES (base64) or ARRAY<T>), separated by tabs. NULL is \\N.";
 
 fn escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -38,6 +38,12 @@ fn kind(ty: &str) -> Result<Type, String> {
     Ok(match ty.to_ascii_uppercase().as_str() {
         "INT64" => Type::Int64,
         "DOUBLE" => Type::Double,
+        "TIME" => Type::Time,
+        "DATETIME" => Type::DateTime,
+        "TIMESTAMP" => Type::Timestamp,
+        "ARRAY<TIME>" => Type::Array(&Type::Time),
+        "ARRAY<DATETIME>" => Type::Array(&Type::DateTime),
+        "ARRAY<TIMESTAMP>" => Type::Array(&Type::Timestamp),
         "DATE" => Type::Date,
         "BOOL" => Type::Bool,
         "ARRAY<JSON>" => Type::Array(&Type::Json),
@@ -65,6 +71,9 @@ fn value(ty: Type, s: &str) -> Result<Value, String> {
     let invalid = || format!("invalid {ty:?} value");
     Ok(match ty {
         Type::Double => Value::Double(s.parse().map_err(|_| invalid())?),
+        Type::Time => Value::Time(s.parse()?),
+        Type::Timestamp => Value::Timestamp(s.parse()?),
+        Type::DateTime => Value::DateTime(s.parse()?),
         Type::Date => Value::Date(s.parse().map_err(|_| invalid())?),
         Type::Int64 => Value::Int(s.parse().map_err(|_| invalid())?),
         Type::Bool => Value::Bool(s.to_ascii_lowercase().parse().map_err(|_| invalid())?),
@@ -159,6 +168,7 @@ fn array(element: Type, s: &str) -> Result<Value, String> {
             match element {
                 Type::Bytes => Value::Bytes(from_base64(&text)?),
                 Type::String => Value::Text(text),
+                Type::Time | Type::DateTime | Type::Timestamp => value(element, &text)?,
                 Type::Date => Value::Date(text.parse()?),
                 _ => return Err("unexpected string in array".into()),
             }
@@ -203,6 +213,9 @@ fn json(v: &Value) -> String {
         Value::Json(j) => j.to_string(),
         Value::Numeric(n) => n.to_string(),
         Value::Bytes(b) => json(&Value::Text(base64(b))),
+        Value::Time(t) => format!("\"{t}\""),
+        Value::DateTime(t) => format!("\"{t}\""),
+        Value::Timestamp(t) => format!("\"{t}\""),
         Value::Date(d) => format!("\"{d}\""),
         Value::Struct(fields) => format!(
             "{{{}}}",
@@ -370,6 +383,9 @@ fn run() -> Result<(), String> {
                     Value::Json(j) => escape(&j.to_string()),
                     Value::Numeric(n) => n.to_string(),
                     Value::Bytes(b) => base64(&b),
+                    Value::Time(t) => t.to_string(),
+                    Value::DateTime(t) => t.to_string(),
+                    Value::Timestamp(t) => t.to_string(),
                     Value::Date(d) => d.to_string(),
                     Value::Text(s) => escape(&s),
                     Value::Array(_) | Value::Struct(_) => json(&v),

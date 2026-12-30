@@ -111,9 +111,11 @@ fi
     --entry w_1570_119 \
     --entry w_1570_117 --entry w_1570_150 --entry w_653_37 --entry w_756_36 \
     --entry w_1117_10 --entry w_1117_8 --entry w_1570_144 \
+    --entry w_1570_108 --entry w_1570_109 --entry w_1570_113 \
     --entry w_0_5 --entry w_0_11 --entry w_765_0 --entry w_765_16 --entry w_766_6 --entry w_766_9 --entry w_380_31
 mkdir "$out/src"
-cp "$work/Los_Angeles" scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json}.rs "$out/src/"
+python3 scripts/workloads/googlesql_tz.py "$work/tzdata.whl" "$out/src"
+cp scripts/workloads/googlesql_{execute,plan,values,mutation,constraints,script,nested,statistics,routines,scalars,reshape,arrays,bytes,decimal,json,temporal}.rs "$out/src/"
 python3 scripts/workloads/googlesql_oracle.py > "$out/src/oracle.tsv"
 cp scripts/workloads/googlesql_parser.rs "$out/src/lib.rs"
 cp scripts/workloads/googlesql_cli.rs "$out/src/main.rs"
@@ -328,3 +330,7 @@ expect_error --param x:NUMERIC=1e30 'SELECT @x'
 printf 'n\tkind\tedited\n42\tnull\t{"a":[{"id":1},null]}\n' > "$work/expected.tsv"
 cmp "$work/expected.tsv" "$work/out.tsv"
 expect_error --param 'bad:JSON=[1,]' 'SELECT @bad'
+"$cli" --param 'ts:TIMESTAMP=2024-01-01 00:00:00 Asia/Tokyo' "SELECT @ts AS utc,TIME(@ts,'Asia/Tokyo') AS local_time,UNIX_SECONDS(TIMESTAMP_MICROS(-1)) AS epoch" > "$work/out.tsv"
+printf 'utc\tlocal_time\tepoch\n2023-12-31 15:00:00+00\t00:00:00\t-1\n' > "$work/expected.tsv"
+cmp "$work/expected.tsv" "$work/out.tsv"
+expect_error --param t:TIME=24:00:00 'SELECT @t'
