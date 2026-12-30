@@ -84,6 +84,91 @@ fn output(g: impl Into<G>) -> ResultOf<Value> {
 pub(super) fn from_text(s: &str) -> ResultOf<Value> {
     output(parse(s)?)
 }
+// A planar edge and the shortest spherical arc between its endpoints
+// can be far apart at high latitude. Bisect until the midpoint error
+// fits the ten-metre tolerance. Limit both recursion and total output.
+fn planar_segment(
+    a: P,
+    b: P,
+    depth: u8,
+    budget: &mut usize,
+    out: &mut Vec<geo::Coord>,
+) -> ResultOf<()> {
+    let m = point((a.x() + b.x()) * 0.5, (a.y() + b.y()) * 0.5)?;
+    let arc = along(a, bearing(a, b).unwrap_or(0.0), dist(a, b) * 0.5)?;
+    if (a.x() - b.x()).abs() > 90. || (a.y() - b.y()).abs() > 90. || dist(m, arc) > 9.0 {
+        if depth >= 24 {
+            return Err("planar subdivision limit".into());
+        }
+        planar_segment(a, m, depth + 1, budget, out)?;
+        return planar_segment(m, b, depth + 1, budget, out);
+    }
+    *budget = budget
+        .checked_sub(1)
+        .ok_or("planar vertex budget exhausted")?;
+    out.push(b.0);
+    Ok(())
+}
+fn normalize_edges(g: G, planar: bool, repair: bool, budget: &mut usize) -> ResultOf<G> {
+    use geo::BooleanOps;
+    let mut line = |l: LineString| -> ResultOf<LineString> {
+        if !planar || l.0.is_empty() {
+            return Ok(l);
+        }
+        let mut out = vec![l.0[0]];
+        for pair in l.lines() {
+            planar_segment(
+                point(pair.start.x, pair.start.y)?,
+                point(pair.end.x, pair.end.y)?,
+                0,
+                budget,
+                &mut out,
+            )?;
+        }
+        Ok(LineString(out))
+    };
+    Ok(match g {
+        G::LineString(l) => G::LineString(line(l)?),
+        G::Polygon(p) => {
+            let (outer, holes) = p.into_inner();
+            let polygon = Polygon::new(
+                line(outer)?,
+                holes.into_iter().map(line).collect::<ResultOf<_>>()?,
+            );
+            if !repair {
+                G::Polygon(polygon)
+            } else {
+                let mut result = polygon.union(&geo::MultiPolygon::<f64>(vec![]));
+                if result.0.len() == 1 {
+                    G::Polygon(result.0.remove(0))
+                } else {
+                    G::MultiPolygon(result)
+                }
+            }
+        }
+        G::MultiLineString(lines) => G::MultiLineString(geo::MultiLineString(
+            lines.0.into_iter().map(line).collect::<ResultOf<_>>()?,
+        )),
+        G::MultiPolygon(polygons) => {
+            let mut result = vec![];
+            for p in polygons.0 {
+                match normalize_edges(G::Polygon(p), planar, repair, budget)? {
+                    G::Polygon(p) => result.push(p),
+                    G::MultiPolygon(ps) => result.extend(ps.0),
+                    _ => unreachable!(),
+                }
+            }
+            G::MultiPolygon(geo::MultiPolygon(result))
+        }
+        G::GeometryCollection(mut c) => {
+            for child in &mut c.0 {
+                *child = normalize_edges(child.clone(), planar, repair, budget)?;
+            }
+            G::GeometryCollection(c)
+        }
+        g => g,
+    })
+}
 fn dist(a: P, b: P) -> f64 {
     let y = a.y().to_radians();
     let z = b.y().to_radians();
@@ -209,10 +294,23 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
             return output(Polygon::new(lines.remove(0), lines));
         }
         ("st_geogpoint", [x, y]) => return output(point(real(x)?, real(y)?)?),
-        ("st_geogfromtext" | "st_geogfromgeojson" | "st_geogfrom", [Text(s), opts @ ..])
-            if opts.iter().all(|v| v == &Bool(false)) =>
-        {
-            return from_text(s);
+        ("st_geogfromtext" | "st_geogfromgeojson" | "st_geogfrom", [Text(s), opts @ ..]) => {
+            let flag = |i: usize| opts.get(i) == Some(&Bool(true));
+            let json = name == "st_geogfromgeojson"
+                || name == "st_geogfrom" && s.trim_start().starts_with('{');
+            let oriented = !json && flag(0);
+            let planar = json || flag(1);
+            let repair = flag(if json { 0 } else { 2 });
+            if oriented && (planar || repair) {
+                return Err("incompatible geography options".into());
+            }
+            if oriented {
+                return Err("oriented polygons require spherical interior selection".into());
+            }
+            if !planar && !repair {
+                return from_text(s);
+            }
+            return output(normalize_edges(parse(s)?, planar, repair, &mut 200_000)?);
         }
         ("st_geogpointfromgeohash", [Text(s)]) => return output(unhash(s)?),
         ("st_makeline", a) => {
@@ -316,14 +414,22 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
         }
         ("st_buffer" | "st_bufferwithtolerance", [d, opts @ ..]) => {
             let d = real(d)?;
-            let o = p()?;
-            if d < 0. {
-                return output(G::GeometryCollection(
-                    geo::GeometryCollection::<f64>::default(),
-                ));
-            }
             if d == 0. {
-                return output(o);
+                return output(g);
+            }
+            if opts.get(1) == Some(&Bool(true)) {
+                return Err("spheroid buffer unsupported".into());
+            }
+            let flat = match opts.get(2) {
+                None => false,
+                Some(Text(v)) if v.eq_ignore_ascii_case("round") => false,
+                Some(Text(v)) if v.eq_ignore_ascii_case("flat") => true,
+                _ => return Err("invalid endcap".into()),
+            };
+            if let Some(side) = opts.get(3)
+                && !matches!(side,Text(s) if s.eq_ignore_ascii_case("both"))
+            {
+                return Err("expected two-sided buffer".into());
             }
             let n = match opts.first() {
                 Some(v) if name == "st_bufferwithtolerance" => {
@@ -331,7 +437,7 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                     if tol <= 0. {
                         return Err("expected a positive tolerance".into());
                     }
-                    (std::f64::consts::PI / (1. - tol / d).clamp(-1., 1.).acos())
+                    (std::f64::consts::PI / (1. - tol / d.abs()).clamp(-1., 1.).acos())
                         .ceil()
                         .max(3.)
                 }
@@ -341,6 +447,41 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
             if !(3.0..=100000.).contains(&n) {
                 return Err("invalid buffer vertex count".into());
             }
+            if !matches!(g, G::Point(_)) {
+                use geo::{
+                    Buffer,
+                    algorithm::buffer::{BufferStyle, LineCap, LineJoin},
+                };
+                if d.abs() >= R * TAU / 4. {
+                    return Err("buffer exceeds projection range".into());
+                }
+                if g.coords_count().saturating_mul(n as usize) > 4_000_000 {
+                    return Err("buffer vertex budget exceeded".into());
+                }
+                let center = origin_for(&g, &g)?;
+                let angle = TAU / n;
+                let cap = if flat {
+                    LineCap::Butt
+                } else {
+                    LineCap::Round(angle)
+                };
+                let style = BufferStyle::new((d / R).tan())
+                    .line_join(LineJoin::Round(angle))
+                    .line_cap(cap);
+                let mut result = project(&g, center, false)?.buffer_with_style(style);
+                let shape = if result.0.len() == 1 {
+                    G::Polygon(result.0.remove(0))
+                } else {
+                    G::MultiPolygon(result)
+                };
+                return output(project(&shape, center, true)?);
+            }
+            if d < 0. {
+                return output(G::GeometryCollection(
+                    geo::GeometryCollection::<f64>::default(),
+                ));
+            }
+            let o = p()?;
             let mut points = (0..n as usize)
                 .map(|i| along(o, -TAU * i as f64 / n, d).map(|p| p.0))
                 .collect::<ResultOf<Vec<_>>>()?;
@@ -1295,6 +1436,37 @@ fn from_kml(src: &str) -> ResultOf<Value> {
     if s.len() > 1 << 22 || s.contains("<!") {
         return Err("invalid KML input".into());
     }
+    let mut rest = s;
+    let geom = kml_element(&mut rest, 0)?;
+    if !rest.trim().is_empty() {
+        return Err("trailing KML input".into());
+    }
+    output(geom)
+}
+fn kml_element(rest: &mut &str, depth: usize) -> ResultOf<G> {
+    if depth >= 32 {
+        return Err("KML nesting limit".into());
+    }
+    let src = rest.trim_start();
+    if let Some(inner) = src.strip_prefix("<MultiGeometry>") {
+        *rest = inner;
+        let mut children = vec![];
+        loop {
+            if let Some(end) = rest.trim_start().strip_prefix("</MultiGeometry>") {
+                *rest = end;
+                return Ok(G::GeometryCollection(geo::GeometryCollection(children)));
+            }
+            children.push(kml_element(rest, depth + 1)?);
+        }
+    }
+    let tag = ["Point", "LineString", "Polygon"]
+        .into_iter()
+        .find(|v| src.starts_with(&format!("<{v}>")))
+        .ok_or("invalid KML element")?;
+    let end = format!("</{tag}>");
+    let pos = src.find(&end).ok_or("unclosed KML element")? + end.len();
+    let (s, tail) = src.split_at(pos);
+    *rest = tail;
     let mut rings = vec![];
     for segment in s.split("<coordinates>").skip(1) {
         let (values, _) = segment
@@ -1319,11 +1491,11 @@ fn from_kml(src: &str) -> ResultOf<Value> {
     let first = rings.remove(0);
     if s.starts_with("<Point>") && s.ends_with("</Point>") && first.0.len() == 1 && rings.is_empty()
     {
-        output(P::from(first.0[0]))
+        Ok(G::Point(P::from(first.0[0])))
     } else if s.starts_with("<LineString>") && s.ends_with("</LineString>") && rings.is_empty() {
-        output(first)
+        Ok(G::LineString(first))
     } else if s.starts_with("<Polygon>") && s.ends_with("</Polygon>") {
-        output(Polygon::new(first, rings))
+        Ok(G::Polygon(Polygon::new(first, rings)))
     } else {
         Err("unsupported KML element".into())
     }
@@ -1572,5 +1744,41 @@ fn geographic_polygon_operations() -> ResultOf<()> {
     );
     let r = db.query("SELECT ST_EXTENT(ST_GEOGPOINT(x,2)).xmax FROM UNNEST([0,1,2,3]) x")?;
     assert_eq!(r.rows, [vec![number(3.)?]]);
+    Ok(())
+}
+
+#[test]
+fn geographic_nonpoint_buffer() -> ResultOf<()> {
+    // One degree near the equator spans 111.195 km. Removing 100 m
+    // on each side leaves roughly 12,320 square km.
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ST_CONTAINS(ST_BUFFER(ST_GEOGFROMTEXT('LINESTRING(179.99 0,-179.99 0)'),100),ST_GEOGPOINT(180,0)), ST_AREA(ST_BUFFERWITHTOLERANCE(ST_GEOGFROMTEXT('POLYGON((0 0,1 0,1 1,0 1,0 0))'),-100,1)) BETWEEN 1.231e10 AND 1.233e10,ST_ISEMPTY(ST_BUFFER(ST_GEOGFROMTEXT('LINESTRING(0 0,1 1)'),-10))")?;
+    assert_eq!(r.rows, [vec![Bool(true); 3]]);
+    Ok(())
+}
+#[test]
+fn geographic_kml_collections() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT ST_NUMGEOMETRIES(ST_GEOGFROMKML(ST_ASKML(ST_GEOGFROMTEXT('MULTIPOINT((2 3),(4 5))')))),ST_ISEMPTY(ST_GEOGFROMKML('<MultiGeometry></MultiGeometry>'))")?;
+    assert_eq!(r.rows, [vec![Int(2), Bool(true)]]);
+    for bad in [
+        "<MultiGeometry>",
+        "<MultiGeometry></MultiGeometry>extra",
+        &"<MultiGeometry>".repeat(33),
+    ] {
+        assert!(from_kml(bad).is_err())
+    }
+    Ok(())
+}
+
+#[test]
+fn geographic_planar_and_repaired_edges() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r = db.query(
+        r#"SELECT ST_NUMPOINTS(ST_GEOGFROMTEXT('LINESTRING(0 60,10 60)',planar=>true))>2,
+      ST_NUMPOINTS(ST_GEOGFROMGEOJSON('{"type":"LineString","coordinates":[[0,60],[10,60]]}'))>2,
+      ST_NUMGEOMETRIES(ST_GEOGFROMTEXT('POLYGON((0 0,1 1,1 0,0 1,0 0))',make_valid=>true))"#,
+    )?;
+    assert_eq!(r.rows, [vec![Bool(true), Bool(true), Int(2)]]);
     Ok(())
 }
