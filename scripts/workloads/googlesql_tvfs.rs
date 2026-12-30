@@ -195,14 +195,15 @@ impl Analyzer {
                         .ok_or("missing KMEANS vector column")?,
                 )?;
                 let count = call.get(2, "k").map_or("10", |n| n.span);
-                call.finish(3)?;
+                let options = call.get(3, "options");
+                call.finish(4)?;
                 self.enable_kmeans()?;
                 let alias = node
                     .find("Alias")
                     .map_or_else(String::new, |a| format!(" {}", a.span));
                 return Ok(Some(format!(
                     "{}{alias}",
-                    cluster::call(&data, &col, count)
+                    cluster::call(&data, &col, count, options)?
                 )));
             }
             "vector_search" => vector_search(call)?,
@@ -294,8 +295,7 @@ fn vector_search(mut call: Call) -> ResultOf<String> {
     } else {
         let relation = relation(call.get(2, "query_table").ok_or("missing vector query")?)?;
         let query_column = call
-            .named
-            .remove("query_column_to_search")
+            .get(3, "query_column_to_search")
             .map(constant)
             .transpose()?
             .unwrap_or_else(|| column.clone());
@@ -308,7 +308,7 @@ fn vector_search(mut call: Call) -> ResultOf<String> {
             "PARTITION BY __number ",
         )
     };
-    call.finish(if query.is_empty() { 2 } else { 3 })?;
+    call.finish(if query.is_empty() { 2 } else { 4 })?;
     let result = if query.is_empty() {
         "base,distance"
     } else {
@@ -319,7 +319,7 @@ fn vector_search(mut call: Call) -> ResultOf<String> {
         quote(&column)
     );
     Ok(format!(
-        "SELECT {result} FROM (SELECT *,ROW_NUMBER() OVER ({partition}ORDER BY distance) AS __rank FROM ({candidates}) {filter}) WHERE __rank<=({top})"
+        "SELECT {result} FROM (SELECT *,ROW_NUMBER() OVER ({partition}ORDER BY distance) AS __rank FROM ({candidates}) {filter}) WHERE ({top})<0 OR __rank<=({top})"
     ))
 }
 
@@ -670,5 +670,14 @@ fn tvf_mixed_schema_and_generic_scalar() -> ResultOf<()> {
     db.execute("CREATE TABLE FUNCTION convert_values(src TABLE<id INT64>, delta ANY TYPE) AS (SELECT *,id+delta AS next_id FROM src)")?;
     let r = db.query("SELECT * FROM convert_values((SELECT 7 AS id, 9 AS extra),5)")?;
     assert_eq!(r.rows, [vec![Int(7), Int(12)]]);
+    Ok(())
+}
+
+#[test]
+fn tvf_vector_search_positional_column() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    db.script("CREATE TABLE pts(v ARRAY<DOUBLE>); INSERT pts VALUES([0.0]),([1.0]),([2.0]);")?;
+    let r=db.query("SELECT distance FROM VECTOR_SEARCH(TABLE pts,'v',(SELECT [0.0] AS x),'x',top_k=>-1,max_distance=>1.0) ORDER BY distance")?;
+    assert_eq!(r.rows, [vec![ieee(0.)], vec![ieee(1.)]]);
     Ok(())
 }
