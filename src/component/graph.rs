@@ -279,7 +279,7 @@ impl<'a> Graph<'a> {
         let mut cores: Vec<Exports<'_>> = vec![];
 
         let mut instances: Vec<Interface> = vec![];
-        let mut funcs: Vec<Func> = vec![];
+        let mut funcs: Vec<LinkedItem> = vec![];
         let mut values = Vec::new();
 
         let mut type_count = 0;
@@ -493,12 +493,17 @@ impl<'a> Graph<'a> {
                                         K::Module => {
                                             fields.insert(
                                                 item.name.full_name(),
-                                                LinkedItem::Module(scope.modules[item.index as usize]),
+                                                LinkedItem::Module(
+                                                    scope.modules[item.index as usize],
+                                                ),
                                             );
                                         }
                                         K::Component => {
                                             let def = scope.components[item.index as usize].clone();
-                                            fields.insert(item.name.full_name(), LinkedItem::Component(def));
+                                            fields.insert(
+                                                item.name.full_name(),
+                                                LinkedItem::Component(def),
+                                            );
                                         }
                                     }
                                 }
@@ -688,7 +693,9 @@ impl<'a> Graph<'a> {
                                     LinkedItem::Imported(interface, name) => {
                                         format!("Lower::Host({interface:?},{name:?},{sig})")
                                     }
-                                    LinkedItem::Lifted(index) => format!("Lower::Guest({index},{sig})"),
+                                    LinkedItem::Lifted(index) => {
+                                        format!("Lower::Guest({index},{sig})")
+                                    }
                                     _ => {
                                         return Err("expected a function binding".into());
                                     }
@@ -787,7 +794,10 @@ impl<'a> Graph<'a> {
                                 // Preserve the lexical scope of the definition. A later
                                 // instantiation may use an outer alias into that scope.
                                 let def = scope.components[exp.index as usize].clone();
-                                exports.insert(exp.name.full_name(), LinkedItem::Component(def.clone()));
+                                exports.insert(
+                                    exp.name.full_name(),
+                                    LinkedItem::Component(def.clone()),
+                                );
                                 scope.components.push(def);
                             }
                         }
