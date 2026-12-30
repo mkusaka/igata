@@ -384,7 +384,12 @@ fn gc_sum_cases_use_checked_recursion_groups() {
     run_fixture("gc-cases", include_str!("fixtures/gc-cases.in"));
     let tmp = Scratch::new("gc-tagged-shape");
     let input = tmp.0.join("bad.wat");
-    for (tag, payload) in [("i16", "i32"), ("(mut i8)", "i32"), ("i8", "(mut i32)")] {
+    for (tag, payload, base) in [
+        ("i16", "i32", "$base"),
+        ("(mut i8)", "i32", "$base"),
+        ("i8", "(mut i32)", "$base"),
+        ("i8", "i32", "(exact $base)"),
+    ] {
         std::fs::write(
             &input,
             format!(
@@ -394,7 +399,7 @@ fn gc_sum_cases_use_checked_recursion_groups() {
               (type $base (sub (struct (field {tag}))))
               (type $none (sub final $base (struct (field {tag}))))
               (type $some (sub final $base (struct (field {tag} {payload})))))
-            (func (export "run") (param (ref $base))))
+            (func (export "run") (param (ref {base}))))
           (core instance $m (instantiate $m))
           (func (param "v" (option u32)) (canon lift (core func $m "run") gc)))"#
             ),

@@ -186,7 +186,7 @@ impl Check<'_> {
                 let StorageType::Val(ValType::Ref(r)) = a.0.element_type else {
                     return false;
                 };
-                let HeapType::Concrete(i) = r.heap_type() else {
+                let (HeapType::Concrete(i) | HeapType::Exact(i)) = r.heap_type() else {
                     return false;
                 };
                 let Some(pair) = i.as_core_type_id() else {
@@ -212,6 +212,11 @@ impl Check<'_> {
                         .iter()
                         .zip(t.types.iter())
                         .all(|(f, t)| self.value(*t, f.element_type, depth + 1))
+            }
+            // Variants always inhabit a case subtype. An exact reference
+            // to the base struct cannot hold any of those objects.
+            (CompositeInnerType::Struct(_), _) if matches!(r.heap_type(), HeapType::Exact(_)) => {
+                false
             }
             (CompositeInnerType::Struct(_), _) => match def {
                 D::Variant(v) => self.cases(id, v.cases.values().map(|case| case.ty), depth),
@@ -252,7 +257,7 @@ impl Check<'_> {
         let ValType::Ref(r) = core.first()? else {
             return None;
         };
-        let HeapType::Concrete(i) = r.heap_type() else {
+        let (HeapType::Concrete(i) | HeapType::Exact(i)) = r.heap_type() else {
             return None;
         };
         let id = i.as_core_type_id()?;
@@ -280,7 +285,7 @@ impl Check<'_> {
     // but a null value traps before registering the pending operation.
     fn buffer(&mut self, ty: C, t: ValType, array: bool, read: bool) -> bool {
         let ValType::Ref(r) = t else { return false };
-        let HeapType::Concrete(i) = r.heap_type() else {
+        let (HeapType::Concrete(i) | HeapType::Exact(i)) = r.heap_type() else {
             return false;
         };
         let Some(id) = i.as_core_type_id() else {
