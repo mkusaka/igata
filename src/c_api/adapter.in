@@ -1,6 +1,6 @@
 // Fixed-layout packets carry arguments. The exported symbols are
 // defined once in this adapter and must not be linked twice.
-use igata_guest::{Host, Instance, Limits, Runtime, Trap};
+use igata_guest::{BoundTable, Host, Instance, Limits, Runtime, Trap};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,6 +68,7 @@ pub type Callback = extern "C" fn(usize, usize, u64, usize, Packet) -> Packet;
 struct Bindings {
     globals: Vec<CellHandle>,
     memories: Vec<MemoryHandle>,
+    tables: Vec<BoundTable>,
     next_global: usize,
     id: u64,
     context: usize,
@@ -135,6 +136,9 @@ impl Bindings {
 
 impl Host for Bindings {
     /* global cells */
+    fn bind_tables(&self, rt: &mut Runtime) -> Result<(), Trap> {
+        rt.bind_tables(self.id, &self.tables)
+    }
     fn bind_memory(&self, index: usize, memory: &mut Runtime) -> Result<(), Trap> {
         let handle = self.memories.get(index).ok_or(Trap::UnknownImport)?;
         let host = handle.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
@@ -183,6 +187,7 @@ type MemoryHandle = Arc<Mutex<Runtime>>;
 struct Registry {
     globals: BTreeMap<u64, CellHandle>,
     memories: BTreeMap<u64, MemoryHandle>,
+    tables: BTreeMap<u64, BoundTable>,
     last: u64,
     handles: BTreeMap<u64, Guest>,
 }
@@ -190,6 +195,7 @@ static LIVE: Mutex<Registry> = Mutex::new(Registry {
     last: 0,
     globals: BTreeMap::new(),
     memories: BTreeMap::new(),
+    tables: BTreeMap::new(),
     handles: BTreeMap::new(),
 });
 
@@ -278,7 +284,7 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
         // Reserve the identity before start invokes a host callback. The VM
         // becomes callable only after initialization has succeeded.
         drop(registry);
-        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), next_global: 0 };
+        let mut bindings = Bindings { id, context, callback, globals: Vec::new(), memories: Vec::new(), tables: Vec::new(), next_global: 0 };
         for slot in GLOBAL_SLOTS {
             // Resolve every import before initializers. Repeated slot handles
             // intentionally clone the same cell, even across instances.
@@ -292,6 +298,13 @@ pub extern "C" fn igata_abi_new(config: Config, context: usize, callback: Option
             let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
             if p.count != 1 { return Err(Trap::UnknownImport); }
             bindings.memories.push(host_memory(p.words[0])?);
+        }
+        for slot in TABLE_SLOTS {
+            let p = bindings.invoke(&slot.to_string(), 0, std::iter::empty())?;
+            if p.count != 1 { return Err(Trap::UnknownImport); }
+            let table = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?
+                .tables.get(&p.words[0]).cloned().ok_or(Trap::UnknownImport)?;
+            bindings.tables.push(table);
         }
         let vm = Instance::new(bindings, limits)?;
         let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
@@ -482,6 +495,40 @@ fn memory(rt: &mut Runtime, index: usize) -> Result<&mut Runtime, Trap> {
         Ok(rt)
     } else {
         rt.extra.get_mut(index - 1).ok_or(Trap::MemoryOutOfBounds)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn igata_abi_table(id: u64, op: u32, at: u32, value: u64, owner: u64) -> Words {
+    let access = || {
+        let mut registry = LIVE.lock().map_err(|_| Trap::ResourceLimitExceeded)?;
+        if op == 0 {
+            registry.tables.remove(&id);
+            return Ok((0, 0));
+        }
+        if op == 1 {
+            let table = BoundTable::new(at, id as u32, value, owner)?;
+            let key = registry.last.checked_add(1).ok_or(Trap::ResourceLimitExceeded)?;
+            registry.last = key;
+            registry.tables.insert(key, table);
+            return Ok((key, 0));
+        }
+        let table = registry.tables.get(&id).cloned().ok_or(Trap::InvalidReference)?;
+        drop(registry);
+        match op {
+            2 => Ok((table.size(), 0)),
+            3 => table.get(u64::from(at)),
+            4 => {
+                table.set(u64::from(at), value, Some(owner))?;
+                Ok((0, 0))
+            }
+            5 if table.grow(u64::from(at), value, Some(owner)) < u64::from(u32::MAX) => Ok((0, 0)),
+            _ => Err(Trap::InvalidArguments),
+        }
+    };
+    match access() {
+        Ok((lo, hi)) => Words { lo, hi, error: 0 },
+        Err(e) => Words { lo: 0, hi: 0, error: error(e) },
     }
 }
 

@@ -143,7 +143,10 @@ static inline void wasm_module_imports(const wasm_module_t *m, wasm_importtype_v
         wasm_externtype_t *type = NULL;
         if (ok && item->kind == WASM_EXTERN_GLOBAL)
             type = wasm_globaltype_new(wasm_valtype_new((wasm_valkind_t)sig->results[0]), item->writable);
-        else if (ok && item->kind == WASM_EXTERN_MEMORY) {
+        else if (ok && item->kind == WASM_EXTERN_TABLE) {
+            type = wasm_tabletype_new(wasm_valtype_new((wasm_valkind_t)sig->results[0]), &item->limits);
+            if (type) type->flags = item->flags;
+        } else if (ok && item->kind == WASM_EXTERN_MEMORY) {
             type = wasm_memorytype_new(&item->limits);
             if (type) { type->flags = item->flags; type->page_log2 = item->page_log2; }
         } else if (ok) type = igata_signature_type(sig);

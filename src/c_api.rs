@@ -79,6 +79,40 @@ pub(super) fn with_globals(runtime: &str) -> String {
         )
 }
 
+// Only C guests carry table bindings. Preserve the usual direct local-table
+// access when an index falls outside the imported prefix.
+pub(super) fn with_tables(runtime: &str) -> String {
+    let mut source = runtime
+        .replace(
+            "pub trait Host {",
+            "pub trait Host {
+             fn bind_tables(&self, _: &mut Runtime) -> Result<(),Trap> { Err(Trap::UnknownImport) }",
+        )
+        .replace(
+            "// @dynamic-field",
+            "bound_tables: Vec<BoundTable>, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
+        )
+        .replace(
+            "// @dynamic-init",
+            "bound_tables: Vec::new(), table_quota: Default::default(),\n            // @dynamic-init",
+        );
+    for (marker, code) in [
+        ("roots", "for table in &self.bound_tables { roots.extend_from_slice(&table.lock().values); }"),
+        ("array", "if let Some(t)=self.bound_tables.get(table) { return self.heap.array_new_elem(ty, &t.lock().values, src, len); }"),
+        ("size", "if let Some(table)=self.bound_tables.get(t) { return table.size(); }"),
+        ("grow", "if !self.bound_tables.is_empty() { return self.linked_grow(t, init, delta); }"),
+        ("get", "if let Some(table)=self.bound_tables.get(t) { return table.get(index).map(|v| v.0); }"),
+        ("set", "if let Some(table)=self.bound_tables.get(t) { return table.set(index, val, None); }"),
+        ("copy", "if dt<self.bound_tables.len() || st<self.bound_tables.len() { return self.linked_copy(dt,st,dst,src,len); }"),
+        ("fill", "if let Some(table)=self.bound_tables.get(t) { return table.fill(dst,val,len); }"),
+        ("init", "if let Some(table)=self.bound_tables.get(t) { return table.write(dst,&data[from]); }"),
+    ] {
+        source = source.replace(&format!("// @table-{marker}"), code);
+    }
+    source.push_str(include_str!("c_api/tables.in"));
+    source
+}
+
 pub(super) struct Adapter {
     globals: bool,
     module: Vec<u8>,
@@ -95,6 +129,7 @@ impl Adapter {
         let mut imports = String::new();
         let mut global_slots = Vec::new();
         let mut memory_slots = Vec::new();
+        let mut table_slots = Vec::new();
         let mut slot = 0;
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
@@ -118,6 +153,16 @@ impl Adapter {
                             {
                                 global_slots.push(slot);
                                 (1, u8::from(g.mutable), vec![], vec![g.content_type])
+                            }
+                            TypeRef::Table(t) if !t.shared => {
+                                min = u32::try_from(t.initial)?;
+                                if let Some(limit) = t.maximum {
+                                    max = u32::try_from(limit)?;
+                                }
+                                flags = u8::from(t.table64) << 1;
+                                table_slots.push(slot);
+                                tables.push(t);
+                                (2, 0, vec![], vec![ValType::Ref(t.element_type)])
                             }
                             TypeRef::Memory(memory) => {
                                 min = u32::try_from(memory.initial)?;
@@ -161,6 +206,7 @@ impl Adapter {
         }
         m.capi_globals = global_slots.len();
         m.capi_memories = memory_slots.len();
+        m.capi_tables = table_slots.len();
         if exports.is_empty() {
             return Err("expected a core export".into());
         }
@@ -241,6 +287,7 @@ impl Adapter {
         functions.push_str("];\n");
         writeln!(functions, "static GLOBAL_SLOTS:&[usize]=&{global_slots:?};")?;
         writeln!(functions, "static MEMORY_SLOTS:&[usize]=&{memory_slots:?};")?;
+        writeln!(functions, "static TABLE_SLOTS:&[usize]=&{table_slots:?};")?;
         // The host backing is lock-protected even for ordinary private
         // memories. Keep the original declaration in the C descriptors.
         for mem in &mut m.memories[..m.capi_memories] {

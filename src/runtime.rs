@@ -515,6 +515,7 @@ impl Runtime {
             table.scheduler.gc_roots(&mut roots);
         }
         roots.extend_from_slice(&self.globals);
+        // @table-roots
         roots.extend_from_slice(&self.table);
         for t in &self.extra_tables {
             roots.extend_from_slice(t)
@@ -558,6 +559,7 @@ impl Runtime {
         src: u64,
         len: u64,
     ) -> Result<u64, Trap> {
+        // @table-array
         let entries = if table == 0 {
             &self.table
         } else {
@@ -765,9 +767,11 @@ impl Runtime {
     }
     #[inline]
     pub fn table_size_at(&self, t: usize) -> u64 {
+        // @table-size
         self.table_at(t).map_or(GROW_FAILED, |v| v.len() as u64)
     }
     pub fn table_grow_at(&mut self, t: usize, init: u64, delta: u64) -> u64 {
+        // @table-grow
         if self.total_table_entries().saturating_add(delta) > u64::from(self.limits.max_table) {
             return GROW_FAILED;
         }
@@ -796,6 +800,7 @@ impl Runtime {
     #[inline]
     pub fn table_get_at(&self, t: usize, index: u64) -> Result<u64, Trap> {
         let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+        // @table-get
         self.table_at(t)?
             .get(idx)
             .copied()
@@ -804,6 +809,7 @@ impl Runtime {
     #[inline]
     pub fn table_set_at(&mut self, t: usize, index: u64, val: u64) -> Result<(), Trap> {
         let idx = usize::try_from(index).map_err(|_| Trap::TableOutOfBounds)?;
+        // @table-set
         *self
             .table_mut(t)?
             .get_mut(idx)
@@ -827,6 +833,7 @@ impl Runtime {
         len: u64,
     ) -> Result<(), Trap> {
         let err = Trap::TableOutOfBounds;
+        // @table-copy
         let from = checked_span(src, len, self.table_at(st)?.len(), err)?;
         let to = checked_span(dst, len, self.table_at(dt)?.len(), err)?;
         if dt == st {
@@ -850,6 +857,7 @@ impl Runtime {
         Ok(())
     }
     pub fn table_fill_at(&mut self, t: usize, dst: u64, val: u64, len: u64) -> Result<(), Trap> {
+        // @table-fill
         let table = self.table_mut(t)?;
         let to = checked_span(dst, len, table.len(), Trap::TableOutOfBounds)?;
         table[to].fill(val);
@@ -866,6 +874,7 @@ impl Runtime {
         let err = Trap::TableOutOfBounds;
         let data = self.elements.get(elem).ok_or(err)?;
         let from = checked_span(src, len, data.len(), err)?;
+        // @table-init
         let table = if t == 0 {
             &mut self.table
         } else {
