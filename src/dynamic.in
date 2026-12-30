@@ -29,12 +29,15 @@ const EXTERN: Ty = 0x6f;
 const SHARED: Ty = 0x100;
 const REQUIRED: Ty = 0x200;
 const EXACT: Ty = 0x400;
+// An unreachable operand starts as bottom (zero), but operations like
+// ref.as_non_null refine it to a reference with unknown heap identity.
+const UNKNOWN_REF: Ty = 0x800;
 
 fn kind(t: Ty) -> Ty {
     t & 255
 }
 fn reference(t: Ty) -> bool {
-    (CONT..=0x75).contains(&kind(t))
+    t & UNKNOWN_REF != 0 || (CONT..=0x75).contains(&kind(t))
 }
 fn index(t: Ty) -> Option<usize> {
     (t >> 12).checked_sub(1).map(|x| x as usize)
@@ -52,6 +55,17 @@ fn family(t: Ty) -> Ty {
 fn subtype(actual: Ty, expected: Ty) -> bool {
     if actual == expected {
         return true;
+    }
+    if actual & UNKNOWN_REF != 0 {
+        if !reference(expected) {
+            return false;
+        }
+        if kind(actual) == 0 {
+            return true;
+        }
+        // Conversions can determine the family even if the source
+        // reference's sharing and nullability are still unknown.
+        return subtype(kind(actual) | REQUIRED | (expected & SHARED), expected);
     }
     if !reference(actual)
         || !reference(expected)
@@ -112,7 +126,6 @@ pub struct Table {
     pub index: usize,
     pub addr: Ty,
     pub shared: bool,
-    pub callable: bool,
     pub element: Ty,
 }
 #[derive(Debug)]
@@ -968,7 +981,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 let sig_id = index(layout.ty).ok_or(BAD)?;
                 let table = if op < 20 {
                     let table = site.tables.get(r.idx()?).ok_or(BAD)?;
-                    if !table.callable {
+                    if !subtype(table.element, FUNC) {
                         return Err(BAD);
                     }
                     s.pop(table.addr)?;
@@ -1124,7 +1137,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                 s.consume(&args)?;
                 s.types.extend(args);
                 if op == 0xd5 {
-                    s.types.push(if raw == 0 { 0 } else { raw | REQUIRED })
+                    s.types.push(if raw == 0 { UNKNOWN_REF } else { raw | REQUIRED })
                 }
                 Op::NullBranch(label, op == 0xd6)
             }
@@ -1141,7 +1154,7 @@ fn decode(data: &[u8], site: &'static Site, limit: usize) -> R<Program> {
                     s.push(I)?;
                     Op::IsNull
                 } else {
-                    s.types.push(if t == 0 { 0 } else { t | REQUIRED });
+                    s.types.push(if t == 0 { UNKNOWN_REF } else { t | REQUIRED });
                     Op::NonNull
                 }
             }

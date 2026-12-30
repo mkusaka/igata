@@ -30,4 +30,6 @@ fn main() {
     assert_eq!(g.export_exact(160, 8), Err(Trap::Unreachable));
     assert_eq!(g.export_exact(176, 9), Err(Trap::Unreachable));
     assert_eq!(g.export_exact(192, 8), Err(Trap::Unreachable));
+    // A table of shared function references is outside the funcref hierarchy.
+    assert_eq!(g.export_general(208, 7), Err(Trap::Unreachable));
 }

@@ -175,21 +175,11 @@ impl Bindings {
         for &table in &self.tables {
             let index = table as usize;
             let r = m.table_refs[index];
-            let callable = match r.heap_type() {
-                HeapType::Abstract {
-                    ty: AbstractHeapType::Func | AbstractHeapType::NoFunc,
-                    ..
-                } => true,
-                HeapType::Concrete(idx) | HeapType::Exact(idx) => idx
-                    .as_module_index()
-                    .is_some_and(|id| !m.object[id as usize] && !m.continuations.contains_key(&id)),
-                _ => false,
-            };
             let element = value_type(m, ValType::Ref(r));
             let addr = if m.table64[index] { 0x7e } else { 0x7f };
             write!(
                 tables,
-                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, callable:{callable}, element:{element}}},",
+                "dynamic::Table{{index:{index}, addr:{addr}, shared:{}, element:{element}}},",
                 m.shared_tables.contains(&index)
             )?;
         }
