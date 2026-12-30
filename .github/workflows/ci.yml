@@ -20,11 +20,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
-  # Preserve a running main verification while newer pushes share one pending slot.
+  # Supersede older PR runs. Main pushes share pending slots at the job level.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
+    concurrency:
+      group: ci-job-verify-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: false
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -54,6 +57,9 @@ jobs:
       - run: IGATA_BIN=target/debug/igata IGATA_PGO=1 IGATA_SAMPLES=5 IGATA_ITERATIONS=10000 bash scripts/perf.sh balanced
       - run: cargo test --locked --test run -- --ignored
   workloads:
+    concurrency:
+      group: ci-job-workloads-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: false
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -93,6 +99,9 @@ jobs:
       - run: bash scripts/linux.sh
       - run: bash scripts/llama.sh
   upstream:
+    concurrency:
+      group: ci-job-upstream-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: false
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -132,6 +141,9 @@ jobs:
           target/debug/igata init --from https://github.com/sqlite/sqlite "$recipe"
           WASI_SDK_PATH="$PWD/sdk" target/debug/igata test "$recipe/igata.toml"
   portability:
+    concurrency:
+      group: ci-job-portability-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: false
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -165,6 +177,9 @@ jobs:
           rustc --edition=2024 --crate-type=lib --target thumbv7em-none-eabi \
             --crate-name igata_alloc_check --out-dir target tests/fixtures/gc-no-std.rs
   large:
+    concurrency:
+      group: ci-job-large-${{ matrix.guest }}-${{ github.event_name == 'push' && github.ref || github.run_id }}
+      cancel-in-progress: false
     permissions:
       contents: read
     strategy:
