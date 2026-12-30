@@ -1,0 +1,71 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-syntax-zones]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          curl -fsSL --retry 3 https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql.wasm -o googlesql.wasm
+          echo "f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c  googlesql.wasm" | sha256sum --check --status
+          mkdir tz
+          cp -r /usr/share/zoneinfo/America tz/
+          cp /usr/share/zoneinfo/UTC tz/
+          node <<'EOF'
+          const {WASI}=require("node:wasi");
+          const wasi=new WASI({version:"preview1",args:[],env:{TZDIR:"/tz"},preopens:{"/tz":"./tz"}});
+          const mod=new WebAssembly.Module(require("node:fs").readFileSync("googlesql.wasm"));
+          const env={};
+          for(let x of WebAssembly.Module.imports(mod))if(x.module!="wasi_snapshot_preview1")env[x.name]=()=>0;
+          const vm=new WebAssembly.Instance(mod,{env,wasmify:env,wasi_snapshot_preview1:wasi.wasiImport});
+          const w=vm.exports;
+          wasi.initialize(vm);
+          if(w.wasm_init()!=0)throw Error('init');
+          function call(name,args=[]){let ptr=args.length?w.wasm_alloc(args.length):0;new Uint8Array(w.memory.buffer,ptr,args.length).set(args);
+          let r=w[name](ptr,args.length);if(ptr)w.wasm_free(ptr);
+          let off=Number(r>>32n),len=Number(r&0xffffffffn);
+          let val=Buffer.from(new Uint8Array(w.memory.buffer,off,len));if(off)w.wasm_free(off);
+          if(val[0]===122)throw Error(field(val).toString());
+          return val;}
+          function vint(n){let b=[];while(n>=128){b.push(128|(n%128));n=Math.floor(n/128)}return [...b,n]}
+          function read(bytes,i){let n=0,k=1;for(;i<bytes.length;i++){n+=(bytes[i]&127)*k;if(bytes[i]<128){i++;break}k*=128}return [n,i]}
+          function field(data){let [n,i]=read(data,1);return data.slice(i,i+n)}
+          function num(name,x){return read(call(name,x),1)[0]}
+          function enc(tag,v){v=Buffer.from(v);return [tag,...vint(v.length),...v]}
+          function args(v,n){return [...v,16,...vint(n)]}
+          let opts=call("w_611_0"),lang=call("w_611_47",enc(10,opts));
+          call("w_742_20",lang);
+          for(let f of [14009,14037,14042,14060,14063,14064,14070,14068,14088,14100,14058,83,15001,181,74,120,13013,13016])call("w_742_6",args(lang,f));
+          call("w_742_9",[...lang,...enc(18,"GRAPH_TABLE"),24,1]);
+          let fac=call("w_1561_0");
+          let cat=call("w_1482_0",[...enc(10,"catalog"),...enc(18,fac)]);
+          call("w_1482_3",enc(10,cat));
+          for(let sql of [
+          "SELECT [[1],[2,3]]",
+          "SELECT FLATTEN([[1],[2,3]])",
+          "SELECT FLATTEN([1,2,3])",
+          "SELECT FLATTEN([STRUCT([1,2] AS a),STRUCT([3] AS a)].a)",
+          "CREATE TABLE chunks(a ARRAY<ARRAY<INT64>>)",
+          "CREATE PROPERTY GRAPH g NODE TABLES (p KEY(id))",
+          "DROP PROPERTY GRAPH g",
+          "SELECT CAST(MAP_GET(MAP{1:CAST('00112233-4455-4677-8899-aabbccddeeff' AS UUID)},1) AS STRING)",
+          "SELECT BIT_CAST_TO_BYTES(1)",
+          "SELECT ZSTD_DECOMPRESS_TO_BYTES(ZSTD_COMPRESS('abc'),size_limit=>2)",
+          "SELECT BIT_CAST_TO_BYTES(1,'BIG_ENDIAN')",
+          "SELECT BIT_CAST_TO_BYTES(1,'BIG')",
+          "SELECT BIT_CAST_TO_BYTES(1,'LITTLE_ENDIAN')",
+          "SELECT PROTO_DEFAULT_IF_NULL(TO_PROTO(1).value)",
+          "SELECT CAST(1 AS UINT64), CAST(1 AS INT32), CAST(1 AS UINT32), CAST(1 AS FLOAT)",
+          "SELECT CAST('00112233-4455-4677-8899-aabbccddeeff' AS UUID)",
+          ]){try{let result=call("w_0_2",[...enc(10,sql),...enc(18,opts),...enc(26,cat),...enc(34,fac)]);console.log("SQL",sql,"ok")}catch(e){console.log("SQL",sql,e.message.replace(/\n/g," ").slice(0,210))}}
+          
+          EOF
