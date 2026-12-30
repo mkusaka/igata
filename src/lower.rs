@@ -2,6 +2,7 @@
 //! to basic blocks. Guest calls trampoline through the explicit frame stack.
 use super::*;
 use Operator::*;
+mod atomic_batch;
 mod bulk;
 mod entities;
 mod expressions;
@@ -116,7 +117,10 @@ fn countdowns(
         {
             continue;
         }
-        if let Some(header) = bulk::header(m, body, *counter, ops[end - 1].2 - 1) {
+        let condition = ops[end - 1].2 - 1;
+        if let Some(header) = atomic_batch::header(m, body, *counter, condition, raw, start)
+            .or_else(|| bulk::header(m, body, *counter, condition))
+        {
             headers.insert(start, header);
             continue;
         }
@@ -1292,6 +1296,15 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
     Ok(())
 }
 
+fn atomic_memarg(r: &mut BinaryReader<'_>) -> Res<(u32,u64)> {
+    let flags = r.read_var_u32()?;
+    let index = if flags & 64 != 0 { r.read_var_u32()? } else { 0 };
+    if flags & 16 != 0 {
+        r.read_u8()?;
+    }
+    Ok((index,r.read_var_u64()?))
+}
+
 // The validator has already checked each natural alignment, operand type
 // and memory index. Preserve the original offset width for memory64.
 fn atomic(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
@@ -1313,17 +1326,8 @@ fn atomic(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
         0x10..=0x16 => 1,
         _ => return Err(format!("unsupported atomic subopcode {op}").into()),
     };
-    let flags = r.read_var_u32()?;
-    let index = if flags & 64 != 0 {
-        r.read_var_u32()?
-    } else {
-        0
-    };
+    let (index,offset) = atomic_memarg(&mut r)?;
     let mem = memory(index);
-    if flags & 16 != 0 {
-        r.read_u8()?;
-    }
-    let offset = r.read_var_u64()?;
     let addr = h.checked_sub(arity).ok_or("invalid atomic operands")?;
     let x = if arity >= 2 {
         format!("x[{}]", addr + 1)
