@@ -443,11 +443,13 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 Some(Text(v)) if v.eq_ignore_ascii_case("flat") => true,
                 _ => return Err("invalid endcap".into()),
             };
-            if let Some(side) = opts.get(3)
-                && !matches!(side,Text(s) if s.eq_ignore_ascii_case("both"))
-            {
-                return Err("expected two-sided buffer".into());
-            }
+            let side = match opts.get(3) {
+                None => 0.,
+                Some(Text(s)) if s.eq_ignore_ascii_case("both") => 0.,
+                Some(Text(s)) if s.eq_ignore_ascii_case("left") => 1.,
+                Some(Text(s)) if s.eq_ignore_ascii_case("right") => -1.,
+                _ => return Err("invalid buffer side".into()),
+            };
             let n = match opts.first() {
                 Some(v) if name == "st_bufferwithtolerance" => {
                     let tol = real(v)?;
@@ -485,7 +487,12 @@ pub(super) fn eval(name: &str, args: &[Value]) -> ResultOf<Value> {
                 let style = BufferStyle::new((d / R).tan())
                     .line_join(LineJoin::Round(angle))
                     .line_cap(cap);
-                let mut result = project(&g, center, false)?.buffer_with_style(style);
+                let projected = project(&g, center, false)?;
+                let mut result = if side == 0. {
+                    projected.buffer_with_style(style)
+                } else {
+                    sided_buffer(&projected, (d / R).tan(), angle, flat, side)?
+                };
                 let shape = if result.0.len() == 1 {
                     G::Polygon(result.0.remove(0))
                 } else {
@@ -1988,5 +1995,79 @@ fn geographic_large_interior() -> ResultOf<()> {
     let mut expected = vec![Bool(true); 7];
     expected.push(number(181.)?);
     assert_eq!(result.rows, [expected]);
+    Ok(())
+}
+
+// Work in the same tangent plane as the symmetric buffer. Build a strip
+// per segment, fill only the outside joins, then merge in a balanced tree.
+fn sided_buffer(g: &G, radius: f64, step: f64, flat: bool, side: f64) -> ResultOf<geo::MultiPolygon<f64>> {
+    use geo::{BooleanOps, Buffer, Coord, MultiPolygon, algorithm::buffer::{BufferStyle, LineJoin}};
+    let mut pieces = Vec::new();
+    let mut members = Vec::new();
+    parts(g, &mut members);
+    for geom in members {
+        let G::LineString(line) = geom else {
+            pieces.push(geom.buffer_with_style(BufferStyle::new(radius).line_join(LineJoin::Round(step))));
+            continue;
+        };
+        if radius <= 0.0 {continue;}
+        let mut prev: Option<f64> = None;
+        let arc = |center: Coord<f64>, from: f64, sweep: f64| {
+            let count = (sweep.abs()/step).ceil().max(1.) as usize;
+            let mut ring = vec![center];
+            for k in 0..=count {
+                let angle = from + sweep * (k as f64 / count as f64);
+                ring.push(Coord { x:center.x + radius*angle.cos(), y:center.y + radius*angle.sin() });
+            }
+            ring.push(center);
+            Polygon::new(LineString(ring),vec![])
+        };
+        let closed = line.0.first() == line.0.last();
+        let mut first = None;
+        for pair in line.0.windows(2) {
+            let (a,b)=(pair[0],pair[1]);
+            if a==b {continue;}
+            let normal = (b.y-a.y).atan2(b.x-a.x) + side*TAU/4.;
+            first.get_or_insert(normal);
+            let offset = Coord { x: radius*normal.cos(), y:radius*normal.sin() };
+            pieces.push(MultiPolygon(vec![Polygon::new(LineString(vec![a,b,b+offset,a+offset,a]),vec![])]));
+            if let Some(last) = prev {
+                let turn=(normal-last+TAU/2.).rem_euclid(TAU)-TAU/2.;
+                if turn*side < 0. {
+                    pieces.push(MultiPolygon(vec![arc(a,last,turn)]));
+                }
+            } else if !flat && !closed {
+                pieces.push(MultiPolygon(vec![arc(a,normal,side*TAU/4.)]));
+            }
+            prev=Some(normal);
+        }
+        if let (Some(&end),Some(last),Some(start))=(line.0.last(),prev,first) {
+            if closed {
+                let turn=(start-last+TAU/2.).rem_euclid(TAU)-TAU/2.;
+                if turn*side < 0. {pieces.push(MultiPolygon(vec![arc(end,last,turn)]));}
+            } else if !flat {
+                pieces.push(MultiPolygon(vec![arc(end,last,-side*TAU/4.)]));
+            }
+        }
+    }
+    while pieces.len()>1 {
+        let mut iter=pieces.into_iter();
+        pieces=Vec::new();
+        while let Some(left)=iter.next(){
+            pieces.push(if let Some(right)=iter.next(){left.union(&right)}else{left});
+        }
+    }
+    Ok(pieces.pop().unwrap_or_else(||MultiPolygon(Vec::new())))
+}
+
+#[test]
+fn geographic_directional_buffer() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("WITH t AS (SELECT ST_GEOGFROMTEXT('LINESTRING(0 0,0.02 0)') AS l)
+        SELECT ST_CONTAINS(ST_BUFFER(l,100,side=>'LEFT'),ST_GEOGPOINT(0.01,0.0004)),
+        ST_CONTAINS(ST_BUFFER(l,100,side=>'RIGHT'),ST_GEOGPOINT(0.01,0.0004)),
+        ST_CONTAINS(ST_BUFFERWITHTOLERANCE(l,100,1,side=>'RIGHT'),ST_GEOGPOINT(0.01,-0.0004)),
+        ST_AREA(ST_BUFFER(l,100,endcap=>'FLAT',side=>'LEFT')) BETWEEN 221000 AND 223000 FROM t")?;
+    assert_eq!(r.rows,[vec![Bool(true),Bool(false),Bool(true),Bool(true)]]);
     Ok(())
 }
