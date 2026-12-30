@@ -573,73 +573,109 @@ mod tests {
 // Products and signed moment sums are kept as wide decimal coefficients.
 // Subtract the two terms before converting the result to floating point.
 #[derive(Default)]
-struct SignedSum{
-    magnitude:Mag,
-    negative:bool,
+struct SignedSum {
+    magnitude: Mag,
+    negative: bool,
 }
-impl SignedSum{
-    fn add(&mut self,n:&[u8],negative:bool){
-        accumulate(&mut self.magnitude,&mut self.negative,n,negative);
+impl SignedSum {
+    fn add(&mut self, n: &[u8], negative: bool) {
+        accumulate(&mut self.magnitude, &mut self.negative, n, negative);
     }
-    fn product(&mut self,x:&Numeric,y:&Numeric){
-        self.add(&mul(&x.digits,&y.digits),x.negative!=y.negative)
+    fn product(&mut self, x: &Numeric, y: &Numeric) {
+        self.add(&mul(&x.digits, &y.digits), x.negative != y.negative)
     }
-    fn central(&self,x:&Self,y:&Self,n:&[u8],scale:usize)->f64{
-        let mut raw=mul(&self.magnitude,n);
-        let mut neg=self.negative;
-        accumulate(&mut raw,&mut neg,&mul(&x.magnitude,&y.magnitude),x.negative==y.negative);
-        if raw.is_empty(){return 0.0}
-        let value=raw.iter().rev().fold(0.0,|n,d|n*10.0+f64::from(*d))/10.0_f64.powi((scale*2)as i32);
-        if neg{-value}else{value}
+    fn central(&self, x: &Self, y: &Self, n: &[u8], scale: usize) -> f64 {
+        let mut raw = mul(&self.magnitude, n);
+        let mut neg = self.negative;
+        accumulate(
+            &mut raw,
+            &mut neg,
+            &mul(&x.magnitude, &y.magnitude),
+            x.negative == y.negative,
+        );
+        if raw.is_empty() {
+            return 0.0;
+        }
+        let value = raw.iter().rev().fold(0.0, |n, d| n * 10.0 + f64::from(*d))
+            / 10.0_f64.powi((scale * 2) as i32);
+        if neg { -value } else { value }
     }
 }
 #[derive(Default)]
-pub(super) struct DecimalMoments{
-    big:bool,x:SignedSum,y:SignedSum,xx:SignedSum,yy:SignedSum,xy:SignedSum,
+pub(super) struct DecimalMoments {
+    big: bool,
+    x: SignedSum,
+    y: SignedSum,
+    xx: SignedSum,
+    yy: SignedSum,
+    xy: SignedSum,
 }
-fn coefficient(n:usize)->Mag{n.to_string().bytes().rev().map(|b|b-b'0').collect()}
-impl DecimalMoments{
-    pub(super) fn push(&mut self,x:&Numeric,y:Option<&Numeric>){
-        self.big=x.big;
-        self.x.add(&x.digits,x.negative);
-        self.xx.product(x,x);
-        if let Some(y)=y{
-            self.y.add(&y.digits,y.negative);
-            self.yy.product(y,y);
-            self.xy.product(x,y);
+fn coefficient(n: usize) -> Mag {
+    n.to_string().bytes().rev().map(|b| b - b'0').collect()
+}
+impl DecimalMoments {
+    pub(super) fn push(&mut self, x: &Numeric, y: Option<&Numeric>) {
+        self.big = x.big;
+        self.x.add(&x.digits, x.negative);
+        self.xx.product(x, x);
+        if let Some(y) = y {
+            self.y.add(&y.digits, y.negative);
+            self.yy.product(y, y);
+            self.xy.product(x, y);
         }
     }
-    pub(super) fn finish(&self,name:&str,count:i64)->f64{
-        let n=coefficient(count as usize);
-        let scale=scale(self.big);
-        let divisor=(count*(count-i64::from(name.ends_with("_samp")))) as f64;
-        let xx=self.xx.central(&self.x,&self.x,&n,scale);
-        if name.starts_with("var_"){return xx/divisor}
-        if name.starts_with("stddev_"){return (xx/divisor).sqrt()}
-        let xy=self.xy.central(&self.x,&self.y,&n,scale);
-        if name=="corr"{xy/(xx*self.yy.central(&self.y,&self.y,&n,scale)).sqrt()}else{xy/divisor}
+    pub(super) fn finish(&self, name: &str, count: i64) -> f64 {
+        let n = coefficient(count as usize);
+        let scale = scale(self.big);
+        let divisor = (count * (count - i64::from(name.ends_with("_samp")))) as f64;
+        let xx = self.xx.central(&self.x, &self.x, &n, scale);
+        if name.starts_with("var_") {
+            return xx / divisor;
+        }
+        if name.starts_with("stddev_") {
+            return (xx / divisor).sqrt();
+        }
+        let xy = self.xy.central(&self.x, &self.y, &n, scale);
+        if name == "corr" {
+            xy / (xx * self.yy.central(&self.y, &self.y, &n, scale)).sqrt()
+        } else {
+            xy / divisor
+        }
     }
 }
 impl Numeric {
-    pub(super) fn rank(&self,len:usize)->ResultOf<(usize,Self)>{
-        if self.negative||*self>Self::parse("1",self.big)?{return Err("invalid percentile".into())}
-        let mut digits=mul(&self.digits,&coefficient(len));
-        let scale=scale(self.big);
-        let integer=digits.iter().skip(scale).rev().fold(0usize,|n,d|10*n+usize::from(*d));
+    pub(super) fn rank(&self, len: usize) -> ResultOf<(usize, Self)> {
+        if self.negative || *self > Self::parse("1", self.big)? {
+            return Err("invalid percentile".into());
+        }
+        let mut digits = mul(&self.digits, &coefficient(len));
+        let scale = scale(self.big);
+        let integer = digits
+            .iter()
+            .skip(scale)
+            .rev()
+            .fold(0usize, |n, d| 10 * n + usize::from(*d));
         digits.truncate(scale);
-        Ok((integer,Self::checked(digits,false,self.big)?))
+        Ok((integer, Self::checked(digits, false, self.big)?))
     }
-    pub(super) fn zero(&self)->bool{self.digits.is_empty()}
-    pub(super) fn interpolate(&self,other:&Self,fraction:&Self)->ResultOf<Self>{
-        let big=self.big||other.big||fraction.big;
-        let mut unit=vec![1];
-        shift(&mut unit,scale(big));
-        let f=fraction.wide(big);
-        sub(&mut unit,&f);
-        let mut result=mul(&self.wide(big),&unit);
-        let mut negative=self.negative;
-        accumulate(&mut result,&mut negative,&mul(&other.wide(big),&f),other.negative);
-        cut(&mut result,scale(big),true,false);
-        Self::checked(result,negative,big)
+    pub(super) fn zero(&self) -> bool {
+        self.digits.is_empty()
+    }
+    pub(super) fn interpolate(&self, other: &Self, fraction: &Self) -> ResultOf<Self> {
+        let big = self.big || other.big || fraction.big;
+        let mut unit = vec![1];
+        shift(&mut unit, scale(big));
+        let f = fraction.wide(big);
+        sub(&mut unit, &f);
+        let mut result = mul(&self.wide(big), &unit);
+        let mut negative = self.negative;
+        accumulate(
+            &mut result,
+            &mut negative,
+            &mul(&other.wide(big), &f),
+            other.negative,
+        );
+        cut(&mut result, scale(big), true, false);
+        Self::checked(result, negative, big)
     }
 }

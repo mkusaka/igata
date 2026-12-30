@@ -509,7 +509,7 @@ SELECT normalize('1')	STRING
 SELECT normalize_and_casefold('1')	STRING
 SELECT nth_value(1,1) OVER (ORDER BY x) FROM UNNEST([1,2]) x	<T1>
 SELECT ntile(1) OVER (ORDER BY x) FROM UNNEST([1,2]) x	INT64
-SELECT nullif(1,1)	<T1>
+SELECT nullif(1,2)	<T1>
 SELECT nulliferror(1)	<T1>
 SELECT nullifzero(1)	INT64
 SELECT nullifzero(BIGNUMERIC '1')	BIGNUMERIC

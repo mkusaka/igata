@@ -191,6 +191,22 @@ operations. Prepared plans retain the provider selected at analysis time.
 retain INT32, UINT32, UINT64 and FLOAT in literal decoding, table schemas,
 CLI input and output, bit casts, JSON scalar and array conversions.
 Unsigned integer sums use a wider accumulator and check the final range.
+Bitwise SQL aggregates support INT32, UINT32 and UINT64, plus BYTES with
+STRICT or PAD mode. Indexed window reductions use the same operators as
+grouped queries. FLOAT vector functions and elementwise sums widen to DOUBLE.
+
+[The overload matrix](../scripts/workloads/googlesql_overloads.tsv)
+contains 768 distinct SQL queries and expected result categories. The
+typed_overload_matrix test submits each through the translated analyzer
+and requires a non-NULL result. It checks concrete native result types.
+Generic and nested type parameters have separate value assertions in the
+focused tests. This is a dispatch regression check, not a semantic oracle.
+
+Decimal variances and covariance use signed coefficient products with
+wide accumulation. Subtraction precedes conversion to floating point to
+preserve small differences between large values. Decimal percentiles
+compute ranks and interpolation weights with fixed-point arithmetic.
+Undefined correlations return IEEE NaN.
 
 [Protocol buffer conversions](../scripts/workloads/googlesql_proto.rs)
 support TO_PROTO and FROM_PROTO on scalar wrappers and well-known date,
