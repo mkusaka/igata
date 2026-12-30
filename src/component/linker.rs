@@ -55,7 +55,7 @@ pub(super) struct Linker<'a> {
     data_count: u32,
     element_count: u32,
     imports: BTreeMap<usize, (u32, u32)>,
-    direct: Vec<direct::Direct>,
+    direct: BTreeMap<u64, direct::Direct>,
     pub exports: FunctionExports,
     pub public_items: Vec<(&'a str, ExternalKind, u32)>,
     pub start: Option<Symbol>,
