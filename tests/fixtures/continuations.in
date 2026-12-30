@@ -10,6 +10,6 @@ fn main() {
     assert_eq!(g.export_fresh(), Ok(37));
     assert_eq!(g.export_reuse(), Err(InvalidReference));
     assert_eq!(g.export_empty(), Err(NullReference));
-    assert_eq!(g.export_unhandled(), Err(UncaughtException(0)));
+    assert_eq!(g.export_unhandled(), Err(UnhandledSuspension(0)));
     assert_eq!(g.export_run(), Ok(20));
 }

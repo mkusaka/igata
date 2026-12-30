@@ -4,7 +4,11 @@ use std::borrow::Cow;
 use wast::lexer::{Lexer, TokenKind};
 
 pub fn normalize(text: &str) -> Result<Cow<'_, str>, String> {
-    if !text.contains("try") && !text.contains("\\u{") && !text.contains("tag") {
+    if !text.contains("try")
+        && !text.contains("\\u{")
+        && !text.contains("tag")
+        && !text.contains("acq_rel") && !text.contains("thread.")
+    {
         return Ok(Cow::Borrowed(text));
     }
     struct Frame<'a> {
@@ -25,6 +29,14 @@ pub fn normalize(text: &str) -> Result<Cow<'_, str>, String> {
         let token = token.map_err(|e| e.to_string())?;
         let at = token.offset;
         let word = token.src(text);
+        if word == "thread.spawn" {
+            edits.push((at,at+word.len(),"thread.spawn-ref"));
+        } else if word == "thread.hw_concurrency" {
+            edits.push((at,at+word.len(),"thread.available-parallelism"));
+        }
+        if word == "acq_rel" {
+            edits.push((at, at + word.len(), "acqrel"));
+        }
         match token.kind {
             TokenKind::Whitespace | TokenKind::LineComment | TokenKind::BlockComment => continue,
             TokenKind::LParen => stack.push(Frame {

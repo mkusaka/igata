@@ -219,7 +219,7 @@ impl<'a> Linker<'a> {
         let mut tables = enc::TableSection::new();
         // The table section precedes defined globals. A formerly imported
         // immutable function reference can now refer to a later global.
-        let mut constant_functions = BTreeMap::new();
+        let mut constants = BTreeMap::new();
         let mut memories = enc::MemorySection::new();
         let mut tags = enc::TagSection::new();
         let mut globals = enc::GlobalSection::new();
@@ -329,19 +329,20 @@ impl<'a> Linker<'a> {
                         for table in s {
                             let table = table?;
                             if let wasmparser::TableInit::Expr(expr) = &table.init {
-                                let mut ops = expr.get_operators_reader();
-                                if let wasmparser::Operator::GlobalGet { global_index } =
-                                    ops.read()?
-                                    && matches!(ops.read()?, wasmparser::Operator::End)
-                                    && let Some(&func) =
-                                        constant_functions.get(&map.global_index(global_index)?)
-                                {
-                                    tables.table_with_init(
-                                        map.table_type(table.ty)?,
-                                        &enc::ConstExpr::ref_func(func),
-                                    );
-                                    continue;
+                                let mut init = vec![];
+                                for op in expr.get_operators_reader() {
+                                    let op = op?;
+                                    match op {
+                                        wasmparser::Operator::End => break,
+                                        wasmparser::Operator::GlobalGet {global_index} => {
+                                            let id=map.global_index(global_index)?;
+                                            init.push(constants.get(&id).cloned().ok_or("table initializer needs a relocatable immutable constant")?);
+                                        }
+                                        _ => init.push(map.instruction(op)?),
+                                    }
                                 }
+                                tables.table_with_init(map.table_type(table.ty)?, &enc::ConstExpr::extended(init));
+                                continue;
                             }
                             map.parse_table(&mut tables, table)?;
                         }
@@ -352,13 +353,11 @@ impl<'a> Linker<'a> {
                         for g in s {
                             let g = g?;
                             let mut ops = g.init_expr.get_operators_reader();
-                            if !g.ty.mutable
-                                && let wasmparser::Operator::RefFunc { function_index } =
-                                    ops.read()?
-                                && matches!(ops.read()?, wasmparser::Operator::End)
-                            {
-                                constant_functions
-                                    .insert(globals.len(), map.function_index(function_index)?);
+                            if !g.ty.mutable {
+                                let value = ops.read()?;
+                                if matches!(value, wasmparser::Operator::I32Const {..} | wasmparser::Operator::I64Const {..} | wasmparser::Operator::RefFunc {..} | wasmparser::Operator::RefNull {..}) && matches!(ops.read()?, wasmparser::Operator::End) {
+                                    constants.insert(globals.len(),map.instruction(value)?);
+                                }
                             }
                             map.parse_global(&mut globals, g)?;
                         }

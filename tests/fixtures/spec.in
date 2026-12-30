@@ -2,6 +2,7 @@ use igata_guest::{Host, Instance, Limits, Trap};
 
 // The specification environment supplies a printing import with no results.
 // The try_table fixture also binds a stateless, no-argument throwing import.
+#[derive(Clone)]
 struct Spectest(Option<u32>);
 impl Host for Spectest {
     fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
@@ -84,9 +85,23 @@ fn main() {
             Err(Trap::UncaughtException(tag))
         );
     }
+    let mut workers = std::collections::BTreeMap::new();
     for line in include_str!("../cases.txt").lines() {
         let mut fields = line.split('\t');
         let name = fields.next().unwrap();
+        if name == "spawn" {
+            let id = fields.next().unwrap();
+            let export = fields.next().unwrap();
+            let mut child = guest.fork();
+            let worker = std::thread::spawn(move || child.invoke(export, &[]));
+            assert!(workers.insert(id, worker).is_none());
+            continue;
+        }
+        if name == "wait" {
+            let worker = workers.remove(fields.next().unwrap()).unwrap();
+            worker.join().unwrap().unwrap();
+            continue;
+        }
         if name == "get-struct" {
             let i: usize = fields.next().unwrap().parse().unwrap();
             assert!(guest.rt.heap.is_struct(guest.rt.globals[i]));
@@ -121,6 +136,8 @@ fn main() {
             "integer divide by zero" => actual == Err(Trap::IntegerDivisionByZero),
             "integer overflow" => actual == Err(Trap::IntegerOverflow),
             "invalid conversion to integer" => actual == Err(Trap::InvalidConversionToInteger),
+            "suspension" => matches!(actual, Err(Trap::UnhandledSuspension(_))),
+            "null function reference" if option_env!("IGATA_SPEC_CASE") == Some("stack-cont") => actual == Err(Trap::NullReference),
             "exception" => matches!(actual, Err(Trap::UncaughtException(_))),
             "invoke" => actual.is_ok(),
             "out of bounds array access" => actual == Err(Trap::ArrayOutOfBounds),
@@ -172,4 +189,5 @@ fn main() {
         };
         assert!(ok, "{line} returned {actual:?}");
     }
+    assert!(workers.is_empty());
 }
