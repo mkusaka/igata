@@ -668,7 +668,11 @@ pub(super) fn lower(
                 terminated = true;
             }
             ThrowRef => {
-                write!(out, "return {finish}(Step::Throw(x[{a}],{}));", i + 1)?;
+                write!(
+                    out,
+                    "if x[{a}]==u64::MAX{{return Err(Trap::NullReference)}}return {finish}(Step::Throw(x[{a}],{}));",
+                    i + 1
+                )?;
                 terminated = true
             }
 
@@ -1244,7 +1248,8 @@ fn vector(m: &Module, out: &mut String, raw: &[u8], h: usize) -> Res<()> {
                 | 0x75
                 | 0x7a
                 | 0x94
-                | 0xe0..=0x104
+                | 0xe0..=0xff
+                | 0x101..=0x104
                 | 0x10d..=0x110 => {
                     format!("simd::float_lanes::<{op}>({},{})?", arg(0), arg(1))
                 }
