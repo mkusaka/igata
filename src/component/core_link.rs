@@ -106,7 +106,7 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
     use wasmparser::{TypeRef, types::EntityType};
     let mut validator = Validator::new_with_features(WasmFeatures::all());
     let mut instances = BTreeMap::<_, BTreeMap<_, EntityType>>::new();
-    let mut exact_seen = false;
+    let mut needs_core_rules = false;
     for (name, module) in providers
         .iter()
         .copied()
@@ -115,6 +115,7 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
         let types = validator.validate_all(module)?;
         let t = types.as_ref();
         let mut dynamic = vec![];
+        let mut fields = BTreeSet::new();
         let mut tables = 0;
         let mut globals = 0;
         let mut exports = BTreeMap::new();
@@ -123,6 +124,10 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
                 Payload::ImportSection(s) => {
                     for imp in s.into_imports() {
                         let imp = imp?;
+                        // Component imports require unique fields. A core
+                        // module may bind the same field at several types.
+                        // Check each requested type against the same object.
+                        needs_core_rules |= !fields.insert((imp.module, imp.name));
                         let Some(&actual) = instances.get(imp.module).and_then(|m| m.get(imp.name))
                         else {
                             return Ok(false);
@@ -152,7 +157,7 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
                         let EntityType::Func(actual) = actual else {
                             return Ok(false);
                         };
-                        exact_seen |= exact;
+                        needs_core_rules |= exact;
                         let required = t.core_type_at_in_module(idx);
                         let mut ty = actual;
                         while ty != required {
@@ -190,7 +195,7 @@ fn dynamic_functions<'a>(providers: &[(&'a str, &'a [u8])], consumer: &'a [u8]) 
         // Preserve the canonical type arena across distinct module index spaces.
         validator.reset();
     }
-    Ok(exact_seen)
+    Ok(needs_core_rules)
 }
 
 fn compatible(

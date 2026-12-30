@@ -24,6 +24,16 @@ fn argument(value: WastArg<'_>) -> Option<u128> {
 
 fn expected(value: WastRet<'_>) -> Option<String> {
     Some(match value {
+        WastRet::Core(Ret::Either(choices)) => {
+            let patterns = choices
+                .into_iter()
+                .map(|v| expected(WastRet::Core(v)))
+                .collect::<Option<Vec<_>>>()?;
+            if patterns.is_empty() {
+                return None;
+            }
+            patterns.join("|")
+        }
         WastRet::Core(Ret::V128(pattern)) => {
             let v = match pattern {
                 Pattern::I8x16(x) => V::I8x16(x),
@@ -53,7 +63,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
         WastRet::Core(Ret::RefI31) => "i31".into(),
         WastRet::Core(Ret::RefNull(_)) => u64::MAX.to_string(),
         WastRet::Core(Ret::RefExtern(Some(n))) => n.to_string(),
-        WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None)) => "nonnull".into(),
+        WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None) | Ret::RefAny) => "nonnull".into(),
         WastRet::Core(Ret::I32(n)) => (n as u32).to_string(),
         WastRet::Core(Ret::I64(n)) => (n as u64).to_string(),
         WastRet::Core(Ret::F32(Nan::Value(n))) => n.bits.to_string(),
@@ -66,12 +76,30 @@ fn expected(value: WastRet<'_>) -> Option<String> {
     })
 }
 
+fn link_script(name: &str) -> bool {
+    name.starts_with("link-")
+        || matches!(
+            name,
+            "data1" | "exports" | "extern" | "imports0" | "imports2" | "imports3" | "linking0" | "linking2" | "linking3" | "load1" | "memory" | "memory64" | "memory64-imports" | "memory_grow" | "memory_grow64" | "memory_size_import" | "store2" | "store1" | "table64" | "table" | "table_grow64" | "table_grow" | "type-equivalence" | "type-rec" | "type-subtyping" | "tag" | "ref_func" | "table_init" | "table_init64" | "simd_linking"
+        )
+}
+
 fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     use WastDirective::*;
     let buf = parser::ParseBuffer::new(source).unwrap();
     let script = parser::parse::<Wast<'_>>(&buf).unwrap();
     let input = dir.join("input.wasm");
     let out = dir.join(name);
+    let options = igata::Options {
+        // Core 3 requires a subtype. The descriptor proposal only checks
+        // that both branch types belong to the same hierarchy.
+        wasm_profile: if matches!(name, "br_on_cast" | "br_on_cast_fail" | "tag") {
+            "core3".into()
+        } else {
+            String::new()
+        },
+        ..Default::default()
+    };
     let mut lines = String::new();
     let mut invoked = 0;
     let mut negative = 0;
@@ -112,13 +140,13 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 continue;
             }
             #[cfg(feature = "components")]
-            Register { name: alias, .. } if name.starts_with("link-") => {
+            Register { name: alias, .. } if link_script(name) => {
                 assert!(!current.is_empty());
                 providers.push((alias, current.clone()));
                 continue;
             }
             #[cfg(feature = "components")]
-            AssertUnlinkable { mut module, .. } if name.starts_with("link-") => {
+            AssertUnlinkable { mut module, .. } if link_script(name) => {
                 let bytes = module.encode().unwrap();
                 wasmparser::Validator::new_with_features(wasmparser::WasmFeatures::all())
                     .validate_all(&bytes)
@@ -134,7 +162,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 negative += 1;
                 continue;
             }
-            ModuleDefinition(mut module) if name.starts_with("link-") => {
+            ModuleDefinition(mut module) if link_script(name) => {
                 let bytes = module.encode().unwrap();
                 fs::write(&input, bytes).unwrap();
                 igata::compile(&input, &dir.join("definition")).unwrap();
@@ -162,7 +190,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     },
                 results,
                 ..
-            } if name.starts_with("link-") => {
+            } if link_script(name) => {
                 assert!(matches!(
                     results.as_slice(),
                     [WastRet::Core(Ret::RefStruct)]
@@ -192,7 +220,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 }
                 let bytes = module.encode().unwrap();
                 #[cfg(feature = "components")]
-                let bytes = if name.starts_with("link-") {
+                let bytes = if link_script(name) {
                     current = bytes;
                     let inputs = providers
                         .iter()
@@ -208,14 +236,15 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                 exported = tag_export;
                 imported = registered.then_some(tag_import.unwrap_or(u32::MAX));
                 fs::write(&input, bytes).unwrap();
-                igata::compile(&input, &out).unwrap_or_else(|err| panic!("{name}:{line}: {err}"));
+                igata::generate(&input, &out, &options)
+                    .unwrap_or_else(|err| panic!("{name}:{line}: {err}"));
                 continue;
             }
             AssertInvalid { mut module, .. } | AssertMalformed { mut module, .. } => {
                 if let Ok(bytes) = module.encode() {
                     fs::write(&input, bytes).unwrap();
                     assert!(
-                        igata::compile(&input, &dir.join("invalid")).is_err(),
+                        igata::generate(&input, &dir.join("invalid"), &options).is_err(),
                         "{name}:{line} accepted invalid input"
                     );
                 }
@@ -274,19 +303,16 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         unsupported, 0,
         "new unsupported directives in pinned scripts"
     );
+    // Validation-only suites can finish without producing a guest.
     assert!(
-        invoked > 0
-            || ((name.starts_with("stack-validation") || name == "link-custom-page-sizes-invalid")
-                && negative > 0)
-            || matches!(
-                name,
-                "desc-array_new_exact"
-                    | "desc-binary-descriptors"
-                    | "desc-descriptors"
-                    | "desc-exact"
-            )
+        invoked + negative > 0 || out.exists(),
+        "empty script {name}"
     );
-    execute_module(&out, name, &lines, imported, registration);
+    if out.exists() {
+        execute_module(&out, name, &lines, imported, registration);
+    } else {
+        assert_eq!(invoked, 0, "invocation without a module in {name}");
+    }
     (invoked, negative)
 }
 

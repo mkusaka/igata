@@ -5,6 +5,14 @@ use igata_guest::{Host, Instance, Limits, Trap};
 struct Spectest(Option<u32>);
 impl Host for Spectest {
     fn global(&mut self, module: &str, name: &str) -> Result<u64, Trap> {
+        if module == "spectest" {
+            return match name {
+                "global_i32" | "global_i64" => Ok(666),
+                "global_f32" => Ok(666.6_f32.to_bits() as u64),
+                "global_f64" => Ok(666.6_f64.to_bits()),
+                _ => Err(Trap::UnknownImport),
+            };
+        }
         if (module, name) != ("env", "g") {
             return Err(Trap::UnknownImport);
         }
@@ -20,7 +28,9 @@ impl Host for Spectest {
         _: &mut [u8],
     ) -> Result<Vec<u64>, Trap> {
         match (module, name, args.len()) {
-            ("spectest", "print_i32_f32", 2) => Ok(Vec::new()),
+            ("spectest", "print", 0)
+            | ("spectest", "print_i32" | "print_i64" | "print_f32" | "print_f64", 1)
+            | ("spectest", "print_i32_f32" | "print_f64_f64", 2) => Ok(Vec::new()),
             ("test", "throw", 0) => Err(self
                 .0
                 .map(Trap::HostException)
@@ -31,6 +41,9 @@ impl Host for Spectest {
 }
 
 fn matches_value(expected: &str, actual: u128) -> bool {
+    if expected.contains('|') {
+        return expected.split('|').any(|alternative| matches_value(alternative, actual));
+    }
     if let Some((kind, lanes)) = expected.split_once(':') {
         let width = if kind == "f32" { 32 } else { 64 };
         return lanes
@@ -124,6 +137,9 @@ fn main() {
             "out of bounds table access" => actual == Err(Trap::TableOutOfBounds),
             "indirect call type mismatch" => actual == Err(Trap::IndirectCallTypeMismatch),
             "null reference" | "null function reference" | "uninitialized element" => {
+                actual == Err(Trap::UninitializedElement)
+            }
+            message if message.starts_with("uninitialized element ") => {
                 actual == Err(Trap::UninitializedElement)
             }
             "undefined element" => actual == Err(Trap::TableOutOfBounds),
