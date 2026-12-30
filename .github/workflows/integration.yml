@@ -1,0 +1,30 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-binding-symbols]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          curl -fsSL --retry 3 https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql_wazero.go -o binding.go
+          echo '1e38d55274b2c5146d19ace4450d9ec893b37f1a72872385fd6dbdca01ea525e  binding.go' | sha256sum --check --status
+          python3 - <<'PY'
+          import re
+          data = open("binding.go").read()
+          print("STATS", len(data), data.count("func "),data.count("w_"),data.count("w_1570"),data.count("FEATURE_"), data.count("Geography"))
+          for k in ["w_1570", "w_10_19","_1570","ValueProto","FEATURE_","Geography","AsProto","ResolvedGetProtoField","KindInt64","SimpleCatalog","ExportedFunction"]:
+              i=data.find(k)
+              if i>=0:print("TOKEN",k,re.sub(r"[^a-zA-Z_0-9., =():]"," ",data[max(i-92,0):i+112]))
+          for i,l in enumerate(data.splitlines()):
+              if re.match(r"^func .*?(?:Geography|GraphElementType|ResolvedGetProtoField|GraphElementTable|Uuid|UUID|TO_PROTO|_TypeKind|ResolvedGraphScan|ResolvedGraphNodeScan|SimplePropertyGraph|ResolvedMakeProto|ResolvedGetProtoFieldExpr)",l):
+                  print("METHOD",i+1,l[:205])
+          PY
