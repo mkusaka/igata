@@ -39,6 +39,16 @@ fn main() {
     assert!(matches!(host.canonical_poll(token, true), Ok(C::Cancelled)));
     assert!(matches!(host.canonical_poll(token, false), Err(Trap::InvalidReference)));
     let C::Pending(token) = host.canonical_start(POLL, BLOCK, std::slice::from_ref(&a)).unwrap() else { panic!() };
+    // The existing one-handle wait counts against the aggregate bound.
+    let large = [V::List(vec![b.clone(); 65535])];
+    let C::Pending(many) = host.canonical_start(POLL, "poll", &large).unwrap() else { panic!() };
+    assert!(matches!(host.canonical_start(POLL, "poll", &items), Err(Trap::ResourceLimitExceeded)));
+    assert!(matches!(host.canonical_poll(many, true), Ok(C::Cancelled)));
+    let dropped = timer(&mut host, 150);
+    let C::Pending(expired) = host.canonical_start(POLL, BLOCK, std::slice::from_ref(&dropped)).unwrap() else { panic!() };
+    host.canonical("resource-drop", "0", &[dropped]).unwrap();
+    assert!(matches!(host.canonical_poll(expired, false), Err(Trap::InvalidReference)));
+    assert!(matches!(host.canonical_poll(expired, true), Err(Trap::InvalidReference)));
     let mut vm = Instance::new(host, Limits::default()).unwrap();
     let C::Pending(first) = vm.component_start("io#poll", &items).unwrap() else { panic!() };
     let C::Pending(second) = vm.component_start("io#poll", &items).unwrap() else { panic!() };

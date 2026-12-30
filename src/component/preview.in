@@ -36,6 +36,11 @@ enum Resource {
     Entries(usize),
 }
 
+enum PreviewPoll {
+    Ready(Option<V>),
+    WaitUntil(u64),
+}
+
 impl Default for Preview2 {
     fn default() -> Self {
         Self {
@@ -61,6 +66,13 @@ impl Default for Preview2 {
 }
 
 impl Preview2 {
+    fn interface(iface: &str) -> R<&str> {
+        match iface.split_once('@') {
+            Some((id, v)) if v.starts_with("0.2.") => Ok(id),
+            Some(_) => Err(Trap::UnknownImport),
+            None => Ok(iface),
+        }
+    }
     fn own(&mut self, r: Resource) -> R<V> {
         if self.resources.len() >= 65536 {
             return Err(LIMIT);
@@ -86,7 +98,7 @@ impl Preview2 {
     }
     // Read the clock at most once so equal deadlines and duplicate handles
     // cannot disagree within one poll. Validate all handles before waiting.
-    fn poll_items(&self, block: bool, items: &[V]) -> R<Result<Option<V>, u64>> {
+    fn poll_items(&self, block: bool, items: &[V]) -> R<PreviewPoll> {
         if items.is_empty() {
             return Err(BAD);
         }
@@ -109,25 +121,28 @@ impl Preview2 {
                 _ => return Err(BAD),
             }
             if block {
-                return Ok(Ok(None));
+                return Ok(PreviewPoll::Ready(None));
             }
             indices.push(V::Unsigned(i as u64));
         }
         if indices.is_empty() {
-            Ok(Err(first))
+            Ok(PreviewPoll::WaitUntil(first))
         } else {
-            Ok(Ok(Some(V::List(indices))))
+            Ok(PreviewPoll::Ready(Some(V::List(indices))))
         }
     }
     fn wait_poll(&self, block: bool, items: &[V]) -> R<Option<V>> {
         match self.poll_items(block, items)? {
-            Ok(value) => Ok(value),
-            Err(deadline) => {
+            PreviewPoll::Ready(value) => Ok(value),
+            PreviewPoll::WaitUntil(deadline) => {
                 let wait = self.wait_until.ok_or(Trap::UnknownImport)?;
                 if !wait(deadline) {
                     return Err(Trap::UnknownImport);
                 }
-                self.poll_items(block, items)?.map_err(|_| Trap::UnknownImport)
+                match self.poll_items(block, items)? {
+                    PreviewPoll::Ready(value) => Ok(value),
+                    PreviewPoll::WaitUntil(_) => Err(Trap::UnknownImport),
+                }
             }
         }
     }
@@ -145,17 +160,13 @@ impl Host for Preview2 {
         Err(Trap::UnknownImport)
     }
     fn canonical_start(&mut self, iface: &str, name: &str, args: &[V]) -> R<ComponentCall> {
-        let interface = match iface.split_once('@') {
-            Some((id, v)) if v.starts_with("0.2.") => id,
-            Some(_) => return Err(Trap::UnknownImport),
-            None => iface,
-        };
+        let interface = Self::interface(iface)?;
         let (block, items) = match (interface, name, args) {
             ("wasi:io/poll", "[method]pollable.block", [V::Handle(_)]) => (true, args),
             ("wasi:io/poll", "poll", [V::List(items)]) => (false, items.as_slice()),
             _ => return self.canonical(iface, name, args).map(ComponentCall::Ready),
         };
-        if let Ok(value) = self.poll_items(block, items)? {
+        if let PreviewPoll::Ready(value) = self.poll_items(block, items)? {
             return Ok(ComponentCall::Ready(value));
         }
         if items.len() > 65536 - self.pending_items {
@@ -173,8 +184,8 @@ impl Host for Preview2 {
             Ok(ComponentCall::Cancelled)
         } else {
             match self.poll_items(*block, items) {
-                Ok(Err(_)) => return Ok(ComponentCall::Pending(token)),
-                Ok(Ok(value)) => Ok(ComponentCall::Ready(value)),
+                Ok(PreviewPoll::WaitUntil(_)) => return Ok(ComponentCall::Pending(token)),
+                Ok(PreviewPoll::Ready(value)) => Ok(ComponentCall::Ready(value)),
                 Err(trap) => Err(trap),
             }
         };
@@ -184,11 +195,7 @@ impl Host for Preview2 {
     }
     fn canonical(&mut self, iface: &str, name: &str, args: &[V]) -> R<Option<V>> {
         use V::*;
-        let interface = match iface.split_once('@') {
-            Some((id, v)) if v.starts_with("0.2.") => id,
-            Some(_) => return Err(Trap::UnknownImport),
-            None => iface,
-        };
+        let interface = Self::interface(iface)?;
         let ok = |v: V| Case(0, Some(Box::new(v)));
         let closed = || Case(1, Some(Box::new(Case(1, None))));
         let output =
