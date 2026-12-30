@@ -27,7 +27,7 @@ A task can park 4095 explicit cooperative threads. A parallel invocation include
 
 - Validate a callback WAIT handle before returning Pending. A parked callback, stackful waiter or explicit guest thread prevents another invocation from dropping its set.
 - A callback WAIT gives pending cancellation priority over ordinary ready events. Plain waitable-set operations continue to wait for their members. Direct synchronous channel copies remain blocked until the operation makes progress or the peer closes. An asynchronous copy can be cancelled through the endpoint protocol.
-- A pending lower keeps the borrow alive until the terminal subtask is dropped. A terminal host poll trap or unsolicited cancellation has no remaining continuation. Cleanup removes membership, the subtask and its loan counts. The resource fixture tests successful revocation, terminal failure and unsolicited cancellation, then releases the original guest owner.
+- A pending lower keeps the borrow alive until delivery of the terminal event. A terminal host poll trap or unsolicited cancellation has no remaining continuation. Cleanup removes membership, the subtask and its loan counts. The resource fixture tests successful revocation, terminal failure and unsolicited cancellation, then releases the original guest owner.
 - The host owns its I/O. A synchronous host method already executing arbitrary blocking code must cooperate for cancellation to take effect.
 
 The live-input, resource, borrow-scope, gc-queued and gc-mixed-stream guests cover resumable calls and ownership boundaries. See [GC representation details](component-gc-details.md) for channel slots and [measurements](component-gc-performance.md) for performance methodology.
@@ -80,3 +80,21 @@ The linker records exported canonical imports awaiting type capture. Resolving a
 To reproduce the comparison, build both revisions in release mode with components enabled. Set `IGATA_BASE` and `IGATA_BIN` to the two compiler executables and run `python3 scripts/perf-component-link.py` from a revision containing the script.
 
 A subsequent change shares relocated recursion groups by validated definition. The group-count test creates 256 instances, retaining all 512 canonical bindings and only two function type groups. The direct-lifts fixture exercises independent waitable sets and GC list-of-string imports across two child instances and their parent. Sharing this metadata can change emitted type indices. The exact-byte check is for the indexed comparison above.
+
+## Canonical adapter contexts
+
+The [canonical ABI](https://github.com/WebAssembly/component-model/blob/5a1a972d35f3583bc818577cf787ecf21f8bc0a2/design/mvp/CanonicalABI.md) assigns storage to the implicit thread. Reallocation and local destruction run with fresh, zeroed slots. Post-return uses the original implicit thread's values. The scheduler restores the enclosing slots on return and on traps. The [adapter fixture](../tests/guests/adapter-context.wat) exercises both slots during start, allocation, destruction and post-return. It also checks the restricted import set during canonical calls, including resource representation access and rejected waitable creation.
+
+## Polling sparse waitable sets
+
+A reverse index orders waitable IDs within each set. The scheduler snapshots the members before polling because event delivery can change membership. For up to 16 total memberships the snapshot fits inline and the small table can be scanned directly. The [first indexed implementation](https://github.com/mkusaka/igata/actions/runs/52751538076) reduced the 4,096 unrelated member case from 5.49 ms to 71–74 µs per 1,024 polls, but added about 10% overhead with no unrelated members.
+
+A [paired release run](https://github.com/mkusaka/igata/actions/runs/52752580373) compared 0b652f79 with 4f4e5e6c after adding the small-table path. The driver polled one idle member 1,024 times per sample and assigned unrelated members to a second set. Each column gives two medians in microseconds after warmup. The order was baseline, candidate, candidate, baseline.
+
+| Unrelated members | Baseline (µs) | Hybrid (µs) |
+| ---: | ---: | ---: |
+| 0 | 33.49, 33.62 | 32.89, 34.19 |
+| 64 | 86.22, 91.96 | 39.94, 41.82 |
+| 4,096 | 4,205.53, 4,218.83 | 43.97, 46.04 |
+
+These timings measure repeated polling, excluding insertion and removal costs. To reproduce, set `IGATA_BASE` and `IGATA_BIN` to the baseline and candidate compiler executables and run `bash scripts/perf-component-gc.sh wait`.

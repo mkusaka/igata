@@ -1,0 +1,26 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct Message;
+impl Host for Message {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, _: &str, name: &str, _: &[V]) -> Result<Option<V>, Trap> {
+        assert_eq!(name, "message");
+        Ok(Some(V::String("host text".into())))
+    }
+}
+fn main() {
+    let mut vm = Instance::new(Message, Limits::default()).unwrap();
+    let input = [V::String("hello".into())];
+    for n in 1..=32 {
+        assert_eq!(vm.invoke_component("bad-alloc", &input), Err(Trap::InvalidArguments));
+        assert_eq!(vm.invoke_component("bad-post", &[]), Err(Trap::InvalidArguments));
+        assert_eq!(vm.invoke_component("run", &input), Ok(Some(V::Unsigned(0x123456789abcdef0))));
+        assert_eq!(vm.invoke_component("cleanup", &[]), Ok(Some(V::Unsigned(n))));
+        assert_eq!(vm.invoke_component("calls", &[]), Ok(Some(V::Unsigned(2 * n))));
+        let s = &vm.rt.resources.as_ref().unwrap().scheduler;
+        assert_eq!(s.pressure, 0);
+        assert!(s.adapter_context.is_none());
+        assert!(s.sets.is_empty());
+    }
+}

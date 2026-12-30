@@ -26,7 +26,7 @@ impl<H: Host> Instance<H> {
                 }
                 Init::Core(owner, core) => {
                     self.select_component(owner, true)?;
-                    self.invoke(core, &[])?;
+                    self.invoke_adapter(core, &[], [0; 2])?;
                     slots.push(None);
                     continue;
                 }

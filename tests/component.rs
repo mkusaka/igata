@@ -268,6 +268,11 @@ fn spawn_modes_validate_signatures_before_instantiation() {
 }
 
 #[test]
+fn canonical_adapters_isolate_thread_storage() {
+    run_fixture("adapter-context", include_str!("fixtures/adapter-context.in"));
+}
+
+#[test]
 fn direct_gc_tail_calls_resume_with_all_results() {
     run_fixture("gc-direct-poll", include_str!("fixtures/gc-direct-poll.in"));
 }

@@ -477,7 +477,16 @@ impl<H: Host> Instance<H> {
     }
 
     fn nested_canonical(&mut self, name: &str, args: &[u64], allocating: bool) -> R<Vec<u64>> {
-        self.with_suspended(allocating, |vm| vm.invoke(name, args))
+        self.with_suspended(allocating, |vm| vm.invoke_adapter(name, args, [0; 2]))
+    }
+
+    // Realloc and destructor calls have fresh thread storage. Post-return
+    // runs on the original implicit thread after its result is lifted.
+    fn invoke_adapter(&mut self, name: &str, args: &[u64], context: [u64; 2]) -> R<Vec<u64>> {
+        let previous = self.scheduler().adapter_context.replace(context);
+        let result = self.invoke(name, args);
+        self.scheduler().adapter_context = previous;
+        result
     }
     fn with_suspended<U>(
         &mut self,
@@ -710,10 +719,15 @@ impl<H: Host> Instance<H> {
         base: usize,
         count: usize,
     ) -> R<Vec<u64>> {
-        if self.rt.canonical_lock {
+        let index = name.parse::<usize>().map_err(|_| BAD)?;
+        if self.rt.canonical_lock && !matches!(
+            LOWER.get(index),
+            Some(Lower::Rep(_) | Lower::GcRep(_) | Lower::Async(
+                Async::Get(..) | Async::Set(..) | Async::Pressure(_) | Async::Parallelism
+            ))
+        ) {
             return Err(BAD);
         }
-        let index = name.parse::<usize>().map_err(|_| BAD)?;
         self.call_binding(index, base, count, None)
     }
     fn call_binding(
@@ -1009,7 +1023,7 @@ impl<H: Host> Instance<H> {
         };
         if let Some(post) = sig.post {
             self.rt.canonical_lock = true;
-            let returned = self.invoke(post, &raw);
+            let returned = self.invoke_adapter(post, &raw, task.context);
             self.rt.canonical_lock = false;
             returned?;
         }
