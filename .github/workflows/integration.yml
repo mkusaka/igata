@@ -1,0 +1,30 @@
+name: Integration checks
+on:
+  push:
+    branches: [check-sql-enum-columns-abi]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: instabox-medium
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs
+      - run: rustup default stable && rustup component add rustfmt clippy
+      - run: |
+          curl -fsSL --retry 3 https://github.com/goccy/googlesql-wasm/releases/download/v0.5.0/googlesql_wazero.go -o binding.go
+          echo '1e38d55274b2c5146d19ace4450d9ec893b37f1a72872385fd6dbdca01ea525e  binding.go' | sha256sum --check --status
+          python3 - <<'PY'
+          import re
+          lines=open("binding.go").read().splitlines()
+          for i,l in enumerate(lines):
+              if not l.startswith("func "):continue
+              sig=l.split("{")[0]
+              if not re.search(r"TypeFactory\) MakeEnum|DescriptorPool\) FindEnumType|ValueProto\) (EnumValue|HasEnumValue)|Googlesql_Type\) (AsEnum|IsEnum)|EnumType\) EnumDescriptor|BuiltinFunctionOptions\)|BuiltinFunctionOptionsGeneric",sig):continue
+              m=re.search(r"invokeMethod\((\d+),\s*(\d+)\b","\n".join(lines[i+1:i+26]))
+              if m and ("Untracked" not in sig and "Clear" not in sig and "ProtoProto" not in sig and "Mutable" not in sig and "Accept" not in sig and "Release" not in sig):
+                  print("METHOD","w_"+m[1]+"_"+m[2],sig[:300])
+          PY
