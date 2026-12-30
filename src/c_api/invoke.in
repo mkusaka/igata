@@ -1,9 +1,19 @@
 // The C ABI already owns fixed-size input and output storage. Enter by
 // validated function index and copy results out of the reusable registers.
 impl<H:Host> Instance<H> {
+    fn trace_frames(&self) -> impl Iterator<Item = (usize,usize)> + '_ {
+        std::iter::once((self.rt.trace_id,self.rt.trace_pc))
+            .chain(self.frames.iter().rev().map(|&(id,_,resume)| (id,resume.saturating_sub(1))))
+    }
+    fn record_throw(&mut self, ex: u64) {
+        if self.rt.trace_ex.as_ref().map(|pair| pair.0) != Some(ex) {
+            self.rt.trace_ex = Some((ex,self.trace_frames().collect()));
+        }
+    }
     #[doc(hidden)]
     pub fn invoke_capi<const N: usize>(
         &mut self, id: usize, count: usize, words: &mut [u64; N], high: &mut [u64; N],
+        mut report: impl FnMut(usize,usize),
     ) -> Result<u32, Trap> {
         let f = FUNCS.get(id).ok_or(Trap::UnknownExport)?;
         if count != f.params || count > words.len() || f.results > words.len() {
@@ -17,7 +27,16 @@ impl<H:Host> Instance<H> {
             self.high.resize(count, 0);
             for &i in f.vector_params { self.high[i] = high[i]; }
         }
+        self.rt.trace_ex = None;
         let result = self.dispatch_mode::<true>(id, 0, 0);
+        let thrown = self.rt.trace_ex.take();
+        if let Err(error) = &result {
+            if let (Trap::UncaughtException(_), Some((_, frames))) = (error, thrown) {
+                for (id,pc) in frames { report(id,pc); }
+            } else {
+                for (id,pc) in self.trace_frames() { report(id,pc); }
+            }
+        }
         let returned = self.finish_execution(result)?;
         let low = if returned.is_empty() { &self.values[..f.results] } else { &returned[..] };
         if low.len() != f.results { return Err(Trap::InvalidArguments); }

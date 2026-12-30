@@ -29,7 +29,8 @@ typedef igata_packet_t (*igata_dispatch_t)(uintptr_t, uintptr_t, uint64_t, size_
 igata_status_t igata_abi_new(igata_limits_t, uintptr_t, igata_dispatch_t, uintptr_t);
 igata_status_t igata_abi_control(uint64_t, uint32_t, uint64_t);
 void igata_abi_drop(uint64_t);
-igata_packet_t igata_abi_call(uint64_t, size_t, igata_packet_t, uintptr_t);
+typedef void (*igata_trace_callback_t)(uintptr_t, uintptr_t, uint32_t, size_t, size_t);
+igata_packet_t igata_abi_call(uint64_t, size_t, igata_packet_t, uintptr_t, uintptr_t, igata_trace_callback_t);
 igata_status_t igata_abi_memory(uint64_t, size_t, uint64_t, uint32_t, uint32_t, uint64_t);
 typedef struct { uint64_t lo, hi; uint32_t error; } igata_words_t;
 igata_status_t igata_abi_memory_new(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
@@ -116,12 +117,20 @@ typedef byte_t wasm_byte_t;
 typedef struct { size_t size; byte_t *data; } wasm_byte_vec_t;
 typedef wasm_byte_vec_t wasm_name_t;
 typedef wasm_name_t wasm_message_t;
+static inline void wasm_instance_delete(wasm_instance_t *);
+static inline wasm_instance_t *wasm_instance_copy(const wasm_instance_t *instance) {
+    wasm_instance_t *copy = (wasm_instance_t *)instance;
+    if (copy) ++copy->refs;
+    return copy;
+}
+/* frames */
 typedef struct {
     uint32_t code;
     uint8_t owned;
     wasm_message_t text;
     uint64_t tag, owner;
     wasm_val_vec_t payload;
+    wasm_frame_vec_t trace;
 } wasm_trap_t;
 
 typedef struct {
@@ -215,7 +224,7 @@ static inline const char *igata_error(uint32_t code) {
 }
 static inline wasm_trap_t *igata_trap(uint32_t code) {
     wasm_trap_t *t = (wasm_trap_t *)malloc(sizeof *t);
-    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}, 0, 0, {0, NULL}};
+    static wasm_trap_t allocation_failure = {10, 0, {0, NULL}, 0, 0, {0, NULL}, {0, NULL}};
     if (!t) return &allocation_failure;
     memset(t, 0, sizeof *t);
     t->code = code; t->owned = 1;
@@ -224,10 +233,17 @@ static inline wasm_trap_t *igata_trap(uint32_t code) {
 static inline void wasm_val_vec_delete(wasm_val_vec_t *);
 static inline void wasm_trap_delete(wasm_trap_t *t) {
     if (t && t->owned) {
+        wasm_frame_vec_delete(&t->trace);
         wasm_val_vec_delete(&t->payload);
         free(t->text.data);
         free(t);
     }
+}
+static inline wasm_frame_t *wasm_trap_origin(const wasm_trap_t *trap) {
+    return trap && trap->trace.size ? wasm_frame_copy(trap->trace.data[0]) : NULL;
+}
+static inline void wasm_trap_trace(const wasm_trap_t *trap, wasm_frame_vec_t *out) {
+    wasm_frame_vec_copy(out, &trap->trace);
 }
 static inline void wasm_trap_message(const wasm_trap_t *t, wasm_message_t *out) {
     const char *text = t->text.data ? t->text.data : igata_error(t->code);
@@ -250,12 +266,6 @@ struct igata_native {
     void *env;
     void (*finalize)(void *);
 };
-static inline void wasm_instance_delete(wasm_instance_t *);
-static inline wasm_instance_t *wasm_instance_copy(const wasm_instance_t *instance) {
-    wasm_instance_t *copy = (wasm_instance_t *)instance;
-    if (copy) ++copy->refs;
-    return copy;
-}
 static inline bool wasm_instance_same(const wasm_instance_t *a, const wasm_instance_t *b) { return a == b; }
 static inline wasm_instance_t *igata_retain_guest(wasm_store_t *store, uint64_t id) {
     if (!store || !id) return NULL;
@@ -698,9 +708,27 @@ static inline wasm_trap_t *wasm_func_call(const wasm_func_t *f, const wasm_val_v
         if (!igata_pack(f->store, f->id, &p, i, v)) return igata_trap(2);
     }
     wasm_trap_t *host = NULL;
-    p = igata_abi_call(f->id, f->index, p, (uintptr_t)&host);
-    if (p.error == 22 && !host) return igata_escaped(f, &p);
-    if (p.error) return host ? host : igata_trap(p.error);
+    igata_trace_t trace = {{0, NULL}, 0};
+    p = igata_abi_call(f->id, f->index, p, (uintptr_t)&host, (uintptr_t)&trace, igata_record_frame);
+    if (p.error) {
+        wasm_trap_t *trap = host ? host : p.error == 22 ? igata_escaped(f, &p) : igata_trap(p.error);
+        if (trap->owned && !trap->trace.size) {
+            wasm_frame_vec_delete(&trap->trace);
+            trap->trace = trace.frames;
+        } else {
+            if (trap->owned) {
+                igata_trace_t merged = {trap->trace, trap->trace.size};
+                for (size_t i = 0; i < trace.frames.size; ++i) {
+                    wasm_frame_t *frame = trace.frames.data[i];
+                    igata_record_frame((uintptr_t)&merged, (uintptr_t)frame->instance, frame->index,
+                        frame->offset, frame->module_offset);
+                }
+                trap->trace = merged.frames;
+            }
+            wasm_frame_vec_delete(&trace.frames);
+        }
+        return trap;
+    }
     wasm_trap_delete(host);
     if (p.count != results->size) return igata_trap(1);
     for (size_t i = 0; i < results->size; ++i) {

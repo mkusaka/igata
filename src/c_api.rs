@@ -94,11 +94,11 @@ pub(super) fn with_tables(runtime: &str) -> String {
         )
         .replace(
             "// @dynamic-field",
-            "pub bound_tags: Vec<u64>, bound_tables: Vec<BoundTable>, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
+            "pub trace_id: usize, pub trace_pc: usize, pub trace_ex: Option<(u64,Vec<(usize,usize)>)>,\n    pub bound_tags: Vec<u64>, bound_tables: Vec<BoundTable>, table_quota: Arc<Mutex<u64>>,\n    // @dynamic-field",
         )
         .replace(
             "// @dynamic-init",
-            "bound_tags: Vec::new(), bound_tables: Vec::new(), table_quota: Default::default(),\n            // @dynamic-init",
+            "trace_id: 0, trace_pc: 0, trace_ex: None,\n            bound_tags: Vec::new(), bound_tables: Vec::new(), table_quota: Default::default(),\n            // @dynamic-init",
         );
     source = source.replace(
         "// @bound-tags",
@@ -165,6 +165,7 @@ pub(super) struct Adapter {
     references: String,
     globals: bool,
     module: Vec<u8>,
+    offsets: Vec<u8>,
     descriptors: String,
     entities: String,
     imports: String,
@@ -173,6 +174,9 @@ pub(super) struct Adapter {
 
 impl Adapter {
     pub(super) fn new(m: &mut super::Module, bytes: &[u8], module: Vec<u8>) -> Res<Self> {
+        m.capi_trace = true;
+        let mut offsets = Vec::new();
+        let mut ranges = String::new();
         let mut exports = Vec::new();
         let mut refs = std::collections::BTreeSet::new();
         let mut exposes_refs = false;
@@ -190,6 +194,19 @@ impl Adapter {
         let mut function = 0;
         for payload in Parser::new(0).parse_all(bytes) {
             match payload? {
+                Payload::CodeSectionEntry(body) => {
+                    // Keep the original byte offsets even for deduplicated
+                    // bodies. Program counters exclude fp16 padding bytes.
+                    let start = offsets.len();
+                    let base = u32::try_from(body.range().start)?;
+                    for entry in body.get_operators_reader()?.into_iter_with_offsets() {
+                        let (_, pos) = entry?;
+                        if !super::half_lower::padding(&m.half, pos) {
+                            offsets.extend_from_slice(&u32::try_from(pos)?.to_le_bytes());
+                        }
+                    }
+                    writeln!(ranges, "({base},{start},{}),", offsets.len())?;
+                }
                 Payload::ImportSection(section) => {
                     for import in section.into_imports() {
                         let import = import?;
@@ -431,7 +448,12 @@ impl Adapter {
         }
         functions.push_str(&resources);
         functions.push_str("];\n");
+        writeln!(
+            functions,
+            "const TRACE_FIRST:usize={function};\nstatic TRACE_BODIES:&[(u32,usize,usize)]=&[{ranges}];"
+        )?;
         Ok(Self {
+            offsets,
             slots,
             references,
             globals: m.capi_globals > 0,
@@ -444,6 +466,7 @@ impl Adapter {
     }
     pub(super) fn stage(self, out: &Path, files: &mut Output) -> Res<()> {
         let Self {
+            offsets,
             slots,
             references,
             globals,
@@ -454,6 +477,7 @@ impl Adapter {
             functions,
         } = self;
         let dir = out.join("capi");
+        files.put(&dir.join("offsets.bin"), offsets)?;
         files.put(&dir.join("module.wasm"), module)?;
         files.put(&dir.join("wasm.h"), "#include \"igata.h\"\n")?;
         files.put(
@@ -492,6 +516,7 @@ igata-guest = { path = ".." }
                 .replace("/* imports */", &imports)
                 .replace("/* entities */", &entities)
                 .replace("/* resources */", include_str!("c_api/resources.h"))
+                .replace("/* frames */", include_str!("c_api/frames.h"))
                 .replace("/* module */", include_str!("c_api/module.h"))
                 .replace("/* types */", include_str!("c_api/types.h"))
                 .replace("/* foreign */", include_str!("c_api/foreign.h"))

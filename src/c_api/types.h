@@ -99,28 +99,6 @@ static inline const wasm_externtype_t *wasm_importtype_type(const wasm_importtyp
 #define wasm_exporttype_name wasm_importtype_name
 #define wasm_exporttype_type wasm_importtype_type
 
-#define IGATA_TYPE_VECTOR(n) \
-typedef struct { size_t size; wasm_##n##_t **data; } wasm_##n##_vec_t; \
-static inline void wasm_##n##_vec_new_empty(wasm_##n##_vec_t *v) { v->data = NULL; v->size = 0; } \
-static inline void wasm_##n##_vec_new_uninitialized(wasm_##n##_vec_t *v, size_t count) { \
-    v->data = count ? (wasm_##n##_t **)calloc(count, sizeof *v->data) : NULL; \
-    v->size = v->data ? count : 0; \
-} \
-static inline void wasm_##n##_vec_new(wasm_##n##_vec_t *v, size_t count, wasm_##n##_t *const items[]) { \
-    wasm_##n##_vec_new_uninitialized(v, count); \
-    if (v->size) memcpy(v->data, items, count * sizeof *items); \
-} \
-static inline void wasm_##n##_vec_delete(wasm_##n##_vec_t *v) { \
-    for (size_t i = 0; i < v->size; ++i) wasm_##n##_delete(v->data[i]); \
-    free(v->data); wasm_##n##_vec_new_empty(v); \
-} \
-static inline void wasm_##n##_vec_copy(wasm_##n##_vec_t *out, const wasm_##n##_vec_t *v) { \
-    wasm_##n##_vec_new_uninitialized(out, v->size); \
-    for (size_t i = 0; i < out->size; ++i) { \
-        out->data[i] = wasm_##n##_copy(v->data[i]); \
-        if (!out->data[i]) { wasm_##n##_vec_delete(out); return; } \
-    } \
-}
 IGATA_TYPE_VECTOR(functype)
 IGATA_TYPE_VECTOR(globaltype)
 IGATA_TYPE_VECTOR(tabletype)

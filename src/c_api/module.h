@@ -76,6 +76,7 @@ static inline wasm_trap_t *wasm_trap_copy(const wasm_trap_t *src) {
         t->tag = src->tag;
         t->owner = src->owner;
         wasm_byte_vec_copy(&t->text, &src->text);
+        wasm_frame_vec_copy(&t->trace, &src->trace);
         wasm_val_vec_copy(&t->payload, &src->payload);
         if (t->payload.size != src->payload.size) { wasm_trap_delete(t); return igata_trap(10); }
     }
