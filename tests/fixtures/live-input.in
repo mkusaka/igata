@@ -91,6 +91,39 @@ fn main() {
     assert!(matches!(vm.component_poll(token, false).unwrap(), ComponentCall::Ready(Some(N(111)))));
     vm.component_close(second).unwrap();
 
+    // Cancellation wins over a queued read event. The guest checks the
+    // exact status, including any copied items and the peer-drop bit.
+    for (cancel, close, n, expected) in [
+        (true, false, 0, 2),
+        (true, false, 1, 18),
+        (true, false, 3, 50),
+        (true, true, 2, 33),
+        (false, true, 0, 1),
+        (false, false, 1, 16),
+        (false, true, 3, 49),
+    ] {
+        let (r, w) = vm.component_channel("wait", 0).unwrap();
+        let ComponentCall::Pending(token) = vm.component_start("wait", &[Handle(r), N(expected)]).unwrap() else {
+            panic!()
+        };
+        if n != 0 {
+            assert_eq!(vm.component_write(w, &vec![N(51); n]), Ok(Ready(Some(n))));
+        }
+        if close {
+            vm.component_close(w).unwrap();
+        }
+        vm.rt.collect(&[]).unwrap();
+        match vm.component_poll(token, cancel).unwrap_or_else(|e| panic!("status {expected}: {e:?}")) {
+            ComponentCall::Cancelled if cancel => {}
+            ComponentCall::Ready(Some(N(v))) if !cancel => assert_eq!(v, if n == 0 { 0 } else { 51 }),
+            _ => panic!("unexpected guest completion for raw status {expected}"),
+        }
+        if !close {
+            assert_eq!(vm.component_write(w, &[N(29)]), Ok(Ready(None)));
+            vm.component_close(w).unwrap();
+        }
+    }
+
     // Allocate every destination before filling any. A collection must keep
     // both empty cells and populated cells reachable through parked tasks.
     let mut tasks = Vec::new();

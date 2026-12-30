@@ -7,24 +7,60 @@
   (alias core export $heap "mem" (core memory $mem))
   (core func $take (canon future.read $pipe (memory $mem)))
   (core func $drop-p (canon future.drop-readable $pipe))
+  (core func $pending (canon stream.read $items async gc))
+  (core func $stop (canon stream.cancel-read $items async))
+  (core func $new (canon waitable-set.new))
+  (core func $join (canon waitable.join))
+  (core func $wait (canon waitable-set.wait gc))
+  (core func $release (canon waitable-set.drop))
+  (core func $cancel (canon task.cancel))
   (core func $receive (canon stream.read $items (memory $mem)))
   (core func $await (canon future.read $message gc))
   (core func $drop-s (canon stream.drop-readable $items))
   (core func $drop-f (canon future.drop-readable $message))
   (core func $return (canon task.return (result u32)))
+  (core func $return-gc (canon task.return (result u32) gc))
   (core func $return-text (canon task.return (result string) gc))
   (core module $app
+    (type $values (array (mut i32)))
     (type $text (array i8))
     (type $cell (struct (field (mut (ref null $text)))))
     (import "" "mem" (memory 1))
     (import "" "take" (func $take (param i32 i32) (result i32)))
     (import "" "drop-p" (func $drop-p (param i32)))
+    (import "" "pending" (func $pending (param i32 (ref $values) i32 i32) (result i32)))
+    (import "" "stop" (func $stop (param i32) (result i32)))
+    (import "" "new" (func $new (result i32)))
+    (import "" "join" (func $join (param i32 i32)))
+    (import "" "wait" (func $wait (param i32) (result i32 i32 i32)))
+    (import "" "release" (func $release (param i32)))
+    (import "" "cancel" (func $cancel))
     (import "" "receive" (func $receive (param i32 i32 i32) (result i32)))
     (import "" "await" (func $await (param i32 (ref $cell)) (result i32)))
     (import "" "drop-s" (func $drop-s (param i32)))
     (import "" "drop-f" (func $drop-f (param i32)))
     (import "" "return" (func $return (param i32)))
+    (import "" "return-gc" (func $return-gc (param i32)))
     (import "" "return-text" (func $return-text (param (ref $text))))
+    (func (export "wait") (param $id i32) (param $expected i32)
+      (local $dst (ref $values)) (local $set i32) (local $kind i32)
+      (local $source i32) (local $status i32)
+      local.get $id i32.const 5 array.new_default $values local.tee $dst
+      i32.const 1 i32.const 3 call $pending i32.const -1 i32.ne if unreachable end
+      local.get $id call $new local.tee $set call $join
+      local.get $set call $wait local.set $status local.set $source local.set $kind
+      local.get $id i32.const 0 call $join
+      local.get $set call $release
+      local.get $kind i32.const 6 i32.eq
+      if
+        local.get $id call $stop local.get $expected i32.ne if unreachable end
+        local.get $id call $drop-s call $cancel return
+      end
+      local.get $kind i32.const 2 i32.ne if unreachable end
+      local.get $source local.get $id i32.ne if unreachable end
+      local.get $status local.get $expected i32.ne if unreachable end
+      local.get $id call $drop-s
+      local.get $dst i32.const 1 array.get $values call $return-gc)
     (func (export "probe") (param i32)
       local.get 0 i32.const 16 i32.const 0 call $receive if unreachable end
       local.get 0 i32.const 16 i32.const 1 call $receive i32.const 16 i32.ne if unreachable end
@@ -50,9 +86,16 @@
   (core instance $app (instantiate $app (with "" (instance
     (export "mem" (memory $mem))
     (export "take" (func $take)) (export "drop-p" (func $drop-p))
+    (export "pending" (func $pending)) (export "stop" (func $stop))
+    (export "new" (func $new)) (export "join" (func $join))
+    (export "wait" (func $wait)) (export "release" (func $release))
+    (export "cancel" (func $cancel))
     (export "receive" (func $receive)) (export "await" (func $await))
     (export "drop-s" (func $drop-s)) (export "drop-f" (func $drop-f))
+    (export "return-gc" (func $return-gc))
     (export "return" (func $return)) (export "return-text" (func $return-text))))))
+  (func (export "wait") async (param "items" $items) (param "status" u32) (result u32)
+    (canon lift (core func $app "wait") gc async))
   (func (export "pipe") async (param "input" $pipe) (result u32)
     (canon lift (core func $app "pipe") async))
   (func (export "probe") async (param "items" $items) (result u32)
