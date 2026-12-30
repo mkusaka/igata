@@ -368,3 +368,67 @@ impl Schema<'_> {
         Ok(true)
     }
 }
+
+impl Schema<'_> {
+    pub(super) fn check_async_lift(
+        &self,
+        func: u32,
+        index: u32,
+        options: &[CanonicalOption],
+        limit: u32,
+    ) -> Res<()> {
+        use CanonicalOption::*;
+        let t = self.types.as_ref();
+        if func >= t.component_function_count() || index >= limit || limit > t.function_count() {
+            return Err("unknown asynchronous GC lift".into());
+        }
+        let mut flags = 0;
+        let mut callback = false;
+        for option in options {
+            let bit = match option {
+                UTF8 | UTF16 | CompactUTF16 => 1,
+                Gc => 2,
+                Async => 4,
+                Callback(i) if *i < limit => {
+                    let f = self.types[t.core_function_at(*i)].unwrap_func();
+                    if f.params() != [ValType::I32; 3] || f.results() != [ValType::I32] {
+                        return Err("invalid GC callback signature".into());
+                    }
+                    callback = true;
+                    8
+                }
+                _ => return Err("invalid async GC lift option".into()),
+            };
+            if flags & bit != 0 {
+                return Err("duplicate async GC lift option".into());
+            }
+            flags |= bit;
+        }
+        let sig = &self.types[t.component_function_at(func)];
+        let core = self.types[t.core_function_at(index)].unwrap_func();
+        let mut check = self.gc_check(options);
+        if !sig.async_
+            || sig.params.len() != core.params().len()
+            || !sig
+                .params
+                .iter()
+                .zip(core.params())
+                .all(|((_, ty), v)| check.value(*ty, StorageType::Val(*v), 0))
+        {
+            return Err("invalid async GC lift arguments".into());
+        }
+        if callback {
+            if core.results() != [ValType::I32] {
+                return Err("GC callback requires a single i32 control result".into());
+            }
+        } else if !core.results().is_empty()
+            && !(core.results().len() == 1
+                && sig
+                    .result
+                    .is_some_and(|ty| check.value(ty, StorageType::Val(core.results()[0]), 0)))
+        {
+            return Err("invalid async GC lift result".into());
+        }
+        Ok(())
+    }
+}

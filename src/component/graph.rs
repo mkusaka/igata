@@ -60,7 +60,7 @@ enum Argument<'a> {
 // Capture the validator's exact environment at each component end. In
 // particular, validating a sliced nested component separately loses aliases
 // to enclosing types and modules.
-fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
+fn validate_raw(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
     let mut validator = Validator::new_with_features(features());
     let mut parser = Parser::new(0);
     parser.set_features(features());
@@ -92,9 +92,40 @@ fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
     Ok(types)
 }
 
+fn validate(bytes: &[u8]) -> Res<BTreeMap<u64, Types>> {
+    match validate_raw(bytes) {
+        Ok(t) => Ok(t),
+        Err(original) => {
+            let Some((view, keep)) = gc_lift::project(bytes)? else {
+                return Err(original);
+            };
+            let types = validate_raw(&view)?;
+            if keep.len() != types.len() {
+                return Err("unexpected GC lift scope".into());
+            }
+            let offsets = Parser::new(0).parse_all(bytes).filter_map(|p| match p {
+                Ok(Payload::Version {
+                    encoding: Encoding::Component,
+                    range,
+                    ..
+                }) => Some(range.start),
+                _ => None,
+            });
+            Ok(offsets
+                .zip(
+                    types
+                        .into_values()
+                        .zip(keep)
+                        .filter_map(|(t, keep)| keep.then_some(t)),
+                )
+                .collect())
+        }
+    }
+}
+
 impl<'a> Graph<'a> {
     pub fn build(&mut self, bytes: &'a [u8]) -> Res<Fields<'a>> {
-        let (first, offsets) = match validate(bytes) {
+        let (first, offsets) = match validate_raw(bytes) {
             Err(err) if err.downcast_ref::<BinaryReaderError>().is_some() => {
                 match gc_builtins::project(bytes)? {
                     Some((view, offsets)) => (Cow::Owned(view), Some(offsets)),
@@ -126,12 +157,11 @@ impl<'a> Graph<'a> {
             if offsets.len() != types.len() {
                 return Err("builtin validation scope mismatch".into());
             }
-            let types = offsets.into_iter().zip(types.into_values()).collect();
-            gc_builtins::validate_scopes(bytes, &types, self.witness)?;
-            types
+            offsets.into_iter().zip(types.into_values()).collect()
         } else {
             types
         };
+        gc_builtins::validate_scopes(bytes, &types, self.witness)?;
         self.use_types(bytes, types)
     }
     fn use_types(&mut self, bytes: &'a [u8], types: BTreeMap<u64, Types>) -> Res<Fields<'a>> {

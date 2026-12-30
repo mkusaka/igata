@@ -495,3 +495,51 @@ fn gc_array_constructors_check_storage_width_and_bounds() {
         assert!(result.contains(err), "{result}");
     }
 }
+
+#[test]
+fn gc_callback_and_stackful_lifts_return_reference_results() {
+    run_fixture("gc-lift", include_str!("fixtures/gc-lift.in"));
+    #[cfg(feature = "wit")]
+    {
+        let world =
+            igata::component::wit(std::path::Path::new("tests/guests/gc-lift.wat")).unwrap();
+        assert!(
+            world.contains("export run: async func(s: string) -> string"),
+            "{world}"
+        );
+        assert!(
+            world.contains("export stack: async func(s: string) -> string"),
+            "{world}"
+        );
+        assert!(!world.contains("stub"), "{world}");
+    }
+    let tmp = Scratch::new("gc-lift-invalid");
+    let input = tmp.0.join("gc-lift.wat");
+    for (from, to, expected) in [
+        (
+            "(param i32 i32 i32)",
+            "(param i32 i32)",
+            "invalid GC callback signature",
+        ),
+        (
+            "(param \"s\" string)",
+            "(param \"s\" u64)",
+            "invalid async GC lift arguments",
+        ),
+        (
+            "async gc (callback",
+            "async gc gc (callback",
+            "duplicate async GC lift option",
+        ),
+        (
+            "(result i32)\n        local.get 0 global.set $msg i32.const 1",
+            "(result i64)\n        local.get 0 global.set $msg i64.const 1",
+            "GC callback requires",
+        ),
+    ] {
+        let text = include_str!("guests/gc-lift.wat").replace(from, to);
+        std::fs::write(&input, text).unwrap();
+        let err = igata::generate(&input, &tmp.0.join("bad"), &Default::default()).unwrap_err();
+        assert!(err.contains(expected), "{err}");
+    }
+}

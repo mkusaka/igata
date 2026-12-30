@@ -144,7 +144,16 @@ inside the core call, charging fuel and checking cancellation on each poll.
 A GC `task.return` supplies its own explicit core type. The runtime lifts
 the value immediately, including reference payloads. GC callbacks require
 a single core `i32` control result and must finish via `task.return` or
-cancellation. The [reference guest](../tests/guests/gc-refs.wat) yields to
+cancellation. A [stackful lift](../tests/guests/gc-lift.wat) may return
+no core values and deliver a component result via `task.return`. The same
+guest returns strings through a callback, whose control status is
+independent of the component result type. When the pinned validator
+requires a direct core result, an internal stackful adapter preserves the
+declared component signature during validation. The compiler checks the
+original core parameters, callback signature, control result and options
+separately. Only the original guest runs.
+
+The [reference guest](../tests/guests/gc-refs.wat) yields to
 a callback before completing and also explicitly returns a string. The
 [async guest](../tests/guests/async.wat) uses explicit GC core signatures
 on error-context and channel operations. Specifying a memory retains the
@@ -523,7 +532,7 @@ cargo +ohm test --locked --features wit --test component -j1 -- --test-threads=1
 bash scripts/wasip2.sh
 ```
 
-With `wit` enabled, [the component suite](../tests/component.rs) runs 30
+With `wit` enabled, [the component suite](../tests/component.rs) runs 31
 integration tests. It compiles the generated guests offline, including
 projects split across three Cargo code shards.
 
@@ -533,7 +542,7 @@ projects split across three Cargo code shards.
 | 3 graph tests | Independent instances, alias resolution, expansion limits, start ordering, linear values and initialization traps |
 | 3 resource tests | Async borrow expiry, owned and borrowed handles, duplicate transfers, destructor reentry, origin routing and cleanup after errors |
 | 4 channel tests | GC arrays, result cells, buffer lifetimes, invalid options, Cross-memory transcoding, nested future and error handles, ownership transfer and host reads |
-| 6 async and threading tests | Memory-free waits and polls, Packed GC results, Host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
+| 7 async and threading tests | Memory-free waits and polls, packed GC results, callback and stackful reference results, host and child polling, cancellation, callback context restoration, cooperative stack switching, bounded native agents, trap recovery and 1,024 seeded invalid-handle trials |
 
 The smoke script uses a Rust compiler with the `wasm32-wasip2` target installed.
 It builds [a Rust command](../tests/guests/preview2.rs) with its toolchain's

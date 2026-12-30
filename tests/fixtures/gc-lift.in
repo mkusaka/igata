@@ -1,0 +1,19 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap};
+struct NoHost;
+impl Host for NoHost {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+}
+fn main() {
+    let mut vm = Instance::new(NoHost, Limits::default()).unwrap();
+    for name in ["run", "stack"] {
+        for text in ["", "🦀", "こんにちは", "plain"] {
+            let value = V::String(text.into());
+            assert_eq!(
+                vm.invoke_component(name, std::slice::from_ref(&value)),
+                Ok(Some(value))
+            );
+        }
+    }
+}

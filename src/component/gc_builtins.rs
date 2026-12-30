@@ -358,6 +358,23 @@ pub(super) fn validate_scopes(
             Payload::ComponentCanonicalSection(items) => {
                 for item in items {
                     let item = item?;
+                    if let F::Lift {
+                        core_func_index,
+                        ref options,
+                        ..
+                    } = item
+                        && gc_lift::candidate(options)
+                    {
+                        let schema = Schema {
+                            types: types.get(&s.start).ok_or("unknown async lift scope")?,
+                            remaining: 65536,
+                            witness,
+                            resources: Default::default(),
+                            channels: Default::default(),
+                            owner: 0,
+                        };
+                        schema.check_async_lift(s.funcs, core_func_index, options, s.core)?;
+                    }
                     if let Some(array) = gc_array::Array::from(&item) {
                         array.check(
                             types

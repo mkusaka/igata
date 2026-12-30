@@ -245,7 +245,14 @@ impl Schema<'_> {
         if gc {
             linker.gc_abi = true;
         }
-        if gc && !packed {
+        if !lower && gc_lift::candidate(options) {
+            self.check_async_lift(
+                func,
+                core_index,
+                options,
+                core[ExternalKind::Func as usize].len() as u32,
+            )?;
+        } else if gc && !packed {
             let args = sig.params.iter().map(|(_, ty)| *ty).chain(sig.result);
             self.check_gc(args, core_index, options)?;
         }
@@ -328,6 +335,7 @@ impl Schema<'_> {
 mod gc_array;
 mod gc_builtins;
 mod gc_compact;
+mod gc_lift;
 mod gc_maps;
 mod gc_shapes;
 mod gc_validate;
@@ -454,6 +462,8 @@ pub fn wit(input: &Path) -> Result<String, String> {
             let raw = gc_wait::decode(&bytes).map_err(|e| e.to_string())?;
             let view = gc_builtins::project(&raw).map_err(|e| e.to_string())?;
             let bytes = view.as_ref().map_or(raw.as_ref(), |v| v.0.as_slice());
+            let lifted = gc_lift::project(bytes).ok().flatten();
+            let bytes = lifted.as_ref().map_or(bytes, |v| v.0.as_slice());
             match wit_component::decode(bytes) {
                 Ok(decoded) => decoded,
                 Err(e)
