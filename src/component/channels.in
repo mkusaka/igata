@@ -672,9 +672,8 @@ impl<H: Host> Instance<H> {
     ) -> R<std::task::Poll<Option<usize>>> {
         self.component_check_entry()?;
         use std::task::Poll::{Pending, Ready};
-        self.select_host_end(id)?;
-        let writer = self.endpoint(id)?;
-        if !writer.host || !writer.write || writer.done {
+        let writer = self.select_host_end(id)?;
+        if !writer.write || writer.done {
             return Err(INVALID);
         }
         let ty = channel_type(writer)?;
@@ -730,9 +729,8 @@ impl<H: Host> Instance<H> {
     pub fn component_read(&mut self, id: u32, limit: usize) -> R<std::task::Poll<Option<Vec<V>>>> {
         self.component_check_entry()?;
         use std::task::Poll::{Pending, Ready};
-        self.select_host_end(id)?;
-        let end = self.endpoint(id)?;
-        if !end.host || end.write {
+        let end = self.select_host_end(id)?;
+        if end.write {
             return Err(INVALID);
         }
         if limit == 0 {
@@ -845,11 +843,8 @@ impl<H: Host> Instance<H> {
     /// writer must supply its value before closing while a reader exists.
     pub fn component_close(&mut self, id: u32) -> R<()> {
         self.component_check_entry()?;
-        self.select_host_end(id)?;
-        let end = self.endpoint(id)?;
-        if !end.host
-            || (end.write && !end.done && end.peer != 0 && matches!(channel_type(end)?, T::Future(_)))
-        {
+        let end = self.select_host_end(id)?;
+        if end.write && !end.done && end.peer != 0 && matches!(channel_type(end)?, T::Future(_)) {
             return Err(INVALID);
         }
         self.detach_end(id)

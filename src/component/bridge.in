@@ -53,17 +53,22 @@ impl<H: Host> Instance<H> {
         Ok(owner)
     }
 
-    fn select_host_end(&mut self, id: u32) -> R<()> {
+    #[inline]
+    fn select_host_end(&mut self, id: u32) -> R<Endpoint> {
         let s = self.scheduler();
-        if s.ends.contains_key(&id) {
-            return Ok(());
+        if let Some(end) = s.ends.get(&id) {
+            return end.host.then_some(*end).ok_or(INVALID);
         }
-        let owner = s.endpoint_owner(id).ok_or(INVALID)?;
-        if !s.peer_mut(id).is_some_and(|e| e.host) {
-            return Err(INVALID);
+        let &owner = s.end_owners.get(&id).ok_or(INVALID)?;
+        let table = s.parked.get(&owner).ok_or(INVALID)?;
+        let end = *table.scheduler.ends.get(&id).filter(|e| e.host).ok_or(INVALID)?;
+        if table.scheduler.task.is_some() {
+            return Err(BAD);
         }
-        self.select_component(owner, true)?;
-        Ok(())
+        // Admission was checked alongside the endpoint. Switching cannot
+        // run guest code, so this copy is still current after the swap.
+        self.select_component(owner, false)?;
+        Ok(end)
     }
 
     fn park_caller(&mut self) -> Option<u64> {
