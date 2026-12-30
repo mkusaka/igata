@@ -1,0 +1,57 @@
+use igata_guest::{Instance, Limits, Trap};
+use std::time::{Duration, Instant};
+
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let original = vm.rt.memory.clone();
+    assert_eq!(vm.export_run(0, 12, 0), Ok(0x4433_2211));
+    assert_eq!(vm.export_run(0, 12, 65518), Err(Trap::MemoryOutOfBounds));
+    for x in [i32::MIN, -7, 0, 1, 0x1234_5678, i32::MAX] {
+        assert_eq!(vm.export_run(64, 18, x), Ok(x.wrapping_mul(2)));
+        assert_eq!(vm.export_run(128, 20, x), Ok(x));
+        assert_eq!(&vm.rt.memory_at(2).unwrap()[8..12], &x.to_le_bytes());
+        assert_eq!(vm.export_run(192, 17, x), Ok(0x4433_2211));
+        assert_eq!(vm.export_run(256, 45, x), Ok(x | 0xff));
+        assert_eq!(vm.export_run(320, 30, x), Ok(x));
+    }
+    for (addr, len) in [(384, 9), (448, 12), (960, 8), (1024, 9)] {
+        assert_eq!(vm.export_run(addr, len, 0), Err(Trap::Unreachable));
+    }
+    assert_eq!(vm.export_run(576, 8, 1), Err(Trap::UnalignedAtomic));
+    assert_eq!(vm.export_run(576, 8, 65536), Err(Trap::MemoryOutOfBounds));
+    assert_eq!(vm.export_run(640, 12, 17), Ok(0));
+    assert_eq!(vm.export_run(640, 12, 45), Ok(17));
+    assert_eq!(vm.export_run(704, 19, 0), Ok(0));
+    // Independent copies of the private selector read the same program.
+    // Their candidate RMW operations must linearize on one shared word.
+    let mut threads = Vec::new();
+    for _ in 0..4 {
+        let mut child = vm.fork();
+        threads.push(std::thread::spawn(move || {
+            (0..256)
+                .map(|_| child.export_run(512, 10, 1).unwrap())
+                .collect::<Vec<_>>()
+        }));
+    }
+    let mut old = threads
+        .into_iter()
+        .flat_map(|h| h.join().unwrap())
+        .collect::<Vec<_>>();
+    old.sort_unstable();
+    assert_eq!(old, (0..1024).collect::<Vec<_>>());
+    assert_eq!(vm.export_run(576, 8, 4), Ok(1024));
+    assert_eq!(vm.export_run(1088, 11, 0), Ok(1024));
+    assert_eq!(vm.export_run(832, 12, 0), Ok(1));
+    assert_eq!(vm.export_run(832, 12, 1024), Ok(2));
+    let waiter = vm.spawn_export("run", &[768, 12, 1024]).unwrap();
+    let shared = vm.rt.shared_memory(1).unwrap();
+    let start = Instant::now();
+    while shared.waiter_count(4) == 0 {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        std::thread::yield_now();
+    }
+    assert_eq!(vm.export_run(896, 10, 1), Ok(1));
+    assert_eq!(waiter.join().unwrap(), Ok(vec![0]));
+    assert_eq!(shared.waiter_count(4), 0);
+    assert_eq!(vm.rt.memory, original);
+}

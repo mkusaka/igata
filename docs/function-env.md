@@ -50,7 +50,7 @@ indices. Even a load with no explicit memory index requires a binding
 for memory zero. The code memory supplied to `func.new` is used for
 selection and grants no implicit permission to load or store through it.
 
-The translator preserves each scalar load or store's target, displacement
+The translator preserves each scalar, SIMD or atomic access's target, displacement
 and alignment, including 64-bit displacements for memory64. It remaps
 both operands of `memory.copy` independently. Address types, alignment
 limits and offset widths are checked before a candidate becomes eligible.
@@ -63,20 +63,25 @@ The usual runtime bounds checks and growth limits apply when executing it.
   not point at the generated site helpers. Missing bindings fail the
   module. A candidate referring outside the declared environment is
   ineligible at that site.
-- Candidate bodies support up to 256 additional scalar numeric locals,
+- Candidate bodies support up to 256 additional scalar or vector locals,
   constants, all i32 and i64 integer arithmetic and comparisons, shifts,
   rotates, bit counts and sign extension. The f32 and f64 operations
   include comparisons, arithmetic, rounding, trapping and saturating
   conversions, promotion, demotion and bit reinterpretation. Constants
   retain negative zero, subnormal values and NaN sign and payload bits.
-- Control includes empty and single numeric result blocks, loops,
+- SIMD and relaxed SIMD use the same lowering as static guest functions.
+  Lane immediates, constants and shuffle masks survive remapping. Atomic
+  operations use the ordinary threads implementation, including fences,
+  read-modify-write operations and wait/notify on shared data memory.
+  Only the private code memory supplies the candidate bytes.
+- Control includes empty and single scalar or vector result blocks, loops,
   conditionals, branches, branch tables, select, return and direct tail
   calls. Direct calls, global accesses, scalar memory loads and stores,
   memory size, growth, copy and fill use the declared environment.
   The translator validates each body under the site's requested signature.
 - Each body is limited to 4,096 bytes. The module may have at most
   64 sites and at most 64 site/body pairs. Code memory must be private.
-  Atomics, SIMD, data-segment instructions, indirect calls and
+  Explicit acquire/release ordering, data-segment instructions, indirect calls and
   dynamically supplied environments are outside this subset.
 - Generated selection and body code use the ordinary guest fuel, stack,
   depth and trap checks. Changing the comparison strategy can change
@@ -99,10 +104,20 @@ in a candidate loop. The [numeric fixture](../tests/guests/environment_numeric.w
 and [driver](../tests/fixtures/environment_numeric.in) cover floating-point
 signatures and bit patterns, conversion traps, memory remapping, growth
 limits, invalid bindings, 64-bit displacements and out-of-bounds writes.
-Each text fixture exercises 21 bodies across three sites. The binary draft
-tests separately exercise numeric indices.
+Each of these two fixtures exercises 21 bodies across three sites.
+The [SIMD and threads fixture](../tests/guests/environment_simd.wat)
+adds 18 candidates at a separate site. Its [driver](../tests/fixtures/environment_simd.in)
+checks vector lane access, a shuffle, relaxed swizzle and invalid lanes.
+Four agents perform 1,024 atomic increments. The test verifies every
+returned old value and the final word, then checks timeout, wait and
+notification on the same bound memory. The binary draft tests separately
+exercise numeric indices.
 
 Unit tests re-encode the generated WAT and compare bytes for 66 integer
-operations, 70 floating-point operations and 27 memory operations.
+operations, 70 floating-point operations, 27 scalar and bulk memory
+operations, 236 SIMD operations, 20 relaxed SIMD operations and 67
+threads operations. The translator uses the wasmparser visitor table
+to identify supported instructions and immediates. The tests check that
+the derived text mnemonics encode the original instructions.
 Floating-point constants cover every exponent, both signs and four
 significands per exponent, for 18,432 bit patterns across both widths.

@@ -196,6 +196,14 @@ fn function_environments_numeric_and_memory_bindings() {
 }
 
 #[test]
+fn function_environments_simd_and_threads() {
+    check(
+        "environment_simd",
+        include_str!("fixtures/environment_simd.in"),
+    );
+}
+
+#[test]
 fn global_literals_are_charged_before_start_without_body_intrinsics() {
     check(
         "string_globals",
