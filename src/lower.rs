@@ -7,6 +7,7 @@ mod bulk;
 mod entities;
 mod expressions;
 mod pretest;
+mod spans;
 
 #[derive(Clone, Copy, Default)]
 struct Label {
@@ -376,6 +377,7 @@ pub(super) fn lower(
     // only when crossing between fragments of the same guest activation.
     const FRAGMENT: usize = 384;
     let split = ops.len() > FRAGMENT * 2;
+    let windows = spans::plan(m, &ops, &starts, raw, split);
     let finish = if split { "done" } else { "Ok" };
     let mut fragments = Vec::new();
     let mut first = 0;
@@ -1003,7 +1005,23 @@ pub(super) fn lower(
             _ if (0x28..=0x3e).contains(&tag) => {
                 let mut r = BinaryReader::new(&raw[pos + 1..], pos as u64 + 1);
                 let (mem, shared, offset, array) = memory_operand(m, &mut r)?;
-                if let Some((width, shared)) = array {
+                if let Some(window) = windows.get(&i) {
+                    let first = window.first;
+                    if i == first {
+                        let address = if tag < 0x36 { a } else { b };
+                        writeln!(
+                            out,
+                            "let span{first}=Runtime::checked_window(&mut {mem}.memory,x[{address}],{},{})?;",
+                            window.low,window.len
+                        )?;
+                    }
+                    let delta = offset - window.low;
+                    if tag < 0x36 {
+                        writeln!(out,"x[{a}]=Runtime::load_from(span{first},{tag},0,{delta})?;")?;
+                    } else {
+                        writeln!(out,"Runtime::store_to(span{first},{tag},0,{delta},x[{a}])?;")?;
+                    }
+                } else if let Some((width, shared)) = array {
                     if shared {
                         out.push_str("rt.entities(true,|rt|{");
                     }
