@@ -424,6 +424,16 @@ boundary cases and measured failure residues). This test set is not a
 proof of those remaining failure fields. Native polling refinement,
 compiler-wide loop correctness and reruns with newer models remain open.
 
+The eighth independent source slice at fdd913df covers signed and
+unsigned comparisons, eqz and integer width conversion/sign extension,
+including i64 comparison results of type i32 and arbitrary typed frame
+and store preservation. The original countdown theorem is kept with an
+inductive step decomposition to fit the default proof resource limit.
+Verus `--no-cheating` returned 96 verified and no errors; all thirty-five
+negative postconditions (eight new) rejected as intended. These source
+proofs do not certify corresponding actual emitted code or general
+lowering; older artifact evidence remains pinned to its recorded spec.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

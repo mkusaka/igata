@@ -81,6 +81,36 @@ pub ghost enum Instr {
     I64ShrU,
     I64ShrS,
     I64Rotr,
+    I32Eq,
+    I32Ne,
+    I32LtS,
+    I32LtU,
+    I32GtS,
+    I32GtU,
+    I32LeS,
+    I32LeU,
+    I32GeS,
+    I32GeU,
+    I64Eq,
+    I64Ne,
+    I64LtS,
+    I64LtU,
+    I64GtS,
+    I64GtU,
+    I64LeS,
+    I64LeU,
+    I64GeS,
+    I64GeU,
+    I64Eqz,
+    I32WrapI64,
+    I64ExtendI32S,
+    I64ExtendI32U,
+    I32Extend8S,
+    I32Extend16S,
+    I64Extend8S,
+    I64Extend16S,
+    I64Extend32S,
+    I64Const(u64),
     I32Load(MemArg),
     I32Store(MemArg),
     GlobalGet(nat),
@@ -368,17 +398,15 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
                 Transition::Invalid
             },
             Instr::I32Const(value) => advance(frame, frame.stack.push(Value::I32(value))),
-            Instr::I32Eqz => if frame.stack.len() == 0 {
-                Transition::Invalid
-            } else {
-                let top = (frame.stack.len() - 1) as int;
-                match frame.stack[top] {
-                    Value::I32(value) => advance(frame, frame.stack.subrange(0, top).push(
-                        Value::I32(if value == 0u32 { 1u32 } else { 0u32 })
-                    )),
-                    _ => Transition::Invalid,
-                }
-            },
+            Instr::I64Const(value) => advance(frame, frame.stack.push(Value::I64(value))),
+            Instr::I32Eqz | Instr::I64Eqz | Instr::I32WrapI64 | Instr::I64ExtendI32S | Instr::I64ExtendI32U
+            | Instr::I32Extend8S | Instr::I32Extend16S | Instr::I64Extend8S | Instr::I64Extend16S | Instr::I64Extend32S =>
+                integer_unary(frame, function.code[frame.pc as int]),
+            Instr::I32Eq | Instr::I32Ne | Instr::I32LtS | Instr::I32LtU | Instr::I32GtS
+            | Instr::I32GtU | Instr::I32LeS | Instr::I32LeU | Instr::I32GeS | Instr::I32GeU
+            | Instr::I64Eq | Instr::I64Ne | Instr::I64LtS | Instr::I64LtU | Instr::I64GtS
+            | Instr::I64GtU | Instr::I64LeS | Instr::I64LeU | Instr::I64GeS | Instr::I64GeU =>
+                integer_compare(frame, function.code[frame.pc as int]),
             Instr::I32Add | Instr::I32Sub | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU
             | Instr::I32DivS | Instr::I32RemU | Instr::I32RemS | Instr::I32Or | Instr::I32Xor
             | Instr::I32Shl | Instr::I32ShrU | Instr::I32ShrS | Instr::I32Rotr
@@ -1228,24 +1256,27 @@ pub proof fn lemma_countdown_exit(count: u32, store: Store)
     assert(eval_steps(f, s0, 5) == eval_steps(f, s1, 4));
 }
 
-pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
+// Split the loop-body proof at the increment/decrement boundary. This
+// keeps the SMT obligations local as the independent opcode model grows;
+// the public iteration theorem below preserves exactly the same 12 steps.
+pub open spec fn countdown_after_increment(remaining: u32, count: u32, store: Store) -> Frame {
+    Frame { pc: 9, locals: seq![Value::I32(remaining), Value::I32(count)],
+        stack: Seq::empty(), store }
+}
+
+proof fn lemma_countdown_increment(remaining: u32, count: u32, store: Store)
     requires remaining > 0u32, (remaining as int) + (count as int) <= 4294967295,
-    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 12)
-        == Transition::Next(countdown_head(((remaining as int) - 1) as u32, ((count as int) + 1) as u32, store)),
+    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 7)
+        == Transition::Next(countdown_after_increment(remaining, ((count as int) + 1) as u32, store)),
 {
     let f = countdown_function();
     let r = Value::I32(remaining);
     let c = Value::I32(count);
     let next_count = ((count as int) + 1) as u32;
-    let next_remaining = ((remaining as int) - 1) as u32;
     let nc = Value::I32(next_count);
-    let nr = Value::I32(next_remaining);
     assert(0 <= (count as int) + 1 < 4294967296);
-    assert(0 <= (remaining as int) - 1 < 4294967296);
     assert(((count as int) + 1) % 4294967296 == (count as int) + 1);
-    assert(((remaining as int) - 1) % 4294967296 == (remaining as int) - 1);
     assert(i32_add(count, 1u32) == next_count);
-    assert(i32_sub(remaining, 1u32) == next_remaining);
 
     let s0 = countdown_head(remaining, count, store);
     let s1 = Frame { pc: 3, stack: seq![r], ..s0 };
@@ -1255,12 +1286,6 @@ pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
     let s5 = Frame { pc: 7, stack: seq![c, Value::I32(1u32)], ..s4 };
     let s6 = Frame { pc: 8, stack: seq![nc], ..s5 };
     let s7 = Frame { pc: 9, locals: seq![r, nc], stack: Seq::empty(), ..s6 };
-    let s8 = Frame { pc: 10, stack: seq![r], ..s7 };
-    let s9 = Frame { pc: 11, stack: seq![r, Value::I32(1u32)], ..s8 };
-    let s10 = Frame { pc: 12, stack: seq![nr], ..s9 };
-    let s11 = Frame { pc: 13, locals: seq![nr, nc], stack: Seq::empty(), ..s10 };
-    let s12 = countdown_head(next_remaining, next_count, store);
-
     assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
     assert(wasm_step(f, s0) == Transition::Next(s1));
     assert(s1.stack.subrange(0, 0).push(Value::I32(0u32)) =~= s2.stack);
@@ -1276,6 +1301,39 @@ pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
     assert(s6.locals.update(1, nc) =~= s7.locals);
     assert(s6.stack.subrange(0, 0) =~= s7.stack);
     assert(wasm_step(f, s6) == Transition::Next(s7));
+
+    assert(s7 == countdown_after_increment(remaining, next_count, store));
+    assert(eval_steps(f, s7, 0) == Transition::Next(s7));
+    assert(eval_steps(f, s6, 1) == eval_steps(f, s7, 0));
+    assert(eval_steps(f, s5, 2) == eval_steps(f, s6, 1));
+    assert(eval_steps(f, s4, 3) == eval_steps(f, s5, 2));
+    assert(eval_steps(f, s3, 4) == eval_steps(f, s4, 3));
+    assert(eval_steps(f, s2, 5) == eval_steps(f, s3, 4));
+    assert(eval_steps(f, s1, 6) == eval_steps(f, s2, 5));
+    assert(eval_steps(f, s0, 7) == eval_steps(f, s1, 6));
+}
+
+proof fn lemma_countdown_decrement(remaining: u32, count: u32, store: Store)
+    requires remaining > 0u32,
+    ensures eval_steps(countdown_function(), countdown_after_increment(remaining, count, store), 5)
+        == Transition::Next(countdown_head(((remaining as int) - 1) as u32, count, store)),
+{
+    let f = countdown_function();
+    let r = Value::I32(remaining);
+    let nc = Value::I32(count);
+    let next_count = count;
+    let next_remaining = ((remaining as int) - 1) as u32;
+    let nr = Value::I32(next_remaining);
+    assert(0 <= (remaining as int) - 1 < 4294967296);
+    assert(((remaining as int) - 1) % 4294967296 == (remaining as int) - 1);
+    assert(i32_sub(remaining, 1u32) == next_remaining);
+    let s7 = countdown_after_increment(remaining, count, store);
+    let s8 = Frame { pc: 10, stack: seq![r], ..s7 };
+    let s9 = Frame { pc: 11, stack: seq![r, Value::I32(1u32)], ..s8 };
+    let s10 = Frame { pc: 12, stack: seq![nr], ..s9 };
+    let s11 = Frame { pc: 13, locals: seq![nr, nc], stack: Seq::empty(), ..s10 };
+    let s12 = countdown_head(next_remaining, next_count, store);
+
     assert(s7.stack.push(s7.locals[0]) =~= s8.stack);
     assert(wasm_step(f, s7) == Transition::Next(s8));
     assert(s8.stack.push(Value::I32(1u32)) =~= s9.stack);
@@ -1297,13 +1355,18 @@ pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
     assert(eval_steps(f, s9, 3) == eval_steps(f, s10, 2));
     assert(eval_steps(f, s8, 4) == eval_steps(f, s9, 3));
     assert(eval_steps(f, s7, 5) == eval_steps(f, s8, 4));
-    assert(eval_steps(f, s6, 6) == eval_steps(f, s7, 5));
-    assert(eval_steps(f, s5, 7) == eval_steps(f, s6, 6));
-    assert(eval_steps(f, s4, 8) == eval_steps(f, s5, 7));
-    assert(eval_steps(f, s3, 9) == eval_steps(f, s4, 8));
-    assert(eval_steps(f, s2, 10) == eval_steps(f, s3, 9));
-    assert(eval_steps(f, s1, 11) == eval_steps(f, s2, 10));
-    assert(eval_steps(f, s0, 12) == eval_steps(f, s1, 11));
+
+}
+
+pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
+    requires remaining > 0u32, (remaining as int) + (count as int) <= 4294967295,
+    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 12)
+        == Transition::Next(countdown_head(((remaining as int) - 1) as u32, ((count as int) + 1) as u32, store)),
+{
+    let next_count = ((count as int) + 1) as u32;
+    lemma_countdown_increment(remaining, count, store);
+    lemma_countdown_decrement(remaining, next_count, store);
+    lemma_eval_concat(countdown_function(), countdown_head(remaining, count, store), 7, 5);
 }
 
 // Loop invariant: count + remaining stays constant in mathematical
@@ -2080,6 +2143,317 @@ pub proof fn lemma_i64_div_u_zero(left: u64, store: Store)
         == Transition::Trap(TrapKind::IntegerDivisionByZero, store),
 {
     lemma_i64_numeric_transition(Instr::I64DivU, left, 0u64, store);
+}
+
+// Comparisons return i32 (zero or one), including comparisons of i64.
+// Signed ordering is mathematical two's-complement interpretation,
+// independent of the host's choice of signed/unsigned instructions.
+pub open spec fn bool_i32(condition: bool) -> u32 {
+    if condition { 1u32 } else { 0u32 }
+}
+
+pub open spec fn i32_compare(op: Instr, left: u32, right: u32) -> Option<u32> {
+    match op {
+        Instr::I32Eq => Some(bool_i32(left == right)),
+        Instr::I32Ne => Some(bool_i32(left != right)),
+        Instr::I32LtS => Some(bool_i32(signed_i32(left) < signed_i32(right))),
+        Instr::I32LtU => Some(bool_i32(left < right)),
+        Instr::I32GtS => Some(bool_i32(signed_i32(left) > signed_i32(right))),
+        Instr::I32GtU => Some(bool_i32(left > right)),
+        Instr::I32LeS => Some(bool_i32(signed_i32(left) <= signed_i32(right))),
+        Instr::I32LeU => Some(bool_i32(left <= right)),
+        Instr::I32GeS => Some(bool_i32(signed_i32(left) >= signed_i32(right))),
+        Instr::I32GeU => Some(bool_i32(left >= right)),
+        _ => None,
+    }
+}
+
+pub open spec fn i64_compare(op: Instr, left: u64, right: u64) -> Option<u32> {
+    match op {
+        Instr::I64Eq => Some(bool_i32(left == right)),
+        Instr::I64Ne => Some(bool_i32(left != right)),
+        Instr::I64LtS => Some(bool_i32(signed_i64(left) < signed_i64(right))),
+        Instr::I64LtU => Some(bool_i32(left < right)),
+        Instr::I64GtS => Some(bool_i32(signed_i64(left) > signed_i64(right))),
+        Instr::I64GtU => Some(bool_i32(left > right)),
+        Instr::I64LeS => Some(bool_i32(signed_i64(left) <= signed_i64(right))),
+        Instr::I64LeU => Some(bool_i32(left <= right)),
+        Instr::I64GeS => Some(bool_i32(signed_i64(left) >= signed_i64(right))),
+        Instr::I64GeU => Some(bool_i32(left >= right)),
+        _ => None,
+    }
+}
+
+pub open spec fn admitted_integer_compare(op: Instr) -> bool {
+    match op {
+        Instr::I32Eq | Instr::I32Ne | Instr::I32LtS | Instr::I32LtU | Instr::I32GtS
+            | Instr::I32GtU | Instr::I32LeS | Instr::I32LeU | Instr::I32GeS | Instr::I32GeU
+            | Instr::I64Eq | Instr::I64Ne | Instr::I64LtS | Instr::I64LtU | Instr::I64GtS
+            | Instr::I64GtU | Instr::I64LeS | Instr::I64LeU | Instr::I64GeS | Instr::I64GeU => true,
+        _ => false,
+    }
+}
+
+pub open spec fn integer_compare_result(op: Instr, left: Value, right: Value) -> Option<u32> {
+    match (left, right) {
+        (Value::I32(a), Value::I32(b)) => i32_compare(op, a, b),
+        (Value::I64(a), Value::I64(b)) => i64_compare(op, a, b),
+        _ => None,
+    }
+}
+
+pub open spec fn integer_compare(frame: Frame, op: Instr) -> Transition {
+    let len = frame.stack.len();
+    if len < 2 {
+        Transition::Invalid
+    } else {
+        match integer_compare_result(op, frame.stack[(len - 2) as int], frame.stack[(len - 1) as int]) {
+            Some(result) => advance(frame, frame.stack.subrange(0, (len - 2) as int).push(Value::I32(result))),
+            None => Transition::Invalid,
+        }
+    }
+}
+
+pub open spec fn integer_compare_function(op: Instr, ty: ValueType) -> Function {
+    Function {
+        code: seq![Instr::LocalGet(0), Instr::LocalGet(1), op, Instr::End],
+        local_types: seq![ty, ty],
+        results: seq![ValueType::I32],
+    }
+}
+
+pub open spec fn integer_compare_transition(op: Instr, left: Value, right: Value, store: Store) -> Transition {
+    if !admitted_integer_compare(op) || value_type(left) != value_type(right) {
+        Transition::Invalid
+    } else {
+        eval_steps(
+            integer_compare_function(op, value_type(left)),
+            Frame { pc: 0, locals: seq![left, right], stack: Seq::empty(), store },
+            4,
+        )
+    }
+}
+
+pub open spec fn wasm_integer_compare(op: Instr, left: Value, right: Value) -> Option<u32> {
+    match integer_compare_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 {
+            match values[0] {
+                Value::I32(value) => Some(value),
+                _ => None,
+            }
+        } else { None },
+        _ => None,
+    }
+}
+
+pub proof fn lemma_integer_compare_transition(op: Instr, left: Value, right: Value, store: Store)
+    requires admitted_integer_compare(op), value_type(left) == value_type(right),
+    ensures match integer_compare_result(op, left, right) {
+        Some(value) => integer_compare_transition(op, left, right, store)
+            == Transition::Return(seq![Value::I32(value)], store),
+        None => integer_compare_transition(op, left, right, store) == Transition::Invalid,
+    },
+{
+    let f = integer_compare_function(op, value_type(left));
+    let s0 = Frame { pc: 0, locals: seq![left, right], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![left], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![left, right], ..s1 };
+    assert(f.code.len() == 4);
+    assert(s0.locals[0] == left && s0.locals[1] == right);
+    assert(f.local_types[0] == value_type(left) && f.local_types[1] == value_type(right));
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(right) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack[0] == left && s2.stack[1] == right);
+    assert(s2.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    match integer_compare_result(op, left, right) {
+        Some(value) => {
+            let result = seq![Value::I32(value)];
+            let s3 = Frame { pc: 3, stack: result, ..s2 };
+            assert(wasm_step(f, s2) == Transition::Next(s3));
+            assert(typed_values(s3.stack, f.results));
+            assert(wasm_step(f, s3) == Transition::Return(result, store));
+            assert(eval_steps(f, s3, 1) == Transition::Return(result, store));
+            assert(eval_steps(f, s2, 2) == eval_steps(f, s3, 1));
+        },
+        None => {
+            assert(wasm_step(f, s2) == Transition::Invalid);
+            assert(eval_steps(f, s2, 2) == Transition::Invalid);
+        },
+    }
+    assert(eval_steps(f, s1, 3) == eval_steps(f, s2, 2));
+    assert(eval_steps(f, s0, 4) == eval_steps(f, s1, 3));
+}
+
+pub proof fn lemma_wasm_integer_compare(op: Instr, left: Value, right: Value)
+    requires admitted_integer_compare(op), value_type(left) == value_type(right),
+    ensures wasm_integer_compare(op, left, right) == integer_compare_result(op, left, right),
+{
+    lemma_integer_compare_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_integer_compare_is_boolean(op: Instr, left: Value, right: Value)
+    ensures match integer_compare_result(op, left, right) {
+        Some(value) => value == 0u32 || value == 1u32,
+        None => true,
+    },
+{
+    match (left, right) {
+        (Value::I32(a), Value::I32(b)) => {},
+        (Value::I64(a), Value::I64(b)) => {},
+        _ => {},
+    }
+}
+
+pub proof fn lemma_integer_compare_signed_unsigned_examples()
+    ensures
+        i32_compare(Instr::I32LtS, 0xffff_ffffu32, 0u32) == Some(1u32),
+        i32_compare(Instr::I32LtU, 0xffff_ffffu32, 0u32) == Some(0u32),
+        i64_compare(Instr::I64LtS, 0xffff_ffff_ffff_ffffu64, 0u64) == Some(1u32),
+        i64_compare(Instr::I64LtU, 0xffff_ffff_ffff_ffffu64, 0u64) == Some(0u32),
+        i64_compare(Instr::I64Eq, 0x0000_0001_0000_0000u64, 0u64) == Some(0u32),
+{
+    assert(signed_i32(0xffff_ffffu32) == -1);
+    assert(signed_i64(0xffff_ffff_ffff_ffffu64) == -1);
+}
+
+// signed_low first truncates to the selected source width, then
+// interprets the low bits as a signed value. All callers use positive
+// power-of-two moduli. Conversion to a target bit pattern uses modulo
+// the target width, not implementation-defined host casts.
+pub open spec fn signed_low(value: int, modulus: int) -> int {
+    let low = value % modulus;
+    if low >= modulus / 2 { low - modulus } else { low }
+}
+
+pub open spec fn integer_unary_result(op: Instr, input: Value) -> Option<Value> {
+    match (op, input) {
+        (Instr::I32Eqz, Value::I32(value)) => Some(Value::I32(bool_i32(value == 0u32))),
+        (Instr::I64Eqz, Value::I64(value)) => Some(Value::I32(bool_i32(value == 0u64))),
+        (Instr::I32WrapI64, Value::I64(value)) => Some(Value::I32(raw_slot_i32(value))),
+        (Instr::I64ExtendI32S, Value::I32(value)) =>
+            Some(Value::I64((signed_i32(value) % 18446744073709551616) as u64)),
+        (Instr::I64ExtendI32U, Value::I32(value)) => Some(Value::I64(value as u64)),
+        (Instr::I32Extend8S, Value::I32(value)) =>
+            Some(Value::I32((signed_low(value as int, 256) % 4294967296) as u32)),
+        (Instr::I32Extend16S, Value::I32(value)) =>
+            Some(Value::I32((signed_low(value as int, 65536) % 4294967296) as u32)),
+        (Instr::I64Extend8S, Value::I64(value)) =>
+            Some(Value::I64((signed_low(value as int, 256) % 18446744073709551616) as u64)),
+        (Instr::I64Extend16S, Value::I64(value)) =>
+            Some(Value::I64((signed_low(value as int, 65536) % 18446744073709551616) as u64)),
+        (Instr::I64Extend32S, Value::I64(value)) =>
+            Some(Value::I64((signed_low(value as int, 4294967296) % 18446744073709551616) as u64)),
+        _ => None,
+    }
+}
+
+pub open spec fn integer_unary_result_type(op: Instr) -> Option<ValueType> {
+    match op {
+        Instr::I32Eqz | Instr::I64Eqz | Instr::I32WrapI64
+        | Instr::I32Extend8S | Instr::I32Extend16S => Some(ValueType::I32),
+        Instr::I64ExtendI32S | Instr::I64ExtendI32U | Instr::I64Extend8S
+        | Instr::I64Extend16S | Instr::I64Extend32S => Some(ValueType::I64),
+        _ => None,
+    }
+}
+
+pub open spec fn integer_unary(frame: Frame, op: Instr) -> Transition {
+    if frame.stack.len() == 0 {
+        Transition::Invalid
+    } else {
+        let top = (frame.stack.len() - 1) as int;
+        match integer_unary_result(op, frame.stack[top]) {
+            Some(value) => advance(frame, frame.stack.subrange(0, top).push(value)),
+            None => Transition::Invalid,
+        }
+    }
+}
+
+pub open spec fn integer_unary_transition(op: Instr, input: Value, store: Store) -> Transition {
+    match integer_unary_result_type(op) {
+        None => Transition::Invalid,
+        Some(ty) => eval_steps(
+            Function { code: seq![Instr::LocalGet(0), op, Instr::End],
+                local_types: seq![value_type(input)], results: seq![ty] },
+            Frame { pc: 0, locals: seq![input], stack: Seq::empty(), store },
+            3,
+        ),
+    }
+}
+
+pub open spec fn wasm_integer_unary(op: Instr, input: Value) -> Option<Value> {
+    match integer_unary_transition(op, input, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 { Some(values[0]) } else { None },
+        _ => None,
+    }
+}
+
+pub proof fn lemma_integer_unary_transition(op: Instr, input: Value, store: Store)
+    ensures match integer_unary_result(op, input) {
+        Some(value) => integer_unary_transition(op, input, store)
+            == Transition::Return(seq![value], store),
+        None => integer_unary_transition(op, input, store) == Transition::Invalid,
+    },
+{
+    match integer_unary_result_type(op) {
+        None => assert(integer_unary_result(op, input) == None::<Value>),
+        Some(ty) => {
+            let f = Function { code: seq![Instr::LocalGet(0), op, Instr::End],
+                local_types: seq![value_type(input)], results: seq![ty] };
+            let s0 = Frame { pc: 0, locals: seq![input], stack: Seq::empty(), store };
+            let s1 = Frame { pc: 1, stack: seq![input], ..s0 };
+            assert(s0.locals[0] == input && f.local_types[0] == value_type(input));
+            assert(wasm_step(f, s0) == Transition::Next(s1));
+            assert(s1.stack[0] == input);
+            assert(s1.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+            match integer_unary_result(op, input) {
+                Some(value) => {
+                    let result = seq![value];
+                    let s2 = Frame { pc: 2, stack: result, ..s1 };
+                    assert(value_type(value) == ty);
+                    assert(wasm_step(f, s1) == Transition::Next(s2));
+                    assert(typed_values(result, f.results));
+                    assert(wasm_step(f, s2) == Transition::Return(result, store));
+                    assert(eval_steps(f, s2, 1) == Transition::Return(result, store));
+                    assert(eval_steps(f, s1, 2) == eval_steps(f, s2, 1));
+                },
+                None => {
+                    assert(wasm_step(f, s1) == Transition::Invalid);
+                    assert(eval_steps(f, s1, 2) == Transition::Invalid);
+                },
+            }
+            assert(eval_steps(f, s0, 3) == eval_steps(f, s1, 2));
+        },
+    }
+}
+
+pub proof fn lemma_wasm_integer_unary(op: Instr, input: Value)
+    ensures wasm_integer_unary(op, input) == integer_unary_result(op, input),
+{
+    lemma_integer_unary_transition(op, input, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_integer_width_examples()
+    ensures
+        integer_unary_result(Instr::I64Eqz, Value::I64(0x0000_0001_0000_0000u64)) == Some(Value::I32(0u32)),
+        integer_unary_result(Instr::I32WrapI64, Value::I64(0xffff_ffff_1234_5678u64)) == Some(Value::I32(0x1234_5678u32)),
+        integer_unary_result(Instr::I64ExtendI32S, Value::I32(0x8000_0000u32)) == Some(Value::I64(0xffff_ffff_8000_0000u64)),
+        integer_unary_result(Instr::I64ExtendI32U, Value::I32(0x8000_0000u32)) == Some(Value::I64(0x0000_0000_8000_0000u64)),
+        integer_unary_result(Instr::I32Extend8S, Value::I32(0x0123_4580u32)) == Some(Value::I32(0xffff_ff80u32)),
+        integer_unary_result(Instr::I32Extend16S, Value::I32(0xabcd_8000u32)) == Some(Value::I32(0xffff_8000u32)),
+        integer_unary_result(Instr::I64Extend8S, Value::I64(0x1234_5678_abcd_ef80u64)) == Some(Value::I64(0xffff_ffff_ffff_ff80u64)),
+        integer_unary_result(Instr::I64Extend16S, Value::I64(0x1234_5678_abcd_8000u64)) == Some(Value::I64(0xffff_ffff_ffff_8000u64)),
+        integer_unary_result(Instr::I64Extend32S, Value::I64(0x1234_5678_8000_0000u64)) == Some(Value::I64(0xffff_ffff_8000_0000u64)),
+{
+}
+
+pub proof fn lemma_integer_unsigned_extend_then_wrap(value: u32)
+    ensures
+        integer_unary_result(Instr::I64ExtendI32U, Value::I32(value)) == Some(Value::I64(value as u64)),
+        integer_unary_result(Instr::I32WrapI64, Value::I64(value as u64)) == Some(Value::I32(value)),
+{
+    assert(0 <= value as int && (value as int) < 4294967296);
 }
 
 }
