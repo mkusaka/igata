@@ -240,11 +240,11 @@ establish equivalence of the generated artifact.
 
 | ID | State | Acceptance evidence / next action |
 |---|---|---|
-| F01 | PARTIAL | [Independent initial Wasm specification](../verification/wasm_semantics.md) defines typed stack/locals, control targets, store, return, trap and a separate checkpoint model. Verus proves the chain source theorem, initial branch/arithmetic/metering lemmas, full-width i32 little-endian load/store, memory32/64 effective-address bounds, OOB state preservation and typed mutable global assignment. Alias resolution, concurrent/shared access, full CFG construction and other Wasm operations remain. |
+| F01 | PARTIAL | [Independent initial Wasm specification](../verification/wasm_semantics.md) defines typed stack/locals, control targets, store, return, trap and a separate checkpoint model. Verus proves the chain source theorem, initial branch/arithmetic/metering lemmas, full-width i32 little-endian load/store, memory32/64 effective-address bounds, OOB state preservation and typed mutable global assignment; admitted raw i32 binary transitions and an exact source conditional branch fixture. Alias resolution, concurrent/shared access, full CFG construction and other Wasm operations remain. |
 | F02 | PARTIAL | Initial independent source-chain/identity and metering lemmas verified. The mapping from actual compiler rule selection, CFG extraction and optimized lowering to these lemmas is not yet proved. Include transitions, branches, traps and state; record theorem revision, exact assumptions and verifier result. |
 | F03 | PARTIAL | The [chain proof runner](formal-verification.md#first-executable-cut-the-optimizer-chain) verifies the exact generated leaf body and dispatcher body bound by digests to the selected Wasm input. Dispatcher verification uses a separately proved no-interruption Runtime model, not the native Runtime implementation. General operation/CFG-derived annotation, loops and native refinement remain open. |
 | F04 | PARTIAL | The initial proof overlay is separate from the normal crate. Its actual ordinary stable Cargo consumer passed 30 result/fuel cases, with byte-identical emitted part and manifest before and after verification. General consumer proof reuse and expanded structural/performance evidence remain open. |
-| F05 | PARTIAL | Initial source-spec proof and actual emitted-body chain overlay both have positive verification. The overlay verified 18 obligations; changing only emitted value or fuel body in the proof copy produced one expected postcondition error each, not a build error. Extend from this narrow shape to branches, memories and loops; no timeout, unsupported construct or native runtime boundary is counted as proved. |
+| F05 | PARTIAL | Initial source-spec proof and actual emitted-body chain overlay both have positive verification. The initial overlay verified 18 obligations; the hardened overlay with the extended source model verified 35 under no-cheating. Changing only emitted value or fuel body in the proof copy produced one expected postcondition error each, not a build error. Extend from this narrow shape to branches, memories and loops; no timeout, unsupported construct or native runtime boundary is counted as proved. |
 | F06 | IN_PROGRESS | Inventory Verus features and use every applicable capability; inventory verus-tla and other extensions, Loom and Kani, then build missing Igata-specific verification extensions when needed. Record justified exclusions. Overlapping proof or bounded-check coverage is welcome; distinguish each model, its assumptions and its scope. |
 | F07 | READY | Maintain a proof coverage matrix and reusable theorem/artifact ledger alongside the test suite. A successful test, verifier invocation without proof, skipped proof or bounded check outside its established scope never satisfies an unproved equivalence obligation. |
 
@@ -295,6 +295,15 @@ implementation. Module alias resolution, shared/atomic interactions,
 memory growth, actual allocation/host behavior and remaining instructions
 are unproved.
 
+The third independent source slice at 79e98157 adds raw i32 binary
+semantics for the admitted operators, division trap and the exact
+conditional branch fixture, plus general typed condition-pop and
+target transfer in an already validated CFG. The positive suite returned
+31 verified and zero errors. Three negative files rejected seven intended
+false postconditions (one chain result, three store errors, three control
+errors). These are still independent semantics obligations, not the
+compiler's derivation of and preservation of every CFG.
+
 The initial emitted-chain runner at c60543a bound the exact actual Wasm
 input, emitted part, function bodies, compiler and independent model SHA-256
 digests in [the evidence record](../verification/chain_initial_evidence.json).
@@ -306,11 +315,16 @@ consumer using the real generated Runtime passed 30 result and fuel cases;
 the emitted part and manifest remained unchanged. The dispatcher proof is
 under its verified **no-interruption model**. Native Runtime::tick,
 host/cancel/deadline refinement, general compiler correctness and all
-other emitted artifacts are still unproved. Rerun this cut on changes to
-its independent semantics, executable body or verifier inputs. The second
-independent Store slice changes the specification digest; the above
-emitted artifact result is bound to the earlier model, and the combined
-new-model rerun remains to be recorded.
+other emitted artifacts are still unproved. Rerun this cut on changes to its independent semantics, executable body
+or verifier inputs. The hardened runner at c1446d8 was rerun with the
+third independent model (digest recorded in
+[the no-cheating evidence](../verification/chain_no_cheating_evidence.json)):
+35 verified, zero errors, exit 0 under `--no-cheating`. Both actual
+proof-copy mutants each returned exactly one expected postcondition
+error (34 verified, exit 1). The real normal Cargo consumer again passed
+30 cases with unchanged emitted-part and manifest digests. The model and
+native Runtime refinement boundary remain unchanged; later proof or
+compiler input revisions require another check.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

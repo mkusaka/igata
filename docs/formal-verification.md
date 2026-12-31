@@ -50,7 +50,11 @@ is not yet proved. This cut does not prove all Wasm operations, arbitrary
 CFGs, host behavior, the whole compiler, or a general downstream proof API.
 
 The negative verifier controls change only the proof copy of the emitted
-value expression or fuel count and must fail the intended postcondition.
+value expression or fuel count and must fail the intended postcondition. The runner
+requires Verus `--no-cheating`, exactly one failed proof function for each
+negative and the expected function in its diagnostic; all other obligations
+must pass. The updated specification run is recorded separately in
+`verification/chain_no_cheating_evidence.json`.
 The normal emitted crate and manifest are checked unchanged. Ordinary
 consumer testing independently uses the real generated Runtime, not the
 model. That test is not a replacement for Runtime refinement.

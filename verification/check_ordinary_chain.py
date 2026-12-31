@@ -26,8 +26,9 @@ def main() -> None:
     evidence = json.loads((output / "evidence.json").read_text())
     part = guest / "src/part0.rs"
     manifest = guest / "Cargo.toml"
-    assert sha(part) == evidence["emitted_part_sha256"]
-    assert sha(manifest) == evidence["ordinary_manifest_sha256"]
+    if (sha(part) != evidence["emitted_part_sha256"]
+            or sha(manifest) != evidence["ordinary_manifest_sha256"]):
+        raise RuntimeError("ordinary emitted source or manifest digest differs from proof evidence")
 
     consumer = output / "ordinary-consumer"
     (consumer / "src").mkdir(parents=True)
@@ -51,8 +52,9 @@ def main() -> None:
     subprocess.run([args.cargo, "generate-lockfile", "--offline"], cwd=consumer, env=env, check=True)
     subprocess.run([args.cargo, "run", "--locked", "--offline", "--quiet"],
                    cwd=consumer, env=env, check=True)
-    assert sha(part) == evidence["emitted_part_sha256"]
-    assert sha(manifest) == evidence["ordinary_manifest_sha256"]
+    if (sha(part) != evidence["emitted_part_sha256"]
+            or sha(manifest) != evidence["ordinary_manifest_sha256"]):
+        raise RuntimeError("ordinary emitted source or manifest digest differs from proof evidence")
     (output / "ordinary-evidence.json").write_text(json.dumps({
         "cargo_version": version,
         "exit": 0,

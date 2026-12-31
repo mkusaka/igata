@@ -58,6 +58,8 @@ pub ghost enum Instr {
     I32Store(MemArg),
     GlobalGet(nat),
     GlobalSet(nat),
+    Drop,
+    If(nat),
     Br(Label),
     BrIf(Label),
     End,
@@ -321,6 +323,24 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             Instr::I32Store(arg) => execute_store(frame, arg),
             Instr::GlobalGet(index) => execute_global_get(frame, index),
             Instr::GlobalSet(index) => execute_global_set(frame, index),
+            Instr::Drop => if frame.stack.len() == 0 {
+                Transition::Invalid
+            } else {
+                advance(frame, frame.stack.subrange(0, (frame.stack.len() - 1) as int))
+            },
+            Instr::If(else_pc) => if frame.stack.len() == 0 || else_pc >= function.code.len() {
+                Transition::Invalid
+            } else {
+                let top = (frame.stack.len() - 1) as int;
+                match frame.stack[top] {
+                    Value::I32(condition) => Transition::Next(Frame {
+                        pc: if condition != 0u32 { frame.pc + 1 } else { else_pc },
+                        stack: frame.stack.subrange(0, top),
+                        ..frame
+                    }),
+                    _ => Transition::Invalid,
+                }
+            },
             Instr::Br(label) => branch(frame, label, function.code.len()),
             Instr::BrIf(label) => if frame.stack.len() == 0 {
                 Transition::Invalid
@@ -753,6 +773,256 @@ pub proof fn lemma_global_set_reject_immutable_or_wrong_type(frame: Frame, index
         || value_type(frame.store.globals[index as int].value)
             != value_type(frame.stack[(frame.stack.len() - 1) as int]),
     ensures execute_global_set(frame, index) == Transition::Invalid,
+{
+}
+
+pub open spec fn admitted_i32_binary(op: Instr) -> bool {
+    match op {
+        Instr::I32Add | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU => true,
+        _ => false,
+    }
+}
+
+pub open spec fn i32_binary_value(op: Instr, left: u32, right: u32) -> Option<u32> {
+    match op {
+        Instr::I32Add => Some(i32_add(left, right)),
+        Instr::I32And => Some(i32_and(left, right)),
+        Instr::I32Mul => Some(i32_mul(left, right)),
+        Instr::I32Rotl => Some(i32_rotl(left, right)),
+        Instr::I32DivU => if right == 0u32 { None } else {
+            Some(((left as int) / (right as int)) as u32)
+        },
+        _ => None,
+    }
+}
+
+pub open spec fn i32_binary_function(op: Instr) -> Function {
+    Function {
+        local_types: seq![ValueType::I32, ValueType::I32],
+        results: seq![ValueType::I32],
+        code: seq![Instr::LocalGet(0), Instr::LocalGet(1), op, Instr::End],
+    }
+}
+
+pub open spec fn i32_binary_transition(op: Instr, left: u32, right: u32, store: Store) -> Transition {
+    if !admitted_i32_binary(op) {
+        Transition::Invalid
+    } else {
+        eval_steps(
+            i32_binary_function(op),
+            Frame {
+                pc: 0,
+                locals: seq![Value::I32(left), Value::I32(right)],
+                stack: Seq::empty(),
+                store,
+            },
+            4,
+        )
+    }
+}
+
+pub open spec fn wasm_i32_binary(op: Instr, left: u32, right: u32) -> Option<u32> {
+    match i32_binary_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 {
+            match values[0] {
+                Value::I32(v) => Some(v),
+                _ => None,
+            }
+        } else { None },
+        _ => None,
+    }
+}
+
+pub proof fn lemma_i32_binary_transition(op: Instr, left: u32, right: u32, store: Store)
+    requires admitted_i32_binary(op),
+    ensures match i32_binary_value(op, left, right) {
+        Some(value) => i32_binary_transition(op, left, right, store)
+            == Transition::Return(seq![Value::I32(value)], store),
+        None => i32_binary_transition(op, left, right, store)
+            == Transition::Trap(TrapKind::IntegerDivisionByZero, store),
+    },
+{
+    let f = i32_binary_function(op);
+    let l = Value::I32(left);
+    let r = Value::I32(right);
+    let s0 = Frame { pc: 0, locals: seq![l, r], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![l], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![l, r], ..s1 };
+    assert(f.code.len() == 4);
+    assert(s0.locals[0] == l && s0.locals[1] == r);
+    assert(f.local_types[0] == ValueType::I32 && f.local_types[1] == ValueType::I32);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(r) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack[0] == l && s2.stack[1] == r);
+    assert(s2.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    match i32_binary_value(op, left, right) {
+        Some(value) => {
+            let result = seq![Value::I32(value)];
+            let s3 = Frame { pc: 3, stack: result, ..s2 };
+            assert(wasm_step(f, s2) == Transition::Next(s3));
+            assert(typed_values(s3.stack, f.results));
+            assert(wasm_step(f, s3) == Transition::Return(result, store));
+            assert(eval_steps(f, s3, 1) == Transition::Return(result, store));
+            assert(eval_steps(f, s2, 2) == eval_steps(f, s3, 1));
+        },
+        None => {
+            assert(wasm_step(f, s2) == Transition::Trap(TrapKind::IntegerDivisionByZero, store));
+            assert(eval_steps(f, s2, 2) == Transition::Trap(TrapKind::IntegerDivisionByZero, store));
+        },
+    }
+    assert(eval_steps(f, s1, 3) == eval_steps(f, s2, 2));
+    assert(eval_steps(f, s0, 4) == eval_steps(f, s1, 3));
+}
+
+pub proof fn lemma_wasm_i32_binary(op: Instr, left: u32, right: u32)
+    requires admitted_i32_binary(op),
+    ensures wasm_i32_binary(op, left, right) == i32_binary_value(op, left, right),
+{
+    lemma_i32_binary_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_i32_binary_add(left: u32, right: u32)
+    ensures wasm_i32_binary(Instr::I32Add, left, right) == Some(i32_add(left, right)),
+{
+    lemma_wasm_i32_binary(Instr::I32Add, left, right);
+}
+
+pub proof fn lemma_i32_binary_div_zero(left: u32, store: Store)
+    ensures i32_binary_transition(Instr::I32DivU, left, 0u32, store)
+        == Transition::Trap(TrapKind::IntegerDivisionByZero, store),
+{
+    lemma_i32_binary_transition(Instr::I32DivU, left, 0u32, store);
+}
+
+// Exact source fixture:
+// (func (param i32) (result i32)
+//   (block (result i32) i32.const 41 local.get 0 br_if 0 drop i32.const 7))
+// The structured block's end has no value operation. Its label carries
+// one i32 to this function's End (CFG index 5). Deriving all such labels
+// from arbitrary structured modules is still a separate compiler theorem.
+pub open spec fn branch_function() -> Function {
+    Function {
+        local_types: seq![ValueType::I32],
+        results: seq![ValueType::I32],
+        code: seq![
+            Instr::I32Const(41u32),
+            Instr::LocalGet(0),
+            Instr::BrIf(Label { target: 5, base: 0, types: seq![ValueType::I32] }),
+            Instr::Drop,
+            Instr::I32Const(7u32),
+            Instr::End,
+        ],
+    }
+}
+
+pub open spec fn branch_transition(condition: u32, store: Store) -> Transition {
+    eval_steps(
+        branch_function(),
+        Frame { pc: 0, locals: seq![Value::I32(condition)], stack: Seq::empty(), store },
+        6,
+    )
+}
+
+pub open spec fn wasm_br_if(condition: u32) -> Option<u32> {
+    match branch_transition(condition, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 {
+            match values[0] {
+                Value::I32(v) => Some(v),
+                _ => None,
+            }
+        } else { None },
+        _ => None,
+    }
+}
+
+pub proof fn lemma_br_if_transition(condition: u32, store: Store)
+    ensures branch_transition(condition, store)
+        == Transition::Return(seq![Value::I32(if condition != 0u32 { 41u32 } else { 7u32 })], store),
+{
+    let f = branch_function();
+    let s0 = Frame { pc: 0, locals: seq![Value::I32(condition)], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![Value::I32(41u32)], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![Value::I32(41u32), Value::I32(condition)], ..s1 };
+    assert(f.code.len() == 6);
+    assert(s0.stack.push(Value::I32(41u32)) =~= s1.stack);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(Value::I32(condition)) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack.subrange(0, 1) =~= s1.stack);
+    if condition != 0u32 {
+        let label = Label { target: 5, base: 0, types: seq![ValueType::I32] };
+        let popped = Frame { stack: s1.stack, ..s2 };
+        assert(popped.stack.subrange(0, 1) =~= s1.stack);
+        assert(popped.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+        assert(typed_values(popped.stack.subrange(0, 1), label.types));
+        lemma_branch_transfer(popped, label, f.code.len());
+        assert(popped.stack.subrange(0, 0) + popped.stack.subrange(0, 1) =~= s1.stack);
+        let s5 = Frame { pc: 5, stack: s1.stack, ..s2 };
+        assert(wasm_step(f, s2) == Transition::Next(s5));
+        assert(typed_values(s5.stack, f.results));
+        assert(wasm_step(f, s5) == Transition::Return(s1.stack, store));
+        assert(eval_steps(f, s5, 3) == Transition::Return(s1.stack, store));
+        assert(eval_steps(f, s2, 4) == eval_steps(f, s5, 3));
+    } else {
+        let s3 = Frame { pc: 3, stack: s1.stack, ..s2 };
+        let s4 = Frame { pc: 4, stack: Seq::empty(), ..s3 };
+        let s5 = Frame { pc: 5, stack: seq![Value::I32(7u32)], ..s4 };
+        assert(wasm_step(f, s2) == Transition::Next(s3));
+        assert(s3.stack.subrange(0, 0) =~= s4.stack);
+        assert(wasm_step(f, s3) == Transition::Next(s4));
+        assert(s4.stack.push(Value::I32(7u32)) =~= s5.stack);
+        assert(wasm_step(f, s4) == Transition::Next(s5));
+        assert(typed_values(s5.stack, f.results));
+        assert(wasm_step(f, s5) == Transition::Return(s5.stack, store));
+        assert(eval_steps(f, s5, 1) == Transition::Return(s5.stack, store));
+        assert(eval_steps(f, s4, 2) == eval_steps(f, s5, 1));
+        assert(eval_steps(f, s3, 3) == eval_steps(f, s4, 2));
+        assert(eval_steps(f, s2, 4) == eval_steps(f, s3, 3));
+    }
+    assert(eval_steps(f, s1, 5) == eval_steps(f, s2, 4));
+    assert(eval_steps(f, s0, 6) == eval_steps(f, s1, 5));
+}
+
+pub proof fn lemma_wasm_br_if(condition: u32)
+    ensures wasm_br_if(condition) == Some(if condition != 0u32 {41u32} else {7u32}),
+{
+    lemma_br_if_transition(condition, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_if_control(function: Function, frame: Frame, else_pc: nat, condition: u32)
+    requires
+        frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::If(else_pc),
+        else_pc < function.code.len(),
+        frame.stack.len() > 0,
+        frame.stack[(frame.stack.len() - 1) as int] == Value::I32(condition),
+    ensures wasm_step(function, frame) == Transition::Next(Frame {
+        pc: if condition != 0u32 { frame.pc + 1 } else { else_pc },
+        stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int),
+        ..frame
+    }),
+{
+}
+
+pub proof fn lemma_br_if_control(function: Function, frame: Frame, label: Label, condition: u32)
+    requires
+        frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::BrIf(label),
+        frame.stack.len() > 0,
+        frame.stack[(frame.stack.len() - 1) as int] == Value::I32(condition),
+    ensures wasm_step(function, frame) == if condition != 0u32 {
+        branch(
+            Frame { stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int), ..frame },
+            label, function.code.len(),
+        )
+    } else {
+        Transition::Next(Frame {
+            pc: frame.pc + 1,
+            stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int),
+            ..frame
+        })
+    },
 {
 }
 

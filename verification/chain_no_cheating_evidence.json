@@ -1,0 +1,51 @@
+{
+  "scope": "exact chain emitted bodies; dispatcher verified against no-interruption model, native Runtime refinement pending",
+  "input_wat_sha256": "78ddf229425ddd9df6880f257f8b55cc14848a09a05e2ffb9aa6abd5af1b9e0b",
+  "igata_binary_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+  "emitted_leaf_body_sha256": "df8f1911a43a778e2459f9efa79d9ba8320c68ec47d67db31281331fe9b6a28d",
+  "emitted_dispatch_body_sha256": "539cb95b482c71e669682d05dd1e15451cf3e79d93ffd11f11eed91b277014fb",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "independent_semantics_sha256": "9c61288acb1bac0625fd0d5177327c6c4471cb37d60bc40d65b707a3b64c81e0",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "chain_positive": {
+      "exit": 0,
+      "verified": 35,
+      "errors": 0,
+      "expected_bad_function": null,
+      "log_sha256": "894b19adbd6d2e088b1693c3ea44a13fcbbfb6382ca5b7f2eba2545e2d16bdcd"
+    },
+    "chain_wrong_value": {
+      "exit": 1,
+      "verified": 34,
+      "errors": 1,
+      "expected_bad_function": "fn leaf0",
+      "log_sha256": "6452dfe7573c540bb273c9e596bd07c58bcd8d6aa29368be25a06bcdce755a09"
+    },
+    "chain_wrong_fuel": {
+      "exit": 1,
+      "verified": 34,
+      "errors": 1,
+      "expected_bad_function": "fn f0",
+      "log_sha256": "5ac1ca46d535d0dba33149cbeee66631b6b5dd1b588e457de093dce768445e7c"
+    }
+  },
+  "fixture_source_revision": "ae1f51c027805a11e7b05116a86b32534fe3b19c76de04897d45be99cc722dcd",
+  "compiler_source_revision": "93bfdeb16647dfc93a1b0a26ac673e15a204ed31baf947585f7e33f5a8f4ec4b",
+  "independent_semantics_revision": "79e98157b9fde0ceb6fd40f08f18dba9a5b78a91b7b1e16d4cc2ef02dcd285c5",
+  "verifier_flags": [
+    "--crate-type",
+    "lib",
+    "--num-threads",
+    "1",
+    "--no-cheating"
+  ],
+  "normal_cargo": {
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "exit": 0,
+    "result_and_fuel_cases": 30,
+    "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+  }
+}

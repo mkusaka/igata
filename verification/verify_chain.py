@@ -126,7 +126,7 @@ def replace_once(body: str, old: str, new: str) -> str:
 
 def verify(verus: pathlib.Path, file: pathlib.Path, expected_bad_function: str | None, timeout: int) -> dict:
     result = subprocess.run(
-        [str(verus), "--crate-type", "lib", "--num-threads", "1", file.name],
+        [str(verus), "--crate-type", "lib", "--num-threads", "1", "--no-cheating", file.name],
         cwd=file.parent,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         timeout=timeout, check=False,
@@ -138,7 +138,7 @@ def verify(verus: pathlib.Path, file: pathlib.Path, expected_bad_function: str |
     verified, errors = map(int, status.groups())
     file.with_suffix(".log").write_text(result.stdout)
     if expected_bad_function is not None:
-        if (result.returncode != 1 or errors < 1 or "postcondition not satisfied" not in result.stdout
+        if (result.returncode != 1 or errors != 1 or "postcondition not satisfied" not in result.stdout
                 or expected_bad_function not in result.stdout or file.name not in result.stdout):
             raise RuntimeError(f"negative did not fail its proof obligation (exit {result.returncode})")
     elif result.returncode != 0 or verified == 0 or errors != 0:
@@ -192,6 +192,8 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
         path.write_text(text)
         expected_bad = {"chain_wrong_value": "fn leaf0", "chain_wrong_fuel": "fn f0"}.get(name)
         results[name] = verify(args.verus, path, expected_bad, args.timeout)
+        if expected_bad is not None and results[name]["verified"] != results["chain_positive"]["verified"] - 1:
+            raise RuntimeError("negative did not reject exactly its intended single proof obligation")
     if parts[0].read_bytes() != part_data or (guest / "Cargo.toml").read_bytes() != original_manifest:
         raise RuntimeError("proof changed ordinary generated source or manifest")
     evidence = {
