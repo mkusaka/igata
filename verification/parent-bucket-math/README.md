@@ -1,0 +1,7 @@
+# Abstract composed parent events, stable buckets and ordered worklist
+
+This mathematical composition imports three exact previously verified positive proof sources: finite-rank canonical parent traversal, ordered append events/stable filtering, and eager/lazy worklist simulation. Under explicit valid finite rank/shape and fixed ordered function/action sequence premises, the function event stream is equal, all canonical signatures valid, all per-signature buckets identical, and exact LIFO pop trace preserved. The concrete example retains duplicate parent canonical entries and function order, bucket [9,9,7,7], repeated drain, and [7,7,9,9,None] as observable pop trace.
+
+Actual existing pinned Verus corrected positive 33/0 (24 imported prior, nine further obligations) and negative 33/4 exact named failed postconditions, no extra recommendation notes or unrelated diagnostics. First negative run had four intended errors plus a recommendation-not-met note; strict gate refused. The repair proves the actual concrete base length three as a positive consequence, and explicitly requires that true witnessed length for the unchanged wrong-order negative. Exact original sources/log and fresh raw log bytes are encoded in receipt.
+
+These are conditional abstract prerequisites, not a claim about actual Module construction, parent/canonical rank validation, actual reachability closure, parser/observer/error/direct/operator count/cancellation equivalence, implementation or performance.

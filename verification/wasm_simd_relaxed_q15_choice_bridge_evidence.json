@@ -1,0 +1,96 @@
+{
+  "status": "verified_exact_opaque_q15_concrete_choice_difference",
+  "scope": "Pure exact opaque predicate equals the same fixed concrete whole-vector inequality, no assumptions or weakened original predicate. Positive wrapper and strict one false postcondition; original transparent query rlimit remains not accepted.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_relaxed_q15.rs": {
+      "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_relaxed_q15_evidence.json",
+  "base_verified_obligations": 215,
+  "observed_additional_logical_obligations": 2,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_relaxed_q15_choice_bridge.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_relaxed_q15_choice_bridge.rs"
+    ],
+    "sha256": "de18bf0cb4513cb56203d6cb5fcff865b93a6feee26710666636a98b1c304016",
+    "verified": 217,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "9cd66a080458bb170d677b283cce21510851e104eeba4abf16feee1082920a87"
+  },
+  "negative_acceptance": "exit1 one exact intended false postcondition, no unrelated error or unknown",
+  "negative_intended_rejections_total": 1,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_relaxed_q15_choice_bridge_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_relaxed_q15_choice_bridge_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_q15_choice_bridge_negative.rs"
+      ],
+      "sha256": "cf02369b8c6313b0f16abc6dc49c15b819dd3a91d44be78ae8b90c5779fff1d4",
+      "verified": 217,
+      "errors": 1,
+      "exit": 1,
+      "log_sha256": "9364f0b86405e475cf19d9f17015f7183b64240e41b5243415ba2c7c38ccaebf",
+      "intended_postconditions_rejected": 1,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_q15_min_vectors_choices_same_wrapped",
+          "line": 6,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

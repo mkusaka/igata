@@ -1,0 +1,162 @@
+{
+  "status": "verified_independent_simd_relaxed_dot_pair_math",
+  "scope": "Wasm relaxed i16x8 dot i8x16/i7x16_s math over all input byte encodings. Coupled fixed R_idot chooses signed RHS extension plus wrapping pair sum or unsigned RHS extension plus signed saturation. Both byte products fit signed i16; 32-bit pair sum exact under either configuration. Common RHS bytes <128 all modes agree, concrete signed/unsigned difference for 1 and 255. Generic integer lane packing exact, unique complete vector under fixed choice. No actual process flag invariant, native/emitted SIMD, frame/fuel, compiler refinement.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivrelaxed-dot",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivdot-sat",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html#syntax-vextbinop"
+    ],
+    "interpretation": "The vextbinop lift uses common R_idot for RHS extension signed/unsigned and pair wrap/saturating operation. Both extended byte products fit chosen signed lane width 16 or 32. Deterministic forces standard choice."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_relaxed_q15.rs": {
+      "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_relaxed_q15_evidence.json",
+  "base_verified_obligations": 215,
+  "observed_additional_logical_obligations": 17,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "aa02e000286ba0162d2a087704e5d4b42e7d2d087eb44893fc7f2a127708d93a",
+      "log_sha256": "d66dd67e478c253e392b9b6232c1aed240894a8fd2b428de5e90b6322f48b463",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_dot_pair.rs"
+      ],
+      "exit": 1,
+      "verified": null,
+      "error": "E0659 ambiguous signed_min/signed_max glob import, no verification result",
+      "correction": "Explicit import of the prior integer model functions only; no math contract changed."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_relaxed_dot_pair.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_relaxed_dot_pair.rs"
+    ],
+    "sha256": "3965a5a428427122be24429924d927b64f50d1f5ccdff23035d9def2152abc8d",
+    "verified": 232,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "3f5e92cb334a7862f529520a4ef2257fb50b5ac78239e9b1e309fd35a3ae0c9c"
+  },
+  "negative_acceptance": "exit1 exactly eight intended false postconditions with spans; no other error or unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_relaxed_dot_pair_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_relaxed_dot_pair_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_dot_pair_negative.rs"
+      ],
+      "sha256": "8b91c19cc84464aa5e3a7f467439d5ce906d72f0f215638840d214fd941b5450",
+      "verified": 232,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "a3bfada260395c08fe1f61bc2b06133bd3301dbcb72a24a2992d704f441aff34",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_dot8_product_exceeds_i16",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot8_common_rhs_product_differs",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot8_pair_width32_saturates",
+          "line": 16,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot8_pair_common_choices_differ",
+          "line": 20,
+          "column": 13
+        },
+        {
+          "function": "incorrect_pack_integer_word_differs",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_dot8_whole_can_differ",
+          "line": 28,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_dot8_common_vector_differs",
+          "line": 32,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_dot8_signed_unsigned_vector_same",
+          "line": 35,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

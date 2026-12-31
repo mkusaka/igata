@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "classification": "Conditional mathematical caller-width and byte selection, with a separate exact historical source inventory. Not proof that native load or its callers meet the premises.",
+  "source_sha256": {
+    "w03_number_callers.rs": "1ef0d03349fb9fcd793e62a444d21879b845df0a422f6e17667679ae40e15b2f",
+    "w03_number_callers_negative.rs": "49404af5f82f9ada2e20f1b4bd64f6e9ad3648d896cf11a4dd8f8efa2aa834bd",
+    "check_w03_number_callers.py": "18ec77a76378a279dd1df858fd082a7426e5af1c10e0c70ffc4a41bd1044a0a5",
+    "w03_number.rs": "535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5",
+    "w03_discriminant.rs": "1a9622bd51c96946f7cf79726a232c73dc8a9c48c428b56d0d5e3128a664e349",
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "w03_number_callers.rs",
+    "source_sha256": "1ef0d03349fb9fcd793e62a444d21879b845df0a422f6e17667679ae40e15b2f",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_number_callers.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4320141312,
+    "min_ram_available": 7990620160,
+    "max_lane_bytes": 1556480,
+    "elapsed_s": 2.79,
+    "raw_sha256": "87624fc1cae1ff43cb5cd930410718fc352bc5214d68267edb379303824564b4",
+    "summary": [
+      "verification results:: 22 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 22 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_number_callers_negative.rs",
+    "source_sha256": "49404af5f82f9ada2e20f1b4bd64f6e9ad3648d896cf11a4dd8f8efa2aa834bd",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_number_callers_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4320133120,
+    "min_ram_available": 8001376256,
+    "max_lane_bytes": 1564672,
+    "elapsed_s": 1.828,
+    "raw_sha256": "05b61d54bde68760a0e11cac108c4b86ddc08e82e15a274684fb4622dc076f5d",
+    "summary": [
+      "verification results:: 22 verified, 4 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 4 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_number_callers_negative.rs:7:13\n  |\n6 | proof fn incorrect_unsized_tail_always_safe()\n  |       --------------------------------------- at the end of the function body\n7 |     ensures valid(Seq::new(17,|i:int| 0u8),8,9),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_callers_negative.rs:10:13\n   |\n 9 | proof fn incorrect_valid_word_makes_short_prefix_safe()\n   |       ------------------------------------------------- at the end of the function body\n10 |     ensures valid(Seq::new(3,|i:int| 0u8),0,4),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_callers_negative.rs:13:13\n   |\n12 | proof fn incorrect_small_tag_has_four_byte_width()\n   |       -------------------------------------------- at the end of the function body\n13 |     ensures f7::variant_count_width(256,4),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_callers_negative.rs:16:13\n   |\n15 | proof fn incorrect_scalar_layout_accepts_wide_copy()\n   |       ---------------------------------------------- at the end of the function body\n16 |     ensures scalar(16),\n   |             ^^^^^^^^^^ failed this postcondition\n\nverification results:: 22 verified, 4 errors\nerror: aborting due to 4 previous errors\n\n"
+  },
+  "strict_negative_postconditions": {
+    "7:13": "incorrect_unsized_tail_always_safe",
+    "10:13": "incorrect_valid_word_makes_short_prefix_safe",
+    "13:13": "incorrect_small_tag_has_four_byte_width",
+    "16:13": "incorrect_scalar_layout_accepts_wide_copy"
+  },
+  "prior_attempts": [
+    {
+      "source": "w03_number_callers.rs",
+      "source_sha256": "71ff063f22238064305da64f0c556beeac6f38ae8376651b34035003ff76f68d",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number_callers.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4320681984,
+      "min_ram_available": 8113553408,
+      "max_lane_bytes": 1527808,
+      "elapsed_s": 1.565,
+      "raw_sha256": "ae0f81e9412ba63589e0be9da650fa086d235cdfe07bf14c2fa44c502f4c4382",
+      "summary": [],
+      "errors": [
+        "error: could not automatically infer triggers for this quantifier; use `#[trigger]` annotations to manually mark trigger terms instead",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error: could not automatically infer triggers for this quantifier; use `#[trigger]` annotations to manually mark trigger terms instead\n  --> w03_number_callers.rs:44:7\n   |\n44 |       forall|i:int| 0<=i<n ==> a[p+i]==b[p+i],\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: aborting due to 1 previous error\n\n",
+      "accepted_to_earlier_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -41,13 +41,9 @@\n // Read-only frame noninterference at the mathematical byte level for each of the four call sites.\n pub proof fn outside_irrelevant(a:Seq<u8>,b:Seq<u8>,p:int,n:int)\n     requires valid(a,p,n),valid(b,p,n),\n-      forall|j:int| p<=j<p+n ==> #[trigger] a[j]==b[j],\n+      forall|i:int| 0<=i<n ==> a[p+i]==b[p+i],\n     ensures f16::value(a.subrange(p,p+n))==f16::value(b.subrange(p,p+n)),\n {\n-    let x=a.subrange(p,p+n);let y=b.subrange(p,p+n);\n-    assert forall|i:int| 0<=i<n implies #[trigger] x[i]==y[i] by {\n-        assert(a[p+i]==b[p+i]);assert(x[i]==a[p+i]);assert(y[i]==b[p+i]);\n-    }\n-    assert(x =~= y);\n+    assert(a.subrange(p,p+n) =~= b.subrange(p,p+n));\n }\n } // verus!\n",
+      "stage": "Positive was not accepted. Negative not run."
+    },
+    {
+      "source": "w03_number_callers.rs",
+      "source_sha256": "ab1020c51e50d6f0c47c060f234cf0e351c4fb90c5c7b0c6b97310a673ae79a3",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number_callers.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4320538624,
+      "min_ram_available": 8018612224,
+      "max_lane_bytes": 1544192,
+      "elapsed_s": 1.974,
+      "raw_sha256": "37b804e7005894674404647a07d8463eab02c838b4ddc937bb8b9a66eb3aaa87",
+      "summary": [
+        "verification results:: 21 verified, 1 errors"
+      ],
+      "errors": [
+        "error: assertion failed",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error: assertion failed\n  --> w03_number_callers.rs:47:12\n   |\n47 |     assert(a.subrange(p,p+n) =~= b.subrange(p,p+n));\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nverification results:: 21 verified, 1 errors\nerror: aborting due to 1 previous error\n\n",
+      "accepted_to_earlier_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -41,13 +41,9 @@\n // Read-only frame noninterference at the mathematical byte level for each of the four call sites.\n pub proof fn outside_irrelevant(a:Seq<u8>,b:Seq<u8>,p:int,n:int)\n     requires valid(a,p,n),valid(b,p,n),\n-      forall|j:int| p<=j<p+n ==> #[trigger] a[j]==b[j],\n+      forall|i:int| 0<=i<n ==> #[trigger] a[p+i]==b[p+i],\n     ensures f16::value(a.subrange(p,p+n))==f16::value(b.subrange(p,p+n)),\n {\n-    let x=a.subrange(p,p+n);let y=b.subrange(p,p+n);\n-    assert forall|i:int| 0<=i<n implies #[trigger] x[i]==y[i] by {\n-        assert(a[p+i]==b[p+i]);assert(x[i]==a[p+i]);assert(y[i]==b[p+i]);\n-    }\n-    assert(x =~= y);\n+    assert(a.subrange(p,p+n) =~= b.subrange(p,p+n));\n }\n } // verus!\n",
+      "stage": "Positive was not accepted. Negative not run."
+    }
+  ],
+  "actual_historical_source_inventory": {
+    "number_call_lines": [
+      1083,
+      1091,
+      1092,
+      1094
+    ],
+    "load_call_lines": [
+      1078,
+      1087,
+      1316,
+      1768,
+      2031,
+      4527,
+      5692,
+      6142
+    ],
+    "word_widths_in_static_sig_tables": [
+      4
+    ],
+    "complete_manifest_sha256": "4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9",
+    "source_file": "src/lib.rs",
+    "source_sha256": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+    "wasm": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "compiler": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "receipt": "docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json",
+    "receipt_revision": "dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8",
+    "receipt_sha256": "eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2"
+  },
+  "bounds": "1/2/4-byte tag from F7, canonical pair exactly 2 words with word in {4,8}, scalars in {1,2,4,8}, valid mathematical window; old truthful artifact has only 4-byte Sig entries. Not a new guest, native execution, usize overflow or full compiler proof.",
+  "guard_scope": "One thread, --no-cheating, 90s timeout treated as failure; 2MiB scratch cap, 4GiB tmpfs and RAM, normal filesystem 4.2GiB free floor."
+}

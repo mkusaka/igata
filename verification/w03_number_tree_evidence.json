@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "classification": "Arbitrary selected paths in a finite, certificate-checked mathematical layout table (including a concrete nested path). No native layout algorithm, whole compiler or additional historical artifact.",
+  "source_sha256": {
+    "w03_number_tree.rs": "265c06d7a3524bbcc71c457898fc98e6619ed7cbe9c4a009dd469d93ec633ab6",
+    "w03_number_tree_negative.rs": "51125773c130e87ab7dfd4cd2d371c8deee88b78d496c71b8c3f620c47f280ed",
+    "w03_number_callers.rs": "1ef0d03349fb9fcd793e62a444d21879b845df0a422f6e17667679ae40e15b2f",
+    "w03_number.rs": "535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5",
+    "w03_discriminant.rs": "1a9622bd51c96946f7cf79726a232c73dc8a9c48c428b56d0d5e3128a664e349",
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "w03_number_tree.rs",
+    "source_sha256": "265c06d7a3524bbcc71c457898fc98e6619ed7cbe9c4a009dd469d93ec633ab6",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_number_tree.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4319326208,
+    "min_ram_available": 7961636864,
+    "max_lane_bytes": 1617920,
+    "elapsed_s": 2.728,
+    "raw_sha256": "45e8fea4bf68261184d2c0863abc53d2abf4762391764155a2e0124a352c73be",
+    "summary": [
+      "verification results:: 30 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 30 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_number_tree_negative.rs",
+    "source_sha256": "51125773c130e87ab7dfd4cd2d371c8deee88b78d496c71b8c3f620c47f280ed",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_number_tree_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4319318016,
+    "min_ram_available": 7986237440,
+    "max_lane_bytes": 1626112,
+    "elapsed_s": 2.305,
+    "raw_sha256": "cf1cb5f3054cb8049e749cb291bf4303bccaba7ecf9c5345ecbc42d9f07470c2",
+    "summary": [
+      "verification results:: 30 verified, 7 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 7 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_number_tree_negative.rs:7:13\n  |\n6 | proof fn incorrect_product_can_skip_alignment()\n  |       ----------------------------------------- at the end of the function body\n7 |     ensures pad(1,4,1),\n  |             ^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_tree_negative.rs:10:13\n   |\n 9 | proof fn incorrect_waste_full_alignment_unit()\n   |       ---------------------------------------- at the end of the function body\n10 |     ensures pad(8,8,16),\n   |             ^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_tree_negative.rs:13:13\n   |\n12 | proof fn incorrect_sum_tag_width_for_257()\n   |       ------------------------------------ at the end of the function body\n13 |     ensures tag_bytes(257)==1,\n   |             ^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_tree_negative.rs:16:13\n   |\n15 | proof fn incorrect_complete_descriptor_is_a_numeric_scalar()\n   |       ------------------------------------------------------ at the end of the function body\n16 |     ensures site(Node{kind:Kind::Pair,size:16,al:8},8,Read::Scalar,0,16),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_tree_negative.rs:19:13\n   |\n18 | proof fn incorrect_tail_starts_at_zero()\n   |       ---------------------------------- at the end of the function body\n19 |     ensures site(Node{kind:Kind::Pair,size:8,al:4},4,Read::Tail,0,4),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_tree_negative.rs:22:13\n   |\n21 | proof fn incorrect_selected_arm_starts_on_tag()\n   |       ----------------------------------------- at the end of the function body\n22 |     ensures edge(example(),2,1,1,0),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_number_tree_negative.rs:25:13\n   |\n24 | proof fn incorrect_second_product_field_skips_padding()\n   |       ------------------------------------------------- at the end of the function body\n25 |     ensures edge(example(),3,1,2,1),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 30 verified, 7 errors\nerror: aborting due to 7 previous errors\n\n"
+  },
+  "strict_negative_postconditions": {
+    "7:13": "incorrect_product_can_skip_alignment",
+    "10:13": "incorrect_waste_full_alignment_unit",
+    "13:13": "incorrect_sum_tag_width_for_257",
+    "16:13": "incorrect_complete_descriptor_is_a_numeric_scalar",
+    "19:13": "incorrect_tail_starts_at_zero",
+    "22:13": "incorrect_selected_arm_starts_on_tag",
+    "25:13": "incorrect_second_product_field_skips_padding"
+  },
+  "prior_attempts": [
+    {
+      "source": "w03_number_tree.rs",
+      "source_sha256": "b6ed1f16b7505b3a20f95c39c214fbb7701cade3a531cec9b76ae352fee5ed5d",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number_tree.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4319612928,
+      "min_ram_available": 8018513920,
+      "max_lane_bytes": 1601536,
+      "elapsed_s": 2.562,
+      "raw_sha256": "34a980cceb61b390aa771d28b9f2c3d72a0630cc4ce3d7865e93b96569d55ed6",
+      "summary": [
+        "verification results:: 28 verified, 1 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error: postcondition not satisfied\n  --> w03_number_tree.rs:54:11\n   |\n54 |     ensures (p+d)%b==0,\n   |             ^^^^^^^^^^ failed this postcondition\n55 |   {\n56 | /   if b==1 {} else if b==2 {if a==2 {} else if a==4 {} else {}}\n57 | |   else if b==4 {if a==4 {} else {}} else {}\n   | |___________________________________________- at the end of the function body\n\nverification results:: 28 verified, 1 errors\nerror: aborting due to 1 previous error\n\n",
+      "accepted_to_earlier_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -53,17 +53,8 @@\n   requires alg(a),alg(b),b<=a,p%a==0,d%b==0,\n   ensures (p+d)%b==0,\n {\n-  use vstd::arithmetic::div_mod::{lemma_fundamental_div_mod,lemma_fundamental_div_mod_converse};\n-  let q=p/a;let z=d/b;let k=a/b;\n-  lemma_fundamental_div_mod(p,a);lemma_fundamental_div_mod(d,b);lemma_fundamental_div_mod(a,b);\n-  assert(a%b==0) by {\n-    if a==1 {} else if a==2 { if b==1 {} else {} }\n-    else if a==4 {if b==1 {} else if b==2 {} else {}}\n-    else {if b==1 {} else if b==2 {} else if b==4 {} else {}}\n-  }\n-  assert(q*a==p && z*b==d && k*b==a);\n-  assert((q*k+z)*b==p+d) by(nonlinear_arith) requires q*a==p, z*b==d, k*b==a;\n-  lemma_fundamental_div_mod_converse(p+d,b,q*k+z,0);\n+  if b==1 {} else if b==2 {if a==2 {} else if a==4 {} else {}}\n+  else if b==4 {if a==4 {} else {}} else {}\n }\n pub proof fn child(t:Seq<Node>,w:int,i:int,p:int,k:int,j:int,d:int)\n   requires good(t,w,i),edge(t,i,k,j,d),p%t[i].al==0,\n",
+      "status": "Unaccepted modular-alignment consequence, 28/1; negative suite not run. Corrected only its proof using the pinned Vstd division/modulus lemmas without modifying the premises/conclusion."
+    }
+  ],
+  "proof_dependency_scope": "F19 admits 22 positive obligations with its F7/F16/F1 dependencies; included in totals. New compositional judgements are separate, not compiler-wide coverage.",
+  "guard_scope": "Single-thread --no-cheating; 90s cap (never a success), 2MiB proof scratch cap, 4GiB tmpfs/RAM floors and 4.2GiB normal filesystem free."
+}

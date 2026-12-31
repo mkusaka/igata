@@ -118,6 +118,21 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_wide_size_overflow_reports_charge', 13, 13),
         ('incorrect_bad_utf16_refunds_charge', 16, 13),
     )),
+    'w03_number_tree_negative.rs': ('51125773c130e87ab7dfd4cd2d371c8deee88b78d496c71b8c3f620c47f280ed', (
+        ('incorrect_product_can_skip_alignment',7,13),
+        ('incorrect_waste_full_alignment_unit',10,13),
+        ('incorrect_sum_tag_width_for_257',13,13),
+        ('incorrect_complete_descriptor_is_a_numeric_scalar',16,13),
+        ('incorrect_tail_starts_at_zero',19,13),
+        ('incorrect_selected_arm_starts_on_tag',22,13),
+        ('incorrect_second_product_field_skips_padding',25,13),
+    )),
+    'w03_number_callers_negative.rs': ('49404af5f82f9ada2e20f1b4bd64f6e9ad3648d896cf11a4dd8f8efa2aa834bd', (
+        ('incorrect_unsized_tail_always_safe',7,13),
+        ('incorrect_valid_word_makes_short_prefix_safe',10,13),
+        ('incorrect_small_tag_has_four_byte_width',13,13),
+        ('incorrect_scalar_layout_accepts_wide_copy',16,13),
+    )),
     'w03_latin1_negative.rs': ('7b40120ddb723e581834db5c549a29a299ea4717ac6f9e81150b0f395bbc9d6c', (
         ('incorrect_high_byte_is_unchanged',7,13),
         ('incorrect_utf8_looking_input_becomes_one_scalar',10,13),
@@ -180,6 +195,12 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'parent-bucket-math'/'negative.rs').resolve(): ('a993d208871681aa2f58a6288084cf1d2f7fa7ab404f4d9a8c53c50328577b66', (
+        ('wrong_function_order',7,13),
+        ('wrong_duplicate_suppression',12,13),
+        ('wrong_repeated_drain_observer',17,13),
+        ('wrong_empty_observer',22,13),
+    )),
     (VERIFICATION/'parent-chain-math'/'negative.rs').resolve(): ('3bed181e041d2595aa02facc99a63336744a9bb35b8db40c6bc00bffa2b63eeb', (
         ('wrong_reverse_parent_order',6,13),
         ('wrong_canonical_dedup',11,13),
@@ -898,6 +919,20 @@ def check_recorded_number_sidecar(doc):
     except (KeyError,TypeError,ValueError,OSError):return False
 
 
+HISTORICAL_NUMBER_CALLERS_SHA='ed9b7fd53430c0b8c3a4f095ac962f442a2a47c519a9511a5ff1d4696da7bcf4'
+HISTORICAL_NUMBER_CALLERS_SOURCE_PINS={'w03_number_callers.rs': '1ef0d03349fb9fcd793e62a444d21879b845df0a422f6e17667679ae40e15b2f', 'w03_number_callers_negative.rs': '49404af5f82f9ada2e20f1b4bd64f6e9ad3648d896cf11a4dd8f8efa2aa834bd', 'check_w03_number_callers.py': '18ec77a76378a279dd1df858fd082a7426e5af1c10e0c70ffc4a41bd1044a0a5', 'w03_number.rs': '535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5', 'w03_discriminant.rs': '1a9622bd51c96946f7cf79726a232c73dc8a9c48c428b56d0d5e3128a664e349', 'w03_seed_frame.rs': 'a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724'}
+HISTORICAL_NUMBER_CALLERS_INVENTORY={'number_call_lines': [1083, 1091, 1092, 1094], 'load_call_lines': [1078, 1087, 1316, 1768, 2031, 4527, 5692, 6142], 'word_widths_in_static_sig_tables': [4], 'complete_manifest_sha256': '4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9', 'source_file': 'src/lib.rs', 'source_sha256': '943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84', 'wasm': 'f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da', 'compiler': '857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded', 'receipt': 'docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json', 'receipt_revision': 'dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8', 'receipt_sha256': 'eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2'}
+
+
+def check_recorded_number_callers(doc):
+    try:
+        if doc['source_sha256']!=HISTORICAL_NUMBER_CALLERS_SOURCE_PINS or any(sha((VERIFICATION/n).read_bytes())!=h for n,h in HISTORICAL_NUMBER_CALLERS_SOURCE_PINS.items()):return False
+        inv=doc['actual_historical_source_inventory']
+        if inv!=HISTORICAL_NUMBER_CALLERS_INVENTORY or sha((ROOT/inv['receipt']).read_bytes())!=inv['receipt_sha256']:return False
+        return True
+    except (KeyError,TypeError,ValueError,OSError):return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -969,6 +1004,9 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_trunc.rs', 464, [(VERIFICATION / 'wasm_simd_float_relaxed_trunc_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_relaxed_select.rs', 194, [(VERIFICATION / 'wasm_simd_relaxed_select_negative.rs', 9)]),
+        (VERIFICATION / 'wasm_simd_relaxed_q15.rs', 215, [(VERIFICATION / 'wasm_simd_relaxed_q15_basic_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_relaxed_dot_pair.rs',232,[(VERIFICATION / 'wasm_simd_relaxed_dot_pair_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge.rs', 217, [(VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
@@ -987,6 +1025,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_string_lift.rs', 45, [(VERIFICATION / 'w03_string_lift_negative.rs', 4)]),
         (VERIFICATION / 'w03_utf16_ascii.rs', 42, [(VERIFICATION / 'w03_utf16_ascii_negative.rs', 4)]),
         (VERIFICATION / 'w03_latin1.rs', 43, [(VERIFICATION / 'w03_latin1_negative.rs', 4)]),
+        (VERIFICATION / 'w03_number_callers.rs', 22, [(VERIFICATION / 'w03_number_callers_negative.rs', 4)]),
+        (VERIFICATION / 'w03_number_tree.rs',30,[(VERIFICATION / 'w03_number_tree_negative.rs',7)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1092,6 +1132,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['w03_number']={'scope':'historical nested load-number helper, len<=8, trusted std specs, no fresh/native/caller proof','origin_checker_sha256':sha(number_checker.read_bytes()),'origin_log_sha256':sha(number_log.encode()),'origin_exit':number_code,'status':'recorded_origin_pass' if number_ok else 'fail'}
     success=success and number_ok
     source_cuts.extend([(number_pos,False,14),(number_neg,True,14)])
+    callers_bytes=(VERIFICATION/'w03_number_callers_evidence.json').read_bytes()
+    callers_ok=sha(callers_bytes)==HISTORICAL_NUMBER_CALLERS_SHA and check_recorded_number_callers(json.loads(callers_bytes))
+    receipt['historical_executable_fragments']['w03_number_callers']={'scope':'recorded exact historical lexical caller inventory only; actual generated guest not replayed and normalized frame source proof conditional','receipt_sha256':sha(callers_bytes),'status':'recorded_origin_pass' if callers_ok else 'fail'}
+    success=success and callers_ok
     if len(expected_negative_functions(SPOOL_NEGATIVE_PATH, SPOOL_NEGATIVE_PATH.read_text())) != 5:
         raise ValueError('abstract spool negative source obligations mismatch')
     source_cuts.extend([(SPOOL_NEGATIVE_PATH.with_name('positive.rs'), False, 11), (SPOOL_NEGATIVE_PATH, True, 11)])
@@ -1101,6 +1145,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'earliest-error-math'/'positive.rs',False,13),(VERIFICATION/'earliest-error-math'/'negative.rs',True,13)])
     source_cuts.extend([(VERIFICATION/'output-rollback-math'/'positive.rs',False,12),(VERIFICATION/'output-rollback-math'/'negative.rs',True,12)])
     source_cuts.extend([(VERIFICATION/'parent-chain-math'/'positive.rs',False,9),(VERIFICATION/'parent-chain-math'/'negative.rs',True,9)])
+    source_cuts.extend([(VERIFICATION/'parent-bucket-math'/'positive.rs',False,33),(VERIFICATION/'parent-bucket-math'/'negative.rs',True,33)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

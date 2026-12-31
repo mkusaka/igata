@@ -1,0 +1,182 @@
+{
+  "status": "verified_independent_standard_relaxed_q15_integer_math",
+  "scope": "Standard i16x8.q15mulr_sat_s and relaxed_i16x8.q15mulr_s mathematical int signed raw round, bounds and sole min-pair positive overflow; standard saturation, alternate fixed min pair wraps to signed min, deterministic override and other inputs agree. Exact i16 lane byte recovery and whole 16-byte witness uniqueness. Concrete difference positive; 8 basic false posts accepted, transparent ninth query rlimit rejected then separately exact opaque bridge. Native/emitted SIMD, actual flag invariant, frame/fuel/general compiler not proved.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-iq15mulrsat",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-irelaxed-q15mulr-s",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed"
+    ],
+    "interpretation": "Round signed product via adding 2^14 then shifting 15 and saturating; relaxed fixed alternate changes only both min input case. Deterministic uses saturating."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_integer_evidence.json",
+  "base_verified_obligations": 199,
+  "observed_additional_logical_obligations": 16,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "b8aae6893f4cb22668362492a0c5ca69d0cdaebf6b843eea3dad100504f7972a",
+      "log_sha256": "c922043b9b8cba93ab3e353b9c9a731e5a946330909ef9ac09e49207e6c1a4f1",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_q15.rs"
+      ],
+      "exit": 1,
+      "verified": 210,
+      "errors": 4,
+      "diagnostics": 5,
+      "error": "min-pair ground rounding, lane encoding/ground readback assertions not discharged",
+      "correction": "Explicit ground integer division/modulo and min pair identity, signed encoding lemma and shift-zero byte proof hints; no specifications or proof contracts changed."
+    },
+    {
+      "source_sha256": "033844ef85bc2bb4d0bafc7e9d378ca091dd651fe3238c9b3beff419cb93b7d1",
+      "log_sha256": "e5fa12e9206cea9ff236b09646a629aa2de9c22f380a86483adb5c9ceb627b5f",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_q15_negative.rs"
+      ],
+      "exit": 1,
+      "verified": 215,
+      "errors": 9,
+      "intended_postcondition_diagnostics": 8,
+      "unrelated_rlimit_diagnostics": 1,
+      "status": "not_accepted",
+      "correction": "Isolate eight byte-identical false postconditions; separate exact opaque equivalence for same concrete fixed-choice inequality."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_relaxed_q15.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_relaxed_q15.rs"
+    ],
+    "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616",
+    "verified": 215,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "a58a3a57a345acca039c24babb72231007e6fddcecebbf1b7b5a0f51b27729f7"
+  },
+  "negative_acceptance": "exit1 exactly eight intended false postconditions with spans, no rlimit/other error",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_relaxed_q15_basic_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_relaxed_q15_basic_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_q15_basic_negative.rs"
+      ],
+      "sha256": "540314a714947bf0aae5ef47d4014d47544b830525656cd04b5b53fe4f5db70d",
+      "verified": 215,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "31b1669139a0b4bbdeea5e8e301055fc184f2a10e892f8a5718b4b1c869658f6",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_q15_min_pair_raw_is_already_saturated",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_q15_overflow_outside_min_pair",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_alternate_min_saturates",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_deterministic_q15_min_wraps",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_non_min_choice_differs",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i16_lane_byte_differs",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_same_i16_lanes_distinct_vectors",
+          "line": 34,
+          "column": 13
+        },
+        {
+          "function": "incorrect_q15_whole_vector_can_differ",
+          "line": 38,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}
