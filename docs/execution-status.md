@@ -235,12 +235,12 @@ establish equivalence of the generated artifact.
 
 | ID | State | Acceptance evidence / next action |
 |---|---|---|
-| F01 | IN_PROGRESS | Build an independent formal Wasm operation, type, control-flow and state specification. Include observable results, memories, globals, trap and remaining fuel. Specify supported and excluded operations explicitly, independent of Igata lowering. |
-| F02 | READY | Use Verus to prove that lowering and optimization preserve the independent specification; account for typed transitions, branches, traps, resource checks and fuel. Record theorem revision, exact assumptions, proof scope and verifier result. |
+| F01 | PARTIAL | [Independent initial Wasm specification](../verification/wasm_semantics.md) defines typed stack/locals, control targets, store, return, trap and a separate checkpoint model. Verus proves the chain source theorem and initial branch/arithmetic/metering lemmas; loads/stores, mutable globals, full CFG construction and other Wasm operations remain. |
+| F02 | PARTIAL | Initial independent source-chain/identity and metering lemmas verified. The mapping from actual compiler rule selection, CFG extraction and optimized lowering to these lemmas is not yet proved. Include transitions, branches, traps and state; record theorem revision, exact assumptions and verifier result. |
 | F03 | IN_PROGRESS | Generate verification conditions (requires, ensures, loop invariants, lemmas) from Wasm operations, types and CFG. Verify the actual emitted Rust artifact against the corresponding original Wasm, not another manually translated function. Track this per generated artifact separately from compiler-wide proofs. |
 | F04 | READY | Users of generated crates can reuse verified Rust interfaces and contracts. Keep ordinary Cargo compilation separate from opt-in Verus verification, with no execution-time proof overhead; demonstrate that normal build/behavior and runtime cost are unaffected. |
-| F05 | READY | Start with the optimizer integer chain fixture and independent specification, then expand to branches, memories and loops. Verify generated output, and deliberately introduce an incorrect translation in an isolated test to confirm that the specified equivalence obligation rejects it. A syntax or unrelated build error, a timeout or an unproved assumption is not a passing negative proof test. |
-| F06 | READY | Inventory Verus features and use every applicable capability; inventory verus-tla and other extensions, Loom and Kani, then build missing Igata-specific verification extensions when needed. Record justified exclusions. Overlapping proof or bounded-check coverage is welcome; distinguish each model, its assumptions and its scope. |
+| F05 | PARTIAL | Initial independent chain proof and intentionally false result assertion have actual positive/negative verifier outcomes. The negative source-spec control is not yet a rejected transformation of the emitted Rust. Verify actual generated output, then expand to branches, memories and loops. Syntax/build error, timeout or unproved assumption is not a passing negative proof test. |
+| F06 | IN_PROGRESS | Inventory Verus features and use every applicable capability; inventory verus-tla and other extensions, Loom and Kani, then build missing Igata-specific verification extensions when needed. Record justified exclusions. Overlapping proof or bounded-check coverage is welcome; distinguish each model, its assumptions and its scope. |
 | F07 | READY | Maintain a proof coverage matrix and reusable theorem/artifact ledger alongside the test suite. A successful test, verifier invocation without proof, skipped proof or bounded check outside its established scope never satisfies an unproved equivalence obligation. |
 
 Use separate proof states READY, IN_PROGRESS, PARTIAL, UNSUPPORTED,
@@ -262,12 +262,22 @@ result slot. Its body is preceded by a nine-fuel checkpoint and followed
 by a one-fuel return checkpoint. Wasm's ordinary semantics and the
 Igata-specific checkpoint resource contract must be defined separately;
 the runtime cancellation/deadline/fuel wrapper still needs its own
-refinement proof. A proof-only Verus toolchain is being prepared; an
-actual verifier success has not yet been demonstrated.
+refinement proof. The first independent semantic proof has now run; current emitted-artifact and actual runtime refinement proofs remain unverified.
 
-No formal proof coverage is claimed by current regression or benchmark
-results. Establish initial proof tooling and acceptance commands, then
-incrementally expand coverage. At completion, all in-scope formal
+The initial independent proof slice at 6b2e7c was checked with Verus
+0.2026.12.27.fb52791, commit fb5279106582f89d3b3124a4650f55c31780443c,
+Rust 1.100.1 and matching bundled Vstd/SMT. The positive command
+`verus --crate-type lib --num-threads 1 --multiple-errors 10 verification/wasm_semantics.rs`
+returned exit 0 with 14 verified and zero errors. The explicit negative
+control `verus --crate-type lib --num-threads 1 verification/wasm_semantics_negative.rs`
+returned exit 1 with 14 verified and one error, the expected false result
+postcondition. Only proof-only files changed. This initial TCB comprises
+the verifier, solver, Vstd and agreed semantics, with no new assume or
+external-body assertions. The result is a partial independent source
+proof, not actual emitted Rust equivalence or a proof of all transformations.
+
+No formal proof coverage follows from regression or benchmark results.
+Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision
 recorded), in addition to the existing test, workload and performance gates.
 
