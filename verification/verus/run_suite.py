@@ -33,6 +33,7 @@ ARTIFACTS = {
     'verify_optimizer_comparison.py': ('comparison', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
+    'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
 }
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
@@ -246,6 +247,7 @@ def proof_suite(args: argparse.Namespace) -> int:
                          out / 'tla-upstream.log', args.artifact_timeout)
     evidence = tla / 'upstream_evidence.json'
     ok = False
+    upstream_reason = 'upstream runner failed or produced no receipt'
     if code == 0 and evidence.is_file():
         try:
             doc = json.loads(evidence.read_text())
@@ -254,11 +256,15 @@ def proof_suite(args: argparse.Namespace) -> int:
                   and doc.get('status') == 'verified_upstream_library_only'
                   and doc.get('verified') == 145 and doc.get('errors') == 0
                   and f'Version: {VERSION}' in doc.get('verifier_version', ''))
+            upstream_reason = 'upstream source, obligation count, status or toolchain differs'
         except (ValueError, TypeError, AttributeError):
             ok = False
+            upstream_reason = 'invalid upstream receipt schema'
     receipt['temporal_upstream'] = {'status': 'pass' if ok else 'fail', 'exit': code,
                                     'log_sha256': sha(text.encode()),
                                     'scope': 'upstream library only, not Igata protocol proof'}
+    if not ok:
+        receipt['temporal_upstream']['reason'] = upstream_reason
     if evidence.is_file():
         receipt['temporal_upstream']['evidence_sha256'] = sha(evidence.read_bytes())
     success &= ok
@@ -273,6 +279,7 @@ def proof_suite(args: argparse.Namespace) -> int:
                               '--out', str(worker)], out / 'tla-worker.log', args.artifact_timeout)
         worker_evidence = worker / 'worker_evidence.json'
         worker_ok = False
+        worker_reason = 'worker runner failed or produced no receipt'
         if code == 0 and worker_evidence.is_file():
             try:
                 doc = json.loads(worker_evidence.read_text())
@@ -280,8 +287,13 @@ def proof_suite(args: argparse.Namespace) -> int:
                 pos, neg = doc['cases']['positive'], doc['cases']['negative']
                 worker_ok = (doc.get('status') == 'verified_abstract_worker_protocol'
                     and pos['exit'] == 0 and pos['errors'] == 0 and neg['exit'] == 1 and neg['errors'] > 0)
-            except (ValueError, TypeError, AttributeError, KeyError):
+                worker_reason = 'worker proof outcome differs from admitted positive or negatives'
+            except ValueError:
                 worker_ok = False
+                worker_reason = 'invalid or unmatched exact worker receipt'
+            except (TypeError, AttributeError, KeyError):
+                worker_ok = False
+                worker_reason = 'invalid worker receipt schema'
         receipt['temporal_worker'] = {'status': 'pass' if worker_ok else 'fail', 'exit': code,
                                       'log_sha256': sha(text.encode()),
                                       'scope': 'abstract one-pending worker protocol, not native refinement'}
@@ -289,6 +301,8 @@ def proof_suite(args: argparse.Namespace) -> int:
             receipt['temporal_worker']['evidence_sha256'] = sha(worker_evidence.read_bytes())
         if worker_ok:
             receipt['temporal_worker']['matched_receipt'] = matched_receipt
+        else:
+            receipt['temporal_worker']['reason'] = worker_reason
         success &= worker_ok
     else:
         receipt['temporal_worker'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
@@ -302,6 +316,7 @@ def proof_suite(args: argparse.Namespace) -> int:
                               '--out', str(reply)], out / 'tla-worker-reply.log', args.artifact_timeout)
         reply_evidence = reply / 'worker_reply_evidence.json'
         reply_ok = False
+        reply_reason = 'reply runner failed or produced no receipt'
         if code == 0 and reply_evidence.is_file():
             try:
                 doc = json.loads(reply_evidence.read_text())
@@ -311,8 +326,13 @@ def proof_suite(args: argparse.Namespace) -> int:
                     and cases['positive']['exit'] == 0 and cases['positive']['errors'] == 0
                     and all(cases[k]['exit'] == 1 and cases[k]['errors'] == 1
                             for k in ('wrong_publication', 'wrong_capture', 'wrong_consume')))
-            except (ValueError, TypeError, AttributeError, KeyError):
+                reply_reason = 'reply proof outcome differs from admitted positive or negatives'
+            except ValueError:
                 reply_ok = False
+                reply_reason = 'invalid or unmatched exact reply receipt'
+            except (TypeError, AttributeError, KeyError):
+                reply_ok = False
+                reply_reason = 'invalid reply receipt schema'
         receipt['temporal_worker_reply'] = {'status': 'pass' if reply_ok else 'fail', 'exit': code,
                                             'log_sha256': sha(text.encode()),
                                             'scope': 'projected executable reply fragments, not native lock/waker proof'}
@@ -320,6 +340,8 @@ def proof_suite(args: argparse.Namespace) -> int:
             receipt['temporal_worker_reply']['evidence_sha256'] = sha(reply_evidence.read_bytes())
         if reply_ok:
             receipt['temporal_worker_reply']['matched_receipt'] = reply_receipt
+        else:
+            receipt['temporal_worker_reply']['reason'] = reply_reason
         success &= reply_ok
     else:
         receipt['temporal_worker_reply'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
@@ -332,7 +354,7 @@ def proof_suite(args: argparse.Namespace) -> int:
                 print(f"{scope}/{name}: {result.get('reason', 'receipt did not pass')}", flush=True)
     for name in ('temporal_upstream', 'temporal_worker', 'temporal_worker_reply'):
         if receipt[name]['status'] != 'pass':
-            print(f"{name}: {receipt[name]['status']}, check case log and receipt", flush=True)
+            print(f"{name}: {receipt[name]['status']}: {receipt[name].get('reason', 'check case log and receipt')}", flush=True)
     if 'artifact_registration_error' in receipt or 'temporal_registration_error' in receipt:
         print('Unregistered or missing proof runner(s); see proof-suite.json', flush=True)
     return 0 if success else 1

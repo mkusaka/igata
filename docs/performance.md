@@ -459,8 +459,21 @@ additional explicit-worker combinations (Lua, both scopes, workers
 1, 4 and 9). All sixteen comparisons passed. This is deterministic
 output evidence for the selected inputs, not a proof for every input
 or the completion of guest runtime or compiler semantic verification.
-Focused runtime, fuel and error-order regressions are separate
-acceptance gates, as is the decision whether to adopt this policy.
+
+On the same experimental source revision, ordinary locked offline
+Cargo tests ran separately from performance measurements. Both
+partition unit tests passed, including the new worker boundary and
+monotonicity check; all five output tests passed, including automatic
+versus explicit workers (0, 1, 4 and 64) producing the same first
+validation error and preserving preexisting output; all 22 runtime
+tests passed, including the budget trap boundary. Two targeted CLI
+tests regenerated and built the actual small counter guest using
+default generation settings, then verified FuelExhausted and
+DeadlineExceeded. All 31 selected tests passed. The
+[focused test commands and log hashes](performance-data/b35701a0/README.md#experimental-candidate-focused-regression-receipt)
+record the exact scope. These tests do not establish general compiler
+equivalence or cover all generated crates, all tests, or formal proof.
+Adoption is a separate decision.
 
 ## Early measurements
 

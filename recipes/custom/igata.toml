@@ -1,0 +1,14 @@
+[package]
+name = "igata-custom-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"guest.c" = "bf6e1ac7c6677fb8cc83fb9e91fb7d2dcb8178c8d5ce5b2d1177f678823b2d3b"
+"build.sh" = "ac016ab97e257e74cf9a92e7da313b5b187cbfabf67648c24f1993b6466a2962"
+"smoke.rs" = "df17fe5da33fb27123f23c100fb7f4fc30a5942afff370a716d87d2e7b9c2a75"
+
+[build]
+system = "custom"
+steps = [["sh", "build.sh"]]
+rust_tests = ["smoke.rs"]

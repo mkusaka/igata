@@ -1,0 +1,128 @@
+{
+  "scope": "actual emitted chain sidecar contracts reused via independently verified Verus cross-crate metadata; no-interruption Runtime model",
+  "native_Instance_export_chain_refinement": "unproved",
+  "ordinary_manifest_and_sources_unchanged": true,
+  "identifier": {
+    "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "input_wat_sha256": "78ddf229425ddd9df6880f257f8b55cc14848a09a05e2ffb9aa6abd5af1b9e0b",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+      "src/lib.rs": "b318a482382865d81adfd7449b011b07de92bba3be868903431a9e94d6eaa7f7",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "independent_semantics_sha256": "5b00783f448ba670c951636b2a0452146cabbd8ae9e60c9105bb8c101e7b143c",
+    "exact_verified_overlay_sha256": "3479ba5c0b26dd8dcfcde6a937dbb25c4d7396ed821c3a09b55f7160315df671",
+    "exported_sidecar_source_sha256": "33f1a18e55fe71c96f2e10820c48313ff4719504655b534e26fe3bae7258fbba",
+    "artifact_hashes": {
+      "igata_chain_proof.vir": "a163f3a203d9f7d8d59b7b4ee3f7a782f0463a45e4aaffda22e8fb4b22c23aa3",
+      "libigata_chain_proof.rlib": "d80651588bcaffe10d2ec1d79a45c5ac2b579da339469a906ee19716e4632307"
+    }
+  },
+  "producer_export": {
+    "exit": 0,
+    "verified": 105,
+    "errors": 0,
+    "diagnostics": [],
+    "log_sha256": "e64e78bd20624fa40ca81ebaa1da307dfa05f41337091a0355e5401d0d879fee"
+  },
+  "downstream_results": {
+    "positive": {
+      "exit": 0,
+      "verified": 1,
+      "errors": 0,
+      "diagnostics": [],
+      "log_sha256": "39bb92a9a90e6b82618a4c692bd41c2d80fe2f8df854fd13580c974f171737c4"
+    },
+    "wrong_fuel_claim": {
+      "exit": 1,
+      "verified": 0,
+      "errors": 1,
+      "diagnostics": [
+        "postcondition not satisfied"
+      ],
+      "log_sha256": "d17ee294fa99ff1ba195f99bc0f67852d10c3a118225afd59fae56312ff53ec2"
+    },
+    "wrong_frame": {
+      "exit": 1,
+      "verified": 0,
+      "errors": 1,
+      "diagnostics": [
+        "precondition not satisfied"
+      ],
+      "log_sha256": "05edb50675ab91f46bdc01aef93331435d0351b8fc098a7099877176103f4745"
+    }
+  },
+  "tampered_proof_metadata_negative": "rejected_before_import",
+  "tampered_ordinary_artifact_negative": "rejected_before_import",
+  "consumer_imports_only": [
+    "igata_chain_proof.vir",
+    "libigata_chain_proof.rlib"
+  ],
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "independent_semantics_revision": "dc9a02f04f7329923a68d669e92a55b64d94e494f420e0466651228ae1f0433c",
+  "producer_chain_initial_proof": {
+    "scope": "exact chain emitted bodies; dispatcher verified against no-interruption model, native Runtime refinement pending",
+    "input_wat_sha256": "78ddf229425ddd9df6880f257f8b55cc14848a09a05e2ffb9aa6abd5af1b9e0b",
+    "igata_binary_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+    "emitted_leaf_body_sha256": "df8f1911a43a778e2459f9efa79d9ba8320c68ec47d67db31281331fe9b6a28d",
+    "emitted_dispatch_body_sha256": "539cb95b482c71e669682d05dd1e15451cf3e79d93ffd11f11eed91b277014fb",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+    "independent_semantics_sha256": "5b00783f448ba670c951636b2a0452146cabbd8ae9e60c9105bb8c101e7b143c",
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "results": {
+      "chain_positive": {
+        "exit": 0,
+        "verified": 105,
+        "errors": 0,
+        "expected_bad_function": null,
+        "log_sha256": "e64e78bd20624fa40ca81ebaa1da307dfa05f41337091a0355e5401d0d879fee"
+      },
+      "chain_wrong_value": {
+        "exit": 1,
+        "verified": 104,
+        "errors": 1,
+        "expected_bad_function": "fn leaf0",
+        "log_sha256": "eb8f2179540ab60646b41c74554138b0aaba527b7cee8caf6faf31ddd89e8877"
+      },
+      "chain_wrong_fuel": {
+        "exit": 1,
+        "verified": 104,
+        "errors": 1,
+        "expected_bad_function": "fn f0",
+        "log_sha256": "13bd63960bae0a664cc5d4673423c6012bc09aa6face437df1ccd8aafaaa123c"
+      }
+    }
+  },
+  "ordinary_isolation": {
+    "status": "ordinary_generated_artifact_and_dependency_isolation_passed",
+    "ordinary_dependency_graph": {
+      "chain-ordinary-consumer": [
+        "igata-guest"
+      ],
+      "igata-guest": []
+    },
+    "ordinary_cargo": {
+      "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+      "exit": 0,
+      "result_and_fuel_cases": 30,
+      "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+      "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "ordinary_consumer_manifest_sha256": "a01da4b8e6a97d8a107f81869c7e87b5263c36fc7d3b68b27325dbdc99f24f92",
+    "ordinary_consumer_lock_sha256": "359fcdcb497e287001e15fb9ff38952f6f1a9cbae8e2d4a841d1be7d24e86cd7",
+    "actual_artifact_hashes": {
+      "src/part0.rs": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+      "src/lib.rs": "b318a482382865d81adfd7449b011b07de92bba3be868903431a9e94d6eaa7f7",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "proof_only_artifacts_unchanged": true,
+    "ordinary_depends_on_proof_sidecar": false
+  },
+  "artifact_sizes": {
+    "igata_chain_proof.vir": 2015462,
+    "libigata_chain_proof.rlib": 488310
+  }
+}

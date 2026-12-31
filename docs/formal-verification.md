@@ -289,6 +289,55 @@ python3 verification/verify_global.py --igata-bin target/debug/igata --verus /pa
 python3 verification/check_ordinary_control.py /tmp/igata-global-proof --case global
 ```
 
+### Independently verified downstream proof reuse
+
+`verification/verify_downstream_chain.py` regenerates and verifies the
+actual chain dispatcher and its leaf, checks the intentional wrong-value
+and wrong-metering controls, then exports the verified overlay as a
+proof-only `igata_chain_proof.vir` and `libigata_chain_proof.rlib` using
+the pinned Verus `--export` / `--compile` mechanism. The exact ordinary
+part, runtime, library, manifest, Wasm input, compiler, independent
+semantics and exported proof-artifact digests are recorded in a separate
+consumer identity manifest. A new consumer directory receives only the
+two exported artifacts, not producer Rust sources; its Verus invocation
+imports the verified contracts instead of reintroducing assumptions or
+copies of the implementation.
+
+The downstream consumer proves two successive calls using the imported
+public `verify_chain` contract: on a valid three-slot frame with at least
+20 fuel, it preserves the typed value, store and high scratch state and
+subtracts exactly 20 fuel. A false fuel postcondition and an invalid
+two-slot frame fail the consumer's precise postcondition and imported
+precondition, respectively. Two independent artifact-selection controls
+alter a copy of the proof metadata and the ordinary emitted Rust part;
+both are rejected by digest checks before the verifier can import them.
+
+The local run reverified 105 producer obligations, zero errors (including
+the earlier exact leaf/dispatcher body and source semantics), exported
+that same number of obligations, and checked the imported consumer
+(1 verified, zero errors). Each consumer negative returned exit 1 with
+one intended diagnostic. Ordinary Cargo on the exact same emitted
+artifact passed 30 runtime value/fuel cases. Its independently resolved
+Cargo dependency graph was `chain-ordinary-consumer -> igata-guest`
+and the guest had no dependencies. Both ordinary source hashes and
+proof-only artifacts remained unchanged. See
+`verification/downstream_chain_initial_evidence.json`.
+
+This establishes cross-crate **proof-sidecar reuse** for the explicit
+non-interrupted Runtime model, not proof of the native generated
+`Instance::export_chain` API. The exported rlib is the model/verified
+overlay, not a replacement ordinary guest library. Native host
+polling, full runtime and export-execute ABI refinement remain unproved.
+Ordinary consumers continue to build just the real emitted guest and
+never import the sidecar. See the official
+[Verus multi-crate workflow and metadata](https://verus-lang.github.io/verus/guide/cargo_verus.html)
+for the underlying verification mechanism.
+
+```sh
+python3 verification/verify_downstream_chain.py --igata-bin target/debug/igata --verus /path/to/verus --output /tmp/igata-downstream
+python3 verification/check_ordinary_downstream_chain.py /tmp/igata-downstream
+```
+
 ### Verus-TLA proof-only library preparation
 
 The exact upstream [Verus-TLA commit

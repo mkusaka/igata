@@ -1,0 +1,17 @@
+[package]
+name = "igata-cargo-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"Cargo.toml" = "87afa6b9cea4ea5314fb72ecbcb01c67ff34b3fb2fa3aab91a1805adb8d5a1f7"
+"Cargo.lock" = "4478e73d2602f2917baf76d88937708b0431ec7688077236e856daac5440b477"
+"src/lib.rs" = "24b6c6662f646ed238f738ed7704114ae8224714b1a0829528e13b943615609e"
+"check-toolchain.sh" = "d0f385cc042a77678e8f06dcf080ee4e94a94e1b8b29d53933c028084987ed52"
+"smoke.rs" = "238b5b26c6b5fc1b0dc05edfb78197e8e661f38c8f500c74fcbbf389ab9e410a"
+
+[build]
+system = "cargo"
+steps = [["sh", "check-toolchain.sh"], ["cargo", "build", "--locked", "--offline", "--release", "--target", "wasm32-unknown-unknown", "--target-dir", "target/cargo-input"]]
+artifact = "target/cargo-input/wasm32-unknown-unknown/release/igata_cargo_input.wasm"
+rust_tests = ["smoke.rs"]

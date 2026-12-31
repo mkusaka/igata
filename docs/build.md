@@ -84,6 +84,45 @@ steps = [["cargo", "build", "--release", "--locked", "--target", "wasm32-wasip1"
 artifact = "target/wasm32-wasip1/release/example.wasm"
 ```
 
+### Pinned Cargo and custom examples
+
+Two small self-contained examples cover the explicit command-array backends:
+`recipes/cargo` builds a no-std Rust cdylib for `wasm32-unknown-unknown`,
+and `recipes/custom` compiles a freestanding C guest to `IGATA_WASM`.
+Both recipes hash their complete source inputs and smoke tests, include an
+Igata lock, and check the pinned tool version before executing the build.
+Use Rust/Cargo 1.101.0 and the `wasm32-unknown-unknown` target; the custom
+example requires WASI SDK 35.0 (`clang 23.1.6-wasi-sdk`, exact LLVM revision
+checked in its script) via `WASI_SDK_PATH`. Run in a reviewed Linux x86-64
+build environment, with credentials withheld and existing tools available:
+
+```sh
+igata build recipes/cargo/igata.toml --locked
+igata test recipes/cargo/igata.toml --locked
+igata package recipes/cargo/igata.toml --locked
+igata build recipes/custom/igata.toml --locked
+igata test recipes/custom/igata.toml --locked
+igata package recipes/custom/igata.toml --locked
+```
+
+Local source build followed by locked generated Rust tests and offline
+package creation/verification succeeded for each example on compiler
+SHA-256 `990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de`
+(the fused i32 memory source revision): one test per crate with 12 actual
+export invocations each. Both generated standalone crates included the
+locked Wasm/API digest, Cargo lock, CycloneDX SBOM, license notice and
+integration test; package verification compiled each independently. The full [local recipe receipt](recipe-evidence/cargo-custom.json) records source, lock,
+package, SBOM, command and log hashes. The
+Cargo guest digest is
+`8cbd51e56e7ca8ecc194728b15642a14698a902976ce65bb43ea90a11dd59cea`,
+and the custom guest digest is
+`ac43803c7b161160b36df6995ee52ccf2b89f59df69bcbc4a459299fc773c950`.
+The initial custom tool-version check failed on the SDK's actual version
+suffix; correcting the check to the exact SDK and LLVM revision and
+updating the recipe input hash preceded the successful replay. This is
+local pinned-fixture evidence, not a hosted or cross-platform reproducibility
+claim, nor coverage of every Cargo/custom project.
+
 ## Bindings
 
 The generator walks the Clang JSON AST, removes source locations and emits

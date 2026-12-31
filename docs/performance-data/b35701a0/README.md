@@ -91,3 +91,35 @@ candidate full-module peak RSS observation is below 20×. Lua's
 paired median time ratio is 1.136 and peak ratio is 0.825; the filtered
 QuickJS paired median time ratio is 1.144. The tradeoff is not a general
 speedup, and the long-term objectives remain open.
+
+### Experimental candidate focused regression receipt
+
+The selected tests below ran on the exact experimental candidate
+`e73cb8dd87b5f1154188300eb1b4e7c97c90874eca8e9321fecf5a121b54626a`
+with a separate target, Rust/Cargo 1.101, mold, one build job,
+debug info and incremental compilation disabled. They ran after the
+generation measurements; no test-build time is part of the timings.
+
+```sh
+cargo test --locked --offline -j1 --lib partition:: -- --test-threads=1
+cargo test --locked --offline -j1 --test output --test runtime -- --test-threads=1
+cargo test --locked --offline -j1 --test run infinite_loop_hits_fuel_limit -- --exact --test-threads=1
+cargo test --locked --offline -j1 --test run zero_deadline_traps_before_guest_initialization -- --exact --test-threads=1
+```
+
+| Suite | Passed | Failed | Scope |
+|---|---:|---:|---|
+| Partition unit tests | 2 | 0 | New cap bounds/monotonicity and package placement |
+| Output | 5 | 0 | Includes default and explicit worker first-error equality and preservation of prior output |
+| Runtime | 22 | 0 | Includes budget trap boundary, memory/table and other runtime regressions |
+| CLI exact tests | 2 | 0 | Actual generated and built tiny guest, FuelExhausted and DeadlineExceeded |
+
+The first two commands completed with exit zero and raw local log
+SHA-256 `2fa945632fcd870278ef4667f71b6b5963973fc6cccb71bfc3817440687f7a62`.
+The two exact CLI tests completed with exit zero and raw local log
+SHA-256 `e9918c793ad09977625a207a786f0493c4be6068508fcd5e844cdf5816c8889f`.
+The CLI tests took 1.65 and 1.64 seconds respectively; their timings are
+not a comparative performance result. The full test suite and broader
+generated guest workloads were not rerun for this candidate. The
+31 passing focused tests and 16 matching output trees do not substitute
+for a general proof of the automatic worker policy or compiler semantics.
