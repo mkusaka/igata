@@ -1,0 +1,290 @@
+[
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 1,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 1,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 1,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 1,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 2,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 2,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 2,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 2,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 3,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 3,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 3,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 3,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 4,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 4,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 4,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 4,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 5,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 5,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 5,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 5,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 6,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 6,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 6,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 6,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 7,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 7,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 7,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 7,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "compact",
+    "round": 8,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "compact",
+      "baseline"
+    ],
+    "policy": "baseline",
+    "round": 8,
+    "scope": "full-module"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "baseline",
+    "round": 8,
+    "scope": "entry-filtered"
+  },
+  {
+    "order": [
+      "baseline",
+      "compact"
+    ],
+    "policy": "compact",
+    "round": 8,
+    "scope": "entry-filtered"
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "all_output_trees_equal": true,
+  "diagnostic_not_official_timing": true,
+  "final_free_bytes": 4565528576,
+  "paired_runs": 16,
+  "reference_trees": 2,
+  "runs": 32
+}

@@ -478,3 +478,52 @@ remain separate. Full-module retained finished-code capacity is
 4,042,450 B in baseline and 1,883,472 B in both bounded policies.
 The observed capacity slack motivates a targeted experiment rather
 than changing thresholds or selecting prior favorable measurements.
+
+## Independent compaction phase diagnostic
+
+Diagnostic-only source `8f78b0914cde3448a00cce6e83390813f784365d3fc9cec308d5be49ad78ef30`,
+actual eval `b9b42dde4362f8987dbb964989773289be73c3132520ecd05e7dba7887e3271e`,
+tree `2504a376b5fee72508b47ac91275b531ebf17fa4d0e666e341b2af62c44a303b`.
+[Actual build receipt](compaction-phase/probe-build.json) SHA-256
+`7201ab27d192f8789332246bc86acce63896511759bd1fbe814007f68975a145`;
+[inert diagnostic patch](compaction-phase/diagnostic.patch)
+SHA-256 `c276cff865c795ff04edd045b131b791fc4742986535ef16d8e4f3f8233f5656`, exact base previous diagnostic source
+`e9445cd665b9c3b57d4417cee437b1881d57d488bf61f40b8a3b9ce55b2aa44c`
+tree `f82e4116065d96353fb55766e17eb6ab2930df9774650f163b39b68910f89704`.
+No production adoption or automatic application.
+
+- [Driver](compaction-phase/driver.py), SHA-256
+  `8b03009479835d2e7ea784c9ffd5f78fb64548cc03dbac3ec56852eb1d9f34c4`,
+  [metadata](compaction-phase/metadata.json), [schedule](compaction-phase/schedule.json),
+  [completion](compaction-phase/completion.json),
+  [two exact production reference trees](compaction-phase/reference-trees.jsonl)
+  SHA-256 `264ea1c72bdeacf96af57ba075a819fab5bda0c082cdff43a9afb5ac79eb863c`.
+- Raw 736 diagnostic events, 92 per round:
+  [1](compaction-phase/events-round-1.jsonl), [2](compaction-phase/events-round-2.jsonl),
+  [3](compaction-phase/events-round-3.jsonl), [4](compaction-phase/events-round-4.jsonl),
+  [5](compaction-phase/events-round-5.jsonl), [6](compaction-phase/events-round-6.jsonl),
+  [7](compaction-phase/events-round-7.jsonl), [8](compaction-phase/events-round-8.jsonl).
+  Concatenation SHA-256
+  `018d35217974318d49c5b43ff7496bb83576b2fdcd9bed1e9dd63536523bde26`.
+- 32 actual diagnostic receipts, four per round:
+  [1](compaction-phase/runs-round-1.jsonl), [2](compaction-phase/runs-round-2.jsonl),
+  [3](compaction-phase/runs-round-3.jsonl), [4](compaction-phase/runs-round-4.jsonl),
+  [5](compaction-phase/runs-round-5.jsonl), [6](compaction-phase/runs-round-6.jsonl),
+  [7](compaction-phase/runs-round-7.jsonl), [8](compaction-phase/runs-round-8.jsonl).
+  Concatenation SHA-256
+  `cc01a8464b1986b8ff3004d9006137be73f7bbdb4a3dffb4c49fb0851bf8dd1a`.
+- [16 diagnostic pairs](compaction-phase/paired-diagnostics.jsonl)
+  SHA-256 `d3c2774bbc9b299447e1a14fe5971ad3deeaf05c846f2da66c5cc049420e3a7c`;
+  [paired summary](compaction-phase/paired-summary.json)
+  SHA-256 `5f20e08eabad0650dcf6c11b1927f3214cb1a027ec13a374813affeb11a020db`.
+- [Per-policy summary](compaction-phase/summary.json) SHA-256
+  `444bef68f1717569d21a9f829af2de32a03167caef8ce4d6f5a7664a7e53773c`.
+
+All diagnostic output trees matched the exact ordinary baseline
+references. Full-module retention capacity ratio 0.694 and whole
+instrumented wait4 peak ratio median 0.947 (all eight pairs lower);
+instrumented time ratio 1.046 with considerable scatter. No trim
+in filtered negative control. These support a normal independent
+compiler candidate but are not measurements of its official
+performance; the instrumented peak remains above 20× and no
+candidate adoption follows from this diagnostic.

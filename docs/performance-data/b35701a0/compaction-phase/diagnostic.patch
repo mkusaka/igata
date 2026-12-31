@@ -1,0 +1,117 @@
+diff --git a/src/generation_probe.rs b/src/generation_probe.rs
+index 296d3b2d63432fb66822df5620e56ebceb1eb6c98c6f1a911210028e0ca34e70..613fe693fa8ccbf0f04043b377dd02852d73ff13149d413e58d9458c4926f4a0 100644
+--- a/src/generation_probe.rs
++++ b/src/generation_probe.rs
+@@ -3,0 +4 @@ use serde_json::{Value, json};
++use std::sync::atomic::{AtomicUsize, Ordering};
+@@ -10,0 +12 @@ pub(super) enum Policy {
++    Compact,
+@@ -18,0 +21 @@ impl Policy {
++            Self::Compact => "compact",
+@@ -25,0 +29,3 @@ pub(super) struct Probe {
++    trim_attempts: AtomicUsize,
++    trim_before: AtomicUsize,
++    trim_after: AtomicUsize,
+@@ -34 +40,2 @@ impl Probe {
+-            _ => return Err("IGATA_PHASE_POLICY must be baseline, b1, or b2".into()),
++            "compact" => Policy::Compact,
++            _ => return Err("IGATA_PHASE_POLICY must be baseline, b1, b2, or compact".into()),
+@@ -38,0 +46,3 @@ impl Probe {
++            trim_attempts: AtomicUsize::new(0),
++            trim_before: AtomicUsize::new(0),
++            trim_after: AtomicUsize::new(0),
+@@ -41,0 +52,39 @@ impl Probe {
++    /// Only completed strings are eligible. One page of excess capacity
++    /// and at least 25% slack relative to the used length gates a trim;
++    /// whether the allocator actually releases RSS is measured separately.
++    pub(super) fn compact_lowered(&self, lowered: &mut crate::lower::Lowered) {
++        let mut attempts = 0usize;
++        let mut before = 0usize;
++        let mut after = 0usize;
++        let mut trim = |text: &mut String| {
++            let capacity = text.capacity();
++            let slack = capacity.saturating_sub(text.len());
++            if slack >= 4096 && slack >= text.len().div_ceil(4) {
++                attempts += 1;
++                before = before.saturating_add(capacity);
++                text.shrink_to_fit();
++                after = after.saturating_add(text.capacity());
++            }
++        };
++        trim(&mut lowered.function);
++        if let Some(leaf) = &mut lowered.shared_leaf {
++            trim(leaf);
++        }
++        for group in &mut lowered.groups {
++            trim(group);
++        }
++        if attempts != 0 {
++            self.trim_attempts.fetch_add(attempts, Ordering::Relaxed);
++            self.trim_before.fetch_add(before, Ordering::Relaxed);
++            self.trim_after.fetch_add(after, Ordering::Relaxed);
++        }
++    }
++
++    pub(super) fn compaction_totals(&self) -> (usize, usize, usize) {
++        (
++            self.trim_attempts.load(Ordering::Relaxed),
++            self.trim_before.load(Ordering::Relaxed),
++            self.trim_after.load(Ordering::Relaxed),
++        )
++    }
++
+diff --git a/src/lib.rs b/src/lib.rs
+index 5e60bb1c854658ab08e631f1fe97f839b43eee780fa8a5431b5e84d7b9a78230..9e4ef32786a0eb689ce1627d0f6188cd31c88eb820df68eef0ff28b8a6e2b9f1 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -834,2 +834,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-    let schedule = if o.jobs == 0 {
+-        let body_bytes = bodies.iter().fold(0usize, |bytes, (_, body)| {
++    let body_bytes = if o.jobs == 0 {
++        bodies.iter().fold(0usize, |bytes, (_, body)| {
+@@ -837 +837,12 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-        });
++        })
++    } else {
++        0
++    };
++    // Diagnostic-only phase experiment: retain the original automatic
++    // parallel/batch policy, compact finished strings only in the full
++    // small-module case whose receipts exposed significant slack.
++    let compact_enabled = probe.policy() == generation_probe::Policy::Compact
++        && o.jobs == 0
++        && o.entries.is_empty()
++        && (128 * 1024..=512 * 1024).contains(&body_bytes);
++    let schedule = if o.jobs == 0 {
+@@ -851 +862,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-        serde_json::json!({"jobs": jobs, "body_cap": body_cap, "encoded_cap": encoded_cap}),
++        serde_json::json!({"jobs": jobs, "body_cap": body_cap, "encoded_cap": encoded_cap,
++            "encoded_body_bytes": body_bytes, "compact_enabled": compact_enabled}),
+@@ -1424 +1436,5 @@ native-simd=[]
+-                lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)
++                let mut lowered = lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)?;
++                if compact_enabled {
++                    probe.compact_lowered(&mut lowered);
++                }
++                Ok(lowered)
+@@ -1437,0 +1454 @@ native-simd=[]
++        let (trim_attempts, trim_before, trim_after) = probe.compaction_totals();
+@@ -1442,2 +1459,6 @@ native-simd=[]
+-            "result_count": outputs.len(), "retained_code_len": retained_len,
+-            "retained_code_capacity": retained_capacity}),
++                "result_count": outputs.len(), "retained_code_len": retained_len,
++                "retained_code_capacity": retained_capacity,
++                "trim_attempts_total": trim_attempts,
++                "trim_before_capacity_total": trim_before,
++                "trim_after_capacity_total": trim_after,
++                "trim_saved_capacity_total": trim_before.saturating_sub(trim_after)}),
+diff --git a/src/partition.rs b/src/partition.rs
+index 86a5c5371798b08ce376ebd688a23f1cf5d50f1c0975e8b81b5547b186688645..898b3591fc6a162d23383ed4ed355618351e4d309d1164f5c27b506a3aca4856 100644
+--- a/src/partition.rs
++++ b/src/partition.rs
+@@ -38 +38,4 @@ impl LoweringSchedule {
+-            && policy != crate::generation_probe::Policy::Baseline
++            && matches!(
++                policy,
++                crate::generation_probe::Policy::B1 | crate::generation_probe::Policy::B2
++            )

@@ -1,0 +1,57 @@
+{
+  "affinity_cpu_count": 9,
+  "build_receipt_hashes": {
+    "baseline": "42cdceb6309fe1d78edc0d0e0d3b65af49a1c3a667f85305f68d92e614d29306",
+    "previous_probe": "4aefcad9ea6008d13c0dcdcded377dd612cbd489c7d908cec2d7c1d6b6b68a21",
+    "probe": "7201ab27d192f8789332246bc86acce63896511759bd1fbe814007f68975a145"
+  },
+  "compaction_threshold": "finished String slack >=4096 bytes and >=ceil(length/4), only default full generation in 128-512 KiB body window; baseline worker/batch unchanged",
+  "compiler_args": {
+    "entry-filtered": [
+      "--entry",
+      "_llvm_bswap_i32",
+      "--entry",
+      "_memcpy",
+      "--entry",
+      "_memset"
+    ],
+    "full-module": []
+  },
+  "compiler_source_commits": {
+    "baseline": "e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630",
+    "previous_probe": "0f0244d9ec7819c11d18d7df7b740c3a2b2ec6b6a0ceb6fcd18ac4e25e7786fd",
+    "probe": "b9b42dde4362f8987dbb964989773289be73c3132520ecd05e7dba7887e3271e"
+  },
+  "compiler_source_trees": {
+    "baseline": "5ba0b2166edcde9bd02e6372b1e1e9f0df3f20e052f3eba5c2b3edee23f74454",
+    "previous_probe": "f82e4116065d96353fb55766e17eb6ab2930df9774650f163b39b68910f89704",
+    "probe": "2504a376b5fee72508b47ac91275b531ebf17fa4d0e666e341b2af62c44a303b"
+  },
+  "input_sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8",
+  "kind": "instrumented diagnostic, no official timing",
+  "limitations": "sampled procfs counters may decrease/inexact; all decreases retained, sampled maxima only; logging overhead, retained string capacities not allocator totals; diagnostic wait4 peak separate from official timing",
+  "plan": "8 balanced adjacent pairs per scope, same diagnostic binary, separate production reference; no excluded timed diagnostic samples",
+  "probe_binary_sha256": "0b1be9700cb7b80818a22d86e8bc9fa16f0e5e0dcb0229b1a8600007974ef89a",
+  "probe_commit": "b9b42dde4362f8987dbb964989773289be73c3132520ecd05e7dba7887e3271e",
+  "probe_tree": "2504a376b5fee72508b47ac91275b531ebf17fa4d0e666e341b2af62c44a303b",
+  "reference_binary_sha256": {
+    "baseline": "fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202"
+  },
+  "release_build_flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "rounds": 8,
+  "seed": 20270105,
+  "timer_source_sha256": "20d8da546d2870ab6bd7198285700bb3b68dc7ab92db5a97e8a4bbdf962430f8",
+  "why_hwm_not_monotonic": [
+    "https://github.com/torvalds/linux/blob/v6.18/fs/proc/task_mmu.c",
+    "https://man7.org/linux/man-pages/man5/proc_pid_status.5.html"
+  ]
+}

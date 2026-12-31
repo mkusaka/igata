@@ -997,6 +997,79 @@ unlikely to establish the long-term 5× RSS objective on the
 investigation. Previously failed ordinary candidate gates and all
 raw results remain unchanged.
 
+### Independent finished-string compaction diagnostic
+
+The phase measurements above motivated a new diagnostic experiment:
+retain the original worker concurrency and batch limits, but shrink
+completed generated code strings with meaningful unused capacity
+before their results are retained. Eligibility is restricted in this
+experiment to automatic full-module generation with encoded
+function-body bytes in the inclusive 128–512 KiB window; a finished
+string is trimmed only if slack is at least 4096 bytes and at least
+one quarter of the used length (rounded up). These are prespecified
+experimental criteria, not an asserted optimum, and explicit workers
+and filtered generation remain unchanged.
+
+A new **diagnostic-only** binary has both baseline and compact
+policies in the same instrumented source. Source patch
+`8f78b0914cde3448a00cce6e83390813f784365d3fc9cec308d5be49ad78ef30`
+was built from actual eval
+`b9b42dde4362f8987dbb964989773289be73c3132520ecd05e7dba7887e3271e`,
+identical tree
+`2504a376b5fee72508b47ac91275b531ebf17fa4d0e666e341b2af62c44a303b`.
+The previous phase diagnostic executable was independently preserved;
+the actual root recompile took 1m 09s and new diagnostic binary
+SHA-256 is
+`0b1be9700cb7b80818a22d86e8bc9fa16f0e5e0dcb0229b1a8600007974ef89a`.
+The [raw compaction phase results and build receipt](performance-data/b35701a0/README.md#independent-compaction-phase-diagnostic)
+also bind the exact unchanged production baseline. Two actual
+production Lua reference trees (full and filtered) and all 32
+diagnostic emitted trees matched. The experiment used seed 20270105,
+eight balanced adjacent pairs for each of two scopes, and all 736
+phase samples retained. There were no HWM decrease observations in
+this particular set; the driver still records them if present.
+
+Full-module results (instrumented, not the ordinary performance gate):
+
+| Quantity | Baseline policy | Compact policy |
+|---|---:|---:|
+| Batches / selected worker assignments | 3 / 27 | 3 / 27 |
+| Peak encoded batch bytes | 258,072 | 258,072 |
+| Strings trimmed (total) | 0 | 240 |
+| Total selected string capacity before trim (bytes) | 0 | 5,062,366 |
+| Total selected string capacity after trim (bytes) | 0 | 2,820,814 |
+| Total selected capacity saved (bytes) | 0 | 2,241,552 |
+| Peak retained code length (bytes) | 2,430,144 | 2,430,144 |
+| Peak retained code capacity (bytes) | 4,042,450 | 2,805,240 |
+| Median max sampled anonymous RSS (KiB) | 7,268 | 6,560 |
+| Median max sampled HWM (KiB) | 12,258 | 11,776 |
+| Median diagnostic wait4 peak (KiB) | 11,728 | 11,168 |
+| Median instrumented lower phase (ms) | 22.46 | 23.64 |
+
+The eight full-module paired diagnostic wait4 peak ratios are all
+below one, with median 0.947 [0.894, 0.981]; retained code capacity
+ratio is 0.694 in every pair. The instrumented whole-process time
+ratio is 1.046 [0.738, 1.240] and lower-phase ratio 1.090
+[0.727, 1.388]. Filtered generation is a negative control here:
+no strings are trimmed, retained capacity is identical, paired
+diagnostic peak ratio 0.990 [0.967, 1.067] and time ratio 1.042
+[0.778, 1.344]. Neither the instrumented timings nor peaks are
+acceptable as ordinary compiler performance observations.
+
+This establishes an actual reduction in completed-string retained
+capacity and a consistent reduction in the instrumented process
+peak under the original scheduler, rather than assuming allocator
+shrink releases resident memory. The reduction is modest and the
+instrumented median 11,168 KiB still exceeds 20× on Lua. Ordinary
+performance and independent repeatability remain necessary. A
+normal, limited source candidate with the same compaction criterion
+and original worker/batch behavior can be evaluated without the
+diagnostic policy switches or logging; it must pass the unchanged
+controlled full/filtered generation gates, output identity,
+focused regressions and formal obligations before adoption. The
+prior unsuccessful worker-count/batch experiments and long-term
+objectives remain part of the record.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

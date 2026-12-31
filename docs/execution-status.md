@@ -889,3 +889,36 @@ String capacities peaked at 4,042,450 versus 1,883,472 bytes for each capped
 policy, but extra batches increased observed lowering wall time. All actual
 diagnostic output trees match the respective normal binary reference.
 This is not adoption or formal initial/long-term performance acceptance.
+
+
+The [compaction-only diagnostic experiment](performance-data/b35701a0/compaction-phase/metadata.json)
+preserved the original worker count and three batches, trimmed only meaningful
+slack in finished strings in the admitted full small-module region, and
+recorded all 32 instrumented observations/16 adjacent pairs with two exact
+production output references. Full diagnostic retained capacity peak fell from
+4,042,450 to 2,805,240 bytes (30.6% reduction), with identical retained string
+length; diagnostic whole-process median peak fell from 11,728 to 11,168 KiB,
+all eight full pairs lower (median 0.947). Whole diagnostic paired time median
+1.046 and lowering phase median 1.090; the filtered negative control performed
+no compaction. These are phase attribution and diagnostic results, not normal
+release adoption or a proven 20x initial peak-RSS pass. A separate normal
+compiler candidate must preserve the existing scheduler, exact output and
+independent performance/repeat/correctness gates before adoption.
+
+
+## Scoped binding ABI Hosted validation (pending)
+
+The reviewable owned `recipes/abi` fixture and separate targeted CI job add
+actual test requirements for C layout through explicit shim functions (size,
+alignment and offsets), bounded pointer byte/string helpers, nullable and RAII
+resource lifecycle, and guest/explicit host function-table slot callbacks
+with typed runtime trap and signature checks. The raw generated wrapper still
+uses GuestPtr to carry a function-table slot; the test never uses its memory
+helpers on function slots. It does not claim fully automatic typed callbacks
+or by-value aggregate/native C++ ABI support. The CAPI job separately builds
+and links actual generated C11 and C++17 archive memory identity and quota
+fixtures. Both use pinned SDK/Rust and offline test/package execution and
+preserve separate actual receipts. Initial lock generation is expected only
+when there is no committed lock; record successful actual build, tests and
+package first, then commit the returned exact lock. Job setup, compiler
+success, skipped tests or cancellation are not ABI acceptance.
