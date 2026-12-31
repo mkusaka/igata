@@ -47,6 +47,8 @@ pub ghost struct MemArg {
 }
 
 pub ghost enum Instr {
+    ExtraControl(ExtraControlOp),
+    BulkMemory(BulkMemoryOp),
     LocalGet(nat),
     LocalSet(nat),
     I32Const(u32),
@@ -138,6 +140,7 @@ pub ghost struct Function {
 }
 
 pub ghost enum TrapKind {
+    Unreachable,
     IntegerDivisionByZero,
     IntegerOverflow,
     MemoryOutOfBounds,
@@ -379,6 +382,8 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
         Transition::Invalid
     } else {
         match function.code[frame.pc as int] {
+            Instr::ExtraControl(op) => execute_extra_control(function, frame, op),
+            Instr::BulkMemory(op) => execute_bulk_memory(frame, op),
             Instr::LocalGet(index) => if index < frame.locals.len()
                 && index < function.local_types.len()
                 && value_type(frame.locals[index as int]) == function.local_types[index as int]
@@ -3433,6 +3438,398 @@ pub proof fn lemma_full_i32_memory_legacy_equivalence(bytes: Seq<u8>, start: nat
         }
         assert(new =~= old);
     }
+}
+
+
+// Additional structured-control transfers over a previously validated
+// source CFG. Resolving the branch table's labels and proving that all
+// its label types agree are still separate validation/lowering tasks.
+pub ghost enum ExtraControlOp {
+    Nop,
+    LocalTee(nat),
+    Return,
+    Unreachable,
+    BrTable(Seq<Label>, Label),
+}
+
+pub open spec fn selected_branch_label(index: u32, labels: Seq<Label>, default: Label) -> Label {
+    if (index as nat) < labels.len() { labels[index as int] } else { default }
+}
+
+#[verifier::opaque]
+pub open spec fn execute_extra_control(function: Function, frame: Frame, op: ExtraControlOp) -> Transition {
+    match op {
+        ExtraControlOp::Nop => advance(frame, frame.stack),
+        ExtraControlOp::Unreachable => Transition::Trap(TrapKind::Unreachable, frame.store),
+        ExtraControlOp::LocalTee(index) => {
+            if index < frame.locals.len() && index < function.local_types.len() && frame.stack.len() > 0 {
+                let top = frame.stack.last();
+                if value_type(top) == function.local_types[index as int] {
+                    Transition::Next(Frame { pc: frame.pc + 1,
+                        locals: frame.locals.update(index as int, top), ..frame })
+                } else { Transition::Invalid }
+            } else { Transition::Invalid }
+        },
+        ExtraControlOp::Return => if frame.stack.len() < function.results.len() {
+            Transition::Invalid
+        } else {
+            let results = frame.stack.subrange(
+                (frame.stack.len() - function.results.len()) as int, frame.stack.len() as int,
+            );
+            if typed_values(results, function.results) { Transition::Return(results, frame.store) }
+            else { Transition::Invalid }
+        },
+        ExtraControlOp::BrTable(labels, default) => if frame.stack.len() == 0 {
+            Transition::Invalid
+        } else {
+            let top = (frame.stack.len() - 1) as int;
+            match frame.stack[top] {
+                Value::I32(index) => branch(
+                    Frame { stack: frame.stack.subrange(0, top), ..frame },
+                    selected_branch_label(index, labels, default), function.code.len(),
+                ),
+                _ => Transition::Invalid,
+            }
+        },
+    }
+}
+
+pub proof fn lemma_nop_transition(function: Function, frame: Frame)
+    requires frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::ExtraControl(ExtraControlOp::Nop),
+    ensures wasm_step(function, frame) == Transition::Next(Frame { pc: frame.pc + 1, ..frame }),
+{
+    reveal(execute_extra_control);
+}
+
+pub proof fn lemma_unreachable_transition(function: Function, frame: Frame)
+    requires frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::ExtraControl(ExtraControlOp::Unreachable),
+    ensures wasm_step(function, frame) == Transition::Trap(TrapKind::Unreachable, frame.store),
+{
+    reveal(execute_extra_control);
+}
+
+pub proof fn lemma_local_tee_transition(function: Function, frame: Frame, index: nat)
+    requires frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::ExtraControl(ExtraControlOp::LocalTee(index)),
+        index < frame.locals.len(), index < function.local_types.len(), frame.stack.len() > 0,
+        value_type(frame.stack.last()) == function.local_types[index as int],
+    ensures wasm_step(function, frame) == Transition::Next(Frame { pc: frame.pc + 1,
+        locals: frame.locals.update(index as int, frame.stack.last()), ..frame }),
+{
+    reveal(execute_extra_control);
+}
+
+pub proof fn lemma_explicit_return_transition(function: Function, frame: Frame)
+    requires frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::ExtraControl(ExtraControlOp::Return),
+        function.results.len() <= frame.stack.len(),
+        typed_values(frame.stack.subrange((frame.stack.len() - function.results.len()) as int,
+            frame.stack.len() as int), function.results),
+    ensures wasm_step(function, frame) == Transition::Return(
+        frame.stack.subrange((frame.stack.len() - function.results.len()) as int, frame.stack.len() as int),
+        frame.store),
+{
+    reveal(execute_extra_control);
+}
+
+pub proof fn lemma_br_table_transition(
+    function: Function, frame: Frame, labels: Seq<Label>, default: Label, index: u32,
+)
+    requires frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::ExtraControl(ExtraControlOp::BrTable(labels, default)),
+        frame.stack.len() > 0, frame.stack.last() == Value::I32(index),
+    ensures wasm_step(function, frame) == branch(
+        Frame { stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int), ..frame },
+        selected_branch_label(index, labels, default), function.code.len()),
+{
+    reveal(execute_extra_control);
+    assert(frame.stack.last() == frame.stack[(frame.stack.len() - 1) as int]);
+}
+
+pub proof fn lemma_br_table_label_transfer(
+    function: Function, frame: Frame, labels: Seq<Label>, default: Label, index: u32,
+)
+    requires frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::ExtraControl(ExtraControlOp::BrTable(labels, default)),
+        frame.stack.len() > 0, frame.stack.last() == Value::I32(index),
+        selected_branch_label(index, labels, default).target < function.code.len(),
+        selected_branch_label(index, labels, default).base + selected_branch_label(index, labels, default).types.len()
+            <= frame.stack.len() - 1,
+        typed_values(frame.stack.subrange(
+            (frame.stack.len() - 1 - selected_branch_label(index, labels, default).types.len()) as int,
+            (frame.stack.len() - 1) as int), selected_branch_label(index, labels, default).types),
+    ensures wasm_step(function, frame) == Transition::Next(Frame {
+        pc: selected_branch_label(index, labels, default).target,
+        stack: frame.stack.subrange(0, selected_branch_label(index, labels, default).base as int)
+            + frame.stack.subrange(
+                (frame.stack.len() - 1 - selected_branch_label(index, labels, default).types.len()) as int,
+                (frame.stack.len() - 1) as int),
+        ..frame
+    }),
+{
+    lemma_br_table_transition(function, frame, labels, default, index);
+    let label = selected_branch_label(index, labels, default);
+    let popped = Frame { stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int), ..frame };
+    assert(popped.stack.subrange(0, label.base as int) =~= frame.stack.subrange(0, label.base as int));
+    assert(popped.stack.subrange((popped.stack.len() - label.types.len()) as int, popped.stack.len() as int)
+        =~= frame.stack.subrange((frame.stack.len() - 1 - label.types.len()) as int, (frame.stack.len() - 1) as int));
+    lemma_branch_transfer(popped, label, function.code.len());
+}
+
+pub proof fn lemma_br_table_default_unsigned(labels: Seq<Label>, default: Label)
+    requires labels.len() <= 2147483648,
+    ensures selected_branch_label(0x8000_0000u32, labels, default) == default,
+{
+}
+
+// Bulk memory targets are resolved memory identities and address types
+// (no per-operation memarg offset for fill/copy). Mixed memory.copy
+// uses the smaller of the two address widths for its length operand.
+pub ghost struct BulkTarget {
+    pub memory: nat,
+    pub address_type: ValueType,
+}
+pub ghost enum BulkMemoryOp {
+    Fill(BulkTarget),
+    Copy(BulkTarget, BulkTarget), // destination, source
+}
+
+pub open spec fn valid_bulk_target(store: Store, target: BulkTarget) -> bool {
+    target.memory < store.memories.len()
+    && match target.address_type {
+        ValueType::I32 => store.memories[target.memory as int].len() <= 4294967296,
+        ValueType::I64 => store.memories[target.memory as int].len() <= 18446744073709551616,
+    }
+}
+
+pub open spec fn bulk_copy_length_type(dst: BulkTarget, src: BulkTarget) -> ValueType {
+    match (dst.address_type, src.address_type) {
+        (ValueType::I64, ValueType::I64) => ValueType::I64,
+        _ => ValueType::I32,
+    }
+}
+
+pub open spec fn copy_target_types_valid(store: Store, dst: BulkTarget, src: BulkTarget) -> bool {
+    valid_bulk_target(store, dst) && valid_bulk_target(store, src)
+        && (dst.memory == src.memory ==> dst.address_type == src.address_type)
+}
+
+pub open spec fn fill_bytes(bytes: Seq<u8>, start: nat, len: nat, value: u8) -> Option<Seq<u8>> {
+    if start + len > bytes.len() { None }
+    else { Some(Seq::new(bytes.len(), |i: int| if start <= i < start + len { value } else { bytes[i] })) }
+}
+
+// The old source sequence is a snapshot, so overlapping same-memory
+// copies cannot smear a value. Range checks happen before any update,
+// including zero-length operations whose start exceeds the memory size.
+pub open spec fn copy_bytes(
+    dest: Seq<u8>, source: Seq<u8>, dest_start: nat, source_start: nat, len: nat,
+) -> Option<Seq<u8>> {
+    if dest_start + len > dest.len() || source_start + len > source.len() { None }
+    else { Some(Seq::new(dest.len(), |i: int| if dest_start <= i < dest_start + len {
+        source[(source_start as int) + i - (dest_start as int)]
+    } else { dest[i] })) }
+}
+
+#[verifier::opaque]
+pub open spec fn execute_bulk_memory(frame: Frame, op: BulkMemoryOp) -> Transition {
+    let h = frame.stack.len();
+    if h < 3 { Transition::Invalid } else {
+        let a = (h - 3) as int;
+        let b = (h - 2) as int;
+        let c = (h - 1) as int;
+        match op {
+            BulkMemoryOp::Fill(target) =>
+                if !valid_bulk_target(frame.store, target) { Transition::Invalid }
+                else {
+                    match (address_value(frame.stack[a], target.address_type),
+                        frame.stack[b], address_value(frame.stack[c], target.address_type)) {
+                        (Some(start), Value::I32(value), Some(len)) =>
+                            match fill_bytes(frame.store.memories[target.memory as int], start, len, value as u8) {
+                                None => Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+                                Some(written) => Transition::Next(Frame { pc: frame.pc + 1,
+                                    stack: frame.stack.subrange(0, a),
+                                    store: Store { memories: frame.store.memories.update(target.memory as int, written), ..frame.store },
+                                    ..frame }),
+                            },
+                        _ => Transition::Invalid,
+                    }
+                },
+            BulkMemoryOp::Copy(dst, src) =>
+                if !copy_target_types_valid(frame.store, dst, src) { Transition::Invalid }
+                else {
+                    match (address_value(frame.stack[a], dst.address_type),
+                        address_value(frame.stack[b], src.address_type),
+                        address_value(frame.stack[c], bulk_copy_length_type(dst, src))) {
+                        (Some(d), Some(s), Some(len)) =>
+                            match copy_bytes(frame.store.memories[dst.memory as int],
+                                    frame.store.memories[src.memory as int], d, s, len) {
+                                None => Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+                                Some(written) => Transition::Next(Frame { pc: frame.pc + 1,
+                                    stack: frame.stack.subrange(0, a),
+                                    store: Store { memories: frame.store.memories.update(dst.memory as int, written), ..frame.store },
+                                    ..frame }),
+                            },
+                        _ => Transition::Invalid,
+                    }
+                },
+        }
+    }
+}
+
+pub proof fn lemma_bulk_fill_exact(
+    frame: Frame, target: BulkTarget, start: nat, value: u32, len: nat,
+)
+    requires frame.stack.len() >= 3, valid_bulk_target(frame.store, target),
+        address_value(frame.stack[(frame.stack.len() - 3) as int], target.address_type) == Some(start),
+        frame.stack[(frame.stack.len() - 2) as int] == Value::I32(value),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], target.address_type) == Some(len),
+        start + len <= frame.store.memories[target.memory as int].len(),
+    ensures match execute_bulk_memory(frame, BulkMemoryOp::Fill(target)) {
+        Transition::Next(next) => next.pc == frame.pc + 1 && next.locals == frame.locals
+            && next.stack == frame.stack.subrange(0, (frame.stack.len() - 3) as int)
+            && next.store.globals == frame.store.globals && next.store.memories.len() == frame.store.memories.len()
+            && next.store.memories[target.memory as int].len() == frame.store.memories[target.memory as int].len()
+            && (forall |i: int| 0 <= i < frame.store.memories.len() && i != target.memory
+                ==> #[trigger] next.store.memories[i] == frame.store.memories[i])
+            && (forall |i: int| start <= i < start + len
+                ==> #[trigger] next.store.memories[target.memory as int][i] == value as u8)
+            && (forall |i: int| 0 <= i < frame.store.memories[target.memory as int].len()
+                && (i < start || i >= start + len)
+                ==> #[trigger] next.store.memories[target.memory as int][i] == frame.store.memories[target.memory as int][i]),
+        _ => false,
+    },
+{
+    reveal(execute_bulk_memory);
+    let bytes = frame.store.memories[target.memory as int];
+    let written = fill_bytes(bytes, start, len, value as u8).unwrap();
+    let memories = frame.store.memories.update(target.memory as int, written);
+    assert(memories[target.memory as int] == written);
+    assert forall |i: int| 0 <= i < frame.store.memories.len() && i != target.memory
+        implies #[trigger] memories[i] == frame.store.memories[i] by {}
+}
+
+pub proof fn lemma_bulk_fill_oob(
+    frame: Frame, target: BulkTarget, start: nat, value: u32, len: nat,
+)
+    requires frame.stack.len() >= 3, valid_bulk_target(frame.store, target),
+        address_value(frame.stack[(frame.stack.len() - 3) as int], target.address_type) == Some(start),
+        frame.stack[(frame.stack.len() - 2) as int] == Value::I32(value),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], target.address_type) == Some(len),
+        start + len > frame.store.memories[target.memory as int].len(),
+    ensures execute_bulk_memory(frame, BulkMemoryOp::Fill(target)) == Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+{
+    reveal(execute_bulk_memory);
+}
+
+pub proof fn lemma_bulk_copy_exact(
+    frame: Frame, dst: BulkTarget, src: BulkTarget, d: nat, s: nat, len: nat,
+)
+    requires frame.stack.len() >= 3, copy_target_types_valid(frame.store, dst, src),
+        address_value(frame.stack[(frame.stack.len() - 3) as int], dst.address_type) == Some(d),
+        address_value(frame.stack[(frame.stack.len() - 2) as int], src.address_type) == Some(s),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], bulk_copy_length_type(dst, src)) == Some(len),
+        d + len <= frame.store.memories[dst.memory as int].len(),
+        s + len <= frame.store.memories[src.memory as int].len(),
+    ensures match execute_bulk_memory(frame, BulkMemoryOp::Copy(dst, src)) {
+        Transition::Next(next) => next.pc == frame.pc + 1 && next.locals == frame.locals
+            && next.stack == frame.stack.subrange(0, (frame.stack.len() - 3) as int)
+            && next.store.globals == frame.store.globals && next.store.memories.len() == frame.store.memories.len()
+            && next.store.memories[dst.memory as int].len() == frame.store.memories[dst.memory as int].len()
+            && (forall |i: int| 0 <= i < frame.store.memories.len() && i != dst.memory
+                ==> #[trigger] next.store.memories[i] == frame.store.memories[i])
+            && (forall |i: int| d <= i < d + len
+                ==> #[trigger] next.store.memories[dst.memory as int][i] == frame.store.memories[src.memory as int][(s as int) + i - (d as int)])
+            && (forall |i: int| 0 <= i < frame.store.memories[dst.memory as int].len()
+                && (i < d || i >= d + len)
+                ==> #[trigger] next.store.memories[dst.memory as int][i] == frame.store.memories[dst.memory as int][i]),
+        _ => false,
+    },
+{
+    reveal(execute_bulk_memory);
+    let dest = frame.store.memories[dst.memory as int];
+    let source = frame.store.memories[src.memory as int];
+    let written = copy_bytes(dest, source, d, s, len).unwrap();
+    let memories = frame.store.memories.update(dst.memory as int, written);
+    assert(memories[dst.memory as int] == written);
+    assert forall |i: int| 0 <= i < frame.store.memories.len() && i != dst.memory
+        implies #[trigger] memories[i] == frame.store.memories[i] by {}
+}
+
+pub proof fn lemma_bulk_copy_oob(
+    frame: Frame, dst: BulkTarget, src: BulkTarget, d: nat, s: nat, len: nat,
+)
+    requires frame.stack.len() >= 3, copy_target_types_valid(frame.store, dst, src),
+        address_value(frame.stack[(frame.stack.len() - 3) as int], dst.address_type) == Some(d),
+        address_value(frame.stack[(frame.stack.len() - 2) as int], src.address_type) == Some(s),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], bulk_copy_length_type(dst, src)) == Some(len),
+        d + len > frame.store.memories[dst.memory as int].len()
+            || s + len > frame.store.memories[src.memory as int].len(),
+    ensures execute_bulk_memory(frame, BulkMemoryOp::Copy(dst, src)) == Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+{
+    reveal(execute_bulk_memory);
+}
+
+pub proof fn lemma_bulk_copy_overlap_examples()
+    ensures copy_bytes(seq![1u8, 2u8, 3u8, 4u8], seq![1u8, 2u8, 3u8, 4u8], 1, 0, 3)
+        == Some(seq![1u8, 1u8, 2u8, 3u8]),
+        copy_bytes(seq![1u8, 2u8, 3u8, 4u8], seq![1u8, 2u8, 3u8, 4u8], 0, 1, 3)
+        == Some(seq![2u8, 3u8, 4u8, 4u8]),
+{
+    let bytes = seq![1u8, 2u8, 3u8, 4u8];
+    let forward = copy_bytes(bytes, bytes, 1, 0, 3).unwrap();
+    let backward = copy_bytes(bytes, bytes, 0, 1, 3).unwrap();
+    assert(forward[0] == 1u8 && forward[1] == 1u8 && forward[2] == 2u8 && forward[3] == 3u8);
+    assert(backward[0] == 2u8 && backward[1] == 3u8 && backward[2] == 4u8 && backward[3] == 4u8);
+    assert(forward =~= seq![1u8, 1u8, 2u8, 3u8]);
+    assert(backward =~= seq![2u8, 3u8, 4u8, 4u8]);
+}
+
+pub proof fn lemma_bulk_zero_length(dest: Seq<u8>, source: Seq<u8>, d: nat, s: nat, value: u8)
+    ensures
+        copy_bytes(dest, source, d, s, 0) == if d <= dest.len() && s <= source.len() { Some(dest) } else { None },
+        fill_bytes(dest, d, 0, value) == if d <= dest.len() { Some(dest) } else { None },
+{
+    if d <= dest.len() {
+        let filled = fill_bytes(dest, d, 0, value).unwrap();
+        assert(filled =~= dest);
+        if s <= source.len() {
+            let copied = copy_bytes(dest, source, d, s, 0).unwrap();
+            assert(copied =~= dest);
+        }
+    }
+}
+
+pub proof fn lemma_bulk_copy_mixed_length(dst: BulkTarget, src: BulkTarget)
+    ensures
+        dst.address_type == ValueType::I32 || src.address_type == ValueType::I32
+            ==> bulk_copy_length_type(dst, src) == ValueType::I32,
+        dst.address_type == ValueType::I64 && src.address_type == ValueType::I64
+            ==> bulk_copy_length_type(dst, src) == ValueType::I64,
+{
+}
+
+pub proof fn lemma_bulk_effective_address_no_wrap(bytes: Seq<u8>, value: u8)
+    requires bytes.len() <= 4294967296,
+    ensures fill_bytes(bytes, 4294967295, 2, value) == None,
+        copy_bytes(bytes, bytes, 4294967295, 0, 2) == None,
+{
+}
+
+pub proof fn lemma_bulk_memory_dispatch(function: Function, frame: Frame, op: BulkMemoryOp)
+    requires frame.pc < function.code.len(), function.code[frame.pc as int] == Instr::BulkMemory(op),
+    ensures wasm_step(function, frame) == execute_bulk_memory(frame, op),
+{
+}
+
+pub proof fn lemma_bulk_copy_wrong_length_type(frame: Frame, dst: BulkTarget, src: BulkTarget)
+    requires frame.stack.len() >= 3, copy_target_types_valid(frame.store, dst, src),
+        value_type(frame.stack[(frame.stack.len() - 1) as int]) != bulk_copy_length_type(dst, src),
+    ensures execute_bulk_memory(frame, BulkMemoryOp::Copy(dst, src)) == Transition::Invalid,
+{
+    reveal(execute_bulk_memory);
 }
 
 }

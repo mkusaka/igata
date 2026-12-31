@@ -223,3 +223,46 @@ This reads pinned Wasm code-body lengths and models the existing batch
 sizing formula; it is not measurement of process allocation, worker
 thread lifetime or time. The hypothetical five-worker,
 128-body Lua row is a follow-up design point, not an implemented policy.
+
+## Independent live-batch B1
+
+Baseline main `317c3249231c524f42c21faf7ae8868b1892995ddf9efeeca56d10f81c9413af`
+(local `e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630`).
+Candidate source patch `e6875067ca3c881529501dbc5314066123fa7028ff23ec161982248cf7b5aec7`,
+actual same-path eval `9a912b8356d77b23dd768962c0675b50cf69e19fc9bedf4947c4566d074e9476`
+with identical candidate tree. Real Cargo root recompilations,
+not an unproven Fresh result, are documented in the
+[baseline build receipt](batch-b1/baseline-build.json) (SHA-256
+`42cdceb6309fe1d78edc0d0e0d3b65af49a1c3a667f85305f68d92e614d29306`)
+and [candidate build receipt](batch-b1/candidate-build.json) (SHA-256
+`f4e92d017491252ba2d294ea910748ba415ca5ef819337e9408f6e8576eef55c`).
+The prior measured baseline's independent executable and source
+commit were retained.
+
+- [Metadata](batch-b1/metadata.json), [schedule](batch-b1/schedule.json),
+  [warmups](batch-b1/warmup.jsonl), [completion](batch-b1/completion.json),
+  and [validator result](batch-b1/validator.txt).
+- Raw 320 rows in eight chronological forty-row files:
+  [1](batch-b1/round-1.jsonl), [2](batch-b1/round-2.jsonl),
+  [3](batch-b1/round-3.jsonl), [4](batch-b1/round-4.jsonl),
+  [5](batch-b1/round-5.jsonl), [6](batch-b1/round-6.jsonl),
+  [7](batch-b1/round-7.jsonl), [8](batch-b1/round-8.jsonl).
+  Concatenation SHA-256
+  `fcb147a0834794495aac8af9e3094f6e0a03b2ea04e10253ae34aaec26757fd1`.
+- [All 160 paired ratios](batch-b1/pairs.jsonl), SHA-256
+  `6525dcce4117bf73a54716b87b993719ac40cb23927b7a606d20ad858cc10ae1`.
+- [16 equal complete output trees](batch-b1/tree-receipts.jsonl),
+  SHA-256
+  `1bb4a15ca5597db8b7d678cba0511804f79d343b4bd35bc524049050e5c631f7`.
+- [Summary distributions](batch-b1/summary.json), SHA-256
+  `1f0dcfd829947564366fbd8417d50f1bb8ab5fb79d60365036e559a80d88fd75`.
+- [Driver](batch-b1/driver.py), SHA-256
+  `0d1d517e688640c9a5b992e0f80de93c635f73da02c0231765bc0681ddf1dd96`.
+
+The B1 experiment preserves worker concurrency and changes live
+batch caps within the small automatic size window only. It is not
+accepted: Lua's median RSS/Wasm is 20.192, only 2/8 observations
+within 20×; paired time medians 1.150 full and 1.230 filtered.
+57/80 identical binary A/A pair ratios fall outside ±5%.
+The result does not establish causality or a general optimal
+threshold; all observations remain part of the evidence.

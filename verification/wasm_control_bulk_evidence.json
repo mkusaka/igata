@@ -1,0 +1,261 @@
+{
+  "status": "verified_independent_source_semantics",
+  "scope": "pure source model: additional validated-CFG nop/local.tee/explicit return/unreachable/br_table plus non-atomic memory.fill/memory.copy, previous integer and typed source-operation contracts; no actual compiler/runtime refinement, module identity or label resolution, resource metering, native concurrency, data segments, calls or tables asserted",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_semantics.rs"
+    ],
+    "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "verified": 161,
+    "errors": 0,
+    "exit": 0
+  },
+  "additional_positive_obligations": 17,
+  "negative_acceptance": "Each file exit 1, exact expected count of error: postcondition not satisfied, no other error (except aggregate abort diagnostic), no rlimit or timeout accepted",
+  "negative_intended_rejections_total": 61,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_control_bulk_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_control_bulk_negative.rs"
+      ],
+      "sha256": "50e3f924368dacd48afe8879ecba9017601c0288d89f9374f10abfe0236c2062",
+      "verified": 161,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_integer_memory_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_integer_memory_negative.rs"
+      ],
+      "sha256": "3c1ee73513d86ca461db09b610bcf59ae371b669876bac12e3d7e2c161f27351",
+      "verified": 161,
+      "errors": 7,
+      "exit": 1,
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0
+    },
+    "wasm_bitcount_select_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_bitcount_select_negative.rs"
+      ],
+      "sha256": "6d9ecd2955899b957b0a26d8b7b50e93cb12310d4efba0ace1ae9abe807baa22",
+      "verified": 161,
+      "errors": 5,
+      "exit": 1,
+      "intended_postconditions_rejected": 5,
+      "other_errors": 0
+    },
+    "wasm_roundtrip_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_roundtrip_negative.rs"
+      ],
+      "sha256": "1b01a62f82d3bfbd19e14da6ad910b7a5e7d787b8e8dec667f3eeeb4d30cb258",
+      "verified": 161,
+      "errors": 4,
+      "exit": 1,
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0
+    },
+    "wasm_integer_conversion_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_integer_conversion_negative.rs"
+      ],
+      "sha256": "78ebfa9f1ea312cf1167e7397210f624993a721316950f0d959fdff75744cad8",
+      "verified": 162,
+      "errors": 8,
+      "exit": 1,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    },
+    "wasm_semantics_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_semantics_negative.rs"
+      ],
+      "sha256": "2187c4b7035188a1bf019b774c133ef926f561c8710085870ba52c771a46d3ec",
+      "verified": 161,
+      "errors": 1,
+      "exit": 1,
+      "intended_postconditions_rejected": 1,
+      "other_errors": 0
+    },
+    "wasm_store_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_store_negative.rs"
+      ],
+      "sha256": "dd0b4e15e3c51aed6d2236d3b20bb0f76b2f4435b3f08aa0b3908501bf5a1bb2",
+      "verified": 162,
+      "errors": 3,
+      "exit": 1,
+      "intended_postconditions_rejected": 3,
+      "other_errors": 0
+    },
+    "wasm_control_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_control_negative.rs"
+      ],
+      "sha256": "477b85794e8557b35a48eabc47560017d1006a86b6fc377fb37f8c43ac0b5850",
+      "verified": 161,
+      "errors": 3,
+      "exit": 1,
+      "intended_postconditions_rejected": 3,
+      "other_errors": 0
+    },
+    "wasm_loop_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_loop_negative.rs"
+      ],
+      "sha256": "7a959cb30e41545f6bab99dbf61dd2ab44d897aef2c69e686256691c7ddda5d8",
+      "verified": 161,
+      "errors": 2,
+      "exit": 1,
+      "intended_postconditions_rejected": 2,
+      "other_errors": 0
+    },
+    "wasm_reduction_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_reduction_negative.rs"
+      ],
+      "sha256": "cf8bb99d76b3f6e38cc0ef8d739a83f5d4b52e4db89ddab8546d1d21deac2086",
+      "verified": 161,
+      "errors": 4,
+      "exit": 1,
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0
+    },
+    "wasm_i32_numeric_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_i32_numeric_negative.rs"
+      ],
+      "sha256": "c402818b633f326ee45232a7499af2194d08bdba23ccf363035f5e327e570e87",
+      "verified": 161,
+      "errors": 6,
+      "exit": 1,
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0
+    },
+    "wasm_i64_numeric_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_i64_numeric_negative.rs"
+      ],
+      "sha256": "2cf2997e5e29389f9cad0c12ea0ac74c6fe738a5888e5445e8b700a328aa3616",
+      "verified": 161,
+      "errors": 8,
+      "exit": 1,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "specification_references": [
+    "https://webassembly.github.io/spec/core/valid/instructions.html",
+    "https://webassembly.github.io/spec/core/exec/instructions.html"
+  ]
+}

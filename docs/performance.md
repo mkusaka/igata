@@ -647,6 +647,91 @@ improvement. Preserve deterministic emission and validation error
 order, explicit worker behavior, resource bounds, generated runtime
 and proof obligations when evaluating it.
 
+### Independent automatic live-batch cap, experiment B1
+
+A follow-up isolated worker concurrency from batch size. Baseline
+main `317c3249231c524f42c21faf7ae8868b1892995ddf9efeeca56d10f81c9413af`
+(local equivalent `e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630`,
+tree `5ba0b2166edcde9bd02e6372b1e1e9f0df3f20e052f3eba5c2b3edee23f74454`)
+includes the WASI socket-ABI validation change. Experimental patch
+`e6875067ca3c881529501dbc5314066123fa7028ff23ec161982248cf7b5aec7`
+was actually evaluated from same-path checkout
+`9a912b8356d77b23dd768962c0675b50cf69e19fc9bedf4947c4566d074e9476`,
+identical tree
+`cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee`.
+Only the scheduler selection and two source files plus output test
+differ from the new baseline. Existing automatic worker concurrency is
+unchanged. For automatic requests with encoded body-byte sum in the
+inclusive 128–512 KiB window, body count and encoded bytes per batch
+are capped at 128 bodies and 128 KiB respectively. Explicit worker
+arguments and other size regions retain the previous limits. A body
+larger than the byte cap remains a singleton. The size window is an
+empirical test policy, not a proven optimal threshold.
+
+Both actual compiler builds used the same previously established
+locked offline release flags and normal Cargo recompile in the same
+worktree following real Git source changes. The baseline root compile
+took 1m 11s and candidate root compile 1m 10s, with distinct binary
+hashes; the prior baseline's independent executable and each previous
+measurement receipt were retained. The new independent baseline copy
+SHA-256 is
+`fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202`
+and actual B1 binary SHA-256 is
+`161f27c9cbb5418bbbe5cba11caf0c1e055ac5e340e1cac50610c4285784ec03`.
+The [actual root build receipts and raw data](performance-data/b35701a0/README.md#independent-live-batch-b1)
+bind source, binary and flags. This uses real root recompilation, not
+the previously rejected false-Fresh result.
+
+The same adjacent randomized A/A and A/B protocol ran with seed
+20270101, 20 unmeasured warmups, eight rounds, balanced orientations,
+five pinned workloads and two scopes. All 320 timed observations,
+160 adjacent pairs and 32 strict report validators completed without
+exclusion. All 16 complete output tree comparisons outside timing
+agreed across baseline and B1 (all default full and filtered scopes,
+Lua explicit 1, 4 and 9 workers in both scopes).
+
+| Input | Scope | A/A time median [min, max] | A/A outside ±5% | A/B time median [min, max] | A/B peak ratio median |
+|---|---|---:|---:|---:|---:|
+| MicroPython | full-module | 0.989 [0.389, 1.442] | 6/8 | 1.068 [0.795, 2.688] | 0.973 |
+| MicroPython | entry-filtered | 1.019 [0.832, 1.662] | 5/8 | 0.937 [0.859, 1.159] | 0.962 |
+| QuickJS | full-module | 1.059 [0.870, 1.190] | 6/8 | 0.989 [0.839, 2.190] | 0.972 |
+| QuickJS | entry-filtered | 1.037 [0.926, 1.972] | 6/8 | 0.980 [0.809, 1.196] | 0.972 |
+| Graphviz | full-module | 1.003 [0.391, 1.194] | 4/8 | 1.038 [0.841, 1.362] | 0.956 |
+| Graphviz | entry-filtered | 1.051 [0.883, 1.240] | 6/8 | 0.935 [0.618, 1.013] | 0.938 |
+| SQLite | full-module | 0.986 [0.884, 1.595] | 6/8 | 0.976 [0.618, 1.603] | 0.989 |
+| SQLite | entry-filtered | 0.914 [0.805, 2.562] | 7/8 | 0.974 [0.732, 1.203] | 0.953 |
+| Lua | full-module | 0.940 [0.719, 1.315] | 7/8 | 1.150 [0.924, 2.582] | 0.853 |
+| Lua | entry-filtered | 0.984 [0.794, 1.137] | 4/8 | 1.230 [0.766, 1.410] | 0.915 |
+
+Candidate full-module results:
+
+| Input | Throughput MB/s median [min, max] | RSS / Wasm median [min, max] | RSS ≤20 observations |
+|---|---:|---:|---:|
+| MicroPython | 15.56 [6.78, 19.72] | 13.506 [13.157, 13.776] | 8/8 |
+| QuickJS | 17.55 [6.66, 19.20] | 14.977 [14.476, 15.212] | 8/8 |
+| Graphviz | 19.46 [14.17, 21.97] | 9.960 [9.734, 10.158] | 8/8 |
+| SQLite | 14.96 [6.97, 16.28] | 14.707 [14.304, 15.006] | 8/8 |
+| Lua | 13.10 [6.38, 15.95] | 20.192 [19.723, 20.857] | 2/8 |
+
+The A/A control again shows broad time variability (57 of 80
+ratios outside ±5%, range 0.389–2.562); its RSS ratios span
+0.946–1.063. This candidate reduces Lua's median peak from 23.512×
+to 20.192×, paired median peak ratio 0.853, but still misses the
+initial 20× RSS median objective; only two of eight observations
+are ≤20. Lua's full-module paired time median is 1.150 and filtered
+median 1.230, above the provisional 1.10 limit, and MicroPython
+full-module paired time median 1.068 exceeds the provisional
+non-Lua 1.05 limit amid the substantial control variability.
+All five full-module speed medians reach 10 MB/s, but not all
+samples do. Full-module source-size ratios are unchanged within
+pairs (11.155, 10.811, 9.517, 11.461, 9.499), and the longer-term
+throughput/RSS/size objectives remain open. B1 is not accepted. Keep
+all observations along with the earlier rejected experiments rather
+than selecting favorable trials. A separate five-worker experiment
+with identical small-batch caps can test concurrency separately;
+it must pass the original objectives and controlled performance,
+correctness and proof gates before adoption.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

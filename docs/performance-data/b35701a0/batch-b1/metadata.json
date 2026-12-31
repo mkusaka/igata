@@ -1,0 +1,36 @@
+{
+  "affinity_cpus": 9,
+  "arch": "x86_64",
+  "baseline_build_receipt_sha256": "42cdceb6309fe1d78edc0d0e0d3b65af49a1c3a667f85305f68d92e614d29306",
+  "baseline_commit": "e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630",
+  "baseline_tree": "5ba0b2166edcde9bd02e6372b1e1e9f0df3f20e052f3eba5c2b3edee23f74454",
+  "candidate_build_receipt_sha256": "f4e92d017491252ba2d294ea910748ba415ca5ef819337e9408f6e8576eef55c",
+  "candidate_commit": "9a912b8356d77b23dd768962c0675b50cf69e19fc9bedf4947c4566d074e9476",
+  "candidate_tree": "cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee",
+  "compiler_sha256": {
+    "A": "fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202",
+    "B": "161f27c9cbb5418bbbe5cba11caf0c1e055ac5e340e1cac50610c4285784ec03"
+  },
+  "cpu_stat_before": {},
+  "generator": "same C wait4 launcher; one fresh output per invocation",
+  "initial_free_bytes": 4642422784,
+  "input_receipt_sha256": "284f464ff0bac5a25fafce9026b710028749509be282d4830f76dc5925fd8983",
+  "no_sample_exclusions": true,
+  "os": "Linux",
+  "pair_order": "randomized block order within each round; balanced arm orientation 4/4 per workload/scope/type",
+  "release": "6.18.64",
+  "release_build_flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "rounds": 8,
+  "seed": 20270101,
+  "timer_source_sha256": "20d8da546d2870ab6bd7198285700bb3b68dc7ab92db5a97e8a4bbdf962430f8",
+  "warmup": "one unmeasured generation for each binary/workload/scope; no OS-cache flushing; fresh output each, warm rather than cold"
+}
