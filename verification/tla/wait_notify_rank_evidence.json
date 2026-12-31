@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "status": "verified_conditional_queued_waiter_liveness",
+  "scope": "Independent single resolved-address finite FIFO distinguished waiter mathematical projection. A useful transition must have a witness Notify with positive low 32 count. Generalized weak fairness for continuously queued service opportunities and continuously ready polls is assumed, not established for an OS, clock, or native runtime. State pairs can have nonunique operational witnesses. Returned may be timeout/cancel/deadline, not necessarily Woken.",
+  "inference_readout": {
+    "new_obligations": 6,
+    "unchanged_upstream_obligations": 145,
+    "unchanged_wait_model_obligations": 18,
+    "full_positive": 169,
+    "intended_false_posts": 5,
+    "no_new_codegen_or_native_build": true,
+    "loom_rerun": false,
+    "ordinary_rerun": false,
+    "compiler_or_host_refinement": false
+  },
+  "trust_inputs": {
+    "upstream_source_commit": "ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8",
+    "upstream_exact_bytes": 164856,
+    "upstream_manifest_sha256": "11328595d66495b4cbf24a10d9fe3e9195e0cce83527effd9f49dfb8a14a3638",
+    "wait_model_sha256": "7f11bc78c706b8d3251cd7946ae5fcdc492fd8121d96a12d2a7ab3bd6d2c0a92",
+    "wait_model_prior_receipt_sha256": "8f93ace1edd1fd5919c49a6b1c75f929d6fe6856700c5222a0d7c92f285a9c7b",
+    "version": {
+      "profile": "release",
+      "version": "0.2026.12.27.fb52791",
+      "platform": {
+        "os": "linux",
+        "arch": "x86_64"
+      },
+      "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+      "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+    },
+    "installed_tool_files_sha256": {
+      "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+      "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+      "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+      "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+      "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+    }
+  },
+  "inputs": {
+    "wait_notify_rank.rs": "29a98305b92cdd6ac797afa170a0c67c4416ece37c75384b9e75e0775553e8f2",
+    "wait_notify_rank_negative.rs": "84917d605a66384f5d5c3729239f88c3a8265bac6206ac7487ed451ca16a4e1d",
+    "rank_positive.rs": "a17f34d9e08f28de9dd37848ce4131c37569a4c7a7c3916a82a39155776fd3cc",
+    "rank_negative.rs": "381fe5193e55f08cbd8e5699a4fe2af688ba9a09c5b28c0c4037e8810ea00e36"
+  },
+  "replay": {
+    "wrappers": {
+      "rank_positive.rs": "#![allow(unused_features)]\n#[path=\"pinned/defs.rs\"] pub mod defs;\n#[path=\"pinned/rules.rs\"] pub mod rules;\n#[path=\"pinned/action.rs\"] pub mod action;\n#[path=\"pinned/state_machine.rs\"] pub mod state_machine;\npub mod wait_protocol;\npub mod wait_notify_rank;\n",
+      "rank_negative.rs": "#![allow(unused_features)]\n#[path=\"pinned/defs.rs\"] pub mod defs;\n#[path=\"pinned/rules.rs\"] pub mod rules;\n#[path=\"pinned/action.rs\"] pub mod action;\n#[path=\"pinned/state_machine.rs\"] pub mod state_machine;\npub mod wait_protocol;\npub mod wait_notify_rank;\npub mod wait_notify_rank_negative;\n"
+    },
+    "input_layout": "In a fresh proof-only scratch, provide the exact pinned upstream src directory as pinned and the unmodified tracked wait_protocol.rs and two rank source files alongside the wrappers. Verify all 8 upstream identity records before and after. Use the original pinned vstd/toolchain, not an ordinary Cargo toolchain.",
+    "argv": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "rank_{positive,negative}.rs"
+    ]
+  },
+  "strict_negative_postconditions": [
+    {
+      "line": 7,
+      "column": 13,
+      "function": "incorrect_foreign_address_gives_service",
+      "source": "ensures useful(example_registered(),example_registered()),"
+    },
+    {
+      "line": 14,
+      "column": 13,
+      "function": "incorrect_zero_low_word_advances_rank",
+      "source": "ensures after_notify(example_registered(),0x1_0000_0000u64).ahead < example_registered().ahead,"
+    },
+    {
+      "line": 21,
+      "column": 13,
+      "function": "incorrect_poll_fairness_alone_reaches_ready_or_return",
+      "source": "ensures eventually(done()).satisfied_by(stalled_queue().suffix(1)),"
+    },
+    {
+      "line": 24,
+      "column": 13,
+      "function": "incorrect_equal_to_ahead_selects_waiter",
+      "source": "ensures ready(after_notify(example_registered(),2)),"
+    },
+    {
+      "line": 27,
+      "column": 13,
+      "function": "incorrect_notified_cancelled_poll_returns_woken",
+      "source": "ensures poll_result(example_ready(),TickObservation { owner_cancel_seen:true,request_cancel_seen:false,deadline_expired:false },false)"
+    }
+  ],
+  "observed_diagnostics": "All raw bytes retained; source anchors permit only timing notes from unchanged pinned/rules.rs:2174 and automatic-choice advisory for unchanged wait_protocol.rs:366/367. These are not additional wait_notify_rank diagnostics; they were not suppressed. The prior base receipt records its own raw log hash, not reproduced raw text here.",
+  "prior_rejected_source_reverse_unified_diff": "--- wait_notify_rank.rs\n+++ initial_rejected_wait_notify_rank.rs\n@@ -58,10 +58,7 @@\n     let adv=p.and(next).and(f).implies(later(b));\n     wait_temporal_safety();\n     assert(spec.entails(always(next)));\n-    assert forall |ex:Execution<WaitState>| #[trigger] spec.implies(wait_spec()).satisfied_by(ex) by {\n-        if spec.satisfied_by(ex) { assert(fair_wait_spec().satisfied_by(ex)); }\n-    }\n-    entails_trans(spec,wait_spec(),always(inv));\n+    assert(spec.entails(always(inv)));\n     assert(spec.entails(always(q).leads_to(f)));\n     assert(p.entails(q));\n     entails_preserved_by_always(p,q);\n@@ -72,7 +69,6 @@\n     leads_to_weaken(spec,always(q),f,always(p),f);\n     assert forall |ex: Execution<WaitState>| #[trigger] spec.satisfied_by(ex)\n         implies always(keep).satisfied_by(ex) by {\n-        assert(spec.implies(always(inv)).satisfied_by(ex));\n         assert(always(inv).satisfied_by(ex));\n         assert forall |i:nat| #[trigger] keep.satisfied_by(ex.suffix(i)) by {\n             let e=ex.suffix(i);\n@@ -85,7 +81,6 @@\n     }\n     assert forall |ex: Execution<WaitState>| #[trigger] spec.satisfied_by(ex)\n         implies always(adv).satisfied_by(ex) by {\n-        assert(spec.implies(always(inv)).satisfied_by(ex));\n         assert(always(inv).satisfied_by(ex));\n         assert forall |i:nat| #[trigger] adv.satisfied_by(ex.suffix(i)) by {\n             let e=ex.suffix(i);\n@@ -116,15 +111,13 @@\n             let e=ex.suffix(i);\n             let n=e.head().ahead+1;\n             assert(spec.entails(bp(n).leads_to(bp(0))));\n-            assert(spec.implies(bp(n).leads_to(bp(0))).satisfied_by(ex));\n             assert(bp(n).leads_to(bp(0)).satisfied_by(ex));\n             assert(bp(n).implies(eventually(bp(0))).satisfied_by(e));\n             assert(bp(n).satisfied_by(e));\n         }\n     }\n     ready_wait_liveness();\n-    assert forall |ex:Execution<WaitState>| #[trigger] spec.implies(fair_wait_spec()).satisfied_by(ex) by {}\n-    entails_trans(spec,fair_wait_spec(),y.leads_to(r));\n+    assert(spec.entails(y.leads_to(r)));\n     leads_to_self(r);\n     or_leads_to(spec,y,r,r);\n     leads_to_weaken(spec,y.or(r),r,bp(0),r);\n",
+  "runs": {
+    "positive1": {
+      "attempt": 1,
+      "case": "positive",
+      "elapsed_s": 10.421,
+      "exit": 1,
+      "guard": null,
+      "negative_sha256": "84917d605a66384f5d5c3729239f88c3a8265bac6206ac7487ed451ca16a4e1d",
+      "ranges": [
+        4510064640,
+        4306518016,
+        7814639616,
+        24576
+      ],
+      "raw_sha256": "c4903b0505d12b371385b75c914447db0eb895288ff061e5c7038774ffe408b1",
+      "source_sha256": "1f3c7ad66a9297896893bc316b1cb5d18afed486b74309fed4d52de8b0395563",
+      "summary": [
+        [
+          "167",
+          "2"
+        ]
+      ],
+      "wrapper_sha256": "a17f34d9e08f28de9dd37848ce4131c37569a4c7a7c3916a82a39155776fd3cc",
+      "raw_output": "error: assertion failed\n  --> wait_notify_rank.rs:61:12\n   |\n61 |     assert(spec.entails(always(inv)));\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: assertion failed\n  --> wait_notify_rank.rs:72:16\n   |\n72 |         assert(always(inv).satisfied_by(ex));\n   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: assertion failed\n  --> wait_notify_rank.rs:84:16\n   |\n84 |         assert(always(inv).satisfied_by(ex));\n   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: assertion failed\n   --> wait_notify_rank.rs:114:20\n    |\n114 |             assert(bp(n).leads_to(bp(0)).satisfied_by(ex));\n    |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: assertion failed\n   --> wait_notify_rank.rs:120:12\n    |\n120 |     assert(spec.entails(y.leads_to(r)));\n    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> pinned/rules.rs:2174:1\n     |\n2174 | / pub proof fn spec_entails_eventually_always_within_dynamic_finite_domain<T, A>(\n2175 | |     spec: TempPred<T>, next: ActionPred<T>, a_to_p: spec_fn(A) -> StatePred<T>, domain: spec_fn(T) -> Set<A>\n2176 | | )\n     | |_^\n\nnote: function body check finished in 4 seconds\n    --> pinned/rules.rs:2174:1\n     |\n2174 | / pub proof fn spec_entails_eventually_always_within_dynamic_finite_domain<T, A>(\n2175 | |     spec: TempPred<T>, next: ActionPred<T>, a_to_p: spec_fn(A) -> StatePred<T>, domain: spec_fn(T) -> Set<A>\n2176 | | )\n     | |_^\n\nnote: automatically chose triggers for this expression:\n   --> wait_protocol.rs:366:24\n    |\n366 |       let (o, elapsed) = choose |o: TickObservation, elapsed: bool|\n    |  ________________________^\n367 | |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    | |_____________________________________________________________^\n\nnote:   trigger 1 of 1:\n   --> wait_protocol.rs:367:9\n    |\n367 |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n   --> wait_protocol.rs:366:24\n    |\n366 |       let (o, elapsed) = choose |o: TickObservation, elapsed: bool|\n    |  ________________________^\n367 | |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    | |_____________________________________________________________^\n\nverification results:: 167 verified, 2 errors\nerror: aborting due to 5 previous errors\n\n"
+    },
+    "positive2": {
+      "attempt": 2,
+      "case": "positive",
+      "elapsed_s": 10.703,
+      "exit": 0,
+      "guard": null,
+      "negative_sha256": "84917d605a66384f5d5c3729239f88c3a8265bac6206ac7487ed451ca16a4e1d",
+      "ranges": [
+        4510064640,
+        4306161664,
+        7763554304,
+        40960
+      ],
+      "raw_sha256": "552e343b1cb53800fa2f94a0807acf9146fd62860fa3b84f326d1d96539b81e5",
+      "source_sha256": "29a98305b92cdd6ac797afa170a0c67c4416ece37c75384b9e75e0775553e8f2",
+      "summary": [
+        [
+          "169",
+          "0"
+        ]
+      ],
+      "wrapper_sha256": "a17f34d9e08f28de9dd37848ce4131c37569a4c7a7c3916a82a39155776fd3cc",
+      "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> pinned/rules.rs:2174:1\n     |\n2174 | / pub proof fn spec_entails_eventually_always_within_dynamic_finite_domain<T, A>(\n2175 | |     spec: TempPred<T>, next: ActionPred<T>, a_to_p: spec_fn(A) -> StatePred<T>, domain: spec_fn(T) -> Set<A>\n2176 | | )\n     | |_^\n\nnote: function body check finished in 4 seconds\n    --> pinned/rules.rs:2174:1\n     |\n2174 | / pub proof fn spec_entails_eventually_always_within_dynamic_finite_domain<T, A>(\n2175 | |     spec: TempPred<T>, next: ActionPred<T>, a_to_p: spec_fn(A) -> StatePred<T>, domain: spec_fn(T) -> Set<A>\n2176 | | )\n     | |_^\n\nnote: automatically chose triggers for this expression:\n   --> wait_protocol.rs:366:24\n    |\n366 |       let (o, elapsed) = choose |o: TickObservation, elapsed: bool|\n    |  ________________________^\n367 | |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    | |_____________________________________________________________^\n\nnote:   trigger 1 of 1:\n   --> wait_protocol.rs:367:9\n    |\n367 |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n   --> wait_protocol.rs:366:24\n    |\n366 |       let (o, elapsed) = choose |o: TickObservation, elapsed: bool|\n    |  ________________________^\n367 | |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    | |_____________________________________________________________^\n\nverification results:: 169 verified, 0 errors\n"
+    },
+    "negative1": {
+      "attempt": 1,
+      "case": "negative",
+      "elapsed_s": 10.821,
+      "exit": 1,
+      "guard": null,
+      "negative_sha256": "84917d605a66384f5d5c3729239f88c3a8265bac6206ac7487ed451ca16a4e1d",
+      "ranges": [
+        4510064640,
+        4305797120,
+        7811727360,
+        53248
+      ],
+      "raw_sha256": "2e2a15a707df060c42155cc482fb0a94f0e4a8722b5ab10368dd071ac3b0efa0",
+      "source_sha256": "29a98305b92cdd6ac797afa170a0c67c4416ece37c75384b9e75e0775553e8f2",
+      "summary": [
+        [
+          "169",
+          "5"
+        ]
+      ],
+      "wrapper_sha256": "381fe5193e55f08cbd8e5699a4fe2af688ba9a09c5b28c0c4037e8810ea00e36",
+      "raw_output": "error: postcondition not satisfied\n  --> wait_notify_rank_negative.rs:7:13\n   |\n 7 |     ensures useful(example_registered(),example_registered()),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n...\n11 |     if useful(s,s) { service_step(s,s); }\n   |     ------------------------------------- at the end of the function body\n\nerror: postcondition not satisfied\n  --> wait_notify_rank_negative.rs:14:13\n   |\n13 | proof fn incorrect_zero_low_word_advances_rank()\n   |       ------------------------------------------ at the end of the function body\n14 |     ensures after_notify(example_registered(),0x1_0000_0000u64).ahead < example_registered().ahead,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wait_notify_rank_negative.rs:21:13\n   |\n20 | proof fn incorrect_poll_fairness_alone_reaches_ready_or_return()\n   |       ---------------------------------------------------------- at the end of the function body\n21 |     ensures eventually(done()).satisfied_by(stalled_queue().suffix(1)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wait_notify_rank_negative.rs:24:13\n   |\n23 | proof fn incorrect_equal_to_ahead_selects_waiter()\n   |       -------------------------------------------- at the end of the function body\n24 |     ensures ready(after_notify(example_registered(),2)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wait_notify_rank_negative.rs:27:13\n   |\n26 |   proof fn incorrect_notified_cancelled_poll_returns_woken()\n   |         ---------------------------------------------------- at the end of the function body\n27 |       ensures poll_result(example_ready(),TickObservation { owner_cancel_seen:true,request_cancel_seen:false,deadline_expired:false ...\n   |  _____________^\n28 | |         == Some(WaitResult::Woken),\n   | |__________________________________^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> pinned/rules.rs:2174:1\n     |\n2174 | / pub proof fn spec_entails_eventually_always_within_dynamic_finite_domain<T, A>(\n2175 | |     spec: TempPred<T>, next: ActionPred<T>, a_to_p: spec_fn(A) -> StatePred<T>, domain: spec_fn(T) -> Set<A>\n2176 | | )\n     | |_^\n\nnote: function body check finished in 5 seconds\n    --> pinned/rules.rs:2174:1\n     |\n2174 | / pub proof fn spec_entails_eventually_always_within_dynamic_finite_domain<T, A>(\n2175 | |     spec: TempPred<T>, next: ActionPred<T>, a_to_p: spec_fn(A) -> StatePred<T>, domain: spec_fn(T) -> Set<A>\n2176 | | )\n     | |_^\n\nnote: automatically chose triggers for this expression:\n   --> wait_protocol.rs:366:24\n    |\n366 |       let (o, elapsed) = choose |o: TickObservation, elapsed: bool|\n    |  ________________________^\n367 | |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    | |_____________________________________________________________^\n\nnote:   trigger 1 of 1:\n   --> wait_protocol.rs:367:9\n    |\n367 |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n   --> wait_protocol.rs:366:24\n    |\n366 |       let (o, elapsed) = choose |o: TickObservation, elapsed: bool|\n    |  ________________________^\n367 | |         wait_step(s, WaitAction::Poll(o, elapsed)) == Some(t);\n    | |_____________________________________________________________^\n\nverification results:: 169 verified, 5 errors\nerror: aborting due to 5 previous errors\n\n"
+    }
+  }
+}

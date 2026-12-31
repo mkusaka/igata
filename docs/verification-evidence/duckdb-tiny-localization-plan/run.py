@@ -33,6 +33,10 @@ def main():
         pins=load(material/'source-pins.json')
         require(subprocess.check_output(['git','-C',source,'rev-parse','HEAD'],text=True).strip()==SOURCE and not subprocess.check_output(['git','-C',source,'status','--porcelain','--untracked-files=no'],text=True).strip(),'pinned immutable compiler source')
         require(all(digest(source/n)==h for n,h in pins['source_files'].items()),'exact original source pins')
+        generation_path=ROOT/'docs/verification-evidence/duckdb-tiny-generation-six-actual-success.json'
+        require(digest(generation_path)==pins['generation_six_success_receipt_sha256'],'prior exact generation receipt bytes')
+        generation=load(generation_path)
+        require(generation['run']==pins['generation_six_success_run'] and generation['status']=='actual_generation_only_exact_six_complete' and generation['actual']['completion']['valid']==5 and generation['actual']['completion']['intended_validation_rejection']==1 and generation['native_test_executed'] is False,'prior independent generation gate')
         require(digest(OLD/'materials.sha256')==pins['original_tiny_material_manifest_sha256'] and digest(OLD/'tiny_driver.py')==pins['original_tiny_driver_sha256'],'unchanged original tiny source')
         original=load(old/'logs/final-receipt.json');tiny=original['tiny_execution_observation']
         require(original['status']=='actual_opt_s_tiny_observer_passed' and original['source_revision']==SOURCE and tiny['accepted'] is True and tiny['oracle']['summary']==['ok',8,0,0,0,0] and tiny['facts']['child_exit']==tiny['facts']['wrapper_exit']==0 and tiny['facts']['guard']=='none','actual unchanged original eight gate')
@@ -58,7 +62,9 @@ def main():
             require(ret['reason'] is None and ret['exit']==expected,'exact child status/resource gate')
             resource();return (private/(name+'.stdout.log')).read_bytes(),(private/(name+'.stderr.log')).read_bytes()
         case=work/'case';case.mkdir();guest=case/'guest';target=case/'target'
-        require(digest(material/'fixture.wat')==pins['fixture_wat_sha256'],'WAT pin')
+        current=(material/'fixture.wat').read_bytes();needle=b'(func $integer (param i32 i32 i32 i32 i32))'
+        require(digest(material/'fixture.wat')==pins['fixture_wat_sha256'] and current.count(needle)==1 and gate.sha(current.replace(needle,b'(func $integer (param i32 i32 i32 i32))'))==pins['prior_invalid_combined_fixture_wat_sha256'],'exact sole arity correction')
+        state['prior_generation_gate']={'receipt_sha256':pins['generation_six_success_receipt_sha256'],'run':pins['generation_six_success_run'],'actual_compiler_sha256':generation['actual']['compiler']['compiler_sha256'],'fresh_compiler_identical':digest(compiler)==generation['actual']['compiler']['compiler_sha256'],'native_test_executed':False}
         step('generate',[str(compiler),'compile',str(material/'fixture.wat'),'-o',str(guest),'--split-crates','2'],source,case,120,env)
         tests=guest/'tests';tests.mkdir()
         for n in ('duckdb-init-host.rs','duckdb-loader-host.rs','duckdb-table-fixture.rs'):

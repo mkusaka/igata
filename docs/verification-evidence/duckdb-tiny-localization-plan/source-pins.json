@@ -7,12 +7,16 @@
     "scripts/workloads/duckdb-loader-host.rs": "71ca0f3791fae61f3fb2648b1d7616e07463b41743d4c6f201e83caf28501d1e",
     "scripts/workloads/duckdb-table-fixture.rs": "c3c97a435e111ebbfa2bca61ae460d69d434749ccc30ad313597188d88125810",
     "scripts/workloads/duckdb-constructor-check.py": "d0d2d54f0ea7bba941eb636bcd7596fde2ece7b5009de8730eb795bf930c04f1",
-    "scripts/workloads/duckdb-shard-preflight.py": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390"
+    "scripts/workloads/duckdb-shard-preflight.py": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/lib.rs": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    ".cargo/config.toml": "00569e4b281626f650bc5131694e621b4545dff0b0a2032cbc308501464237b3",
+    "Cargo.lock": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737"
   },
   "original_tiny_material_manifest_sha256": "ead5cb04c9fe250a54b43c6dbe111ceb3b14982d2451d9a1d1174c708553906c",
   "original_tiny_driver_sha256": "9230cdaa741e36ab5c4bd8bc652d043341988d60f6c66c8cc06b4446fa4e43fb",
   "historical_tiny_success_receipt_sha256": "a0113684b136ee5b2d2a842768dd08a59ba5769cef4d907990b60959f6c02616",
-  "fixture_wat_sha256": "97040ead43b34dd2d5885066fdb0f90d508b6e5b718b749c5c7193674f0e8843",
+  "fixture_wat_sha256": "e0a3e0b540bcc535223a3485b12c684c148ba8dd9452fca4acf246c5f959a3b2",
   "plain_test_sha256": "94496f0526441ff7e7fbbeefd4f03072f08bfae14fdb1a1b6862aefd80ba955f",
   "instrumented_test_sha256": "967079a6a0e2cebc7495d106c1dc7adfabf13bd4d62ec773f5a4b696af3d35aa",
   "sites": {
@@ -33,5 +37,8 @@
       "kind": "count"
     }
   },
-  "exact_original_plain_erasure": true
+  "exact_original_plain_erasure": true,
+  "prior_invalid_combined_fixture_wat_sha256": "97040ead43b34dd2d5885066fdb0f90d508b6e5b718b749c5c7193674f0e8843",
+  "generation_six_success_receipt_sha256": "62a1e94ef231de4468922cac14cc593e621eee3beda521e2d58ee2f14ac69678",
+  "generation_six_success_run": 53049687721
 }

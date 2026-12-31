@@ -1,0 +1,204 @@
+{
+  "status": "verified_independent_resolved_ref_mixed_simd_extending_load_projection",
+  "scope": "Independent resolved mixed typed-reference mathematical source projection of all six v128 extending loads (load8x8_s/u, load16x4_s/u, load32x2_s/u). Exact canonical embedding converts distinct existing nested source models using selected memory bytes, raw address type/value (memory32/64), offset and pc. Both decoders agree, canonical source step has exact eight-byte bound, and successful vector reattachment preserves the original full Store, heap, locals, opaque reference and float-prefix identity, changes only top address to vector at same stack depth and advances pc once. Exact OOB trap retains original Store/heap; invalid width/operand/selector/type remains Invalid. Arbitrary admissible output lane matches existing checked low-byte extraction and sign/zero extension. Concrete 64KiB selected memory1 with decoy memory0: last eight bytes valid, signed 0x80 -> 0xff80 versus unsigned 0x80, full sixteen-byte load trap; last seven bytes extending trap. No actual Wasm module validation, compiler/native Instance/allocator/GC reference representation, metering, or whole runtime refinement.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Independent exact projection of previously verified signed/unsigned SIMD extending-load source math through a resolved mixed reference frame. No source instruction or Wasm validation/actual compiler claim."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_memory.rs": {
+      "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    },
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_mixed_memory_steps.rs": {
+      "sha256": "e2c269fa06d7f83e647edcde1b6088cf90bf6c973e4d6cb0b8ef50ad8c28d414"
+    },
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_simd_extended_load.rs": {
+      "sha256": "30169b682173af15f99945fad12f7f4094d379b74fa74a01278d3f5db1de997d"
+    },
+    "verification/wasm_simd_mixed_typed_ref_steps.rs": {
+      "sha256": "b4b18da1592ca88aaed2c74eb99f839eb33c43682cb1b8d4845c04cd3cb0942a"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_mixed_typed_ref_steps_evidence.json",
+  "base_historical_receipts": {
+    "verification/wasm_simd_extended_load_evidence.json": {
+      "sha256": "f8cbdddad2918bf8431f6aafee4677729febeef5e226e1de4988c53da0c38025",
+      "verified": 202
+    },
+    "verification/wasm_simd_mixed_typed_ref_steps_evidence.json": {
+      "sha256": "8f02853de4199cb8f2c4712316c094386fad4c7c503e703db2a041899770e4d1",
+      "verified": 218
+    }
+  },
+  "base_verified_obligations": 420,
+  "observed_additional_logical_obligations": 7,
+  "inherited_count_note": "Both exact source module roots use nominally distinct nested source types; 202+218 previous obligations rechecked as separate imports, not 420 unique new independent logical results.",
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "166cfc51f11c2c4751dfb926a429aa6d1c33215eed8bcffc87c6a0f8e0891a72",
+      "log_sha256": "f8bd51ef12a815b2034d4f3ed35df820f606e1fa7462991c25578ed6559a0582",
+      "exit": 1,
+      "verified": 425,
+      "errors": 1,
+      "error": "Concrete witness assertion: one-byte raw little-endian load not inferred from selected end-page byte.",
+      "correction": "Explicit existing width/length/in-range, zero-shift bit-vector identity, le_byte and width-one load decomposition proof hints only. Original source step and all postconditions unchanged. One extra bit-vector proof obligation."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_resolved_extended_load.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_resolved_extended_load.rs"
+    ],
+    "sha256": "33a921ee7794f995fbe721f1b203771cae78125c2beba2753fa73082a3e92b6c",
+    "verified": 427,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "bd85211f9caef6be2e06d935971794b4e6927db6b3adfd6faae30dfdb5568d8e",
+    "guard": {
+      "start_tmpfs": 4306157568,
+      "min_tmpfs": 4306137088,
+      "min_normalfs": 4510064640,
+      "min_mem_available": 7647051776,
+      "wall_seconds": 30.624,
+      "stop": null
+    }
+  },
+  "negative_acceptance": "Actual exit1 exactly ten intended named postcondition diagnostics, matching terminal exact-count footer only; no warning, recommendation, timeout/rlimit/unknown/extra error. Concrete selected-memory end-page witnesses.",
+  "negative_intended_rejections_total": 10,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_resolved_extended_load_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_resolved_extended_load_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_resolved_extended_load_negative.rs"
+      ],
+      "sha256": "3dd82d6f64cd30797906c8b7e2bab1c0d638712061d16da54360bc959fade2f6",
+      "verified": 427,
+      "errors": 10,
+      "exit": 1,
+      "log_sha256": "ff17f13b40f4415faa79db72f825b89c32eaab20a3d319e9529724b1b7e5a7e5",
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_ext_uses_full_16byte_bound",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_signed_zero_extended",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_uses_decoy_memory",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_pc_not_advanced",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_ref_identity_lost",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_float_prefix_changed",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_mutates_full_store",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_oob_succeeds",
+          "line": 33,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_oob_changes_store",
+          "line": 36,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ext_invalid_width_not_invalid",
+          "line": 39,
+          "column": 13
+        }
+      ],
+      "guard": {
+        "start_tmpfs": 4305768448,
+        "min_tmpfs": 4305752064,
+        "min_normalfs": 4510064640,
+        "min_mem_available": 7628472320,
+        "wall_seconds": 32.64,
+        "stop": null
+      }
+    }
+  },
+  "resource_guard": {
+    "fresh_tmpfs_min_bytes": 4305453056,
+    "continuous_tmpfs_min_bytes": 4303355904,
+    "normalfs_min_bytes": 4509715661,
+    "mem_available_must_exceed_bytes": 4294967296,
+    "one_thread": true,
+    "solver_timeout_seconds": 120,
+    "no_new_large_artifacts": true
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

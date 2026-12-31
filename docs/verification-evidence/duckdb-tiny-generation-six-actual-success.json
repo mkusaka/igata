@@ -1,0 +1,228 @@
+{
+  "status": "actual_generation_only_exact_six_complete",
+  "run": 53049687721,
+  "job": 164268736256,
+  "head": "c2dc2db85079d7c95a468a1f13eacf2c063f5f4a5c662f07bdeba6c63b6e83c3",
+  "actual": {
+    "compiler": {
+      "cargo_lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+      "compiler_bytes": 8404904,
+      "compiler_sha256": "701e182b6e559f66cdf38e5eaf0e07232adb348ae5732d3613e55dba8f6b4bb1",
+      "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5"
+    },
+    "steps": [
+      {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "compiler-build",
+        "stderr_sha256": "bb7199196d9e6b1041f0afef1009badb46a9afee327d27411180683c13cc5927",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 176689152
+      },
+      {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "original",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 241664
+      },
+      {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "host5",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 208896
+      },
+      {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "relocate",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 204800
+      },
+      {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "target",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 208896
+      },
+      {
+        "exit": 0,
+        "guard_clear": true,
+        "stage": "indirect",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 233472
+      },
+      {
+        "exit": 1,
+        "guard_clear": true,
+        "stage": "host4",
+        "stderr_sha256": "ebeed009b116def77b567dedf6239f368eb4707d4b6aecc4f1a72b889b5f65ff",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 0
+      }
+    ],
+    "cases": [
+      {
+        "accepted": true,
+        "case": "original",
+        "classification": "generation_only_pass",
+        "exit": 0,
+        "generated_bytes": 185933,
+        "generated_file_count": 18,
+        "guard_clear": true,
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tree_sha256": "b3776d1c4bd267868c01cb70566bc6a8da83d6a13cc393c6234cf4e4f992b9b1",
+        "verified_export_bindings": {
+          "initialize": 5,
+          "unavailable": 6
+        },
+        "verified_export_count": 2,
+        "wat_sha256": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31"
+      },
+      {
+        "accepted": true,
+        "case": "host5",
+        "classification": "generation_only_pass",
+        "exit": 0,
+        "generated_bytes": 181943,
+        "generated_file_count": 11,
+        "guard_clear": true,
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tree_sha256": "ef493df119a655aa7d335e1a7666ea0ca1b14421e43c4b3e8a5944a9d892ee62",
+        "verified_export_bindings": {
+          "initialize": 1
+        },
+        "verified_export_count": 1,
+        "wat_sha256": "666e2a42ba79996c8537fca6efefff2e9150add18964b1d0fd276e4e4e8eb45a"
+      },
+      {
+        "accepted": true,
+        "case": "relocate",
+        "classification": "generation_only_pass",
+        "exit": 0,
+        "generated_bytes": 181042,
+        "generated_file_count": 10,
+        "guard_clear": true,
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tree_sha256": "b3a0035c04307ae1d83b3a8831b82f29e24ae8e5dc64abb1a6f5e501a6bb0018",
+        "verified_export_bindings": {
+          "relocate": 0
+        },
+        "verified_export_count": 1,
+        "wat_sha256": "c919dd4a9258f7b867d669a6289bbf55d17fdc2f8e7229de86c9577a57e1a56b"
+      },
+      {
+        "accepted": true,
+        "case": "target",
+        "classification": "generation_only_pass",
+        "exit": 0,
+        "generated_bytes": 182435,
+        "generated_file_count": 10,
+        "guard_clear": true,
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tree_sha256": "c93a40bacd92b9c8c1db6a7668e308ba050a23f42951dd07ae4bd400779973d8",
+        "verified_export_bindings": {
+          "slot_target": 0
+        },
+        "verified_export_count": 1,
+        "wat_sha256": "b21927927ba21b60e51952b67a808194198a60ba64c464baf3040e6582a4dbf0"
+      },
+      {
+        "accepted": true,
+        "case": "indirect",
+        "classification": "generation_only_pass",
+        "exit": 0,
+        "generated_bytes": 184071,
+        "generated_file_count": 17,
+        "guard_clear": true,
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "tree_sha256": "8991921e5df9a9eb9694b86605cb465d3208553a8082f943c2d4aec57f41491f",
+        "verified_export_bindings": {
+          "slot_call": 1,
+          "slot_target": 0
+        },
+        "verified_export_count": 2,
+        "wat_sha256": "b282d34deb07428473f16582e9c109c18929ace0e71af919d8c0358984b52b8a"
+      },
+      {
+        "accepted": true,
+        "case": "host4",
+        "classification": "wasm_validation_type_stack_end",
+        "exit": 1,
+        "generated_bytes": 0,
+        "generated_file_count": 0,
+        "guard_clear": true,
+        "offset": 131,
+        "stderr_bytes": 81,
+        "stderr_sha256": "ebeed009b116def77b567dedf6239f368eb4707d4b6aecc4f1a72b889b5f65ff",
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wat_sha256": "d795ffbbf5adf1ba1e9ca880076a15fdac502fffa4721c4209bd531a7a4b7372"
+      }
+    ],
+    "completion": {
+      "completion_sha256": "4b377bdb5eb8748e2e2e0e4555bf381125a09b956f75dff6d3f7211071c2ff69",
+      "intended_validation_rejection": 1,
+      "native_test_executed": false,
+      "official_giant_cause_known": false,
+      "status": "generation_only_exact_six_complete",
+      "valid": 5
+    }
+  },
+  "actual_compact_job_log_lines": [
+    "2026-12-31T22:40:20.5517719Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":0,\"guard_clear\":true,\"stage\":\"compiler-build\",\"stderr_sha256\":\"bb7199196d9e6b1041f0afef1009badb46a9afee327d27411180683c13cc5927\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":176689152}",
+    "2026-12-31T22:40:20.5590777Z IGATA_DUCKDB_GENERATION_COMPILER {\"cargo_lock_sha256\":\"43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737\",\"compiler_bytes\":8404904,\"compiler_sha256\":\"701e182b6e559f66cdf38e5eaf0e07232adb348ae5732d3613e55dba8f6b4bb1\",\"source_revision\":\"a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5\"}",
+    "2026-12-31T22:40:20.5701612Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":0,\"guard_clear\":true,\"stage\":\"original\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":241664}",
+    "2026-12-31T22:40:20.5806224Z IGATA_DUCKDB_GENERATION_CASE {\"accepted\":true,\"case\":\"original\",\"classification\":\"generation_only_pass\",\"exit\":0,\"generated_bytes\":185933,\"generated_file_count\":18,\"guard_clear\":true,\"stderr_bytes\":0,\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_bytes\":0,\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"tree_sha256\":\"b3776d1c4bd267868c01cb70566bc6a8da83d6a13cc393c6234cf4e4f992b9b1\",\"verified_export_bindings\":{\"initialize\":5,\"unavailable\":6},\"verified_export_count\":2,\"wat_sha256\":\"c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31\"}",
+    "2026-12-31T22:40:20.5914093Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":0,\"guard_clear\":true,\"stage\":\"host5\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":208896}",
+    "2026-12-31T22:40:20.6008472Z IGATA_DUCKDB_GENERATION_CASE {\"accepted\":true,\"case\":\"host5\",\"classification\":\"generation_only_pass\",\"exit\":0,\"generated_bytes\":181943,\"generated_file_count\":11,\"guard_clear\":true,\"stderr_bytes\":0,\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_bytes\":0,\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"tree_sha256\":\"ef493df119a655aa7d335e1a7666ea0ca1b14421e43c4b3e8a5944a9d892ee62\",\"verified_export_bindings\":{\"initialize\":1},\"verified_export_count\":1,\"wat_sha256\":\"666e2a42ba79996c8537fca6efefff2e9150add18964b1d0fd276e4e4e8eb45a\"}",
+    "2026-12-31T22:40:20.6117526Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":0,\"guard_clear\":true,\"stage\":\"relocate\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":204800}",
+    "2026-12-31T22:40:20.6212446Z IGATA_DUCKDB_GENERATION_CASE {\"accepted\":true,\"case\":\"relocate\",\"classification\":\"generation_only_pass\",\"exit\":0,\"generated_bytes\":181042,\"generated_file_count\":10,\"guard_clear\":true,\"stderr_bytes\":0,\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_bytes\":0,\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"tree_sha256\":\"b3a0035c04307ae1d83b3a8831b82f29e24ae8e5dc64abb1a6f5e501a6bb0018\",\"verified_export_bindings\":{\"relocate\":0},\"verified_export_count\":1,\"wat_sha256\":\"c919dd4a9258f7b867d669a6289bbf55d17fdc2f8e7229de86c9577a57e1a56b\"}",
+    "2026-12-31T22:40:20.6325115Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":0,\"guard_clear\":true,\"stage\":\"target\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":208896}",
+    "2026-12-31T22:40:20.6419879Z IGATA_DUCKDB_GENERATION_CASE {\"accepted\":true,\"case\":\"target\",\"classification\":\"generation_only_pass\",\"exit\":0,\"generated_bytes\":182435,\"generated_file_count\":10,\"guard_clear\":true,\"stderr_bytes\":0,\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_bytes\":0,\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"tree_sha256\":\"c93a40bacd92b9c8c1db6a7668e308ba050a23f42951dd07ae4bd400779973d8\",\"verified_export_bindings\":{\"slot_target\":0},\"verified_export_count\":1,\"wat_sha256\":\"b21927927ba21b60e51952b67a808194198a60ba64c464baf3040e6582a4dbf0\"}",
+    "2026-12-31T22:40:20.6528197Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":0,\"guard_clear\":true,\"stage\":\"indirect\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":233472}",
+    "2026-12-31T22:40:20.6624269Z IGATA_DUCKDB_GENERATION_CASE {\"accepted\":true,\"case\":\"indirect\",\"classification\":\"generation_only_pass\",\"exit\":0,\"generated_bytes\":184071,\"generated_file_count\":17,\"guard_clear\":true,\"stderr_bytes\":0,\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_bytes\":0,\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"tree_sha256\":\"8991921e5df9a9eb9694b86605cb465d3208553a8082f943c2d4aec57f41491f\",\"verified_export_bindings\":{\"slot_call\":1,\"slot_target\":0},\"verified_export_count\":2,\"wat_sha256\":\"b282d34deb07428473f16582e9c109c18929ace0e71af919d8c0358984b52b8a\"}",
+    "2026-12-31T22:40:20.6731210Z IGATA_DUCKDB_GENERATION_STEP {\"exit\":1,\"guard_clear\":true,\"stage\":\"host4\",\"stderr_sha256\":\"ebeed009b116def77b567dedf6239f368eb4707d4b6aecc4f1a72b889b5f65ff\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":0}",
+    "2026-12-31T22:40:20.6796071Z IGATA_DUCKDB_GENERATION_CASE {\"accepted\":true,\"case\":\"host4\",\"classification\":\"wasm_validation_type_stack_end\",\"exit\":1,\"generated_bytes\":0,\"generated_file_count\":0,\"guard_clear\":true,\"offset\":131,\"stderr_bytes\":81,\"stderr_sha256\":\"ebeed009b116def77b567dedf6239f368eb4707d4b6aecc4f1a72b889b5f65ff\",\"stdout_bytes\":0,\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"wat_sha256\":\"d795ffbbf5adf1ba1e9ca880076a15fdac502fffa4721c4209bd531a7a4b7372\"}",
+    "2026-12-31T22:40:20.6899762Z IGATA_DUCKDB_GENERATION_COMPLETE {\"completion_sha256\":\"4b377bdb5eb8748e2e2e0e4555bf381125a09b956f75dff6d3f7211071c2ff69\",\"intended_validation_rejection\":1,\"native_test_executed\":false,\"official_giant_cause_known\":false,\"status\":\"generation_only_exact_six_complete\",\"valid\":5}",
+    "2026-12-31T22:40:21.3343520Z SHA256 digest of uploaded artifact is aa6db9f66e303252bba553884d5c43ffecb8e4514ef20925c81407bef0642f31",
+    "2026-12-31T22:40:21.6610245Z Artifact duckdb-tiny-generation-six-receipts successfully finalized. Artifact ID 18365585464",
+    "2026-12-31T22:40:21.6611091Z Artifact duckdb-tiny-generation-six-receipts has been successfully uploaded! Final size is 6014 bytes. Artifact ID is 18365585464"
+  ],
+  "decoded_provider_job_log_sha256": "96f9c3f10b057803db8e653f9af6d5cc7b5d21ec0954c3b26aff35db14b06164",
+  "artifact_metadata": {
+    "id": 18365585464,
+    "bytes": 6014,
+    "sha256": "aa6db9f66e303252bba553884d5c43ffecb8e4514ef20925c81407bef0642f31",
+    "contents_accessed": false
+  },
+  "independent_public_structured_gate_recheck": true,
+  "source_derived_negative_diagnostic_length_sha_match": true,
+  "native_test_executed": false,
+  "prior_combined_actual_stderr_accessed": false,
+  "prior_combined_actual_cause_known": false,
+  "official_giant_cause_known": false,
+  "production_changed": false
+}

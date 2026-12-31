@@ -5,10 +5,19 @@ import gate,instrument
 d=Path(__file__).resolve().parent;p=json.loads((d/'source-pins.json').read_text())
 plain=(d/'fixture-plain.rs').read_bytes();generated,sites=instrument.render(plain,p['plain_test_sha256'])
 assert instrument.erase(generated)==plain and instrument.sha(generated)==p['instrumented_test_sha256'] and sites==p['sites']
-assert instrument.sha((d/'fixture.wat').read_bytes())==p['fixture_wat_sha256']
+current=(d/'fixture.wat').read_bytes()
+assert instrument.sha(current)==p['fixture_wat_sha256']
+needle=b'(func $integer (param i32 i32 i32 i32 i32))'
+assert current.count(needle)==1 and instrument.sha(current.replace(needle,b'(func $integer (param i32 i32 i32 i32))'))==p['prior_invalid_combined_fixture_wat_sha256']
 for x in ('assert_eq!(got_count, want_count, "tiny_host_count");','assert_eq!(got_null, want_null, "tiny_slot_null");','assert_eq!(got_word, want_word, "tiny_relocation_word");'):
     assert plain.count(x.encode())==generated.count(x.encode())==1
 root=Path(sys.argv[1]).resolve()
+generation_path=root/'docs/verification-evidence/duckdb-tiny-generation-six-actual-success.json'
+assert instrument.sha(generation_path.read_bytes())==p['generation_six_success_receipt_sha256']
+generation=json.loads(generation_path.read_text())
+assert generation['run']==p['generation_six_success_run'] and generation['status']=='actual_generation_only_exact_six_complete'
+assert generation['actual']['completion']['valid']==5 and generation['actual']['completion']['intended_validation_rejection']==1 and generation['native_test_executed'] is False
+assert generation['actual']['cases'][-1]['classification']=='wasm_validation_type_stack_end' and generation['actual']['cases'][-1]['generated_file_count']==0
 original_path=root/'docs/verification-evidence/duckdb-observed-tiny-actual-success.json'
 assert hashlib.sha256(original_path.read_bytes()).hexdigest()==p['historical_tiny_success_receipt_sha256']
 old=json.loads(original_path.read_text())['actual_observation'];assert old['accepted']
@@ -50,4 +59,4 @@ replace('arbitrary raw value',b'"count_actual": null',b'"count_actual": 123')
 replace('extra path field',b'"site": "table_grow"',b'"site": "table_grow", "path": "/example/private"')
 replace('missing failure marker',b'"site": "slot_null"',b'"site": "other"')
 no('extra panic',gate.selected,case,code,s,e+b'other panicked at\n',st,bi)
-print(json.dumps({'status':'synthetic_only_no_rust_or_actual_child','original_actual_historical_eight_case_receipt_used_as_identity':True,'source_erasure_exact':True,'synthetic_complete_four_cases':4,'rejected':rejected},sort_keys=True))
+print(json.dumps({'status':'synthetic_only_no_rust_or_actual_child','original_actual_historical_eight_case_receipt_used_as_identity':True,'source_erasure_exact':True,'only_corrected_import_arity':True,'prior_actual_generation_five_plus_one_identity':True,'synthetic_complete_four_cases':4,'rejected':rejected},sort_keys=True))

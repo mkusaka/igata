@@ -468,6 +468,37 @@ class Checks(unittest.TestCase):
                 for bad in (raw.replace(':13',':14',1),raw.replace('7 errors','6 errors',1),raw.replace('postcondition not satisfied','assertion failed',1)):
                     with self.assertRaises(ValueError):checked_summary(1,bad,path,path.read_text(),True,236)
 
+    def test_exact_resolved_extended_load_registry(self):
+        import base64
+        q=VERIFICATION/'verus'/'resolved-extended-registry-evidence.json'
+        self.assertEqual(run_suite.sha(q.read_bytes()),'689703eff5dede7906d5288543e6947164e0d49c4f7128cb8ba6f960dc85c8af')
+        x=json.loads(q.read_text());path=VERIFICATION/'wasm_simd_resolved_extended_load_negative.rs'
+        dg,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
+        self.assertEqual(dg,run_suite.sha(path.read_bytes()))
+        self.assertEqual(list(spans),[tuple(y) for y in x['exact_spans']])
+        self.assertEqual(run_suite.sha((VERIFICATION/'wasm_simd_resolved_extended_load_evidence.json').read_bytes()),x['evidence_sha256'])
+        for k,run in x['recorded_raw_logs'].items():
+            b=base64.b64decode(run['base64'],validate=True)
+            self.assertEqual(len(b),run['bytes']);self.assertEqual(run_suite.sha(b),run['sha256'])
+            target=path if k=='negative' else VERIFICATION/'wasm_simd_resolved_extended_load.rs'
+            raw=b.decode().replace('--> '+target.name+':','--> '+str(target)+':')
+            got=checked_summary(run['exit'],raw,target,target.read_text(),k=='negative',427)
+            self.assertEqual((got['verified'],got['errors']),(run['verified'],run['errors']))
+            for bad in (raw.replace('427 verified','426 verified',1),raw.replace('wasm_semantics.rs:2688:5','alien.rs:2688:5',1),raw+'warning: unknown\n'):
+                with self.assertRaises(ValueError):checked_summary(run['exit'],bad,target,target.read_text(),k=='negative',427)
+            if k=='negative':
+                self.assertEqual(got['expected_rejections'],sorted(n for n,_,_ in spans))
+                with self.assertRaises(ValueError):checked_summary(1,raw.replace('10 previous errors','9 previous errors'),path,path.read_text(),True,427)
+
+    def test_wait_notify_rank_exact_offline_parser(self):
+        import subprocess
+        t=VERIFICATION/'tla';control=json.loads((t/'wait_notify_rank_parser_controls.json').read_text())
+        self.assertEqual(run_suite.sha((t/'verify_wait_notify_rank.py').read_bytes()),control['runner_sha256'])
+        self.assertEqual(run_suite.sha((t/'wait_notify_rank_evidence.json').read_bytes()),control['historical_receipt_sha256'])
+        result=subprocess.run([sys.executable,'-B',str(t/'verify_wait_notify_rank.py'),'--self-test'],capture_output=True,check=True)
+        self.assertEqual(run_suite.sha(result.stdout),control['stdout_sha256'])
+        self.assertEqual(json.loads(result.stdout),{'recorded_actual_replays':2,'rejected_controls':25,'timing_pair_optional':1})
+
     def test_complete_extension_negative_source_inventory(self):
         import ast
         module=ast.parse(Path(run_suite.__file__).read_text())

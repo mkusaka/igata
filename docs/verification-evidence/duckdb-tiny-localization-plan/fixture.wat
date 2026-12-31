@@ -3,7 +3,7 @@
   (import "env" "memory" (memory 1 1))
   (import "env" "__indirect_function_table" (table 1 2 funcref))
   (import "env" "__memory_base" (global i32))
-  (import "env" "_embind_register_integer" (func $integer (param i32 i32 i32 i32)))
+  (import "env" "_embind_register_integer" (func $integer (param i32 i32 i32 i32 i32)))
   (import "env" "_emscripten_get_progname" (func $program (param i32 i32)))
   (import "env" "unimplemented" (func $unknown))
   (import "wasi_snapshot_preview1" "environ_sizes_get" (func $sizes (param i32 i32) (result i32)))

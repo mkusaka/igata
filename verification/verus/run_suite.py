@@ -377,6 +377,18 @@ ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECOR
         ('wrong_extraneous_node',17,13),
         ('wrong_duplicate_fresh',20,13),
     )),
+    (VERIFICATION/'wasm_simd_resolved_extended_load_negative.rs').resolve(): ('3dd82d6f64cd30797906c8b7e2bab1c0d638712061d16da54360bc959fade2f6', (
+        ('incorrect_ext_uses_full_16byte_bound',12,13),
+        ('incorrect_ext_signed_zero_extended',15,13),
+        ('incorrect_ext_uses_decoy_memory',18,13),
+        ('incorrect_ext_pc_not_advanced',21,13),
+        ('incorrect_ext_ref_identity_lost',24,13),
+        ('incorrect_ext_float_prefix_changed',27,13),
+        ('incorrect_ext_mutates_full_store',30,13),
+        ('incorrect_ext_oob_succeeds',33,13),
+        ('incorrect_ext_oob_changes_store',36,13),
+        ('incorrect_ext_invalid_width_not_invalid',39,13),
+    )),
     (VERIFICATION/'wasm_simd_resolved_ref_memory_concat_negative.rs').resolve(): ('fcbd13aa1aae90ce7d7c63cae8a9f2bc3587a27c512fb50bbba1455965fb13b8', (
         ('incorrect_right_failure_index_is_local',9,13),
         ('incorrect_right_failure_index_ignores_left_length',12,13),
@@ -634,6 +646,37 @@ def checked_summary(code: int, log: str, target: Path, source: str,
     if target.name in realloc_minima:
         if verified!=realloc_minima[target.name] or re.search(r'(?mi)^\s*(warning:|note: recommendation not met:)|rlimit',log):
             raise ValueError('historical executable slice has unexpected count or advice/limit diagnostic')
+    if target.name in ('wasm_simd_resolved_extended_load.rs','wasm_simd_resolved_extended_load_negative.rs'):
+        # Exact source family and counts; only unchanged inherited note locations.
+        rec_path=VERIFICATION/'wasm_simd_resolved_extended_load_evidence.json'
+        rec_bytes=rec_path.read_bytes()
+        if sha(rec_bytes)!='570b5430d56f9e8d8fbe0bab1705a6857fb144e425e51e83b8974a37030d95f5':
+            raise ValueError('resolved extended-load source receipt changed')
+        ext=json.loads(rec_bytes)
+        expected_sha=(ext['negative']['wasm_simd_resolved_extended_load_negative'] if negative else ext['positive'])['sha256']
+        if sha(source.encode())!=expected_sha or verified!=427 or re.search(r'(?mi)^\s*(warning:|note: recommendation not met:)|rlimit',log):
+            raise ValueError('resolved extended-load exact source/count/diagnostic mismatch')
+        if any(sha((ROOT/p).read_bytes())!=info['sha256'] for p,info in {**ext['base_sources'],**ext['base_historical_receipts']}.items()):
+            raise ValueError('resolved extended-load exact imported source/receipt mismatch')
+        seen_notes=set()
+        for block in re.split(r'(?m)(?=^(?:note:|error:|warning:|verification results::))',log):
+            if not block.startswith('note:'):continue
+            loc=LOCATION.search(block)
+            if not loc:raise ValueError('resolved extended-load note without exact inherited location')
+            p,ln,col=loc.groups();p=Path(p)
+            if p.name!='wasm_semantics.rs' or (p.parent!=Path('.') and ((p if p.is_absolute() else ROOT/p).resolve()!=(VERIFICATION/'wasm_semantics.rs').resolve())):
+                raise ValueError('resolved extended-load note outside admitted dependency')
+            first=block.splitlines()[0]
+            if re.fullmatch(r'note: function body check (?:has been running for|finished in) \d+ seconds?',first):
+                kind=first.split(' for ')[0].split(' in ')[0];loc_ok=(int(ln),int(col))==(1391,7)
+            else:
+                kind=first
+                loc_ok=(kind=='note: automatically chose triggers for this expression:' and (int(ln),int(col)) in ((2688,5),(2778,5))) or (kind=='note:   trigger 1 of 1:' and (int(ln),int(col)) in ((2689,17),(2779,17))) or (kind=='note: Verus printed one or more automatically chosen quantifier triggers' and (int(ln),int(col))==(2778,5))
+            key=(kind,ln,col)
+            if not loc_ok or key in seen_notes:raise ValueError('resolved extended-load unexpected inherited diagnostic')
+            seen_notes.add(key)
+        if negative and (log.count('error: aborting due to')!=1 or not log.rstrip().endswith('verification results:: 427 verified, 10 errors\nerror: aborting due to 10 previous errors')):
+            raise ValueError('resolved extended-load ordinary terminal footer mismatch')
     diagnostics = list(ERROR.finditer(log))
     if not negative:
         if code != 0 or errors or diagnostics or verified < minimum:
@@ -1412,6 +1455,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_resolved_ref_memory_chain.rs',230,[(VERIFICATION / 'wasm_simd_resolved_ref_memory_chain_negative.rs',9)]),
         (VERIFICATION / 'wasm_simd_resolved_ref_memory_concat.rs',236,[(VERIFICATION / 'wasm_simd_resolved_ref_memory_concat_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_extended_load.rs', 202, [(VERIFICATION / 'wasm_simd_extended_load_negative.rs', 10)]),
+        (VERIFICATION / 'wasm_simd_resolved_extended_load.rs',427,[(VERIFICATION / 'wasm_simd_resolved_extended_load_negative.rs',10)]),
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_unique.rs', 418, [(VERIFICATION / 'wasm_simd_float_unique_basic_negative.rs', 3)]),
         (VERIFICATION / 'wasm_simd_float_unique_ordinary.rs', 423, [(VERIFICATION / 'wasm_simd_float_unique_ordinary_negative.rs', 1)]),
@@ -2124,7 +2168,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
     tla_scripts = {path.name for path in (VERIFICATION / 'tla').glob('*.py')}
-    if tla_scripts != {'prepare.py', 'verify_worker.py', 'verify_worker_reply.py', 'verify_wait_protocol.py'}:
+    if tla_scripts != {'prepare.py', 'verify_worker.py', 'verify_worker_reply.py', 'verify_wait_protocol.py', 'verify_wait_notify_rank.py'}:
         receipt['temporal_registration_error'] = {'scripts': sorted(tla_scripts)}
         success = False
     tla = out / 'tla-upstream'
@@ -2269,13 +2313,49 @@ def proof_suite(args: argparse.Namespace) -> int:
     else:
         receipt['temporal_wait'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
         success = False
+    # Dedicated fresh conditional rank proof over the already-prepared library.
+    # The historical receipt is an identity check, never a live replay substitute.
+    rank = out/'tla-wait-rank'
+    if receipt['temporal_wait']['status']=='pass':
+        rank_runner=VERIFICATION/'tla'/'verify_wait_notify_rank.py'
+        rank_ok=False;rank_reason='fresh rank runner failed or produced no exact receipt'
+        if sha(rank_runner.read_bytes())!='acb3ef8ccee1bd3068b1b8ce7f01d94f3fbd0b633f8783150ecd044fa88324f5':
+            code=None;text='rank runner source pin changed'
+        else:
+            code,text=execute([sys.executable,'-B',str(rank_runner),'--upstream-source',str(tla),'--verus',str(args.verus),'--out',str(rank),'--timeout','90'],out/'tla-wait-rank.log',args.artifact_timeout)
+        rank_evidence=rank/'rank-evidence.json'
+        if code==0 and rank_evidence.is_file():
+            try:
+                doc=json.loads(rank_evidence.read_text());stages=doc['stages']
+                historic=VERIFICATION/'tla'/'wait_notify_rank_evidence.json'
+                expected=json.loads(historic.read_text())['strict_negative_postconditions']
+                named=[[x['line'],x['function']] for x in expected]
+                rank_ok=(doc['status']=='verified_conditional_queued_waiter_liveness_fresh'
+                         and doc['upstream_commit']=='ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8'
+                         and doc['historical_receipt_sha256']==sha(historic.read_bytes())=='1431d9ebe68f0a97db964d2aa428a2d6209bb92828ca16f7979b59aaeec34703'
+                         and set(stages)=={'positive','negative'}
+                         and stages['positive']['accepted'] is True and stages['negative']['accepted'] is True
+                         and [stages['positive'][k] for k in ('exit','verified','errors')]==[0,169,0]
+                         and [stages['negative'][k] for k in ('exit','verified','errors')]==[1,169,5]
+                         and stages['positive']['intended']==[] and stages['negative']['intended']==named
+                         and all((rank/(k+'.log')).is_file() and sha((rank/(k+'.log')).read_bytes())==stages[k]['raw_sha256'] and (rank/(k+'.log')).stat().st_size==stages[k]['raw_bytes'] for k in stages))
+                rank_reason='fresh rank outcome differs from exact admitted source obligations'
+            except (OSError,ValueError,KeyError,TypeError,AttributeError):
+                rank_ok=False;rank_reason='invalid fresh rank evidence'
+        receipt['temporal_wait_rank']={'status':'pass' if rank_ok else 'fail','exit':code,'log_sha256':sha(text.encode()),'scope':'conditional useful same-address service/rank plus ready poll fairness; not native occurrence, OS/clock or unconditional Woken'}
+        if rank_evidence.is_file():receipt['temporal_wait_rank']['evidence_sha256']=sha(rank_evidence.read_bytes())
+        if not rank_ok:receipt['temporal_wait_rank']['reason']=rank_reason
+        success &= rank_ok
+    else:
+        receipt['temporal_wait_rank']={'status':'blocked','reason':'base wait proof not established'}
+        success=False
     receipt['registered_suite_passed'] = success
     write_json(out / 'proof-suite.json', receipt)
     for scope in ('source', 'artifacts'):
         for name, result in receipt[scope].items():
             if result.get('status') == 'fail':
                 print(f"{scope}/{name}: {result.get('reason', 'receipt did not pass')}", flush=True)
-    for name in ('temporal_upstream', 'temporal_worker', 'temporal_worker_reply', 'temporal_wait'):
+    for name in ('temporal_upstream', 'temporal_worker', 'temporal_worker_reply', 'temporal_wait', 'temporal_wait_rank'):
         if receipt[name]['status'] != 'pass':
             print(f"{name}: {receipt[name]['status']}: {receipt[name].get('reason', 'check case log and receipt')}", flush=True)
     if 'artifact_registration_error' in receipt or 'temporal_registration_error' in receipt:

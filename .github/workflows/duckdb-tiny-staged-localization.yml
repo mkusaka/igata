@@ -1,4 +1,4 @@
-# One approved tiny test-only localization qualification, no giant retry.
+# One approved corrected-arity tiny test-only localization qualification, after exact separate six-case generation gate; no giant retry.
 name: DuckDB tiny constructor staged localization
 on:
   push:
