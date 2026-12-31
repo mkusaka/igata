@@ -30,11 +30,12 @@ def main():
             text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,check=True)
         (case/"ordinary-run.log").write_text(r.stdout)
         print(r.stdout,end="")
-        trap_cases=144 if op.startswith("i32_") else 36
-        if f"division {op}: 864 ordinary result/fuel/state cases pass ({trap_cases} arithmetic traps)" not in r.stdout:
+        overflow_cases={"i32_div_s":9,"i64_div_s":3}.get(op,0)
+        trap_cases=(144 if op.startswith("i32_") else 36)+overflow_cases
+        if f"division {op}: 864 ordinary result/fuel/state cases pass ({trap_cases} arithmetic traps; {overflow_cases} signed overflows)" not in r.stdout:
             raise RuntimeError("missing actual ordinary case summary")
         check()
-        rows[op]={"exit":0,"cases":864,"arithmetic_traps":trap_cases,"cargo_version":version,
+        rows[op]={"exit":0,"cases":864,"arithmetic_traps":trap_cases,"signed_overflows":overflow_cases,"cargo_version":version,
             **{k:info[k] for k in files.values()},"log_sha256":hashlib.sha256(r.stdout.encode()).hexdigest()}
     (out/"ordinary-evidence.json").write_text(json.dumps({"operators":rows,"total_cases":864*len(rows)},indent=2)+"\n")
 if __name__=="__main__":main()

@@ -17,7 +17,87 @@ OPS={
  "i32_rem_u":(32,"rem_u","RemU",0x70,"(x % y) as u64","(x / y) as u64"),
  "i64_div_u":(64,"div_u","DivU",0x80,"a / b","a % b"),
  "i64_rem_u":(64,"rem_u","RemU",0x82,"a % b","a / b"),
+ "i32_div_s":(32,"div_s","DivS",0x6d,"i.checked_div(j).ok_or(Trap::IntegerOverflow)? as u32 as u64","(i.checked_div(j).ok_or(Trap::IntegerOverflow)? as u32 as u64) ^ 1u64"),
+ "i64_div_s":(64,"div_s","DivS",0x7f,"s.checked_div(t).ok_or(Trap::IntegerOverflow)? as u64","(s.checked_div(t).ok_or(Trap::IntegerOverflow)? as u64) ^ 1u64"),
 }
+SIGNED_LEMMAS="""
+proof fn lemma_signed_mod_negative(v:int) by(nonlinear_arith)
+    requires -@SIGN@ <= v, v<0,
+    ensures v%@MOD@ == v+@MOD@,
+{}
+proof fn lemma_signed_mod_positive(v:int) by(nonlinear_arith)
+    requires 0 <= v, v<@SIGN@,
+    ensures v%@MOD@ == v,
+{}
+proof fn lemma_signed_decode(x:u@BITS@)
+    ensures ((x as i@BITS@) as int)==signed_i@BITS@(x),
+{
+    if x < @SIGN@u@BITS@ {
+        assert(x < @SIGN@u@BITS@ ==> ((x as i@BITS@) as i@WIDE@)==x as i@WIDE@) by(bit_vector);
+    } else {
+        assert(x >= @SIGN@u@BITS@ ==> ((x as i@BITS@) as i@WIDE@)==(((x as i@WIDE@)-@MOD@i@WIDE@) as i@WIDE@)) by(bit_vector);
+    }
+}
+proof fn lemma_signed_encode(x:i@BITS@)
+    ensures (x as u@BITS@) as int == (x as int)%@MOD@,
+{
+    if x<0 {
+        assert(x<0 ==> (x as u@BITS@) as i@WIDE@ == (((x as i@WIDE@)+@MOD@i@WIDE@) as i@WIDE@)) by(bit_vector);
+        lemma_signed_mod_negative(x as int);
+    } else {
+        assert(x>=0 ==> (x as u@BITS@) as i@WIDE@ == x as i@WIDE@) by(bit_vector);
+        lemma_signed_mod_positive(x as int);
+    }
+}
+proof fn lemma_q_bound(p:int,d:int) by(nonlinear_arith)
+    requires p>=0,d>0,
+    ensures 0 <= p/d <= p, d>1 && p>0 ==> p/d < p,
+{}
+proof fn lemma_neg_div(p:int,d:int) by(nonlinear_arith)
+    requires p>=0,d>0,
+    ensures p/(-d)==-(p/d),
+{}
+"""
+SIGNED_GHOST="""
+    proof {
+        lemma_signed_decode(@RAW_LEFT@);
+        lemma_signed_decode(@RAW_RIGHT@);
+        let signed_left=@SLEFT@ as int;
+        let signed_right=@SRIGHT@ as int;
+        assert(signed_left==signed_i@BITS@(@RAW_LEFT@));
+        assert(signed_right==signed_i@BITS@(@RAW_RIGHT@));
+        if signed_right != 0 {
+            let p = if signed_left<0 { -signed_left } else { signed_left };
+            let d = if signed_right<0 { -signed_right } else { signed_right };
+            if signed_right<0 {
+                lemma_neg_div(p,d);
+            }
+            let q=vstd::arithmetic::div_mod::rust_div(signed_left,signed_right);
+            assert(trunc_quotient(signed_left,signed_right)==Some(q));
+            if !(signed_left == -@SIGN@ && signed_right == -1) {
+                lemma_q_bound(p,d);
+                assert(-@SIGN@ <= q < @SIGN@);
+                assert((q as i@BITS@) as int == q);
+                lemma_signed_encode(q as i@BITS@);
+                assert(((q as i@BITS@) as u@BITS@)==((q%@MOD@) as u@BITS@));
+            }
+        }
+    }
+"""
+def signed_specialize(s,bits):
+    raw_left,raw_right,sleft,sright=("x","y","i","j") if bits==32 else ("a","b","s","t")
+    for k,v in {"@BITS@":str(bits),"@WIDE@":str(2*bits),"@SIGN@":str(2**(bits-1)),"@MOD@":str(2**bits),
+        "@RAW_LEFT@":raw_left,"@RAW_RIGHT@":raw_right,"@SLEFT@":sleft,"@SRIGHT@":sright}.items():
+        s=s.replace(k,v)
+    return s
+
+def annotate_native(bits,instr,projection):
+    if instr!="DivS":return "",projection
+    ghost=signed_specialize(SIGNED_GHOST,bits)
+    body=replace_once(projection,"    Ok(match op {",ghost+"    Ok(match op {")
+    if replace_once(body,ghost,"")!=projection:raise ValueError("signed ghost erasure changed actual native projection")
+    return signed_specialize(SIGNED_LEMMAS,bits),body
+
 NATIVE_SPEC="""
 pub open spec fn expected_native(a:u64,b:u64)->Result<u64,Trap> {
     match i@BITS@_numeric_result(Instr::I@BITS@@INSTR@,@LEFT@,@RIGHT@) {
@@ -138,13 +218,16 @@ def specialize(s,bits,instr,code,left="a",right="b"):
         s=s.replace(k,v)
     return s
 
-def project_native(runtime,op):
-    bits,_,instr,code,expr,even_wrong=OPS[op]
+def project_native(runtime,op,operators=OPS):
+    bits,_,instr,code,expr,even_wrong=operators[op]
     _,body=function_parts(runtime,NATIVE_SIG)
     # Match only audited total operand casts and actual selected match arms.
     # The prefix, guard, arm, fallback and suffix are copied from the same
     # emitted native function, not recreated C/Rust arithmetic.
-    ordered=(["let (x, y) = (a as u32, b as u32);"] if bits==32 else [])+[
+    ordered=(["let (x, y) = (a as u32, b as u32);"] if bits==32 else [])
+    if instr in ("DivS","RemS"):
+        ordered.append("let (i, j) = (x as i32, y as i32);" if bits==32 else "let (s, t) = (a as i64, b as i64);")
+    ordered += [
         "Ok(match op {",
         "0x6d..=0x70 if y == 0 => return Err(Trap::IntegerDivisionByZero)," if bits==32
         else "0x7f..=0x82 if b == 0 => return Err(Trap::IntegerDivisionByZero),",
@@ -199,8 +282,9 @@ def overlay(op,prefix,projection,dispatch,wide):
     bits,_,instr,code,_,_=OPS[op]
     sig,body=dispatch
     sig=sig.replace("->Result<Step,Trap>","->(result: Result<Step,Trap>)",1)
-    return (prefix+specialize(NATIVE_SPEC,bits,instr,code)+specialize(NATIVE_CONTRACT,bits,instr,code)
-        +projection+"\n"+wide+SPEC+sig+CONTRACT+annotate(body)
+    lemmas,actual=annotate_native(bits,instr,projection)
+    return (prefix+specialize(NATIVE_SPEC,bits,instr,code)+lemmas+specialize(NATIVE_CONTRACT,bits,instr,code)
+        +actual+"\n"+wide+SPEC+sig+CONTRACT+annotate(body)
         +specialize(BRIDGE,bits,instr,code,"left","right")+"\n}\n")
 
 def run(args):
@@ -212,7 +296,7 @@ def run(args):
         "--export","wasm_semantics.vir","--compile","-o","libwasm_semantics.rlib","wasm_semantics.rs"],
         producer,producer/"export.log",None,args.timeout)
     source_artifacts={n:digest((producer/n).read_bytes()) for n in ("wasm_semantics.vir","libwasm_semantics.rlib")}
-    evidence={"scope":"actual emitted i32/i64 unsigned div/rem fixed-op native integer projection and exact dispatcher; deterministic native fuel tick tail; other arms/polling/link/execute unproved",
+    evidence={"scope":"actual emitted i32/i64 unsigned div/rem and signed division fixed-op native integer projection and exact dispatcher; deterministic native fuel tick tail; signed rem/other arms/polling/link/execute unproved",
         "independent_semantics_sha256":digest(semantics),"source_semantics_export":exported,
         "source_semantics_artifacts":source_artifacts,"compiler_sha256":digest(args.igata_bin.read_bytes()),
         "verifier_version":subprocess.check_output([str(args.verus),"--version"],text=True).strip(),
@@ -250,6 +334,9 @@ def run(args):
             "wrong_fuel":(projected,(dispatch[0],replace_once(dispatch[1],"rt.tick(1)?;","rt.tick(0)?;")),
                 ("postcondition not satisfied","division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",2)),
         }
+        if instr=="DivS":
+            candidates["wrong_overflow"]=(replace_once(projected,".ok_or(Trap::IntegerOverflow)?",".ok_or(Trap::IntegerDivisionByZero)?"),dispatch,
+                ("postcondition not satisfied","ensures result==expected_native(a,b)",2))
         proof=case/"proof";proof.mkdir()
         results={}
         for name,(n,d,expected) in candidates.items():

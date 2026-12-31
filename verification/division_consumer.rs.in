@@ -8,6 +8,16 @@ fn expected(a:u64,b:u64)->Result<u64,Trap> {
         "i32_rem_u" => (a as u32).checked_rem(b as u32).map(u64::from).ok_or(Trap::IntegerDivisionByZero),
         "i64_div_u" => a.checked_div(b).ok_or(Trap::IntegerDivisionByZero),
         "i64_rem_u" => a.checked_rem(b).ok_or(Trap::IntegerDivisionByZero),
+        "i32_div_s" => {
+            let (a,b)=(a as i32,b as i32);
+            if b==0 {Err(Trap::IntegerDivisionByZero)}
+            else {a.checked_div(b).map(|v|v as u32 as u64).ok_or(Trap::IntegerOverflow)}
+        },
+        "i64_div_s" => {
+            let (a,b)=(a as i64,b as i64);
+            if b==0 {Err(Trap::IntegerDivisionByZero)}
+            else {a.checked_div(b).map(|v|v as u64).ok_or(Trap::IntegerOverflow)}
+        },
         _=>panic!("unsupported fixture"),
     }
 }
@@ -16,6 +26,7 @@ fn main() {
         0xffff_ffff_0000_0000,0x7fff_ffff_ffff_ffff,0x8000_0000_0000_0000,u64::MAX];
     let mut cases=0;
     let mut arithmetic_traps=0;
+    let mut signed_overflows=0;
     for a in values { for b in values { for fuel in 0u64..=5 {
         let mut vm=Instance::new((),Limits::default()).unwrap();
         vm.rt.limits.fuel=fuel;
@@ -25,7 +36,7 @@ fn main() {
         let (want,remaining)=if fuel<3 {
             (Err(Trap::FuelExhausted),fuel)
         } else { match expected(a,b) {
-            Err(trap)=>{arithmetic_traps+=1;(Err(trap),fuel-3)},
+            Err(trap)=>{arithmetic_traps+=1;if trap==Trap::IntegerOverflow {signed_overflows+=1;}(Err(trap),fuel-3)},
             Ok(_) if fuel==3=>(Err(Trap::FuelExhausted),0),
             Ok(v)=>(Ok(vec![v]),fuel-4),
         }};
@@ -36,5 +47,5 @@ fn main() {
         cases+=1;
     }}}
     assert!(arithmetic_traps>0);
-    println!("division {OP}: {cases} ordinary result/fuel/state cases pass ({arithmetic_traps} arithmetic traps)");
+    println!("division {OP}: {cases} ordinary result/fuel/state cases pass ({arithmetic_traps} arithmetic traps; {signed_overflows} signed overflows)");
 }

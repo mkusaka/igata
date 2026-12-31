@@ -1,0 +1,211 @@
+{
+  "scope": "actual emitted i32/i64 unsigned div/rem and signed division fixed-op native integer projection and exact dispatcher; deterministic native fuel tick tail; signed rem/other arms/polling/link/execute unproved",
+  "independent_semantics_sha256": "cbd11de3f42c487126ab328a1201853e6494669ce6c5337eff1dc69bbe85fbc6",
+  "source_semantics_export": {
+    "exit": 0,
+    "verified": 144,
+    "errors": 0,
+    "diagnostics": [],
+    "expected_diagnostic": null,
+    "log_sha256": "5bd0cf3eb94e7cf73f97a5460ca04aedf0121d951ca19ed4f5d8afc795a8e446"
+  },
+  "source_semantics_artifacts": {
+    "wasm_semantics.vir": "e5854b92b6fac5da54f05eefa129dcd58d4869a2058201fde8271b8a20e30318",
+    "libwasm_semantics.rlib": "d2faac05f4e7ccd0afec4889d4d428f3d1d1ab9c8bc6455be18592078c1c274e"
+  },
+  "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "operators": {
+    "i32_div_s": {
+      "input_wat_sha256": "3d348dd535e9a67542e00a275c78f8207bbc860efaf0d47ac4a6104110ba38c8",
+      "part_sha256": "eb1b7062ed356de4deb9f6bdf8b41b0660a873a53620b87c3a8b0380c7b83f45",
+      "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "lib_sha256": "43a03d580a4b3595cd064b3726e8bf6c75de34b818fbec0bc406582638181368",
+      "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+      "actual_dispatch_sha256": "eb8a642d845e18db8745905c71791a48115a022031657f5035d08eb41c5d1079",
+      "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+      "selected_native_projection_sha256": "2de5e8f08ac8f5507d97ad0266f0641868090ac49cc968558ee2d1b68d505f76",
+      "overlapping_selector_negative": "rejected_before_verification",
+      "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+      "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 16,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "d163cb26ec303e893b58c3a9e881d0c8c2ba7ebeba830395e486e3c9e3aea407"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "62c39f9892ac333000bff0a2ea3b94e5050b8bbb93412646f72462d5651cc771"
+        },
+        "wrong_trap": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "e4db1213259b79ea529232371ca65e9b92eff5281b6067384be7de014ca7ff8d"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",
+            2
+          ],
+          "log_sha256": "a76c2d090e6cda8a53c4a862c7fb4925d69cc2904a1b67613907e21dab7cafcd"
+        },
+        "wrong_overflow": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "9f6617eb4485ec0ad9093ed512168fe34272ae684b0ca2781a08a31696197fe6"
+        }
+      }
+    },
+    "i64_div_s": {
+      "input_wat_sha256": "2b76783516ac591eaca150886dc1182d14e76029dfe483e136bb7ef18bccd98f",
+      "part_sha256": "1ac38fb633c17bb42436e65c55b34929ecd5f72132a60d820c8c4e1158a31837",
+      "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "lib_sha256": "860f568798b9d455e0c03955973d072213e31dcf6928377e85f7c14a502e5bb8",
+      "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+      "actual_dispatch_sha256": "9ba9bb1042b6d39052830715be1ca268ba1980d4c6d08918abccbe577306975e",
+      "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+      "selected_native_projection_sha256": "663a2cc5cf4d727faada081072a94b55b5f2eb8496c47c3fd4d7ad10380a4fb4",
+      "overlapping_selector_negative": "rejected_before_verification",
+      "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+      "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 16,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "d163cb26ec303e893b58c3a9e881d0c8c2ba7ebeba830395e486e3c9e3aea407"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "d47bfc181c88233c47e28cb11f09e081468f8d4dc0336f9bf1f75d56570b7240"
+        },
+        "wrong_trap": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "cd0fc0cc082c0a9204d0fcffe2c8f16a4961745367b30ddd2a3b7898d730bd33"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "division_outcome(old(x)@,final(x)@,old(rt).limits.fuel",
+            2
+          ],
+          "log_sha256": "fb858d8a4fb886e74c52a0fe5970f6033cf5d4e836ac0948f8fa285107630ce5"
+        },
+        "wrong_overflow": {
+          "exit": 1,
+          "verified": 15,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "expected_diagnostic": [
+            "postcondition not satisfied",
+            "ensures result==expected_native(a,b)",
+            2
+          ],
+          "log_sha256": "b4d2476fad6673280dd8156cf58b193660eb26d2efb7c330fd2bbd6cdd0661c5"
+        }
+      }
+    }
+  },
+  "independent_semantics_revision": "6cc173fecd8ebe6b5148fbaa88c9dc0f1fb07e88a4df5d99a7d8be3a9fbd041f",
+  "compiler_source_revision": "b4c91aa3ed5167098ca30b1dc0b893f48421bb6cd5e5d0f8f12b20b82b41048d",
+  "ordinary_consumers": {
+    "operators": {
+      "i32_div_s": {
+        "exit": 0,
+        "cases": 864,
+        "arithmetic_traps": 153,
+        "signed_overflows": 9,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "part_sha256": "eb1b7062ed356de4deb9f6bdf8b41b0660a873a53620b87c3a8b0380c7b83f45",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "lib_sha256": "43a03d580a4b3595cd064b3726e8bf6c75de34b818fbec0bc406582638181368",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "log_sha256": "94f3051ac9cea099ae39ba5ebf59f7441e017604f35d016031f38971fd91ffe2"
+      },
+      "i64_div_s": {
+        "exit": 0,
+        "cases": 864,
+        "arithmetic_traps": 39,
+        "signed_overflows": 3,
+        "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+        "part_sha256": "1ac38fb633c17bb42436e65c55b34929ecd5f72132a60d820c8c4e1158a31837",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "lib_sha256": "860f568798b9d455e0c03955973d072213e31dcf6928377e85f7c14a502e5bb8",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "log_sha256": "d00d24ba083c6eece41625740173d73d2d8b0ad0a34be8da2bed579c0bc43ab0"
+      }
+    },
+    "total_cases": 1728
+  },
+  "vstd_checked_div_contract": "https://raw.githubusercontent.com/verus-lang/verus/fb52791/source/vstd/std_specs/num.rs",
+  "cast_boundary": "Verus bit_vector widened i64/i128 encode/decode equivalence, arithmetic quotient range and negative denominator lemmas; no new assumed native contract"
+}

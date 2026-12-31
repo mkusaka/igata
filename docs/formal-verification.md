@@ -605,12 +605,11 @@ i64 operator. Raw ordinary output and source/guest/proof digests are
 recorded in `verification/division_initial_evidence.json`; generated
 Cargo has no verifier dependency.
 
-Signed division/remainder are not counted here. The pinned
-[vstd checked_div specification](https://raw.githubusercontent.com/verus-lang/verus/fb52791/source/vstd/std_specs/num.rs)
- exists but the initial independent signed-math bridge failed its
-postcondition, and pinned Verus rejected the actual signed
-`wrapping_rem` primitive as unsupported. Evidence records the failed
-attempts; no assumed contract was introduced. Full native binary helper,
+The initial signed division/remainder preflight failures are preserved
+in the historical evidence above. Signed division was subsequently
+verified as described below. Pinned Verus rejected the actual signed
+`wrapping_rem` primitive as unsupported; signed remainder is still
+unproved in Verus, and no assumed contract was introduced. Full native binary helper,
 other/trapping opcodes, polling, host/link, arbitrary generated programs,
 and whole-compiler correctness remain separate obligations.
 
@@ -620,6 +619,48 @@ python3 verification/verify_division.py --igata-bin target/debug/igata \
     --verus /path/to/verus --output /tmp/igata-division-proof
 python3 verification/check_ordinary_division.py /tmp/igata-division-proof
 ```
+
+### Actual signed division and overflow
+
+The signed extension to `verification/verify_division.py` proves the
+actual i32/i64 signed division fixed-opcode projections and emitted
+dispatchers. It connects the pinned
+[vstd checked_div specification](https://raw.githubusercontent.com/verus-lang/verus/fb52791/source/vstd/std_specs/num.rs)
+to the independent Wasm specification of truncating signed division.
+The initial postcondition failure was a missing mathematical bridge
+rather than a native execution result. The verified ghost-only bridge
+uses widened i64/i128 bit-vector equality to prove signed decode and
+encode without relying on the default prover's unspecified truncation;
+linear/modular arithmetic and explicit nonlinear lemmas establish
+quotient sign, negative divisor relation and in-range casts except the
+overflow case. The actual executable Rust projection is identical after
+ghost erasure; other opcode selectors are checked disjoint.
+
+A fresh independent source export discharged 144 obligations and both
+actual signed division artifacts discharged 16 each with no errors.
+Each of four deliberate mutations per operator was rejected at exactly
+its intended failed proof function: wrong value, zero-divisor trap,
+wrong terminal fuel, and incorrect MIN/-1 overflow classification
+(8 total). The unsigned-artifact contracts above already distinguish
+metering, partial scratch and unrelated state; signed division extends
+the same actual control contract with distinct integer overflow and
+zero-divisor traps, both after the entry tick and before the exit tick.
+
+The ordinary exact-artifact consumer passed 864 cases for each signed
+operator (1,728 total), with 153 i32 arithmetic traps including nine
+overflow traps and 39 i64 arithmetic traps including three overflow
+traps. The exact compiler, WAT, generated/native/proof and ordinary
+log identities are recorded in
+`verification/division_signed_initial_evidence.json`. No proof-only
+dependency enters the generated crate or its consumer. The same
+runner defaults to all six unsigned/signed division and remainder
+artifacts that are supported by this proof; use `--op i32_div_s
+i64_div_s` to select the signed fixture suite.
+
+Signed `wrapping_rem` remains unsupported by the pinned Verus version.
+Its preparation for a separately scoped bounded Kani check is described
+in `verification/kani/signed_rem.md`. Native polling, general
+dispatch/linking and all other opcodes remain distinct proof obligations.
 
 ### Coverage expansion and acceptance
 
