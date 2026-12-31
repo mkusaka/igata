@@ -53,6 +53,7 @@ ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_scalar.py': 'verify_typed_scalar_demo.py',
     'verify_typed_control.py': 'verify_typed_control_demo.py',
 }
+DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -189,6 +190,34 @@ def check_typed_scalar_sidecar_receipt(doc: dict, source_receipt_sha: str) -> bo
         return False
 
 
+def check_countdown_failure_receipt(doc: dict, parent: dict) -> bool:
+    """Refine the exact selected actual countdown, not an unrelated artifact."""
+    try:
+        function = next(f for f in parent['functions'] if f['export'] == 'RepeatUntilZero')
+        results = doc['results']
+        return (doc['status'] == 'verified_exact_countdown_failure_fuel_and_progress'
+                and parent['status'] == 'verified_named_typed_control_artifact'
+                and doc['input_sha256'] == parent['input_sha256']
+                and doc['compiler_sha256'] == parent['compiler_sha256']
+                and doc['selected_function'] == function
+                and doc['ordinary_generated_hashes'] == parent['ordinary_generated_hashes']
+                and doc['source_artifacts'] == parent['source_artifacts']
+                and doc['source_model_sha256'] == parent['independent_semantics_sha256']
+                and doc['actual_existing_overlay_sha256'] == function['candidates']['positive']
+                and set(results) == {'positive', 'wrong_remaining', 'wrong_progress'}
+                and results['positive']['exit'] == 0 and results['positive']['verified'] >= 7
+                and results['positive']['errors'] == 0 and not results['positive']['diagnostics']
+                and all(results[k]['exit'] == 1 and results[k]['errors'] == 1
+                        and results[k]['verified'] == results['positive']['verified'] - 1
+                        and 1 <= len(results[k]['diagnostics']) <= 2
+                        and set(results[k]['diagnostics']) == {expected}
+                        and results[k]['marker']
+                        for k, expected in [('wrong_remaining','postcondition not satisfied'),
+                                            ('wrong_progress','assertion failed')]))
+    except (KeyError, ValueError, TypeError, AttributeError, StopIteration):
+        return False
+
+
 def matching_temporal_receipt(prefix: str, data: dict) -> tuple[dict, str]:
     """Select a receipt for the exact full source pin and proof artifact.
 
@@ -300,7 +329,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         receipt['source'][path.name] = record
         write_json(out / 'proof-suite.json', receipt)
     present = {p.name for p in VERIFICATION.glob('verify_*.py')}
-    registered = set(ARTIFACTS) | set(ATTACHMENT_ENTRYPOINTS)
+    registered = set(ARTIFACTS) | set(ATTACHMENT_ENTRYPOINTS) | DEPENDENT_ARTIFACTS
     if not set(ATTACHMENT_ENTRYPOINTS.values()) <= set(ARTIFACTS):
         raise ValueError('arbitrary input proof CLI has no registered actual artifact demo')
     if present != registered:
@@ -367,6 +396,35 @@ def proof_suite(args: argparse.Namespace) -> int:
         record = {'status': 'blocked', 'reason': 'actual typed-scalar attachment did not pass'}
     receipt['artifacts'][case] = record
     success &= sidecar_ok
+    write_json(out / 'proof-suite.json', receipt)
+    # Preserve a distinct strengthened failure-fuel/progress proof on the
+    # already verified arbitrary-named countdown's exact emitted body.
+    case = 'countdown-failure'
+    origin = out / 'typed-control'
+    target = out / case
+    failure_ok = False
+    if receipt['artifacts'].get('typed-control', {}).get('status') == 'pass':
+        code, log = execute([sys.executable, str(VERIFICATION / 'verify_countdown_failure.py'),
+                             '--artifact', str(origin), '--export-name', 'RepeatUntilZero',
+                             '--verus', str(args.verus), '--output', str(target)],
+                            out / (case + '.log'), args.artifact_timeout)
+        evidence = target / 'evidence.json'
+        if code == 0 and evidence.is_file():
+            try:
+                failure_ok = check_countdown_failure_receipt(json.loads(evidence.read_text()),
+                                                             json.loads((origin/'evidence.json').read_text()))
+            except (ValueError, OSError, TypeError):
+                failure_ok = False
+        record = {'status': 'pass' if failure_ok else 'fail', 'exit': code,
+                  'log_sha256': sha(log.encode())}
+        if evidence.is_file():
+            record['evidence_sha256'] = sha(evidence.read_bytes())
+        if not failure_ok:
+            record['reason'] = 'exact strengthened countdown failure/progress receipt failed'
+    else:
+        record = {'status': 'blocked', 'reason': 'actual typed-control attachment did not pass'}
+    receipt['artifacts'][case] = record
+    success &= failure_ok
     write_json(out / 'proof-suite.json', receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
@@ -585,6 +643,27 @@ def ordinary_suite(args: argparse.Namespace) -> int:
             record['evidence_sha256'] = sha(evidence.read_bytes())
         receipt['cases'][case] = record
         success &= ok
+    # The strengthened countdown proof erases to the exact same generated
+    # module as typed-control. Link the already executed ordinary consumer
+    # instead of double-counting or rebuilding the same ordinary cases.
+    case = 'countdown-failure'
+    same_ok = False
+    if (previous['artifacts'].get(case, {}).get('status') == 'pass'
+            and receipt['cases'].get('typed-control', {}).get('status') == 'pass'):
+        try:
+            source = out/'typed-control'/'ordinary-evidence.json'
+            ordinary = json.loads(source.read_text())
+            proof = json.loads((out/case/'evidence.json').read_text())
+            same_ok = (ordinary['exit'] == 0 and ordinary['total_cases'] == 328
+                       and ordinary['ordinary_generated_hashes'] == proof['ordinary_generated_hashes'])
+            if same_ok:
+                receipt['cases'][case] = {'status': 'pass', 'scope':'same actual typed-control artifact; no new ordinary cases counted',
+                                          'evidence_sha256':sha(source.read_bytes())}
+        except (ValueError, KeyError, TypeError, OSError):
+            same_ok = False
+    if not same_ok:
+        receipt['cases'][case] = {'status':'blocked','reason':'exact shared typed-control ordinary artifact evidence missing or mismatched'}
+    success &= same_ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)
     return 0 if success else 1

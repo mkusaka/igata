@@ -1,0 +1,133 @@
+{
+  "actual": {
+    "status": "verified_exact_countdown_failure_fuel_and_progress",
+    "scope": "selected actual countdown dispatcher; exact deterministic failed fuel and completed iterations, modeled store/high-slot frame; x2 partial scratch and native host refinement remain open",
+    "input_sha256": "76e7d41e0e5dcdf3b93b679c6608ae7f6dae7b1e87e4d878fe55ab048a68d189",
+    "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "selected_function": {
+      "index": 1,
+      "export": "RepeatUntilZero",
+      "kind": "countdown",
+      "arity": 1,
+      "slots": 4,
+      "body_sha256": "1da3fead609b0d65c7483400c01df4b037bfb721cc240891aac2c8d92ac610f2",
+      "taken": null,
+      "not_taken": null,
+      "dispatcher_index": 1,
+      "func_entry": "Func::scalar(1,1,4,Some(f1)),",
+      "actual_dispatch_sha256": "a91d278387967f7dcf537a5658a8f7cfd0d158b97558f2bfb7f1e95f4364ccdd",
+      "candidates": {
+        "positive": "34ca4159c9aa2f055760f465efd32524b1f5788df955b52f0065e32399565f7a",
+        "wrong_value": "d45c6b5c22144664980bccf22c2d140bf2ccdae8e84f14edb36fd7f0ee131a6b",
+        "wrong_fuel": "34e5884de5cd74096f60800f4e0fb72991b1eb31a1fbb76e7bf4832b30314bd0"
+      },
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 6,
+          "errors": 0,
+          "diagnostics": [],
+          "expected_diagnostic": null,
+          "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "invariant not satisfied at end of loop body"
+          ],
+          "expected_diagnostic": [
+            "invariant not satisfied at end of loop body"
+          ],
+          "marker": "x@[1] as int == batch_count + batch_iter.index()",
+          "log_sha256": "d4e10d67967e957546baa5812f12a914eccd48f9759a985e763e5b0eed55571b"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 5,
+          "errors": 1,
+          "diagnostics": [
+            "invariant not satisfied before loop"
+          ],
+          "expected_diagnostic": [
+            "invariant not satisfied before loop"
+          ],
+          "marker": "rt.limits.fuel as int == fuel0 as int - 4 - 12 * (batch_count + extra as int + 1)",
+          "log_sha256": "79cfc0d4e355c81d86388c7f0de4b0c3069606058c67808dd74bb8fab2d4a1cf"
+        }
+      }
+    },
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "4a7d9021ae290a58748967086838a2b077092a65ec80858b99e95df37395188b",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "90f196bff601a33589641353e66ed9b321c4008fb56656d4a12069fe1cc88fd0",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "source_artifacts": {
+      "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f",
+      "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b"
+    },
+    "source_model_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "actual_existing_overlay_sha256": "34ca4159c9aa2f055760f465efd32524b1f5788df955b52f0065e32399565f7a",
+    "candidate_hashes": {
+      "positive": "ed7a44189decba9d70a120e48437be3416285be2fa573e931d587f4863490c6c",
+      "wrong_remaining": "e489afd87d3ca1f63f477221266055e1b8c3559212e4ad7ec22e3eec1680c171",
+      "wrong_progress": "3debfc6a8dc3092e133884f7d8e592f63aaf41c7bfbc5a9a56a2a47b896ce86c"
+    },
+    "results": {
+      "positive": {
+        "exit": 0,
+        "verified": 7,
+        "errors": 0,
+        "diagnostics": [],
+        "expected_diagnostic": null,
+        "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+      },
+      "wrong_remaining": {
+        "exit": 1,
+        "verified": 6,
+        "errors": 1,
+        "diagnostics": [
+          "postcondition not satisfied",
+          "postcondition not satisfied"
+        ],
+        "marker": "countdown_outcome(old(x)@, final(x)@, old(rt).limits.fuel",
+        "expected_diagnostic": [
+          "postcondition not satisfied"
+        ],
+        "maximum_diagnostics": 2,
+        "log_sha256": "be255b0677474d31f91f6a55f670d4636aa9655e25075d8da153bdcde01eeed4"
+      },
+      "wrong_progress": {
+        "exit": 1,
+        "verified": 6,
+        "errors": 1,
+        "diagnostics": [
+          "assertion failed",
+          "assertion failed"
+        ],
+        "marker": "assert(failure_progress(entry,x@,fuel0));",
+        "expected_diagnostic": [
+          "assertion failed"
+        ],
+        "maximum_diagnostics": 2,
+        "log_sha256": "88217936661a87b321ad7ed9373cb39f98651913b537279b302ab4fa3c542729"
+      }
+    }
+  },
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "original_typed_control_receipt_sha256": "bb92825551007f9b19eac83d8944fe1d6ffbf22e723f7fc89239fbbaaff09c4f",
+  "ordinary_counterpart": {
+    "receipt_sha256": "40ba53f6133d575bd50fd4a6b27ef2c417b2daabf4aa565ab4be3d8eaf43eda7",
+    "countdown_result_fuel_state_cases": 273,
+    "same_ordinary_generated_hashes": true,
+    "note": "ordinary counterpart already executed on same unchanged artifact; proof-only strengthening adds no runtime work"
+  },
+  "initial_proof_insufficient": {
+    "exit": 1,
+    "solver_errors": 2,
+    "log_sha256": "2e1d5d5c9dffde2d5a259bb93420cde0cfc669977d3d780370cf4a9d1e44bb58",
+    "reason": "division-quotient assertions insufficient; explicit quotient uniqueness proof repaired, requirements preserved"
+  }
+}

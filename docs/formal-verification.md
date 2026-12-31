@@ -891,13 +891,12 @@ The branch proof covers both paths, modeled fuel exhaustion, result
 and scratch effects, and memory/globals/high-slot frame. The
 countdown proof covers all u32 inputs when the modeled fuel suffices,
 successful exact total fuel `9 + 12*n`, and bounded-loop invariants
-including the actual batching optimization. The insufficient-fuel
-countdown proof covers FuelExhausted, nonincreasing remaining fuel
-below nine, and unchanged modeled memory/globals/high slots. It does
-**not** yet establish the exact failing checkpoint, partial internal
-scratch state or exact remaining fuel for every insufficient-fuel
-execution; the finite ordinary tests check these fuel boundaries but
-do not substitute for a proof. Native host polling/cancellation/
+including the actual batching optimization. The initial insufficient-fuel
+countdown proof covered FuelExhausted, nonincreasing remaining fuel
+below nine, and unchanged modeled memory/globals/high slots. The
+subsequent exact failing-fuel/progress strengthening below closes
+the remaining-fuel and completed-iteration obligations; complete
+partial internal scratch and native refinement remain separate. Native host polling/cancellation/
 deadline/link/Instance refinement and whole-compiler correctness
 remain separate.
 
@@ -908,6 +907,59 @@ python3 verification/verify_typed_control.py --input-wasm input.wasm \
 python3 verification/check_ordinary_typed_control.py /tmp/igata-typed-control
 python3 verification/verify_typed_control_demo.py --igata-bin target/debug/igata \
     --verus /path/to/verus --output /tmp/igata-typed-control-demo
+```
+
+### Exact failing fuel and progression in the actual countdown
+
+`verification/verify_countdown_failure.py` strengthens the same
+actual `RepeatUntilZero` dispatcher selected by the verified arbitrary
+mixed CFG artifact above. Its source-derived budget model is:
+
+- For entry fuel below four, the initial checkpoint fails with
+  unchanged fuel and complete scratch.
+- Otherwise completed source iterations before an insufficient-fuel
+  failure are
+  `min((fuel - 4) / 12, input_as_u32)`. Let
+  `rest = fuel - 4 - 12*completed`. If rest is below three, remaining
+  fuel is rest. If source iterations remain and rest is at least
+  three, remaining fuel is rest minus three. Otherwise all source
+  iterations have completed and the remaining failure fuel is zero.
+- On failure after the initial checkpoint, the actual counter
+  equals completed iterations, the low i32 remaining input equals
+  the original input minus completed iterations, and the unrelated
+  high scratch slot, modeled memory/globals and high ABI slots are
+  unchanged. On success the previous exact result and fuel contract
+  is preserved.
+
+The exact quotient/remainder identity is proved with the standard
+division lemma and explicit integer quotient uniqueness, not an
+arbitrary fuel assumption. Only erased ghost proof checkpoints and
+the stronger postcondition are inserted at the real
+`tick(3)`, `tick(9)`, and terminal `tick(1)` boundaries. Removing the
+new proof-only text recovers the previous byte-identical actual
+overlay; the generated Rust crate is unchanged.
+
+The real selected actual-artifact strengthened proof passed seven
+obligations, with the two deliberately false remaining-fuel and
+completed-progress claims each rejected in exactly one proof function
+for the expected postcondition or assertion. The initial failed
+quotient proof and final successful proof/negative hashes are recorded
+separately in `verification/countdown_failure_initial_evidence.json`.
+The previously executed 273 ordinary countdown cases are bound to
+the same unchanged input/generated part/runtime/lib/manifest. No
+proof-only dependencies or runtime instructions are added.
+
+The stronger model does not yet determine every intermediate scratch
+slot (notably the condition/result temporary), arbitrary external
+interruption checkpoints or prove actual host polling and
+`Instance::invoke` refinement. It is not a general proof of all loop
+lowering and optimized batching for arbitrary source programs beyond
+this independently admitted countdown shape.
+
+```sh
+python3 verification/verify_countdown_failure.py \
+    --artifact /tmp/igata-typed-control-demo --export-name RepeatUntilZero \
+    --verus /path/to/verus --output /tmp/igata-countdown-failure
 ```
 
 ### Coverage expansion and acceptance

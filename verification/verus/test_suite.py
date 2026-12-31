@@ -89,6 +89,20 @@ class Checks(unittest.TestCase):
         rejected['producer_export']['errors'] = 1
         self.assertFalse(run_suite.check_typed_scalar_sidecar_receipt(rejected, origin))
 
+    def test_countdown_failure_requires_exact_parent_and_intended_controls(self):
+        doc = json.loads((VERIFICATION/'countdown_failure_initial_evidence.json').read_text())['actual']
+        parent = json.loads((VERIFICATION/'typed_control_initial_evidence.json').read_text())['actual']
+        self.assertTrue(run_suite.check_countdown_failure_receipt(doc,parent))
+        bad = copy.deepcopy(doc)
+        bad['results']['wrong_progress']['diagnostics'] = ['timeout']
+        self.assertFalse(run_suite.check_countdown_failure_receipt(bad,parent))
+        bad = copy.deepcopy(doc)
+        bad['ordinary_generated_hashes']['src/part0.rs'] = 'different'
+        self.assertFalse(run_suite.check_countdown_failure_receipt(bad,parent))
+        bad = copy.deepcopy(doc)
+        bad['results']['wrong_remaining']['verified'] += 1
+        self.assertFalse(run_suite.check_countdown_failure_receipt(bad,parent))
+
     def test_temporal_receipt_must_match_current_source_and_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
