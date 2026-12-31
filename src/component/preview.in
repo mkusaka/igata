@@ -16,6 +16,9 @@ pub struct Preview2 {
     pending_items: usize,
     write_permits: std::collections::BTreeMap<u32, usize>,
     pending_polls: std::collections::BTreeMap<u64, (bool, Vec<V>)>,
+    /// Optional non-cryptographic seed for `wasi:random/insecure-seed` only.
+    /// No entropy is generated or inherited. It is independent of `random`.
+    pub insecure_seed: Option<(u64, u64)>,
     pub random: Option<fn(&mut [u8]) -> bool>,
     pub scratch: usize,
     files: Vec<File>,
@@ -58,6 +61,7 @@ impl Default for Preview2 {
             write_permits: Default::default(),
             pending_polls: Default::default(),
             random: None,
+            insecure_seed: None,
             scratch: 0,
             files: vec![],
             position: 0,
@@ -457,6 +461,10 @@ impl Host for Preview2 {
                     Unsigned(n / 1_000_000_000),
                     Unsigned(n % 1_000_000_000),
                 ])
+            }
+            ("wasi:random/insecure-seed", "insecure-seed", []) => {
+                let (first, second) = self.insecure_seed.ok_or(Trap::UnknownImport)?;
+                Product(vec![Unsigned(first), Unsigned(second)])
             }
             ("wasi:random/random", "get-random-bytes", [Unsigned(n)]) => {
                 if *n > MAX_BYTES as u64 {

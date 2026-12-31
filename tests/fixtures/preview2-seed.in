@@ -1,0 +1,38 @@
+use igata_guest::{component::Preview2, ComponentValue as V, Instance, Limits, Trap};
+
+fn main() {
+    let first = 0xfedc_ba98_7654_3210;
+    let second = 0x0123_4567_89ab_cdef;
+    for (seed, secure) in [
+        (None, false),
+        (None, true),
+        (Some((first, second)), false),
+        (Some((second, first)), true),
+        (Some((0, u64::MAX)), false),
+    ] {
+        let mut host = Preview2::default();
+        host.insecure_seed = seed;
+        if secure {
+            host.random = Some(|bytes| { bytes.fill(0x5a); true });
+        }
+        let mut vm = Instance::new(host.clone(), Limits::default()).unwrap();
+        // After intentional host traps, inspect the caller's return area.
+        vm.set_legacy_trap_recovery(true).unwrap();
+        for _ in 0..2 {
+            let (a, b) = seed.unwrap_or((0, 0));
+            assert_eq!(
+                vm.invoke_component("refresh", &[]),
+                seed.map(|_| None).ok_or(Trap::UnknownImport)
+            );
+            assert_eq!(vm.invoke_component("first", &[]), Ok(Some(V::Unsigned(a))));
+            assert_eq!(vm.invoke_component("second", &[]), Ok(Some(V::Unsigned(b))));
+            assert_eq!(vm.invoke_component("guards", &[]), Ok(Some(V::Bool(true))));
+        }
+        assert_eq!(vm.invoke_component("insecure", &[]), Err(Trap::UnknownImport));
+        assert_eq!(
+            vm.invoke_component("secure", &[]),
+            if secure { Ok(Some(V::Unsigned(0x5a5a_5a5a_5a5a_5a5a))) }
+            else { Err(Trap::UnknownImport) }
+        );
+    }
+}

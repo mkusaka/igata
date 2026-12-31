@@ -1,0 +1,61 @@
+# One authorized remaining-only native compatibility attempt, no prior fixture replay.
+name: Wide callback remaining compatibility gate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/wide-callback-remaining.yml']
+permissions:
+  contents: read
+concurrency:
+  group: wide-callback-remaining-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  remaining:
+    name: Actual native test inventory and locked binding regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout exact remaining-gate materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout exact immutable candidate base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: '48f860fd5d02727d11d75dd12374f394921181eb0f3f74aaec540aed90820d05'
+          path: source
+      - name: Exact artifact identity and remaining actual tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/control/docs/verification-evidence/wide-callback-remaining"
+          python3 -B "$material/test-run.py"
+          python3 -B "$material/run.py" \
+            --source "$GITHUB_WORKSPACE/source" --materials "$material" \
+            --scratch "$RUNNER_TEMP/igata-wide-remaining-scratch" \
+            --out "$RUNNER_TEMP/igata-wide-remaining-evidence"
+      - name: Check bounded evidence
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/igata-wide-remaining-evidence"
+          test -d "$directory"
+          bytes="$(find "$directory" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$bytes" -le 26214400
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve bounded actual evidence even on failure
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wide-callback-remaining-compatibility-evidence
+          path: ${{ runner.temp }}/igata-wide-remaining-evidence/
+          if-no-files-found: error
+          retention-days: 7

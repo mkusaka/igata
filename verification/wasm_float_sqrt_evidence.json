@@ -1,0 +1,117 @@
+{
+  "status": "verified_independent_scalar_sqrt_squared_midpoint_nearest_even_totality_uniqueness",
+  "scope": "Independent f32/f64 square-root relation via nonnegative exact scaled integer radicand and squared adjacent-midpoint comparison (no assumed irrational sqrt function). Verified maximal floor square index, total and unique nearest-even representable index, square-exact cases, finite radicand bound, NaN policy including negative nonzero invalid, signed zero and +infinity preservation. Ordinary NaN set nondeterministic, deterministic unique. No actual native/wasm emitter sqrt execution, SIMD sqrt, relaxed, whole compiler.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    }
+  },
+  "base_verified_obligations": 383,
+  "base_historical_receipt": "verification/wasm_float_rounding_total_evidence.json",
+  "new_verified_obligations": 19,
+  "initial_positive_failed_attempt": {
+    "source_sha256": "98978a9b4bfc9c6b7d9ac25b5f19bafd21b8dfd022bbf5dbf859599470ee6b7c",
+    "verified": 400,
+    "errors": 3,
+    "exit": 1,
+    "log_sha256": "83040134abd8b4827c699a067eb30455c2f95a61423ae63b0fb0f1bdcdc1a146",
+    "diagnostic": "Three nonlinear assertion hints in exact-square lemma",
+    "resolution": "Explicit r=m*m and nonnegative premises plus square(2*m)=4*square(m) identity; all contracts unchanged. Original source hash reconstructed exactly by reversing only proof hint edits."
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_float_sqrt.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_float_sqrt.rs"
+    ],
+    "sha256": "bee90aab3b76cb9e8ffadc7db20904e3b9137caec411914b7035255fc5c987fa",
+    "verified": 402,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "dd4c786fe2187c0248e9d4c6ce4db580547df4badb531e8a7982e1e410958210"
+  },
+  "negative_acceptance": "exit1 exact eight intended false postconditions; zero unrelated errors; no timeout/unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_float_sqrt_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_sqrt_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_float_sqrt_negative.rs"
+      ],
+      "sha256": "e427e08a4fdbd0f6304242894c88743da94bd80bbe4067fbaefdea6873a735b8",
+      "verified": 404,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "0b5e572d4febcd8b3d85c0bcefa63dcd600d3813f0a640d14e3991f1192b21c8",
+      "extra_fixture_or_witness_checks": 2,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

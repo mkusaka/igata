@@ -1,0 +1,494 @@
+{
+  "schema": "igata.wide-callback-hosted-second.v1",
+  "run_id": 53018371212,
+  "job_id": 164165111540,
+  "source_revision": "2333e64d52b7b320ab8302f4d0ae4653b1b85ac44a2e8f8f48226d35620e9ceb",
+  "status": "partial_actual_wide_and_negative_fixtures_pass_core_inventory_parser_failed",
+  "decoded_log_bytes": 40210,
+  "decoded_log_sha256": "aa85ada2b7ca142deb2bce4302acd41afb6b47d92d19001b37f515dbac6d8630",
+  "stages": [
+    {
+      "stage": "patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "local-experiment-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "rust-toolchain",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-node",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-node",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-sdk",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-sdk",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "locked-fetch",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "validator-build",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "independent-validity",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "imported-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "imported-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "imported-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "imported-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "shared-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "shared-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "shared-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "shared-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "table64-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "table64-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "table64-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "table64-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "nonnullable-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "nonnullable-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "nonnullable-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "nonnullable-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "externref-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "externref-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "externref-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "externref-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "no-table-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "no-table-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "no-table-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "no-table-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "missing-wide-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "missing-wide-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "missing-wide-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "missing-wide-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-param-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-param-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-param-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-param-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-result-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-result-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-result-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "wrong-result-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "ambiguous-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "ambiguous-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "ambiguous-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "ambiguous-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "arity-only-mutant",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "core-list",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "core-tests",
+      "exit": 0,
+      "guard": false
+    }
+  ],
+  "actual_compact_result": {
+    "status": "experimental_wide_callback_not_verified",
+    "candidate_adopted": false,
+    "candidate_tree": "84b813a5343c432b5724eb0d496ef41cf11e8a1147da045853e828d62a502643",
+    "compiler_sha256": "f96cd3d07a15da46ff20bd13572f2f812373b5e83638f95e6101525d65c3cfe4",
+    "valid_negative_inputs": 10,
+    "arity_negative": {
+      "exact_only_selector_mutation": true,
+      "actual_wrong_result_rejected": true,
+      "mutant_lib_sha256": "5b39cdf5eafcc3fecb8c80a306e23ab725b4f38e877f7bcccb743c59ee6ae93c",
+      "raw_log_sha256": "a5f6e0cdda271435569685280d0988c0ebb6e82224fc6337a26b2a0644e5ec8a"
+    },
+    "failure": {
+      "type": "RuntimeError",
+      "reason": "listed/actual case inventory mismatch",
+      "file": "run.py",
+      "line": 21,
+      "last_step": "core-tests"
+    },
+    "cases": {
+      "positive-0": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "Some(2)"
+        ],
+        "packages": 1
+      },
+      "positive-3": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "Some(2)"
+        ],
+        "packages": 5
+      },
+      "imported": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "None"
+        ],
+        "packages": 1
+      },
+      "shared": {
+        "exit": 0,
+        "full_type_map": null,
+        "packages": 1
+      },
+      "table64": {
+        "exit": 0,
+        "full_type_map": null,
+        "packages": 1
+      },
+      "nonnullable": {
+        "exit": 0,
+        "full_type_map": null,
+        "packages": 1
+      },
+      "externref": {
+        "exit": 0,
+        "full_type_map": null,
+        "packages": 1
+      },
+      "no-table": {
+        "exit": 0,
+        "full_type_map": null,
+        "packages": 1
+      },
+      "missing-wide": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "None"
+        ],
+        "packages": 1
+      },
+      "wrong-param": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "None"
+        ],
+        "packages": 1
+      },
+      "wrong-result": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "None"
+        ],
+        "packages": 1
+      },
+      "ambiguous": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "None"
+        ],
+        "packages": 1
+      }
+    },
+    "graph_summary": {
+      "positive-3": {
+        "expected": [
+          "igata-group0",
+          "igata-group1",
+          "igata-group2",
+          "igata-guest",
+          "igata-support"
+        ],
+        "actual": [
+          "igata-group0",
+          "igata-group1",
+          "igata-group2",
+          "igata-guest",
+          "igata-support"
+        ],
+        "package_count": 5,
+        "local_count": 5,
+        "all_local": true
+      },
+      "ambiguous": {
+        "expected": [
+          "igata-guest"
+        ],
+        "actual": [
+          "igata-guest"
+        ],
+        "package_count": 1,
+        "local_count": 1,
+        "all_local": true
+      }
+    },
+    "regression": {}
+  },
+  "artifacts": [
+    {
+      "id": 18352496226,
+      "digest": "sha256:6606053e18791b6545797855662b34963517cf3147fb187e300ba009ed7272c1",
+      "size_in_bytes": 83725,
+      "name": "wide-table-callback-experimental-evidence"
+    }
+  ],
+  "raw_artifact_not_materialized": true,
+  "stage_scope": "Both single and actual split3 graph5 ordinary success, ten actual valid rejected wide mapping/native controls and intentionally wrong arity selector rejected exact oracle. core cargo list/whole test process both exit0 without guard, strict per-name receipt inventory not established; exact mismatch not observable in public log.",
+  "not_reached": [
+    "C API 21 plus ignored benchmark inventory",
+    "locked ABI recipe 2 actual and 3 exact compile-fail controls"
+  ],
+  "candidate_adopted": false
+}

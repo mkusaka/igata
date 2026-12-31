@@ -1,0 +1,31 @@
+{
+  "scope": "actual existing W01 native WASI test harness parser control only; not candidate build or wide compatibility",
+  "compiler_test_executable_sha256": "f1450ac6b669814e1d940abcf99b1c0765b9b680bf7f936dce0ee99d7716355c",
+  "test_name": "arguments_and_environment_are_packed_as_nul_terminated_vectors",
+  "list_count": 20,
+  "ignored_names": [
+    "snapshot_large_host_timing"
+  ],
+  "selected_pass": 1,
+  "filtered": 19,
+  "actual_exit": 0,
+  "logs": {
+    "actual-ignored.log": {
+      "sha256": "13dcca0b0cdf0cab68deb4c64208a3750aeaa93969e3e1e0befe7df439c5cfef",
+      "text": "snapshot_large_host_timing: test\n\n1 test, 0 benchmarks\n"
+    },
+    "actual-list.log": {
+      "sha256": "853cc767d8e84e08cfd7992ab6684eb741829fc7553d1c7ae9a5e6690f385b58",
+      "text": "arguments_and_environment_are_packed_as_nul_terminated_vectors: test\ncannot_regain_parent_or_stream_rights: test\ncheckpoints_share_buffers_and_isolate_mutations_and_cursors: test\ndirectory_handles_are_scoped_and_listing_supports_resume: test\nempty_directory_mounts_use_the_virtual_namespace: test\ninjected_clock_and_entropy_are_deterministic: test\ninvalid_iovecs_do_not_partially_consume_input_or_output: test\ninvalid_output_spans_do_not_invoke_host_callbacks: test\nmkdir_rename_unlink_rmdir_keep_file_and_directory_state_consistent: test\nneither_process_nor_ambient_capabilities_are_inherited: test\nnonblocking_poll_handles_readable_streams_timers_and_aliased_buffers: test\npath_traversal_and_invalid_names_are_rejected: test\nreadonly_snapshot_stays_immutable_even_with_writable_scratch: test\nruntime::cancellation_before_notify_wins_and_releases_the_waiter: test\nsnapshot_large_host_timing: test\nsocket_imports_are_typed_and_all_capability_denied: test\nsparse_iovecs_stdin_eof_and_shared_capture_limit: test\nstandard_unsupported_imports_validate_abi_without_host_effects: test\nvirtual_file_seek_resize_quota_and_rights_attenuation: test\nwasi_libc_open_narrows_inherited_rights_to_the_descriptor_kind: test\n\n20 tests, 0 benchmarks\n"
+    },
+    "actual-one.log": {
+      "sha256": "50da47808ce81ebee093e345fbae6d29c1798b76fd441222ca5dfc968f270189",
+      "text": "\nrunning 1 test\ntest arguments_and_environment_are_packed_as_nul_terminated_vectors ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.00s\n\n"
+    }
+  },
+  "stderr_sha256": {
+    "actual-ignored.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "actual-list.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "actual-one.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

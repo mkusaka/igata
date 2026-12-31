@@ -1,0 +1,12 @@
+{
+  "README.md": "1f62a4ada15e79c021bfff54f4c54f14e8fa70d37af413df0ba355342ad8adca",
+  "binding-abi-serial.py": "d333268ce40e7b2626edd18a1344e29cc981ae5601cdf26531b83f18d3524adf",
+  "candidate.patch.b64": "87d8cbe91c9fba670c0df64967c70e68a88b6507303b8ce177a9977b932e4121",
+  "first-attempt.json": "f5ccdba8539440864c8b3c37ee0e05e77a0de62f3bdfc1386def4c6021be5875",
+  "guard.py": "281595dc1f655fc4db015b730114a00711bf0e2c846ecbf69fd40c932642667b",
+  "parser-actual-control.json": "7400afa229aa3d16f978b280ef985c24f61989dac780d38bd6f7694ef500eb86",
+  "run.py": "8b64e774ae65c8167b005af95775a974da693c5a66f28608a9210e04bb64b561",
+  "second-attempt.json": "f6f59191f97294d4317ff35fd1527d814af363c8b9f872cd96fbe88311212148",
+  "test-run.py": "91fa1f0519e870242090eec2565ca03632fa1d6de84dd3007759fb4ed73fe875",
+  "workflow.yml": "a015bd39d48388bbb4d6f08e0ac1d4aa87d1c7e94e24ce7ada7789a4ffa55398"
+}

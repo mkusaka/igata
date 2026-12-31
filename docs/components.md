@@ -722,6 +722,11 @@ The optional `component::Preview2` host supplies explicit input buffers,
 environment, CLI exit status, bounded stdout and stderr, stream resource
 handles, timer polling, and optional clock and random providers.
 No clock, random provider, files or mutable storage are granted by default.
+An embedder can set `Preview2::insecure_seed` to an explicit pair of `u64`
+values for [WASI 0.2 `insecure-seed`](https://github.com/WebAssembly/wasi-random/blob/v0.2.3/wit/insecure-seed.wit).
+The guest receives only that non-cryptographic pair; no entropy source or
+`wasi:random/random` capability is implied. With no pair, the import traps
+with `UnknownImport`, even if a separate `random` provider is configured.
 Unsupported callbacks fail with a trap.
 
 With a monotonic clock, an asynchronous `wasi:io/poll` call can park until

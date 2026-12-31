@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "status": "fresh_selected_gates_passed_at_experimental_tree",
+  "run_id": 53019203959,
+  "job_id": 164167926638,
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53019203959",
+  "job_url": "https://github.com/mkusaka/igata/actions/runs/53019203959/job/164167926638",
+  "registration_head": "3882809f95b97067df34da85676da2ca2f1148c31107e11553ac971d18eed527",
+  "baseline_revision": "1448b09bd05529e532e3642e3890ebc2c6b449f83a0d8d07f68d634f6535afd5",
+  "baseline_tree": "39b729e436441bdc34406083246b3a356bc257d936807d7c18f878b6a3ff5d77",
+  "experimental_candidate_tree": "50c105f368cf57cb98efa61a82a9225403449582144a4744e3d810831f0f7847",
+  "patch_sha256": "96e93123197c3eee7a63dca610366307105eeed22b3c498f9404dcdb13e49581",
+  "control_manifest_sha256": "76817c1eae90eb95c9784976f17096901aaeff7a9ecee47b75097ebf2fb165fc",
+  "workflow_sha256": "7823b392b3a8623bfab43d3ecd7c53f20fea9cfded0f55f8586632ed5dd6ba67",
+  "fresh_compiler_sha256": "ab9c3f1111e50e337c0d6dbe98eb1d0e1833413a46275724bfc6d6bcb6888696",
+  "compiler_lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+  "run_conclusion": "success",
+  "job_conclusion": "success",
+  "runner": "ubuntu-24.04",
+  "started_at": "2026-12-31T18:43:46Z",
+  "completed_at": "2026-12-31T18:44:59Z",
+  "stages": [
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "patch-check"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "patch-apply"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "install-toolchain"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "rustc"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "cargo"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "fetch-locked"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "build-fresh-compiler"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "test-preview2_explicit_insecure_seed_is_independent_of_random"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "test-linked_instances_and_canonical_values"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "test-component_cli_lifts_string"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "test-preview_poll_waits_for_timers_without_blocking_cooperative_callers"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "generate-split0"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "guest-lock"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "guest-graph"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "guest-cargo-run"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "existing-wasip2-command"
+    }
+  ],
+  "final": {
+    "assertions": 50,
+    "candidate_adopted": false,
+    "configurations": 5,
+    "exact_tests": [
+      {
+        "filtered": 63,
+        "name": "preview2_explicit_insecure_seed_is_independent_of_random",
+        "passed": 1
+      },
+      {
+        "filtered": 63,
+        "name": "linked_instances_and_canonical_values",
+        "passed": 1
+      },
+      {
+        "filtered": 63,
+        "name": "component_cli_lifts_string",
+        "passed": 1
+      },
+      {
+        "filtered": 63,
+        "name": "preview_poll_waits_for_timers_without_blocking_cooperative_callers",
+        "passed": 1
+      }
+    ],
+    "fresh_compiler_sha256": "ab9c3f1111e50e337c0d6dbe98eb1d0e1833413a46275724bfc6d6bcb6888696",
+    "ordinary_guest_graph": [
+      "igata-guest"
+    ],
+    "status": "fresh_selected_gates_passed",
+    "wasip2_oracles": {
+      "command_exit": 0,
+      "mounted_file_unchanged": true,
+      "stderr_marker": true,
+      "stdout_exact": true
+    }
+  },
+  "synthetic_control_tests": 6,
+  "artifact": {
+    "id": 18351492696,
+    "name": "w03-seed-experimental-evidence",
+    "size_bytes": 8141,
+    "provider_digest": "sha256:f312abd53b4dab67e9800031a30d004c523809590fcc5c54502de2421d602559",
+    "uploaded_file_count": 17
+  },
+  "scope": "Unmodified generation from a freshly compiled, locked candidate. The four split-3/CLI/poll named tests each passed with 63 filtered; this is not all 64 tests. A separate split-0 ordinary release consumer validated both tuple words, adjacent bytes, repeated calls, absence by default, independent secure/insecure interfaces, and existing WASI host session checks. This is not a full-suite, cross-platform or formal proof. At measurement the production runtime had not adopted this patch.",
+  "evidence_kind": "Direct read of provider run/job records, decoded job log with the exact final summary and all 16 guarded command outcomes, and provider artifact metadata. Compressed artifact contents were not independently read."
+}

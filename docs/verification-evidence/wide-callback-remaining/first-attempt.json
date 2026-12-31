@@ -1,0 +1,161 @@
+{
+  "schema": "igata.wide-callback-hosted-first.v1",
+  "run_id": 53016816899,
+  "job_id": 164159925218,
+  "source_revision": "61188d337c6b6d11111ea2f4ba8aee63fcd431c5f18b2fab40345f18667b3c9d",
+  "status": "partial_actual_candidate_single_guest_pass_split_graph_gate_failed",
+  "decoded_log_bytes": 35939,
+  "decoded_log_sha256": "2bc264e4f33a515cc914aef9b304938c99e81cc3a1902801eb700be6d4ea9610",
+  "stages": [
+    {
+      "stage": "patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "local-experiment-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "rust-toolchain",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-node",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-node",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-sdk",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-sdk",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "locked-fetch",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "validator-build",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "independent-validity",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-metadata",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-0-ordinary",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-generate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-lock",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "positive-3-metadata",
+      "exit": 0,
+      "guard": false
+    }
+  ],
+  "actual_compact_result": {
+    "status": "experimental_wide_callback_not_verified",
+    "candidate_adopted": false,
+    "candidate_tree": "84b813a5343c432b5724eb0d496ef41cf11e8a1147da045853e828d62a502643",
+    "compiler_sha256": "f96cd3d07a15da46ff20bd13572f2f812373b5e83638f95e6101525d65c3cfe4",
+    "valid_negative_inputs": 10,
+    "arity_negative": null,
+    "failure": {
+      "type": "RuntimeError",
+      "reason": "generated ordinary nonlocal/incorrect graph",
+      "file": "run.py",
+      "line": 21,
+      "last_step": "positive-3-metadata"
+    },
+    "cases": {
+      "positive-0": {
+        "exit": 0,
+        "full_type_map": [
+          "Some(0)",
+          "Some(1)",
+          "Some(2)"
+        ],
+        "packages": 1
+      }
+    },
+    "regression": {}
+  },
+  "artifacts": [
+    {
+      "id": 18351347619,
+      "digest": "sha256:c22e980caa24bd5d34ec2e89bde9e49dc61fc9b88e0ee0a591f21ad408b82f3a",
+      "size_in_bytes": 28677,
+      "name": "wide-table-callback-experimental-evidence"
+    }
+  ],
+  "raw_artifact_not_materialized": true,
+  "not_reached": [
+    "split3 native ordinary",
+    "candidate negative mapping 10 native",
+    "intentional arity wrong result",
+    "full library and 42 runtime regression",
+    "C API 21",
+    "locked bindings recipe 2 and 3 compile failures"
+  ],
+  "scope": "Exact isolated candidate compile, independent 11 WAT validity, single ordinary pass only. Three-way requested shard graph mismatch was caught before split native execution. Candidate remains unadopted."
+}

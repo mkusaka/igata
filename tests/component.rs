@@ -56,6 +56,11 @@ fn linked_instances_and_canonical_values() {
 }
 
 #[test]
+fn preview2_explicit_insecure_seed_is_independent_of_random() {
+    run_fixture("preview2-seed", include_str!("fixtures/preview2-seed.in"));
+}
+
+#[test]
 fn component_cli_lifts_string() {
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_igata"))
         .args(["component", "tests/guests/component.wat", "utf16", "aπ𐐀"])
