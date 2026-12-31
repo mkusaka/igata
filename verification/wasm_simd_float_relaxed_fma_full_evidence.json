@@ -1,0 +1,172 @@
+{
+  "status": "verified_independent_relaxed_simd_fma_special_and_whole_vector",
+  "scope": "Independent same-format f32x4/f64x2 relaxed madd/nmadd fixed selection with arbitrary finite, NaN, infinity inputs. Fused ternary NaN propagation, invalid zero*inf and product-infinity/opposite-add-infinity; finite branch exact with prior equivalence. Unfused scalar multiply then add existential intermediate. Total witness, conditional unique whole vector in deterministic or when chosen operations have no NaN-producing branch; ordinary NaN result relation retains permitted sign/payload alternatives, two distinct canonical sign witnesses for invalid fused zero*inf. Deterministic flag ignored for all inputs. No claim actual process selector invariant, native/actual emitted vector, frame/fuel, or general compiler correctness.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fma",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-madd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-nmadd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-nans"
+    ],
+    "interpretation": "Shared fixed choice is input to source mathematics, deterministic forces unfused. The full same-width relation extends finite-only predecessor with ternary NaN and infinity branches; ordinary NaN choices are relational rather than falsely unique."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    },
+    "verification/wasm_simd_float_relaxed_fma_finite.rs": {
+      "sha256": "4f57f17b56b8c692f5416ef0b124987f57a7b5b49f7f098d126940cc803b9fea"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_relaxed_fma_finite_evidence.json",
+  "base_verified_obligations": 425,
+  "observed_additional_logical_obligations": 12,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_relaxed_fma_full.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_relaxed_fma_full.rs"
+    ],
+    "sha256": "4898a4976da04929474414b291f3faac812368d1128260b39d9f433aa40b2980",
+    "verified": 437,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "b6c346c3cb38c6ca4e60af89855307a36b0a93f25f73a35ae400069632e235f4"
+  },
+  "negative_acceptance": "exit1 exactly eight intended false postconditions with spans; no other error or unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_relaxed_fma_full_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_relaxed_fma_full_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_relaxed_fma_full_negative.rs"
+      ],
+      "sha256": "ec7c5b1b957517a2ac7fd33d3b704725ae4c2afaf4bafc5479713cd9e034452b",
+      "verified": 437,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "dfc880a2475771418b2138918a21bae264594276be90a392efa413280fcb8a73",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_ternary_nan_relation_returns_number",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_invalid_zero_inf_fused_not_nan",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_opposite_infinity_fused_not_nan",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ordinary_invalid_nan_sign_choices_equal",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "function": "incorrect_full_fma_witness_not_allowed",
+          "line": 33,
+          "column": 13
+        },
+        {
+          "function": "incorrect_full_fma_differs_from_finite",
+          "line": 37,
+          "column": 13
+        },
+        {
+          "function": "incorrect_full_deterministic_fma_flag_changes_bits",
+          "line": 41,
+          "column": 13
+        },
+        {
+          "function": "incorrect_full_fixed_fma_vector_unique_cut_differs",
+          "line": 46,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -112,6 +112,18 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_split_surrogate_is_complete', 20, 13),
         ('incorrect_empty_stream_has_terminator', 24, 13),
     )),
+    'w03_string_lift_negative.rs': ('bbec6cc524038b05776d745ce8b9fa4c5d8b53bd0170061c8b77a9aafa1b9445', (
+        ('incorrect_range_failure_refunds_charge', 7, 13),
+        ('incorrect_short_budget_checks_range_first', 10, 13),
+        ('incorrect_wide_size_overflow_reports_charge', 13, 13),
+        ('incorrect_bad_utf16_refunds_charge', 16, 13),
+    )),
+    'w03_utf16_ascii_negative.rs': ('b763df9237300513833f46afde2bb7f109a4baed18eb8b97b96fa564d7f7bf93', (
+        ('incorrect_fourth_high_bit_is_clear', 7, 13),
+        ('incorrect_nonascii_tail_ignored', 10, 13),
+        ('incorrect_big_endian_ascii_accepted', 13, 13),
+        ('incorrect_shortcut_rejection_is_bad_text', 16, 13),
+    )),
     'w03_argument_list_negative.rs': ('0f5953e74dd50d86b7337fb40504a1a65be709384f63fbdabc1e9077d0d45292', (
         ('incorrect_outer_counts_utf8_bytes', 36, 13),
         ('incorrect_inner_counts_scalars', 42, 13),
@@ -126,6 +138,11 @@ NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
 # A separate historical executable body-mutation family, not a proof-fn
 # false-contract family. Its exact negative overlay is admitted by digest.
 HISTORICAL_EXECUTABLE_NEGATIVES = {
+    'w03_span_negative.rs': ('76f8420b8e6f77dbd28deaadda066b1c578bdabef291311a83bb8b4201ed83d4', (
+        ('incorrect_unaligned_accepted', 13, 13),
+        ('incorrect_exact_end_rejected', 24, 13),
+        ('incorrect_wrap_instead_of_trap', 35, 13),
+    )),
     'w03_debit_negative.rs': ('f336ef3bcefbc028a04c0dfde4dc6dbc1e0e25f37c4c1c357e5d2d307371803a', (
         ('incorrect_free_debit', 12, 13),
         ('incorrect_error_kind', 19, 13),
@@ -151,9 +168,37 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 ))
 
 
+ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'spool-range'/'negative.rs').resolve(): ('9144c14e125a60ac45a419d0b551ecb9178226c3b7eacb502468cf57a7b47b04', (
+        ('wrong_wrapping_end', 6, 13),
+        ('wrong_only_offset_checked', 10, 13),
+        ('wrong_truncated_prefix', 14, 13),
+        ('wrong_mutated_same_length', 18, 13),
+        ('wrong_worker_index_remap', 22, 13),
+        ('wrong_noncontiguous_concat', 37, 13),
+    )),
+    (VERIFICATION/'reachability-math'/'negative.rs').resolve(): ('94053208eb36eba97dbd73e64134868aa0ea28f659842b2caa7778da4c29e81a', (
+        ('wrong_reverse_bucket_order', 6, 13),
+        ('wrong_dedup_body_ids', 11, 13),
+        ('wrong_repeated_drain', 16, 13),
+        ('wrong_fifo_pop', 20, 13),
+        ('wrong_missing_duplicate_event', 25, 13),
+        ('wrong_empty_observer', 30, 13),
+    )),
+    (VERIFICATION/'stable-filter-math'/'negative.rs').resolve(): ('a421af433c99fdf4c5c78fd16848e8b03354e282f144461ee228bbcf7ac2de1d', (
+        ('wrong_dedup', 6, 13),
+        ('wrong_sort', 11, 13),
+        ('wrong_reverse_scan', 16, 13),
+        ('wrong_signature_leak', 21, 13),
+        ('wrong_prefix_skip_matching_event', 26, 13),
+        ('wrong_signature_index', 31, 13),
+    )),
+}
+
+
 def named_negative_record(target: Path):
-    if target.resolve() == SPOOL_NEGATIVE_PATH.resolve():
-        return SPOOL_NEGATIVE_RECORD
+    if target.resolve() in ABSTRACT_NEGATIVE_RECORDS:
+        return ABSTRACT_NEGATIVE_RECORDS[target.resolve()]
     return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name)
 
 
@@ -186,7 +231,7 @@ def expected_negative_functions(target: Path, source: str) -> set[str]:
     witnesses = NAMED_NEGATIVE_WITNESSES.get(target.name, set())
     admitted = expected | witnesses
     actual = [name for _, name in functions]
-    admitted_path = SPOOL_NEGATIVE_PATH if pinned == SPOOL_NEGATIVE_RECORD else VERIFICATION / target.name
+    admitted_path = target.resolve() if target.resolve() in ABSTRACT_NEGATIVE_RECORDS else VERIFICATION / target.name
     if (target.resolve() != admitted_path.resolve()
             or sha(source.encode()) != digest or len(actual) != len(admitted)
             or set(actual) != admitted or len(spans) != len(expected) or expected & witnesses):
@@ -764,6 +809,29 @@ def check_recorded_w03_sidecar(doc: dict) -> bool:
         return False
 
 
+SPAN_RECORDED_ORIGIN_MARKER = 'recorded span and mutant bytes match (actual guest not supplied)'
+
+HISTORICAL_DEBIT_SIDECAR_SHA='0e8c4e26f8efab10da0ef69da0ea32672f39f242d588e3e0100cde8a75459f5e'
+HISTORICAL_DEBIT_SOURCE_PINS={'generate_w03_debit.py': '020583b0ddd5e1564738ad7c4625b6631c52b35092044876448e2011e669e87b', 'w03_debit_sidecar_consumer.rs': 'ae0d3acc2243475d907830fd8948ebf0e6d562918b61575e15014268d09714bf', 'w03_debit_sidecar_consumer_negative.rs': '04795df69b18d3a5429c88796134cb25b2cbe7bb31b751befb755200c89b1ff1', 'check_w03_debit.py': 'e119136097fb1b6e6d0d38c6b181db811a4d37a8cca9409a32fb4dbbc558cb96', 'w03_debit_evidence.json': 'fe4b97c47a2232679cf22846bcdfe3008cf0ea60db6f8735bb93383065bccc7a', 'w03_discriminant_origin.json': '78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f'}
+
+
+def check_recorded_debit_sidecar(doc: dict)->bool:
+    try:
+        if doc['source_sha256']!=HISTORICAL_DEBIT_SOURCE_PINS or any(sha((VERIFICATION/n).read_bytes())!=h for n,h in HISTORICAL_DEBIT_SOURCE_PINS.items()):return False
+        m=doc['manifest'];plan=doc['plan']
+        if m['plan']!=plan or sha((json.dumps(m,sort_keys=True,separators=(',',':'))+'\n').encode())!=doc['manifest_sha256'] or doc['manifest_sha256']!='4c7da1591034a1d8a0ff9bcb1fe9ae0398a60d2449cf2d59d0f9e4a9436e5b2d':return False
+        expected={**m['artifacts'],'w03_debit_sidecar_consumer.rs':HISTORICAL_DEBIT_SOURCE_PINS['w03_debit_sidecar_consumer.rs'],'w03_debit_sidecar_consumer_negative.rs':HISTORICAL_DEBIT_SOURCE_PINS['w03_debit_sidecar_consumer_negative.rs']}
+        if set(m['artifacts'])!={'igata_w03_debit_proof.vir','libigata_w03_debit_proof.rlib'} or doc['source_free_pre']!=expected or doc['source_free_post']!=expected:return False
+        cases=[('producer',8,0,plan['producer']),('consumer',1,0,expected['w03_debit_sidecar_consumer.rs']),('negative',0,2,expected['w03_debit_sidecar_consumer_negative.rs'])]
+        for k,num,err,digest in cases:
+            a=doc['runs'][k];raw=a['raw_output']
+            if a['source_sha256']!=digest or sha(raw.encode())!=a['raw_sha256'] or SUMMARY.findall(raw)!=[(str(num),str(err))] or a['exit']!=int(bool(err)) or a['guard'] is not None:return False
+            if [x for x in ERROR.findall(raw) if not x.startswith('aborting due to ')]!=['postcondition not satisfied']*err:return False
+            if err and (LOCATION.findall(raw)!=[('w03_debit_sidecar_consumer_negative.rs','8','13'),('w03_debit_sidecar_consumer_negative.rs','14','13')] or raw.count('failed this postcondition')!=2):return False
+        return set(doc['controls'])=={'wrong-early-return', 'stale-manifest', 'producer-source-in-inventory', 'same-shape-unknown-identity', 'different-self-consistent-producer', 'changed-vir-digest', 'extra-state-write', 'stale-runtime', 'stale-lib', 'immutable-reference', 'unknown-error-binding'} and doc['expected_negative_spans']==[{'name': 'incorrect_failed_charge_resets_state', 'line': 8, 'col': 13}, {'name': 'incorrect_failed_charge_is_overflow', 'line': 14, 'col': 13}]
+    except (KeyError, ValueError, TypeError, OSError, AttributeError):return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -830,6 +898,9 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge.rs', 433, [(VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_pseudo_minmax.rs', 425, [(VERIFICATION / 'wasm_simd_float_pseudo_minmax_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_minmax.rs', 438, [(VERIFICATION / 'wasm_simd_float_relaxed_minmax_negative.rs', 7)]),
+        (VERIFICATION / 'wasm_simd_float_relaxed_fma_finite.rs', 425, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_finite_negative.rs', 7)]),
+        (VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence.rs', 434, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence_negative.rs', 5)]),
+        (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
@@ -845,6 +916,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_argument_list.rs', 42, [(VERIFICATION / 'w03_argument_list_negative.rs', 3)]),
         (VERIFICATION / 'w03_utf16_scalar.rs', 23, [(VERIFICATION / 'w03_utf16_scalar_negative.rs', 4)]),
         (VERIFICATION / 'w03_utf16le_stream.rs', 34, [(VERIFICATION / 'w03_utf16le_stream_negative.rs', 4)]),
+        (VERIFICATION / 'w03_string_lift.rs', 45, [(VERIFICATION / 'w03_string_lift_negative.rs', 4)]),
+        (VERIFICATION / 'w03_utf16_ascii.rs', 42, [(VERIFICATION / 'w03_utf16_ascii_negative.rs', 4)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -874,7 +947,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['recorded_historical_sidecars'] = {'w03_discriminant': {
         'scope':'historical producer/export and source-free consumer recorded receipt; artifacts not rebuilt, not a live solver/ordinary run',
         'receipt_sha256':sha(sidecar_bytes), 'status':'recorded_receipt_pass' if sidecar_ok else 'fail'}}
-    success = sidecar_ok
+    debit_sidecar_bytes=(VERIFICATION/'w03_debit_sidecar_evidence.json').read_bytes()
+    debit_sidecar_ok=sha(debit_sidecar_bytes)==HISTORICAL_DEBIT_SIDECAR_SHA and check_recorded_debit_sidecar(json.loads(debit_sidecar_bytes))
+    receipt['recorded_historical_sidecars']['w03_debit']={'scope':'recorded historical source-free chained component allocation budget receipt only; no binary artifact/replay','receipt_sha256':sha(debit_sidecar_bytes),'status':'recorded_receipt_pass' if debit_sidecar_ok else 'fail'}
+    success = sidecar_ok and debit_sidecar_ok
     # Source files always run, including a failing positive model. Each
     # negative requires its corresponding independent model and exact location.
     pending_positive = VERIFICATION / 'optimizer_pending.rs'
@@ -928,15 +1004,26 @@ def proof_suite(args: argparse.Namespace) -> int:
     success = success and debit_ok
     # The separate mutation crate contains one extra true constant obligation.
     source_cuts.extend([(debit_pos, False, 7), (debit_neg, True, 8)])
+    span_pos = VERIFICATION/'w03_span.rs'; span_neg=VERIFICATION/'w03_span_negative.rs'
+    if len(expected_negative_functions(span_neg,span_neg.read_text()))!=3:raise ValueError('historical span mutation count mismatch')
+    span_checker=VERIFICATION/'check_w03_span.py'
+    span_code,span_log=execute([sys.executable,'-B',str(span_checker)],out/'w03-span-origin.log',args.case_timeout)
+    span_ok=span_code==0 and span_log.strip()==SPAN_RECORDED_ORIGIN_MARKER
+    receipt['historical_executable_fragments']['w03_span']={'scope':'historical admitted positive-alignment local span arithmetic, not native memory/caller/refinement','origin_checker_sha256':sha(span_checker.read_bytes()),'origin_log_sha256':sha(span_log.encode()),'origin_exit':span_code,'status':'recorded_origin_pass' if span_ok else 'fail'}
+    success=success and span_ok
+    source_cuts.extend([(span_pos,False,9),(span_neg,True,10)])
     if len(expected_negative_functions(SPOOL_NEGATIVE_PATH, SPOOL_NEGATIVE_PATH.read_text())) != 5:
         raise ValueError('abstract spool negative source obligations mismatch')
     source_cuts.extend([(SPOOL_NEGATIVE_PATH.with_name('positive.rs'), False, 11), (SPOOL_NEGATIVE_PATH, True, 11)])
+    source_cuts.extend([(VERIFICATION/'spool-range'/'positive.rs', False, 19), (VERIFICATION/'spool-range'/'negative.rs', True, 19)])
+    source_cuts.extend([(VERIFICATION/'reachability-math'/'positive.rs', False, 9), (VERIFICATION/'reachability-math'/'negative.rs', True, 9)])
+    source_cuts.extend([(VERIFICATION/'stable-filter-math'/'positive.rs', False, 6), (VERIFICATION/'stable-filter-math'/'negative.rs', True, 6)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
         count = (len(expected_negative_functions(path, source)) if is_negative else
                  sum(name.startswith('incorrect_') for _, name in source_functions(source)))
-        source_label = 'spool-math-'+path.name if path.parent == SPOOL_NEGATIVE_PATH.parent else path.name
+        source_label = path.parent.name+'-'+path.name if path.parent != VERIFICATION else path.name
         log = out / (Path(source_label).stem + '.log')
         command = [str(args.verus), '--crate-type', 'lib', '--num-threads', '1', '--no-cheating',
                    '--multiple-errors', str(max(10, count)), str(path)]
@@ -947,7 +1034,7 @@ def proof_suite(args: argparse.Namespace) -> int:
             record['status'] = 'expected_rejection' if is_negative else 'pass'
         except ValueError as error:
             record.update(status='fail', reason=str(error)); success = False
-        if path in (historical_pos, historical_neg, debit_pos, debit_neg):
+        if path in (historical_pos, historical_neg, debit_pos, debit_neg, span_pos, span_neg):
             record['classification'] = 'historical_exact_executable_fragment_body_mutation' if is_negative else 'historical_exact_executable_fragment_contract'
         receipt['source'][source_label] = record
         write_json(out / 'proof-suite.json', receipt)

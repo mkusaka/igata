@@ -1,0 +1,7 @@
+# Independent finite-input SIMD relaxed FMA
+
+The [WebAssembly 3.0 fma](https://webassembly.github.io/spec/core/exec/numerics.html#op-fma), [relaxed madd](https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-madd), and [relaxed nmadd](https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-nmadd) rules choose between fused single rounding and separately rounded multiplication plus addition. The same fixed mathematical selector applies to every lane, and [deterministic profile](https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed) overrides it to unfused. Nmadd uses bit-preserving negation of the first input before multiplication, not negation of the final result. For finite input triples, exact scaled rationals express the fused product and sum, while the unfused relation composes the existing two scalar rounding relations across an existential intermediate. Both branches are total and unique for the selected flag, and the 16-byte lane lift is unique. Finite input can overflow to infinity, but cannot produce NaN in this cut.
+
+NaN or infinite inputs remain explicitly outside this cut; no actual runtime flag invariant, emitted SIMD, machine frame, metering or general compiler theorem is claimed.
+
+Pinned Verus: 425/0 positive (418 established obligations rechecked, seven additional), strict 425/7 expected negative postconditions. Initial 424/1 non-NaN assertion failure retained by hashes; only proof body hints for finite/infinite intermediate addition changed, no contract or model change.

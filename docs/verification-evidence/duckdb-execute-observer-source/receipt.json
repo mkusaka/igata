@@ -1,0 +1,84 @@
+{
+  "scope": "Source-only pure observer prototype and synthetic tests; read-only parse of previously existing local tiny large-model evidence. Exact previously compiled binary SHA and ELF format checked without executing it. Not the official opt-s giant binary, no new launch, compiler/runtime/workflow or failed actual diagnosis.",
+  "actual_synthetic": {
+    "passed": 8,
+    "failed": 0,
+    "exit": 0,
+    "elapsed_seconds": 0.006
+  },
+  "source_sha256": {
+    "observe.py": "1bcc0f403c199da7b229d886ca54a0e6df8af6f80cad86d758d5985476121808",
+    "test_observe.py": "2b95c2e0b7fd89dd47fbe3f1d67296ae022ea26205c500c3635a04f2a5a49e7f"
+  },
+  "previous_tiny_receipt_sha256": {
+    "build.json": "ab3b46e1f100fc631eddb6e76bec3fc766cbedab88dc3c203e5ab4b70cff67b6",
+    "execute.json": "090efa8574efa5aec7992b5bdee95390aff8226bf60dc816588d2303dec0f6c4",
+    "test.log": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+  },
+  "previous_binary_format": {
+    "elf_class": 64,
+    "little_endian": true,
+    "machine": 62,
+    "type": 3
+  },
+  "observation": {
+    "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts",
+    "profile": "tiny",
+    "classification": "exact_observation_pass",
+    "accepted": true,
+    "facts": {
+      "build_verified": true,
+      "binary_identity": "verified",
+      "binary_sha256": "b41493cd50a91ebbdb31ff6624f41f2b01afdfaba5770561ed2620916b6b677c",
+      "binary_bytes": 4006608,
+      "format_verified": true,
+      "launch_attempted": true,
+      "launch_error": null,
+      "child_exit": 0,
+      "child_signal": null,
+      "guard": "none",
+      "wrapper_exit": 0,
+      "oracle_verified": true
+    },
+    "oracle": {
+      "status": "observed",
+      "raw_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+      "raw_bytes": 772,
+      "exact_case_summary": true,
+      "start_count": 1,
+      "summary_count": 1,
+      "summary": [
+        "ok",
+        8,
+        0,
+        0,
+        0,
+        0
+      ],
+      "passed": [
+        "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+        "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+        "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+        "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+        "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+        "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+        "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+        "generated_guest_calls_only_known_constructor_hooks"
+      ],
+      "failed": [],
+      "ignored": [],
+      "unknown_case_count": 0,
+      "duplicate_case": false,
+      "markers": {
+        "assertion": 0,
+        "assert_eq": 0,
+        "unwrap": 0,
+        "memory_mismatch": 0,
+        "panic": 0
+      }
+    }
+  },
+  "new_native_execution": false,
+  "giant_runtime_failure_cause": "unknown; wrapper process exit1 only",
+  "failed_readonly_attempt": "First preflight rejected truncated transcription of the build.json expected SHA before any parser/launch; source and receipt bytes unchanged. Full observed exact SHA restored."
+}

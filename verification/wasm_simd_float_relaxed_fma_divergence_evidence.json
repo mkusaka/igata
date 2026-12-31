@@ -1,0 +1,177 @@
+{
+  "status": "verified_independent_finite_fma_choice_divergence_witness",
+  "scope": "Exact finite binary32 and binary64 operands max finite, two, negative max finite. Ordinary selected fused Madd yields max finite; separately rounded multiplication overflows to positive infinity and add stays positive infinity. Repeated lanes give genuinely distinct complete 16-byte vectors under the two choices. Single mathematical counterexample family to equality across choices, not claim of native/emitted behavior, actual runtime flag invariance or arbitrary nonfinite inputs.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fma",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-madd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-nmadd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed"
+    ],
+    "interpretation": "Fixed selector across a program is represented as shared parameter; deterministic chooses unfused. Fused exact real product plus sum rounded once; negative multiply-add uses first operand negated. Model restricts all three input values to finite."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    },
+    "verification/wasm_simd_float_relaxed_fma_finite.rs": {
+      "sha256": "4f57f17b56b8c692f5416ef0b124987f57a7b5b49f7f098d126940cc803b9fea"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_relaxed_fma_finite_evidence.json",
+  "base_verified_obligations": 425,
+  "observed_additional_logical_obligations": 9,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "55506b7d975e01e5048cb53b73831096a2c49e4eaa1d660be471919cbcc2c191",
+      "log_sha256": "bd9328057a3eaec067644e98ee046929527d17382fe6c59b612824ee9574a229",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_relaxed_fma_divergence.rs"
+      ],
+      "exit": 1,
+      "verified": null,
+      "error": "assert_by_compute_only symbolic local not simplified; no verification count",
+      "correction": "Only lemma_exact_two body changed to literal division/modulo compute and explicit corresponding symbolic equalities, original proof contract unchanged"
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_relaxed_fma_divergence.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_relaxed_fma_divergence.rs"
+    ],
+    "sha256": "ac9b0a778d27ffb64c2219a98196643f263c3a8a43ba2249f39f4ad608474bc2",
+    "verified": 434,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "21d7b1f8bf4d638a5c3e382c23c0a5087475ae87976b2bd96c2d0483eed1b753"
+  },
+  "negative_acceptance": "exit1 exactly five intended false postconditions with spans; no other error or unknown",
+  "negative_intended_rejections_total": 5,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_relaxed_fma_divergence_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_relaxed_fma_divergence_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_relaxed_fma_divergence_negative.rs"
+      ],
+      "sha256": "67437698b191ff349d5722c1a2ea51a7e08d1732e222e0e6a17088ba9054fb82",
+      "verified": 434,
+      "errors": 5,
+      "exit": 1,
+      "log_sha256": "e5166947603e14b6953b8e4fe81ed8f5c1a186627c1e40e228923cc4cb169c29",
+      "intended_postconditions_rejected": 5,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_exact_two_scale_is_one",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_overflow_cancel_fused_is_infinite",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_overflow_cancel_unfused_is_finite_max",
+          "line": 16,
+          "column": 13
+        },
+        {
+          "function": "incorrect_overflow_cancel_choices_equal",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "function": "incorrect_whole_vector_overflow_cancel_choices_equal",
+          "line": 23,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

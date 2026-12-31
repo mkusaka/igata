@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "classification": "verified independent source mathematics only",
+  "scope": "Normalized mathematical string-lift priority after successful initial per-value charge and pre-decoded p/n/width/alignment. Successful debit is retained after range failure or invalid UTF16. Narrow result is raw bytes.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_utf8_scalar.rs": "41d0ede971c60ccd857ff517cd008f4e50f989f0f840ca50577d2ad2a22fb662",
+    "w03_utf16_scalar.rs": "a8bdef14c79318176c1e5ddf8439677f3c2b711b272e375636b44f0b9a9204e7",
+    "w03_utf16le_stream.rs": "5458a6c32caaa7e0243a69e65bfeb3ab81969173bf177cfb9874802f04e3dd9b",
+    "w03_debit.rs": "76ce1b0110064e993c216de0a4ca54b2279d3839703ee978b0f3a74222a26d9f",
+    "w03_span.rs": "98f1f763f64f53d2dacea7df636abd514af22234b1e360cf168f784a836a6290",
+    "w03_string_lift.rs": "339912c78be60df449f48122d533f4047390f0c4175f9f7f8aa8b51e102ba64d",
+    "w03_string_lift_negative.rs": "bbec6cc524038b05776d745ce8b9fa4c5d8b53bd0170061c8b77a9aafa1b9445"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "sources": [
+      "w03_utf8_scalar.rs",
+      "w03_utf16_scalar.rs",
+      "w03_utf16le_stream.rs",
+      "w03_debit.rs",
+      "w03_span.rs"
+    ],
+    "prior_verified_count": 43,
+    "included_in_current_totals": true
+  },
+  "positive": {
+    "source": "w03_string_lift.rs",
+    "source_sha256": "339912c78be60df449f48122d533f4047390f0c4175f9f7f8aa8b51e102ba64d",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_string_lift.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4323868672,
+    "min_ram_available": 7991992320,
+    "max_lane_bytes": 974848,
+    "elapsed_s": 3.27,
+    "raw_sha256": "1d06218b501027989e4d98c8e06738766cbca2d06269fdb5efa3dead31c42fe8",
+    "summary": [
+      "verification results:: 45 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 45 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_string_lift_negative.rs",
+    "source_sha256": "bbec6cc524038b05776d745ce8b9fa4c5d8b53bd0170061c8b77a9aafa1b9445",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_string_lift_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4323860480,
+    "min_ram_available": 7952338944,
+    "max_lane_bytes": 983040,
+    "elapsed_s": 2.796,
+    "raw_sha256": "67359ee8d66e97103f6d4a2a22558990fc9af3a47ce98529b25f82bc3c9ece64",
+    "summary": [
+      "verification results:: 45 verified, 4 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 4 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_string_lift_negative.rs:7:13\n  |\n6 | proof fn incorrect_range_failure_refunds_charge()\n  |       ------------------------------------------- at the end of the function body\n7 |     ensures model(Seq::empty(),0,1,true,2,5).1==5,\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_string_lift_negative.rs:10:13\n   |\n 9 | proof fn incorrect_short_budget_checks_range_first()\n   |       ---------------------------------------------- at the end of the function body\n10 |     ensures model(Seq::empty(),0,1,true,2,3).0==Stage::RangeOob,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_string_lift_negative.rs:13:13\n   |\n12 | proof fn incorrect_wide_size_overflow_reports_charge()\n   |       ------------------------------------------------ at the end of the function body\n13 |     ensures model(Seq::empty(),0,usize::MAX,true,2,0).0==Stage::ChargeLimit,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_string_lift_negative.rs:16:13\n   |\n15 | proof fn incorrect_bad_utf16_refunds_charge()\n   |       --------------------------------------- at the end of the function body\n16 |     ensures model(seq![0u8,0xd8u8],0,1,true,2,5).1==5,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 45 verified, 4 errors\nerror: aborting due to 4 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "incorrect_range_failure_refunds_charge",
+      "line": 7
+    },
+    {
+      "name": "incorrect_short_budget_checks_range_first",
+      "line": 10
+    },
+    {
+      "name": "incorrect_wide_size_overflow_reports_charge",
+      "line": 13
+    },
+    {
+      "name": "incorrect_bad_utf16_refunds_charge",
+      "line": 16
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build.",
+  "separate_runtime_evidence": "No ordinary execution. Not equivalence of the full old/current emitted arm, Rust Unicode/ASCII decoding, allocator, or instruction fuel.",
+  "source_correspondence": {
+    "arms": [
+      {
+        "file": "historical emitted src/lib.rs",
+        "file_sha256": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+        "start": 44234,
+        "end_exclusive": 45487,
+        "arm_sha256": "a50cf4f5182ac8168a64aba28dfa4f1cfc2a91b80650c6ac024554fe673106eb"
+      },
+      {
+        "file": "template src/component/runtime.in",
+        "file_sha256": "f0f09a50b0c641ae29c75279754a230590bf24ade8934a907beeeb9990a3ed24",
+        "start": 12796,
+        "end_exclusive": 14630,
+        "arm_sha256": "3c58c42da5bbce92608702641e43cec2f41e480620318baeb78d0ee3868e4a13"
+      }
+    ],
+    "shared_leading_bytes": 716,
+    "shared_prefix_sha256": "02c9429d43b67a5ecb04b1889d95260e5571e4b50667ca3fc21011d1933a565b",
+    "whole_arms_identical": false,
+    "classification": "source context only, not whole-arm refinement"
+  },
+  "receipt_preflight": "First receipt parser did not accept a padded source line number in one exact diagnostic. Corrected display whitespace matching without changing proof inputs, raw results or required names/spans."
+}

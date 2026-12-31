@@ -1,0 +1,144 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 6,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_wrapping_end"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 10,
+          "name": "wrong_only_offset_checked"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 14,
+          "name": "wrong_truncated_prefix"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 18,
+          "name": "wrong_mutated_same_length"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 22,
+          "name": "wrong_worker_index_remap"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 37,
+          "name": "wrong_noncontiguous_concat"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 19
+    },
+    "positive": {
+      "additional": 8,
+      "errors": 0,
+      "exit": 0,
+      "previous_ordinal": 11,
+      "verified_total": 19
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1129,
+      "sha256": "9144c14e125a60ac45a419d0b551ecb9178226c3b7eacb502468cf57a7b47b04"
+    },
+    "ordinal.rs": {
+      "bytes": 5813,
+      "sha256": "2a031ca4813f7f391fe135b39a4aacd34b74f1090f9bb50331a29405288f4763"
+    },
+    "positive.rs": {
+      "bytes": 4392,
+      "sha256": "3a3d98bd84946bea3cea867d6d87a656b7cbae38792403e981f1e2668208e3d9"
+    }
+  },
+  "limits": [
+    "range predicate is spec math on u64 input; actual checked arithmetic/IO implementation not verified",
+    "append-only stable-index prefix and reference payload correctness are conditional premises",
+    "no proof of stale file detection, TOCTOU, producer completeness, actual generated source/shards, transactional outputs, or performance"
+  ],
+  "prior_failed_negative": {
+    "accepted": false,
+    "additional_assertion_failed": "wrong_worker_index_remap line26",
+    "correction": "same negative postcondition, explicit distinct old/new byte witness and invocation of existing retained-span lemma under extend_only; no changed positive or negative gate",
+    "diagnostic_blocks": 7,
+    "positive_log_hash_unchanged": true,
+    "positive_source_hash_unchanged": true,
+    "raw": {
+      "bytes": 2315,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfd3JhcHBpbmdfZW5kKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjYgfCAgICAgZW5zdXJlcyBzdWJ0cmFjdGlvbl9nYXRlKHU2NDo6TUFYLHU2NDo6TUFYLDF1NjQpCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTA6MTMKICAgfAogOSB8IHB1YiBwcm9vZiBmbiB3cm9uZ19vbmx5X29mZnNldF9jaGVja2VkKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTAgfCAgICAgZW5zdXJlcyBzdWJ0cmFjdGlvbl9nYXRlKDEwdTY0LDl1NjQsMnU2NCkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNDoxMwogICB8CjEzIHwgcHViIHByb29mIGZuIHdyb25nX3RydW5jYXRlZF9wcmVmaXgoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxNCB8ICAgICBlbnN1cmVzIHByZWZpeF9vZihzZXEhWzd1OCw4dThdLHNlcSFbN3U4XSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTg6MTMKICAgfAoxNyB8IHB1YiBwcm9vZiBmbiB3cm9uZ19tdXRhdGVkX3NhbWVfbGVuZ3RoKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTggfCAgICAgZW5zdXJlcyBwcmVmaXhfb2Yoc2VxIVs3dThdLHNlcSFbOXU4XSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IGFzc2VydGlvbiBmYWlsZWQKICAtLT4gbmVnYXRpdmUucnM6MjY6MTIKICAgfAoyNiB8ICAgICBhc3NlcnQoIXN0YWJsZV9zcG9vbF9pbmRleChvbGQsbmV3LDApKTsKICAgfCAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBhc3NlcnRpb24gZmFpbGVkCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIyOjEzCiAgIHwKMjEgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfd29ya2VyX2luZGV4X3JlbWFwKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMiB8ICAgICBlbnN1cmVzIGV4dGVuZF9vbmx5KHNlcSFbc2VxIVs3dThdLHNlcSFbOXU4XV0sc2VxIVtzZXEhWzl1OF0sc2VxIVs3dThdXSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6Mjk6MTMKICAgfAoyOCB8ICAgcHViIHByb29mIGZuIHdyb25nX25vbmNvbnRpZ3VvdXNfY29uY2F0KCkKICAgfCAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjkgfCAgICAgICBlbnN1cmVzIHNlcSFbN3U4LDh1OCw5dThdLnN1YnJhbmdlKDAsMSkrc2VxIVs3dTgsOHU4LDl1OF0uc3VicmFuZ2UoMiwzKQogICB8ICBfX19fX19fX19fX19fXgozMCB8IHwgICAgICAgICAgICAgPT0gc2VxIVs3dTgsOHU4LDl1OF0uc3VicmFuZ2UoMCwzKQogICB8IHxfX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDE5IHZlcmlmaWVkLCA2IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDcgcHJldmlvdXMgZXJyb3JzCgo=",
+      "encoding": "base64",
+      "sha256": "49d3ca72fac84df44091cb3449bcee427a559ff5be9feb1a443115f68506974d"
+    },
+    "source": {
+      "bytes": 844,
+      "content": "dXNlIHZzdGQ6OnByZWx1ZGU6Oio7Cm1vZCBwb3NpdGl2ZTsKdXNlIHBvc2l0aXZlOjoqOwp2ZXJ1cyEgewpwdWIgcHJvb2YgZm4gd3Jvbmdfd3JhcHBpbmdfZW5kKCkKICAgIGVuc3VyZXMgc3VidHJhY3Rpb25fZ2F0ZSh1NjQ6Ok1BWCx1NjQ6Ok1BWCwxdTY0KQp7Cn0KcHViIHByb29mIGZuIHdyb25nX29ubHlfb2Zmc2V0X2NoZWNrZWQoKQogICAgZW5zdXJlcyBzdWJ0cmFjdGlvbl9nYXRlKDEwdTY0LDl1NjQsMnU2NCkKewp9CnB1YiBwcm9vZiBmbiB3cm9uZ190cnVuY2F0ZWRfcHJlZml4KCkKICAgIGVuc3VyZXMgcHJlZml4X29mKHNlcSFbN3U4LDh1OF0sc2VxIVs3dThdKQp7Cn0KcHViIHByb29mIGZuIHdyb25nX211dGF0ZWRfc2FtZV9sZW5ndGgoKQogICAgZW5zdXJlcyBwcmVmaXhfb2Yoc2VxIVs3dThdLHNlcSFbOXU4XSkKewp9CnB1YiBwcm9vZiBmbiB3cm9uZ193b3JrZXJfaW5kZXhfcmVtYXAoKQogICAgZW5zdXJlcyBleHRlbmRfb25seShzZXEhW3NlcSFbN3U4XSxzZXEhWzl1OF1dLHNlcSFbc2VxIVs5dThdLHNlcSFbN3U4XV0pCnsKICAgIGxldCBvbGQ9c2VxIVtzZXEhWzd1OF0sc2VxIVs5dThdXTsKICAgIGxldCBuZXc9c2VxIVtzZXEhWzl1OF0sc2VxIVs3dThdXTsKICAgIGFzc2VydCghc3RhYmxlX3Nwb29sX2luZGV4KG9sZCxuZXcsMCkpOwp9CnB1YiBwcm9vZiBmbiB3cm9uZ19ub25jb250aWd1b3VzX2NvbmNhdCgpCiAgICBlbnN1cmVzIHNlcSFbN3U4LDh1OCw5dThdLnN1YnJhbmdlKDAsMSkrc2VxIVs3dTgsOHU4LDl1OF0uc3VicmFuZ2UoMiwzKQogICAgICAgICAgICA9PSBzZXEhWzd1OCw4dTgsOXU4XS5zdWJyYW5nZSgwLDMpCnsKfQp9IC8vIHZlcnVzCg==",
+      "encoding": "base64",
+      "sha256": "03cac96ecaf3b607ffc6a1b6c68836e0bd504ffffde51050f4606ff0af8c1f7f"
+    },
+    "summary": [
+      19,
+      6
+    ]
+  },
+  "properties": [
+    "subtraction gate equivalent to mathematical start+len<=limit, accepted end fits u64 and equals mathematical total",
+    "prefix extension and retained valid span bytes",
+    "contiguous split concatenation",
+    "stable spool index and exact prefix preservation imply retained descriptor validity and canonical output",
+    "concrete boundary and retained-range witness"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 2401,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfd3JhcHBpbmdfZW5kKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjYgfCAgICAgZW5zdXJlcyBzdWJ0cmFjdGlvbl9nYXRlKHU2NDo6TUFYLHU2NDo6TUFYLDF1NjQpCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTA6MTMKICAgfAogOSB8IHB1YiBwcm9vZiBmbiB3cm9uZ19vbmx5X29mZnNldF9jaGVja2VkKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTAgfCAgICAgZW5zdXJlcyBzdWJ0cmFjdGlvbl9nYXRlKDEwdTY0LDl1NjQsMnU2NCkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNDoxMwogICB8CjEzIHwgcHViIHByb29mIGZuIHdyb25nX3RydW5jYXRlZF9wcmVmaXgoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxNCB8ICAgICBlbnN1cmVzIHByZWZpeF9vZihzZXEhWzd1OCw4dThdLHNlcSFbN3U4XSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTg6MTMKICAgfAoxNyB8IHB1YiBwcm9vZiBmbiB3cm9uZ19tdXRhdGVkX3NhbWVfbGVuZ3RoKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTggfCAgICAgZW5zdXJlcyBwcmVmaXhfb2Yoc2VxIVs3dThdLHNlcSFbOXU4XSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyMjoxMwogICB8CjIyIHwgICAgICAgZW5zdXJlcyBleHRlbmRfb25seShzZXEhW3NlcSFbN3U4XSxzZXEhWzl1OF1dLHNlcSFbc2VxIVs5dThdLHNlcSFbN3U4XV0pCiAgIHwgICAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjI4IHwgLyAgICAgaWYgZXh0ZW5kX29ubHkob2xkLG5ldykgewoyOSB8IHwgICAgICAgICBhc3NlcnQoc3RhYmxlX3Nwb29sX2luZGV4KG9sZCxuZXcsMCkpOwozMCB8IHwgICAgICAgICBsZW1tYV9yZXRhaW5lZF9zcGFuKG9sZFswXSxuZXdbMF0sMCwxKTsKMzEgfCB8ICAgICAgICAgYXNzZXJ0KG9sZFswXS5zdWJyYW5nZSgwLDEpWzBdPT1vbGRbMF1bMF0pOwozMiB8IHwgICAgICAgICBhc3NlcnQobmV3WzBdLnN1YnJhbmdlKDAsMSlbMF09PW5ld1swXVswXSk7CjMzIHwgfCAgICAgICAgIGFzc2VydChvbGRbMF1bMF09PW5ld1swXVswXSk7CjM0IHwgfCAgICAgfQogICB8IHxfX19fXy0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczozNzoxMwogICB8CjM2IHwgICBwdWIgcHJvb2YgZm4gd3Jvbmdfbm9uY29udGlndW91c19jb25jYXQoKQogICB8ICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQozNyB8ICAgICAgIGVuc3VyZXMgc2VxIVs3dTgsOHU4LDl1OF0uc3VicmFuZ2UoMCwxKStzZXEhWzd1OCw4dTgsOXU4XS5zdWJyYW5nZSgyLDMpCiAgIHwgIF9fX19fX19fX19fX19eCjM4IHwgfCAgICAgICAgICAgICA9PSBzZXEhWzd1OCw4dTgsOXU4XS5zdWJyYW5nZSgwLDMpCiAgIHwgfF9fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogMTkgdmVyaWZpZWQsIDYgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNiBwcmV2aW91cyBlcnJvcnMKCg==",
+      "encoding": "base64",
+      "sha256": "3c61a305935a9360c254b297310068066c5984edd38f6561d01d97eb1f96b8a4"
+    },
+    "positive.log": {
+      "bytes": 45,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxOSB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "encoding": "base64",
+      "sha256": "962a143a8d1de47a045aabbeb445533abbed782a29fbdbeb0e02b61d24713132"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8066136,
+    "mem_available_kib_before": 8167084,
+    "scratch_after_bytes": 13780,
+    "tmp_free_after": 4301209600,
+    "tmp_free_before": 4301217792,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent conditional mathematical range and retained-byte concatenation only; no actual compiler, runtime, IO, file ownership or performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

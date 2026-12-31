@@ -1,0 +1,116 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 6,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_reverse_bucket_order"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_dedup_body_ids"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_repeated_drain"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 20,
+          "name": "wrong_fifo_pop"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 25,
+          "name": "wrong_missing_duplicate_event"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 30,
+          "name": "wrong_empty_observer"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 9
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 9
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1070,
+      "sha256": "94053208eb36eba97dbd73e64134868aa0ea28f659842b2caa7778da4c29e81a"
+    },
+    "positive.rs": {
+      "bytes": 5627,
+      "sha256": "b69a3c52a15894dd9a73cc446a09e568f68de5bb413924265c2b17c83e4d64c6"
+    }
+  },
+  "limits": [
+    "immutable full ordered base bucket correctness and valid action stream are premises",
+    "does not establish that actual lazy construction matches eager canonical parent ordering or invalid cases",
+    "does not prove discovery reachability closure, actual parser validation, error/forwarded/import/direct/operator-count observer equivalence, termination or implementation resource/performance bounds",
+    "empty pop modeled as None event; actual loop exit mapping must be proved separately"
+  ],
+  "properties": [
+    "initial exact projection of undrained buckets",
+    "one push/drain/pop preserves equal pending sequence, exact trace and projected eager buckets",
+    "induction for arbitrary finite fixed action sequence with valid drain indices",
+    "repeat drain adds no further ids",
+    "LIFO pop removes and returns last exact id",
+    "duplicate order and concrete drain witness"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 2615,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfcmV2ZXJzZV9idWNrZXRfb3JkZXIoKQogIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgZWFnZXJfc3RlcCgoc2VxIVsxaW50XSxzZXEhW3NlcSFbNGludCw0aW50LDdpbnRdXSxTZXE6OjxFdmVudD46OmVtcHR5KCkpLCgxaW50LDBpbnQpKS4wPT1zZXEhWzFpbnQsN2ludCw0aW50LDRpbnRdCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHViIHByb29mIGZuIHdyb25nX2RlZHVwX2JvZHlfaWRzKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjExIHwgICAgIGVuc3VyZXMgZWFnZXJfc3RlcCgoc2VxIVsxaW50XSxzZXEhW3NlcSFbNGludCw0aW50LDdpbnRdXSxTZXE6OjxFdmVudD46OmVtcHR5KCkpLCgxaW50LDBpbnQpKS4wPT1zZXEhWzFpbnQsNGludCw3aW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNjoxMwogICB8CjE1IHwgcHViIHByb29mIGZuIHdyb25nX3JlcGVhdGVkX2RyYWluKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjE2IHwgICAgIGVuc3VyZXMgZWFnZXJfc3RlcChlYWdlcl9zdGVwKChzZXEhWzFpbnRdLHNlcSFbc2VxIVs0aW50LDRpbnQsN2ludF1dLFNlcTo6PEV2ZW50Pjo6ZW1wdHkoKSksKDFpbnQsMGludCkpLCgxaW50LDBpbnQpKS4wPT1zZXEhWzFpbnQsNGludCw0aW50LDdpbnQsNGludCw0aW50LDdpbnRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjA6MTMKICAgfAoxOSB8IHB1YiBwcm9vZiBmbiB3cm9uZ19maWZvX3BvcCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMCB8ICAgICBlbnN1cmVzIG9ic2VydmVkKHNlcSFbMWludCw0aW50LDRpbnQsN2ludF0pPT1Tb21lKDFpbnQpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyNToxMwogICB8CjI0IHwgcHViIHByb29mIGZuIHdyb25nX21pc3NpbmdfZHVwbGljYXRlX2V2ZW50KCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjI1IHwgICAgIGVuc3VyZXMgb2JzZXJ2ZWQocmVtb3ZlX2xhc3QocmVtb3ZlX2xhc3Qoc2VxIVsxaW50LDRpbnQsNGludCw3aW50XSkpKT09U29tZSgxaW50KQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczozMDoxMwogICB8CjI5IHwgcHViIHByb29mIGZuIHdyb25nX2VtcHR5X29ic2VydmVyKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjMwIHwgICAgIGVuc3VyZXMgb2JzZXJ2ZWQoU2VxOjo8SWQ+OjplbXB0eSgpKT09U29tZSgwaW50KQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA5IHZlcmlmaWVkLCA2IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDYgcHJldmlvdXMgZXJyb3JzCgo=",
+      "encoding": "base64",
+      "sha256": "02ce810adba98b29a71d8e949e40ae3a885af9b92dafdbc9920fdaf420efd329"
+    },
+    "positive.log": {
+      "bytes": 44,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA5IHZlcmlmaWVkLCAwIGVycm9ycwo=",
+      "encoding": "base64",
+      "sha256": "2a0f6846037ca4f9165112eb0a780e6020b80681cf1e3e21dfcb8fa889dc6521"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8059712,
+    "mem_available_kib_before": 8195952,
+    "scratch_after_bytes": 9356,
+    "tmp_free_after": 4323917824,
+    "tmp_free_before": 4323926016,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent abstract worklist ordered simulation, conditional fixed valid action sequence and immutable base buckets. No actual compiler/observer/error equivalence, runtime, IO, or performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

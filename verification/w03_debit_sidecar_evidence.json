@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "controls": [
+    "stale-lib",
+    "stale-runtime",
+    "immutable-reference",
+    "wrong-early-return",
+    "extra-state-write",
+    "unknown-error-binding",
+    "same-shape-unknown-identity",
+    "stale-manifest",
+    "changed-vir-digest",
+    "producer-source-in-inventory",
+    "different-self-consistent-producer"
+  ],
+  "plan": {
+    "compiler": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "crate": "igata_w03_debit_proof",
+    "fragment": "735a3fe449552abdf1b38d5dc793db71879a701943e47da56a86d11a7a24c959",
+    "lib": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+    "producer": "35d1d5e281b1a903e60920674508027a22f8c967787660dab92d313f9dd0f4a4",
+    "runtime": "943d3aac91933ad911dfb4ee7c06e1fb5e0ca7a1a9dccadb66223fb8895e90cc",
+    "wasm": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da"
+  },
+  "manifest_sha256": "4c7da1591034a1d8a0ff9bcb1fe9ae0398a60d2449cf2d59d0f9e4a9436e5b2d",
+  "manifest": {
+    "artifacts": {
+      "igata_w03_debit_proof.vir": "e14961aebfb8714207fc6d787446707608bc213722a8106ed98ad7c3c11a15f7",
+      "libigata_w03_debit_proof.rlib": "006a730247c2c2544ba01e404dc82170b32d73859363ba0817f6409f3850f1a8"
+    },
+    "plan": {
+      "compiler": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+      "crate": "igata_w03_debit_proof",
+      "fragment": "735a3fe449552abdf1b38d5dc793db71879a701943e47da56a86d11a7a24c959",
+      "lib": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+      "producer": "35d1d5e281b1a903e60920674508027a22f8c967787660dab92d313f9dd0f4a4",
+      "runtime": "943d3aac91933ad911dfb4ee7c06e1fb5e0ca7a1a9dccadb66223fb8895e90cc",
+      "wasm": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da"
+    },
+    "schema": 1
+  },
+  "source_free_pre": {
+    "w03_debit_sidecar_consumer_negative.rs": "04795df69b18d3a5429c88796134cb25b2cbe7bb31b751befb755200c89b1ff1",
+    "w03_debit_sidecar_consumer.rs": "ae0d3acc2243475d907830fd8948ebf0e6d562918b61575e15014268d09714bf",
+    "libigata_w03_debit_proof.rlib": "006a730247c2c2544ba01e404dc82170b32d73859363ba0817f6409f3850f1a8",
+    "igata_w03_debit_proof.vir": "e14961aebfb8714207fc6d787446707608bc213722a8106ed98ad7c3c11a15f7"
+  },
+  "source_free_post": {
+    "w03_debit_sidecar_consumer_negative.rs": "04795df69b18d3a5429c88796134cb25b2cbe7bb31b751befb755200c89b1ff1",
+    "w03_debit_sidecar_consumer.rs": "ae0d3acc2243475d907830fd8948ebf0e6d562918b61575e15014268d09714bf",
+    "libigata_w03_debit_proof.rlib": "006a730247c2c2544ba01e404dc82170b32d73859363ba0817f6409f3850f1a8",
+    "igata_w03_debit_proof.vir": "e14961aebfb8714207fc6d787446707608bc213722a8106ed98ad7c3c11a15f7"
+  },
+  "files_bytes": {
+    "w03_debit_sidecar_consumer_negative.rs": 531,
+    "w03_debit_sidecar_consumer.rs": 855,
+    "libigata_w03_debit_proof.rlib": 60758,
+    "igata_w03_debit_proof.vir": 36381
+  },
+  "classification": "verified generated contract for one exact historical emitted component helper and source-free sequential Rust verification-client; not current native or general synthesis",
+  "source_sha256": {
+    "generate_w03_debit.py": "020583b0ddd5e1564738ad7c4625b6631c52b35092044876448e2011e669e87b",
+    "w03_debit_sidecar_consumer.rs": "ae0d3acc2243475d907830fd8948ebf0e6d562918b61575e15014268d09714bf",
+    "w03_debit_sidecar_consumer_negative.rs": "04795df69b18d3a5429c88796134cb25b2cbe7bb31b751befb755200c89b1ff1",
+    "check_w03_debit.py": "e119136097fb1b6e6d0d38c6b181db811a4d37a8cca9409a32fb4dbbc558cb96",
+    "w03_debit_evidence.json": "fe4b97c47a2232679cf22846bcdfe3008cf0ea60db6f8735bb93383065bccc7a",
+    "w03_discriminant_origin.json": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "runs": {
+    "producer": {
+      "source": "producer.rs",
+      "source_sha256": "35d1d5e281b1a903e60920674508027a22f8c967787660dab92d313f9dd0f4a4",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "--crate-name",
+        "igata_w03_debit_proof",
+        "--export",
+        "../debit-side-consumer/igata_w03_debit_proof.vir",
+        "--compile",
+        "-C",
+        "debuginfo=0",
+        "-o",
+        "../debit-side-consumer/libigata_w03_debit_proof.rlib",
+        "producer.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4300435456,
+      "min_ram_available": 8076177408,
+      "max_lane_bytes": 909312,
+      "elapsed_s": 2.122,
+      "raw_sha256": "dd7509bc0ac9ff84e95879625b1a17c7d40dfe5edc4f7507088ca2bf1b7f3da3",
+      "summary": [
+        "verification results:: 8 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 8 verified, 0 errors\n"
+    },
+    "consumer": {
+      "source": "w03_debit_sidecar_consumer.rs",
+      "source_sha256": "ae0d3acc2243475d907830fd8948ebf0e6d562918b61575e15014268d09714bf",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "-L",
+        "dependency=.",
+        "--import",
+        "igata_w03_debit_proof=igata_w03_debit_proof.vir",
+        "--extern",
+        "igata_w03_debit_proof=libigata_w03_debit_proof.rlib",
+        "w03_debit_sidecar_consumer.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4300414976,
+      "min_ram_available": 8077529088,
+      "max_lane_bytes": 929792,
+      "elapsed_s": 0.897,
+      "raw_sha256": "39bb92a9a90e6b82618a4c692bd41c2d80fe2f8df854fd13580c974f171737c4",
+      "summary": [
+        "verification results:: 1 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 1 verified, 0 errors\n"
+    },
+    "negative": {
+      "source": "w03_debit_sidecar_consumer_negative.rs",
+      "source_sha256": "04795df69b18d3a5429c88796134cb25b2cbe7bb31b751befb755200c89b1ff1",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "-L",
+        "dependency=.",
+        "--import",
+        "igata_w03_debit_proof=igata_w03_debit_proof.vir",
+        "--extern",
+        "igata_w03_debit_proof=libigata_w03_debit_proof.rlib",
+        "w03_debit_sidecar_consumer_negative.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4300406784,
+      "min_ram_available": 8058159104,
+      "max_lane_bytes": 937984,
+      "elapsed_s": 0.9,
+      "raw_sha256": "1c41fb868ccbc58f42b77962da323a7fdbabb20933ef2d9519dddeec95fee76f",
+      "summary": [
+        "verification results:: 0 verified, 2 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: postcondition not satisfied",
+        "error: aborting due to 2 previous errors"
+      ],
+      "expected_exit": 1,
+      "raw_output": "error: postcondition not satisfied\n --> w03_debit_sidecar_consumer_negative.rs:8:13\n  |\n6 | fn incorrect_failed_charge_resets_state(b:&mut usize)\n  | ----------------------------------------------------- at the end of the function body\n7 |     requires *old(b)==5,\n8 |     ensures *final(b)==0,\n  |             ^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_debit_sidecar_consumer_negative.rs:14:13\n   |\n14 |     ensures r matches Err(Trap::IntegerOverflow),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n15 | {\n16 |     verified_debit(b,6)\n   |     ------------------- at the end of the function body\n\nverification results:: 0 verified, 2 errors\nerror: aborting due to 2 previous errors\n\n"
+    }
+  },
+  "expected_negative_spans": [
+    {
+      "name": "incorrect_failed_charge_resets_state",
+      "line": 8,
+      "col": 13
+    },
+    {
+      "name": "incorrect_failed_charge_is_overflow",
+      "line": 14,
+      "col": 13
+    }
+  ],
+  "trust_boundary": "Locally verified exact artifacts, pinned Verus/Rust/Vstd; ordinary guest unchanged. Manifests identify bytes, not publisher signatures. Shape/digest controls use extracted input or inventory values; actual import uses real artifacts.",
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build."
+}

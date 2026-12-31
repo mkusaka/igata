@@ -1,0 +1,185 @@
+{
+  "status": "verified_independent_finite_relaxed_simd_fma",
+  "scope": "Restricted finite binary32/binary64 relaxed madd/nmadd mathematical relation. Fixed shared flag selects one exact rational round or two scalar rounded steps, deterministic forces unfused, nmadd negates first operand before multiplication. Finite inputs may overflow to infinity; no NaN resulting on modeled finite domain, and full 16-byte uniqueness for each selected branch. Input NaN or infinity deliberately not supported in this cut; no actual process flag invariant/emitter/native/frame/fuel compiler refinement.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fma",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-madd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-frelaxed-nmadd",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed"
+    ],
+    "interpretation": "Fixed selector across a program is represented as shared parameter; deterministic chooses unfused. Fused exact real product plus sum rounded once; negative multiply-add uses first operand negated. Model restricts all three input values to finite."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_unique_evidence.json",
+  "base_verified_obligations": 418,
+  "observed_additional_logical_obligations": 7,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "05c7fe0b068a9f8f736574ff15ce5f02b8f608d2602011ab8f61ad7c3584f945",
+      "log_sha256": "eed22230e0b8c7f92e51f59dbad1bdbd1002ca2c0468422c1149cc1885c6345c",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_relaxed_fma_finite.rs"
+      ],
+      "exit": 1,
+      "verified": 424,
+      "errors": 1,
+      "error": "non-NaN output assertion after unfused add not proved",
+      "correction": "Only lemma_finite_unfused_fma body strengthened with explicit intermediate-infinity versus finite exact addition proof; all definitions and contracts unchanged."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_relaxed_fma_finite.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_relaxed_fma_finite.rs"
+    ],
+    "sha256": "4f57f17b56b8c692f5416ef0b124987f57a7b5b49f7f098d126940cc803b9fea",
+    "verified": 425,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "8e9efd7f7be25cc908768cdb9a40f7f9d5bc60987aa4b6e0a46a0499b0094242"
+  },
+  "negative_acceptance": "exit1 exactly seven intended false postconditions with spans; no other error or unknown",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_relaxed_fma_finite_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_relaxed_fma_finite_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_relaxed_fma_finite_negative.rs"
+      ],
+      "sha256": "0a004f507677f40a755526bd743177ce294fa8aec6d95778561748eb2afb0b72",
+      "verified": 425,
+      "errors": 7,
+      "exit": 1,
+      "log_sha256": "85d4c22ad1c3a35b962e187ca170ceca5f6fe01fb004657a2fb44acddf75611f",
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_fused_witness_not_round",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unfused_witness_not_allowed",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_nonfinite_input_supported",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_nmadd_ignores_first_sign",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_deterministic_fused_choice_changes_vector",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_fixed_finite_fma_vector_ambiguous",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "function": "incorrect_finite_fma_can_return_nan",
+          "line": 33,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

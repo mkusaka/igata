@@ -108,7 +108,8 @@ class Checks(unittest.TestCase):
         minima = {'w03_seed_frame_negative.rs': 4, 'w03_string_frame_negative.rs': 9,
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
-                  'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34}
+                  'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34,
+                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -116,15 +117,16 @@ class Checks(unittest.TestCase):
                 source = path.read_text()
                 minimum = minima[filename]
                 doc = json.loads(path.with_name(filename.replace('_negative.rs', '_evidence.json')).read_text())
-                raw = doc['negative']['raw_output']
+                run_records = doc['runs'] if filename=='w03_utf16_ascii_negative.rs' else doc
+                raw = run_records['negative']['raw_output']
                 self.assertEqual(run_suite.sha(source.encode()), digest)
-                self.assertEqual(doc['negative']['source_sha256'], digest)
-                self.assertEqual(run_suite.sha(raw.encode()), doc['negative']['raw_sha256'])
-                self.assertEqual([(x['name'], x['line'], 13) for x in doc['strict_negative_postconditions']], list(spans))
-                self.assertEqual(doc['negative']['exit'], 1)
-                self.assertEqual(doc['positive']['exit'], 0)
-                self.assertEqual(run_suite.sha(doc['positive']['raw_output'].encode()), doc['positive']['raw_sha256'])
-                self.assertEqual(checked_summary(0, doc['positive']['raw_output'], path, source, minimum=minimum)['verified'], minimum)
+                self.assertEqual(run_records['negative']['source_sha256'], digest)
+                self.assertEqual(run_suite.sha(raw.encode()), run_records['negative']['raw_sha256'])
+                self.assertEqual([(x['name'], x['line'], x.get('col',13)) for x in doc.get('strict_negative_postconditions',doc.get('strict_negative_spans'))], list(spans))
+                self.assertEqual(run_records['negative']['exit'], 1)
+                self.assertEqual(run_records['positive']['exit'], 0)
+                self.assertEqual(run_suite.sha(run_records['positive']['raw_output'].encode()), run_records['positive']['raw_sha256'])
+                self.assertEqual(checked_summary(0, run_records['positive']['raw_output'], path, source, minimum=minimum)['verified'], minimum)
                 expected = {name for name, _, _ in spans}
                 self.assertEqual(run_suite.expected_negative_functions(path, source), expected)
                 # Local proof receipt was emitted from its own verification
@@ -190,7 +192,7 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError): checked_summary(1,projected.replace('5 errors','4 errors',1),path,path.read_text(),True,11)
 
     def test_historical_executable_mutant_names_and_exact_spans(self):
-        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs'})
+        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs','w03_span_negative.rs'})
         path = VERIFICATION/'w03_discriminant_negative.rs'
         source = path.read_text()
         doc = json.loads((VERIFICATION/'w03_discriminant_evidence.json').read_text())
@@ -249,6 +251,30 @@ class Checks(unittest.TestCase):
         for bad in [projected.replace(':12:13',':12:14',1),projected.replace('8 verified','7 verified',1),projected.replace('postcondition not satisfied','assertion failed',1),projected.replace('3 errors','2 errors',1)]:
             with self.assertRaises(ValueError):checked_summary(1,bad,path,source,True,8)
         with self.assertRaises(ValueError):checked_summary(1,projected,path,source.replace('checked_sub(0)','checked_sub(cost)',1),True,8)
+
+    def test_additional_abstract_source_spans(self):
+        import base64
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6)]:
+            path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
+            self.assertEqual(run_suite.sha(path.read_bytes()),digest)
+            self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
+            raw=base64.b64decode(x['raw_logs']['negative.log']['content'],validate=True).decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
+            self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
+            with self.assertRaises(ValueError):checked_summary(1,projected,path,path.read_text()+'\n',True,num)
+            with self.assertRaises(ValueError):checked_summary(1,projected.replace('6 errors','5 errors',1),path,path.read_text(),True,num)
+
+    def test_historical_span_executable_mutation(self):
+        path=VERIFICATION/'w03_span_negative.rs';x=json.loads((VERIFICATION/'w03_span_evidence.json').read_text());digest,spans=run_suite.HISTORICAL_EXECUTABLE_NEGATIVES[path.name]
+        self.assertEqual(run_suite.sha(path.read_bytes()),digest)
+        raw=x['negative']['raw_output'];self.assertEqual(run_suite.sha(raw.encode()),x['negative']['raw_sha256']);p=raw.replace('--> '+path.name+':','--> '+str(path)+':')
+        self.assertEqual(checked_summary(1,p,path,path.read_text(),True,10)['expected_rejections'],sorted(n for n,_,_ in spans))
+        with self.assertRaises(ValueError):checked_summary(1,p.replace(':13:13',':13:14',1),path,path.read_text(),True,10)
+        with self.assertRaises(ValueError):checked_summary(1,p.replace('10 verified','9 verified',1),path,path.read_text(),True,10)
+
+    def test_recorded_debit_sidecar_no_new_solver(self):
+        p=VERIFICATION/'w03_debit_sidecar_evidence.json';self.assertEqual(run_suite.sha(p.read_bytes()),run_suite.HISTORICAL_DEBIT_SIDECAR_SHA);x=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_debit_sidecar(x))
+        for change in [lambda d:d['source_free_post'].update({'producer.rs':'0'*64}),lambda d:d['manifest']['plan'].update(producer='0'*64),lambda d:d['runs']['consumer'].update(exit=1),lambda d:d['runs']['negative'].update(raw_sha256='0'*64),lambda d:d['controls'].remove('stale-lib')]:
+            bad=copy.deepcopy(x);change(bad);self.assertFalse(run_suite.check_recorded_debit_sidecar(bad))
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'

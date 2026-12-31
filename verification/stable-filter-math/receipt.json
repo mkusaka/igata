@@ -1,0 +1,137 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 6,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_dedup"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_sort"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_reverse_scan"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_signature_leak"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 26,
+          "name": "wrong_prefix_skip_matching_event"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 31,
+          "name": "wrong_signature_index"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 6
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 6
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 941,
+      "sha256": "a421af433c99fdf4c5c78fd16848e8b03354e282f144461ee228bbcf7ac2de1d"
+    },
+    "positive.rs": {
+      "bytes": 5012,
+      "sha256": "98d94a43936c22bc50c5c3c41cc789bddd1323c380634f0d353bbed17afd30ef"
+    }
+  },
+  "limits": [
+    "valid ordered append events and signature mapping are premises",
+    "no proof of actual module canonical parent traversal, repeated canonical mapping construction, validation, closure, observer or first-error selection",
+    "mathematical abstract integer indexes; actual implementation and resource/performance not proved"
+  ],
+  "prior_failed_positive": {
+    "accepted": false,
+    "assertion": "equal source index from equal prefixes missing explicit subrange index bridge",
+    "correction": "exact insertion of five proof-only facts immediately before same assertion; no contract, spec, negative or other source change",
+    "line": 90,
+    "negative_executed": false,
+    "negative_source_unchanged": true,
+    "raw": {
+      "bytes": 248,
+      "content": "ZXJyb3I6IGFzc2VydGlvbiBmYWlsZWQKICAtLT4gcG9zaXRpdmUucnM6OTA6MTYKICAgfAo5MCB8ICAgICAgICAgYXNzZXJ0KGFbcCBhcyBpbnRdPT1iW3AgYXMgaW50XSk7CiAgIHwgICAgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGFzc2VydGlvbiBmYWlsZWQKCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogNSB2ZXJpZmllZCwgMSBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byAxIHByZXZpb3VzIGVycm9yCgo=",
+      "encoding": "base64",
+      "sha256": "6cc7eac7626dfd1c77467c2eff8e40200a6f1dc6261040c3561954ae56dabbaf"
+    },
+    "source": {
+      "bytes": 4697,
+      "content": "dXNlIHZzdGQ6OnByZWx1ZGU6Oio7CnZlcnVzISB7CnB1YiB0eXBlIEFwcGVuZEV2ZW50PShpbnQsaW50KTsgLy8gc2lnbmF0dXJlIGluZGV4IGFuZCBpZCwgZHVwbGljYXRlIGV2ZW50cyBhbGxvd2VkCgpwdWIgb3BlbiBzcGVjIGZuIGV2ZW50X3ZhbGlkKGs6bmF0LHg6QXBwZW5kRXZlbnQpLT5ib29sIHsgMDw9eC4wPGsgfQpwdWIgb3BlbiBzcGVjIGZuIHZhbGlkX2V2ZW50cyhrOm5hdCxldjpTZXE8QXBwZW5kRXZlbnQ+KS0+Ym9vbCB7CiAgICBmb3JhbGx8aTppbnR8IDA8PWk8ZXYubGVuKCkgPT0+ICNbdHJpZ2dlcl0gZXZlbnRfdmFsaWQoayxldltpXSkKfQpwdWIgb3BlbiBzcGVjIGZuIGVtcHR5X2J1Y2tldHMoazpuYXQpLT5TZXE8U2VxPGludD4+IHsKICAgIFNlcTo6bmV3KGssfGk6aW50fCBTZXE6OjxpbnQ+OjplbXB0eSgpKQp9CnB1YiBvcGVuIHNwZWMgZm4gcHVzaF9ldmVudChiOlNlcTxTZXE8aW50Pj4seDpBcHBlbmRFdmVudCktPlNlcTxTZXE8aW50Pj4gewogICAgYi51cGRhdGUoeC4wLGJbeC4wXS5wdXNoKHguMSkpCn0KcHViIG9wZW4gc3BlYyBmbiBlYWdlcl9wcmVmaXgoazpuYXQsZXY6U2VxPEFwcGVuZEV2ZW50PixuOm5hdCktPlNlcTxTZXE8aW50Pj4KICAgIGRlY3JlYXNlcyBuCnsKICAgIGlmIG49PTAgeyBlbXB0eV9idWNrZXRzKGspIH0KICAgIGVsc2UgeyBwdXNoX2V2ZW50KGVhZ2VyX3ByZWZpeChrLGV2LChuLTEpIGFzIG5hdCksZXZbKG4tMSkgYXMgaW50XSkgfQp9CnB1YiBvcGVuIHNwZWMgZm4gc3RhYmxlX2ZpbHRlcl9wcmVmaXgoZXY6U2VxPEFwcGVuZEV2ZW50PixzOmludCxuOm5hdCktPlNlcTxpbnQ+CiAgICBkZWNyZWFzZXMgbgp7CiAgICBpZiBuPT0wIHsgU2VxOjplbXB0eSgpIH0KICAgIGVsc2UgaWYgZXZbKG4tMSkgYXMgaW50XS4wPT1zIHsKICAgICAgICBzdGFibGVfZmlsdGVyX3ByZWZpeChldixzLChuLTEpIGFzIG5hdCkucHVzaChldlsobi0xKSBhcyBpbnRdLjEpCiAgICB9IGVsc2UgeyBzdGFibGVfZmlsdGVyX3ByZWZpeChldixzLChuLTEpIGFzIG5hdCkgfQp9CnB1YiBvcGVuIHNwZWMgZm4gbWF0Y2hlc19wcm9qZWN0aW9uKGI6U2VxPFNlcTxpbnQ+PixldjpTZXE8QXBwZW5kRXZlbnQ+LG46bmF0LHM6aW50KS0+Ym9vbCB7CiAgICBiW3NdPT1zdGFibGVfZmlsdGVyX3ByZWZpeChldixzLG4pCn0KcHViIHByb29mIGZuIGxlbW1hX2FsbF9wcmVmaXhlcyhrOm5hdCxldjpTZXE8QXBwZW5kRXZlbnQ+LG46bmF0KQogICAgcmVxdWlyZXMgdmFsaWRfZXZlbnRzKGssZXYpLCBuPD1ldi5sZW4oKQogICAgZW5zdXJlcyBlYWdlcl9wcmVmaXgoayxldixuKS5sZW4oKT09aywKICAgICAgICAgICAgZm9yYWxsfHM6aW50fCAwPD1zPGsgPT0+ICNbdHJpZ2dlcl0gbWF0Y2hlc19wcm9qZWN0aW9uKGVhZ2VyX3ByZWZpeChrLGV2LG4pLGV2LG4scykKICAgIGRlY3JlYXNlcyBuCnsKICAgIGlmIG49PTAgewogICAgICAgIGFzc2VydCBmb3JhbGx8czppbnR8IDA8PXM8ayBpbXBsaWVzICNbdHJpZ2dlcl0gbWF0Y2hlc19wcm9qZWN0aW9uKGVhZ2VyX3ByZWZpeChrLGV2LG4pLGV2LG4scykgYnkgewogICAgICAgICAgICBhc3NlcnQoZW1wdHlfYnVja2V0cyhrKVtzXT09U2VxOjo8aW50Pjo6ZW1wdHkoKSk7CiAgICAgICAgfQogICAgfSBlbHNlIHsKICAgICAgICBsZXQgcHJldj0obi0xKSBhcyBuYXQ7CiAgICAgICAgbGVtbWFfYWxsX3ByZWZpeGVzKGssZXYscHJldik7CiAgICAgICAgbGV0IGI9ZWFnZXJfcHJlZml4KGssZXYscHJldik7CiAgICAgICAgbGV0IHg9ZXZbcHJldiBhcyBpbnRdOwogICAgICAgIGxldCBuZXh0PWVhZ2VyX3ByZWZpeChrLGV2LG4pOwogICAgICAgIGFzc2VydChldmVudF92YWxpZChrLHgpKTsKICAgICAgICBhc3NlcnQobmV4dC5sZW4oKT09ayk7CiAgICAgICAgYXNzZXJ0IGZvcmFsbHxzOmludHwgMDw9czxrIGltcGxpZXMgI1t0cmlnZ2VyXSBtYXRjaGVzX3Byb2plY3Rpb24obmV4dCxldixuLHMpIGJ5IHsKICAgICAgICAgICAgYXNzZXJ0KG1hdGNoZXNfcHJvamVjdGlvbihiLGV2LHByZXYscykpOwogICAgICAgICAgICBpZiBzPT14LjAgewogICAgICAgICAgICAgICAgYXNzZXJ0KG5leHRbc109PWJbc10ucHVzaCh4LjEpKTsKICAgICAgICAgICAgfSBlbHNlIHsKICAgICAgICAgICAgICAgIGFzc2VydChuZXh0W3NdPT1iW3NdKTsKICAgICAgICAgICAgfQogICAgICAgIH0KICAgIH0KfQpwdWIgcHJvb2YgZm4gbGVtbWFfZmlsdGVyX2NvbmNhdGVuYXRpb24oYTpTZXE8QXBwZW5kRXZlbnQ+LGI6U2VxPEFwcGVuZEV2ZW50PixzOmludCxuOm5hdCkKICAgIHJlcXVpcmVzIG48PWIubGVuKCkKICAgIGVuc3VyZXMgc3RhYmxlX2ZpbHRlcl9wcmVmaXgoYStiLHMsYS5sZW4oKStuKQogICAgICAgICAgICA9PXN0YWJsZV9maWx0ZXJfcHJlZml4KGEscyxhLmxlbigpKStzdGFibGVfZmlsdGVyX3ByZWZpeChiLHMsbikKICAgIGRlY3JlYXNlcyBuCnsKICAgIGlmIG49PTAgewogICAgICAgIGFzc2VydChhLnN1YnJhbmdlKDAsYS5sZW4oKSBhcyBpbnQpID1+PSBhKTsKICAgICAgICBhc3NlcnQoKGErYikuc3VicmFuZ2UoMCxhLmxlbigpIGFzIGludCkgPX49IGEpOwogICAgICAgIGxlbW1hX2ZpbHRlcl91bmNoYW5nZWRfcHJlZml4KGEsYStiLHMsYS5sZW4oKSk7CiAgICAgICAgYXNzZXJ0KHN0YWJsZV9maWx0ZXJfcHJlZml4KGEscyxhLmxlbigpKStTZXE6OjxpbnQ+OjplbXB0eSgpID1+PSBzdGFibGVfZmlsdGVyX3ByZWZpeChhLHMsYS5sZW4oKSkpOwogICAgfSBlbHNlIHsKICAgICAgICBsZXQgcHJldj0obi0xKSBhcyBuYXQ7CiAgICAgICAgbGVtbWFfZmlsdGVyX2NvbmNhdGVuYXRpb24oYSxiLHMscHJldik7CiAgICAgICAgYXNzZXJ0KChhK2IpWyhhLmxlbigpK3ByZXYpIGFzIGludF09PWJbcHJldiBhcyBpbnRdKTsKICAgICAgICBpZiBiW3ByZXYgYXMgaW50XS4wPT1zIHsKICAgICAgICAgICAgbGV0IHg9c3RhYmxlX2ZpbHRlcl9wcmVmaXgoYSxzLGEubGVuKCkpOwogICAgICAgICAgICBsZXQgeT1zdGFibGVfZmlsdGVyX3ByZWZpeChiLHMscHJldik7CiAgICAgICAgICAgIGxldCB6PWJbcHJldiBhcyBpbnRdLjE7CiAgICAgICAgICAgIGFzc2VydCgoeCt5KS5wdXNoKHopID1+PSB4K3kucHVzaCh6KSk7CiAgICAgICAgfQogICAgfQp9CnB1YiBwcm9vZiBmbiBsZW1tYV9maWx0ZXJfdW5jaGFuZ2VkX3ByZWZpeChhOlNlcTxBcHBlbmRFdmVudD4sYjpTZXE8QXBwZW5kRXZlbnQ+LHM6aW50LG46bmF0KQogICAgcmVxdWlyZXMgbjw9YS5sZW4oKSxuPD1iLmxlbigpLGEuc3VicmFuZ2UoMCxuIGFzIGludCk9PWIuc3VicmFuZ2UoMCxuIGFzIGludCkKICAgIGVuc3VyZXMgc3RhYmxlX2ZpbHRlcl9wcmVmaXgoYSxzLG4pPT1zdGFibGVfZmlsdGVyX3ByZWZpeChiLHMsbikKICAgIGRlY3JlYXNlcyBuCnsKICAgIGlmIG4+MCB7CiAgICAgICAgbGV0IHA9KG4tMSkgYXMgbmF0OwogICAgICAgIGFzc2VydChhW3AgYXMgaW50XT09YltwIGFzIGludF0pOwogICAgICAgIGFzc2VydChhLnN1YnJhbmdlKDAscCBhcyBpbnQpID1+PSBiLnN1YnJhbmdlKDAscCBhcyBpbnQpKTsKICAgICAgICBsZW1tYV9maWx0ZXJfdW5jaGFuZ2VkX3ByZWZpeChhLGIscyxwKTsKICAgIH0KfQpwdWIgb3BlbiBzcGVjIGZuIHdpdG5lc3MoKS0+U2VxPEFwcGVuZEV2ZW50PiB7CiAgICBzZXEhWygyaW50LDlpbnQpLCgxaW50LDQyaW50KSwoMmludCwyaW50KSwoMmludCw5aW50KSwoMWludCwzaW50KSwoMmludCw3aW50KV0KfQpwdWIgcHJvb2YgZm4gbGVtbWFfbm9udmFjdW91c19vcmRlcmVkX3dpdG5lc3MoKQogICAgZW5zdXJlcyB2YWxpZF9ldmVudHMoMyx3aXRuZXNzKCkpLAogICAgICAgICAgICBzdGFibGVfZmlsdGVyX3ByZWZpeCh3aXRuZXNzKCksMiw2KT09c2VxIVs5aW50LDJpbnQsOWludCw3aW50XSwKICAgICAgICAgICAgc3RhYmxlX2ZpbHRlcl9wcmVmaXgod2l0bmVzcygpLDEsNik9PXNlcSFbNDJpbnQsM2ludF0sCiAgICAgICAgICAgIHN0YWJsZV9maWx0ZXJfcHJlZml4KHdpdG5lc3MoKSwwLDYpPT1TZXE6OjxpbnQ+OjplbXB0eSgpLAogICAgICAgICAgICBlYWdlcl9wcmVmaXgoMyx3aXRuZXNzKCksNilbMl09PXNlcSFbOWludCwyaW50LDlpbnQsN2ludF0KewogICAgbGV0IGV2PXdpdG5lc3MoKTsKICAgIGFzc2VydCBmb3JhbGx8aTppbnR8IDA8PWk8ZXYubGVuKCkgaW1wbGllcyAjW3RyaWdnZXJdIGV2ZW50X3ZhbGlkKDMsZXZbaV0pIGJ5IHsKICAgICAgICBpZiBpPT0wIHx8IGk9PTIgfHwgaT09MyB8fCBpPT01IHsgYXNzZXJ0KGV2W2ldLjA9PTIpOyB9CiAgICAgICAgZWxzZSB7IGFzc2VydChpPT0xIHx8IGk9PTQpOyBhc3NlcnQoZXZbaV0uMD09MSk7IH0KICAgIH0KICAgIHJldmVhbF93aXRoX2Z1ZWwoc3RhYmxlX2ZpbHRlcl9wcmVmaXgsNyk7CiAgICBhc3NlcnQoc3RhYmxlX2ZpbHRlcl9wcmVmaXgoZXYsMiw2KSA9fj0gc2VxIVs5aW50LDJpbnQsOWludCw3aW50XSk7CiAgICBhc3NlcnQoc3RhYmxlX2ZpbHRlcl9wcmVmaXgoZXYsMSw2KSA9fj0gc2VxIVs0MmludCwzaW50XSk7CiAgICBhc3NlcnQoc3RhYmxlX2ZpbHRlcl9wcmVmaXgoZXYsMCw2KSA9fj0gU2VxOjo8aW50Pjo6ZW1wdHkoKSk7CiAgICBsZW1tYV9hbGxfcHJlZml4ZXMoMyxldiw2KTsKICAgIGFzc2VydChtYXRjaGVzX3Byb2plY3Rpb24oZWFnZXJfcHJlZml4KDMsZXYsNiksZXYsNiwyKSk7Cn0KfSAvLyB2ZXJ1cwo=",
+      "encoding": "base64",
+      "sha256": "a9355a9257c5eace142c8eaefee26860db5870d9e8deda36fb837652af4d1755"
+    },
+    "summary": [
+      5,
+      1
+    ]
+  },
+  "properties": [
+    "for any admissible finite append-event sequence, eager bucket prefix equals stable filter-prefix for every valid signature",
+    "filter concatenation over ordered segments preserves output sequence",
+    "equal prefixes imply equal filter prefixes",
+    "concrete duplicate event witness [9,2,9,7] and independent other/empty buckets"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 2213,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZGVkdXAoKQogIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgc3RhYmxlX2ZpbHRlcl9wcmVmaXgod2l0bmVzcygpLDIsNik9PXNlcSFbOWludCwyaW50LDdpbnRdCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHViIHByb29mIGZuIHdyb25nX3NvcnQoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMSB8ICAgICBlbnN1cmVzIHN0YWJsZV9maWx0ZXJfcHJlZml4KHdpdG5lc3MoKSwyLDYpPT1zZXEhWzJpbnQsN2ludCw5aW50LDlpbnRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNjoxMwogICB8CjE1IHwgcHViIHByb29mIGZuIHdyb25nX3JldmVyc2Vfc2NhbigpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTYgfCAgICAgZW5zdXJlcyBzdGFibGVfZmlsdGVyX3ByZWZpeCh3aXRuZXNzKCksMiw2KT09c2VxIVs3aW50LDlpbnQsMmludCw5aW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjE6MTMKICAgfAoyMCB8IHB1YiBwcm9vZiBmbiB3cm9uZ19zaWduYXR1cmVfbGVhaygpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMSB8ICAgICBlbnN1cmVzIHN0YWJsZV9maWx0ZXJfcHJlZml4KHdpdG5lc3MoKSwyLDYpPT1zZXEhWzlpbnQsNDJpbnQsMmludCw5aW50LDNpbnQsN2ludF0KICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjY6MTMKICAgfAoyNSB8IHB1YiBwcm9vZiBmbiB3cm9uZ19wcmVmaXhfc2tpcF9tYXRjaGluZ19ldmVudCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyNiB8ICAgICBlbnN1cmVzIHN0YWJsZV9maWx0ZXJfcHJlZml4KHdpdG5lc3MoKSwyLDUpPT1zdGFibGVfZmlsdGVyX3ByZWZpeCh3aXRuZXNzKCksMiw2KQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjMxOjEzCiAgIHwKMzAgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfc2lnbmF0dXJlX2luZGV4KCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQozMSB8ICAgICBlbnN1cmVzIGV2ZW50X3ZhbGlkKDMsKDNpbnQsOWludCkpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA2IHZlcmlmaWVkLCA2IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDYgcHJldmlvdXMgZXJyb3JzCgo=",
+      "encoding": "base64",
+      "sha256": "cb5949d1b8348dd3dfed8620bfd9cf29699ddc6f0a1ed4aa83a7a50a70ddede1"
+    },
+    "positive.log": {
+      "bytes": 44,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA2IHZlcmlmaWVkLCAwIGVycm9ycwo=",
+      "encoding": "base64",
+      "sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8096440,
+    "mem_available_kib_before": 8173852,
+    "scratch_after_bytes": 8210,
+    "tmp_free_after": 4323307520,
+    "tmp_free_before": 4323319808,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent conditional abstract ordered append-event bucket prefix and stable filter equality; no actual canonical parent traversal, selected event extraction, compiler, runtime, IO, observer/error equivalence, or performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}
