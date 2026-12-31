@@ -73,10 +73,15 @@ def exact_fuel_shape(guest):
     need('self.rt.tick(1)?;\n                match self.invoke_import' in lib and 'self.rt.tick(0)?;' in lib,'exact native host import fuel/tail guard differs')
     return {'export_index':i,'part':p.name,'dispatcher_sha256':hashlib.sha256(body.encode()).hexdigest(),'caller_ticks':[3,1],'host_tick':1,'total_success_fuel':5}
 
-def actual_graph(log,guest,count):
+def actual_graph(log,guest,count,observation=None):
     m=json.loads(log);names=sorted(x['name'] for x in m['packages'])
     want=['igata-guest'] if count<=1 else sorted(['igata-guest','igata-support']+[f'igata-group{i}' for i in range(count)])
-    need(names==want and all(x['source'] is None and Path(x['manifest_path']).resolve().is_relative_to(guest.resolve()) for x in m['packages']),'generated ordinary nonlocal/incorrect graph')
+    local=[x['source'] is None and Path(x['manifest_path']).resolve().is_relative_to(guest.resolve()) for x in m['packages']]
+    if observation is not None:
+        # No manifest path or arbitrary package name in the compact diagnostic.
+        observation.update(expected=want,actual=[x if re.fullmatch(r'igata-(?:guest|support|group\d{1,3})',x) else '<unexpected>' for x in names],
+                           package_count=len(names),local_count=sum(local),all_local=all(local))
+    need(names==want and all(local),'generated ordinary nonlocal/incorrect graph')
     return names
 
 def main():
@@ -149,7 +154,8 @@ def main():
         # Candidate actual generated fixture compilation and normal Cargo.
         def generate(label,wat,profile,groups):
             guest=scratch/('guest-'+label)
-            runner.run(label+'-generate',[compiler,'compile',wat,'-o',guest,'--wasm-profile',profile,'--split-crates',str(groups),'--jobs','1'],env=env,timeout=120)
+            flags=['--split','1'] if groups==3 else []
+            runner.run(label+'-generate',[compiler,'compile',wat,'-o',guest,'--wasm-profile',profile,'--split-crates',str(groups),'--jobs','1',*flags],env=env,timeout=120)
             return guest
         def support(guest):
             return '\n'.join(p.read_text() for p in [guest/'src/lib.rs',guest/'src/support.rs'] if p.is_file())
@@ -157,7 +163,9 @@ def main():
             (guest/'src/main.rs').write_bytes(driver.read_bytes())
             runner.run(label+'-lock',['cargo','generate-lockfile','--offline','--manifest-path',guest/'Cargo.toml'],env=env,timeout=60)
             _,metadata=runner.run(label+'-metadata',['cargo','metadata','--locked','--offline','--format-version','1','--manifest-path',guest/'Cargo.toml'],env=env,timeout=60)
-            names=actual_graph(metadata.read_text(),guest,count)
+            observations=result.setdefault('graph_observations',{})
+            observations[label]={}
+            names=actual_graph(metadata.read_text(),guest,count,observations[label])
             before=manifest(guest)
             gt=scratch/('target-'+label)
             step,_=runner.run(label+'-ordinary',['cargo','run','--locked','--offline','--quiet','-j1','--manifest-path',guest/'Cargo.toml','--target-dir',gt],env=env,timeout=180,target_limit=gt)
@@ -232,6 +240,10 @@ def main():
         need(size+(out/'artifact-manifest.json').stat().st_size<=guard.MAX_ARTIFACT,'wide raw artifact exceeds approved bound')
         compact={k:result.get(k) for k in ('status','candidate_adopted','candidate_tree','compiler_sha256','valid_negative_inputs','arity_negative','failure')}
         compact['cases']={k:{'exit':v['exit'],'full_type_map':v['full_type_map'],'packages':len(v['packages'])} for k,v in result['cases'].items()}
+        graph=result.get('graph_observations',{})
+        if graph:
+            # One last observed graph and the required positive split graph.
+            compact['graph_summary']={k:graph[k] for k in dict.fromkeys(['positive-3',list(graph)[-1]]) if k in graph}
         compact['regression']={k:{f:v[f] for f in ('passed','ignored','existing_integration_count','full_library_count','actual_pass','compile_fail_controls','lock_sha256','api_sha256','wasm_sha256','package_sha256') if f in v} for k,v in result['regression'].items()}
         line='IGATA_WIDE_CALLBACK_RESULT '+json.dumps(compact,separators=(',',':'))
         need(len(line.encode())<=4096,'compact result exceeds bound');print(line,flush=True)

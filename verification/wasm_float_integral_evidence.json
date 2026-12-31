@@ -1,0 +1,131 @@
+{
+  "status": "verified_independent_float_integral_rounding_exact_encoding_and_totality",
+  "scope": "All finite f32/f64 toward ceil/floor/trunc/nearest-even integer magnitude, sign preservation including negative zero, exact representable encoding of result, rational nearest-even round of that integral result unique, ordinary/deterministic NaN policy and infinity preservation, admissible result exists for all bit patterns. Native/actual emitted float rounding, sqrt, SIMD and whole compiler refinement separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_conversion.rs": {
+      "sha256": "2ef3992ddca9091b16efe6b4a6b1345ce29497783e308ff2d6a4742a681aec9b"
+    }
+  },
+  "base_verified_obligations": 413,
+  "base_historical_receipt": "verification/wasm_float_conversion_evidence.json",
+  "new_verified_obligations": 13,
+  "initial_positive_failed_attempt": {
+    "source_sha256": "8a296d40c619a49d7355580185f24ed080897d8ebc1798efd74d059076c5a06f",
+    "verified": 425,
+    "errors": 1,
+    "exit": 1,
+    "log_sha256": "7e956b5d72bb624c5eecf437fd19a2e6c6b04658c0ebe201765660f7b92d3cd9",
+    "diagnostic": "lemma_integral_round_total existential witness postcondition",
+    "resolution": "Explicit concrete permitted result in NaN, infinite and finite branches; contracts unchanged. Initial transport interruption necessitated same-source raw diagnostic replay."
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_float_integral.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_float_integral.rs"
+    ],
+    "sha256": "a9d12efdbd3b055667fb9a04c92a5a731b2125cd3c19642a61a1a0d77042ee8a",
+    "verified": 426,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "58bca82fe2d064848eb0475ad8638abf835d5550bd49b4083744e61719e66d2b"
+  },
+  "initial_negative_failed_attempt": {
+    "source_sha256": "03f269bbf572294696ec7da2eca60f7bef1db582cc41e07b56345b9095c46d34",
+    "verified": 431,
+    "errors": 9,
+    "exit": 1,
+    "log_sha256": "ac8a9d03c35da5d992b3c4387065d4b76aff0c06bb5ef9cba907cca09e990457",
+    "intended_postconditions": 8,
+    "unrelated_assertions": 2,
+    "accepted": false,
+    "resolution": "Explicit dyadic powers (2^22*2^126 and 2^21*2^127) and concrete significand/exponent arithmetic prove same -1.5/+2.5 fixture; false contracts unchanged."
+  },
+  "negative_acceptance": "exit1 exactly eight intended false postconditions, zero unrelated errors; no timeout/unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_float_integral_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_integral_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_float_integral_negative.rs"
+      ],
+      "sha256": "ca6cfda07a272aa103e750740f1934e376f886c943f10a1866e60ad4ac0c8588",
+      "verified": 434,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "ec0f56cea44c1ae542fcc69f355b4ff7bfb60b354dfd6785d117f5f5e1e69032",
+      "extra_fixture_or_witness_checks": 8,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

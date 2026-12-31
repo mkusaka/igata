@@ -1,4 +1,4 @@
-# Inert template. The sole integrator may activate the approved one-run path.
+# Inert template. One approved split-fixture graph correction after the first terminal failure.
 name: Wide callback experimental actual gate
 on:
   push:

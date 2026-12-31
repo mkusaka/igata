@@ -42,7 +42,19 @@ class Strict(unittest.TestCase):
     def test_graph(self):
         with tempfile.TemporaryDirectory() as temp:
             p=Path(temp);m={'packages':[{'name':'igata-guest','source':None,'manifest_path':str(p/'Cargo.toml')}]}
-            self.assertEqual(run.actual_graph(json.dumps(m),p,0),['igata-guest'])
+            observation={}
+            self.assertEqual(run.actual_graph(json.dumps(m),p,0,observation),['igata-guest'])
+            self.assertEqual(observation,{'expected':['igata-guest'],'actual':['igata-guest'],'package_count':1,'local_count':1,'all_local':True})
+            m3={'packages':[{'name':n,'source':None,'manifest_path':str(p/n/'Cargo.toml')} for n in ('igata-guest','igata-support','igata-group0','igata-group1','igata-group2')]}
+            self.assertEqual(len(run.actual_graph(json.dumps(m3),p,3)),5)
+            missing={'packages':m3['packages'][:-1]}
+            observation={}
+            with self.assertRaises(RuntimeError):run.actual_graph(json.dumps(missing),p,3,observation)
+            self.assertEqual(observation['package_count'],4)
+            self.assertEqual(observation['local_count'],4)
+            m3['packages'][0]['name']='unexpected-package'
+            with self.assertRaises(RuntimeError):run.actual_graph(json.dumps(m3),p,3,observation)
+            self.assertIn('<unexpected>',observation['actual'])
             m['packages'][0]['source']='registry'
             with self.assertRaises(RuntimeError):run.actual_graph(json.dumps(m),p,0)
             m['packages'][0]['source']=None;m['packages'][0]['manifest_path']=str(p.parent/'Cargo.toml')

@@ -1,0 +1,15 @@
+{
+  "README.md": "f19a109e4fa6b3888dc5a295ef4f2fd6f77fd29cf34e7d843bacfd810ce65c1b",
+  "actual-partial-stage-receipt.json": "b5db28610bf1958e2078aef8dfa4cc76fd0f7143ee28ced645544dbb6b131157",
+  "candidate.patch": "35c0a44fef8805cdad75579adbeeabd7390107421511113ceab8dc5616d2138b",
+  "failure-observer-synthetic-receipt.json": "eadb94e5e40100a5cdfdddb5a19b74c80c8bdf7b9fe335fb0df0d6fcd7596cb4",
+  "failure-receipt.py": "f1dab409a55dc629c8fe1352dcad83ca30b77d79486d127eae1e2e8867ffbe4d",
+  "guard.py": "f7c556e6429c736afa7487ee3fe3c4da682e3ed8ef45e83738f88cbc3de02aff",
+  "run.py": "b541d37455d8ac4b9d97619549be38de6a7a0f2206061bb3ef4489029bc2a448",
+  "source-pins.json": "21094a29e06046f42692477969683daab2b6cc134b7b23efd210cf5c7c660c3f",
+  "success-report.py": "02297cbd529e7a314071ca358b4d05d35296acc7cfc58e6b5e03e09e6fa466c4",
+  "synthetic-receipt.json": "e6b30e919b23caa4ab0f8eea6056b7049ca909090e9c5fa6889a6c12c868730b",
+  "synthetic.py": "77cc548a34c705abd2a0eb92980da521a0c25698d4a529e4a89ad3afeded2e75",
+  "test-failure-receipt.py": "a10ff5135affedd4571d64d60f562e4eccb10d0ad16e7ce1bad9e058993a3b2f",
+  "workflow.yml": "892c7769319792f421e2987121d31ed7e19f5dde33778e49f8bea478355b216c"
+}
