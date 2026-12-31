@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10),('ssa-writeback-math',18),('ssa-schedule-math',26),('live-dag-math',5),('closure-math',12)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10),('ssa-writeback-math',18),('ssa-schedule-math',26),('live-dag-math',5),('closure-math',12),('worklist-dag-math',22),('bounded-completion-math',26)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math','ssa-schedule-math','live-dag-math','closure-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math','ssa-schedule-math','live-dag-math','closure-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math','ssa-schedule-math','live-dag-math','closure-math','worklist-dag-math','bounded-completion-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math','ssa-schedule-math','live-dag-math','closure-math','worklist-dag-math','bounded-completion-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
@@ -445,6 +445,28 @@ class Checks(unittest.TestCase):
                 for bad in (raw.replace(':13',':14',1),raw.replace('9 errors','8 errors',1),raw.replace('postcondition not satisfied','assertion failed',1)):
                     with self.assertRaises(ValueError):checked_summary(1,bad,path,path.read_text(),True,218)
         with self.assertRaises(ValueError):run_suite.expected_negative_functions(path,path.read_text()+'\n')
+
+    def test_exact_resolved_ref_concat_footer_receipt(self):
+        import base64
+        q=VERIFICATION/'verus'/'mixed-ref-concat-registry-evidence.json'
+        self.assertEqual(run_suite.sha(q.read_bytes()),'8a37497af4064bc647a2e28d7dad030ff8255118c838b30967189efd5da32b27')
+        x=json.loads(q.read_text());path=VERIFICATION/'wasm_simd_resolved_ref_memory_concat_negative.rs'
+        dg,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
+        self.assertEqual(dg,run_suite.sha(path.read_bytes()))
+        self.assertEqual(list(spans),[tuple(y) for y in x['exact_spans']])
+        self.assertEqual(run_suite.sha((VERIFICATION/'wasm_simd_resolved_ref_memory_concat_evidence.json').read_bytes()),x['evidence_sha256'])
+        for k,run in x['recorded_raw_logs'].items():
+            b=base64.b64decode(run['base64'],validate=True);self.assertEqual(len(b),run['bytes']);self.assertEqual(run_suite.sha(b),run['sha256'])
+            target=path if k=='negative' else VERIFICATION/'wasm_simd_resolved_ref_memory_concat.rs'
+            raw=b.decode().replace('--> '+target.name+':','--> '+str(target)+':')
+            got=checked_summary(run['exit'],raw,target,target.read_text(),k=='negative',236)
+            self.assertEqual((got['verified'],got['errors']),(run['verified'],run['errors']))
+            if k=='negative':
+                self.assertEqual(got['expected_rejections'],sorted(n for n,_,_ in spans))
+                self.assertTrue(raw.rstrip().endswith('verification results:: 236 verified, 7 errors\n'+x['only_ordinary_terminal_footer']))
+                self.assertEqual(raw.count('error: aborting due to'),1)
+                for bad in (raw.replace(':13',':14',1),raw.replace('7 errors','6 errors',1),raw.replace('postcondition not satisfied','assertion failed',1)):
+                    with self.assertRaises(ValueError):checked_summary(1,bad,path,path.read_text(),True,236)
 
     def test_complete_extension_negative_source_inventory(self):
         import ast

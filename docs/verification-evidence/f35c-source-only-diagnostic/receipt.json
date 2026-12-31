@@ -1,0 +1,19 @@
+{
+  "scope": "source-only finite stage diagnostic projection; exact existing strict parser and structured withholding unchanged, no new actual or acceptance",
+  "original_structured_attempt_failure_sha256": "ecfbe613a871b072018ad9d338fc5c587ca8aa91fd003985e8d65c19fcae2100",
+  "files": {
+    "diagnostic.py": "31109db6b5a51cf4a2584d66a21a79671e8bf66c3498d1df94792577483cf717",
+    "test_diagnostic.py": "50e52c8e2e82a582f29df8f32f2060fa978434b7a36e14bff0ce5a17e7d568b3"
+  },
+  "synthetic_observed": {
+    "no_new_acceptance": true,
+    "positive_observation_only": 1,
+    "status": "synthetic_diagnostic_projection_not_actual_kani",
+    "strict_actual_synthetic_parser_refusals": 5,
+    "synthetic_substage_exception_refusals": 7,
+    "unknown_no_disclosure": 1
+  },
+  "synthetic_stdout_sha256": "2ddb266e9c231bd9ad25a782227e62f48e8905d7e820bebd815902b9e5bf1d8a",
+  "original_unsafe_raw_accessed": false,
+  "actual_new_kani_executed": false
+}

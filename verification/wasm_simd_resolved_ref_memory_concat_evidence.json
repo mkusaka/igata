@@ -1,0 +1,204 @@
+{
+  "status": "verified_independent_resolved_ref_memory_prefix_suffix_composition",
+  "scope": "Independent exact finite source concatenation and index rebasing over admitted resolved typed-reference and mixed SIMD memory source instructions. Arbitrary left/right sequences: left failure retained identically and suffix not executed; left success evaluates right from the exact completed state with right-local failure index shifted by start+left length. Right failure first prefix exactly completes its before-state; prior Store writes, heap/local identity and exact PC retained. Concrete full vector write then ref.cast failure with arbitrary appended suffix; no rollback or false resumed execution. No actual compiler, Wasm validation, native Instance/GC allocation/ABI/locks/fuel/resource refinement, or general compiler theorem.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Pure composition of already verified resolved-ref and mixed SIMD-memory source chain; preserves exact existing semantics, no new instruction or validation claim."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_memory.rs": {
+      "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    },
+    "verification/wasm_simd_mixed_memory_steps.rs": {
+      "sha256": "e2c269fa06d7f83e647edcde1b6088cf90bf6c973e4d6cb0b8ef50ad8c28d414"
+    },
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_simd_mixed_typed_ref_steps.rs": {
+      "sha256": "b4b18da1592ca88aaed2c74eb99f839eb33c43682cb1b8d4845c04cd3cb0942a"
+    },
+    "verification/wasm_simd_resolved_ref_memory_chain.rs": {
+      "sha256": "80fb73ba1a7ac92502cc159544091845068e400d66cecd317967fa7de73e3d33"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_resolved_ref_memory_chain_evidence.json",
+  "base_verified_obligations": 230,
+  "observed_additional_logical_obligations": 6,
+  "historical_failed_attempts": [
+    {
+      "positive_source_sha256": "2dc4957a3ea21f56d56a4c8897949f05e0bca34a410dc17155bed4b2a13f5f37",
+      "positive_log_sha256": "73f52d57be3a7edaede0e83361d2571f6629cdd183a833ebee51cb8b3a2fd6dd",
+      "positive_exit": 0,
+      "positive_verified": 236,
+      "positive_errors": 0,
+      "negative_source_sha256": "9aef013ab74cbeb245e5888f7829ec7ef09f85e523fcb36db0b3b3dc7b36c30c",
+      "negative_log_sha256": "47d28fb2566e6a02f4a6e31deaf2b7a3032f94b524bf7611a0c64ee8c5afdbf8",
+      "negative_exit": 1,
+      "negative_verified": null,
+      "negative_errors": null,
+      "error": "Nested module resolving from negative crate failed before solver (E0583 and cascaded resolution errors).",
+      "correction": "Add explicit path attribute to same imported chain module in positive source; no proof/semantic contract change. Re-run positive."
+    },
+    {
+      "positive_source_sha256": "5a02431d1a1899f03a4ba2101c852cbb6746363b92e61817041a213144033329",
+      "negative_source_sha256": "9aef013ab74cbeb245e5888f7829ec7ef09f85e523fcb36db0b3b3dc7b36c30c",
+      "negative_log_sha256": "a3b9c4a7c17adcc7e1338defa871fcb2d37332f3f2cd704ebeb8c83493b3d37b",
+      "negative_exit": 1,
+      "negative_verified": null,
+      "negative_errors": null,
+      "error": "One matches! macro expanded Seq addition and nat outside spec context, compiler E0369/E0308 before solver.",
+      "compiler_long_type_sha256": "6a5e952d1aac63da3a2c82a238bfca8abef5ecfef58a80a19f71baf9ad6d4f47",
+      "correction": "Equivalent explicit Verus match returning true for Done and false otherwise; unchanged false postcondition meaning. Preserve source and raw failure."
+    },
+    {
+      "negative_source_sha256": "fcbd13aa1aae90ce7d7c63cae8a9f2bc3587a27c512fb50bbba1455965fb13b8",
+      "negative_log_sha256": "703be85c10dbaf1083dfc3cf5b85a243c8227cafdc20f52d09da8c3c573a8fd7",
+      "negative_exit": 1,
+      "negative_verified": 236,
+      "negative_errors": 7,
+      "initial_wrapper_strict_acceptance": false,
+      "error": "Initial wrapper treated normal exact-count terminal abort footer as eighth semantic error. Independent read-only validation of same raw bytes required exactly seven named postcondition diagnostic spans followed by matching terminal seven-error count footer, no other error/warning/recommendation. No rerun or source change.",
+      "corrected_read_only_gate": true
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_resolved_ref_memory_concat.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_resolved_ref_memory_concat.rs"
+    ],
+    "sha256": "5a02431d1a1899f03a4ba2101c852cbb6746363b92e61817041a213144033329",
+    "verified": 236,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "dae76c5d834ec522078c681c3b3f6343fbbd5c63920078ee74344da8472bd12b",
+    "guard": {
+      "start_tmpfs": 4306042880,
+      "min_tmpfs": 4306030592,
+      "min_normalfs": 4510064640,
+      "min_mem_available": 7697383424,
+      "wall_seconds": 19.285,
+      "stop": null
+    }
+  },
+  "negative_acceptance": "Actual Verus exit1, exactly seven named incorrect postconditions and terminal exact-count summary/footer only; no other errors, warnings, recommendations, timeout, unknown or rlimit. Includes concrete prior write, shifted first-failure index and no suffix after failed left.",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_resolved_ref_memory_concat_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_resolved_ref_memory_concat_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_resolved_ref_memory_concat_negative.rs"
+      ],
+      "sha256": "fcbd13aa1aae90ce7d7c63cae8a9f2bc3587a27c512fb50bbba1455965fb13b8",
+      "verified": 236,
+      "errors": 7,
+      "exit": 1,
+      "log_sha256": "703be85c10dbaf1083dfc3cf5b85a243c8227cafdc20f52d09da8c3c573a8fd7",
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_right_failure_index_is_local",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_right_failure_index_ignores_left_length",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_right_failure_rolls_back_left_write",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_failed_left_executes_suffix",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_failed_left_moves_failure_index",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_rebase_mutates_before_state",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_right_failure_prefix_is_not_completed",
+          "line": 28,
+          "column": 13
+        }
+      ],
+      "guard": {
+        "start_tmpfs": 4305731584,
+        "min_tmpfs": 4305719296,
+        "min_normalfs": 4510064640,
+        "min_mem_available": 7670874112,
+        "wall_seconds": 20.391,
+        "stop": null
+      }
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false,
+  "resource_guard": {
+    "fresh_tmpfs_min_bytes": 4305453056,
+    "continuous_tmpfs_min_bytes": 4303355904,
+    "normalfs_min_bytes": 4509715661,
+    "mem_available_must_exceed_bytes": 4294967296,
+    "one_thread": true,
+    "solver_timeout_seconds": 120,
+    "no_new_large_artifacts": true
+  }
+}

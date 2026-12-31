@@ -1,0 +1,405 @@
+{
+  "actual_full_total": {
+    "admitted": 221617,
+    "dead": 0,
+    "delta": 5256036,
+    "newAdd": 40909,
+    "old": 54627946,
+    "oldAdd": 40909,
+    "projected": 59883982,
+    "regions": 442614
+  },
+  "actual_full_workloads": [
+    {
+      "actualGap": 1291367,
+      "admitted": 58137,
+      "bodySha": "c76dba2153055138fc97ded1ecd03dcaaa4b7aefcd80352312b40fd32dd84214",
+      "dead": 0,
+      "delta": 1426736,
+      "name": "mpy",
+      "newAdd": 6441,
+      "old": 12464667,
+      "oldAdd": 6441,
+      "projected": 13891403,
+      "projectedGap": 2718103,
+      "regions": 101505,
+      "tree": "8b1cb6bc4a18bd849086db86c185717a391aea8d2b153e7494a2718d34190863",
+      "wasm": 1117330
+    },
+    {
+      "actualGap": 934471,
+      "admitted": 50370,
+      "bodySha": "669b075b8919a6810fadb7a52294c49eb8e9e3ab458bc7737c2b76106953a1b1",
+      "dead": 0,
+      "delta": 1129147,
+      "name": "qjs",
+      "newAdd": 12270,
+      "old": 12453661,
+      "oldAdd": 12270,
+      "projected": 13582808,
+      "projectedGap": 2063618,
+      "regions": 103249,
+      "tree": "755556fdcb5d70ca2d4d3525ab71c6abc3d2d102d051105e3d67875723ecbdc1",
+      "wasm": 1151919
+    },
+    {
+      "actualGap": 0,
+      "admitted": 38679,
+      "bodySha": "41ab206cdc6d4ad98dc7d048cffb5a0dfc8e0b4cb70f304d555b08b92c172b69",
+      "dead": 0,
+      "delta": 910302,
+      "name": "graphviz",
+      "newAdd": 7281,
+      "old": 14345660,
+      "oldAdd": 7281,
+      "projected": 15255962,
+      "projectedGap": 183002,
+      "regions": 112790,
+      "tree": "f7150d5f9707a0e0a5c27da115e13f3c56c0389fcfba20cd5246b91a574fc154",
+      "wasm": 1507296
+    },
+    {
+      "actualGap": 1329224,
+      "admitted": 56192,
+      "bodySha": "8f3e0dc7068c0f70fb34db1a1f72cef18b419674bb178364c09015943354fa4e",
+      "dead": 0,
+      "delta": 1316605,
+      "name": "sqlite3",
+      "newAdd": 8808,
+      "old": 10423884,
+      "oldAdd": 8808,
+      "projected": 11740489,
+      "projectedGap": 2645829,
+      "regions": 88979,
+      "tree": "3fb2e5bc62912d3a7a85f1181e20f6965718c460fef78612ae2adc22b3f21da5",
+      "wasm": 909466
+    },
+    {
+      "actualGap": 0,
+      "admitted": 18239,
+      "bodySha": "60970fdb9b411d450d1aa134e943bcfe4498bca360fa90546ce36c68b3adf027",
+      "dead": 0,
+      "delta": 473246,
+      "name": "lua",
+      "newAdd": 6109,
+      "old": 4940074,
+      "oldAdd": 6109,
+      "projected": 5413320,
+      "projectedGap": 213070,
+      "regions": 36091,
+      "tree": "52c60fb0c00cbdf2e7b4f7576ab97b1c28ed0df1e703d86cfff84b5e49244611",
+      "wasm": 520025
+    }
+  ],
+  "artifact_metadata": {
+    "artifact_retrieved": false,
+    "digest": "sha256:cca3cc4f3a9bb7cebca7e867fbf67ef4bb1d3c3b262adfa5e0958a94da60b003",
+    "expiry": "2027-01-07T21:58:31Z",
+    "id": 18361319034,
+    "name": "ssa-eligibility-census-evidence",
+    "size_bytes": 1029958
+  },
+  "baseline_commit": "03bc22d7678cd733fc6c45360db116661901b7af687258c7881ec55d562494e4",
+  "baseline_tree": "1a63c349ecdcdf8766bb02ca297c9faa9de4fcbbc6ff874d9d20b7cd3a27a38d",
+  "compact_selection": "All decoded provider log lines containing IGATA_SSA_CENSUS_, original timestamps and ordering, LF join and one terminal LF.",
+  "compact_transcript_lines": 29,
+  "compact_transcript_sha256": "1aef60b820580cd8e890f2b164df57604cc633cc18d57a083f1aae7155020850",
+  "compiler": {
+    "compiler_sha256": {
+      "A": "999bdb1981a54a4ec85b98db9bdb4c0983ba6cc0e08033436599aa830ea066b3",
+      "B": "6b54ef4259d0336eb11a54bde7949c692d929c8d67ea32b233c9112a04539594"
+    },
+    "identity_sha256": "e41ae8c9ba404a0c27fcc131df751194011b8dca789f221ab9ad508264c71a3c",
+    "oom_counters": {
+      "cgroup_oom": 0,
+      "cgroup_oom_kill": 0,
+      "oom_cgroup_dev": 32,
+      "oom_cgroup_inode": 6661,
+      "system_oom_kill": 0
+    },
+    "trees": [
+      "1a63c349ecdcdf8766bb02ca297c9faa9de4fcbbc6ff874d9d20b7cd3a27a38d",
+      "18bd43b9970414a8eb17b1f502e976b89d1069b6a4faed7ba652374faa619f30"
+    ]
+  },
+  "controls_scope": "Prior artifact access boundaries respected; exact public provider job log and artifact metadata only.",
+  "decoded_patch_sha256": "54007d9bb8df8b616599c6971909afddacd57cf7c695f7df76812c83f536414d",
+  "filtered": [
+    {
+      "dead": 0,
+      "delta": 242,
+      "name": "mpy",
+      "old": 224184,
+      "projected": 224426
+    },
+    {
+      "dead": 0,
+      "delta": 30,
+      "name": "qjs",
+      "old": 221265,
+      "projected": 221295
+    },
+    {
+      "dead": 0,
+      "delta": 30,
+      "name": "graphviz",
+      "old": 312497,
+      "projected": 312527
+    },
+    {
+      "dead": 0,
+      "delta": 583,
+      "name": "sqlite3",
+      "old": 258220,
+      "projected": 258803
+    },
+    {
+      "dead": 0,
+      "delta": 1338,
+      "name": "lua",
+      "old": 225825,
+      "projected": 227163
+    }
+  ],
+  "head_sha": "73ed21fff70ee9a9e0ef1f0840cc23e08d821f702551e70627874fe0a9449c7c",
+  "invalid_control": {
+    "exit_A": 1,
+    "exit_B": 1,
+    "observed_failure": {
+      "candidate_adopted": false,
+      "class": "ValueError",
+      "guard": false,
+      "last_step": {
+        "exit": 1,
+        "name": "invalid-control-auto-B",
+        "raw_log_sha256": "1295c63ef83467b6a65432cb59404501b329468ec050dd2af1e91608821eabf5"
+      },
+      "source_locations": [
+        {
+          "file": "run.py",
+          "line": 176
+        },
+        {
+          "file": "run.py",
+          "line": 113
+        },
+        {
+          "file": "observer_gate.py",
+          "line": 10
+        }
+      ],
+      "stage": "invalid-control-auto",
+      "status": "partial_or_unverified"
+    },
+    "prior_pair_exit_and_A_B_tree_parity_gate": "passed before failing line 113",
+    "reported_guard_clear": true,
+    "rollback_to_preexisting_tree": "subsequent check not reached",
+    "static_control_defect_hypothesis": {
+      "classification": "static known setup defect, not observed actual raw error text; no retry for rejected projection",
+      "source": "run.py lines98\u201399 seeds a nonempty output with only a sentinel, no .igata-generated marker; immutable src/lib.rs line816 creates Output before discovery/validation lowering; immutable src/output.rs Output::new rejects unrelated nonempty output without exact 1-newline marker."
+    },
+    "type_error_and_raw_equality_gate": "combined condition at run.py line113 failed",
+    "underlying_raw_message": "not accessed; not established"
+  },
+  "job_id": 164250816875,
+  "materials_manifest_sha256": "bed997e6eecbceb17ea03d5cecd434a25d727c1d611e81ff92870b5b66bb3de5",
+  "observer_tree": "18bd43b9970414a8eb17b1f502e976b89d1069b6a4faed7ba652374faa619f30",
+  "projection_decision": {
+    "actual_source_output_of_both_compilers_unchanged": true,
+    "actual_throughput_RSS_runtime": "unmeasured in this diagnostic",
+    "all_five_full_projected_larger": true,
+    "all_full_dead_versions_zero": true,
+    "note": "Density projection worsens every full workload and five filtered workloads; no production or performance adoption. Full experiment acceptance incomplete due invalid control gate, not a successful whole run.",
+    "original_actual_source_size_gates": {
+      "initial_30x_all": true,
+      "long_10x_actual_pass": [
+        "graphviz",
+        "lua"
+      ],
+      "long_10x_hypothetical_pass": []
+    },
+    "rejected_for_long_source_density": true,
+    "total_add_nodes_preserved": true
+  },
+  "provider_conclusion": "failure",
+  "provider_job_log_sha256": "baf92464498bcc2bbb11d92783c867e197f29f349172e3251b797ce004a75f79",
+  "run_id": 53044231215,
+  "scope": {
+    "accepted_invalid_pairs": 0,
+    "actual_performance_measured": false,
+    "all_full_worker_observer_tree_parity": true,
+    "all_valid_tree_parity": true,
+    "candidate_adopted": false,
+    "complete_scope_verified": false,
+    "post_upload_complete_summary": false,
+    "projected_text_never_emitted_or_executed": true,
+    "reported_generation_processes": 56,
+    "requested_generation_processes": 56,
+    "valid_accepted_cell_pairs": 27,
+    "valid_control_pairs": 2,
+    "valid_workload_pairs": 25
+  },
+  "status": "actual_valid_subset_output_neutral_but_complete_scope_failed_projection_rejected",
+  "synthetic_receipt_sha256": "8b6ff59badd8b20b12f51c3c7cc1ac3c32d28be49efefbf4884b6eb0136cde4a",
+  "valid_controls": [
+    {
+      "cell": [
+        "alias",
+        "control",
+        "auto"
+      ],
+      "compiler_sha256": {
+        "A": "999bdb1981a54a4ec85b98db9bdb4c0983ba6cc0e08033436599aa830ea066b3",
+        "B": "6b54ef4259d0336eb11a54bde7949c692d929c8d67ea32b233c9112a04539594"
+      },
+      "exit": {
+        "A": 0,
+        "B": 0
+      },
+      "guard_clear": true,
+      "hypothetical_rust_bytes": 181640,
+      "observer": {
+        "body_sha256": "207860100a38026772e8c8ccb1fb2716cee8e4be0a0e762ecac92d68015001d0",
+        "header": {
+          "bodies": 2,
+          "funcs": 2,
+          "imports": 0,
+          "relaxed": false
+        },
+        "rejected_regions": {
+          "empty": 0,
+          "noncontiguous": 0,
+          "region_limit": 0,
+          "unproven_integer": 0,
+          "unsupported_expression": 0,
+          "unsupported_kind": 0
+        },
+        "totals": {
+          "admitted_old_bytes": 242,
+          "admitted_regions": 2,
+          "assignments": 5,
+          "boundary_external": 2,
+          "dead_versions": 0,
+          "direct_regions": 2,
+          "lowered": 2,
+          "net_bytes": 55,
+          "new_add32_nodes": 2,
+          "new_add64_nodes": 2,
+          "new_add_nodes": 4,
+          "new_bindings": 5,
+          "new_literals": 1,
+          "new_rhs_nodes": 13,
+          "new_slot_reads": 4,
+          "new_version_refs": 4,
+          "new_writebacks": 5,
+          "old_add32_nodes": 2,
+          "old_add64_nodes": 2,
+          "old_add_nodes": 4,
+          "old_assignments": 5,
+          "old_bytes": 242,
+          "old_literals": 1,
+          "old_rhs_nodes": 13,
+          "old_slot_reads": 8,
+          "ops": 14,
+          "projected_bytes": 297,
+          "regions": 2,
+          "skipped_identity": 0
+        }
+      },
+      "trees": {
+        "A": {
+          "bytes": 181727,
+          "files": 10,
+          "rust_bytes": 181585,
+          "tree_sha256": "12b9361ffb6e070c737d218c6d60e4c904e90bf71a835cb0aac7fcbb11fda648"
+        },
+        "B": {
+          "bytes": 181727,
+          "files": 10,
+          "rust_bytes": 181585,
+          "tree_sha256": "12b9361ffb6e070c737d218c6d60e4c904e90bf71a835cb0aac7fcbb11fda648"
+        }
+      }
+    },
+    {
+      "cell": [
+        "opaque",
+        "control",
+        "auto"
+      ],
+      "compiler_sha256": {
+        "A": "999bdb1981a54a4ec85b98db9bdb4c0983ba6cc0e08033436599aa830ea066b3",
+        "B": "6b54ef4259d0336eb11a54bde7949c692d929c8d67ea32b233c9112a04539594"
+      },
+      "exit": {
+        "A": 0,
+        "B": 0
+      },
+      "guard_clear": true,
+      "hypothetical_rust_bytes": 181098,
+      "observer": {
+        "body_sha256": "721820398519606069ea0f50158bc9b4fb4d57080042e6ae40be10b1383664b6",
+        "header": {
+          "bodies": 1,
+          "funcs": 1,
+          "imports": 0,
+          "relaxed": false
+        },
+        "rejected_regions": {
+          "empty": 0,
+          "noncontiguous": 0,
+          "region_limit": 0,
+          "unproven_integer": 0,
+          "unsupported_expression": 1,
+          "unsupported_kind": 0
+        },
+        "totals": {
+          "admitted_old_bytes": 64,
+          "admitted_regions": 1,
+          "assignments": 3,
+          "boundary_external": 1,
+          "boundary_unsupported": 1,
+          "dead_versions": 0,
+          "direct_regions": 1,
+          "lowered": 1,
+          "net_bytes": 24,
+          "new_add32_nodes": 1,
+          "new_add64_nodes": 0,
+          "new_add_nodes": 1,
+          "new_bindings": 2,
+          "new_literals": 1,
+          "new_rhs_nodes": 4,
+          "new_slot_reads": 1,
+          "new_version_refs": 1,
+          "new_writebacks": 2,
+          "old_add32_nodes": 1,
+          "old_add64_nodes": 0,
+          "old_add_nodes": 1,
+          "old_assignments": 2,
+          "old_bytes": 117,
+          "old_literals": 1,
+          "old_rhs_nodes": 4,
+          "old_slot_reads": 2,
+          "ops": 6,
+          "projected_bytes": 88,
+          "regions": 2,
+          "skipped_identity": 0
+        }
+      },
+      "trees": {
+        "A": {
+          "bytes": 181216,
+          "files": 10,
+          "rust_bytes": 181074,
+          "tree_sha256": "7c34034a9ecd3f6c65491bfc466578558dd7bdb7785d0bf8524640773a12676a"
+        },
+        "B": {
+          "bytes": 181216,
+          "files": 10,
+          "rust_bytes": 181074,
+          "tree_sha256": "7c34034a9ecd3f6c65491bfc466578558dd7bdb7785d0bf8524640773a12676a"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,168 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 8,
+          "name": "wrong_premature_empty"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_omit_duplicate_pops"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 14,
+          "name": "wrong_smaller_bound"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 17,
+          "name": "wrong_revive_after_empty"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 20,
+          "name": "wrong_forward_edge"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 26
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "imported_obligations": 22,
+      "new_obligations": 4,
+      "verified": 26
+    }
+  },
+  "command": "verus --crate-type lib --num-threads 1 --no-cheating --multiple-errors 10 <source>; timeout 120; existing pinned solver",
+  "files": {
+    "closure.rs": {
+      "bytes": 5014,
+      "sha256": "ed84d8754a9c8474d3428548fecbfa86d85c04046e269c29a6f6345c3bfbfc89"
+    },
+    "dag.rs": {
+      "bytes": 5947,
+      "sha256": "ab4e98c3b4869cc94c33b19897d9e1af09173fbf9754b73ced3a6d73c42b699b"
+    },
+    "negative.rs": {
+      "bytes": 777,
+      "sha256": "f60c05d87edf94421ed408ac2c3d3e7a5bf25ab5101a7c9f5fac4e131e8e4a4e"
+    },
+    "positive.rs": {
+      "bytes": 3154,
+      "sha256": "e63b4a24714e038775a47dd2b8a22b12bbb01892b004185feb879caa55346c7f"
+    },
+    "worklist.rs": {
+      "bytes": 9629,
+      "sha256": "490d88294654c6b7e46688046d1f36b003c93d4f4335189b507b189de8241ff5"
+    }
+  },
+  "limits": [
+    "No proof actual Python DFS extraction/traversal/stack limits or termination, nested expressions/actual compiler source/output, Trap/fuel/PC/native, I/O, scheduling, memory/RSS/runtime/performance. No production adoption."
+  ],
+  "prior_import": {
+    "actual": "22 verified/0 +22 verified/5 intended errors",
+    "closure.rs": "ed84d8754a9c8474d3428548fecbfa86d85c04046e269c29a6f6345c3bfbfc89",
+    "dag.rs": "ab4e98c3b4869cc94c33b19897d9e1af09173fbf9754b73ced3a6d73c42b699b",
+    "receipt_sha256": "2065d6527b3c885881edc736c5762e5cc375b009b6ca8c25d89f55c2f1e8e8ea",
+    "worklist.rs": "490d88294654c6b7e46688046d1f36b003c93d4f4335189b507b189de8241ff5"
+  },
+  "properties": [
+    "Empty pending is absorbing; in a still-active finite run each elapsed step increases actual pop count exactly once.",
+    "For explicit valid prior-only edges and exact supplied in-range root membership, the modeled worklist is empty at root sequence length + twice definition count. Prior proof yields exactly least dependency closure and bounded fresh/pops.",
+    "Concrete repeated edges: root sequence [2], two repeated binary edges, after 4 steps pending [1], after 5 empty, 3 fresh and 5 pops."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjg6MTMKICB8CjcgfCBwcm9vZiBmbiB3cm9uZ19wcmVtYXR1cmVfZW1wdHkoKQogIHwgICAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo4IHwgICAgIGVuc3VyZXMgcnVuKHJlcGVhdGVkX2VkZ2VzKCksaW5pdChzZXEhWzJpbnRdKSw0KS4xLmxlbigpPT0wCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHJvb2YgZm4gd3Jvbmdfb21pdF9kdXBsaWNhdGVfcG9wcygpCiAgIHwgICAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTEgfCAgICAgZW5zdXJlcyBydW4ocmVwZWF0ZWRfZWRnZXMoKSxpbml0KHNlcSFbMmludF0pLDUpLjM9PXJ1bihyZXBlYXRlZF9lZGdlcygpLGluaXQoc2VxIVsyaW50XSksNSkuMgogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTQ6MTMKICAgfAoxMyB8IHByb29mIGZuIHdyb25nX3NtYWxsZXJfYm91bmQoKQogICB8ICAgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjE0IHwgICAgIGVuc3VyZXMgcnVuKHJlcGVhdGVkX2VkZ2VzKCksaW5pdChzZXEhWzJpbnRdKSw1KS4zPD0xK3J1bihyZXBlYXRlZF9lZGdlcygpLGluaXQoc2VxIVsyaW50XSksNSkuMgogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNzoxMwogICB8CjE2IHwgcHJvb2YgZm4gd3JvbmdfcmV2aXZlX2FmdGVyX2VtcHR5KCkKICAgfCAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjE3IHwgICAgIGVuc3VyZXMgc3RlcF93b3JrKHJlcGVhdGVkX2VkZ2VzKCksaW5pdChTZXE6OjxpbnQ+OjplbXB0eSgpKSkuMS5sZW4oKT4wCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjA6MTMKICAgfAoxOSB8IHByb29mIGZuIHdyb25nX2ZvcndhcmRfZWRnZSgpCiAgIHwgICAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMCB8ICAgICBlbnN1cmVzIHZhbGlkX2RlZigoMm5hdCwxaW50LDBpbnQsMHU2NCksMCwwKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDI2IHZlcmlmaWVkLCA1IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDUgcHJldmlvdXMgZXJyb3JzCgo=",
+      "bytes": 1907,
+      "sha256": "9ea462991c43d0b9442759eef411ea840b59606684ba76d89c1a53f7fe304944"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAyNiB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "46b5f25032a1ea0dd1ba897f03d32455fe8ee8222ee4db82a5c6c855ff1340df"
+    },
+    "resource.json": {
+      "base64": "ewogICJuZWdhdGl2ZSI6IHsKICAgICJhZnRlciI6IHsKICAgICAgIm5vcm1hbCI6IDQ1MTAwNjQ2NDAsCiAgICAgICJyYW0iOiA4MDU2MDA4NzA0LAogICAgICAic2NyYXRjaF9hbGxvY2F0ZWQiOiA0NTA1NiwKICAgICAgInRtcCI6IDQzMDU5ODU1MzYKICAgIH0sCiAgICAiYmVmb3JlIjogewogICAgICAibm9ybWFsIjogNDUxMDA2NDY0MCwKICAgICAgInJhbSI6IDgxMzQwMTcwMjQsCiAgICAgICJzY3JhdGNoX2FsbG9jYXRlZCI6IDQwOTYwLAogICAgICAidG1wIjogNDMwNTk4OTYzMgogICAgfSwKICAgICJleGl0IjogMSwKICAgICJndWFyZCI6IG51bGwsCiAgICAibWluaW11bSI6IHsKICAgICAgIm5vcm1hbCI6IDQ1MTAwNjQ2NDAsCiAgICAgICJyYW0iOiA3ODczMjc3OTUyLAogICAgICAic2NyYXRjaF9hbGxvY2F0ZWQiOiA0MDk2MCwKICAgICAgInRtcCI6IDQzMDU5ODU1MzYKICAgIH0sCiAgICAicGVha19zY3JhdGNoX2FsbG9jYXRlZCI6IDQ1MDU2LAogICAgInN0YWdlIjogIm5lZ2F0aXZlIgogIH0sCiAgInBvc2l0aXZlIjogewogICAgImFmdGVyIjogewogICAgICAibm9ybWFsIjogNDUxMDA2NDY0MCwKICAgICAgInJhbSI6IDgxMzQwMTcwMjQsCiAgICAgICJzY3JhdGNoX2FsbG9jYXRlZCI6IDQwOTYwLAogICAgICAidG1wIjogNDMwNTk4OTYzMgogICAgfSwKICAgICJiZWZvcmUiOiB7CiAgICAgICJub3JtYWwiOiA0NTEwMDY0NjQwLAogICAgICAicmFtIjogODIyMTY0Njg0OCwKICAgICAgInNjcmF0Y2hfYWxsb2NhdGVkIjogMzY4NjQsCiAgICAgICJ0bXAiOiA0MzA1OTkzNzI4CiAgICB9LAogICAgImV4aXQiOiAwLAogICAgImd1YXJkIjogbnVsbCwKICAgICJtaW5pbXVtIjogewogICAgICAibm9ybWFsIjogNDUxMDA2NDY0MCwKICAgICAgInJhbSI6IDc4OTAwNDI4ODAsCiAgICAgICJzY3JhdGNoX2FsbG9jYXRlZCI6IDM2ODY0LAogICAgICAidG1wIjogNDMwNTk4OTYzMgogICAgfSwKICAgICJwZWFrX3NjcmF0Y2hfYWxsb2NhdGVkIjogNDA5NjAsCiAgICAic3RhZ2UiOiAicG9zaXRpdmUiCiAgfQp9Cg==",
+      "bytes": 1039,
+      "sha256": "22598f6550955e4d95edfe02188ee8c6ab7d32542d137c9add1552f4c68de6ff"
+    }
+  },
+  "resource": {
+    "negative": {
+      "after": {
+        "normal": 4510064640,
+        "ram": 8056008704,
+        "scratch_allocated": 45056,
+        "tmp": 4305985536
+      },
+      "before": {
+        "normal": 4510064640,
+        "ram": 8134017024,
+        "scratch_allocated": 40960,
+        "tmp": 4305989632
+      },
+      "exit": 1,
+      "guard": null,
+      "minimum": {
+        "normal": 4510064640,
+        "ram": 7873277952,
+        "scratch_allocated": 40960,
+        "tmp": 4305985536
+      },
+      "peak_scratch_allocated": 45056,
+      "stage": "negative"
+    },
+    "positive": {
+      "after": {
+        "normal": 4510064640,
+        "ram": 8134017024,
+        "scratch_allocated": 40960,
+        "tmp": 4305989632
+      },
+      "before": {
+        "normal": 4510064640,
+        "ram": 8221646848,
+        "scratch_allocated": 36864,
+        "tmp": 4305993728
+      },
+      "exit": 0,
+      "guard": null,
+      "minimum": {
+        "normal": 4510064640,
+        "ram": 7890042880,
+        "scratch_allocated": 36864,
+        "tmp": 4305989632
+      },
+      "peak_scratch_allocated": 40960,
+      "stage": "positive"
+    }
+  },
+  "scope": "Independent abstract bounded completion of modeled finite duplicate-aware LIFO worklist, no actual Python/compiler/runtime/IO/performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

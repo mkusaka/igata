@@ -363,6 +363,29 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'bounded-completion-math'/'negative.rs').resolve(): ('f60c05d87edf94421ed408ac2c3d3e7a5bf25ab5101a7c9f5fac4e131e8e4a4e', (
+        ('wrong_premature_empty',8,13),
+        ('wrong_omit_duplicate_pops',11,13),
+        ('wrong_smaller_bound',14,13),
+        ('wrong_revive_after_empty',17,13),
+        ('wrong_forward_edge',20,13),
+    )),
+    (VERIFICATION/'worklist-dag-math'/'negative.rs').resolve(): ('32b9503bcdb5f4de580fc10c1157ce3522bd6c65a4404745f7f829403915dd8a', (
+        ('wrong_drop_dependency',8,13),
+        ('wrong_drop_root',11,13),
+        ('wrong_incomplete_finish',14,13),
+        ('wrong_extraneous_node',17,13),
+        ('wrong_duplicate_fresh',20,13),
+    )),
+    (VERIFICATION/'wasm_simd_resolved_ref_memory_concat_negative.rs').resolve(): ('fcbd13aa1aae90ce7d7c63cae8a9f2bc3587a27c512fb50bbba1455965fb13b8', (
+        ('incorrect_right_failure_index_is_local',9,13),
+        ('incorrect_right_failure_index_ignores_left_length',12,13),
+        ('incorrect_right_failure_rolls_back_left_write',15,13),
+        ('incorrect_failed_left_executes_suffix',18,13),
+        ('incorrect_failed_left_moves_failure_index',21,13),
+        ('incorrect_rebase_mutates_before_state',24,13),
+        ('incorrect_right_failure_prefix_is_not_completed',28,13),
+    )),
     (VERIFICATION/'wasm_simd_resolved_ref_memory_chain_negative.rs').resolve(): ('292313e54a58c2978dbb16d7e9e85b0737b0373872ae44da49993b73493ae17d', (
         ('incorrect_chain_success_wrong_pc',11,13),
         ('incorrect_chain_success_changes_heap',15,13),
@@ -1387,6 +1410,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_mixed_memory_steps.rs',199,[(VERIFICATION / 'wasm_simd_mixed_memory_steps_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_mixed_typed_ref_steps.rs',218,[(VERIFICATION / 'wasm_simd_mixed_typed_ref_steps_negative.rs',9)]),
         (VERIFICATION / 'wasm_simd_resolved_ref_memory_chain.rs',230,[(VERIFICATION / 'wasm_simd_resolved_ref_memory_chain_negative.rs',9)]),
+        (VERIFICATION / 'wasm_simd_resolved_ref_memory_concat.rs',236,[(VERIFICATION / 'wasm_simd_resolved_ref_memory_concat_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_extended_load.rs', 202, [(VERIFICATION / 'wasm_simd_extended_load_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_unique.rs', 418, [(VERIFICATION / 'wasm_simd_float_unique_basic_negative.rs', 3)]),
@@ -1684,6 +1708,16 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['abstract_live_dag_closure_import']={'scope':'exact abstract finite descending dependency and least closure under supplied roots; no actual extractor/emitter/IO/native/fuel/performance','receipt_sha256':sha(closure_bytes),'status':'recorded_origin_pass' if closure_ok else 'fail'}
     success=success and closure_ok
     source_cuts.extend([(VERIFICATION/'closure-math'/'positive.rs',False,12),(VERIFICATION/'closure-math'/'negative.rs',True,12)])
+    worklist_bytes=(VERIFICATION/'worklist-dag-math'/'receipt.json').read_bytes();worklist_doc=json.loads(worklist_bytes)
+    worklist_ok=sha(worklist_bytes)=='2065d6527b3c885881edc736c5762e5cc375b009b6ca8c25d89f55c2f1e8e8ea' and all(sha((VERIFICATION/'worklist-dag-math'/n).read_bytes())==x['sha256'] for n,x in worklist_doc['files'].items()) and (VERIFICATION/'worklist-dag-math'/'dag.rs').read_bytes()==(VERIFICATION/'live-dag-math'/'positive.rs').read_bytes() and (VERIFICATION/'worklist-dag-math'/'closure.rs').read_bytes()==(VERIFICATION/'closure-math'/'positive.rs').read_bytes() and sha((VERIFICATION/'closure-math'/'receipt.json').read_bytes())==worklist_doc['prior_imports']['closure_receipt_sha256']
+    receipt['historical_executable_fragments']['abstract_worklist_dag_import']={'scope':'finite supplied worklist mathematical trace/least closure, not actual Python/runtime/termination/performance','receipt_sha256':sha(worklist_bytes),'status':'recorded_origin_pass' if worklist_ok else 'fail'}
+    success=success and worklist_ok
+    source_cuts.extend([(VERIFICATION/'worklist-dag-math'/'positive.rs',False,22),(VERIFICATION/'worklist-dag-math'/'negative.rs',True,22)])
+    completion_bytes=(VERIFICATION/'bounded-completion-math'/'receipt.json').read_bytes();completion_doc=json.loads(completion_bytes)
+    completion_ok=sha(completion_bytes)=='4036c8e4195b1dbd6ac16b27995c8c81d8421c9b9771d5b1e31ce5b50e8698b0' and all(sha((VERIFICATION/'bounded-completion-math'/n).read_bytes())==x['sha256'] for n,x in completion_doc['files'].items()) and (VERIFICATION/'bounded-completion-math'/'dag.rs').read_bytes()==(VERIFICATION/'live-dag-math'/'positive.rs').read_bytes() and (VERIFICATION/'bounded-completion-math'/'closure.rs').read_bytes()==(VERIFICATION/'closure-math'/'positive.rs').read_bytes() and (VERIFICATION/'bounded-completion-math'/'worklist.rs').read_bytes()==(VERIFICATION/'worklist-dag-math'/'positive.rs').read_bytes() and sha((VERIFICATION/'worklist-dag-math'/'receipt.json').read_bytes())==completion_doc['prior_import']['receipt_sha256']
+    receipt['historical_executable_fragments']['abstract_bounded_worklist_completion_import']={'scope':'finite abstract worklist completion upper bound only, not actual Python termination or runtime/performance','receipt_sha256':sha(completion_bytes),'status':'recorded_origin_pass' if completion_ok else 'fail'}
+    success=success and completion_ok
+    source_cuts.extend([(VERIFICATION/'bounded-completion-math'/'positive.rs',False,26),(VERIFICATION/'bounded-completion-math'/'negative.rs',True,26)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

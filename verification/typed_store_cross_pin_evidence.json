@@ -1,0 +1,60 @@
+{
+  "checker_source_sha256": "f0576f2c4cf52139d17db0f8ad4b60c6328157abefba93131d323307946f8d4d",
+  "classification": "two opposite genuine identity pins strictly rejected before import; historical manifests byte-restored; not an actual full proof bundle import",
+  "replay": "python3 -B verification/check_typed_store_cross_pin.py",
+  "result": {
+    "cross_pin_results": [
+      {
+        "actual_manifest": "global",
+        "expected_error": "stateful sidecar identity mismatch: identity.json",
+        "lookups": [
+          "identity.json"
+        ],
+        "operations": [
+          "is_file",
+          "is_symlink",
+          "read_identity_bytes"
+        ],
+        "rejected_before_import": true,
+        "requested_pin": "memory"
+      },
+      {
+        "actual_manifest": "memory",
+        "expected_error": "stateful sidecar identity mismatch: identity.json",
+        "lookups": [
+          "identity.json"
+        ],
+        "operations": [
+          "is_file",
+          "is_symlink",
+          "read_identity_bytes"
+        ],
+        "rejected_before_import": true,
+        "requested_pin": "global"
+      }
+    ],
+    "identity_bytes": {
+      "global": 2528,
+      "memory": 2516
+    },
+    "identity_sha256": {
+      "global": "bb5f2e0bf1840fc7789d8cc6a9683a657d3f39d13c203f889797a75bd6796c11",
+      "memory": "92de95a52ff81b90a13f8a2671cb38998fa4a716f469db5084fa88cb344d2024"
+    },
+    "other_sidecar_or_guest_artifacts_opened": 0,
+    "own_pin_preflights": 2,
+    "schema": 1,
+    "scope": "actual pinned pre-import checker on restored genuine manifest bytes via read-only in-memory identity-file adapters; not a full-bundle/import/toolchain-compatibility run",
+    "solver_or_compiler_calls": 0,
+    "source_sha256": {
+      "consume_typed_store_sidecar.py": "519b3343211884f2c02898e390c37616a562e20cfadc216553f7ddd44c80fac5",
+      "export_typed_store_sidecar.py": "91327275d7e2238751ec5f04db7edbb71db077fce2ba37ab4ce999dddf385d0f",
+      "typed_store_sidecar_evidence.json": "eb152175344791e0fe7d16136b7c9a46f264aacc1bb14cd19094c0c27bc0ba13",
+      "typed_store_wasm.py": "51d60619142275f7d2876dd8d5bb20da526524cbc39b75842c9a4ecc9adceb0c",
+      "verify_chain.py": "733c18ae728829c4d055a9443f28589dcdfcac5c62dbe17ce17323bc76e1dcec",
+      "verify_typed_scalar.py": "03b61155b8b36f285984caeeb85547b0f73a639f10d12c8c605faf4be15bd57f"
+    }
+  },
+  "source_base_tree": "1a63c349ecdcdf8766bb02ca297c9faa9de4fcbbc6ff874d9d20b7cd3a27a38d",
+  "stdout_sha256": "84b247b478fdc7c0dcd71af0597f02f537c604535193a8afb8b8c3364f14a052"
+}
