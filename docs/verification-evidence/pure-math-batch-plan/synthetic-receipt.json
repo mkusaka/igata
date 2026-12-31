@@ -1,0 +1,29 @@
+{
+  "status": "actual_source_only_offline_synthetic; not solver evidence",
+  "capsule_identity": "all ten sources exact, independently hashed and all dependency/anchor source bytes pinned to immutable local tree equal public baseline",
+  "accepted_synthetic_cases": 17,
+  "rejected_adverse_controls": 135,
+  "guard_accepts": 1,
+  "guard_refusals": 12,
+  "solver_invocations": 0,
+  "ordinary_invocations": 0,
+  "historical_gate_replay": {
+    "receipt": "verification/wasm_contiguous_fill_wrap_evidence.json",
+    "positive": {
+      "verified": 185,
+      "errors": 0,
+      "raw_sha256": "42cd3e1b159ece2fa3dd4f959a1bdb26e26f4f34af9f62fdd10347eef6c1e04c"
+    },
+    "negative": {
+      "verified": 185,
+      "errors": 5,
+      "raw_sha256": "1f86bae4916a9138b0ef2bf8bcaaed0588b15840f28c4fe079e2c8ca28a80c22"
+    },
+    "new_solver_invocations": 0
+  },
+  "full_preflight_mock": {
+    "accepted": 1,
+    "rejected": 6,
+    "method": "same runner preflight with memory-backed materials and independent read-only Git blob dependencies on tree identical local mirror; no filesystem writes, no actual child"
+  }
+}

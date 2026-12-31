@@ -1,0 +1,478 @@
+{
+  "schema": 1,
+  "status": "actual_tiny_localization_gate_complete",
+  "repository": "mkusaka/igata",
+  "run_id": 53051280940,
+  "job_id": 164274036747,
+  "head_sha": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+  "terminal": "success",
+  "public_decoded_log_sha256": "1466239f9c1e8ed1c446aca8c1b6430a02ac1d99463edbe1bbd75783745a1cbc",
+  "public_decoded_log_bytes": 59268,
+  "compact_transcript_sha256": "313d536dbfe16fd89d08a64cbc8741106d5f44771c3919e941eee8f665687629",
+  "compact_transcript_bytes": 9948,
+  "compact_transcript": "2026-12-31T22:54:05.2203239Z IGATA_DUCKDB_TINY_LOCALIZATION_ORIGINAL {\"compiler_sha256\":\"701e182b6e559f66cdf38e5eaf0e07232adb348ae5732d3613e55dba8f6b4bb1\",\"observation\":{\"accepted\":true,\"classification\":\"exact_observation_pass\",\"facts\":{\"binary_bytes\":2104720,\"binary_identity\":\"verified\",\"binary_sha256\":\"36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be\",\"build_verified\":true,\"child_exit\":0,\"child_signal\":null,\"format_verified\":true,\"guard\":\"none\",\"launch_attempted\":true,\"launch_error\":null,\"oracle_verified\":true,\"wrapper_exit\":0},\"oracle\":{\"duplicate_case\":false,\"exact_case_summary\":true,\"failed\":[],\"ignored\":[],\"markers\":{\"assert_eq\":0,\"assertion\":0,\"memory_mismatch\":0,\"panic\":0,\"unwrap\":0},\"passed\":[\"adapter_rejects_wrong_supported_signatures_and_malformed_calls\",\"duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure\",\"duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration\",\"duckdb_init_host::tests::registers_only_known_bounded_metadata\",\"duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites\",\"duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only\",\"duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots\",\"generated_guest_calls_only_known_constructor_hooks\"],\"raw_bytes\":772,\"raw_sha256\":\"ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6\",\"start_count\":1,\"status\":\"observed\",\"summary\":[\"ok\",8,0,0,0,0],\"summary_count\":1,\"unknown_case_count\":0},\"profile\":\"tiny\",\"receipt_identities\":{\"build_receipt_sha256\":\"4d4d395e1778929df863407883be733ed3c76f3b388f88f02e8c0aaac993d211\",\"profile_receipt_sha256\":\"db9cfff67febfe47d754022b65979b4831b619478672f00668938078dd26099f\"},\"registered_event_invalid\":false,\"scope\":\"observation only; no claim of execution or verified fixture beyond independently supplied actual facts\"},\"original_final_receipt_sha256\":\"0d048b0f4cce0c05e913b5bd22369dc2d2d9132a4cf8223e04b6c9dab404431b\"}\n2026-12-31T22:54:05.2456880Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":0,\"expected_exit\":0,\"guard_clear\":true,\"name\":\"generate\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":241664}\n2026-12-31T22:54:05.2804214Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":0,\"expected_exit\":0,\"guard_clear\":true,\"name\":\"lock\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"watched_bytes_final\":278528}\n2026-12-31T22:54:05.3460645Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":0,\"expected_exit\":0,\"guard_clear\":true,\"name\":\"metadata\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"ba82a65f0e3d4c6b0747bb35588abb192e0d05c0f17dae861a7333391534fb97\",\"watched_bytes_final\":278528}\n2026-12-31T22:54:10.8210453Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":0,\"expected_exit\":0,\"guard_clear\":true,\"name\":\"build\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"1daf2e25ee6c68cb5982d0e87cb40065aba6d9a45760faf301cfc65520805168\",\"watched_bytes_final\":5992448}\n2026-12-31T22:54:10.8315827Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":0,\"expected_exit\":0,\"guard_clear\":true,\"name\":\"list\",\"stderr_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stdout_sha256\":\"d347f0311d73c42e99daea0d2431961376397ef7d7a91615877f487e434e63b9\",\"watched_bytes_final\":5992448}\n2026-12-31T22:54:10.8368529Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":0,\"expected_exit\":0,\"guard_clear\":true,\"name\":\"staged_positive\",\"stderr_sha256\":\"83c0155fbc77f2e9032c14532bab770182b815704fc10d4fae1f87a069857d56\",\"stdout_sha256\":\"cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7\",\"watched_bytes_final\":5992448}\n2026-12-31T22:54:10.8405535Z IGATA_DUCKDB_TINY_LOCALIZATION_CASE {\"binary_sha256\":\"235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c\",\"case\":\"staged_positive\",\"exit\":0,\"intentional_failure_site\":null,\"stages\":[{\"case\":\"staged_positive\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"enter\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_positive\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"ok\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_positive\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"enter\",\"line\":53,\"site\":\"slot_null\"},{\"case\":\"staged_positive\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"ok\",\"line\":53,\"site\":\"slot_null\"},{\"case\":\"staged_positive\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"enter\",\"line\":71,\"site\":\"relocation_word\"},{\"case\":\"staged_positive\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"ok\",\"line\":71,\"site\":\"relocation_word\"},{\"case\":\"staged_positive\",\"count_actual\":4,\"count_expected\":4,\"equal\":true,\"event\":\"enter\",\"line\":81,\"site\":\"host_count\"},{\"case\":\"staged_positive\",\"count_actual\":4,\"count_expected\":4,\"equal\":true,\"event\":\"ok\",\"line\":81,\"site\":\"host_count\"}],\"stderr_bytes\":1180,\"stderr_sha256\":\"83c0155fbc77f2e9032c14532bab770182b815704fc10d4fae1f87a069857d56\",\"stdout_bytes\":140,\"stdout_sha256\":\"cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7\"}\n2026-12-31T22:54:10.8453239Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":101,\"expected_exit\":101,\"guard_clear\":true,\"name\":\"staged_wrong_count\",\"stderr_sha256\":\"aa70c9cd8a7f7fb85de95265a2d6a7bbbe4e92394f6f2d221903dc08aea8baa4\",\"stdout_sha256\":\"bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa\",\"watched_bytes_final\":5992448}\n2026-12-31T22:54:10.8486544Z IGATA_DUCKDB_TINY_LOCALIZATION_CASE {\"binary_sha256\":\"235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c\",\"case\":\"staged_wrong_count\",\"exit\":101,\"intentional_failure_site\":\"host_count\",\"stages\":[{\"case\":\"staged_wrong_count\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"enter\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_wrong_count\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"ok\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_wrong_count\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"enter\",\"line\":53,\"site\":\"slot_null\"},{\"case\":\"staged_wrong_count\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"ok\",\"line\":53,\"site\":\"slot_null\"},{\"case\":\"staged_wrong_count\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"enter\",\"line\":71,\"site\":\"relocation_word\"},{\"case\":\"staged_wrong_count\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"ok\",\"line\":71,\"site\":\"relocation_word\"},{\"case\":\"staged_wrong_count\",\"count_actual\":4,\"count_expected\":3,\"equal\":false,\"event\":\"enter\",\"line\":81,\"site\":\"host_count\"}],\"stderr_bytes\":1293,\"stderr_sha256\":\"aa70c9cd8a7f7fb85de95265a2d6a7bbbe4e92394f6f2d221903dc08aea8baa4\",\"stdout_bytes\":196,\"stdout_sha256\":\"bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa\"}\n2026-12-31T22:54:10.8532829Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":101,\"expected_exit\":101,\"guard_clear\":true,\"name\":\"staged_wrong_null\",\"stderr_sha256\":\"af4a90150019e3245b46936e5a256066f9fb175feefaec8c30ed2a12ab3b10ad\",\"stdout_sha256\":\"a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839\",\"watched_bytes_final\":5992448}\n2026-12-31T22:54:10.8563682Z IGATA_DUCKDB_TINY_LOCALIZATION_CASE {\"binary_sha256\":\"235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c\",\"case\":\"staged_wrong_null\",\"exit\":101,\"intentional_failure_site\":\"slot_null\",\"stages\":[{\"case\":\"staged_wrong_null\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"enter\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_wrong_null\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"ok\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_wrong_null\",\"count_actual\":null,\"count_expected\":null,\"equal\":false,\"event\":\"enter\",\"line\":53,\"site\":\"slot_null\"}],\"stderr_bytes\":694,\"stderr_sha256\":\"af4a90150019e3245b46936e5a256066f9fb175feefaec8c30ed2a12ab3b10ad\",\"stdout_bytes\":194,\"stdout_sha256\":\"a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839\"}\n2026-12-31T22:54:10.8610604Z IGATA_DUCKDB_TINY_LOCALIZATION_STEP {\"exit\":101,\"expected_exit\":101,\"guard_clear\":true,\"name\":\"staged_wrong_reloc\",\"stderr_sha256\":\"af133fc0d0c805371369c6b5525eb151dc05c8b9c2f430e3f85583d9be9e4ce8\",\"stdout_sha256\":\"284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee\",\"watched_bytes_final\":5992448}\n2026-12-31T22:54:10.8642398Z IGATA_DUCKDB_TINY_LOCALIZATION_CASE {\"binary_sha256\":\"235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c\",\"case\":\"staged_wrong_reloc\",\"exit\":101,\"intentional_failure_site\":\"relocation_word\",\"stages\":[{\"case\":\"staged_wrong_reloc\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"enter\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_wrong_reloc\",\"count_actual\":1,\"count_expected\":1,\"equal\":true,\"event\":\"ok\",\"line\":45,\"site\":\"table_grow\"},{\"case\":\"staged_wrong_reloc\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"enter\",\"line\":53,\"site\":\"slot_null\"},{\"case\":\"staged_wrong_reloc\",\"count_actual\":null,\"count_expected\":null,\"equal\":true,\"event\":\"ok\",\"line\":53,\"site\":\"slot_null\"},{\"case\":\"staged_wrong_reloc\",\"count_actual\":null,\"count_expected\":null,\"equal\":false,\"event\":\"enter\",\"line\":71,\"site\":\"relocation_word\"}],\"stderr_bytes\":1008,\"stderr_sha256\":\"af133fc0d0c805371369c6b5525eb151dc05c8b9c2f430e3f85583d9be9e4ce8\",\"stdout_bytes\":196,\"stdout_sha256\":\"284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee\"}\n2026-12-31T22:54:10.8712498Z IGATA_DUCKDB_TINY_LOCALIZATION_COMPLETE {\"completion_sha256\":\"52bfd2cd3df4d7f76d1c1b895c4b463dd9dc2f1860021c3deeb3861856dc87e0\",\"intended_mutants\":3,\"official_giant_cause_known\":false,\"original_tiny_exact_cases\":8,\"staged_positive\":1,\"status\":\"actual_tiny_localization_gate_complete\"}\n",
+  "observations": [
+    {
+      "kind": "ORIGINAL",
+      "data": {
+        "compiler_sha256": "701e182b6e559f66cdf38e5eaf0e07232adb348ae5732d3613e55dba8f6b4bb1",
+        "observation": {
+          "accepted": true,
+          "classification": "exact_observation_pass",
+          "facts": {
+            "binary_bytes": 2104720,
+            "binary_identity": "verified",
+            "binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+            "build_verified": true,
+            "child_exit": 0,
+            "child_signal": null,
+            "format_verified": true,
+            "guard": "none",
+            "launch_attempted": true,
+            "launch_error": null,
+            "oracle_verified": true,
+            "wrapper_exit": 0
+          },
+          "oracle": {
+            "duplicate_case": false,
+            "exact_case_summary": true,
+            "failed": [],
+            "ignored": [],
+            "markers": {
+              "assert_eq": 0,
+              "assertion": 0,
+              "memory_mismatch": 0,
+              "panic": 0,
+              "unwrap": 0
+            },
+            "passed": [
+              "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+              "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+              "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+              "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+              "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+              "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+              "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+              "generated_guest_calls_only_known_constructor_hooks"
+            ],
+            "raw_bytes": 772,
+            "raw_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+            "start_count": 1,
+            "status": "observed",
+            "summary": [
+              "ok",
+              8,
+              0,
+              0,
+              0,
+              0
+            ],
+            "summary_count": 1,
+            "unknown_case_count": 0
+          },
+          "profile": "tiny",
+          "receipt_identities": {
+            "build_receipt_sha256": "4d4d395e1778929df863407883be733ed3c76f3b388f88f02e8c0aaac993d211",
+            "profile_receipt_sha256": "db9cfff67febfe47d754022b65979b4831b619478672f00668938078dd26099f"
+          },
+          "registered_event_invalid": false,
+          "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts"
+        },
+        "original_final_receipt_sha256": "0d048b0f4cce0c05e913b5bd22369dc2d2d9132a4cf8223e04b6c9dab404431b"
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "generate",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 241664
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "lock",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "watched_bytes_final": 278528
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "metadata",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "ba82a65f0e3d4c6b0747bb35588abb192e0d05c0f17dae861a7333391534fb97",
+        "watched_bytes_final": 278528
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "build",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "1daf2e25ee6c68cb5982d0e87cb40065aba6d9a45760faf301cfc65520805168",
+        "watched_bytes_final": 5992448
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "list",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_sha256": "d347f0311d73c42e99daea0d2431961376397ef7d7a91615877f487e434e63b9",
+        "watched_bytes_final": 5992448
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 0,
+        "expected_exit": 0,
+        "guard_clear": true,
+        "name": "staged_positive",
+        "stderr_sha256": "83c0155fbc77f2e9032c14532bab770182b815704fc10d4fae1f87a069857d56",
+        "stdout_sha256": "cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7",
+        "watched_bytes_final": 5992448
+      }
+    },
+    {
+      "kind": "CASE",
+      "data": {
+        "binary_sha256": "235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c",
+        "case": "staged_positive",
+        "exit": 0,
+        "intentional_failure_site": null,
+        "stages": [
+          {
+            "case": "staged_positive",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "enter",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "ok",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "enter",
+            "line": 53,
+            "site": "slot_null"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "ok",
+            "line": 53,
+            "site": "slot_null"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "enter",
+            "line": 71,
+            "site": "relocation_word"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "ok",
+            "line": 71,
+            "site": "relocation_word"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": 4,
+            "count_expected": 4,
+            "equal": true,
+            "event": "enter",
+            "line": 81,
+            "site": "host_count"
+          },
+          {
+            "case": "staged_positive",
+            "count_actual": 4,
+            "count_expected": 4,
+            "equal": true,
+            "event": "ok",
+            "line": 81,
+            "site": "host_count"
+          }
+        ],
+        "stderr_bytes": 1180,
+        "stderr_sha256": "83c0155fbc77f2e9032c14532bab770182b815704fc10d4fae1f87a069857d56",
+        "stdout_bytes": 140,
+        "stdout_sha256": "cb05bd09d83728312b3fdc8e7ed8463732af9bbf61a7af214db81c519d3e24d7"
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_count",
+        "stderr_sha256": "aa70c9cd8a7f7fb85de95265a2d6a7bbbe4e92394f6f2d221903dc08aea8baa4",
+        "stdout_sha256": "bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa",
+        "watched_bytes_final": 5992448
+      }
+    },
+    {
+      "kind": "CASE",
+      "data": {
+        "binary_sha256": "235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c",
+        "case": "staged_wrong_count",
+        "exit": 101,
+        "intentional_failure_site": "host_count",
+        "stages": [
+          {
+            "case": "staged_wrong_count",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "enter",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_wrong_count",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "ok",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_wrong_count",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "enter",
+            "line": 53,
+            "site": "slot_null"
+          },
+          {
+            "case": "staged_wrong_count",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "ok",
+            "line": 53,
+            "site": "slot_null"
+          },
+          {
+            "case": "staged_wrong_count",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "enter",
+            "line": 71,
+            "site": "relocation_word"
+          },
+          {
+            "case": "staged_wrong_count",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "ok",
+            "line": 71,
+            "site": "relocation_word"
+          },
+          {
+            "case": "staged_wrong_count",
+            "count_actual": 4,
+            "count_expected": 3,
+            "equal": false,
+            "event": "enter",
+            "line": 81,
+            "site": "host_count"
+          }
+        ],
+        "stderr_bytes": 1293,
+        "stderr_sha256": "aa70c9cd8a7f7fb85de95265a2d6a7bbbe4e92394f6f2d221903dc08aea8baa4",
+        "stdout_bytes": 196,
+        "stdout_sha256": "bd94871834418ad290b99a624ae74132aca075d1a892a81b4fe64b579a3a6eaa"
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_null",
+        "stderr_sha256": "af4a90150019e3245b46936e5a256066f9fb175feefaec8c30ed2a12ab3b10ad",
+        "stdout_sha256": "a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839",
+        "watched_bytes_final": 5992448
+      }
+    },
+    {
+      "kind": "CASE",
+      "data": {
+        "binary_sha256": "235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c",
+        "case": "staged_wrong_null",
+        "exit": 101,
+        "intentional_failure_site": "slot_null",
+        "stages": [
+          {
+            "case": "staged_wrong_null",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "enter",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_wrong_null",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "ok",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_wrong_null",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": false,
+            "event": "enter",
+            "line": 53,
+            "site": "slot_null"
+          }
+        ],
+        "stderr_bytes": 694,
+        "stderr_sha256": "af4a90150019e3245b46936e5a256066f9fb175feefaec8c30ed2a12ab3b10ad",
+        "stdout_bytes": 194,
+        "stdout_sha256": "a16252ce77191efca8582e2b71dacffbcde930578983d162d9a675c2178c5839"
+      }
+    },
+    {
+      "kind": "STEP",
+      "data": {
+        "exit": 101,
+        "expected_exit": 101,
+        "guard_clear": true,
+        "name": "staged_wrong_reloc",
+        "stderr_sha256": "af133fc0d0c805371369c6b5525eb151dc05c8b9c2f430e3f85583d9be9e4ce8",
+        "stdout_sha256": "284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee",
+        "watched_bytes_final": 5992448
+      }
+    },
+    {
+      "kind": "CASE",
+      "data": {
+        "binary_sha256": "235e478014790c49493273d50b1c9b0d6d6274b47a8e5d94f58a36a48fc4be4c",
+        "case": "staged_wrong_reloc",
+        "exit": 101,
+        "intentional_failure_site": "relocation_word",
+        "stages": [
+          {
+            "case": "staged_wrong_reloc",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "enter",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_wrong_reloc",
+            "count_actual": 1,
+            "count_expected": 1,
+            "equal": true,
+            "event": "ok",
+            "line": 45,
+            "site": "table_grow"
+          },
+          {
+            "case": "staged_wrong_reloc",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "enter",
+            "line": 53,
+            "site": "slot_null"
+          },
+          {
+            "case": "staged_wrong_reloc",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": true,
+            "event": "ok",
+            "line": 53,
+            "site": "slot_null"
+          },
+          {
+            "case": "staged_wrong_reloc",
+            "count_actual": null,
+            "count_expected": null,
+            "equal": false,
+            "event": "enter",
+            "line": 71,
+            "site": "relocation_word"
+          }
+        ],
+        "stderr_bytes": 1008,
+        "stderr_sha256": "af133fc0d0c805371369c6b5525eb151dc05c8b9c2f430e3f85583d9be9e4ce8",
+        "stdout_bytes": 196,
+        "stdout_sha256": "284ed1209288ebfcbff697eed3a424cefb0f717198408dc184af099cfb96f6ee"
+      }
+    },
+    {
+      "kind": "COMPLETE",
+      "data": {
+        "completion_sha256": "52bfd2cd3df4d7f76d1c1b895c4b463dd9dc2f1860021c3deeb3861856dc87e0",
+        "intended_mutants": 3,
+        "official_giant_cause_known": false,
+        "original_tiny_exact_cases": 8,
+        "staged_positive": 1,
+        "status": "actual_tiny_localization_gate_complete"
+      }
+    }
+  ],
+  "artifact_metadata": {
+    "id": 18366270048,
+    "bytes": 8958,
+    "digest": "8fcc27c5ce13dd43b39abdabb5c499360c3e632415f9a0748cdfc8fcf7bd2501",
+    "downloaded": false
+  },
+  "scope": "Actual corrected tiny localizer only. Original eight unchanged exact test cases pass. One staged positive and three deliberately false tiny controlled oracle mutations each fail at intended stage. No diagnosis of original giant failed assertion or native-wide support; historical giant remains 6/7 observed with unknown failure location/values. No binary or artifact retrieval."
+}
