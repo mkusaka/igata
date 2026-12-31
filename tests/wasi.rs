@@ -50,6 +50,48 @@ fn neither_process_nor_ambient_capabilities_are_inherited() {
 }
 
 #[test]
+fn socket_imports_are_typed_and_all_capability_denied() {
+    let mut w = Wasi::default().stdin(vec![17, 29]).output_limit(8);
+    let mut memory = [0x5a; 64];
+    for (name, arity) in [
+        ("sock_accept", 3),
+        ("sock_recv", 6),
+        ("sock_send", 5),
+        ("sock_shutdown", 2),
+    ] {
+        let params = vec!["i32"; arity];
+        assert_eq!(w.validate_import(P1, name, &params, &["i32"]), Ok(()));
+        assert_eq!(
+            w.validate_import(P1, name, &params[..arity - 1], &["i32"]),
+            Err(Trap::InvalidArguments)
+        );
+        let mut wrong = params.clone();
+        wrong[0] = "i64";
+        assert_eq!(
+            w.validate_import(P1, name, &wrong, &["i32"]),
+            Err(Trap::InvalidArguments)
+        );
+        assert_eq!(
+            w.validate_import(P1, name, &params, &[]),
+            Err(Trap::InvalidArguments)
+        );
+        let args = vec![0; arity];
+        assert_eq!(call(&mut w, name, &args, &mut memory), 76);
+        assert_eq!(
+            w.call(P1, name, &args[..arity - 1], &mut memory),
+            Err(Trap::InvalidArguments)
+        );
+        assert_eq!(memory, [0x5a; 64]);
+        assert!(w.stdout().is_empty());
+        assert!(w.stderr().is_empty());
+    }
+    // The denied calls did not consume or alter the explicit stdin.
+    iov(&mut memory, 0, 32, 2);
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 1, 16], &mut memory), 0);
+    assert_eq!(&memory[32..34], &[17, 29]);
+}
+
+#[test]
 fn arguments_and_environment_are_packed_as_nul_terminated_vectors() {
     let mut w = Wasi::builder().arg("test").arg("x").env("k", "abc").build();
     let mut m = [255; 32];

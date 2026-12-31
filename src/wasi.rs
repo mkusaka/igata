@@ -966,6 +966,12 @@ fn parameters(name: &str) -> Option<&'static [&'static str]> {
         "path_filestat_get" => &[I, I, I, I, I],
         "path_rename" => &[I, I, I, I, I, I],
         "path_open" => &[I, I, I, I, I, L, L, I, I],
+        // Validate even capability-denied Preview 1 imports. These
+        // calls never acquire an ambient socket or touch guest memory.
+        "sock_accept" => &[I, I, I],
+        "sock_recv" => &[I, I, I, I, I, I],
+        "sock_send" => &[I, I, I, I, I],
+        "sock_shutdown" => &[I, I],
         _ => return None,
     })
 }

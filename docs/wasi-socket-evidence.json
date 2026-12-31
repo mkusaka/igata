@@ -1,0 +1,47 @@
+{
+  "scope": "Preview 1 default-denied standard socket imports; verify raw signatures, capability denial, unchanged guest memory and pre-start malformed signature rejection; no network access added or tested",
+  "tested_source_local_revision": "a3b1222f353e9a59f28e9a7abd9e70f8f360c6e44c18e2bd07f4bc983b66cb48",
+  "compiler_sha256": "70b8364f3819de6611e34ac66b44dfdf034522590c633b87429f0e4f06417e19",
+  "rust_cargo": "1.101.0 Linux x86_64",
+  "files_sha256": {
+    "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+    "tests/wasi.rs": "191fa666c068faa2e313f6a699dcdaf0a18a245ef1454ddc1f614a13a546df45",
+    "tests/run.rs": "ee8339444dc16d4d2529c9f2692f673fc74fb803483da39a0947c79aa71e1ad8",
+    "tests/guests/wasi-sockets-denied.wat": "deaa02f189027b464d71bed77e9b618309aa9aa252ce9b5a7cf465ce30dc19b4"
+  },
+  "raw_preview1_abi_source": "https://github.com/WebAssembly/wasi-libc/blob/main/libc-bottom-half/sources/__wasilibc_real.c",
+  "commands": {
+    "host": {
+      "command": "cargo test --locked --offline --test wasi",
+      "exit": 0,
+      "passed": 18,
+      "failed": 0,
+      "ignored": 1,
+      "log_sha256": "5b81b0a9ff3f7d1d744e9ad992e865922d7449ee14a5b61f0e9f7478d71ca5f5"
+    },
+    "cli": {
+      "command": "cargo test --locked --offline --test run wasi_socket",
+      "exit": 0,
+      "passed": 2,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 14,
+      "valid_socket_imports": 4,
+      "malformed_modules_rejected_before_start": 4,
+      "log_sha256": "617b6aaf34d41c5c3106977527c8c3a83547662f24cc0b5b0f246229ca86764d"
+    },
+    "clippy": {
+      "command": "cargo clippy --locked --offline --test wasi --test run -- -D warnings",
+      "exit": 0,
+      "log_sha256": "480a0f11dbfc9560534f3421c513f6bc18a9f26d61587910531b408bf341a8af"
+    },
+    "fmt": {
+      "command": "cargo fmt --all --check",
+      "exit": 0
+    }
+  },
+  "test_executable_sha256": {
+    "run": "f0a1e2fe6ee3dcd3071a021961d41deb973fbdfb4a855593f73d2b846e333e87",
+    "wasi": "5b9101dd10fb63658403d0cb68848d1fe59125c555e177dc59c400c5c7786f90"
+  }
+}

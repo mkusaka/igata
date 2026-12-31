@@ -39,7 +39,10 @@ def main() -> None:
                 "take_body_sha256": digest(body.encode()), "take_template_sha256": digest(take_template.encode()),
                 "pending_model_sha256": digest(model), "bridge_template_sha256": digest(bridge_template.encode()),
                 "verus_version": subprocess.check_output([str(verus), "--version"], text=True).strip(),
+                "minimum_positive_verified": 19,
+                "negative_contract": "exact named postcondition and positive verified count minus one",
                 "cases": {}}
+    positive_verified = None
     for name, variant in variants.items():
         target = out / (name + ".rs")
         take = replace_once(take_template, "@ACTUAL_TAKE_BODY@", variant)
@@ -49,9 +52,13 @@ def main() -> None:
         target.write_text(code)
         case = verify(verus, target, "positive" if name == "positive" else "negative",
                       args.timeout, "ensures final(self).ops == old(self).ops")
-        expected_verified = 19 if name == "positive" else 18
-        if case["verification"]["verified"] != expected_verified:
-            raise RuntimeError("unexpected verified proof count")
+        actual_verified = case["verification"]["verified"]
+        if name == "positive":
+            if actual_verified < 19:
+                raise RuntimeError("positive proof count below verified minimum")
+            positive_verified = actual_verified
+        elif positive_verified is None or actual_verified != positive_verified - 1:
+            raise RuntimeError("negative lost more than the single intended obligation")
         evidence["cases"][name] = case
         print(name, case["verification"], flush=True)
     (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")

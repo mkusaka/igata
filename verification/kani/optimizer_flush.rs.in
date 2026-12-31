@@ -1,0 +1,79 @@
+//! Proof-only exact optimizer flush body in a projected call-log model.
+#![allow(dead_code)]
+use std::fmt;
+
+#[derive(Clone, Copy)]
+struct Value { token: u64 }
+struct Output { calls: Vec<(usize, u64)>, fail_at: usize }
+
+impl Value {
+    // Abstract assignment-call observation, not actual Value::assign's
+    // String formatting. A deterministic failure checks the early-return path.
+    fn assign(&self, out: &mut Output, dst: usize) -> fmt::Result {
+        let index = out.calls.len() - 1;
+        out.calls.push((dst, self.token));
+        if index == out.fail_at { Err(fmt::Error) } else { Ok(()) }
+    }
+}
+
+struct Expressions { pending: Vec<(usize, Value)>, ops: usize }
+
+impl Expressions {
+    fn flush(&mut self, out: &mut Output) -> fmt::Result @FLUSH_BODY@
+}
+
+fn flush_holds(n: usize, old_ops: usize, dst: [usize; 16], values: [u64; 16], fail_at: usize) -> bool {
+    let mut pending = Vec::with_capacity(n);
+    for i in 0..n {
+        pending.push((dst[i], Value { token: values[i] }));
+    }
+    let mut expressions = Expressions { pending, ops: old_ops };
+    let sentinel = (usize::MAX, u64::MAX);
+    let mut out = Output { calls: vec![sentinel], fail_at };
+    let result = expressions.flush(&mut out);
+
+    let failed = fail_at < n;
+    let attempted = if failed { fail_at + 1 } else { n };
+    if result.is_err() != failed || !expressions.pending.is_empty()
+        || expressions.ops != if failed { old_ops } else { 0 }
+        || out.calls.len() != attempted + 1 || out.calls[0] != sentinel
+    {
+        return false;
+    }
+    for i in 0..attempted {
+        if out.calls[i + 1] != (dst[i], values[i]) { return false; }
+    }
+    true
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(20)]
+fn prove_flush() {
+    let n = usize::from(kani::any::<u8>() % 17);
+    let fail_at = usize::from(kani::any::<u8>() % 18);
+    let old_ops: usize = kani::any();
+    let dst: [usize; 16] = kani::any();
+    let values: [u64; 16] = kani::any();
+    kani::cover!(n == 0);
+    kani::cover!(n >= 2 && fail_at >= n && (dst[0], values[0]) != (dst[1], values[1]));
+    kani::cover!(n >= 2 && fail_at == 0);
+    kani::cover!(n >= 2 && fail_at > 0 && fail_at < n);
+    kani::cover!(n > 0 && old_ops != 0 && fail_at >= n);
+    kani::assert(flush_holds(n, old_ops, dst, values, fail_at), "igata_optimizer_flush_order");
+}
+
+// Local finite smoke is only preparation/wiring evidence.
+#[cfg(test)]
+#[test]
+fn ordinary_wiring() {
+    let dst = std::array::from_fn(|i| i * 3 + 1);
+    let values = std::array::from_fn(|i| i as u64 * 9 + 17);
+    for n in 0..=16 {
+        for fail_at in 0..18 {
+            for old_ops in [0usize, 1, usize::MAX] {
+                assert!(flush_holds(n, old_ops, dst, values, fail_at), "igata_optimizer_flush_order");
+            }
+        }
+    }
+}

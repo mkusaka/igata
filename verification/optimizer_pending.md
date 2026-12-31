@@ -63,6 +63,14 @@ Measured actual Verus 0.2026.12.27.fb52791 run with the existing pending/take br
 python3 verification/verify_optimizer_emit_push.py --verus /path/to/verus --out /fresh/path/optimizer-emit-push
 ```
 
+### Verification-count policy for shared pending model growth
+
+The exact take bridge and emit-append runners include the current independent pending model. They require at least the independently established positive minima of 19 and 28 respectively. Each negative must still reject exactly the one intended postcondition, with verified count exactly the positive count minus one; no timeout, compile failure, or unrelated error is permitted. This prevents unrelated added model lemmas from invalidating a successful existing cut while preserving the original proof minima and strict mutation test. Actual reruns on the unchanged current model again returned 19/0 and three 18/1 negative results, and 28/0 and three 27/1 negative results, recorded in `optimizer_take_bridge_runner_revalidation.json` and `optimizer_emit_push_runner_revalidation.json`. The initial receipts remain unchanged.
+
+## Actual flush control-flow check, preparation only
+
+The exact `Expressions::flush` body contains native Vec::drain, which the pinned Verus cannot verify without an unproved library specification. No such assumption was added. The [bounded Kani projection preparation](kani/optimizer_flush.md) extracts the original loop exactly and checks the assignment-call order and error/reset control paths; its ordinary smoke passes, but the Kani model-check run is still **unexecuted**. This does not prove native String emission or effect/lifetime correspondence.
+
 ## Still not proven
 
 The generic pending theorem is conditional on the dependency/ordered-destination/purity premises, and the exact projected take proof assumes the pending-top index. Establishing these from every real Expressions::emit call site, local version changes, materialized register lifetimes, correct Value/Term rendering, all trapping operations and effect/host/call/CFG barriers remains open. The native compiler's actual Vec/string allocation/ownership failures, general source-to-emitted refinement and metering equivalence remain distinct obligations. No normal Cargo dependency or compiler/runtime change is introduced.

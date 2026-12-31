@@ -1,0 +1,57 @@
+{
+  "status": "verified_projected_take_pending_bridge",
+  "source_pin": {
+    "commit": "fdaf26dbb43c71ced445b47bfda5880d2d207a72d174ea84b70aecb165684b78",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "take_body_sha256": "644b4d98fa06e575731c4e6575022b14e1ec27bebf034b27abad43f6fdb9b025",
+  "take_template_sha256": "3fb0d8759f58d269bfd4f95c705400d386fd22031c75dfdc8d47f7cfc2816fda",
+  "pending_model_sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9",
+  "bridge_template_sha256": "0892449a22b6452a4b3a9a84a1fa8a0454e026b72e7c2bac49324a2141fe902b",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "minimum_positive_verified": 19,
+  "negative_contract": "exact named postcondition and positive verified count minus one",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 19,
+        "errors": 0,
+        "exit": 0
+      },
+      "sha256": "8168de916697bfd4d5ce8d1928b0b1197d40e3f507f81b0d5612220aae6a8a15",
+      "log_sha256": "962a143a8d1de47a045aabbeb445533abbed782a29fbdbeb0e02b61d24713132",
+      "expected": "positive"
+    },
+    "wrong_fallback": {
+      "verification": {
+        "verified": 18,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "f32948fca9abf719cd92c159c882212d06cc125d0600ce54c9017ab9a10c2b38",
+      "log_sha256": "56785fcfc4454a9b9bedf9b537df88dc0a3eccaaf5d8775e4906defc0dd0f6ed",
+      "expected": "negative"
+    },
+    "wrong_pending_value": {
+      "verification": {
+        "verified": 18,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "af83425df45462c1dd25a70a56585faf332340f4446afa82a0a31ee637a8c252",
+      "log_sha256": "09a59d2da7f4466b6b08d4489aea5b437541aeb509f5550307deca08f12220a5",
+      "expected": "negative"
+    },
+    "wrong_no_pop": {
+      "verification": {
+        "verified": 18,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "fe6d962d2050abdc53b3f1171a1181b9fdd04d75d5ac0d179038720ee52e010f",
+      "log_sha256": "9ce9efca8251776a6287ce1c4974ce3246ba486b303560482520f5b65e69222c",
+      "expected": "negative"
+    }
+  }
+}

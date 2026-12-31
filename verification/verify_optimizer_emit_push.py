@@ -58,7 +58,10 @@ def main() -> None:
                 "take_template_sha256": digest(take_template.encode()), "bridge_template_sha256": digest(bridge_template.encode()),
                 "emit_template_sha256": digest(emit_template.encode()), "i32_push_sha256": digest(i32_push.encode()),
                 "i64_push_sha256": digest(i64_push.encode()), "local_push_sha256": digest(local_push.encode()),
-                "verus_version": subprocess.check_output([str(verus), "--version"], text=True).strip(), "cases": {}}
+                "verus_version": subprocess.check_output([str(verus), "--version"], text=True).strip(), "minimum_positive_verified": 28,
+                "negative_contract": "exact named postcondition and positive verified count minus one",
+                "cases": {}}
+    positive_verified = None
     for name, (i32, i64, local) in variants.items():
         target = out / (name + ".rs")
         emit = replace_once(replace_once(replace_once(emit_template, "@I32_PUSH@", i32),
@@ -70,8 +73,13 @@ def main() -> None:
         target.write_text(code)
         case = verify(verus, target, "positive" if name == "positive" else "negative",
                       args.timeout, "ensures final(self).ops == old(self).ops")
-        if case["verification"]["verified"] != (28 if name == "positive" else 27):
-            raise RuntimeError("unexpected proof count")
+        actual_verified = case["verification"]["verified"]
+        if name == "positive":
+            if actual_verified < 28:
+                raise RuntimeError("positive proof count below verified minimum")
+            positive_verified = actual_verified
+        elif positive_verified is None or actual_verified != positive_verified - 1:
+            raise RuntimeError("negative lost more than the single intended obligation")
         evidence["cases"][name] = case
         print(name, case["verification"], flush=True)
     (out / "evidence.json").write_text(json.dumps(evidence, indent=2) + "\n")
