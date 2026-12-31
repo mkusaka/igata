@@ -326,6 +326,29 @@ error (34 verified, exit 1). The real normal Cargo consumer again passed
 native Runtime refinement boundary remain unchanged; later proof or
 compiler input revisions require another check.
 
+The four actual emitted i32 add, multiply, and, and rotate-left artifacts
+at 87b4a64 use the third independent model and recorded exact input,
+compiler, generated body and proof-prefix digests in
+[the operation evidence](../verification/i32_initial_evidence.json).
+Verus `--no-cheating` returned 35 positive obligations for add/multiply
+and 36 for and/rotate-left (zero errors in each run). Each operation's
+wrong-value and wrong-fuel negative copy rejected exactly its intended
+postcondition (eight total). The ordinary Cargo consumers passed 252
+return/fuel cases per operation (1,008 total), with unchanged emitted
+part and manifest digests. The runtime model still excludes interruption;
+compiler-wide lowering, native Runtime refinement, and generic proof
+derivation are open. This evidence predates the following spec revision.
+
+The fourth independent slice at ebe44878 proves the exact countdown
+source loop for every u32 input and arbitrary unchanged store by
+induction on the decreasing remainder. A separate proof step bound is
+not Igata fuel. Verus `--no-cheating` returned 40 verified and zero errors;
+four negative files rejected nine intended postconditions, with no other
+errors. This is a source semantics theorem. Actual emitted countdown,
+branch, memory and generic lowering obligations remain unproved; rerun
+the artifact suite against the new independent specification before
+claiming combined evidence.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

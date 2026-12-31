@@ -88,6 +88,33 @@ crate. A general automatically exported proof-aware library interface and
 cross-crate consumer proof remain open; the proof-model wrapper is an
 initial reusable contract, not a verified production API.
 
+## Generated binary i32 proof family
+
+`verification/verify_i32.py` generates two-argument Wasm fixtures for
+`add`, `mul`, `and`, and `rotl`; connects the raw typed instruction
+semantics to the exact emitted leaf and dispatcher; generates the
+four-slot precondition, state/result postconditions and the original
+three-plus-one fuel obligations; and rejects a wrong result and wrong
+fuel transformation for each operator. For the wider-word AND projection
+and the mask-versus-modulo rotation lowering, it automatically inserts
+only erased bit-vector proof statements and verifies that erasing the
+insertions recovers the exact emitted body. It does not replace the
+executable arithmetic with a model. Native Runtime refinement remains
+open, as for the initial chain.
+
+```sh
+python3 verification/verify_i32.py --igata-bin /path/to/igata \
+  --verus /path/to/verus --output /path/to/new-i32-proof-output
+# In the normal stable Cargo environment:
+python3 verification/check_ordinary_i32.py /path/to/new-i32-proof-output
+```
+
+The measured results in `verification/i32_initial_evidence.json` record
+four successful positive solver runs and eight intended negative
+rejections. Ordinary generated guests ran 252 result/fuel cases per
+operator (1,008 total) with no verifier dependency. The operator set is
+explicitly limited; this is not yet an arbitrary integer program proof.
+
 ## Verus capability inventory
 
 Primary reference: [Verus guide, full chapter inventory](https://raw.githubusercontent.com/verus-lang/verus/main/source/docs/guide/src/SUMMARY.md),

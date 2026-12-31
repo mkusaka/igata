@@ -48,8 +48,11 @@ pub ghost struct MemArg {
 
 pub ghost enum Instr {
     LocalGet(nat),
+    LocalSet(nat),
     I32Const(u32),
+    I32Eqz,
     I32Add,
+    I32Sub,
     I32And,
     I32Mul,
     I32Rotl,
@@ -105,6 +108,9 @@ pub open spec fn typed_values(values: Seq<Value>, types: Seq<ValueType>) -> bool
 pub open spec fn i32_add(left: u32, right: u32) -> u32 {
     (((left as int) + (right as int)) % 4294967296) as u32
 }
+pub open spec fn i32_sub(left: u32, right: u32) -> u32 {
+    (((left as int) - (right as int)) % 4294967296) as u32
+}
 pub open spec fn i32_mul(left: u32, right: u32) -> u32 {
     (((left as int) * (right as int)) % 4294967296) as u32
 }
@@ -159,6 +165,7 @@ pub open spec fn binary(frame: Frame, op: Instr) -> Transition {
                 let prefix = frame.stack.subrange(0, (len - 2) as int);
                 match op {
                     Instr::I32Add => advance(frame, prefix.push(Value::I32(i32_add(left, right)))),
+                    Instr::I32Sub => advance(frame, prefix.push(Value::I32(i32_sub(left, right)))),
                     Instr::I32And => advance(frame, prefix.push(Value::I32(i32_and(left, right)))),
                     Instr::I32Mul => advance(frame, prefix.push(Value::I32(i32_mul(left, right)))),
                     Instr::I32Rotl => advance(frame, prefix.push(Value::I32(i32_rotl(left, right)))),
@@ -316,8 +323,38 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             } else {
                 Transition::Invalid
             },
+            Instr::LocalSet(index) => if index < frame.locals.len()
+                && index < function.local_types.len()
+                && frame.stack.len() > 0
+            {
+                let top = (frame.stack.len() - 1) as int;
+                let value = frame.stack[top];
+                if value_type(value) == function.local_types[index as int] {
+                    Transition::Next(Frame {
+                        pc: frame.pc + 1,
+                        stack: frame.stack.subrange(0, top),
+                        locals: frame.locals.update(index as int, value),
+                        ..frame
+                    })
+                } else {
+                    Transition::Invalid
+                }
+            } else {
+                Transition::Invalid
+            },
             Instr::I32Const(value) => advance(frame, frame.stack.push(Value::I32(value))),
-            Instr::I32Add | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU =>
+            Instr::I32Eqz => if frame.stack.len() == 0 {
+                Transition::Invalid
+            } else {
+                let top = (frame.stack.len() - 1) as int;
+                match frame.stack[top] {
+                    Value::I32(value) => advance(frame, frame.stack.subrange(0, top).push(
+                        Value::I32(if value == 0u32 { 1u32 } else { 0u32 })
+                    )),
+                    _ => Transition::Invalid,
+                }
+            },
+            Instr::I32Add | Instr::I32Sub | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU =>
                 binary(frame, function.code[frame.pc as int]),
             Instr::I32Load(arg) => execute_load(frame, arg),
             Instr::I32Store(arg) => execute_store(frame, arg),
@@ -778,7 +815,7 @@ pub proof fn lemma_global_set_reject_immutable_or_wrong_type(frame: Frame, index
 
 pub open spec fn admitted_i32_binary(op: Instr) -> bool {
     match op {
-        Instr::I32Add | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU => true,
+        Instr::I32Add | Instr::I32Sub | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU => true,
         _ => false,
     }
 }
@@ -786,6 +823,7 @@ pub open spec fn admitted_i32_binary(op: Instr) -> bool {
 pub open spec fn i32_binary_value(op: Instr, left: u32, right: u32) -> Option<u32> {
     match op {
         Instr::I32Add => Some(i32_add(left, right)),
+        Instr::I32Sub => Some(i32_sub(left, right)),
         Instr::I32And => Some(i32_and(left, right)),
         Instr::I32Mul => Some(i32_mul(left, right)),
         Instr::I32Rotl => Some(i32_rotl(left, right)),
@@ -1023,6 +1061,293 @@ pub proof fn lemma_br_if_control(function: Function, frame: Frame, label: Label,
             ..frame
         })
     },
+{
+}
+
+// Proof-only composition of a finite small-step evaluation bound. A
+// terminal source outcome short-circuits any unused unrolling bound.
+pub proof fn lemma_eval_concat(function: Function, frame: Frame, first: nat, second: nat)
+    ensures eval_steps(function, frame, first + second)
+        == match eval_steps(function, frame, first) {
+            Transition::Next(next) => eval_steps(function, next, second),
+            terminal => terminal,
+        },
+    decreases first,
+{
+    if first > 0 {
+        match wasm_step(function, frame) {
+            Transition::Next(next) => {
+                lemma_eval_concat(function, next, (first - 1) as nat, second);
+            },
+            _ => {},
+        }
+    }
+}
+
+// Exact source fixture (structured block/loop reduced to the stated CFG):
+// i32.const 0 local.set 1
+// block loop
+//   local.get 0 i32.eqz br_if 1
+//   local.get 1 i32.const 1 i32.add local.set 1
+//   local.get 0 i32.const 1 i32.sub local.set 0 br 0
+// end end local.get 1
+// The loop-back label carries no operands to index 2. The outer-block
+// label carries no operands to index 14. General CFG derivation is
+// separate; this specification does not assume the Igata lowering.
+pub open spec fn countdown_function() -> Function {
+    Function {
+        local_types: seq![ValueType::I32, ValueType::I32],
+        results: seq![ValueType::I32],
+        code: seq![
+            Instr::I32Const(0u32),
+            Instr::LocalSet(1),
+            Instr::LocalGet(0),
+            Instr::I32Eqz,
+            Instr::BrIf(Label { target: 14, base: 0, types: Seq::empty() }),
+            Instr::LocalGet(1),
+            Instr::I32Const(1u32),
+            Instr::I32Add,
+            Instr::LocalSet(1),
+            Instr::LocalGet(0),
+            Instr::I32Const(1u32),
+            Instr::I32Sub,
+            Instr::LocalSet(0),
+            Instr::Br(Label { target: 2, base: 0, types: Seq::empty() }),
+            Instr::LocalGet(1),
+            Instr::End,
+        ],
+    }
+}
+
+pub open spec fn countdown_head(remaining: u32, count: u32, store: Store) -> Frame {
+    Frame {
+        pc: 2,
+        locals: seq![Value::I32(remaining), Value::I32(count)],
+        stack: Seq::empty(),
+        store,
+    }
+}
+
+pub open spec fn countdown_initial(input: u32, store: Store) -> Frame {
+    Frame { pc: 0, ..countdown_head(input, 0u32, store) }
+}
+
+pub open spec fn countdown_transition(input: u32, store: Store) -> Transition {
+    eval_steps(countdown_function(), countdown_initial(input, store), 12 * (input as nat) + 7)
+}
+
+pub open spec fn wasm_countdown(input: u32) -> Option<u32> {
+    match countdown_transition(input, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 {
+            match values[0] {
+                Value::I32(v) => Some(v),
+                _ => None,
+            }
+        } else { None },
+        _ => None,
+    }
+}
+
+pub proof fn lemma_countdown_init(input: u32, store: Store)
+    ensures eval_steps(countdown_function(), countdown_initial(input, store), 2)
+        == Transition::Next(countdown_head(input, 0u32, store)),
+{
+    let f = countdown_function();
+    let s0 = countdown_initial(input, store);
+    let s1 = Frame { pc: 1, stack: seq![Value::I32(0u32)], ..s0 };
+    let s2 = countdown_head(input, 0u32, store);
+    assert(s0.stack.push(Value::I32(0u32)) =~= s1.stack);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.locals.update(1, Value::I32(0u32)) =~= s2.locals);
+    assert(s1.stack.subrange(0, 0) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(eval_steps(f, s2, 0) == Transition::Next(s2));
+    assert(eval_steps(f, s1, 1) == eval_steps(f, s2, 0));
+    assert(eval_steps(f, s0, 2) == eval_steps(f, s1, 1));
+}
+
+pub proof fn lemma_countdown_exit(count: u32, store: Store)
+    ensures eval_steps(countdown_function(), countdown_head(0u32, count, store), 5)
+        == Transition::Return(seq![Value::I32(count)], store),
+{
+    let f = countdown_function();
+    let s0 = countdown_head(0u32, count, store);
+    let s1 = Frame { pc: 3, stack: seq![Value::I32(0u32)], ..s0 };
+    let s2 = Frame { pc: 4, stack: seq![Value::I32(1u32)], ..s1 };
+    let s3 = Frame { pc: 14, stack: Seq::empty(), ..s2 };
+    let s4 = Frame { pc: 15, stack: seq![Value::I32(count)], ..s3 };
+    assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.subrange(0, 0).push(Value::I32(1u32)) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    let label = Label { target: 14, base: 0, types: Seq::empty() };
+    let popped = Frame { stack: Seq::empty(), ..s2 };
+    assert(s2.stack.subrange(0, 0) =~= popped.stack);
+    assert(typed_values(popped.stack, label.types));
+    lemma_branch_transfer(popped, label, f.code.len());
+    assert(popped.stack.subrange(0, 0) + popped.stack.subrange(0, 0) =~= s3.stack);
+    assert(wasm_step(f, s2) == Transition::Next(s3));
+    assert(s3.stack.push(s3.locals[1]) =~= s4.stack);
+    assert(wasm_step(f, s3) == Transition::Next(s4));
+    assert(typed_values(s4.stack, f.results));
+    assert(wasm_step(f, s4) == Transition::Return(seq![Value::I32(count)], store));
+    assert(eval_steps(f, s4, 1) == Transition::Return(seq![Value::I32(count)], store));
+    assert(eval_steps(f, s3, 2) == eval_steps(f, s4, 1));
+    assert(eval_steps(f, s2, 3) == eval_steps(f, s3, 2));
+    assert(eval_steps(f, s1, 4) == eval_steps(f, s2, 3));
+    assert(eval_steps(f, s0, 5) == eval_steps(f, s1, 4));
+}
+
+pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
+    requires remaining > 0u32, (remaining as int) + (count as int) <= 4294967295,
+    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 12)
+        == Transition::Next(countdown_head(((remaining as int) - 1) as u32, ((count as int) + 1) as u32, store)),
+{
+    let f = countdown_function();
+    let r = Value::I32(remaining);
+    let c = Value::I32(count);
+    let next_count = ((count as int) + 1) as u32;
+    let next_remaining = ((remaining as int) - 1) as u32;
+    let nc = Value::I32(next_count);
+    let nr = Value::I32(next_remaining);
+    assert(0 <= (count as int) + 1 < 4294967296);
+    assert(0 <= (remaining as int) - 1 < 4294967296);
+    assert(((count as int) + 1) % 4294967296 == (count as int) + 1);
+    assert(((remaining as int) - 1) % 4294967296 == (remaining as int) - 1);
+    assert(i32_add(count, 1u32) == next_count);
+    assert(i32_sub(remaining, 1u32) == next_remaining);
+
+    let s0 = countdown_head(remaining, count, store);
+    let s1 = Frame { pc: 3, stack: seq![r], ..s0 };
+    let s2 = Frame { pc: 4, stack: seq![Value::I32(0u32)], ..s1 };
+    let s3 = Frame { pc: 5, stack: Seq::empty(), ..s2 };
+    let s4 = Frame { pc: 6, stack: seq![c], ..s3 };
+    let s5 = Frame { pc: 7, stack: seq![c, Value::I32(1u32)], ..s4 };
+    let s6 = Frame { pc: 8, stack: seq![nc], ..s5 };
+    let s7 = Frame { pc: 9, locals: seq![r, nc], stack: Seq::empty(), ..s6 };
+    let s8 = Frame { pc: 10, stack: seq![r], ..s7 };
+    let s9 = Frame { pc: 11, stack: seq![r, Value::I32(1u32)], ..s8 };
+    let s10 = Frame { pc: 12, stack: seq![nr], ..s9 };
+    let s11 = Frame { pc: 13, locals: seq![nr, nc], stack: Seq::empty(), ..s10 };
+    let s12 = countdown_head(next_remaining, next_count, store);
+
+    assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.subrange(0, 0).push(Value::I32(0u32)) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack.subrange(0, 0) =~= s3.stack);
+    assert(wasm_step(f, s2) == Transition::Next(s3));
+    assert(s3.stack.push(s3.locals[1]) =~= s4.stack);
+    assert(wasm_step(f, s3) == Transition::Next(s4));
+    assert(s4.stack.push(Value::I32(1u32)) =~= s5.stack);
+    assert(wasm_step(f, s4) == Transition::Next(s5));
+    assert(s5.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    assert(wasm_step(f, s5) == Transition::Next(s6));
+    assert(s6.locals.update(1, nc) =~= s7.locals);
+    assert(s6.stack.subrange(0, 0) =~= s7.stack);
+    assert(wasm_step(f, s6) == Transition::Next(s7));
+    assert(s7.stack.push(s7.locals[0]) =~= s8.stack);
+    assert(wasm_step(f, s7) == Transition::Next(s8));
+    assert(s8.stack.push(Value::I32(1u32)) =~= s9.stack);
+    assert(wasm_step(f, s8) == Transition::Next(s9));
+    assert(s9.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    assert(wasm_step(f, s9) == Transition::Next(s10));
+    assert(s10.locals.update(0, nr) =~= s11.locals);
+    assert(s10.stack.subrange(0, 0) =~= s11.stack);
+    assert(wasm_step(f, s10) == Transition::Next(s11));
+    let label = Label { target: 2, base: 0, types: Seq::empty() };
+    assert(typed_values(s11.stack, label.types));
+    lemma_branch_transfer(s11, label, f.code.len());
+    assert(s11.stack.subrange(0, 0) + s11.stack.subrange(0, 0) =~= s12.stack);
+    assert(wasm_step(f, s11) == Transition::Next(s12));
+
+    assert(eval_steps(f, s12, 0) == Transition::Next(s12));
+    assert(eval_steps(f, s11, 1) == eval_steps(f, s12, 0));
+    assert(eval_steps(f, s10, 2) == eval_steps(f, s11, 1));
+    assert(eval_steps(f, s9, 3) == eval_steps(f, s10, 2));
+    assert(eval_steps(f, s8, 4) == eval_steps(f, s9, 3));
+    assert(eval_steps(f, s7, 5) == eval_steps(f, s8, 4));
+    assert(eval_steps(f, s6, 6) == eval_steps(f, s7, 5));
+    assert(eval_steps(f, s5, 7) == eval_steps(f, s6, 6));
+    assert(eval_steps(f, s4, 8) == eval_steps(f, s5, 7));
+    assert(eval_steps(f, s3, 9) == eval_steps(f, s4, 8));
+    assert(eval_steps(f, s2, 10) == eval_steps(f, s3, 9));
+    assert(eval_steps(f, s1, 11) == eval_steps(f, s2, 10));
+    assert(eval_steps(f, s0, 12) == eval_steps(f, s1, 11));
+}
+
+// Loop invariant: count + remaining stays constant in mathematical
+// integers, is at most u32::MAX, and the arbitrary store is unchanged.
+// The well-founded recursion is over remaining, not a guessed finite
+// test bound. Evaluation steps are not Igata's resource fuel.
+pub proof fn lemma_countdown_from(remaining: u32, count: u32, store: Store)
+    requires (remaining as int) + (count as int) <= 4294967295,
+    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 12 * (remaining as nat) + 5)
+        == Transition::Return(seq![Value::I32(((remaining as int) + (count as int)) as u32)], store),
+    decreases remaining,
+{
+    if remaining == 0u32 {
+        lemma_countdown_exit(count, store);
+    } else {
+        let next_remaining = ((remaining as int) - 1) as u32;
+        let next_count = ((count as int) + 1) as u32;
+        assert(next_remaining as int == (remaining as int) - 1);
+        assert(next_count as int == (count as int) + 1);
+        assert((next_remaining as int) + (next_count as int) == (remaining as int) + (count as int));
+        assert(next_remaining < remaining);
+        lemma_countdown_iteration(remaining, count, store);
+        lemma_countdown_from(next_remaining, next_count, store);
+        lemma_eval_concat(
+            countdown_function(), countdown_head(remaining, count, store),
+            12, 12 * (next_remaining as nat) + 5,
+        );
+    }
+}
+
+pub proof fn lemma_countdown_transition(input: u32, store: Store)
+    ensures countdown_transition(input, store) == Transition::Return(seq![Value::I32(input)], store),
+{
+    lemma_countdown_init(input, store);
+    lemma_countdown_from(input, 0u32, store);
+    lemma_eval_concat(countdown_function(), countdown_initial(input, store), 2, 12 * (input as nat) + 5);
+}
+
+pub proof fn lemma_wasm_countdown(input: u32)
+    ensures wasm_countdown(input) == Some(input),
+{
+    lemma_countdown_transition(input, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_local_set_typed(function: Function, frame: Frame, index: nat, value: Value)
+    requires
+        frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::LocalSet(index),
+        index < frame.locals.len(),
+        index < function.local_types.len(),
+        frame.stack.len() > 0,
+        frame.stack[(frame.stack.len() - 1) as int] == value,
+        value_type(value) == function.local_types[index as int],
+    ensures wasm_step(function, frame) == Transition::Next(Frame {
+        pc: frame.pc + 1,
+        stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int),
+        locals: frame.locals.update(index as int, value),
+        ..frame
+    }),
+{
+}
+
+pub proof fn lemma_i32_eqz(function: Function, frame: Frame, input: u32)
+    requires
+        frame.pc < function.code.len(),
+        function.code[frame.pc as int] == Instr::I32Eqz,
+        frame.stack.len() > 0,
+        frame.stack[(frame.stack.len() - 1) as int] == Value::I32(input),
+    ensures wasm_step(function, frame) == Transition::Next(Frame {
+        pc: frame.pc + 1,
+        stack: frame.stack.subrange(0, (frame.stack.len() - 1) as int)
+            .push(Value::I32(if input == 0u32 { 1u32 } else { 0u32 })),
+        ..frame
+    }),
 {
 }
 
