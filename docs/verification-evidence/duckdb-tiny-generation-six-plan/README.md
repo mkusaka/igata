@@ -1,0 +1,17 @@
+# Tiny DuckDB generation-only localization
+
+This package is a bounded diagnostic for the prior failed *additional* tiny fixture, not a retry of the giant test or the combined test. The original tiny native 8/8 observation remains separately accepted. The additional combined fixture previously failed at generation, before any new guest build or native test. Its private stderr was not accessed. Its source, however, declares four `i32` parameters for `_embind_register_integer` while its body pushes five values. The historical host hook expects five. The exact end-stack balance for the isolated host cut is five pushes minus the declared arity, plus one `global.get`, minus the single declared result: zero (five arguments) versus one residual value (four arguments). This establishes the static mismatch, not an observed cause of the old failure.
+
+The compiler checkout, lockfile, host source, original WAT and preflight are pinned to a8850b266... in source-pins.json. The relevant official [wasmparser 0.264.0 stack rule](https://github.com/bytecodealliance/wasm-tools/blob/v1.264.0/crates/wasmparser/src/validator/operators.rs#L1103-L1115) checks residual operand stack height after popping the declared results; its [error formatter](https://github.com/bytecodealliance/wasm-tools/blob/v1.264.0/crates/wasmparser/src/error.rs#L36-L42) supplies the hexadecimal offset. The tag's exact blobs are recorded. Igata propagates the error as a CLI diagnostic. The private parser accepts only the exact single-line class and a bounded positive numeric offset, not arbitrary errors or any generic nonzero exit.
+
+The fixed six cases are:
+1. Original exact historical valid WAT, using the pinned source file.
+2. Isolated host registration with the correct five-argument signature.
+3. Isolated memory relocation store.
+4. Imported table and one typed target, without an indirect call.
+5. The exact target module extended by one indirect call with its explicit type.
+6. The isolated host-five source with exactly one declared-arity token removed, requiring an exact type-stack rejection and zero published output files.
+
+All positive children must actually generate a committed source tree with exact export wrapper and function-index inventory; the original must pass first. Record input/compiler/tree SHA256, file/byte counts, process exit/guard and raw stream hashes. No generated guest Cargo build/test or native execution is performed. Rejected or ambiguous states remain unaccepted. Raw stdout/stderr and generated sources stay in private ephemeral runner storage; only allowlisted bounded structured numeric/hash receipts are uploaded and emitted, never diagnostic text or paths. Original failed combined WAT remains immutable. No inference is made about the giant constructor failure, actual relocation correctness, host side effects, runtime table null or call semantics, full native implementation or production changes. A successful generation-only result is a prerequisite for a separately reviewed staged runtime diagnostic, not its substitute.
+
+The intended workflow is one existing standard Ubuntu 24.04 runner (15-minute job, pinned Rust 1.100.1, one fresh locked/offline compiler build, exact preflight 20GiB free/4GiB available RAM/2GiB compiler target, OOM counters and fresh per-case output). The source-only synthetic gate exercises six expected rows and 23 refusals, not actual compiler executions.

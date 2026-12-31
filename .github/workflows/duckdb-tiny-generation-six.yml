@@ -1,0 +1,78 @@
+# One scoped tiny generation-only diagnostic; no guest execution or giant retry.
+name: DuckDB tiny six-case generation qualification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/duckdb-tiny-generation-six.yml']
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-tiny-generation-six-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tiny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact verification control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout exact historical compiler and original WAT
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: source
+          ref: a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+      - name: Exact source-derived isolated controls and synthetic parser
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-tiny-generation-six-plan/test_materials.py
+      - name: Exact pinned locked compiler inputs
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          rustc -Vv | grep -F 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
+          rustc -Vv | grep -F 'host: x86_64-unknown-linux-gnu'
+          cargo fetch --locked
+      - name: Six tiny generation-only cases with private diagnostic gate
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-tiny-generation-six-plan/run.py \
+            --source "$GITHUB_WORKSPACE/source" \
+            --work "$RUNNER_TEMP/duckdb-generation-private" \
+            --out "$RUNNER_TEMP/duckdb-generation-public"
+      - name: Bounded structured evidence inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/duckdb-generation-public"
+          test -d "$d"
+          test -z "$(find "$d" -type l -print -quit)"
+          test -z "$(find "$d" -type f ! -name '*.json' -print -quit)"
+          count="$(find "$d" -type f | wc -l)"
+          bytes="$(find "$d" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$count" -gt 0 && test "$count" -le 16 && test "$bytes" -le 65536
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve structured receipts only
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: duckdb-tiny-generation-six-receipts
+          path: ${{ runner.temp }}/duckdb-generation-public/*.json
+          if-no-files-found: error
+          retention-days: 7

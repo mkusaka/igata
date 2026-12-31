@@ -1,0 +1,26 @@
+{
+  "compiler_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "source_files": {
+    "Cargo.toml": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+    "Cargo.lock": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "src/main.rs": "cda7cd0dd9e4f542f0a33ff8c450de818a6b4c8fb7e7fcf4f48a174081a4acf8",
+    "src/lib.rs": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    "src/lower.rs": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+    "src/output.rs": "36e1a40c2918b2bb01b868c9450dfb6c4c205756d994f05cbb017f1b51f802b8",
+    "scripts/workloads/duckdb-shard-preflight.py": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390",
+    "scripts/workloads/duckdb-init-host.rs": "88836448ddecdabf8c37a7832414a5f9098f4e95ee9d568db4d435f7a16c8dff",
+    "scripts/workloads/duckdb-constructor-host.wat": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31"
+  },
+  "wat_files": {
+    "host4": "d795ffbbf5adf1ba1e9ca880076a15fdac502fffa4721c4209bd531a7a4b7372",
+    "host5": "666e2a42ba79996c8537fca6efefff2e9150add18964b1d0fd276e4e4e8eb45a",
+    "indirect": "b282d34deb07428473f16582e9c109c18929ace0e71af919d8c0358984b52b8a",
+    "relocate": "c919dd4a9258f7b867d669a6289bbf55d17fdc2f8e7229de86c9577a57e1a56b",
+    "target": "b21927927ba21b60e51952b67a808194198a60ba64c464baf3040e6582a4dbf0"
+  },
+  "prior_failing_wat_sha256": "97040ead43b34dd2d5885066fdb0f90d508b6e5b718b749c5c7193674f0e8843",
+  "historical_original_valid_wat_sha256": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31",
+  "wasmparser_version": "0.264.0",
+  "official_wasmparser_operators_blob": "15699630bc251eadc1eb2d4716b57c66f7342826",
+  "official_wasmparser_error_blob": "0e48f9646cf14f06d8b73b1052007dd6bda4fcba"
+}
