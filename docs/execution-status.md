@@ -394,6 +394,19 @@ twenty-seven negative postconditions (eight new) were rejected as
 intended. These are source theorems, not evidence of a general selector
 or actual emitted i64 verification. Normal Cargo remains unchanged.
 
+The isolated Loom 0.7.3 model at 863da0d extracts the actual
+`Shared::notify` source method byte-for-byte against the recorded
+`src/threads.rs` digest. Its independently pinned Cargo lock and source
+hashes appear in [the Loom evidence](../verification/loom/evidence.json).
+The three-thread modeled pre-registered-waiter/address/count cases and
+intentionally wrong-count control returned three successful test cases
+(two positive, one expected exact panic). The exploration permits up to
+1,000 branches per permutation without a separate time/permutation or
+preemption cutoff. This is a modeled synchronization result, not a
+proof of the full native wait registration/timer/cancellation or C11
+behavior. The separate proof package is not a root Cargo dependency.
+Kani and temporal-logic tooling/application remain separate gates.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision
@@ -406,6 +419,14 @@ native comparisons (0), control (1), state (2), sandbox (3), WASI (4),
 performance (5), scale (6), recipe (7), bindings (8), proposals (9), large
 guests (10), maintenance (11), high-end guests (12) must be supported
 by the rows above rather than inferred from a phase label or CI status.
+
+Paired generation measurements now admit explicit `filtered-first` and
+`full-first` ordering without changing the default (6d1723f). Synthetic
+controls check both orders, unchanged intended entry/filter arguments,
+invalid/empty cases and failure short-circuit; shell syntax and output
+validator passed. This is measurement infrastructure only. No new actual
+release-mode performance or paired throughput/RSS/output-size results
+have been collected, so numerical target and regression gates remain open.
 
 ## Integration evidence
 

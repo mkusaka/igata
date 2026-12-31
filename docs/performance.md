@@ -92,8 +92,12 @@ Compare measurements made with the same launcher.
 
 Use `IGATA_WORKLOAD_GENERATION=paired bash scripts/workloads.sh large`
 for a filtered run followed by a full-module run on each verified input.
-The second invocation removes the entry selection, preserves other
-compiler flags and writes to a fresh directory. The ten JSON lines have
+Set `IGATA_WORKLOAD_GENERATION_ORDER=full-first` for the opposite order;
+`filtered-first` is the default. Alternate the two orders across repeat
+trials, keeping the raw JSON lines in separate files so the order remains
+observable. The full-module invocation removes the entry selection,
+preserves other compiler flags and writes to a separate fresh directory.
+The order option is valid only with paired generation. The ten JSON lines have
 a `scope` of `entry-filtered` or `full-module`. The original `=1` command
 still emits five filtered rows without this extra field.
 

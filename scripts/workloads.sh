@@ -7,6 +7,16 @@ trap 'rm -rf "$work"' EXIT
 rev=28ecb9af6d2040e474a70f7cb7f43666740141fb
 mode=${1:-smoke}
 generation=${IGATA_WORKLOAD_GENERATION:-0}
+generation_order=${IGATA_WORKLOAD_GENERATION_ORDER-filtered-first}
+if [[ ${IGATA_WORKLOAD_GENERATION_ORDER+x} && $generation != paired ]]; then
+    echo 'IGATA_WORKLOAD_GENERATION_ORDER requires paired generation' >&2
+    exit 2
+fi
+case "$generation_order" in
+    filtered-first|full-first) ;;
+    *) echo 'Invalid paired generation order' >&2; exit 2 ;;
+esac
+source scripts/workloads/generation-pair.sh
 measure=0
 if [[ $generation == 1 || $generation == paired ]]; then
     measure=1
@@ -109,18 +119,10 @@ test_guest() {
     local project="$work/$name"
     shift 2
     if [[ $measure == 1 ]]; then
-        measure_generation "$name" "$bin" "$work/$name.wasm" "$project" "$@"
         if [[ $generation == paired ]]; then
-            local -a full=("$name" "$bin" "$work/$name.wasm" "$project-full")
-            while (( $# )); do
-                if [[ $1 == --entry ]]; then
-                    shift 2
-                else
-                    full+=("$1")
-                    shift
-                fi
-            done
-            measure_generation "${full[@]}"
+            measure_generation_pair "$generation_order" "$name" "$bin" "$work/$name.wasm" "$project" "$@" || return
+        else
+            measure_generation "$name" "$bin" "$work/$name.wasm" "$project" "$@" || return
         fi
         return
     fi

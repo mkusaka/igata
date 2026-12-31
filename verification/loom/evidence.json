@@ -1,0 +1,31 @@
+{
+  "source_revision": "ae1f51c027805a11e7b05116a86b32534fe3b19c76de04897d45be99cc722dcd",
+  "actual_threads_source_sha256": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
+  "actual_notify_method_sha256": "b564f177a0efe93a6d196f0f937bd811635ed1473f10efa4b906c1ce2647db1a",
+  "positive_method_exact_extraction": true,
+  "loom_version": "0.7.3",
+  "loom_registry_checksum": "f1611ddbf89dc6ae42cfbd51fc207836140130257646eab8d6d2fb16577db2d2",
+  "lock_sha256": "2c096f6551ced63ef96eaa54dba7fb2a2c58dc0852aa0ce1de5273d2e91172e8",
+  "locked_registry_packages": 26,
+  "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+  "bounds": {
+    "max_threads": 3,
+    "max_branches_per_permutation": 1000,
+    "max_permutations": null,
+    "preemption_bound": null,
+    "max_duration": null,
+    "checkpoint_file": null,
+    "expect_explicit_explore": false
+  },
+  "results": {
+    "registered_waiter_not_lost": "PASS",
+    "notification_selects_count_and_address": "PASS",
+    "deliberate_wrong_count": {
+      "expected": "panic: notification count mismatch",
+      "observed": "left 0, right 1",
+      "status": "expected rejection"
+    },
+    "cargo_test_exit": 0
+  },
+  "scope": "Extracted actual notify method with modeled synchronization, pre-registered waiter and same mutex; no actual timer, cancellation, registration races, or full C11 guarantee. Isolated proof workspace; no runtime dependency."
+}

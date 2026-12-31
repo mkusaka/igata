@@ -193,8 +193,33 @@ verified Rust's standard library or the solver.
 | --- | --- | --- |
 | [Verus-TLA](https://github.com/anvil-verifier/verus-tla) / `verus_temporal_logic` | Temporal safety, fairness-conditional progress for cancellation, async component resources, competing agents, and wait/notify protocols. Tie transitions back to the implementation | Planned; requires compatible Verus release/vstd pin. A liveness property is conditional on explicit fairness/host progress |
 | [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Planned; record input/loop bounds and model assumptions, unwinding assertions, coverage, and counterexamples. Bounded results are not unrestricted theorems |
-| [Loom](https://github.com/tokio-rs/loom) | Explore small concurrent executions of real synchronization wrappers under test-only mapped primitives; ownership, ordering, cancellation, wait/wake regressions | Planned. Loom does not explore every C11 execution; model search success is not a complete memory-model proof |
+| [Loom](https://github.com/tokio-rs/loom) | Explore small concurrent executions of real synchronization wrappers under test-only mapped primitives; ownership, ordering, cancellation, wait/wake regressions | Initial notify model run: two positive models and one deliberately wrong count rejected. Loom does not explore every C11 execution; model search success is not a complete memory-model proof |
 | Other relevant proof or model-checking frameworks | Independent differential/formal cross-check for remaining unsupported features, e.g. temporal models and arithmetic | Evaluate against a named uncovered obligation before adding separate toolchains. Dynamic tests, fuzzing, and Miri provide further evidence but are not formal proofs |
+
+### Initial Loom schedule check
+
+`verification/loom` is an isolated Cargo workspace with Loom 0.7.3 and a
+checked-in lockfile. Its build script copies the actual
+`Shared::notify` method from `src/threads.rs` into a proof-only model
+with Loom synchronization types. The positive model schedules a
+pre-registered waiter and notifier sharing the same mutex and checks
+that notification is not lost between checking the flag and waiting.
+A second model checks the precise requested count/address. The
+deliberate wrong-count body asserts the same condition and is rejected
+with the expected diagnostic. The pinned run is recorded in
+`verification/loom/evidence.json`.
+
+```sh
+cargo test --manifest-path verification/loom/Cargo.toml --locked --offline -- --test-threads=1
+```
+
+The model explicitly permits three threads (main, notifier, waiter)
+and 1,000 branches per permutation, with no permutation count,
+preemption, duration or checkpoint truncation. Its finite modeled
+schedule set is not a complete C11 proof. Real host memory, cancellation,
+wait timeouts and registration-versus-notify races are outside this
+particular model; they remain separate obligations. The root Cargo and
+generated crate manifests do not include Loom.
 
 ### Coverage expansion and acceptance
 
