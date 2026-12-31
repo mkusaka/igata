@@ -855,10 +855,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The configured catalog exposes 594
-function entries and 1,165 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 595
+function entries and 1,166 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 568 distinct names and 1,118 distinct name/signature
+yet run. There are 569 distinct names and 1,119 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -957,6 +957,31 @@ DATE arithmetic clips to the last valid day of the target month.
 DATE_DIFF counts boundaries, including custom week starts and ISO years.
 GENERATE_DATE_ARRAY accepts positive and negative intervals. The date
 tests cover leap days, ISO week 53 and year transitions.
+
+COLLATE and ORDER BY COLLATE support literal und:ci through ICU root
+collation at secondary strength. String comparisons, equality grouping,
+DISTINCT aggregates, window partitions and ranking peers use the same
+comparison and preserve original text. Nested and locale-specific
+collations remain outside these scalar string paths. Enabling annotations
+also lets the analyzer reject unknown literal VECTOR encodings.
+
+SELECT WITH AGGREGATION_THRESHOLD accepts a positive threshold and a
+privacy-unit column, with one optional positive row or group contribution
+bound per unit. The executor drops null units, samples excess contributions
+uniformly, and releases exact aggregates only for groups meeting the distinct
+unit threshold. This is not differential privacy. Grouping sets and
+anonymization or differential-privacy releases are not supported by this path.
+
+On Linux x86-64 at revision `1b8ec12f`, Rust 1.101.0 and mold 3.1.0
+built the compiler, followed by the regular GoogleSQL workload script
+with one Cargo job for the generated guest. All 256 generated group
+crates and the SQL library compiled. The library suite passed 277 tests,
+including the collation, aggregation threshold, builtin inventory and
+existing aggregate-routine checks; four tests were ignored. The CLI then
+built and
+the script's query and error assertions passed. Optional timing tests
+were not run. This is local generated-Rust execution evidence, not a
+claim of differential privacy or a new performance measurement.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

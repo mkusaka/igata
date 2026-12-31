@@ -26,6 +26,7 @@ impl Analyzer {
             aggregates.push((id, aggregate));
         }
         Ok(Op::Group {
+            threshold: None,
             input,
             keys,
             aggregates,

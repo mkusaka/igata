@@ -32,15 +32,20 @@ dependencies, and failures individually. Do not overwrite newer main changes.
 |---|---|---|
 | Dynamic linking and per-agent TLS | INTEGRATED | Reconciled 3b6b601 and 3cb0d17, local dylink tests (5 normal and 1 opt-in Clang test), fmt and Clippy passed. [f6849762](https://github.com/mkusaka/igata/commit/f6849762ef21840d58003e680eed50b039040f8bdf1a02b44119f381c070df8b) has the tested tree. See [dylink](dylink.md). |
 | Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. A subsequent independent prefix run passed 10 of the 13 additional inputs (135 invocations, 151 negative cases, zero unsupported on those ten). The shared-i31 assertion was subsequently fixed and its 65 invocations passed, with no unsupported directives. The passing manifest is now 328 scripts. Two failed inputs remain open; rerun the expanded whole cohort. |
-| GoogleSQL collation and grouped threshold | IN_PROGRESS | Reconcile 40a3128 and e97d983 with the current inventory and generated guest workflow; run the actual generated SQL suite. |
+| GoogleSQL collation and grouped threshold | INTEGRATED | Reconciled 40a3128 and e97d983 in e3e44d6 and 1b8ec12. Actual generated 256-shard Rust library: 277 passed, zero failed, four ignored (854.14 seconds); CLI built and every assertion in the script passed. See [workload evidence](large.md). The integrated SQL files match the tested local source, while the newer combined compiler tree and full CI still need verification. |
 | GoogleSQL deferred aggregate evaluation and opt-in private releases | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. Preserve the working API; fix and retest conditional aggregation, dependency locks, feature-off and feature-on results before adoption. |
 | Other historical candidate branches | DETAIL_DEFERRED | Source commits were compared through patch identity, new paths, and added declarations. Earlier named core linking, direct GC waits, numeric stream copies, bounds reuse, tag identity and provider binding have newer implementations. Do not reapply obsolete versions; evaluate any remaining behavioral gaps with their acceptance rows. Temporary CI-only branches are not product changes. |
 
 ### Remaining SQL reconciliation
 
-- **Collation and grouped threshold:** 40a3128 and e97d983 are independently
-  useful. Preserve current generated export discovery and inventory checks.
-  A V8 bridge pass is not proof that generated Rust executed the new cases.
+- **Collation and grouped threshold:** 40a3128 and e97d983 were reconciled
+  with current generated export discovery and inventory checks. Their
+  combined tested local source at 1b8ec12 passed the actual generated
+  library and CLI script, including collation, bounded distinct
+  contributions, catalog inventory, existing aggregate routines and
+  extended vector cases. The integrated SQL sources are byte-identical;
+  separately rerun the combined compiler revision. Exact threshold
+  aggregates are not differential privacy.
 - **Conditional aggregate evaluation:** 477bbfd globally enabled three
   analyzer feature flags. The pinned guest rejects the existing conditional
   aggregate UDA in the feature-on run (the scale routine's COALESCE of SUM).
@@ -165,7 +170,7 @@ not a new measurement.
 | E07 | Graphviz | INTEGRATED | Selected layouts/SVG comparisons; broader upstream graph rendering and performance. |
 | E08 | CPython | INTEGRATED | Pinned interpreter and standard-library scenarios; expand upstream modules and capabilities. |
 | E09 | DuckDB | READY | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB. Run constructors, connection, SQL, response verification, release and disconnect in generated Rust. |
-| E10 | GoogleSQL | INTEGRATED | Baseline generated analyzer, library tests and CLI pass. Verify reconciled SQL changes and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
+| E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Conditional aggregate and private-release branches remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
 | E11 | SpiderMonkey | INTEGRATED | Selected scripts on pinned embedding; no claim of full engine conformance. |
 | E12 | llama.cpp | INTEGRATED | Bounded pinned inference regression; no general performance or model claim. |
 | E13 | Linux | INTEGRATED | Bounded RV32 shell/boot experiment; not universal kernel or device compatibility. |
@@ -231,6 +236,7 @@ by the rows above rather than inferred from a phase label or CI status.
 | 1c14edfe (source tested at f02f40a) | C03, S05-S06, W03 | fmt, Clippy with wit/all targets; generated component 3, continuations 2, core_link 4, spec harness 2 passed | [CI](https://github.com/mkusaka/igata/actions/runs/52966335308) pending at check | Additional 13: ten isolated runs passed, three failed |
 | 00c42dab (manifest tested at 5927712) | C03, T01 | 10 additional pinned scripts individually passed; manifest requires 327, >=60,095 calls, >=6,369 negative cases | [CI](https://github.com/mkusaka/igata/actions/runs/52967117780) queued at check | Fix remaining failed fixtures |
 | 37b6a46 (local follow-up) | C03, T01 | shared-i31 expected assertion supported; 65 invocations, zero negative and unsupported, passed | Expanded full run not yet confirmed | New manifest 328, >=60,160 calls, >=6,369 negative; shared-builtins and shared-globals remain open |
+| 1b8ec12 (local tested SQL source) | E10, O01, T01 | Rust 1.101.0 Linux x86-64; generated 256 shards, root compiler and library, 277 passed, 0 failed, 4 ignored, full CLI assertions passed, script exit 0 | Integrated SQL files identical; combined compiler full run not yet confirmed | Conditional/deferred aggregation and opt-in provider remain separate |
 
 Before a row is VERIFIED, record revision, input, build/profile/environment,
 test command, expected and actual result, and independent hosted CI status
@@ -251,8 +257,9 @@ monitor and attestation workflow are unchanged.
 
 The six workflow changes passed local YAML structural comparison (all
 non-concurrency values unchanged), jactionlint, ghalint, and offline zizmor.
-Action pins did not change; a repeated pinact check received a GitHub API
-rate-limit response and is not counted as a pass. Hosted cancellation is
+Action pins did not change; an initial repeated pinact check received a
+GitHub API rate-limit response. A later retry on identical workflow files
+passed. ShellCheck and online zizmor auditing were not executed. Hosted cancellation is
 not established by the local checks alone. After updating main,
 [older CI 52966513247](https://github.com/mkusaka/igata/actions/runs/52966513247)
 was confirmed canceled while [the succeeding CI 52967117780](https://github.com/mkusaka/igata/actions/runs/52967117780)

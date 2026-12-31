@@ -219,8 +219,13 @@ fn extended_vector_values() -> ResultOf<()> {
             number(0.0)?
         ]]
     );
-    let r=db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[NULL]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1,2],1),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1],1,'BAD')")?;
-    assert_eq!(r.rows, [vec![Null, Null, Null, Null]]);
+    let r=db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[NULL]),SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1,2],1)")?;
+    assert_eq!(r.rows, [vec![Null, Null, Null]]);
+    // The annotation framework rejects unknown constant encodings at analysis.
+    assert!(
+        db.query("SELECT SAFE.ENCODE_VECTOR(ARRAY<FLOAT>[1],1,'BAD')")
+            .is_err()
+    );
     db.script(
         "CREATE TABLE features(v VECTOR);INSERT features VALUES(ENCODE_VECTOR(ARRAY<FLOAT>[3,4]))",
     )?;
