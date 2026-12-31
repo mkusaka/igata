@@ -23,7 +23,7 @@ permissions:
   contents: read
 concurrency:
   group: arm64-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   native:
     strategy:

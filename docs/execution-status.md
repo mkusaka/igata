@@ -199,8 +199,8 @@ by the rows above rather than inferred from a phase label or CI status.
 | Revision | Requirements | Local / recorded checks | Hosted CI | Next |
 |---|---|---|---|---|
 | b0f955fe | Baseline | Prior fixed corpus, differential traces and workload examples | [9 jobs passed](https://github.com/mkusaka/igata/actions/runs/52858362528); paired measurements skipped | Compare exact current tree, phase 0 reconciliation |
-| f6849762 | C03, C06, S01, E09 | Tested identical local tree: fmt, clippy with components/all targets, 5 normal dylink + 1 Clang integration test passed | New run not yet confirmed | Complete DuckDB loader/SQL, shared feature combinations |
-| f02f40a (local tested source tree) | C03, S05-S06, W03 | fmt, Clippy with wit/all targets; generated component 3, continuations 2, core_link 4, spec harness 2 passed | Not a new hosted run | Execute 13 additional upstream spec inputs, retain original fixed manifest until verified |
+| f6849762 | C03, C06, S01, E09 | Tested identical local tree: fmt, clippy with components/all targets, 5 normal dylink + 1 Clang integration test passed | [CI](https://github.com/mkusaka/igata/actions/runs/52965857675) queued at check | Complete DuckDB loader/SQL, shared feature combinations |
+| 1c14edfe (source tested at f02f40a) | C03, S05-S06, W03 | fmt, Clippy with wit/all targets; generated component 3, continuations 2, core_link 4, spec harness 2 passed | [CI](https://github.com/mkusaka/igata/actions/runs/52966335308) pending at check | Execute 13 additional upstream spec inputs, retain original fixed manifest until verified |
 
 Before a row is VERIFIED, record revision, input, build/profile/environment,
 test command, expected and actual result, and independent hosted CI status
@@ -210,3 +210,19 @@ completion as acceptance. Final acceptance requires every original in-scope
 requirement, platform and workload check, and performance target on agreed
 evidence with no unresolved blocker or deferred detail; any revised target
 must be explicit.
+
+### Superseding obsolete automatic CI runs
+
+Automatic push and pull-request runs use a workflow/ref concurrency group
+and cancel an older run within that group. Dispatches use their individual
+run ID so a development push does not cancel an intentional measurement.
+Different workflows and refs remain independent. The periodic recipe drift
+monitor and attestation workflow are unchanged.
+
+The six workflow changes passed local YAML structural comparison (all
+non-concurrency values unchanged), jactionlint, ghalint, and offline zizmor.
+Action pins did not change; a repeated pinact check received a GitHub API
+rate-limit response and is not counted as a pass. Hosted cancellation is
+not established by these local checks. Older runs created under the
+previous group configuration may need separate cancellation; do not count
+a canceled run as a successful test.

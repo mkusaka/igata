@@ -31,7 +31,7 @@ permissions:
   contents: read
 concurrency:
   group: duckdb-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   inspect:
     runs-on: ubuntu-24.04
