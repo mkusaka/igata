@@ -1,0 +1,130 @@
+{
+  "status": "verified_independent_simd_sqrt_lane_projection_with_basic_strict_controls",
+  "scope": "Ordinary f32x4/f64x2 sqrt lane projection through exact prior SIMD packing prefix and scalar squared-midpoint source semantics. Admitted vector witness, per-lane conditional uniqueness for deterministic or non-NaN sqrt case, signed zero/negative NaN. Four basic strict controls. Additional ordinary arbitrary negative rlimit not counted; exact logical wrapper pending. No native/generated sqrt, whole-vector unary equality composition or compiler refinement.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_sqrt.rs": {
+      "sha256": "bee90aab3b76cb9e8ffadc7db20904e3b9137caec411914b7035255fc5c987fa"
+    }
+  },
+  "base_verified_obligations": 406,
+  "base_historical_receipt": "verification/wasm_float_sqrt_evidence.json",
+  "new_verified_obligations": 3,
+  "reused_packing_prefix": {
+    "source": "verification/wasm_simd_float.rs",
+    "source_sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664",
+    "prefix_sha256": "620a8c1314cfdf98549d28ca611610a8959ae0565fec44a0f7926f5317729ca8",
+    "exact_byte_substring": true,
+    "scalar_sqrt_obligations": 402,
+    "prior_generic_packing_checks_reverified": 4
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_sqrt.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_sqrt.rs"
+    ],
+    "sha256": "657603dc8a7326f2855afa6e75d6813eca6cb22c41a933adf98324ed999abaa7",
+    "verified": 409,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "985101737a8d9749b6538f1cd4f0a41538f97425d14b5717846a0f461ad50afc"
+  },
+  "initial_negative_failed_attempt": {
+    "source_sha256": "45cc6a07d022c967b62eea04d57a445fa7f128a6e50aac278d084485c8768973",
+    "verified": 410,
+    "errors": 5,
+    "solver_exit": 1,
+    "intended_postconditions": 4,
+    "other_errors": 1,
+    "accepted": false,
+    "reason": "Ordinary arbitrary non-NaN lane negative rlimit; not an intended rejection",
+    "log_sha256": "c385a7790c8097d08ed3d6b8da88560012c79806f5084edc9a8ba57666fc0c8b"
+  },
+  "negative_acceptance": "exit1 exact four basic intended postconditions, zero unrelated errors; rlimit ordinary case not admitted",
+  "negative_intended_rejections_total": 4,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_sqrt_basic_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_sqrt_basic_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_sqrt_basic_negative.rs"
+      ],
+      "sha256": "b4f2a75535cebf04033beb05bcb5dc6df60b4f9264067bef6378bda7793c0acd",
+      "verified": 410,
+      "errors": 4,
+      "exit": 1,
+      "log_sha256": "927c951a39b3bc826a18c2a16eb22be5b691ac546887da4831d648ac1c59e41f",
+      "extra_fixture_or_witness_checks": 1,
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

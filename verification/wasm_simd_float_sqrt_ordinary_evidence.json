@@ -1,0 +1,114 @@
+{
+  "status": "verified_exact_opaque_equivalence_bridge_for_ordinary_simd_sqrt_lane",
+  "scope": "Exact equivalence of opaque premise to the previously verified ordinary admissible non-NaN sqrt lane relation and opaque post to true lane equality. Full unchanged generalized proof reused with revealed definitions; witness existence and concrete zero lane precondition proved. Separate false postcondition strict rejection. Prior transparent ordinary negative rlimit unaccepted and not counted. No native/whole compiler.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_sqrt.rs": {
+      "sha256": "bee90aab3b76cb9e8ffadc7db20904e3b9137caec411914b7035255fc5c987fa"
+    },
+    "verification/wasm_simd_float_sqrt.rs": {
+      "sha256": "657603dc8a7326f2855afa6e75d6813eca6cb22c41a933adf98324ed999abaa7"
+    }
+  },
+  "base_verified_obligations": 409,
+  "base_historical_receipt": "verification/wasm_simd_float_sqrt_evidence.json",
+  "new_verified_obligations": 5,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_sqrt_ordinary.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_sqrt_ordinary.rs"
+    ],
+    "sha256": "ff95e7985fd38ce665367525f583fb6e5e86231778e6489200e1957588e92337",
+    "verified": 414,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "a6f7984fc1a6336424f9eaf618f78975d7572f97fc18ecc3bfadbcf84f3c8a01"
+  },
+  "negative_acceptance": "exit1 exact one intended false postcondition, zero unrelated errors; no rlimit/timeout/unknown",
+  "negative_intended_rejections_total": 1,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_sqrt_ordinary_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_sqrt_ordinary_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_sqrt_ordinary_negative.rs"
+      ],
+      "sha256": "74bd60a8130e60de899b6ab325afcfeb719038cb48a66beff4e2e15dad176e9d",
+      "verified": 414,
+      "errors": 1,
+      "exit": 1,
+      "log_sha256": "04e5b0df08608371c3c84f743bb7b769ec2fba9f7f2928ae697e1d5ee8111232",
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 1,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}
