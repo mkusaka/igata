@@ -1,0 +1,303 @@
+{
+  "base_commit": "11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba",
+  "base_tree": "1a4798b173deae22f18b75a0be664a68ca6e2f4f5fdc9222df0b7f71d6683010",
+  "exact_candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "explicit_exclusions": [
+    "native Instance support/refinement outside experiment",
+    "production source changes",
+    "current-main adoption",
+    "new trigger without explicit authorization",
+    "older successful stages rerun",
+    "artifact access outside experiment",
+    "performance/runtime/ASM/aggregate/Kani/F04 sidecar"
+  ],
+  "limits": {
+    "artifact_bytes": 26214400,
+    "compact_report_bytes": 4096,
+    "max_compiler_target_bytes": 268435456,
+    "max_compilers": 1,
+    "max_fs_growth_bytes": 3221225472,
+    "max_total_minutes": 75,
+    "minimum_free_bytes": 10737418240,
+    "minimum_ram_available_bytes": 4294967296,
+    "no_retry": true
+  },
+  "only_ghost_delta_file": "verification/verify_i32.py",
+  "source_pins": {
+    "verification/check_ordinary_chain.py": "7070ae9b94def987c71a9cd31990cdfbe037f848b6488961dd29e6dea35f7980",
+    "verification/check_ordinary_control.py": "5667bdf698a33b4591c813e93da5b9d789b79c28a3da1e89ff494cfc050a736c",
+    "verification/check_ordinary_memory.py": "aab5b313e49c7f54dc8b7809e7d8527c63cc33dca34426015d61db9bfd669bb0",
+    "verification/check_ordinary_memory_helpers.py": "1484735b1fe5c25e06415a4c4142403e05c33f8d63da144431141d5cf3b10abe",
+    "verification/check_ordinary_typed_control.py": "01fbd96aacb49109ad361acdb787c415a8cec765fe11acdb30212e93c9bdae64",
+    "verification/check_ordinary_typed_scalar.py": "da810003abee44042640bfafa8510529e8ebe6984a89218c4d2ee5889cdb7690",
+    "verification/i32_add_helper.py": "59c6045acaaaeaf18151a1c28a96fe05061982df7ec6e76668a4821108841054",
+    "verification/verify_chain.py": "425386ad338d617d7f8a5e5fd96871af2a9c5e5339de948f0644948e19c4bfaa",
+    "verification/verify_countdown.py": "028b67c39cec12f2664b8e2ad10c1e68e4024856e7862ba58418658f5a2d0532",
+    "verification/verify_countdown_failure.py": "4f763bd1cc401f39d7d13931f23f631193e04acb2785d279becf9d57916c0751",
+    "verification/verify_countdown_failure_frame.py": "c778c2321a2c26771422fa5cf13c6e95352168ac966351fd70ed3c73dc7919be",
+    "verification/verify_downstream_chain.py": "e06aa1e44b79a68a3210987ff08e2700ddf7c559c66e06569b2e8fb5ad1c2d8d",
+    "verification/verify_memory.py": "7045bbf7bdba951b5f2bb314652efc17d65a40e997182abd477d8aa2fe79aecf",
+    "verification/verify_memory_helpers.py": "5f57cdc443ab5823b2718dc7a760e6f9d0b157c98422043dcf2192dae658aa5d",
+    "verification/verify_typed_control.py": "ca82f9f724c5c17e133757db2030550c044f5ce5e63fb68dd08fbfa2b95e0d6b",
+    "verification/verify_typed_control_demo.py": "a225939045959c8f62c17f0d073074b59ddc7f8d3b64e4f1b9aaab92efca07a0",
+    "verification/verify_typed_scalar.py": "03b61155b8b36f285984caeeb85547b0f73a639f10d12c8c605faf4be15bd57f",
+    "verification/verify_typed_scalar_demo.py": "31fca0a326f90658d56a6b3c786381e909baec9f13c8130d3646ff8dccd2a06a",
+    "verification/wasm_branch_constants.rs": "e05e07c6b8bd502c0903effc5a03501c2912dc723c9233d9496f91181d09eff6",
+    "verification/wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "stages": [
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_countdown.py",
+        "--igata-bin",
+        "$I",
+        "--verus",
+        "$R",
+        "--semantics",
+        "$S",
+        "--output",
+        "$O/countdown",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "countdown",
+      "ordinary": {
+        "argv": [
+          "python3",
+          "-B",
+          "$V/check_ordinary_control.py",
+          "$O/countdown",
+          "--case",
+          "countdown"
+        ],
+        "expected_cases": 273,
+        "gate": "strict original ordinary checker and actual source identity",
+        "status": "NOT_EXECUTED",
+        "subprocess_timeout_seconds": 360
+      },
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 960
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_typed_control_demo.py",
+        "--igata-bin",
+        "$I",
+        "--verus",
+        "$R",
+        "--semantics",
+        "$S",
+        "--branch-semantics",
+        "$V/wasm_branch_constants.rs",
+        "--output",
+        "$O/typed-control",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "typed-control",
+      "ordinary": {
+        "argv": [
+          "python3",
+          "-B",
+          "$V/check_ordinary_typed_control.py",
+          "$O/typed-control"
+        ],
+        "expected_cases": "exact immutable per-export enumerated total",
+        "gate": "strict original ordinary checker and actual source identity",
+        "status": "NOT_EXECUTED",
+        "subprocess_timeout_seconds": 360
+      },
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 960
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_countdown_failure.py",
+        "--verus",
+        "$R",
+        "--artifact",
+        "$O/typed-control",
+        "--export-name",
+        "RepeatUntilZero",
+        "--output",
+        "$O/countdown-failure",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "countdown-failure",
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 960
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_countdown_failure_frame.py",
+        "--verus",
+        "$R",
+        "--artifact",
+        "$O/typed-control",
+        "--failure-proof",
+        "$O/countdown-failure",
+        "--export-name",
+        "RepeatUntilZero",
+        "--output",
+        "$O/countdown-failure-frame",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "countdown-failure-frame",
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 960
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_downstream_chain.py",
+        "--igata-bin",
+        "$I",
+        "--verus",
+        "$R",
+        "--semantics",
+        "$S",
+        "--output",
+        "$O/downstream-chain",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "downstream-chain",
+      "ordinary": {
+        "argv": [
+          "python3",
+          "-B",
+          "$V/check_ordinary_chain.py",
+          "$O/downstream-chain/chain"
+        ],
+        "expected_cases": 30,
+        "gate": "strict original ordinary checker and actual source identity",
+        "status": "NOT_EXECUTED",
+        "subprocess_timeout_seconds": 360
+      },
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 1440
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_memory.py",
+        "--igata-bin",
+        "$I",
+        "--verus",
+        "$R",
+        "--semantics",
+        "$S",
+        "--output",
+        "$O/memory",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "memory",
+      "ordinary": {
+        "argv": [
+          "python3",
+          "-B",
+          "$V/check_ordinary_memory.py",
+          "$O/memory"
+        ],
+        "expected_cases": 384,
+        "gate": "strict original ordinary checker and actual source identity",
+        "status": "NOT_EXECUTED",
+        "subprocess_timeout_seconds": 360
+      },
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 1440
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_memory_helpers.py",
+        "--igata-bin",
+        "$I",
+        "--verus",
+        "$R",
+        "--output",
+        "$O/memory-helpers",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "memory-helpers",
+      "ordinary": {
+        "argv": [
+          "python3",
+          "-B",
+          "$V/check_ordinary_memory_helpers.py",
+          "$O/memory-helpers"
+        ],
+        "expected_cases": 21,
+        "gate": "strict original ordinary checker and actual source identity",
+        "status": "NOT_EXECUTED",
+        "subprocess_timeout_seconds": 360
+      },
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 960
+    },
+    {
+      "argv": [
+        "python3",
+        "-B",
+        "$V/verify_typed_scalar_demo.py",
+        "--igata-bin",
+        "$I",
+        "--verus",
+        "$R",
+        "--semantics",
+        "$S",
+        "--output",
+        "$O/typed-scalar",
+        "--timeout",
+        "180"
+      ],
+      "gate": "strict original runner proof positive and exact named intended negative controls",
+      "name": "typed-scalar",
+      "ordinary": {
+        "argv": [
+          "python3",
+          "-B",
+          "$V/check_ordinary_typed_scalar.py",
+          "$O/typed-scalar"
+        ],
+        "expected_cases": "exact immutable per-export enumerated total",
+        "gate": "strict original ordinary checker and actual source identity",
+        "status": "NOT_EXECUTED",
+        "subprocess_timeout_seconds": 360
+      },
+      "status": "NOT_EXECUTED",
+      "subprocess_timeout_seconds": 1440
+    }
+  ],
+  "status": "SOURCE_ONLY_PERMISSION_PROPOSAL_NO_EXECUTION_OR_TRIGGER",
+  "variables": {
+    "I": "one fresh exact candidate compiler",
+    "O": "fresh proof result dir",
+    "R": "pinned Verus",
+    "S": "$V/wasm_semantics.rs",
+    "V": "exact fresh candidate verification dir"
+  },
+  "verified_prior_tree": "4206359a96229e9d4030841fdf1d257fde90447028eb1c24f6ac67e84d81726f"
+}

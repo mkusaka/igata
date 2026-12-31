@@ -1,0 +1,16 @@
+{
+  "scope": "Independent source-only material review for one exact residual 8 proof + 6 ordinary experiment; no actual build/proof or adoption at review.",
+  "original_materials_manifest_sha256": "1ae2c44ef2a96ae73545bdeb3f3638b0efdee461f0b534620c6a3047acb647ea",
+  "reviewed_manifest_sha256": "86bb2174788397568c03841833315dda1ce849f879acdcd3e8f021a1cf92c617",
+  "reviewed_delta": {
+    "README.md": "neutral public scope wording only",
+    "stage-plan.json": "non-executable exclusions wording only; all argv/dependencies/hash/pins/thresholds exact",
+    "run.py": "strengthens exact countdown-failure-frame status check only"
+  },
+  "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "source_pins_checked": 24,
+  "prior_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
+  "workflow_sha256": "c9041416049820948159871749f341ae04c48c297f2b6fbe1ddd9363cd74c0bb",
+  "trigger": "only exact active workflow path push on main, no manual dispatch",
+  "status": "reviewed_source_only_pending_actual"
+}

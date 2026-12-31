@@ -1,0 +1,68 @@
+# Inert template, designated integrator may activate the one approved path-trigger only.
+name: i32 helper residual isolated proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/performance-i32-helper-residual.yml']
+permissions:
+  contents: read
+concurrency:
+  group: i32-helper-residual-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  diagnosis:
+    name: Actual residual eight proofs and six ordinary stages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout exact diagnostic materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: experiment
+      - name: Checkout immutable candidate comparison base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: '11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba'
+          path: baseline
+      - name: One exact fresh candidate compiler and residual proofs
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/experiment/docs/performance-data/i32-helper-residual-plan"
+          python3 -B "$material/run.py" \
+            --baseline-source "$GITHUB_WORKSPACE/baseline" \
+            --materials "$material" \
+            --scratch "$RUNNER_TEMP/igata-i32-residual-scratch" \
+            --out "$RUNNER_TEMP/igata-i32-residual-evidence"
+      - name: Check bounded evidence
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/igata-i32-residual-evidence"
+          test -d "$directory"
+          bytes="$(find "$directory" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$bytes" -le 26214400
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve actual bounded evidence even on failure
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: i32-helper-residual-evidence
+          path: ${{ runner.temp }}/igata-i32-residual-evidence/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Print scoped actual success receipts only after complete uploaded evidence
+        if: ${{ success() && steps.artifact.outputs.allowed == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/experiment/docs/performance-data/i32-helper-residual-plan"
+          python3 -B "$material/success-report.py" "$RUNNER_TEMP/igata-i32-residual-evidence"
