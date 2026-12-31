@@ -1,0 +1,14 @@
+{
+  "actual_kani_execution": false,
+  "actual_ordinary_execution": false,
+  "exit": 0,
+  "mock_command": "python3 -B test_strict35.py",
+  "raw_output": "{\"cases\": 8, \"rejected\": [\"missing assertion\", \"descriptive substring\", \"suffix label\", \"unreachable assertion\", \"unexpected extra failure\", \"wrong intended failure\", \"duplicate named cover\", \"unknown cover text\", \"unsat cover\", \"unknown property\", \"malformed check\", \"duplicate index\", \"missing description\", \"duplicate status\", \"contradictory verdict\", \"run tool error\", \"unsupported\", \"wrong exit\", \"wrong test\", \"wrong test count\", \"ignored test\", \"no panic\", \"incorrect panic\", \"extra panic\", \"compile fail\", \"source drift\", \"wrong initial lock\", \"wrong manifest\", \"wrong cwd\", \"wrong package\", \"stale artifact\", \"artifact missing\", \"wrong harness\", \"unbound target\", \"missing one case\", \"duplicate case\", \"reused ordinary binary\"], \"status\": \"synthetic_only_no_ordinary_or_kani_execution\"}\n",
+  "raw_output_sha256": "e27dd670f91684a57dbe2927cd660bd7a993653d2c769a6d8fb473991312ecb3",
+  "schema": 1,
+  "scope": "synthetic parser and artifact-identity controls only, no real Cargo/Kani run",
+  "sources": {
+    "strict35.py": "cc1fa8694b3d01a2a5fec019c490095462fc163c2e97a8de1dd4580d6cde5b46",
+    "test_strict35.py": "08b5f6e1b6333972afabb1ab482785b8e45031681984b6f78b2feef9b0a2ed8e"
+  }
+}

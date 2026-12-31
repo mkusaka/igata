@@ -1,0 +1,48 @@
+{
+  "status": "source_only_never_built_or_model_checked",
+  "origin_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "source_sha256": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864",
+  "arm_sha256": "6d4bb189c5a263ab41d6cb32c1acafc614e9d8808e5c28ff3130d8066e7682d2",
+  "cargo_manifest_sha256": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+  "cargo_lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "wasmparser_checksum": "fef67d509e777f18cd3854c71b8ed194dec928860e306f620077d9b7c9b32224",
+  "files_sha256": {
+    "prepare.py": "315c92a907c4867dacdf16dcef94ff17f711f0f79c9d833adbe4e4f95105d3da",
+    "candidate.rs.in": "431ca044cd55c6b04b5f6250322016f81b4456fa61c1d6b3fa781ebc4f2e6c9f",
+    "README.md": "f9159a1545c4f63cf54cba5906a5e89effc77479c876e61dc96b1b83f916269d"
+  },
+  "candidate_sha256": {
+    "positive": "37a73f6a7543f675ebed816595be0f93f0127621fafe7c80301e39cfe9c901d0",
+    "wrong_selector": "0f13686edb2a124695b434d6fa63cd5c3564b61d3a277247a816009855fba5b4",
+    "wrong_action": "13c2c58c0e4e888f6a25fa28b135e3846a8f95eeb660dd78378b68948d1c3fb4",
+    "wrong_metadata": "ace76eb7b09e97f6f22845a5927dfdb7e60ad3428a64a237f6c7be57f7cea0c9"
+  },
+  "static_rejections": [
+    "source",
+    "manifest",
+    "lock",
+    "missing_arm_marker",
+    "duplicated_arm_marker"
+  ],
+  "source_controls_only": true,
+  "ordinary_cases_planned": 270,
+  "ordinary_cases_executed": 0,
+  "symbolic_cases_planned": 4,
+  "symbolic_cases_executed": 0,
+  "explicit_covers_required": 9,
+  "explicit_assertion_labels": [
+    "igata_fold_fusion_actual_tags",
+    "igata_fold_fusion_all_row_metadata",
+    "igata_fold_fusion_unaffected_rows"
+  ],
+  "future_setup": {
+    "kani": "0.69.0",
+    "cbmc": "6.11.0",
+    "bundle_sha256": "1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35",
+    "prior_minimal_setup_run": 53034496431,
+    "prior_independent_replay_run": 53034922495,
+    "stage_receipts_required": true,
+    "hosted_authorized": false
+  },
+  "prior_verus_unsupported_sha256": "5678c34a1e1161ac6c48e6e5da85efdb1780791ca7b1c2310f3ed154e575722e"
+}

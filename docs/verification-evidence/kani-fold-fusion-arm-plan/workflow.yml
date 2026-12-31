@@ -1,0 +1,66 @@
+# Inert template, activate only for the once-approved scoped selector model.
+name: Bounded Kani fold selector
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kani-fold-fusion-selector.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kani-fold-fusion-selector-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  exact-selector:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout immutable reviewed materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout immutable original compiler source, never build it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff
+          path: baseline
+      - name: Pin materials and run only synthetic gate tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/control/docs/verification-evidence/kani-fold-fusion-arm-plan"
+          sha256sum -c materials.sha256
+          python3 -B test_strict35.py
+          python3 -B test_runner.py
+          python3 -B test_orchestration.py --mock-base "$GITHUB_WORKSPACE/baseline" --mock-control "$GITHUB_WORKSPACE/control"
+      - name: Execute sole exact bounded ordinary and symbolic selector experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/control/docs/verification-evidence/kani-fold-fusion-arm-plan"
+          python3 -B "$material/run.py" --materials "$material" --base "$GITHUB_WORKSPACE/baseline" --control "$GITHUB_WORKSPACE/control" --scratch "$RUNNER_TEMP/igata-fold-selector-scratch" --out "$RUNNER_TEMP/igata-fold-selector-evidence"
+      - name: Check bounded evidence inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/igata-fold-selector-evidence"
+          test -d "$d"
+          test -z "$(find "$d" -type l -print -quit)"
+          bytes="$(find "$d" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$bytes" -le 8388608
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve bounded exact proof and ordinary receipts even on failure
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kani-fold-fusion-selector-evidence
+          path: ${{ runner.temp }}/igata-fold-selector-evidence/
+          if-no-files-found: error
+          retention-days: 7

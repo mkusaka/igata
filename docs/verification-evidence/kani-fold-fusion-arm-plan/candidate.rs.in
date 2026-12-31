@@ -1,0 +1,87 @@
+//! Bounded model-checking candidate. Actual locked wasmparser opcode type, five input shapes, four rows.
+#![allow(dead_code)]
+use wasmparser::Operator::{self, LocalSet, LocalGet, LocalTee, Nop, I32Const};
+type Op = Operator<'static>;
+type Row = (Op,usize,u32,bool);
+type Seed = (u8,u32,usize,u32,bool);
+const OPCODES:&str="igata_fold_fusion_actual_tags";
+const META:&str="igata_fold_fusion_all_row_metadata";
+const OUTSIDE:&str="igata_fold_fusion_unaffected_rows";
+fn actual(ops:&mut [Row],i:usize,local_index:u32) {
+@EXACT_FOLD_ARM@}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+enum Tag {Set(u32),Get(u32),Tee(u32),Nop,Const(i32),OutsideProjection}
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+struct Snap {tag:Tag,pos:usize,depth:u32,dead:bool}
+fn make(q:Seed)->Row {
+    let (tag,k,p,depth,dead)=q;
+    (match tag%5{0=>LocalSet{local_index:k},1=>LocalGet{local_index:k},2=>LocalTee{local_index:k},
+                 3=>Nop,_=>I32Const{value:k as i32}},p,depth,dead)
+}
+fn snap(r:&Row)->Snap{
+    let tag=match &r.0{LocalSet{local_index:k}=>Tag::Set(*k),LocalGet{local_index:k}=>Tag::Get(*k),
+        LocalTee{local_index:k}=>Tag::Tee(*k),Nop=>Tag::Nop,I32Const{value:b}=>Tag::Const(*b),
+        _=>Tag::OutsideProjection};
+    Snap{tag,pos:r.1,depth:r.2,dead:r.3}
+}
+fn four(x:&[Row;4])->[Snap;4]{[snap(&x[0]),snap(&x[1]),snap(&x[2]),snap(&x[3])]}
+fn independent(mut before:[Snap;4],i:usize,j:u32)->[Snap;4] {
+    // Independent specification (not a second execution of the real arm).
+    if before[i-1].tag==Tag::Set(j){before[i-1].tag=Tag::Tee(j);before[i].tag=Tag::Nop;}
+    before
+}
+struct ResultFrame {before:[Snap;4],pred:[Snap;4],observed:[Snap;4],i:usize,k:u32}
+fn case(input:[Seed;4],raw_i:u8,k:u32)->ResultFrame{
+    let i=1+(raw_i as usize)%3;
+    let mut ops=[make(input[0]),make(input[1]),make(input[2]),make(input[3])];
+    // Entry to this specific inner arm: live current Get, i>0, and the caller has not marked
+    // i as a block start. No attempt to model the real BTreeSet, the whole visitor or a side entry.
+    ops[i].0=LocalGet{local_index:k};ops[i].3=false;
+    let before=four(&ops);let pred=independent(before,i,k);actual(&mut ops,i,k);
+    ResultFrame{before,pred,observed:four(&ops),i,k}
+}
+fn tags(z:&ResultFrame)->bool{
+    (0..4).all(|i|z.observed[i].tag==z.pred[i].tag)
+}
+fn meta(z:&ResultFrame)->bool{
+    (0..4).all(|i|(z.observed[i].pos,z.observed[i].depth,z.observed[i].dead)==(z.before[i].pos,z.before[i].depth,z.before[i].dead))
+}
+fn outside(z:&ResultFrame)->bool{
+    (0..4).all(|j|j==z.i||j+1==z.i||z.observed[j]==z.before[j])
+}
+#[cfg(kani)]
+fn sym()->Seed{(kani::any(),kani::any(),kani::any(),kani::any(),kani::any())}
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(8)]
+fn four_row_fold_selector(){
+    let z=case([sym(),sym(),sym(),sym()],kani::any(),kani::any());let p=z.before[z.i-1].tag;
+    kani::cover!(z.i==1,"iget index 1");kani::cover!(z.i==2,"iget index 2");kani::cover!(z.i==3,"iget index 3");
+    kani::cover!(p==Tag::Set(z.k),"matching local.set");
+    kani::cover!(matches!(p,Tag::Set(x) if x!=z.k),"different local.set");
+    kani::cover!(matches!(p,Tag::Get(_)),"previous local.get");
+    kani::cover!(matches!(p,Tag::Tee(_)),"previous local.tee");
+    kani::cover!(p==Tag::Nop,"previous nop");
+    kani::cover!(matches!(p,Tag::Const(_)),"previous i32.const");
+    kani::assert(tags(&z),OPCODES);kani::assert(meta(&z),META);kani::assert(outside(&z),OUTSIDE);
+}
+#[cfg(test)]
+mod ordinary{
+    use super::*;
+    #[test]
+    fn four_row_wiring(){
+        let mut count=0;
+        for i in 0u8..3 {for tag in 0u8..5 {for prev in [0u32,1,u32::MAX] {for want in [0u32,1,u32::MAX] {
+            for flags in [false,true]{
+                let mut s=[(4,0xfeedbeef,usize::MAX,9u32,flags),(3,1,3usize,u32::MAX,!flags),
+                    (1,3,91usize,42u32,flags),(2,5,17usize,0u32,!flags)];
+                s[i as usize]=(tag,prev,usize::MAX-1,u32::MAX,flags);
+                let z=case(s,i,want);
+                assert!(tags(&z),"igata_fold_fusion_actual_tags");
+                assert!(meta(&z),"igata_fold_fusion_all_row_metadata");
+                assert!(outside(&z),"igata_fold_fusion_unaffected_rows");count+=1;
+            }
+        }}}}
+        assert_eq!(count,270);
+    }
+}
