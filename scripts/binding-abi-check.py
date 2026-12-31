@@ -103,8 +103,16 @@ def main():
                     require(member is not None and member.read()==path.read_bytes(),'package member differs: '+name)
                 require('src/bindings.rs' in members and 'bom.cdx.json' in members,'missing bindings or SBOM')
             api=json.loads((generated/'api.json').read_text())
-            require(any(x.get('kind')=='RecordDecl' and x.get('fields') for x in api.values()),
-                    'missing aggregate metadata')
+            record = api.get('RecordDecl:Pair', {})
+            require(record.get('kind') == 'RecordDecl' and
+                    [(x.get('name'), x.get('type')) for x in record.get('members', [])
+                     if x.get('kind') == 'FieldDecl'] ==
+                    [('left','unsigned int'),('tag','unsigned char'),('right','unsigned int')],
+                    'missing exact aggregate metadata members')
+            callback = api.get('FunctionDecl:call_callback', {})
+            require(callback.get('callable') is True
+                    and callback.get('parameters') == ['int (*)(int)', 'int'],
+                    'missing exact callback declaration metadata')
             require(sha(source/'igata.toml')==receipt['source_sha256']['igata.toml'] and
                     all(sha(source/name)==receipt['source_sha256'][name] for name in files),
                     'project source altered')

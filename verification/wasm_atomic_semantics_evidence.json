@@ -1,0 +1,93 @@
+{
+  "status": "verified_independent_atomic_linearization_projection",
+  "scope": "pure integer atomic load/store/RMW/CAS/fence local effects for 1/2/4/8 byte legal widths, exact alignment/bounds/masked word, zero extension, serial two-add observations and unaffected extended store; native memory consistency, actual linearizability, concurrent ordering, wait/notify scheduler/clock, runtime batch optimization and compiler/emitter mapping remain unproved",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 252,
+  "base_historical_receipt": "verification/wasm_table_state_evidence.json",
+  "new_verified_obligations": 23,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_atomic_semantics.rs"
+    ],
+    "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81",
+    "verified": 275,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact ten intended false postcondition errors per file, zero unrelated error excluding aggregate abort, no timeout/unknown",
+  "negative_intended_rejections_total": 20,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_atomic_word_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_atomic_word_negative.rs"
+      ],
+      "sha256": "e5a38f1682efd4ca9c03a683820f53ccf88d9e69275a5eede03cc9e5b46b40bb",
+      "verified": 275,
+      "extra_fixture_or_witness_checks": 0,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_atomic_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_atomic_state_negative.rs"
+      ],
+      "sha256": "5254a02328618da423bec134849b5d992aa51dc8a8d2337c788d4592818b9f65",
+      "verified": 280,
+      "extra_fixture_or_witness_checks": 5,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    }
+  },
+  "specification_references": [
+    "https://github.com/WebAssembly/threads/blob/main/proposals/threads/Overview.md",
+    "https://webassembly.github.io/threads/core/exec/instructions.html",
+    "https://github.com/WebAssembly/memory64/blob/main/proposals/memory64/Overview.md"
+  ]
+}

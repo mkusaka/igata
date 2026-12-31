@@ -247,6 +247,10 @@ def proof_suite(args: argparse.Namespace) -> int:
             (VERIFICATION / 'wasm_table_state_negative.rs', 10),
             (VERIFICATION / 'wasm_table_bulk_negative.rs', 10),
         ]),
+        (VERIFICATION / 'wasm_atomic_semantics.rs', 275, [
+            (VERIFICATION / 'wasm_atomic_word_negative.rs', 10),
+            (VERIFICATION / 'wasm_atomic_state_negative.rs', 10),
+        ]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
