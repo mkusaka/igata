@@ -1171,6 +1171,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_misc_whole.rs', 430, [(VERIFICATION / 'wasm_simd_float_misc_whole_basic_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge.rs', 433, [(VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_pseudo_minmax.rs', 425, [(VERIFICATION / 'wasm_simd_float_pseudo_minmax_negative.rs', 5)]),
+        (VERIFICATION / 'wasm_simd_float_pseudo_minmax_steps.rs',429,[(VERIFICATION / 'wasm_simd_float_pseudo_minmax_steps_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_minmax.rs', 438, [(VERIFICATION / 'wasm_simd_float_relaxed_minmax_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_misc_steps.rs',448,[(VERIFICATION / 'wasm_simd_float_misc_steps_negative.rs',9)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_finite.rs', 425, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_finite_negative.rs', 7)]),
