@@ -1,0 +1,145 @@
+{
+  "status": "verified_independent_simd_integral_conditional_whole_vector_equality",
+  "scope": "f32x4/f64x2 mathematical 16-byte output equality derived from each admissible ceil/floor/trunc/nearest integral rounding lane and lane/byte extensionality. Deterministic profile or ordinary vectors with every input lane non-NaN only. Exact opaque pre/post bridges and nonvacuity by ordinary positive-zero vector witness; no ordinary NaN uniqueness claim, no emitted/native vector, frame, fuel, or compiler refinement claim.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_conversion.rs": {
+      "sha256": "2ef3992ddca9091b16efe6b4a6b1345ce29497783e308ff2d6a4742a681aec9b"
+    },
+    "verification/wasm_float_integral.rs": {
+      "sha256": "a9d12efdbd3b055667fb9a04c92a5a731b2125cd3c19642a61a1a0d77042ee8a"
+    },
+    "verification/wasm_simd_float_integral.rs": {
+      "sha256": "bad3eabb471fa9237b1e08c7cc415ad1cef4eda03d00add293768ab4bc84c834"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_integral_evidence.json",
+  "base_verified_obligations": 434,
+  "observed_additional_logical_obligations": 13,
+  "reused_extensionality_prefix": {
+    "source": "verification/wasm_simd_float_unique.rs",
+    "source_sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9",
+    "prefix_sha256": "d0db8d3c2d8a697887b57af10950797914c5b0fcacad0f369ccad4680fdc91a7",
+    "exact_byte_substring": true,
+    "notes": "Prior byte/lane proof retargeted to integral module type; these duplicated/rechecked decomposition lemmas do not constitute novel mathematical claims."
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_integral_whole.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_integral_whole.rs"
+    ],
+    "sha256": "64405ef9f87c762cc629fd940ae77df650751816d87586cf07862eea17d2f0f6",
+    "verified": 447,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "7d71a1a39319964498b7fca160e525307c744f72e52209d8ad4054ad79647d46"
+  },
+  "negative_acceptance": "exit 1, exactly four intended postconditions at source spans, no unrelated errors, rlimit/timeout/unknown rejected",
+  "negative_intended_rejections_total": 4,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_integral_whole_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_integral_whole_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_integral_whole_negative.rs"
+      ],
+      "sha256": "6a9385744e55d5cd85804e00f5a4e300c8f32e410c80377cbe63781da97f3641",
+      "verified": 447,
+      "errors": 4,
+      "exit": 1,
+      "log_sha256": "63fc4b1c7dca219689284603787320a9870717ee0bc7f326a72b6226c1b5472b",
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_integral_lane_byte_differs",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_integral_same_float_lanes_different_vector",
+          "line": 16,
+          "column": 13
+        },
+        {
+          "function": "incorrect_deterministic_integral_whole_can_differ",
+          "line": 20,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ordinary_integral_whole_can_differ",
+          "line": 24,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

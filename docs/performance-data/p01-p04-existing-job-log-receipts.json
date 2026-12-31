@@ -1,0 +1,784 @@
+{
+  "scope": "existing official GitHub job logs only, no new runtime/solver/workflow or artifact downloads",
+  "limitations": "Historical exact heads, selected measured fixture not latest-main or universal workload acceptance. Differential workflow later failed LLVM pass timing despite engine/startup stage success. P04 logs cover polling and exact fuel accounting, both metered; no unmetered matched overhead baseline.",
+  "observations": [
+    {
+      "run": 52966513425,
+      "job": 163991809195,
+      "head": "de59d5ee5af6c75056a27df5d89c04108d8448bb05eab981881d34a758d5ad58",
+      "kind": "differential",
+      "url": "https://github.com/mkusaka/igata/actions/runs/52966513425",
+      "job_conclusion": "failure",
+      "relevant_actual_steps": {
+        "five_profile_differential": "success",
+        "engine_comparison": "success",
+        "fresh_warm_instance_init": "success",
+        "snapshot": "success",
+        "artifact_upload": "success",
+        "llvm_pass_separate_build": "failure",
+        "exact_final_error": "LLVM pass timing report missing or empty"
+      },
+      "selected_json_log_rows": [
+        {
+          "time_utc": "2026-12-31T12:51:11.6133799Z",
+          "json": {
+            "callbacks": 334,
+            "cases": 4316,
+            "profiles": [
+              "dev",
+              "fast-build",
+              "balanced",
+              "speed",
+              "size"
+            ],
+            "seed": 6778,
+            "traps": {
+              "IndirectCallTypeMismatch": 10,
+              "IntegerDivisionByZero": 139,
+              "IntegerOverflow": 1,
+              "MemoryOutOfBounds": 535,
+              "TableOutOfBounds": 677,
+              "UninitializedElement": 369,
+              "Unreachable": 156
+            },
+            "wasm_sha256": "549afd7a66bb4b7fc061a9b2c0949a9d1285c748e6718970b7de4fc9050d57e5"
+          }
+        },
+        {
+          "time_utc": "2026-12-31T12:51:21.5035691Z",
+          "json": {
+            "arch": "x86_64",
+            "binary_bytes": 698560,
+            "build": {
+              "ms": 6153.766,
+              "peak_kib": 246788
+            },
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "external_ns_per_iteration": {
+              "c": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+              "calls": {
+                "c": {
+                  "p50": 0.5131,
+                  "p95": 0.5266,
+                  "p99": 0.7035
+                },
+                "v8": {
+                  "p50": 2.6508,
+                  "p95": 3.3514,
+                  "p99": 3.4697
+                },
+                "wasmtime": {
+                  "p50": 1.1294,
+                  "p95": 1.3122,
+                  "p99": 1.4082
+                }
+              },
+              "input_wasm_bytes": 259,
+              "input_wasm_sha256": "0105bd71653cbbd8c057087f6beca37e05ce1cf0a0e47db07aa972e0f3a31cae",
+              "mix": {
+                "c": {
+                  "p50": 1.282,
+                  "p95": 1.4682,
+                  "p99": 1.4988
+                },
+                "v8": {
+                  "p50": 2.0572,
+                  "p95": 2.3171,
+                  "p99": 2.5761
+                },
+                "wasmtime": {
+                  "p50": 1.7095,
+                  "p95": 1.9874,
+                  "p99": 2.0956
+                }
+              },
+              "ring": {
+                "c": {
+                  "p50": 2.0509,
+                  "p95": 2.2495,
+                  "p99": 2.3743
+                },
+                "v8": {
+                  "p50": 2.3532,
+                  "p95": 2.5926,
+                  "p99": 2.6673
+                },
+                "wasmtime": {
+                  "p50": 2.7463,
+                  "p95": 3.0503,
+                  "p99": 3.1631
+                }
+              },
+              "v8": "12.4.254.21-node.57",
+              "wasmtime": "51.0.0"
+            },
+            "external_p50_ratio": {
+              "calls": {
+                "igata_over_native_c": 1.001,
+                "igata_over_wasmtime": 0.455
+              },
+              "mix": {
+                "igata_over_native_c": 1.001,
+                "igata_over_wasmtime": 0.75
+              },
+              "ring": {
+                "igata_over_native_c": 1.129,
+                "igata_over_wasmtime": 0.843
+              }
+            },
+            "first_launch": {
+              "init_ns": 21995,
+              "ms": 0.639,
+              "peak_kib": 30140
+            },
+            "fuel_per_sample": {
+              "calls": 750004,
+              "mix": 650004,
+              "ring": 1150004
+            },
+            "generate": {
+              "ms": 2.613,
+              "peak_kib": 30140,
+              "peak_rss_per_wasm_byte": 119163.552,
+              "wasm_mb_per_s": 0.099128
+            },
+            "generated_rs_bytes": 182265,
+            "generated_rs_sha256": "87aa24dd8b6e4112c9b0bb1390545986293dee42c55a3d6e98691c3ca1a1dbc6",
+            "init_ns": 20963,
+            "input_wasm_bytes": 259,
+            "input_wasm_sha256": "0105bd71653cbbd8c057087f6beca37e05ce1cf0a0e47db07aa972e0f3a31cae",
+            "input_wat_bytes": 1191,
+            "iterations": 50000,
+            "native_c_build": {
+              "executable_bytes": 16232,
+              "ms": 1536.63,
+              "peak_kib": 30268
+            },
+            "ns_per_iteration": {
+              "calls": {
+                "generated": {
+                  "p50": 0.5138,
+                  "p95": 0.5533,
+                  "p99": 0.6717
+                },
+                "median_ratio": 1.001,
+                "native": {
+                  "p50": 0.513,
+                  "p95": 0.5826,
+                  "p99": 0.6645
+                }
+              },
+              "mix": {
+                "generated": {
+                  "p50": 1.2827,
+                  "p95": 1.476,
+                  "p99": 1.5455
+                },
+                "median_ratio": 1.001,
+                "native": {
+                  "p50": 1.282,
+                  "p95": 1.4907,
+                  "p99": 1.6401
+                }
+              },
+              "ring": {
+                "generated": {
+                  "p50": 2.3151,
+                  "p95": 2.5438,
+                  "p99": 2.5866
+                },
+                "median_ratio": 1.128,
+                "native": {
+                  "p50": 2.0528,
+                  "p95": 2.2388,
+                  "p99": 2.284
+                }
+              }
+            },
+            "os": "Linux",
+            "profile": "balanced",
+            "regenerate": {
+              "ms": 1.078,
+              "peak_kib": 30140,
+              "peak_rss_per_wasm_byte": 119163.552,
+              "wasm_mb_per_s": 0.240198
+            },
+            "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "rust_bytes_per_wasm_byte": 703.726,
+            "samples": 101,
+            "unchanged_build": {
+              "ms": 12.546,
+              "peak_kib": 30140
+            }
+          }
+        },
+        {
+          "time_utc": "2026-12-31T12:51:27.8407431Z",
+          "json": {
+            "arch": "x86_64",
+            "binary_bytes": 699104,
+            "build": {
+              "ms": 6194.52,
+              "peak_kib": 247032
+            },
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "first_launch": {
+              "init_ns": 24096,
+              "ms": 0.635,
+              "peak_kib": 18972
+            },
+            "generate": {
+              "ms": 1.662,
+              "peak_kib": 18972
+            },
+            "generated_rs_bytes": 182265,
+            "generated_rs_sha256": "87aa24dd8b6e4112c9b0bb1390545986293dee42c55a3d6e98691c3ca1a1dbc6",
+            "initialization": {
+              "fresh_process_instance_ns": {
+                "p50": 19043,
+                "p95": 23688,
+                "p99": 24987
+              },
+              "samples_per_series": 101,
+              "warm_process_instance_ns": {
+                "p50": 1171,
+                "p95": 1180,
+                "p99": 1187
+              },
+              "warm_process_warmups": 3
+            },
+            "input_wat_bytes": 1191,
+            "os": "Linux",
+            "profile": "balanced",
+            "regenerate": {
+              "ms": 1.16,
+              "peak_kib": 18972
+            },
+            "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "unchanged_build": {
+              "ms": 12.485,
+              "peak_kib": 18972
+            }
+          }
+        }
+      ],
+      "polling_log_rows": [],
+      "artifact": {
+        "metadata_only": true,
+        "id": null,
+        "bytes": 1954,
+        "sha256": "33d7668a2ebc589621c1fe75eb433d8510f55eff2664aabe6875fd5fd5216263",
+        "raw_artifact_examined": false
+      }
+    },
+    {
+      "run": 52848308752,
+      "job": 163599290647,
+      "head": "fc687e6d7107a222851b87e208d87326f9f0ecf06534e440e93c4fa0c11cfbbd",
+      "kind": "differential",
+      "url": "https://github.com/mkusaka/igata/actions/runs/52848308752",
+      "job_conclusion": "failure",
+      "relevant_actual_steps": {
+        "five_profile_differential": "success",
+        "engine_comparison": "success",
+        "fresh_warm_instance_init": "success",
+        "snapshot": "success",
+        "artifact_upload": "success",
+        "llvm_pass_separate_build": "failure",
+        "exact_final_error": "LLVM pass timing report missing or empty"
+      },
+      "selected_json_log_rows": [
+        {
+          "time_utc": "2026-12-31T00:32:58.2562100Z",
+          "json": {
+            "callbacks": 334,
+            "cases": 4316,
+            "profiles": [
+              "dev",
+              "fast-build",
+              "balanced",
+              "speed",
+              "size"
+            ],
+            "seed": 6778,
+            "traps": {
+              "IndirectCallTypeMismatch": 10,
+              "IntegerDivisionByZero": 139,
+              "IntegerOverflow": 1,
+              "MemoryOutOfBounds": 535,
+              "TableOutOfBounds": 677,
+              "UninitializedElement": 369,
+              "Unreachable": 156
+            },
+            "wasm_sha256": "549afd7a66bb4b7fc061a9b2c0949a9d1285c748e6718970b7de4fc9050d57e5"
+          }
+        },
+        {
+          "time_utc": "2026-12-31T00:33:06.3176183Z",
+          "json": {
+            "arch": "x86_64",
+            "binary_bytes": 698552,
+            "build": {
+              "ms": 6170.071,
+              "peak_kib": 247756
+            },
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "external_ns_per_iteration": {
+              "c": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+              "calls": {
+                "c": {
+                  "p50": 0.5131,
+                  "p95": 0.5277,
+                  "p99": 0.71
+                },
+                "v8": {
+                  "p50": 2.7229,
+                  "p95": 3.4091,
+                  "p99": 3.5063
+                },
+                "wasmtime": {
+                  "p50": 1.1439,
+                  "p95": 1.3693,
+                  "p99": 1.5153
+                }
+              },
+              "input_wasm_bytes": 259,
+              "input_wasm_sha256": "0105bd71653cbbd8c057087f6beca37e05ce1cf0a0e47db07aa972e0f3a31cae",
+              "mix": {
+                "c": {
+                  "p50": 1.282,
+                  "p95": 1.462,
+                  "p99": 1.4929
+                },
+                "v8": {
+                  "p50": 2.055,
+                  "p95": 2.2492,
+                  "p99": 2.3341
+                },
+                "wasmtime": {
+                  "p50": 1.7281,
+                  "p95": 1.9826,
+                  "p99": 2.0195
+                }
+              },
+              "ring": {
+                "c": {
+                  "p50": 2.0509,
+                  "p95": 2.2619,
+                  "p99": 2.4442
+                },
+                "v8": {
+                  "p50": 2.3415,
+                  "p95": 2.5907,
+                  "p99": 2.647
+                },
+                "wasmtime": {
+                  "p50": 2.7695,
+                  "p95": 3.0242,
+                  "p99": 3.1037
+                }
+              },
+              "v8": "12.4.254.21-node.57",
+              "wasmtime": "51.0.0"
+            },
+            "external_p50_ratio": {
+              "calls": {
+                "igata_over_native_c": 1.002,
+                "igata_over_wasmtime": 0.449
+              },
+              "mix": {
+                "igata_over_native_c": 1.001,
+                "igata_over_wasmtime": 0.742
+              },
+              "ring": {
+                "igata_over_native_c": 1.129,
+                "igata_over_wasmtime": 0.836
+              }
+            },
+            "first_launch": {
+              "init_ns": 22321,
+              "ms": 0.667,
+              "peak_kib": 29940
+            },
+            "generate": {
+              "ms": 2.37,
+              "peak_kib": 29940,
+              "peak_rss_per_wasm_byte": 118372.819,
+              "wasm_mb_per_s": 0.109305
+            },
+            "generated_rs_bytes": 181457,
+            "generated_rs_sha256": "c1c38d2617429622e7eefdb55929fefa33cb50288c7146d4852b3d9a45556604",
+            "init_ns": 20141,
+            "input_wasm_bytes": 259,
+            "input_wasm_sha256": "0105bd71653cbbd8c057087f6beca37e05ce1cf0a0e47db07aa972e0f3a31cae",
+            "input_wat_bytes": 1191,
+            "iterations": 50000,
+            "native_c_build": {
+              "executable_bytes": 16232,
+              "ms": 1027.154,
+              "peak_kib": 30068
+            },
+            "ns_per_iteration": {
+              "calls": {
+                "generated": {
+                  "p50": 0.5138,
+                  "p95": 0.5278,
+                  "p99": 0.689
+                },
+                "median_ratio": 1.002,
+                "native": {
+                  "p50": 0.513,
+                  "p95": 0.5486,
+                  "p99": 0.6806
+                }
+              },
+              "mix": {
+                "generated": {
+                  "p50": 1.2827,
+                  "p95": 1.3779,
+                  "p99": 1.5214
+                },
+                "median_ratio": 1.001,
+                "native": {
+                  "p50": 1.282,
+                  "p95": 1.4881,
+                  "p99": 1.7253
+                }
+              },
+              "ring": {
+                "generated": {
+                  "p50": 2.316,
+                  "p95": 2.4998,
+                  "p99": 2.5282
+                },
+                "median_ratio": 1.128,
+                "native": {
+                  "p50": 2.053,
+                  "p95": 2.2379,
+                  "p99": 2.3173
+                }
+              }
+            },
+            "os": "Linux",
+            "profile": "balanced",
+            "regenerate": {
+              "ms": 1.089,
+              "peak_kib": 29940,
+              "peak_rss_per_wasm_byte": 118372.819,
+              "wasm_mb_per_s": 0.237786
+            },
+            "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "rust_bytes_per_wasm_byte": 700.606,
+            "samples": 101,
+            "unchanged_build": {
+              "ms": 12.844,
+              "peak_kib": 29940
+            }
+          }
+        },
+        {
+          "time_utc": "2026-12-31T00:33:12.6653572Z",
+          "json": {
+            "arch": "x86_64",
+            "binary_bytes": 699160,
+            "build": {
+              "ms": 6204.162,
+              "peak_kib": 247600
+            },
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "first_launch": {
+              "init_ns": 23299,
+              "ms": 0.666,
+              "peak_kib": 18836
+            },
+            "generate": {
+              "ms": 1.671,
+              "peak_kib": 18836
+            },
+            "generated_rs_bytes": 181457,
+            "generated_rs_sha256": "c1c38d2617429622e7eefdb55929fefa33cb50288c7146d4852b3d9a45556604",
+            "initialization": {
+              "fresh_process_instance_ns": {
+                "p50": 19404,
+                "p95": 23651,
+                "p99": 29163
+              },
+              "samples_per_series": 101,
+              "warm_process_instance_ns": {
+                "p50": 1168,
+                "p95": 1198,
+                "p99": 1397
+              },
+              "warm_process_warmups": 3
+            },
+            "input_wat_bytes": 1191,
+            "os": "Linux",
+            "profile": "balanced",
+            "regenerate": {
+              "ms": 1.186,
+              "peak_kib": 18836
+            },
+            "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "unchanged_build": {
+              "ms": 13.151,
+              "peak_kib": 18836
+            }
+          }
+        }
+      ],
+      "polling_log_rows": [],
+      "artifact": {
+        "metadata_only": true,
+        "id": null,
+        "bytes": 1927,
+        "sha256": "583bdaed65b8943a28414a0a56336517f90c8dd06855c5c074c2f52ee9bea47c",
+        "raw_artifact_examined": false
+      }
+    },
+    {
+      "run": 52966513243,
+      "job": 163991808922,
+      "head": "de59d5ee5af6c75056a27df5d89c04108d8448bb05eab981881d34a758d5ad58",
+      "kind": "translator",
+      "url": "https://github.com/mkusaka/igata/actions/runs/52966513243",
+      "job_conclusion": "success",
+      "relevant_actual_steps": {
+        "arithmetic_batch_scalar": "success",
+        "external_translator": "success",
+        "binary_generation_startup_smoke": "success"
+      },
+      "selected_json_log_rows": [
+        {
+          "time_utc": "2026-12-31T12:50:11.4069441Z",
+          "json": {
+            "arch": "x86_64",
+            "binary_bytes": 698560,
+            "build": {
+              "ms": 5680.963,
+              "peak_kib": 246904
+            },
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "first_launch": {
+              "init_ns": 27662,
+              "ms": 0.788,
+              "peak_kib": 19172
+            },
+            "fuel_per_sample": {
+              "calls": 750004,
+              "mix": 650004,
+              "ring": 1150004
+            },
+            "generate": {
+              "ms": 2.248,
+              "peak_kib": 19172,
+              "peak_rss_per_wasm_byte": 111546.182,
+              "wasm_mb_per_s": 0.078299
+            },
+            "generated_rs_bytes": 182265,
+            "generated_rs_sha256": "87aa24dd8b6e4112c9b0bb1390545986293dee42c55a3d6e98691c3ca1a1dbc6",
+            "init_ns": 22654,
+            "input_wasm_bytes": 176,
+            "input_wasm_sha256": "2d4edc4b124998b9aafaa19c80e26d55cde63ce73c419fc0a84f64c008044a5d",
+            "input_wat_bytes": 1191,
+            "iterations": 50000,
+            "ns_per_iteration": {
+              "calls": {
+                "generated": {
+                  "p50": 0.4617,
+                  "p95": 0.4623,
+                  "p99": 0.4623
+                },
+                "median_ratio": 1.002,
+                "native": {
+                  "p50": 0.4609,
+                  "p95": 0.4615,
+                  "p99": 0.4615
+                }
+              },
+              "mix": {
+                "generated": {
+                  "p50": 1.1535,
+                  "p95": 1.1554,
+                  "p99": 1.1554
+                },
+                "median_ratio": 1.001,
+                "native": {
+                  "p50": 1.1525,
+                  "p95": 1.4916,
+                  "p99": 1.4916
+                }
+              },
+              "ring": {
+                "generated": {
+                  "p50": 1.8732,
+                  "p95": 2.0835,
+                  "p99": 2.0835
+                },
+                "median_ratio": 1.013,
+                "native": {
+                  "p50": 1.8486,
+                  "p95": 2.0265,
+                  "p99": 2.0265
+                }
+              }
+            },
+            "os": "Linux",
+            "profile": "balanced",
+            "regenerate": {
+              "ms": 1.544,
+              "peak_kib": 19172,
+              "peak_rss_per_wasm_byte": 111546.182,
+              "wasm_mb_per_s": 0.113995
+            },
+            "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "rust_bytes_per_wasm_byte": 1035.597,
+            "samples": 11,
+            "unchanged_build": {
+              "ms": 13.355,
+              "peak_kib": 19172
+            }
+          }
+        }
+      ],
+      "polling_log_rows": [
+        {
+          "time_utc": "2026-12-31T12:48:11.3124548Z",
+          "line": "arith Rust body bytes: batch 1243, scalar 800"
+        },
+        {
+          "time_utc": "2026-12-31T12:48:18.0502915Z",
+          "line": "arith arith: paired polling overhead p50 2.250% (101 pairs)"
+        },
+        {
+          "time_utc": "2026-12-31T12:48:18.0503232Z",
+          "line": "arith scalar: paired polling overhead p50 0.000% (101 pairs)"
+        },
+        {
+          "time_utc": "2026-12-31T12:48:18.0503533Z",
+          "line": "arith exclusive: batch 2.0311, scalar 2.0390 ns/iteration checksum 0xefbae5fa"
+        },
+        {
+          "time_utc": "2026-12-31T12:48:18.0503817Z",
+          "line": "arith polling: batch 2.0761, scalar 2.0375 ns/iteration checksum 0xefbae5fa"
+        }
+      ],
+      "artifact": null
+    },
+    {
+      "run": 52807617022,
+      "job": 163460881919,
+      "head": "c1e0ea9080230c54d2125cae555845a6eabfc299aeee9ee8239c2bb79baeb997",
+      "kind": "translator",
+      "url": "https://github.com/mkusaka/igata/actions/runs/52807617022",
+      "job_conclusion": "success",
+      "relevant_actual_steps": {
+        "arithmetic_batch_scalar": "success",
+        "external_translator": "success",
+        "binary_generation_startup_smoke": "success"
+      },
+      "selected_json_log_rows": [
+        {
+          "time_utc": "2026-12-30T20:36:35.3149992Z",
+          "json": {
+            "arch": "x86_64",
+            "binary_bytes": 698464,
+            "build": {
+              "ms": 6071.159,
+              "peak_kib": 245108
+            },
+            "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+            "first_launch": {
+              "init_ns": 21268,
+              "ms": 0.633,
+              "peak_kib": 18492
+            },
+            "generate": {
+              "ms": 2.529,
+              "peak_kib": 18492,
+              "peak_rss_per_wasm_byte": 107589.818,
+              "wasm_mb_per_s": 0.069597
+            },
+            "generated_rs_bytes": 175707,
+            "generated_rs_sha256": "48b42393f7c522f231c9b18322a82d760f8edc0b3744478ad04c577474af8422",
+            "init_ns": 20434,
+            "input_wasm_bytes": 176,
+            "input_wasm_sha256": "2d4edc4b124998b9aafaa19c80e26d55cde63ce73c419fc0a84f64c008044a5d",
+            "input_wat_bytes": 1191,
+            "iterations": 50000,
+            "ns_per_iteration": {
+              "calls": {
+                "generated": {
+                  "p50": 0.5138,
+                  "p95": 0.5281,
+                  "p99": 0.5281
+                },
+                "median_ratio": 1.001,
+                "native": {
+                  "p50": 0.5131,
+                  "p95": 0.6976,
+                  "p99": 0.6976
+                }
+              },
+              "mix": {
+                "generated": {
+                  "p50": 1.2827,
+                  "p95": 1.5213,
+                  "p99": 1.5213
+                },
+                "median_ratio": 1.001,
+                "native": {
+                  "p50": 1.282,
+                  "p95": 1.3532,
+                  "p99": 1.3532
+                }
+              },
+              "ring": {
+                "generated": {
+                  "p50": 2.3113,
+                  "p95": 2.4968,
+                  "p99": 2.4968
+                },
+                "median_ratio": 1.125,
+                "native": {
+                  "p50": 2.0541,
+                  "p95": 2.2467,
+                  "p99": 2.2467
+                }
+              }
+            },
+            "os": "Linux",
+            "profile": "balanced",
+            "regenerate": {
+              "ms": 0.999,
+              "peak_kib": 18492,
+              "peak_rss_per_wasm_byte": 107589.818,
+              "wasm_mb_per_s": 0.176118
+            },
+            "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+            "rust_bytes_per_wasm_byte": 998.335,
+            "samples": 11,
+            "unchanged_build": {
+              "ms": 12.658,
+              "peak_kib": 18824
+            }
+          }
+        }
+      ],
+      "polling_log_rows": [
+        {
+          "time_utc": "2026-12-30T20:34:15.8288811Z",
+          "line": "arith Rust body bytes: batch 1243, scalar 800"
+        },
+        {
+          "time_utc": "2026-12-30T20:34:22.9655985Z",
+          "line": "arith exclusive: batch 2.3135, scalar 2.3095 ns/iteration checksum 0xefbae5fa"
+        },
+        {
+          "time_utc": "2026-12-30T20:34:23.0386081Z",
+          "line": "arith polling: batch 2.3173, scalar 2.3094 ns/iteration checksum 0xefbae5fa"
+        }
+      ],
+      "artifact": null
+    }
+  ]
+}

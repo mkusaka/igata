@@ -1,0 +1,91 @@
+{
+  "status": "exact_historical_benchmark_harness_git_blob_pins",
+  "historical_head": "de59d5ee5af6c75056a27df5d89c04108d8448bb05eab981881d34a758d5ad58",
+  "historical_tree": "1a772de48420051040abf602b0f862f4fdd5d9e38e7ce8e417c6273ef94d831c",
+  "source_paths": [
+    {
+      "path": ".github/workflows/differential.yml",
+      "blob": "bf3599caef18fb416d405542d828e75db8bc805c1542729977138c955bf483bc",
+      "size": 3316
+    },
+    {
+      "path": ".github/workflows/translator-comparison.yml",
+      "blob": "9b94f450d316086d04095fbffdd4b482cb2f7190b240ce26d8ea655fcb7e8d40",
+      "size": 2332
+    },
+    {
+      "path": "Cargo.lock",
+      "blob": "672174c902e7f5b55fc512ac32907813ebe04a9acec500184e870ac4daaef37b",
+      "size": 9568
+    },
+    {
+      "path": "Cargo.toml",
+      "blob": "dd60e6d01f8b9d8314e0808a6acd7e93ea3ddc635451b7ee256a85ce76861502",
+      "size": 957
+    },
+    {
+      "path": "scripts/compare.c",
+      "blob": "f47bfe2946befe03b43e73b49e1606892586edf4fd37636bf27e54be3138b017",
+      "size": 1599
+    },
+    {
+      "path": "scripts/compare.cjs",
+      "blob": "c6718a241220bace9fcedec9b8ed167ecf66316cd19f9ea897767df9171cfdeb",
+      "size": 635
+    },
+    {
+      "path": "scripts/compare.py",
+      "blob": "00d5b1bdea55a022a4dd795166a4e113723138f18afa1a13a2b809c7d7edac00",
+      "size": 3378
+    },
+    {
+      "path": "scripts/differential.py",
+      "blob": "11ae0d95634834639ec2e19932dc7450976eabda5e8d198752e66d42c51f492f",
+      "size": 10195
+    },
+    {
+      "path": "scripts/perf.sh",
+      "blob": "a9b1c82694365226d712d5f6ba237c3ccec8b0c5dc5db3ac566b691cbaf4d2e8",
+      "size": 15262
+    },
+    {
+      "path": "scripts/wasm2c_bench.py",
+      "blob": "8c25c7209b128d88233e181cf4e22590cdb228c8a35d5f0d8cf04f29096e01e1",
+      "size": 2818
+    },
+    {
+      "path": "scripts/wasmtime-linux-x64.txt",
+      "blob": "066b9dcdddfa39711a0e12697017452f86b7bfb0904299d6c337ab95da56fd28",
+      "size": 96
+    },
+    {
+      "path": "tests/fixtures/arith_countdown_bench.in",
+      "blob": "2a734e339bbbd39294d0251904e06348c365f9a12d9451b5b8d14e34b149608c",
+      "size": 4498
+    },
+    {
+      "path": "tests/fixtures/contiguous.wat",
+      "blob": "20231cb77319e2f841bb882a39f79f008ba761e47e6f92acbfb877277aff3917",
+      "size": 1026
+    },
+    {
+      "path": "tests/fixtures/mix.wat",
+      "blob": "3a2b226f258098cec3908168f0a6a724f7f857ed27dbf0d7aacbbd8d12aa8b89",
+      "size": 431
+    },
+    {
+      "path": "tests/fixtures/passes.wat",
+      "blob": "2f5656c189325be078f96afd8a67eaaf75c7748233d6706b5908a690b59d613c",
+      "size": 1091
+    },
+    {
+      "path": "tests/integer_kernel.rs",
+      "blob": "c972635255271d9606f45c1406ca5d01648427173b4e18c6dfe2f7a2ec5b5d01",
+      "size": 2122
+    }
+  ],
+  "review_note": "all 16 local read-only git hash-object results matched exact historical remote tree blob IDs; only harness/fixture/Cargo/workflow paths, not current compiler source identity",
+  "wasm_input_sha256": "0105bd71653cbbd8c057087f6beca37e05ce1cf0a0e47db07aa972e0f3a31cae",
+  "wasmtime_wheel_sha256": "cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c",
+  "future_action_not_executed": true
+}

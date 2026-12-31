@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "classification": "verified independent abstract byte-layout theorem only",
+  "scope": "Memory32 disjoint four-aligned pointer/byte-length descriptor and supplied payload, exact recovered fields, arbitrary byte content, memory length and full outside frame. No text conversion or runtime/compiler/native refinement.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_string_frame.rs": "8e3b7888e8461fdaef84aef75b31b03b15026c7227095e36da1db72cf310eb8e",
+    "w03_string_frame_negative.rs": "4e9cbfbd7248476695e2cbbd1c1d081cb5e36882de1cdc9713c1e73c1c79e622",
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724"
+  },
+  "ordinary_regression": {
+    "run": 53021027631,
+    "job": 164174052901,
+    "assertions": 26,
+    "not_part_of_proof": true
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "source": "w03_seed_frame.rs",
+    "prior_verified_count": 4,
+    "included_in_current_totals": true
+  },
+  "positive": {
+    "source": "w03_string_frame.rs",
+    "source_sha256": "8e3b7888e8461fdaef84aef75b31b03b15026c7227095e36da1db72cf310eb8e",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_string_frame.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304703488,
+    "min_ram_available": 8018178048,
+    "max_lane_bytes": 53248,
+    "elapsed_s": 1.459,
+    "raw_sha256": "2a0f6846037ca4f9165112eb0a780e6020b80681cf1e3e21dfcb8fa889dc6521",
+    "summary": [
+      "verification results:: 9 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 9 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_string_frame_negative.rs",
+    "source_sha256": "4e9cbfbd7248476695e2cbbd1c1d081cb5e36882de1cdc9713c1e73c1c79e622",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_string_frame_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304695296,
+    "min_ram_available": 7980560384,
+    "max_lane_bytes": 61440,
+    "elapsed_s": 1.627,
+    "raw_sha256": "d0dc85ac34c1d52473f097dd0bee4641dd879452fc27964980de8415b12d4a01",
+    "summary": [
+      "verification results:: 9 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_string_frame_negative.rs:12:13\n   |\n11 | proof fn count_characters_instead_of_bytes()\n   |       -------------------------------------- at the end of the function body\n12 |     ensures projected_len(put_string(old(),4,24,fruit()),4) == 2,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_string_frame_negative.rs:20:13\n   |\n19 | proof fn swap_descriptor_words()\n   |       -------------------------- at the end of the function body\n20 |     ensures projected_ptr(put_string(old(),4,24,fruit()),4) == 6,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_string_frame_negative.rs:28:13\n   |\n27 | proof fn append_spurious_nul_to_empty_payload()\n   |       ----------------------------------------- at the end of the function body\n28 |     ensures put_string(old(),4,24,Seq::empty())[24] == 0u8,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 9 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "count_characters_instead_of_bytes",
+      "line": 12
+    },
+    {
+      "name": "swap_descriptor_words",
+      "line": 20
+    },
+    {
+      "name": "append_spurious_nul_to_empty_payload",
+      "line": 28
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build."
+}

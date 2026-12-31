@@ -1,0 +1,142 @@
+{
+  "status": "verified_independent_simd_sqrt_conditional_whole_vector_equality",
+  "scope": "f32x4/f64x2 mathematical 16-byte output equality derived from each admissible sqrt lane and lane/byte extensionality. Deterministic profile or ordinary vectors with every lane outside sqrt_nan_case only. Exact opaque pre/post bridges and nonvacuity by ordinary positive-zero vector witness; no ordinary NaN uniqueness claim, no emitted/native vector, frame, fuel, or compiler refinement claim.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_sqrt.rs": {
+      "sha256": "bee90aab3b76cb9e8ffadc7db20904e3b9137caec411914b7035255fc5c987fa"
+    },
+    "verification/wasm_simd_float_sqrt.rs": {
+      "sha256": "657603dc8a7326f2855afa6e75d6813eca6cb22c41a933adf98324ed999abaa7"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_sqrt_evidence.json",
+  "base_verified_obligations": 409,
+  "observed_additional_logical_obligations": 13,
+  "reused_extensionality_prefix": {
+    "source": "verification/wasm_simd_float_unique.rs",
+    "source_sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9",
+    "prefix_sha256": "d0db8d3c2d8a697887b57af10950797914c5b0fcacad0f369ccad4680fdc91a7",
+    "exact_byte_substring": true,
+    "notes": "Prior byte/lane proof retargeted to sqrt module type; these duplicated/rechecked decomposition lemmas do not constitute novel mathematical claims."
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_sqrt_whole.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_sqrt_whole.rs"
+    ],
+    "sha256": "2aec1f258ba7c497e1776105d8db7dbd57482e9e75f84e883ddd35505556db1f",
+    "verified": 422,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "5d8180e3e5b6cfc9b6ada9d7f93a64e850f24d4aa9a07ce8190b89e397fe5b2e"
+  },
+  "negative_acceptance": "exit 1, exactly four intended postconditions at source spans, no unrelated errors, rlimit/timeout/unknown rejected",
+  "negative_intended_rejections_total": 4,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_sqrt_whole_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_sqrt_whole_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_sqrt_whole_negative.rs"
+      ],
+      "sha256": "dad44e5f3416fef12a88f95e83143cc80f3a7043141b176e4e269b9c61715441",
+      "verified": 422,
+      "errors": 4,
+      "exit": 1,
+      "log_sha256": "435b123a5dda0d6f012153708198e0c6c1e946e817f91437434f84a6c2b4efd2",
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_sqrt_lane_byte_differs",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_sqrt_same_float_lanes_different_vector",
+          "line": 16,
+          "column": 13
+        },
+        {
+          "function": "incorrect_deterministic_sqrt_whole_can_differ",
+          "line": 20,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ordinary_sqrt_whole_can_differ",
+          "line": 24,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

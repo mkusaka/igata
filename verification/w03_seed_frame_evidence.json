@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "classification": "verified independent abstract source/byte-layout theorem only",
+  "scope": "Two arbitrary u64s in an aligned, in-bounds, 16-byte memory32 segment; little-endian ordered encoding/readback, length and outside-byte frame. No runtime, host/ABI/compiler/native refinement or translation-validation claim.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "linked_ordinary_test": {
+    "run": 53019203959,
+    "job": 164167926638,
+    "assertions": 50,
+    "separate_from_proof": true
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "source_sha256": {
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "w03_seed_frame_negative.rs": "fd7684238830f68ba85a5f89252a04239e00fae520d811a3b3f8367aa2a661fc"
+  },
+  "positive": {
+    "source": "w03_seed_frame.rs",
+    "source_sha256": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_seed_frame.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304822272,
+    "min_ram_available": 8042463232,
+    "max_lane_bytes": 16384,
+    "elapsed_s": 1.569,
+    "raw_sha256": "e0e6f01ab4fc353473644ed422eae4cba1663ceb4aba41c072e5e7253ac65bd6",
+    "summary": [
+      "verification results:: 4 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 4 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_seed_frame_negative.rs",
+    "source_sha256": "fd7684238830f68ba85a5f89252a04239e00fae520d811a3b3f8367aa2a661fc",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_seed_frame_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304814080,
+    "min_ram_available": 8049561600,
+    "max_lane_bytes": 24576,
+    "elapsed_s": 1.539,
+    "raw_sha256": "2c4683e96f4f02d09011f1dd160f94ed647d51c710ad18fd509b7d3e3bd6d8f7",
+    "summary": [
+      "verification results:: 4 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_seed_frame_negative.rs:13:13\n   |\n12 | proof fn swapped_result_words()\n   |       ------------------------- at the end of the function body\n13 |     ensures read64(put(sample(), 8, 1, 2), 8) == 2,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_seed_frame_negative.rs:20:13\n   |\n19 | proof fn spuriously_grown_memory()\n   |       ---------------------------- at the end of the function body\n20 |     ensures put(sample(), 8, 1, 2).len() == 48,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_seed_frame_negative.rs:27:13\n   |\n26 | proof fn clobbered_following_byte()\n   |       ----------------------------- at the end of the function body\n27 |     ensures put(sample(), 8, 1, 2)[24] == 0u8,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 4 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "swapped_result_words",
+      "line": 13
+    },
+    {
+      "name": "spuriously_grown_memory",
+      "line": 20
+    },
+    {
+      "name": "clobbered_following_byte",
+      "line": 27
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build."
+}
