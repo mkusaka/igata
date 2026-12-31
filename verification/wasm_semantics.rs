@@ -37,6 +37,15 @@ pub ghost struct Label {
     pub types: Seq<ValueType>,
 }
 
+// The memory identity is a resolved store address; module-local indices
+// and aliases must first resolve to that identity in the linking proof.
+// The declared address type and unsigned memarg are not host pointers.
+pub ghost struct MemArg {
+    pub memory: nat,
+    pub offset: nat,
+    pub address_type: ValueType,
+}
+
 pub ghost enum Instr {
     LocalGet(nat),
     I32Const(u32),
@@ -45,6 +54,10 @@ pub ghost enum Instr {
     I32Mul,
     I32Rotl,
     I32DivU,
+    I32Load(MemArg),
+    I32Store(MemArg),
+    GlobalGet(nat),
+    GlobalSet(nat),
     Br(Label),
     BrIf(Label),
     End,
@@ -58,6 +71,7 @@ pub ghost struct Function {
 
 pub ghost enum TrapKind {
     IntegerDivisionByZero,
+    MemoryOutOfBounds,
     FuelExhausted,
     DeadlineExceeded,
     Cancelled,
@@ -159,6 +173,134 @@ pub open spec fn binary(frame: Frame, op: Instr) -> Transition {
     }
 }
 
+// The effective address is mathematical addition. Memory32 and memory64
+// differ in the width of the decoded index and memarg offset. Neither
+// addition nor the four-byte range check wraps.
+pub open spec fn address_value(value: Value, ty: ValueType) -> Option<nat> {
+    match (value, ty) {
+        (Value::I32(v), ValueType::I32) => Some(v as nat),
+        (Value::I64(v), ValueType::I64) => Some(v as nat),
+        _ => None,
+    }
+}
+
+pub open spec fn valid_memory_arg(bytes: Seq<u8>, arg: MemArg) -> bool {
+    match arg.address_type {
+        ValueType::I32 => arg.offset < 4294967296 && bytes.len() <= 4294967296,
+        ValueType::I64 => arg.offset < 18446744073709551616 && bytes.len() <= 18446744073709551616,
+    }
+}
+
+pub open spec fn load_le_i32(bytes: Seq<u8>, start: nat) -> Option<u32> {
+    if start + 4 > bytes.len() {
+        None
+    } else {
+        let a = start as int;
+        Some(
+            (bytes[a] as u32)
+            | ((bytes[a + 1] as u32) << 8u32)
+            | ((bytes[a + 2] as u32) << 16u32)
+            | ((bytes[a + 3] as u32) << 24u32)
+        )
+    }
+}
+
+pub open spec fn store_le_i32(bytes: Seq<u8>, start: nat, value: u32) -> Option<Seq<u8>> {
+    if start + 4 > bytes.len() {
+        None
+    } else {
+        let a = start as int;
+        Some(bytes
+            .update(a, value as u8)
+            .update(a + 1, (value >> 8u32) as u8)
+            .update(a + 2, (value >> 16u32) as u8)
+            .update(a + 3, (value >> 24u32) as u8))
+    }
+}
+
+pub open spec fn execute_load(frame: Frame, arg: MemArg) -> Transition {
+    if frame.stack.len() < 1 || arg.memory >= frame.store.memories.len() {
+        Transition::Invalid
+    } else {
+        let bytes = frame.store.memories[arg.memory as int];
+        if !valid_memory_arg(bytes, arg) {
+            Transition::Invalid
+        } else {
+            let top = (frame.stack.len() - 1) as int;
+            match address_value(frame.stack[top], arg.address_type) {
+                None => Transition::Invalid,
+                Some(base) => match load_le_i32(bytes, base + arg.offset) {
+                    None => Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+                    Some(value) => advance(
+                        frame,
+                        frame.stack.subrange(0, top).push(Value::I32(value)),
+                    ),
+                },
+            }
+        }
+    }
+}
+
+pub open spec fn execute_store(frame: Frame, arg: MemArg) -> Transition {
+    if frame.stack.len() < 2 || arg.memory >= frame.store.memories.len() {
+        Transition::Invalid
+    } else {
+        let bytes = frame.store.memories[arg.memory as int];
+        let addr_index = (frame.stack.len() - 2) as int;
+        let value_index = (frame.stack.len() - 1) as int;
+        if !valid_memory_arg(bytes, arg) {
+            Transition::Invalid
+        } else {
+            match (address_value(frame.stack[addr_index], arg.address_type), frame.stack[value_index]) {
+                (Some(base), Value::I32(value)) => match store_le_i32(bytes, base + arg.offset, value) {
+                    None => Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+                    Some(written) => Transition::Next(Frame {
+                        pc: frame.pc + 1,
+                        stack: frame.stack.subrange(0, addr_index),
+                        store: Store {
+                            memories: frame.store.memories.update(arg.memory as int, written),
+                            ..frame.store
+                        },
+                        ..frame
+                    }),
+                },
+                _ => Transition::Invalid,
+            }
+        }
+    }
+}
+
+pub open spec fn execute_global_get(frame: Frame, index: nat) -> Transition {
+    if index >= frame.store.globals.len() {
+        Transition::Invalid
+    } else {
+        advance(frame, frame.stack.push(frame.store.globals[index as int].value))
+    }
+}
+
+pub open spec fn execute_global_set(frame: Frame, index: nat) -> Transition {
+    if index >= frame.store.globals.len() || frame.stack.len() == 0 {
+        Transition::Invalid
+    } else {
+        let top = (frame.stack.len() - 1) as int;
+        let global = frame.store.globals[index as int];
+        let value = frame.stack[top];
+        if !global.mutable || value_type(global.value) != value_type(value) {
+            Transition::Invalid
+        } else {
+            Transition::Next(Frame {
+                pc: frame.pc + 1,
+                stack: frame.stack.subrange(0, top),
+                store: Store {
+                    globals: frame.store.globals.update(index as int, Global { value, ..global }),
+                    ..frame.store
+                },
+                ..frame
+            })
+        }
+    }
+}
+
 pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
     if frame.pc >= function.code.len() {
         Transition::Invalid
@@ -175,6 +317,10 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             Instr::I32Const(value) => advance(frame, frame.stack.push(Value::I32(value))),
             Instr::I32Add | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU =>
                 binary(frame, function.code[frame.pc as int]),
+            Instr::I32Load(arg) => execute_load(frame, arg),
+            Instr::I32Store(arg) => execute_store(frame, arg),
+            Instr::GlobalGet(index) => execute_global_get(frame, index),
+            Instr::GlobalSet(index) => execute_global_set(frame, index),
             Instr::Br(label) => branch(frame, label, function.code.len()),
             Instr::BrIf(label) => if frame.stack.len() == 0 {
                 Transition::Invalid
@@ -464,6 +610,149 @@ pub proof fn lemma_unsigned_div_zero(frame: Frame, input: u32)
         frame.stack[(frame.stack.len() - 2) as int] == Value::I32(input),
         frame.stack[(frame.stack.len() - 1) as int] == Value::I32(0u32),
     ensures binary(frame, Instr::I32DivU) == Transition::Trap(TrapKind::IntegerDivisionByZero, frame.store),
+{
+}
+
+pub proof fn lemma_little_endian_roundtrip(bytes: Seq<u8>, start: nat, value: u32)
+    requires start + 4 <= bytes.len(),
+    ensures match store_le_i32(bytes, start, value) {
+        Some(written) => written.len() == bytes.len()
+            && load_le_i32(written, start) == Some(value)
+            && forall |i: int| 0 <= i < bytes.len()
+                && (i < start || i >= start + 4) ==> #[trigger] written[i] == bytes[i],
+        None => false,
+    },
+{
+    let a = start as int;
+    let written = bytes
+        .update(a, value as u8)
+        .update(a + 1, (value >> 8u32) as u8)
+        .update(a + 2, (value >> 16u32) as u8)
+        .update(a + 3, (value >> 24u32) as u8);
+    assert(store_le_i32(bytes, start, value) == Some(written));
+    assert(written.len() == bytes.len());
+    assert(written[a] == value as u8);
+    assert(written[a + 1] == (value >> 8u32) as u8);
+    assert(written[a + 2] == (value >> 16u32) as u8);
+    assert(written[a + 3] == (value >> 24u32) as u8);
+    assert(
+        ((value as u8) as u32)
+        | (((value >> 8u32) as u8 as u32) << 8u32)
+        | (((value >> 16u32) as u8 as u32) << 16u32)
+        | (((value >> 24u32) as u8 as u32) << 24u32)
+        == value
+    ) by (bit_vector);
+    assert(load_le_i32(written, start) == Some(value));
+    assert forall |i: int| 0 <= i < bytes.len()
+        && (i < start || i >= start + 4) implies written[i] == bytes[i] by {
+        assert(i != a && i != a + 1 && i != a + 2 && i != a + 3);
+    }
+}
+
+pub proof fn lemma_load_oob(frame: Frame, arg: MemArg, base: nat)
+    requires
+        frame.stack.len() >= 1,
+        arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], arg.address_type) == Some(base),
+        base + arg.offset + 4 > frame.store.memories[arg.memory as int].len(),
+    ensures execute_load(frame, arg) == Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+{
+}
+
+pub proof fn lemma_store_oob(frame: Frame, arg: MemArg, base: nat, value: u32)
+    requires
+        frame.stack.len() >= 2,
+        arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 2) as int], arg.address_type) == Some(base),
+        frame.stack[(frame.stack.len() - 1) as int] == Value::I32(value),
+        base + arg.offset + 4 > frame.store.memories[arg.memory as int].len(),
+    ensures execute_store(frame, arg) == Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+{
+}
+
+pub proof fn lemma_memory32_effective_address_no_wrap(bytes: Seq<u8>)
+    requires bytes.len() <= 4294967296,
+    ensures load_le_i32(bytes, 4294967295 + 1) == None,
+        store_le_i32(bytes, 4294967295 + 1, 0u32) == None,
+{
+}
+
+pub proof fn lemma_memory64_effective_address_no_wrap(bytes: Seq<u8>)
+    requires bytes.len() <= 18446744073709551616,
+    ensures load_le_i32(bytes, 18446744073709551615 + 1) == None,
+        store_le_i32(bytes, 18446744073709551615 + 1, 0u32) == None,
+{
+}
+
+pub proof fn lemma_successful_store(
+    frame: Frame, arg: MemArg, base: nat, value: u32,
+)
+    requires
+        frame.stack.len() >= 2,
+        arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 2) as int], arg.address_type) == Some(base),
+        frame.stack[(frame.stack.len() - 1) as int] == Value::I32(value),
+        base + arg.offset + 4 <= frame.store.memories[arg.memory as int].len(),
+    ensures match execute_store(frame, arg) {
+        Transition::Next(next) => next.store.globals == frame.store.globals
+            && next.store.memories.len() == frame.store.memories.len()
+            && next.locals == frame.locals
+            && next.pc == frame.pc + 1
+            && next.stack == frame.stack.subrange(0, (frame.stack.len() - 2) as int)
+            && load_le_i32(next.store.memories[arg.memory as int], base + arg.offset) == Some(value)
+            && forall |i:int| 0 <= i < frame.store.memories.len() && i != arg.memory
+                ==> #[trigger] next.store.memories[i] == frame.store.memories[i],
+        _ => false,
+    },
+{
+    let bytes = frame.store.memories[arg.memory as int];
+    lemma_little_endian_roundtrip(bytes, base + arg.offset, value);
+    let written = store_le_i32(bytes, base + arg.offset, value).unwrap();
+    let memories = frame.store.memories.update(arg.memory as int, written);
+    assert(memories[arg.memory as int] == written);
+    assert forall |i:int| 0 <= i < frame.store.memories.len() && i != arg.memory
+        implies #[trigger] memories[i] == frame.store.memories[i] by {
+    }
+}
+
+pub proof fn lemma_global_set_typed(frame: Frame, index: nat, value: Value)
+    requires
+        index < frame.store.globals.len(),
+        frame.stack.len() > 0,
+        frame.stack[(frame.stack.len() - 1) as int] == value,
+        frame.store.globals[index as int].mutable,
+        value_type(frame.store.globals[index as int].value) == value_type(value),
+    ensures match execute_global_set(frame, index) {
+        Transition::Next(next) => next.store.memories == frame.store.memories
+            && next.store.globals.len() == frame.store.globals.len()
+            && next.store.globals[index as int].value == value
+            && next.store.globals[index as int].mutable
+            && next.locals == frame.locals
+            && next.pc == frame.pc + 1
+            && next.stack == frame.stack.subrange(0, (frame.stack.len() - 1) as int)
+            && forall |i:int| 0 <= i < frame.store.globals.len() && i != index
+                ==> #[trigger] next.store.globals[i] == frame.store.globals[i],
+        _ => false,
+    },
+{
+    let global = frame.store.globals[index as int];
+    let globals = frame.store.globals.update(index as int, Global { value, ..global });
+    assert forall |i:int| 0 <= i < frame.store.globals.len() && i != index
+        implies #[trigger] globals[i] == frame.store.globals[i] by {
+    }
+}
+
+pub proof fn lemma_global_set_reject_immutable_or_wrong_type(frame: Frame, index: nat)
+    requires
+        index < frame.store.globals.len(),
+        frame.stack.len() > 0,
+        !frame.store.globals[index as int].mutable
+        || value_type(frame.store.globals[index as int].value)
+            != value_type(frame.stack[(frame.stack.len() - 1) as int]),
+    ensures execute_global_set(frame, index) == Transition::Invalid,
 {
 }
 

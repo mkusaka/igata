@@ -235,7 +235,7 @@ establish equivalence of the generated artifact.
 
 | ID | State | Acceptance evidence / next action |
 |---|---|---|
-| F01 | PARTIAL | [Independent initial Wasm specification](../verification/wasm_semantics.md) defines typed stack/locals, control targets, store, return, trap and a separate checkpoint model. Verus proves the chain source theorem and initial branch/arithmetic/metering lemmas; loads/stores, mutable globals, full CFG construction and other Wasm operations remain. |
+| F01 | PARTIAL | [Independent initial Wasm specification](../verification/wasm_semantics.md) defines typed stack/locals, control targets, store, return, trap and a separate checkpoint model. Verus proves the chain source theorem, initial branch/arithmetic/metering lemmas, full-width i32 little-endian load/store, memory32/64 effective-address bounds, OOB state preservation and typed mutable global assignment. Alias resolution, concurrent/shared access, full CFG construction and other Wasm operations remain. |
 | F02 | PARTIAL | Initial independent source-chain/identity and metering lemmas verified. The mapping from actual compiler rule selection, CFG extraction and optimized lowering to these lemmas is not yet proved. Include transitions, branches, traps and state; record theorem revision, exact assumptions and verifier result. |
 | F03 | PARTIAL | The [chain proof runner](formal-verification.md#first-executable-cut-the-optimizer-chain) verifies the exact generated leaf body and dispatcher body bound by digests to the selected Wasm input. Dispatcher verification uses a separately proved no-interruption Runtime model, not the native Runtime implementation. General operation/CFG-derived annotation, loops and native refinement remain open. |
 | F04 | PARTIAL | The initial proof overlay is separate from the normal crate. Its actual ordinary stable Cargo consumer passed 30 result/fuel cases, with byte-identical emitted part and manifest before and after verification. General consumer proof reuse and expanded structural/performance evidence remain open. |
@@ -276,6 +276,20 @@ the verifier, solver, Vstd and agreed semantics, with no new assume or
 external-body assertions. The result is a partial independent source
 proof, not actual emitted Rust equivalence or a proof of all transformations.
 
+The second independent source slice at ef2a6d extends the same model
+with full-width i32 little-endian loads and stores, mathematical effective
+addresses for memory32 and memory64, all-store preservation on bounds
+failure, preservation of other distinct identities on writes, and typed
+global access and mutability. The positive verifier run returned exit 0
+with 23 verified and zero errors. The old chain negative returned exit 1
+with 23 verified and one expected postcondition error; the three new
+wrong-endian, wrapping-address and immutable-write postconditions were
+all rejected (24 verified, 3 errors, exit 1). These are independent
+source-semantics obligations, not proofs of the emitted load/store
+implementation. Module alias resolution, shared/atomic interactions,
+memory growth, actual allocation/host behavior and remaining instructions
+are unproved.
+
 The initial emitted-chain runner at c60543a bound the exact actual Wasm
 input, emitted part, function bodies, compiler and independent model SHA-256
 digests in [the evidence record](../verification/chain_initial_evidence.json).
@@ -288,7 +302,10 @@ the emitted part and manifest remained unchanged. The dispatcher proof is
 under its verified **no-interruption model**. Native Runtime::tick,
 host/cancel/deadline refinement, general compiler correctness and all
 other emitted artifacts are still unproved. Rerun this cut on changes to
-its independent semantics, executable body or verifier inputs.
+its independent semantics, executable body or verifier inputs. The second
+independent Store slice changes the specification digest; the above
+emitted artifact result is bound to the earlier model, and the combined
+new-model rerun remains to be recorded.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
