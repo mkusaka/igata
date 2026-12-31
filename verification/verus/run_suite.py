@@ -205,6 +205,10 @@ def proof_suite(args: argparse.Namespace) -> int:
             (VERIFICATION / 'wasm_indirect_calls_negative.rs', 8),
             (VERIFICATION / 'wasm_indirect_activation_negative.rs', 9),
         ]),
+        (VERIFICATION / 'wasm_table_state.rs', 252, [
+            (VERIFICATION / 'wasm_table_state_negative.rs', 10),
+            (VERIFICATION / 'wasm_table_bulk_negative.rs', 10),
+        ]),
     ]
     extension_negative_paths = {p for _, _, group in extensions for p, _ in group}
     negatives = sorted(p for p in VERIFICATION.glob('wasm_*_negative.rs')

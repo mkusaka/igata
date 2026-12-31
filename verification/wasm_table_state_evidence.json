@@ -1,0 +1,90 @@
+{
+  "status": "verified_independent_table_state_projection",
+  "scope": "pure nullable funcref ref/get/set/size/grow/fill/copy/init/elem.drop, resolved identities/typed operands, count/bounds and overlap snapshot, table.set\u2192checked indirect resolution, reference identity validity, no full reference call stack, actual compiler/runtime/GC/subtyping/host/shared allocation proof",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 228,
+  "base_historical_receipt": "verification/wasm_indirect_calls_evidence.json",
+  "new_verified_obligations": 24,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_table_state.rs"
+    ],
+    "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925",
+    "verified": 252,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact expected ten false postconditions per file, no unrelated error excluding aggregate abort, no timeout or unknown",
+  "negative_intended_rejections_total": 20,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_table_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_table_state_negative.rs"
+      ],
+      "sha256": "244577160b591522e061714139bced79a612119d7066b72b3ee093e7d98f7744",
+      "verified": 253,
+      "extra_fixture_validity_proof": 1,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_table_bulk_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_table_bulk_negative.rs"
+      ],
+      "sha256": "b1fb762e06257f5376dc1815abedb2c4646dc8f1c86df5f1dac3b1835886018f",
+      "verified": 253,
+      "extra_fixture_validity_proof": 1,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    }
+  },
+  "specification_references": [
+    "https://webassembly.github.io/spec/core/valid/instructions.html",
+    "https://webassembly.github.io/spec/core/exec/instructions.html",
+    "https://webassembly.github.io/spec/core/valid/types.html"
+  ]
+}

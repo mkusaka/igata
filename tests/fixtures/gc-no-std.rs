@@ -11,6 +11,7 @@ pub enum Trap {
     TableOutOfBounds,
     StackOverflow,
     UncaughtException(u32),
+    UnhandledSuspension(u32),
 }
 
 #[path = "../../src/fibers.rs"]

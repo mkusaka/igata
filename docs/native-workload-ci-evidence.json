@@ -1,0 +1,567 @@
+{
+  "scope": "actual completed native architecture jobs and independently completed workload jobs at their exact recorded revisions; parent CI cancelled is not a global success, no full conformance/performance or untested target claims",
+  "architecture": {
+    "run": 52985050477,
+    "revision": "913ab5a61912c56073a761d6e4cb2ea7c2f677156471469d7da5be9e7d1c243a",
+    "jobs": [
+      {
+        "job": 164053375864,
+        "runner": "native (macos-15)",
+        "host": "aarch64-apple-darwin",
+        "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "native_arch_check": "aarch64",
+        "neon_check": "neon",
+        "status": "success",
+        "results": [
+          {
+            "passed": 45,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 5,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 3,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 61
+          }
+        ],
+        "steps": [
+          {
+            "name": "Check native toolchain",
+            "conclusion": "success"
+          },
+          {
+            "name": "Compare SIMD with V8 and portable arithmetic",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run generated component guests",
+            "conclusion": "success"
+          }
+        ],
+        "raw_log_sha256": "8aca3d214be3343aae994e6cdac9988aa323a806a1d3c0f7f5986b609cc1d1da"
+      },
+      {
+        "job": 164053376569,
+        "runner": "native (ubuntu-24.04-arm)",
+        "host": "aarch64-unknown-linux-gnu",
+        "toolchain": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+        "native_arch_check": "aarch64",
+        "neon_check": "neon",
+        "status": "success",
+        "results": [
+          {
+            "passed": 45,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 5,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 3,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 61
+          }
+        ],
+        "steps": [
+          {
+            "name": "Check native toolchain",
+            "conclusion": "success"
+          },
+          {
+            "name": "Compare SIMD with V8 and portable arithmetic",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run generated component guests",
+            "conclusion": "success"
+          }
+        ],
+        "raw_log_sha256": "6fdf2139195f0ccb41e8c513bd7d654876d56b8465f578d8d88465cb2376bf1d"
+      }
+    ]
+  },
+  "workloads": {
+    "run": 52993478996,
+    "revision": "8b6ef134ec4ef6857279ab51d653999d52cbf3db77e873caa3602dbf93c56c06",
+    "parent_conclusion": "cancelled",
+    "jobs": [
+      {
+        "job": 164081802408,
+        "name": "workloads",
+        "status": "success",
+        "steps": [
+          {
+            "name": "Run bash scripts/workloads.sh",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh large",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh inflate",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh micropython",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh database",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh javascript",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh googlesql",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/workloads.sh cpython",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/spidermonkey.sh",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/linux.sh",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run bash scripts/llama.sh",
+            "conclusion": "success"
+          }
+        ],
+        "results": [
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 3,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 2,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          }
+        ],
+        "observed_named_cases": [
+          "reference",
+          "lisp_repl",
+          "command",
+          "command",
+          "micropython_interrupt_and_stack",
+          "value_tags",
+          "geometry_and_color",
+          "lexical_api",
+          "emscripten_memory",
+          "inflate_repeated_match",
+          "evaluate_python",
+          "upstream_sqlite_select1_section_one",
+          "transaction_and_error_recovery",
+          "sql_logic_test_select1",
+          "javascript_runtime",
+          "independent_allocations",
+          "unicode_database",
+          "arithmetic_and_lazy_flags",
+          "scans_rotates_and_population_counts",
+          "aligned_heap_buffers_and_nested_stack_frames"
+        ],
+        "raw_log_sha256": "df8a915973946842dbe4ed90d7384c99a22e8423387abd1d14d6f1866aaaca1f"
+      },
+      {
+        "job": 164081802310,
+        "name": "large (graphviz)",
+        "status": "success",
+        "steps": [
+          {
+            "name": "Run IGATA_LARGE_JOBS=2 bash scripts/graphviz.sh",
+            "conclusion": "success"
+          }
+        ],
+        "results": [
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          }
+        ],
+        "observed_named_cases": [
+          "render_dot_graphs"
+        ],
+        "raw_log_sha256": "dbe0d737a2204ab344471a3984eeda447584268780e83050751ba6fbd255db92"
+      },
+      {
+        "job": 164081802620,
+        "name": "large (cpython)",
+        "status": "success",
+        "steps": [
+          {
+            "name": "Run IGATA_LARGE_JOBS=2 bash scripts/cpython.sh",
+            "conclusion": "success"
+          }
+        ],
+        "results": [
+          {
+            "passed": 3,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          }
+        ],
+        "observed_named_cases": [
+          "python_sandbox::rejects_memory_below_one_page",
+          "sandboxed_python_eval",
+          "run_cpython"
+        ],
+        "raw_log_sha256": "7733cdcac623a4b0d86a0d8a177da28addd608b2e4025907831723d489064596"
+      },
+      {
+        "job": 164081802719,
+        "name": "large (inference)",
+        "status": "success",
+        "steps": [
+          {
+            "name": "Run IGATA_LARGE_JOBS=2 bash scripts/inference.sh",
+            "conclusion": "success"
+          }
+        ],
+        "results": [
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          }
+        ],
+        "observed_named_cases": [
+          "tiny_stories_greedy_decode"
+        ],
+        "raw_log_sha256": "430422ca4bed408ec5c8848c1fd7256725fbe00ddd47f9251bb88caeb68861a3"
+      },
+      {
+        "job": 164081801998,
+        "name": "upstream",
+        "status": "success",
+        "steps": [
+          {
+            "name": "Test pinned zlib, Lua, SQLite and libpng builds",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run WASI_SDK_PATH=\"$PWD/sdk\" bash scripts/linux-boot.sh",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run WASI_SDK_PATH=\"$PWD/sdk\" bash scripts/pthreads.sh",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run WASI_SDK_PATH=\"$PWD/sdk\" IGATA_LARGE_JOBS=2 bash scripts/lua-suite.sh",
+            "conclusion": "success"
+          },
+          {
+            "name": "Initialize and test the memory-only SQLite recipe",
+            "conclusion": "success"
+          }
+        ],
+        "results": [
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 1,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 4,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          },
+          {
+            "passed": 0,
+            "failed": 0,
+            "ignored": 0,
+            "filtered": 0
+          }
+        ],
+        "observed_named_cases": [
+          "adler32_reference_vectors",
+          "lua_integer_and_string_helpers",
+          "sql_completion",
+          "indexed_png_filters_and_transparency",
+          "linux_to_shell",
+          "real_pthreads",
+          "upstream_lua_scripts",
+          "api::tests::rejects_invalid_query_buffers",
+          "sqlite_guard_drop_matches_explicit_close_after_query_error",
+          "typed_rows_preserve_values_and_recover_from_errors",
+          "typed_query_reads_stored_rows_at_the_buffer_limit",
+          "isolated_in_memory_query"
+        ],
+        "raw_log_sha256": "f0f26c89664be3ea276ee001ecae6d14a747e14d4625aa4960729f5ce76a8f64"
+      }
+    ],
+    "cross_check": {
+      "job": 164081802372,
+      "job_conclusion": "failure",
+      "steps": [
+        {
+          "name": "Cross-check compiler and generated Rust",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check GC and continuation storage with core and alloc",
+          "conclusion": "failure"
+        }
+      ],
+      "scope": "cross-compilation only, not native execution",
+      "raw_log_sha256": "b16c9be3125be3ca691e971eeffe46ec4c6fd2e2314213398144a20df7272461",
+      "failure": {
+        "stage": "Check GC and continuation storage with core and alloc",
+        "target": "thumbv7em-none-eabi",
+        "diagnostic": "E0599: no variant, associated function, or associated constant named UnhandledSuspension found for enum Trap",
+        "source": "src/fibers.rs:244",
+        "fixture": "tests/fixtures/gc-no-std.rs",
+        "scope": "missing variant in storage-only test stub; not a full generated no_std runtime result"
+      }
+    }
+  },
+  "no_std_fixture_correction": {
+    "scope": "storage-only shared GC/fiber modules, no compiled guest or device execution; prior stub variant alignment only",
+    "prior_hosted_target": "thumbv7em-none-eabi",
+    "prior_hosted_failure_preserved": true,
+    "fixture_sha256": "4fc6ec302364952d41581484c7ae7dc343812aa372d830402f4afd1575b4d019",
+    "fibers_sha256": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "gc_sha256": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "toolchain": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "negative_old_stub": {
+      "target": "wasm32-unknown-unknown",
+      "same_modules": true,
+      "paths_resolved_for_isolated_control": true,
+      "exit": 1,
+      "expected": "E0599 UnhandledSuspension missing",
+      "log_sha256": "7e7dc37b5c2d9e20450061bf9bafd05028386175219115d42372f3ee924e00d3"
+    },
+    "corrected": [
+      {
+        "target": "wasm32-unknown-unknown",
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "rlib_sha256": "64a747f19c3453d2144a237537d22b8eb9b099bdd237c00dc3dc01008cc80d7f"
+      },
+      {
+        "target": "x86_64-unknown-linux-gnu",
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "rlib_sha256": "96a0b9729f3aa98378a221aae6be7c92cc498ba769f074687572ab75ddb7fc2e"
+      }
+    ],
+    "actual_thumb_replay": "pending Hosted CI; target not installed locally"
+  }
+}

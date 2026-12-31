@@ -184,6 +184,8 @@ baseline covers selected combinations, not all possible combinations.
 
 ## Workloads
 
+A recent exact-source CI run has a [verified job-level workload receipt](native-workload-ci-evidence.json) despite cancellation of the parent CI run. At 8b6ef134, the completed workloads job passed 21 generated Rust tests (selected CoreMark, large primitives, inflate, MicroPython, SQLite SQLLogic, QuickJS, GoogleSQL allocator, CPython Unicode, SpiderMonkey, Linux and llama smoke); its eleven script steps passed. Completed large Graphviz (1), CPython (3), inference (1) and source-build upstream (12) tests also passed, with exact named test cases and raw job log SHA-256 recorded. These are fresh scoped actual executions, not complete corpus conformance, full GoogleSQL large suite, DuckDB SQL, general SpiderMonkey/native targets or performance acceptance. The portability job's seven-triple cross-compilation step passed but its separate thumbv7em-none-eabi GC/continuation-only fixture failed E0599 (missing new UnhandledSuspension Trap stub), independently recorded. The same old stub was actually rejected locally by rustc on wasm32-unknown-unknown; the corrected storage-only fixture compiles on wasm32-unknown-unknown and host x86_64, with exact target thumb replay pending Hosted CI. No runtime implementation changed.
+
 Build and run generated Rust from pinned upstream artifacts; track separate
 upstream/engine results, exact selected test suite and deviations. The
 baseline CI ran the scripts below; older evidence in linked documents is
@@ -191,19 +193,19 @@ not a new measurement.
 
 | ID | Workload | State | Existing evidence / outstanding acceptance |
 |---|---|---|---|
-| E01 | CoreMark | INTEGRATED | Minimal digest and full CRC checks; establish the target performance comparisons. |
-| E02 | zlib | INTEGRATED | Inflate and upstream build/recipe tests; pin upstream coverage and remaining exclusions. |
-| E03 | libpng | INTEGRATED | Pixel comparison on a pinned image, including filter and transparency cases; broaden upstream fixtures. |
-| E04 | Lua | INTEGRATED | Upstream selected suite and generated state; full coverage/exclusions and performance/peak memory remain open. |
-| E05 | SQLite | INTEGRATED | In-memory API, transaction/error recovery and relevant upstream/SQLLogicTest cases. Do not count SQLite as DuckDB. |
-| E06 | QuickJS | INTEGRATED | Scripted runtime and isolated closure snapshot branches; full upstream coverage and cold costs remain open. |
-| E07 | Graphviz | INTEGRATED | Selected layouts/SVG comparisons; broader upstream graph rendering and performance. |
-| E08 | CPython | INTEGRATED | Pinned interpreter and standard-library scenarios; expand upstream modules and capabilities. |
+| E01 | CoreMark | INTEGRATED | [Recent actual workloads](native-workload-ci-evidence.json) minimal reference and full command/CRC checks passed; establish matched target performance. |
+| E02 | zlib | INTEGRATED | [Recent actual workloads](native-workload-ci-evidence.json) repeated-match inflate and pinned source-build Adler32 vectors passed; full upstream coverage/exclusions open. |
+| E03 | libpng | INTEGRATED | [Recent actual source build](native-workload-ci-evidence.json) indexed PNG filters/transparency comparison passed; broaden upstream fixtures. |
+| E04 | Lua | INTEGRATED | [Recent actual upstream Lua scripts and source helper test](native-workload-ci-evidence.json) passed; full coverage/exclusions and performance/peak memory remain open. |
+| E05 | SQLite | INTEGRATED | [Recent actual database and memory-only source recipe](native-workload-ci-evidence.json) SQLLogic/select1/error recovery and 4 typed generated API cases pass. Do not count SQLite as DuckDB. Full upstream acceptance remains open. |
+| E06 | QuickJS | INTEGRATED | [Recent actual Javascript runtime](native-workload-ci-evidence.json) and value-tag tests pass; scripted runtime and isolated closure snapshot branches scoped, full upstream coverage and cold costs remain open. |
+| E07 | Graphviz | INTEGRATED | [Recent actual large render_dot_graphs](native-workload-ci-evidence.json) plus selected primitive tests pass; broader upstream graph rendering and performance open. |
+| E08 | CPython | INTEGRATED | [Recent actual large interpreter 3 tests](native-workload-ci-evidence.json) and Unicode primitive test pass; expand upstream modules and capabilities. |
 | E09 | DuckDB | IN_PROGRESS | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB on recorded revision. Combined linked-table reference capture passed: 27,184 guest-index and 277 GOT-labelled appended entries, direct invoke counts validated, official Arrow decoder 3 tests passed. Pinned constructor oracle and bounded host/slot replay harness prepared: small actual generated guest 8 passed, Node 8 passed, actual 256-group constructor source emission only. The initial scoped Hosted constructor job failed exit101 in the combined step; full raw log could not be retrieved, so specific cause remains unknown. The subsequent independent diagnostic [failed at final cc link](duckdb-diagnostics/large-link-failure.json) after 2,270.516s (Cargo101, one compiler/linker error, observed max child RSS15,014,748KiB); actual ld reason truncated, no OOM conclusion. New same-oracle explicit mold single-thread link/resource diagnostic and head/tail capture prepared, actual [small generated ctor host](duckdb-diagnostics/serial-mold-small-stage.json) linked with confirmed mold comment and eight tests passed; full large run still pending. Both observed typed GOT callbacks and bounded connection host imports passed eight small actual generated guest tests; implicit/explicit official references matched every direct initial-table source type and typed appended callback signatures. Full generated constructor, open/connect/query/response/release/disconnect remain unverified. |
 | E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Six focused actual cases also pass after the conditional-aggregate repair; its full updated suite remains open. The isolated private-provider boundary and optional one-shot OpenDP host adapter passed five default-off and seven opt-in reference-analyzer/host tests on the same final manifest. The new generated Rust opt-in root/host compiled with all 256 groups Fresh, and seven focused actual opt-in tests passed. Actual default-off also passed five focused cases on the same root and lock. Full suite, CLI and privacy assurance remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
-| E11 | SpiderMonkey | INTEGRATED | Selected scripts on pinned embedding; no claim of full engine conformance. |
-| E12 | llama.cpp | INTEGRATED | Bounded pinned inference regression; no general performance or model claim. |
-| E13 | Linux | INTEGRATED | Bounded RV32 shell/boot experiment; not universal kernel or device compatibility. |
+| E11 | SpiderMonkey | INTEGRATED | [Recent selected SpiderMonkey script step](native-workload-ci-evidence.json) passed, distinct from unfinished large engine job and full engine conformance. |
+| E12 | llama.cpp | INTEGRATED | [Recent actual large inference greedy decode](native-workload-ci-evidence.json) and llama script passed; bounded pinned inference only, no general performance/model claim. |
+| E13 | Linux | INTEGRATED | [Recent actual source-build Linux RV32 boot-to-shell and pthreads](native-workload-ci-evidence.json) and Linux script passed; bounded experiment, not universal kernel/device compatibility. |
 
 See [workloads](workloads.md), [large guests](large.md), [DuckDB](duckdb.md),
 [SpiderMonkey](spidermonkey.md), [inference](llama.md), [Linux](linux.md).
@@ -213,14 +215,14 @@ See [workloads](workloads.md), [large guests](large.md), [DuckDB](duckdb.md),
 | Target | Priority | State | Acceptance |
 |---|---|---|---|
 | Linux x86_64 | P0 | VERIFIED | Baseline native CI and local generated execution. |
-| Linux aarch64 | P0 | READY | Native generated execution and profile comparisons; cross-check alone is insufficient. |
-| macOS aarch64 | P0 | INTEGRATED | [Selected native run](https://github.com/mkusaka/igata/actions/runs/52806158884/job/163455816666) at a0c0f809; rerun current feature combinations. |
-| Windows x86_64 | P1 | INTEGRATED | Cross-check is distinct from native execution; obtain runtime and library evidence. |
+| Linux aarch64 | P0 | INTEGRATED | [Native ARM64 success](native-workload-ci-evidence.json) at 913ab5, actual aarch64/NEON toolchain, 45 library + 5 flex/SIMD + 3 companion + 1 generated component tests (54 pass; no failures). Current complete profile/workload and cross-platform matrix still open. |
+| macOS aarch64 | P0 | INTEGRATED | [Native ARM64 success](native-workload-ci-evidence.json) at 913ab5, exact aarch64/NEON check and the same selected 54 passing library/SIMD/flex/component tests. Complete current feature combinations and workloads still open. |
+| Windows x86_64 | P1 | INTEGRATED | [Actual current-source cross-check success](native-workload-ci-evidence.json) for compiler and generated vector crate with native-simd; not native execution. Obtain runtime/library evidence. |
 | Linux musl | P1 | INTEGRATED | Cross-check is distinct from native execution; run target fixtures. |
 | Windows aarch64 | P1 | INTEGRATED | Cross-check is distinct from native execution; obtain runtime evidence. |
 | iOS aarch64 | P2 | INTEGRATED | Type checks do not establish device execution. |
 | Android aarch64 | P2 | INTEGRATED | Type checks do not establish device execution. |
-| no_std + alloc | P2 | DETAIL_DEFERRED | Selected GC/continuation storage is checked in isolation; whole generated guest currently uses std. |
+| no_std + alloc | P2 | DETAIL_DEFERRED | [Actual corrected storage-only fixture](native-workload-ci-evidence.json) compiles on wasm32-unknown-unknown and x86_64 after E0599 missing Trap stub failure was reproduced and repaired; exact embedded thumb target replay pending. Whole generated guest currently uses std. |
 
 ## Performance acceptance
 
@@ -792,6 +794,8 @@ The [independent typed guest call and tail-return source extension](../verificat
 The [independent nullable table and indirect-call source projection](../verification/wasm_indirect_calls_evidence.json) discharges 228 obligations including the unchanged 206 call composition (22 additional) and all 17 new exact false postconditions in two negative files. Unsigned table32/64 bounds, nullable resolved function identity, integer signatures rather than arity, distinct traps and typed direct/tail transfer are covered for the admitted source; the traced indirect caller covers all u32 selectors. Full table mutations, actual lowerer/callsite and native ABI, mixed GC/subtype/reference stack and host behavior remain unproved. Hosted registration requires independent 228/8/9 minima.
 
 The [arbitrary admitted typed scalar attachment receipt](../verification/typed_scalar_initial_evidence.json) records independent Wasm decoding, automatically attached contracts to real emitted code with arbitrary export names/order, four exports mapping to three exact deduplicated dispatchers, 36 positive obligations (26 unique), eight exact rejected mutations and four independent mapping controls. An unsupported extra instruction is rejected before generation/verifier entry; prepare-only never counts as verified. Same generated Cargo consumer passed 3,264 actual value/fuel/state cases with only the guest and consumer packages. The supported decoder is deliberately limited to direct exported one-op integer comparison/conversion modules and rejects unadmitted input; general proof generation, arbitrary Wasm control/heap, host and complete compiler correctness remain open.
+
+The [independent nullable table-state projection](../verification/wasm_table_state_evidence.json) verifies 252 source obligations including the unchanged 228 indirect composition (24 additional), with 20 exact false postconditions rejected in two separate files; each negative file has one additional checked fixture-validity lemma. It covers nullable funcref/get/set/size/grow/fill/copy/init/elem.drop, typed 32/64-width and mixed-width bounds, overlap snapshots, no partial state damage on trap/failure, function identity and a conditional set-to-indirect-lookup bridge. Actual compiler and native table allocation/mutation, shared state, full reference activation and subtype/GC/host semantics remain open. Registry independently checks 252 source obligations and at least ten intended negatives in each of two files without double-counting earlier compositions.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
