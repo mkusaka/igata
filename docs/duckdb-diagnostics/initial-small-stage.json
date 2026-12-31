@@ -1,0 +1,27 @@
+{
+  "scope": "small real generated SQL host fixture only; stage orchestration validation, not actual large DuckDB constructor",
+  "compiler_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "build": {
+    "exit": 0,
+    "elapsed_s": 2.28,
+    "max_child_rss_kib": 185768,
+    "disk_free_before": 5897654272,
+    "disk_free_after": 5887287296,
+    "compiler_error_count": 0,
+    "test_executable": "target/debug/build/igata-guest/208e90f3fe028a7c/out/duckdb_sql_host_tests-208e90f3fe028a7c",
+    "test_binary_sha256": "cf77a1c059ab7ca4944113029cc419f17aff01edb67fc1d9a44370d7df92a6a1"
+  },
+  "execute": {
+    "exit": 0,
+    "elapsed_s": 0.008,
+    "max_child_rss_kib": 14464,
+    "disk_free_before": 5888401408,
+    "disk_free_after": 5888397312,
+    "test_binary_sha256": "cf77a1c059ab7ca4944113029cc419f17aff01edb67fc1d9a44370d7df92a6a1",
+    "required_case": "actual_generated_callbacks_and_observed_normal_imports",
+    "required_case_passed": true
+  },
+  "tests_passed": 8,
+  "tests_failed": 0,
+  "stage_size_mib": 9.2
+}

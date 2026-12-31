@@ -293,6 +293,32 @@ emission, the small adapter test, or the official worker's success.
 The actual generated open/connect/query/Arrow lifecycle, including GOT
 callbacks and other host functions, remains a separate unfinished task.
 
+The initial scoped Hosted [constructor job](https://github.com/mkusaka/igata/actions/runs/52976716608/job/164025663921)
+failed after 33m 46s. Its public annotation reports exit 101 in the
+combined generation/build/execute step. The inspect job succeeded.
+Attempts to retrieve the complete authorized job log timed out, and the
+public log view is sign-in gated. This identifies no specific compiler,
+linker or runtime failure, and the actual constructor remains unverified.
+The subsequent diagnostic arrangement keeps the same pinned input,
+constructor comparison, forward wrappers and generated test, but
+separates reference capture and source emission, Cargo compile/link
+(`--no-run`) and execution of the exact hashed test binary. The last
+stage requires the actual named constructor test and all six additional
+checks to pass, not just an executable exit or successful compilation.
+Compact phase, resource, error and test receipts are uploaded separately
+from raw Cargo diagnostics, including failing stage exit statuses.
+
+The diagnostic stage runner itself passed on a small actual generated
+split SQL-host fixture: compile/link 2.28 s, zero compiler errors,
+185,768 KiB maximum child RSS, exact selected executable checked, and
+eight actual tests passed (zero failures). See
+[the small stage receipt](duckdb-diagnostics/initial-small-stage.json).
+That is an independent orchestration regression, not a reproduction of
+the unknown large-guest failure. No constructor fixture, generated
+behavior or acceptance requirement was weakened to get a passing test.
+The new full diagnostic run is required to identify the failed stage and
+specific error before claiming a fix.
+
 ## Checking the query entry points
 
 The ABI workflow runs the query signature check. The two Cargo checks

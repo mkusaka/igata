@@ -6,9 +6,16 @@ relocations=0
 query_abi=0
 query_check=0
 constructors=0
+prepare_dir=
 forward=0
 case ${1:-} in
     --run-constructors) constructors=1; shift ;;
+    --prepare-constructors)
+        if [[ $# != 3 || -z ${2:-} ]]; then
+            echo 'Expected fresh constructor output directory and archive' >&2
+            exit 2
+        fi
+        constructors=1; prepare_dir=$2; shift 2 ;;
     --run-relocations) run_feature=1; relocations=1; shift ;;
     --run-feature) run_feature=1; shift ;;
     --check-forwarded-query) query_check=1; forward=1; shift ;;
@@ -16,7 +23,7 @@ case ${1:-} in
     --query-abi) query_abi=1; shift ;;
 esac
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s [--run-feature|--run-relocations|--run-constructors|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature|--run-relocations|--run-constructors|--prepare-constructors DIR|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -27,8 +34,13 @@ if (( ! query_abi )) && [[ ! -x "$bin" ]]; then
     exit 2
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+if [[ -n "$prepare_dir" ]]; then
+    mkdir -- "$prepare_dir"
+    work=$(cd "$prepare_dir" && pwd -P)
+else
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+fi
 archive="$work/duckdb-wasm-1.32.0.tgz"
 wasm="$work/duckdb-mvp.wasm"
 cat < "$1" > "$archive"
@@ -67,6 +79,10 @@ if (( constructors )); then
     cp "$work"/{loader.tsv,linked.tsv,before-ctors-bindings.tsv,after-ctors-bindings.tsv,guest-slots.tsv,ctor-host-calls.tsv} "$work/guest/tests/"
     mv "$work"/{before-ctors.bin,after-ctors.bin} "$work/guest/tests/"
     cp "$repo/scripts/workloads/"{duckdb-constructors.rs,duckdb-init-host.rs,duckdb-loader-host.rs,duckdb-table-fixture.rs} "$work/guest/tests/"
+    if [[ -n "$prepare_dir" ]]; then
+        printf 'Prepared reference fixture and generated constructor guest.\n'
+        exit
+    fi
     CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 "${CARGO:-cargo}" test \
         --offline -j1 --manifest-path "$work/guest/Cargo.toml" --test duckdb-constructors
     exit

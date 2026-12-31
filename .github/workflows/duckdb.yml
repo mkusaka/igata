@@ -30,6 +30,8 @@ on:
       - scripts/workloads/duckdb-link-fixture.cjs
       - scripts/workloads/test-duckdb-link-fixture.cjs
       - scripts/workloads/duckdb-constructors.rs
+      - scripts/workloads/duckdb-constructor-check.py
+      - scripts/workloads/test-duckdb-constructor-check.py
       - scripts/workloads/duckdb-init-host.rs
       - scripts/workloads/duckdb-loader-host.rs
       - scripts/workloads/duckdb-constructor-host.wat
@@ -111,9 +113,37 @@ jobs:
           cargo build --locked --release --bin igata
           archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
           curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
-      - name: Execute generated relocations and constructors
+      - name: Capture official fixture and emit constructor guest
         env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
-          CARGO_INCREMENTAL: "0"
           IGATA_BIN: target/release/igata
-        run: bash scripts/duckdb-wasm-abi.sh --run-constructors "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
+        run: |
+          set -o pipefail
+          python3 scripts/workloads/test-duckdb-constructor-check.py
+          bash scripts/duckdb-wasm-abi.sh --prepare-constructors "$RUNNER_TEMP/duckdb-constructors" \
+            "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz" | tee "$RUNNER_TEMP/duckdb-prepare.log"
+      - name: Compile and link the generated constructor test
+        run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage build
+      - name: Execute the actual constructor test binary
+        run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage execute
+      - name: Preserve constructor stage diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duckdb-constructor-diagnostics
+          path: |
+            ${{ runner.temp }}/duckdb-prepare.log
+            ${{ runner.temp }}/duckdb-constructors/diagnostics/*.json
+            ${{ runner.temp }}/duckdb-constructors/diagnostics/build-errors.log
+            ${{ runner.temp }}/duckdb-constructors/diagnostics/test.log
+          if-no-files-found: error
+          retention-days: 7
+      - name: Preserve raw Cargo compiler diagnostics
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duckdb-constructor-build-raw
+          path: |
+            ${{ runner.temp }}/duckdb-constructors/diagnostics/cargo-build.jsonl
+            ${{ runner.temp }}/duckdb-constructors/diagnostics/cargo-build.stderr.log
+          if-no-files-found: ignore
+          retention-days: 7
