@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "controls": [
+    "wrong-emission",
+    "capacity-nine",
+    "nonzero-fill",
+    "different-endian",
+    "wrong-slice-type",
+    "extra-statement",
+    "renamed-same-grammar",
+    "stale-bundle",
+    "changed-proof-identity",
+    "producer-source-in-client",
+    "wrong-self-consistent-math"
+  ],
+  "plan": {
+    "compiler": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "crate": "igata_w03_number_proof",
+    "emitted_lib": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+    "fragment": "b16f3796a193bc0070049d3d8fcffa2f3dca77232943e98dbc0e5ed142b4fde8",
+    "math_source": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "max_slice_len": 8,
+    "producer": "ae86710f75e6e59a4d7c453f2f5f110a1b2986c6a37343d32ed0691eed952383",
+    "result_bits": 64,
+    "wasm": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da"
+  },
+  "manifest_sha256": "7438ba84669911a5619fc15d99019924a98606e58ae297d85a292c7644dca052",
+  "manifest": {
+    "artifacts": {
+      "igata_w03_number_proof.vir": "b0df4d059f10a613eef48c192be5afdb14d1f00229baa39821856a221c9a82a1",
+      "libigata_w03_number_proof.rlib": "4f9b13d07764bfcce1c1d78cf46e66c64fec68b25fbe975120fc2bd748e70172"
+    },
+    "plan": {
+      "compiler": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+      "crate": "igata_w03_number_proof",
+      "emitted_lib": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+      "fragment": "b16f3796a193bc0070049d3d8fcffa2f3dca77232943e98dbc0e5ed142b4fde8",
+      "math_source": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+      "max_slice_len": 8,
+      "producer": "ae86710f75e6e59a4d7c453f2f5f110a1b2986c6a37343d32ed0691eed952383",
+      "result_bits": 64,
+      "wasm": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da"
+    },
+    "schema": 1
+  },
+  "source_free_pre": {
+    "w03_number_sidecar_consumer_negative.rs": "ed1a64064cc2ebd6ea35925e6803a90ddecf71aaf34427f183212176316ff3de",
+    "w03_number_sidecar_consumer.rs": "f1d5e2e12bec6753def99830dd60be160dc8fdd52751ed0fc12315115513243c",
+    "libigata_w03_number_proof.rlib": "4f9b13d07764bfcce1c1d78cf46e66c64fec68b25fbe975120fc2bd748e70172",
+    "igata_w03_number_proof.vir": "b0df4d059f10a613eef48c192be5afdb14d1f00229baa39821856a221c9a82a1"
+  },
+  "source_free_post": {
+    "w03_number_sidecar_consumer_negative.rs": "ed1a64064cc2ebd6ea35925e6803a90ddecf71aaf34427f183212176316ff3de",
+    "w03_number_sidecar_consumer.rs": "f1d5e2e12bec6753def99830dd60be160dc8fdd52751ed0fc12315115513243c",
+    "libigata_w03_number_proof.rlib": "4f9b13d07764bfcce1c1d78cf46e66c64fec68b25fbe975120fc2bd748e70172",
+    "igata_w03_number_proof.vir": "b0df4d059f10a613eef48c192be5afdb14d1f00229baa39821856a221c9a82a1"
+  },
+  "files_bytes": {
+    "w03_number_sidecar_consumer_negative.rs": 368,
+    "w03_number_sidecar_consumer.rs": 651,
+    "libigata_w03_number_proof.rlib": 51944,
+    "igata_w03_number_proof.vir": 70749
+  },
+  "classification": "Derived contract on one byte-identical historical load::number + separately compiled source-free clients. Not an extra profile, universal caller proof, fresh ordinary build or complete component refinement.",
+  "source_sha256": {
+    "generate_w03_number.py": "d6da47a87e9cde212a6fedf8dd11a8012427de2742f332eba2e7076ad931d5dd",
+    "w03_number_sidecar_consumer.rs": "f1d5e2e12bec6753def99830dd60be160dc8fdd52751ed0fc12315115513243c",
+    "w03_number_sidecar_consumer_negative.rs": "ed1a64064cc2ebd6ea35925e6803a90ddecf71aaf34427f183212176316ff3de",
+    "check_w03_number.py": "35ce84cd0fd980b0a0a1272d3bbaeebdbe9c28f65389d5771208d1ed31f49c1d",
+    "w03_number.rs": "535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5",
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "w03_number_evidence.json": "c6b7ca08418163e74819183690c05a54a918d5601467506ff80aceef975ae299"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "runs": {
+    "initial_producer": {
+      "source": "producer.rs",
+      "source_sha256": "e86852ec9c4fcb049a53eff50e8e679769fbbc20c39d915ab190512b982b0e04",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "--crate-name",
+        "igata_w03_number_proof",
+        "--export",
+        "../number-side-consumer/igata_w03_number_proof.vir",
+        "--compile",
+        "-C",
+        "debuginfo=0",
+        "-o",
+        "../number-side-consumer/libigata_w03_number_proof.rlib",
+        "producer.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4321267712,
+      "min_ram_available": 8028450816,
+      "max_lane_bytes": 1302528,
+      "elapsed_s": 2.21,
+      "raw_sha256": "a9a1616c3e633ad1a76ba5acb1ab4240b3d262b49ab3c9769b46d4202cac10e1",
+      "summary": [
+        "verification results:: 15 verified, 1 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error: postcondition not satisfied\n  --> producer.rs:47:13\n   |\n46 | pub proof fn four_bytes(a:u8,b:u8,c:u8,d:u8)\n   | -------------------------------------------- at the end of the function body\n47 |     ensures value(seq![a,b,c,d]) == (a as u64 | ((b as u64)<<8u64) | ((c as u64)<<16u64) | ((d as u64)<<24u64)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 15 verified, 1 errors\nerror: aborting due to 1 previous error\n\n"
+    },
+    "producer": {
+      "source": "producer.rs",
+      "source_sha256": "ae86710f75e6e59a4d7c453f2f5f110a1b2986c6a37343d32ed0691eed952383",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "--crate-name",
+        "igata_w03_number_proof",
+        "--export",
+        "../number-side-consumer2/igata_w03_number_proof.vir",
+        "--compile",
+        "-C",
+        "debuginfo=0",
+        "-o",
+        "../number-side-consumer2/libigata_w03_number_proof.rlib",
+        "producer.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4320997376,
+      "min_ram_available": 7983648768,
+      "max_lane_bytes": 1458176,
+      "elapsed_s": 2.066,
+      "raw_sha256": "a90124d744762cee116cf9716645a035ef8f7afdbbd61f1da8eb2f9d3f0ebd63",
+      "summary": [
+        "verification results:: 17 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 17 verified, 0 errors\n"
+    },
+    "consumer": {
+      "source": "w03_number_sidecar_consumer.rs",
+      "source_sha256": "f1d5e2e12bec6753def99830dd60be160dc8fdd52751ed0fc12315115513243c",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "-L",
+        "dependency=.",
+        "--import",
+        "igata_w03_number_proof=igata_w03_number_proof.vir",
+        "--extern",
+        "igata_w03_number_proof=libigata_w03_number_proof.rlib",
+        "w03_number_sidecar_consumer.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4320976896,
+      "min_ram_available": 8016912384,
+      "max_lane_bytes": 1478656,
+      "elapsed_s": 0.987,
+      "raw_sha256": "eb489a3cdf1ba4a03ff3bd67b4faa07cde1814bf7fffb2e7cca399985d2f8959",
+      "summary": [
+        "verification results:: 2 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 2 verified, 0 errors\n"
+    },
+    "negative": {
+      "source": "w03_number_sidecar_consumer_negative.rs",
+      "source_sha256": "ed1a64064cc2ebd6ea35925e6803a90ddecf71aaf34427f183212176316ff3de",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "-L",
+        "dependency=.",
+        "--import",
+        "igata_w03_number_proof=igata_w03_number_proof.vir",
+        "--extern",
+        "igata_w03_number_proof=libigata_w03_number_proof.rlib",
+        "w03_number_sidecar_consumer_negative.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4320968704,
+      "min_ram_available": 8038227968,
+      "max_lane_bytes": 1486848,
+      "elapsed_s": 0.901,
+      "raw_sha256": "b1c34280b59178859c20c8fdcc2342301815453e255f9a11b330afad890c4a50",
+      "summary": [
+        "verification results:: 0 verified, 2 errors"
+      ],
+      "errors": [
+        "error: precondition not satisfied",
+        "error: postcondition not satisfied",
+        "error: aborting due to 2 previous errors"
+      ],
+      "expected_exit": 1,
+      "raw_output": "error: precondition not satisfied\n --> w03_number_sidecar_consumer_negative.rs:6:5\n  |\n6 |     number::read_checked(b)\n  |     ^^^^^^^^^^^^^^^^^^^^^^^\n  |\n --> producer.rs:43:13\n  |\n  = note: failed precondition\n\nerror: postcondition not satisfied\n  --> w03_number_sidecar_consumer_negative.rs:9:13\n   |\n 9 |     ensures r==258,\n   |             ^^^^^^ failed this postcondition\n10 | {\n11 |     let field=[1u8,2u8];number::read_checked(&field)\n   |                         ---------------------------- at the end of the function body\n\nverification results:: 0 verified, 2 errors\nerror: aborting due to 2 previous errors\n\n"
+    }
+  },
+  "initial_failure": {
+    "disposition": "Not accepted; only unproved four_bytes helper. No seal, no import, no downstream run. Distinct empty directories used for the subsequent verified producer.",
+    "partial_vir": {
+      "size": 70747,
+      "sha256": "b0d0c80237060ed614f8121bdad62db95cfe71db12f7dfb856dc42b450c82391"
+    },
+    "rlib_present": false,
+    "initial_generator_sha256": "bee2cf4221710f8be10c3a15e7e7cc4e6c1b5d2f6c5a2acd9f2d9cc1145765ed",
+    "accepted_to_initial_source_patch": "--- accepted/producer.rs\n+++ failed/producer.rs\n@@ -45,12 +45,5 @@\n { number(bytes) }\n pub proof fn four_bytes(a:u8,b:u8,c:u8,d:u8)\n     ensures value(seq![a,b,c,d]) == (a as u64 | ((b as u64)<<8u64) | ((c as u64)<<16u64) | ((d as u64)<<24u64)),\n-{\n-    let s=seq![a,b,c,d];let q=padded(s);\n-    assert(q =~= seq![a,b,c,d,0u8,0u8,0u8,0u8]);\n-    assert(q[0]==a && q[1]==b && q[2]==c && q[3]==d);\n-    assert(q[4]==0 && q[5]==0 && q[6]==0 && q[7]==0);\n-    let h=(a as u64) | ((b as u64)<<8u64) | ((c as u64)<<16u64) | ((d as u64)<<24u64);\n-    assert((h | (0u64<<32u64) | (0u64<<40u64) | (0u64<<48u64) | (0u64<<56u64))==h) by(bit_vector);\n-}\n+{}\n } // verus!\n"
+  },
+  "expected_negative_spans": [
+    "precondition not satisfied: w03_number_sidecar_consumer_negative.rs:6:5 (missing guard)",
+    "postcondition not satisfied: w03_number_sidecar_consumer_negative.rs:9:13 (258 claimed for [1,2])"
+  ],
+  "trust_boundary": "Fixed pinned Verus/Vstd/Rust, canonical generated-byte identity and dependency manifest; manifest digests are not signatures. No producer source in the downstream inventory; unchanged ordinary dependency graph.",
+  "guard_scope": "Single verifier thread, --no-cheating, 90s per call, 2MiB lane budget and tmpfs/RAM 4GiB floors, normal filesystem 4.2GiB floor, no ordinary build or new generation of a guest."
+}

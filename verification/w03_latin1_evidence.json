@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "classification": "verified independent source mathematics only",
+  "scope": "Source-anchored independent Latin-1 narrow conversion semantics for arbitrary byte sequences: old per-byte scalar lifting vs ASCII bypass and non-ASCII direct UTF-8 expansion, original order and byte length, no native refinement.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_utf8_scalar.rs": "41d0ede971c60ccd857ff517cd008f4e50f989f0f840ca50577d2ad2a22fb662",
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "w03_string_frame.rs": "8e3b7888e8461fdaef84aef75b31b03b15026c7227095e36da1db72cf310eb8e",
+    "w03_utf8_text.rs": "c62c551804c471410bd1acef7899bd31a2c40a03d02a8718f5518797435c9936",
+    "w03_latin1.rs": "76c356969a8465f948e969ed13e91fc37231f6d058eaacf3d1640ecde7a7cd24",
+    "w03_latin1_negative.rs": "7b40120ddb723e581834db5c549a29a299ea4717ac6f9e81150b0f395bbc9d6c"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "sources": [
+      "w03_utf8_scalar.rs",
+      "w03_seed_frame.rs",
+      "w03_string_frame.rs",
+      "w03_utf8_text.rs"
+    ],
+    "prior_verified_count": 35,
+    "included_in_current_totals": true
+  },
+  "positive": {
+    "source": "w03_latin1.rs",
+    "source_sha256": "76c356969a8465f948e969ed13e91fc37231f6d058eaacf3d1640ecde7a7cd24",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_latin1.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4321832960,
+    "min_ram_available": 7942766592,
+    "max_lane_bytes": 1163264,
+    "elapsed_s": 2.779,
+    "raw_sha256": "f2d9df10b959ffa48783bb9c994ef5d4dba80cff8a8121709fcf3df9c4c8fb5d",
+    "summary": [
+      "verification results:: 43 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 43 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_latin1_negative.rs",
+    "source_sha256": "7b40120ddb723e581834db5c549a29a299ea4717ac6f9e81150b0f395bbc9d6c",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_latin1_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4321824768,
+    "min_ram_available": 7959588864,
+    "max_lane_bytes": 1171456,
+    "elapsed_s": 2.379,
+    "raw_sha256": "17b2e79a56838336be75e2baadfc51dd8ec5915a57fe959756220060d69efcb2",
+    "summary": [
+      "verification results:: 43 verified, 4 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 4 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_latin1_negative.rs:7:13\n  |\n6 | proof fn incorrect_high_byte_is_unchanged()\n  |       ------------------------------------- at the end of the function body\n7 |     ensures optimized(seq![233u8])==seq![233u8],\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_latin1_negative.rs:10:13\n   |\n 9 | proof fn incorrect_utf8_looking_input_becomes_one_scalar()\n   |       ---------------------------------------------------- at the end of the function body\n10 |     ensures chars(seq![195u8,169u8]).len()==1,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_latin1_negative.rs:13:13\n   |\n12 | proof fn incorrect_nul_terminates()\n   |       ----------------------------- at the end of the function body\n13 |     ensures chars(seq![65u8,0u8,66u8]).len()==1,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_latin1_negative.rs:16:13\n   |\n15 | proof fn incorrect_empty_inserts_a_terminator()\n   |       ----------------------------------------- at the end of the function body\n16 |     ensures optimized(Seq::empty())==seq![0u8],\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 43 verified, 4 errors\nerror: aborting due to 4 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "incorrect_high_byte_is_unchanged",
+      "line": 7
+    },
+    {
+      "name": "incorrect_utf8_looking_input_becomes_one_scalar",
+      "line": 10
+    },
+    {
+      "name": "incorrect_nul_terminates",
+      "line": 13
+    },
+    {
+      "name": "incorrect_empty_inserts_a_terminator",
+      "line": 16
+    }
+  ],
+  "guard_scope": "One thread; 90s per stage, F tmpfs combined 2MiB cap, normal disk 4.2GiB floor, tmpfs/RAM 4GiB floor; no normal writes.",
+  "separate_runtime_evidence": "No ordinary crate execution or modification. The old emitted and current template conversion strategies differ. Linked source anchors do not establish native string implementation, allocation or current compiler generation.",
+  "prior_attempt_not_accepted": {
+    "source": "w03_latin1.rs",
+    "source_sha256": "6513fb3ce2120e68ef0afb6b92bfe600eacd5f62985fe7e8d8e28d275f9aae0c",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_latin1.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4322074624,
+    "min_ram_available": 7926947840,
+    "max_lane_bytes": 1138688,
+    "elapsed_s": 2.457,
+    "raw_sha256": "163808177062ea00e6f24eb2ac31421473013fb9c2dcfd5e6451b71ae9b3e4b3",
+    "summary": [
+      "verification results:: 41 verified, 2 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 2 previous errors"
+    ],
+    "expected_exit": 0,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_latin1.rs:23:13\n   |\n23 |       ensures strict::scalar_spec::encode(b as u32)==Some(encode_byte(b)),\n   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n...\n26 | /     if b>=128 {\n27 | |         assert((0xc0u8 | (((b as u32)>>6u32) as u8))==(if b<192 {194u8}else{195u8})) by(bit_vector) requires b>=128;\n28 | |         assert((0x80u8 | (b & 0x3fu8))==(if b<192 {b}else{b.wrapping_sub(64)})) by(bit_vector) requires b>=128;\n29 | |     }\n   | |_____- at the end of the function body\n\nerror: postcondition not satisfied\n  --> w03_latin1.rs:36:41\n   |\n31 | pub proof fn old_and_new(bs:Seq<u8>)\n   | ------------------------------------ at the end of the function body\n...\n36 |         ascii(bs)==(high_count(bs)==0), ascii(bs)==(transcode(bs)==bs),\n   |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 41 verified, 2 errors\nerror: aborting due to 2 previous errors\n\n",
+    "old_source": "//! Old Latin-1 per-byte scalar conversion vs the later ASCII bypass and UTF-8 materialization.\n#[path=\"w03_utf8_text.rs\"] pub mod strict;\nuse vstd::prelude::*;\nverus! {\npub open spec fn chars(bs:Seq<u8>)->Seq<u32> decreases bs.len() {\n    if bs.len()==0 {Seq::empty()} else {seq![bs[0] as u32]+chars(strict::tail(bs))}\n}\npub open spec fn high_count(bs:Seq<u8>)->nat decreases bs.len() {\n    if bs.len()==0 {0} else { (if bs[0]<128 {0nat}else{1nat}) + high_count(strict::tail(bs)) }\n}\npub open spec fn ascii(bs:Seq<u8>)->bool decreases bs.len() {\n    bs.len()==0 || (bs[0]<128 && ascii(strict::tail(bs)))\n}\n// Direct byte-level conversion independent of the general Unicode encoder's width rules.\npub open spec fn encode_byte(b:u8)->Seq<u8> {\n    if b<128 {seq![b]} else if b<192 {seq![194u8,b]} else {seq![195u8,b.wrapping_sub(64)]}\n}\npub open spec fn transcode(bs:Seq<u8>)->Seq<u8> decreases bs.len() {\n    if bs.len()==0 {Seq::empty()} else {encode_byte(bs[0])+transcode(strict::tail(bs))}\n}\npub open spec fn optimized(bs:Seq<u8>)->Seq<u8> {if ascii(bs) {bs} else {transcode(bs)}}\npub proof fn one(b:u8)\n    ensures strict::scalar_spec::encode(b as u32)==Some(encode_byte(b)),\n        encode_byte(b).len()==(if b<128 {1nat} else {2nat}),\n{\n    if b>=128 {\n        assert((0xc0u8 | (((b as u32)>>6u32) as u8))==(if b<192 {194u8}else{195u8})) by(bit_vector) requires b>=128;\n        assert((0x80u8 | (b & 0x3fu8))==(if b<192 {b}else{b.wrapping_sub(64)})) by(bit_vector) requires b>=128;\n    }\n}\npub proof fn old_and_new(bs:Seq<u8>)\n    ensures strict::valid_text(chars(bs)), chars(bs).len()==bs.len(),\n        forall|i:int| 0<=i<bs.len() ==> #[trigger] chars(bs)[i]==bs[i] as u32,\n        strict::encode_text(chars(bs))==Some(transcode(bs)),\n        transcode(bs).len()==bs.len()+high_count(bs),\n        ascii(bs)==(high_count(bs)==0), ascii(bs)==(transcode(bs)==bs),\n        optimized(bs)==transcode(bs), strict::decode_text(optimized(bs))==Some(chars(bs)),\n    decreases bs.len(),\n{\n    if bs.len()>0 {\n        let t=strict::tail(bs); let b=bs[0];old_and_new(t);one(b);\n        assert(strict::tail(chars(bs)) =~= chars(t));\n        assert(seq![b]+t =~= bs);\n        assert forall|i:int| 0<=i<bs.len() implies #[trigger] chars(bs)[i]==bs[i] as u32 by {\n            if i>0 {assert(chars(bs)[i]==chars(t)[i-1]);assert(t[i-1]==bs[i]);}\n        }\n    }\n    strict::text_roundtrip(chars(bs));\n}\n} // verus!\n"
+  },
+  "second_attempt_not_accepted": {
+    "source": "w03_latin1.rs",
+    "source_sha256": "cb8a3ade548e9aa8ff1a4eb0dc870e0a1d92e76887902ceaf2eca9e3d340f6ca",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_latin1.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4321873920,
+    "min_ram_available": 7988256768,
+    "max_lane_bytes": 1150976,
+    "elapsed_s": 3.028,
+    "raw_sha256": "c504f2bf470c396728e39c7cc7f1aff69c2bad9cc72d6a3e5ac576072f4180b8",
+    "summary": [
+      "verification results:: 42 verified, 1 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: aborting due to 1 previous error"
+    ],
+    "expected_exit": 0,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_latin1.rs:48:41\n   |\n43 | pub proof fn old_and_new(bs:Seq<u8>)\n   | ------------------------------------ at the end of the function body\n...\n48 |         ascii(bs)==(high_count(bs)==0), ascii(bs)==(transcode(bs)==bs),\n   |                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 42 verified, 1 errors\nerror: aborting due to 1 previous error\n\n",
+    "diff_from_final_source": "--- final\n+++ unverified-second-attempt\n@@ -63,11 +63,7 @@\n         assert forall|i:int| 0<=i<bs.len() implies #[trigger] chars(bs)[i]==bs[i] as u32 by {\n             if i>0 {assert(chars(bs)[i]==chars(t)[i-1]);assert(t[i-1]==bs[i]);}\n         }\n-    } else {\n-        assert(bs =~= Seq::<u8>::empty());\n-        assert(transcode(bs)==bs && ascii(bs));\n     }\n-    assert(ascii(bs)==(transcode(bs)==bs));\n     strict::text_roundtrip(chars(bs));\n }\n } // verus!\n"
+  },
+  "source_anchors": [
+    {
+      "file": "historical emitted src/lib.rs",
+      "file_sha256": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+      "start": 45277,
+      "end_exclusive": 45462,
+      "fragment_sha256": "0c05ecdce5d030bdefb10fee5adc0b475ee2d332e1633368f279a935c6839ac7"
+    },
+    {
+      "file": "template src/component/runtime.in",
+      "file_sha256": "f0f09a50b0c641ae29c75279754a230590bf24ade8934a907beeeb9990a3ed24",
+      "start": 14298,
+      "end_exclusive": 14605,
+      "fragment_sha256": "ab477aa5a7c9c1a2a405d268403130dc86b25092f5cb069c4da617f2e29b0877"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 4,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_reverse_parent_order"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_canonical_dedup"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_budget_truncated_as_complete"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_self_cycle_admitted"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 9
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 9
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 698,
+      "sha256": "3bed181e041d2595aa02facc99a63336744a9bb35b8db40c6bc00bffa2b63eeb"
+    },
+    "positive.rs": {
+      "bytes": 6171,
+      "sha256": "77594d8d1445d4809f185a94cccb30bfeff0bf070da3467944dbad9779d112a9"
+    }
+  },
+  "limits": [
+    "rank decrease, valid parent/sig index ranges and canonical map are premises",
+    "actual Module.parents shape/rank/parser validation is not proven",
+    "actual event extraction over all functions, observer/validation and error order, reachable closure, implementation/optimization and performance remain separate"
+  ],
+  "properties": [
+    "explicit finite rank strictly decreases at every valid indexed parent edge; canonical ids in bounds",
+    "recursive trace and tail accumulator output exact same ordered canonical signatures and remaining node",
+    "budget greater than rank gives complete trace, larger budgets give exact same result",
+    "table-length budget sufficient under rank premise",
+    "event pair projection preserves index/order and duplicates",
+    "concrete child-to-parent [2,0,0], exact [(2,9),(0,9),(0,9)]",
+    "self-cycle incompatible with valid rank"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 1525,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfcmV2ZXJzZV9wYXJlbnRfb3JkZXIoKQogIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgd2Fsayh3cCgpLHdjKCksU29tZSgyaW50KSwzKS4wPT1zZXEhWzBpbnQsMGludCwyaW50XQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjExOjEzCiAgIHwKMTAgfCBwdWIgcHJvb2YgZm4gd3JvbmdfY2Fub25pY2FsX2RlZHVwKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMSB8ICAgICBlbnN1cmVzIGV2ZW50X3RyYWNlKHdhbGsod3AoKSx3YygpLFNvbWUoMmludCksMykuMCw5KT09c2VxIVsoMmludCw5aW50KSwoMGludCw5aW50KV0KICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTY6MTMKICAgfAoxNSB8IHB1YiBwcm9vZiBmbiB3cm9uZ19idWRnZXRfdHJ1bmNhdGVkX2FzX2NvbXBsZXRlKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTYgfCAgICAgZW5zdXJlcyB3YWxrKHdwKCksd2MoKSxTb21lKDJpbnQpLDIpLjEuaXNfbm9uZSgpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIxOjEzCiAgIHwKMjAgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfc2VsZl9jeWNsZV9hZG1pdHRlZCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjIxIHwgICAgIGVuc3VyZXMgc2hhcGUoc2VxIVtTb21lKDBpbnQpXSxzZXEhWzBpbnRdLHNlcSFbMG5hdF0sMSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDkgdmVyaWZpZWQsIDQgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNCBwcmV2aW91cyBlcnJvcnMKCg==",
+      "encoding": "base64",
+      "sha256": "03cc75dd06ebb66381830fa98e71426de98f532fef04f8503a6e090e2ccc03c4"
+    },
+    "positive.log": {
+      "bytes": 44,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA5IHZlcmlmaWVkLCAwIGVycm9ycwo=",
+      "encoding": "base64",
+      "sha256": "2a0f6846037ca4f9165112eb0a780e6020b80681cf1e3e21dfcb8fa889dc6521"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8097040,
+    "mem_available_kib_before": 8161300,
+    "scratch_after_bytes": 8438,
+    "tmp_free_after": 4321689600,
+    "tmp_free_before": 4321697792,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent mathematical child-to-parent canonical signature event trace with explicit finite rank and valid shape. No actual Module.parents validation, parser, observer, closure, compiler/runtime, IO or performance proof.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

@@ -118,6 +118,12 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_wide_size_overflow_reports_charge', 13, 13),
         ('incorrect_bad_utf16_refunds_charge', 16, 13),
     )),
+    'w03_latin1_negative.rs': ('7b40120ddb723e581834db5c549a29a299ea4717ac6f9e81150b0f395bbc9d6c', (
+        ('incorrect_high_byte_is_unchanged',7,13),
+        ('incorrect_utf8_looking_input_becomes_one_scalar',10,13),
+        ('incorrect_nul_terminates',13,13),
+        ('incorrect_empty_inserts_a_terminator',16,13),
+    )),
     'w03_utf16_ascii_negative.rs': ('b763df9237300513833f46afde2bb7f109a4baed18eb8b97b96fa564d7f7bf93', (
         ('incorrect_fourth_high_bit_is_clear', 7, 13),
         ('incorrect_nonascii_tail_ignored', 10, 13),
@@ -174,6 +180,12 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'parent-chain-math'/'negative.rs').resolve(): ('3bed181e041d2595aa02facc99a63336744a9bb35b8db40c6bc00bffa2b63eeb', (
+        ('wrong_reverse_parent_order',6,13),
+        ('wrong_canonical_dedup',11,13),
+        ('wrong_budget_truncated_as_complete',16,13),
+        ('wrong_self_cycle_admitted',21,13),
+    )),
     (VERIFICATION/'output-rollback-math'/'negative.rs').resolve(): ('d0243a55e597146796195257378cfb99ef7b97313205dc296db49e47a2b6ee20', (
         ('wrong_skip_newfile_removal', 6, 13),
         ('wrong_backup_contents', 11, 13),
@@ -854,6 +866,38 @@ def check_recorded_debit_sidecar(doc: dict)->bool:
     except (KeyError, ValueError, TypeError, OSError, AttributeError):return False
 
 
+HISTORICAL_NUMBER_SIDECAR_SHA='8a91cabeabecfac1bf4d8958e451415fbfbf6456446acd9c865149dcaeb3f842'
+HISTORICAL_NUMBER_SOURCE_PINS={'generate_w03_number.py': 'd6da47a87e9cde212a6fedf8dd11a8012427de2742f332eba2e7076ad931d5dd', 'w03_number_sidecar_consumer.rs': 'f1d5e2e12bec6753def99830dd60be160dc8fdd52751ed0fc12315115513243c', 'w03_number_sidecar_consumer_negative.rs': 'ed1a64064cc2ebd6ea35925e6803a90ddecf71aaf34427f183212176316ff3de', 'check_w03_number.py': '35ce84cd0fd980b0a0a1272d3bbaeebdbe9c28f65389d5771208d1ed31f49c1d', 'w03_number.rs': '535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5', 'w03_seed_frame.rs': 'a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724', 'w03_number_evidence.json': 'c6b7ca08418163e74819183690c05a54a918d5601467506ff80aceef975ae299'}
+HISTORICAL_NUMBER_PLAN={'compiler': '857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded', 'crate': 'igata_w03_number_proof', 'emitted_lib': '943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84', 'fragment': 'b16f3796a193bc0070049d3d8fcffa2f3dca77232943e98dbc0e5ed142b4fde8', 'math_source': 'a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724', 'max_slice_len': 8, 'producer': 'ae86710f75e6e59a4d7c453f2f5f110a1b2986c6a37343d32ed0691eed952383', 'result_bits': 64, 'wasm': 'f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da'}
+HISTORICAL_NUMBER_CONTROLS=['wrong-emission', 'capacity-nine', 'nonzero-fill', 'different-endian', 'wrong-slice-type', 'extra-statement', 'renamed-same-grammar', 'stale-bundle', 'changed-proof-identity', 'producer-source-in-client', 'wrong-self-consistent-math']
+
+
+def check_recorded_number_sidecar(doc):
+    try:
+        if doc['source_sha256']!=HISTORICAL_NUMBER_SOURCE_PINS or any(sha((VERIFICATION/n).read_bytes())!=h for n,h in HISTORICAL_NUMBER_SOURCE_PINS.items()):return False
+        if doc['plan']!=HISTORICAL_NUMBER_PLAN or doc['controls']!=HISTORICAL_NUMBER_CONTROLS:return False
+        m=doc['manifest']; canonical=(json.dumps(m,sort_keys=True,separators=(',',':'))+'\n').encode()
+        if m['schema']!=1 or m['plan']!=HISTORICAL_NUMBER_PLAN or sha(canonical)!=doc['manifest_sha256'] or doc['manifest_sha256']!='7438ba84669911a5619fc15d99019924a98606e58ae297d85a292c7644dca052':return False
+        arts={'igata_w03_number_proof.vir':'b0df4d059f10a613eef48c192be5afdb14d1f00229baa39821856a221c9a82a1','libigata_w03_number_proof.rlib':'4f9b13d07764bfcce1c1d78cf46e66c64fec68b25fbe975120fc2bd748e70172'}
+        if m['artifacts']!=arts:return False
+        expected={**arts,'w03_number_sidecar_consumer.rs':HISTORICAL_NUMBER_SOURCE_PINS['w03_number_sidecar_consumer.rs'],'w03_number_sidecar_consumer_negative.rs':HISTORICAL_NUMBER_SOURCE_PINS['w03_number_sidecar_consumer_negative.rs']}
+        if doc['source_free_pre']!=expected or doc['source_free_post']!=expected or doc['files_bytes']!={'w03_number_sidecar_consumer_negative.rs':368,'w03_number_sidecar_consumer.rs':651,'libigata_w03_number_proof.rlib':51944,'igata_w03_number_proof.vir':70749}:return False
+        if doc['initial_failure']['rlib_present'] is not False or doc['initial_failure']['partial_vir']['sha256']==arts['igata_w03_number_proof.vir']:return False
+        if set(doc['runs'])!={'initial_producer','producer','consumer','negative'}:return False
+        cases=[('initial_producer',15,1,1,'e86852ec9c4fcb049a53eff50e8e679769fbbc20c39d915ab190512b982b0e04'),('producer',17,0,0,HISTORICAL_NUMBER_PLAN['producer']),('consumer',2,0,0,expected['w03_number_sidecar_consumer.rs']),('negative',0,2,1,expected['w03_number_sidecar_consumer_negative.rs'])]
+        for key,verified,errs,code,source_sha in cases:
+            q=doc['runs'][key];raw=q['raw_output']
+            if q['source_sha256']!=source_sha or q['exit']!=code or q['guard'] is not None or sha(raw.encode())!=q['raw_sha256'] or SUMMARY.findall(raw)!=[(str(verified),str(errs))]:return False
+            kinds=ERROR.findall(raw)
+            if key=='negative':
+                if kinds!=['precondition not satisfied','postcondition not satisfied','aborting due to 2 previous errors'] or LOCATION.findall(raw)!=[('w03_number_sidecar_consumer_negative.rs','6','5'),('producer.rs','43','13'),('w03_number_sidecar_consumer_negative.rs','9','13')] or raw.count('failed precondition')!=1 or raw.count('failed this postcondition')!=1:return False
+            elif key=='initial_producer':
+                if kinds!=['postcondition not satisfied','aborting due to 1 previous error'] or LOCATION.findall(raw)!=[('producer.rs','47','13')]:return False
+            elif kinds:return False
+        return True
+    except (KeyError,TypeError,ValueError,OSError):return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -942,6 +986,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_utf16le_stream.rs', 34, [(VERIFICATION / 'w03_utf16le_stream_negative.rs', 4)]),
         (VERIFICATION / 'w03_string_lift.rs', 45, [(VERIFICATION / 'w03_string_lift_negative.rs', 4)]),
         (VERIFICATION / 'w03_utf16_ascii.rs', 42, [(VERIFICATION / 'w03_utf16_ascii_negative.rs', 4)]),
+        (VERIFICATION / 'w03_latin1.rs', 43, [(VERIFICATION / 'w03_latin1_negative.rs', 4)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -974,7 +1019,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     debit_sidecar_bytes=(VERIFICATION/'w03_debit_sidecar_evidence.json').read_bytes()
     debit_sidecar_ok=sha(debit_sidecar_bytes)==HISTORICAL_DEBIT_SIDECAR_SHA and check_recorded_debit_sidecar(json.loads(debit_sidecar_bytes))
     receipt['recorded_historical_sidecars']['w03_debit']={'scope':'recorded historical source-free chained component allocation budget receipt only; no binary artifact/replay','receipt_sha256':sha(debit_sidecar_bytes),'status':'recorded_receipt_pass' if debit_sidecar_ok else 'fail'}
-    success = sidecar_ok and debit_sidecar_ok
+    number_bytes=(VERIFICATION/'w03_number_sidecar_evidence.json').read_bytes()
+    number_sidecar_ok=sha(number_bytes)==HISTORICAL_NUMBER_SIDECAR_SHA and check_recorded_number_sidecar(json.loads(number_bytes))
+    receipt['recorded_historical_sidecars']['w03_number']={'scope':'recorded historical bounded numerical helper and source-free client only; no binaries/replay/fresh/native proof','receipt_sha256':sha(number_bytes),'status':'recorded_receipt_pass' if number_sidecar_ok else 'fail'}
+    success = sidecar_ok and debit_sidecar_ok and number_sidecar_ok
     # Source files always run, including a failing positive model. Each
     # negative requires its corresponding independent model and exact location.
     pending_positive = VERIFICATION / 'optimizer_pending.rs'
@@ -1052,6 +1100,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'stable-filter-math'/'positive.rs', False, 6), (VERIFICATION/'stable-filter-math'/'negative.rs', True, 6)])
     source_cuts.extend([(VERIFICATION/'earliest-error-math'/'positive.rs',False,13),(VERIFICATION/'earliest-error-math'/'negative.rs',True,13)])
     source_cuts.extend([(VERIFICATION/'output-rollback-math'/'positive.rs',False,12),(VERIFICATION/'output-rollback-math'/'negative.rs',True,12)])
+    source_cuts.extend([(VERIFICATION/'parent-chain-math'/'positive.rs',False,9),(VERIFICATION/'parent-chain-math'/'negative.rs',True,9)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

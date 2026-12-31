@@ -1,0 +1,473 @@
+{
+  "status": "actual_isolated_residual_8_proof_6_ordinary_complete_not_adopted",
+  "run_id": 53029556330,
+  "job_id": 164202374897,
+  "head_sha": "d8dc65d05aa36f44631578997ad9000ee2c3a7bee22963d8766b903b726aa291",
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53029556330",
+  "job_conclusion": "success",
+  "source_identity": {
+    "immutable_baseline_commit": "11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba",
+    "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+    "candidate_sha256": "ef860cf1aa56af8dc4b25165193400714f71217e459fe497fb72e071f5ac3e88",
+    "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "combined_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0"
+  },
+  "observed_steps": [
+    {
+      "stage": "candidate-worktree",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "candidate-patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "candidate-patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "candidate-local-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "install-compiler-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "install-verus-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "fetch-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "extract-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "cargo-fetch",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-countdown",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-ordinary-countdown",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-typed-control",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-ordinary-typed-control",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-countdown-failure",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-countdown-failure-frame",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-downstream-chain",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-ordinary-downstream-chain",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-memory",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-ordinary-memory",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-memory-helpers",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-ordinary-memory-helpers",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-proof-typed-scalar",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "stage": "d-ordinary-typed-scalar",
+      "exit": 0,
+      "guard": false
+    }
+  ],
+  "compact_stage_records": [
+    {
+      "counts": [
+        [
+          168,
+          0,
+          0
+        ],
+        [
+          167,
+          1,
+          1
+        ],
+        [
+          167,
+          1,
+          1
+        ]
+      ],
+      "ordinary_cases": 273,
+      "ordinary_receipt_sha256": "5cd492e31bcf1370976efdda1af1f94714c31f182bef6f5c44db39b92b72b70a",
+      "proof_evidence_sha256": "6475dd998c87c2f2a8861b691040e8c84198eae1cf32b5ebfab0cb0ccaa9981d",
+      "stage": "countdown"
+    },
+    {
+      "counts": [
+        [
+          5,
+          0,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          7,
+          0,
+          0
+        ],
+        [
+          6,
+          1,
+          1
+        ],
+        [
+          6,
+          1,
+          1
+        ],
+        [
+          164,
+          0,
+          0
+        ]
+      ],
+      "ordinary_cases": 328,
+      "ordinary_receipt_sha256": "b8b31fd2143b8284b636a0f3918f2ccb7e6e77656969051f351c0bf771ee1ecb",
+      "proof_evidence_sha256": "a157fa5aad4a520804df4e1a1c2fe27480e227e7ec6430d045d518f640347662",
+      "stage": "typed-control"
+    },
+    {
+      "counts": [
+        [
+          7,
+          0,
+          0
+        ],
+        [
+          6,
+          1,
+          1
+        ],
+        [
+          6,
+          1,
+          1
+        ],
+        [
+          8,
+          0,
+          0
+        ],
+        [
+          7,
+          1,
+          1
+        ],
+        [
+          7,
+          1,
+          1
+        ]
+      ],
+      "ordinary_cases": null,
+      "ordinary_receipt_sha256": null,
+      "proof_evidence_sha256": "ff6d24b259925ba6c6b8cc37865635396c0aadbd73a8ce387ead10df634d0d3a",
+      "stage": "countdown-failure"
+    },
+    {
+      "counts": [
+        [
+          7,
+          0,
+          0
+        ],
+        [
+          6,
+          1,
+          1
+        ],
+        [
+          6,
+          1,
+          1
+        ],
+        [
+          8,
+          0,
+          0
+        ],
+        [
+          7,
+          1,
+          1
+        ],
+        [
+          7,
+          1,
+          1
+        ]
+      ],
+      "ordinary_cases": null,
+      "ordinary_receipt_sha256": null,
+      "proof_evidence_sha256": "a912647472dbd6b781719c20828e34d53b94bcd7b527f8c41922f2827b87b6d8",
+      "stage": "countdown-failure-frame"
+    },
+    {
+      "counts": [
+        [
+          165,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          1
+        ],
+        [
+          0,
+          1,
+          1
+        ]
+      ],
+      "ordinary_cases": 30,
+      "ordinary_receipt_sha256": "f3cb17dbcaccc41b5eebbb12f226de64bc306893bf99caf26ceb300c6f84f7a6",
+      "proof_evidence_sha256": "533b9afc73aa3b55342b5d5ff7ef81278f1e051e23b1c3082c116fbc9ba21285",
+      "stage": "downstream-chain"
+    },
+    {
+      "counts": [
+        [
+          177,
+          0,
+          0
+        ],
+        [
+          176,
+          1,
+          1
+        ],
+        [
+          176,
+          1,
+          1
+        ]
+      ],
+      "ordinary_cases": 384,
+      "ordinary_receipt_sha256": "3c945e351dd13878ec3b81ce8a49b18a209e27738036aeec4afeb6c8924bc765",
+      "proof_evidence_sha256": "7f26819f6ca14f339bf4ab18caee67040c809f84405866e71c16b8f82e1e499d",
+      "stage": "memory"
+    },
+    {
+      "counts": [
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1
+        ]
+      ],
+      "ordinary_cases": 21,
+      "ordinary_receipt_sha256": "812f1c64d4fcd8d58fdbcb1b7f2857349288a9253c6b3d10a388285bc161970c",
+      "proof_evidence_sha256": "3174bdf4ab8f736f6aac6af96b61998402de2f8b45399e3ccc12533d421df277",
+      "stage": "memory-helpers"
+    },
+    {
+      "counts": [
+        [
+          10,
+          0,
+          0
+        ],
+        [
+          9,
+          1,
+          1
+        ],
+        [
+          9,
+          1,
+          1
+        ],
+        [
+          5,
+          0,
+          0
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          4,
+          1,
+          1
+        ],
+        [
+          10,
+          0,
+          0
+        ],
+        [
+          9,
+          1,
+          1
+        ],
+        [
+          9,
+          1,
+          1
+        ],
+        [
+          11,
+          0,
+          0
+        ],
+        [
+          10,
+          1,
+          1
+        ],
+        [
+          10,
+          1,
+          1
+        ],
+        [
+          161,
+          0,
+          0
+        ]
+      ],
+      "ordinary_cases": 3264,
+      "ordinary_receipt_sha256": "8c951688bba3fc6e7290bb4580529ead6cc8f780db4391ffb476c2e6045dd8ec",
+      "proof_evidence_sha256": "fd7846c77fce3a684180d25c8131556b5c7c2914bc0b254a705d6401d9457fc0",
+      "stage": "typed-scalar"
+    }
+  ],
+  "compact_complete": {
+    "artifact_manifest_sha256": "5a4009b90ecbcba46761e4de89145924f72e9fd706234dbd2d3fa17e374d550c",
+    "candidate_adopted": false,
+    "candidate_sha256": "ef860cf1aa56af8dc4b25165193400714f71217e459fe497fb72e071f5ac3e88",
+    "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+    "completion_sha256": "1a91ee3e0b8e81eac5cfed08efda0e9b9e8af35c9d37aee009573bd1c374aca7",
+    "ordinary_stages": 6,
+    "proof_stages": 8,
+    "timed": false
+  },
+  "ordinary_total": 4300,
+  "artifact": {
+    "id": 18357120739,
+    "name": "i32-helper-residual-evidence",
+    "bytes": 698187,
+    "digest": "sha256:432896a0856381f7f4cb2819a27c17898c6c644c203fe1b5787ff1b57831f875",
+    "raw_contents_read": false
+  },
+  "prior_failures": [
+    53015466308,
+    53018371164,
+    53028485676
+  ],
+  "prior_actual_4op": {
+    "run_id": 53021027649,
+    "receipt_sha256": "cb980fb3fa47e806a78c755c4d9941c36d50a4a6b636a3160fdf4a7fd8231d4f",
+    "ordinary_cases": 1008,
+    "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+    "prior_candidate_sha256": "92230045d4f92afa165159d5e46d3abeb008e1a26973e2a17e275d454d2cdcda",
+    "exact_scoped_actual": true
+  },
+  "combined_historical_ordinary_total": 5308,
+  "scope_limit": "Compact numeric arrays observed exactly, not a reconstruction of named case labels; original strict stage runner gates and post-upload checks passed. Prior and current compilers freshly built on same immutable candidate tree yet actual binary hashes differ. This establishes older isolated proof/ordinary subsets only, not current-main adoption, native Runtime/Instance refinement, aggregate/Kani, F04 sidecar, source performance, actual guest runtime/compile/ASM or full CI. No artifact download.",
+  "candidate_adopted": false,
+  "performance_measured": false
+}

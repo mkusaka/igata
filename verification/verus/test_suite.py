@@ -109,7 +109,7 @@ class Checks(unittest.TestCase):
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
                   'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34,
-                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42}
+                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -254,7 +254,7 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
@@ -284,6 +284,12 @@ class Checks(unittest.TestCase):
         p=VERIFICATION/'w03_debit_sidecar_evidence.json';self.assertEqual(run_suite.sha(p.read_bytes()),run_suite.HISTORICAL_DEBIT_SIDECAR_SHA);x=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_debit_sidecar(x))
         for change in [lambda d:d['source_free_post'].update({'producer.rs':'0'*64}),lambda d:d['manifest']['plan'].update(producer='0'*64),lambda d:d['runs']['consumer'].update(exit=1),lambda d:d['runs']['negative'].update(raw_sha256='0'*64),lambda d:d['controls'].remove('stale-lib')]:
             bad=copy.deepcopy(x);change(bad);self.assertFalse(run_suite.check_recorded_debit_sidecar(bad))
+
+    def test_recorded_number_sidecar_no_new_solver(self):
+        import copy
+        p=VERIFICATION/'w03_number_sidecar_evidence.json';self.assertEqual(run_suite.sha(p.read_bytes()),run_suite.HISTORICAL_NUMBER_SIDECAR_SHA);x=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_number_sidecar(x))
+        for transform in [lambda q:q['controls'].pop(),lambda q:q['plan'].update(max_slice_len=9),lambda q:q['source_free_pre'].update({'producer.rs':'x'}),lambda q:q['initial_failure'].update(rlib_present=True),lambda q:q['manifest']['artifacts'].update({'igata_w03_number_proof.vir':'x'}),lambda q:q['runs']['negative'].update(raw_output='verification results:: 0 verified, 2 errors')]:
+            q=copy.deepcopy(x);transform(q);self.assertFalse(run_suite.check_recorded_number_sidecar(q))
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'
