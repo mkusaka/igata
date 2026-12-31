@@ -184,14 +184,25 @@ def proof_suite(args: argparse.Namespace) -> int:
                'compiler_sha256': sha(args.igata_bin.read_bytes()),
                'source': {}, 'artifacts': {}}
     positive = VERIFICATION / 'wasm_semantics.rs'
-    memory_state_positive = VERIFICATION / 'wasm_memory_state.rs'
-    memory_state_negatives = [(VERIFICATION / 'wasm_memory_state_negative.rs', 8),
-                              (VERIFICATION / 'wasm_memory_growth_negative.rs', 9)]
-    memory_state_paths = {p for p, _ in memory_state_negatives}
-    negatives = sorted(p for p in VERIFICATION.glob('wasm_*_negative.rs') if p not in memory_state_paths)
-    for path, minimum_negatives in memory_state_negatives:
-        if sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) < minimum_negatives:
-            raise ValueError('missing memory-state extension negative source obligations')
+    # Each composition includes older theorems, but has distinct new negative
+    # files and an independent minimum. Do not count them toward the base gate.
+    extensions = [
+        (VERIFICATION / 'wasm_memory_state.rs', 179, [
+            (VERIFICATION / 'wasm_memory_state_negative.rs', 8),
+            (VERIFICATION / 'wasm_memory_growth_negative.rs', 9),
+        ]),
+        (VERIFICATION / 'wasm_call_semantics.rs', 206, [
+            (VERIFICATION / 'wasm_call_semantics_negative.rs', 10),
+            (VERIFICATION / 'wasm_call_trace_negative.rs', 6),
+        ]),
+    ]
+    extension_negative_paths = {p for _, _, group in extensions for p, _ in group}
+    negatives = sorted(p for p in VERIFICATION.glob('wasm_*_negative.rs')
+                       if p not in extension_negative_paths)
+    for _, _, group in extensions:
+        for path, minimum_negatives in group:
+            if sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) < minimum_negatives:
+                raise ValueError('missing independent extension negative source obligations: ' + path.name)
     total_negatives = sum(sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) for path in negatives)
     if len(negatives) < 12 or total_negatives < MIN_NEGATIVE_OBLIGATIONS:
         raise ValueError('missing registered negative source files or obligations')
@@ -205,10 +216,9 @@ def proof_suite(args: argparse.Namespace) -> int:
     # Keep the stricter Wasm source minimum distinct from the independent
     # pending-expression model; neither can compensate for the other.
     source_cuts = [(p, p != positive, MIN_SOURCE_OBLIGATIONS) for p in [positive, *negatives]]
-    # Memory-state extension reuses the unchanged core model but has its own
-    # stronger total and exact named negative files; no credit twice.
-    source_cuts.append((memory_state_positive, False, 179))
-    source_cuts.extend((path, True, 179) for path, _ in memory_state_negatives)
+    for path, minimum, group in extensions:
+        source_cuts.append((path, False, minimum))
+        source_cuts.extend((negative, True, minimum) for negative, _ in group)
     source_cuts.extend([(pending_positive, False, MIN_PENDING_OBLIGATIONS), (pending_negative, True, MIN_PENDING_OBLIGATIONS)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()

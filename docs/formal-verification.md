@@ -658,8 +658,14 @@ artifacts that are supported by this proof; use `--op i32_div_s
 i64_div_s` to select the signed fixture suite.
 
 Signed `wrapping_rem` remains unsupported by the pinned Verus version.
-Its preparation for a separately scoped bounded Kani check is described
-in `verification/kani/signed_rem.md`. Native polling, general
+A separately scoped actual bounded Kani check of the two signed
+remainder dispatchers succeeded, 292 properties and five reachability
+covers per operator, four exact negative models each, in
+[Hosted run 52992335212](https://github.com/mkusaka/igata/actions/runs/52992335212).
+This is the expressly bounded operand domain, not a full signed-range
+deductive proof. See `verification/kani/signed_rem.md` and the exact
+`verification/kani_signed_rem_hosted_evidence.json` receipts.
+Native polling, general
 dispatch/linking and all other opcodes remain distinct proof obligations.
 
 ### Actual integer comparisons and width conversions

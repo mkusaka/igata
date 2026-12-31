@@ -1,0 +1,85 @@
+{
+  "status": "verified_independent_integer_call_semantics",
+  "scope": "pure resolved guest direct/tail activation, return/trap and resulting extended store, finite-step source composition and one exact setter trace; conditional tail-vs-direct-return layout; no actual compiler/native ABI, reference or host semantics asserted",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+      "verified": 161,
+      "negative_rejections_historical": 61,
+      "historical_receipt": "verification/wasm_control_bulk_evidence.json"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1",
+      "composed_verified": 179,
+      "extra_negative_rejections_historical": 17,
+      "historical_receipt": "verification/wasm_memory_state_evidence.json"
+    }
+  },
+  "new_verified_obligations": 27,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_call_semantics.rs"
+    ],
+    "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7",
+    "verified": 206,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit 1 and exact expected number of postcondition-not-satisfied diagnostics; zero other errors excluding aggregate abort, no timeout/unknown accepted",
+  "negative_intended_rejections_total": 16,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_call_semantics_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_call_semantics_negative.rs"
+      ],
+      "sha256": "ce9f0082acb70f0fdb3dc2d0c32b7d039a8b2d863e563ad5603c8b1f3ebc8571",
+      "verified": 206,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_call_trace_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_call_trace_negative.rs"
+      ],
+      "sha256": "3964bd30eb6b0bc541196e97a6ba076419a084a33807de5b9a1f1c894277328c",
+      "verified": 206,
+      "errors": 6,
+      "exit": 1,
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0
+    }
+  },
+  "specification_references": [
+    "https://webassembly.github.io/spec/core/exec/instructions.html#function-calls",
+    "https://webassembly.github.io/spec/core/valid/instructions.html"
+  ]
+}

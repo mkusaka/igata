@@ -61,5 +61,22 @@ Five synthetic runner tests cover accepted results, raw timeout and
 continuation, wrong assertion/missing cover, undetermined/digest mismatch
 and partial-registry rejection. These tests are not model checks.
 
-The actual Kani results remain **unexecuted locally** until each pinned
-Hosted job finishes and its independent evidence is accepted.
+Kani remains unexecuted locally. The independent actual GitHub Hosted
+[run 52992335212](https://github.com/mkusaka/igata/actions/runs/52992335212)
+at revision `29e89fa6650ace7187aec8d6471127176ea1bcec33502178cfc7b420af0e4483`
+completed both scoped jobs successfully. i32 job 164077798787
+and i64 job 164077798319 each checked **292 properties with five
+satisfied covers**, and all four deliberate negative models per
+operator exited 1 with precisely the named outcome assertion failing,
+also with all five covers satisfied. Both jobs logged the complete
+`bounded_model_check_passed` aggregate with five accepted variants,
+no timeouts/undetermined properties or unexpected failures.
+Kani 0.69.0 / CBMC 6.11.0, generated source hashes, independent job
+metadata and per-variant raw output hashes are recorded in
+`verification/kani_signed_rem_hosted_evidence.json`. Uploaded artifacts
+are IDs 18341420878 (i32) and 18341590694 (i64); raw artifacts remain
+retained in Actions and were not materialized into the local workspace.
+
+This is actual bounded model-check evidence for the domain above, not
+a full-range signed remainder theorem, Verus support, or whole-runtime
+refinement. No ordinary runtime implementation has been changed.

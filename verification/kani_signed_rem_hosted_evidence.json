@@ -1,0 +1,448 @@
+{
+  "run_id": 52992335212,
+  "head_sha": "29e89fa6650ace7187aec8d6471127176ea1bcec33502178cfc7b420af0e4483",
+  "provider": "GitHub Hosted Actions",
+  "kani_version": "Kani Rust Verifier 0.69.0 (standalone); CBMC 6.11.0",
+  "observed_via": "GitHub workflow job status and complete compact receipts in decoded job logs; raw artifacts uploaded, not locally materialized",
+  "scope": "bounded symbolic i8 plus seven boundary values; arbitrary high u32 slot bits for i32, arbitrary u64 fuel and named modeled state; fixed actual signed rem arms and dispatchers only",
+  "operators": {
+    "i32_rem_s": {
+      "job_id": 164077798787,
+      "artifact_id": 18341420878,
+      "artifact_sha256": "7dd36682ec523e0d06a81b168b68125fe1927d560b33729089821f979a5580ff",
+      "generation": {
+        "status": "prepared_not_verified",
+        "compiler_sha256": "fb388644fc81b040e6ddfa15d2b0d0770ae743be61bb5ed0f5f274dca956dc75",
+        "checkout_revision": "29e89fa6650ace7187aec8d6471127176ea1bcec33502178cfc7b420af0e4483",
+        "compiler_source_revision": "29e89fa6650ace7187aec8d6471127176ea1bcec33502178cfc7b420af0e4483",
+        "scope": "fixed signed-rem dispatcher; symbolic i8 plus seven exact boundary alternatives per low operand, symbolic high u32 slot bits for i32, arbitrary u64 fuel/initial scratch/high/global slots and four memory bytes; actual deterministic tick tail only; not full signed range or native host polling/link/execute",
+        "unwind_bound": 64,
+        "covers_expected": 5,
+        "operators": {
+          "i32_rem_s": {
+            "wat_sha256": "860b2e6f27d44af33cc88f10616cb2ace80542658a9c6c040b76cf92bc337048",
+            "part_sha256": "222850ff3693dbcbae22e5580c5e0ad281f4d9659b8f61b82af71358baa3a483",
+            "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+            "lib_sha256": "2e9a52e4d7231a34505130c17d4f5bee190f0d41aae0f9d3be73edeec58b822e",
+            "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+            "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+            "selected_native_projection_sha256": "95cfb7d5db1c04202a1d1be6f08dd72fcdfe5ef9fe5dff2e50d281a7c3c98877",
+            "actual_dispatch_sha256": "f50a1cd5ca34022f5ba178cde4beb47a70367b78a20e96f95e71e6e34a95d62b",
+            "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+            "actual_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+            "finite_cases_per_edition": 972,
+            "candidates": {
+              "positive.rs": "badbd71250a10cedc7f4fed44422f60574dc77242b35d5f92dae5f299bbc1366",
+              "wrong_value.rs": "0407efc794ea8ea372056f33973d8fd826d1645ee43d86a107b246f459f6f3c7",
+              "wrong_zero.rs": "b3cba552f71947726cfe30a17e121d4fb61f8634806a2dd508c7f7bc71f6e151",
+              "wrong_overflow_pair.rs": "98716d399a646e2a575fde4ba8b4caa341612984cf73475f93c6a9caea54ab18",
+              "wrong_fuel.rs": "8cd3cb49873347335a70d84ab317642ff63e91847142ed76b97d64ada785c951"
+            },
+            "ordinary": {
+              "positive": {
+                "2015": {
+                  "exit": 0,
+                  "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79"
+                },
+                "2024": {
+                  "exit": 0,
+                  "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79"
+                }
+              },
+              "wrong_value": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "0adb9ea4db1cf864a54694d06b75ba3e06d353722e483b23c6115b54288c9282"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "5e73976f131b01f1ebff6b00f067b8794178db4944d6e2b1c9f3a61b48344a8a"
+                }
+              },
+              "wrong_zero": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "f940b34dd015ecc362389415ea2182ba12293cfb1243932b3bf635464a0631f8"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "6cf983004d09fecf05f61b36b81e935a90c73e80517bf063c567e1d74e368a05"
+                }
+              },
+              "wrong_overflow_pair": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "f6c28f2594bde3d91f3bfcd1560642866733420e0c1e6c493a66a8c59fcf1fe9"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "b947369a7bfa4cf46a808c923c27f2b9912397ba014af7eb765f0eb8fb58d3a7"
+                }
+              },
+              "wrong_fuel": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "dad44d02eb7509648acaf30b2d0704120ea94e38a66d2008eb5c02a80e8e803d"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "c7c8760836987ab202f2434d13942209d697e442ad53c780543f2229762eeb82"
+                }
+              }
+            }
+          }
+        }
+      },
+      "receipts": {
+        "positive": {
+          "operator": "i32_rem_s",
+          "variant": "positive",
+          "candidate_sha256": "badbd71250a10cedc7f4fed44422f60574dc77242b35d5f92dae5f299bbc1366",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "positive",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 0,
+          "raw_log_sha256": "746f873a3c315974c33cafb4e8da5601612268b066f4536d9f92cf348bf0e257",
+          "raw_log_bytes": 85406,
+          "result": {
+            "exit": 0,
+            "properties": 292,
+            "failures": [],
+            "covers_satisfied": 5,
+            "log_sha256": "746f873a3c315974c33cafb4e8da5601612268b066f4536d9f92cf348bf0e257"
+          }
+        },
+        "wrong_value": {
+          "operator": "i32_rem_s",
+          "variant": "wrong_value",
+          "candidate_sha256": "0407efc794ea8ea372056f33973d8fd826d1645ee43d86a107b246f459f6f3c7",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "c38fd38a704d295a5cd6cf1d5c45c546b88d524c728e7fc97374113b8b09b699",
+          "raw_log_bytes": 86260,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "c38fd38a704d295a5cd6cf1d5c45c546b88d524c728e7fc97374113b8b09b699"
+          }
+        },
+        "wrong_zero": {
+          "operator": "i32_rem_s",
+          "variant": "wrong_zero",
+          "candidate_sha256": "b3cba552f71947726cfe30a17e121d4fb61f8634806a2dd508c7f7bc71f6e151",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "7f264c2f7b8e4b6586957788a63880dddf10e734945cce4e91acb48a84868785",
+          "raw_log_bytes": 85891,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "7f264c2f7b8e4b6586957788a63880dddf10e734945cce4e91acb48a84868785"
+          }
+        },
+        "wrong_overflow_pair": {
+          "operator": "i32_rem_s",
+          "variant": "wrong_overflow_pair",
+          "candidate_sha256": "98716d399a646e2a575fde4ba8b4caa341612984cf73475f93c6a9caea54ab18",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "3b17083706e637967dff9aa5f94c04914ae4969525d9eb29d80ead05559afc66",
+          "raw_log_bytes": 87680,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "3b17083706e637967dff9aa5f94c04914ae4969525d9eb29d80ead05559afc66"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i32_rem_s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "8cd3cb49873347335a70d84ab317642ff63e91847142ed76b97d64ada785c951",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "db2ac33bd20b4bb3ec92111d8d6ce12758f4384d59e512449bae5aa889c00d53",
+          "raw_log_bytes": 85137,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "db2ac33bd20b4bb3ec92111d8d6ce12758f4384d59e512449bae5aa889c00d53"
+          }
+        }
+      },
+      "aggregate": {
+        "status": "bounded_model_check_passed",
+        "selected": 5,
+        "failures": []
+      },
+      "conclusion": "success"
+    },
+    "i64_rem_s": {
+      "job_id": 164077798319,
+      "artifact_id": 18341590694,
+      "artifact_sha256": "b4a57a25cccd0c5f81af7c25d0aa66602a374b5014d5bcf8f186b425dbb8ada6",
+      "generation": {
+        "status": "prepared_not_verified",
+        "compiler_sha256": "fb388644fc81b040e6ddfa15d2b0d0770ae743be61bb5ed0f5f274dca956dc75",
+        "checkout_revision": "29e89fa6650ace7187aec8d6471127176ea1bcec33502178cfc7b420af0e4483",
+        "compiler_source_revision": "29e89fa6650ace7187aec8d6471127176ea1bcec33502178cfc7b420af0e4483",
+        "scope": "fixed signed-rem dispatcher; symbolic i8 plus seven exact boundary alternatives per low operand, symbolic high u32 slot bits for i32, arbitrary u64 fuel/initial scratch/high/global slots and four memory bytes; actual deterministic tick tail only; not full signed range or native host polling/link/execute",
+        "unwind_bound": 64,
+        "covers_expected": 5,
+        "operators": {
+          "i64_rem_s": {
+            "wat_sha256": "35eecb093beba9d429996555bc01113b442faeece090ca88f887f6f7be004219",
+            "part_sha256": "d670f4b609ef35b0d75aaded1668a4d194d5bc0089ae3f509d0040c4304dae6a",
+            "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+            "lib_sha256": "8d6f62bc4dbe109778f405b8a7e2cf84c6d5e8a8cdc59d245d21c4fb6736c30d",
+            "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+            "actual_native_binary_body_sha256": "b8f4634e1b15298e7eb31b48c3acac13affa96499cf1e64f27dbf22d0e5cc908",
+            "selected_native_projection_sha256": "953819009b77c001e6d405864f67a3945727f19e24049c6508ee243a42a737eb",
+            "actual_dispatch_sha256": "fe4eded3ff9b728649373e93b5dae9129752902ac4a605b2d6688bf65e761cd6",
+            "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+            "actual_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+            "finite_cases_per_edition": 486,
+            "candidates": {
+              "positive.rs": "1635cd7bf16e8c1fc17d4c3ae715cd38ff61c6e83090f17bb9f43595769df220",
+              "wrong_value.rs": "44086a51d6dffa217127f1128d6a588d69370ef3471c1f70d19a6a85dd2f0206",
+              "wrong_zero.rs": "240bbd810295735ad02d906f5a5d62e3f5c5640094ba0752280772f082baf8e9",
+              "wrong_overflow_pair.rs": "142e7986898d7b32a9195ef8fca05b312ef4997332d70bfe5edc767f772a19d9",
+              "wrong_fuel.rs": "5b8d094433bf4c4519807e0f0e12eab99285985e631e2c7fb48b4dae198346dc"
+            },
+            "ordinary": {
+              "positive": {
+                "2015": {
+                  "exit": 0,
+                  "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79"
+                },
+                "2024": {
+                  "exit": 0,
+                  "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79"
+                }
+              },
+              "wrong_value": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "790a5323ce0acecf964cee5772d9e6d8ece6c7e952b9836d986441994cc20ae1"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "4343cd5be285af05f6296609137a89e51935bd82145441c373acfed35063f63c"
+                }
+              },
+              "wrong_zero": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "cc23b301fe75a875f9848aea2050acb1bb600cdc6988ffb842c8285cc9ee6402"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "9b0001b4d266f09946ca3c77f12b49496d66eacee2b9992c22de0db2a9e66dbd"
+                }
+              },
+              "wrong_overflow_pair": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "39e1a77478613a4e0bc52ffe4e60d713050d252fb9aeb13b6e83fe8db6d4790b"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "710e91984243e48061cc5cae1fbe10531dbe01b2d7d34139cd632a745fdd7836"
+                }
+              },
+              "wrong_fuel": {
+                "2015": {
+                  "exit": 101,
+                  "log_sha256": "b7646e39dd1da99e7b300678065f721b38e23c41d46137f863cf572ba2bd1404"
+                },
+                "2024": {
+                  "exit": 101,
+                  "log_sha256": "dc6f2815778643b4e2a8ad127e148374d3054c80e8e1bfa8c92f4871e083c1f5"
+                }
+              }
+            }
+          }
+        }
+      },
+      "receipts": {
+        "positive": {
+          "operator": "i64_rem_s",
+          "variant": "positive",
+          "candidate_sha256": "1635cd7bf16e8c1fc17d4c3ae715cd38ff61c6e83090f17bb9f43595769df220",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "positive",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 0,
+          "raw_log_sha256": "9dd9c92cc0b8319690e9e5165f05f02f8d365e01e55f617bf64c5bd5298a54ce",
+          "raw_log_bytes": 85402,
+          "result": {
+            "exit": 0,
+            "properties": 292,
+            "failures": [],
+            "covers_satisfied": 5,
+            "log_sha256": "9dd9c92cc0b8319690e9e5165f05f02f8d365e01e55f617bf64c5bd5298a54ce"
+          }
+        },
+        "wrong_value": {
+          "operator": "i64_rem_s",
+          "variant": "wrong_value",
+          "candidate_sha256": "44086a51d6dffa217127f1128d6a588d69370ef3471c1f70d19a6a85dd2f0206",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "61ad44203012f456150add8c189a590a4b3dc4f1d80dc986504002b937355f71",
+          "raw_log_bytes": 86061,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "61ad44203012f456150add8c189a590a4b3dc4f1d80dc986504002b937355f71"
+          }
+        },
+        "wrong_zero": {
+          "operator": "i64_rem_s",
+          "variant": "wrong_zero",
+          "candidate_sha256": "240bbd810295735ad02d906f5a5d62e3f5c5640094ba0752280772f082baf8e9",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "1245cf7477d922e3422afe6068072f27d752de88b1c897940b43cb164b7d5e2a",
+          "raw_log_bytes": 85690,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "1245cf7477d922e3422afe6068072f27d752de88b1c897940b43cb164b7d5e2a"
+          }
+        },
+        "wrong_overflow_pair": {
+          "operator": "i64_rem_s",
+          "variant": "wrong_overflow_pair",
+          "candidate_sha256": "142e7986898d7b32a9195ef8fca05b312ef4997332d70bfe5edc767f772a19d9",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "21c513cb71eeb3ac3406db365fa1dac33d3f672045310c97dc286a9d5e505a5a",
+          "raw_log_bytes": 87669,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "21c513cb71eeb3ac3406db365fa1dac33d3f672045310c97dc286a9d5e505a5a"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_rem_s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "5b8d094433bf4c4519807e0f0e12eab99285985e631e2c7fb48b4dae198346dc",
+          "status": "accepted",
+          "timeout_seconds": 180,
+          "expected_outcome": "intended_negative",
+          "expected_covers": 5,
+          "required_labels": [
+            "igata_signed_rem_dispatch_outcome",
+            "igata_signed_rem_unrelated_state"
+          ],
+          "exit": 1,
+          "raw_log_sha256": "8a0bda8711bba331cf6095d68bef0af62328d24b182008d0885b15e2fa32915a",
+          "raw_log_bytes": 85132,
+          "result": {
+            "exit": 1,
+            "properties": 292,
+            "failures": [
+              "\"\"igata_signed_rem_dispatch_outcome\"\""
+            ],
+            "covers_satisfied": 5,
+            "log_sha256": "8a0bda8711bba331cf6095d68bef0af62328d24b182008d0885b15e2fa32915a"
+          }
+        }
+      },
+      "aggregate": {
+        "status": "bounded_model_check_passed",
+        "selected": 5,
+        "failures": []
+      },
+      "conclusion": "success"
+    }
+  }
+}
