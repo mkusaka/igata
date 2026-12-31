@@ -1,0 +1,40 @@
+{
+  "status": "prepared_not_executed",
+  "scope": "One standard public Ubuntu native x86_64 musl actual test matrix, no PT_INTERP/DT_NEEDED ELF gate, pinned Rust native host and actual musl target, exact opt-in native simd/flex/callback/snapshot/lib tests plus independently linked actual generated musl callback guest. Node reference host glibc, not musl evidence. Existing cross-check unchanged.",
+  "runner_reference": "https://docs.github.com/en/actions/reference/runners/github-hosted-runners",
+  "node_reference": "https://nodejs.org/en/blog/release/v22.23.5",
+  "node_archive_sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8",
+  "toolchain_release": "1.101.0",
+  "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+  "target": "x86_64-unknown-linux-musl",
+  "actual_musl_tools_version": "record exact Ubuntu package/source/version at execution; no assertion before setup",
+  "synthetic": {
+    "valid_static_pie": 1,
+    "negative_controls": 8,
+    "result": "passed",
+    "first_attempt": "synthetic p_memsz rather than p_filesz bounds mutation was not rejected; corrected mutation offset only, actual ELF parser unchanged and full synthetic suite reran"
+  },
+  "local_actual_negative_elf_controls": [
+    {
+      "identity": "true",
+      "sha256": "b381cc8c55ec524b9fa92897f0882e855357468b4a763519cec47e05994d61ff",
+      "readelf_sha256": "5827fcee18070bed049d08014f87369de2dd1713181cef97047e024ea076a5ce",
+      "actual_interpreter_present": true,
+      "rejected": "dynamic ELF interpreter present"
+    },
+    {
+      "identity": "igata",
+      "sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+      "readelf_sha256": "1106d0e2927e8da36f743f76b045d3511f2610b02270c37dfde4885030df333a",
+      "actual_interpreter_present": true,
+      "rejected": "dynamic ELF interpreter present"
+    }
+  ],
+  "source_sha256": {
+    "scripts/linux-musl-check.py": "d703fa7de234586161b77f5ff1e8cc3f99c967090962417ea5a15ca0ee707942",
+    "scripts/test-linux-musl-check.py": "2a096f60f557915e43ded8ea463d7550b2a7a36ec4e4a5d7bb382b892d72fb80",
+    ".github/workflows/linux-musl.yml": "d3f6f40ef166254c43bf4fae5981bc302b870dc326ebbb9ea6aa4658e0da3549",
+    "scripts/windows-native-check.py": "81088a2a60caaa2f6ac3ece928ceeec6b14085353f318d52909b58ea744856d8"
+  },
+  "actual_native": false
+}

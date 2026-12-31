@@ -1,6 +1,7 @@
 """Synthetic parser controls only; not native Windows execution."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -45,7 +46,18 @@ class Gate(unittest.TestCase):
             def encoded(items):return "\n".join(json.dumps(row) for row in items)
             tests,compiler=native.build_artifacts(encoded(rows),root,0xaa64)
             self.assertEqual(set(tests),native.TEST_TARGETS)
-            self.assertEqual(compiler,root/"compiler.exe")
+            expected=(root/"compiler.exe").resolve(strict=True)
+            self.assertEqual(compiler,expected)
+            self.assertTrue(compiler.samefile(root/"compiler.exe"))
+            # A lexical alias is not a different executable identity. The
+            # real Windows temp directory can use an 8.3 short path.
+            alias=root/"alias.exe";os.link(expected,alias)
+            self.assertTrue(alias.samefile(compiler))
+            unrelated=root/"unrelated.exe";unrelated.write_bytes(hdr)
+            self.assertFalse(unrelated.samefile(compiler))
+            if os.name != "nt":
+                alias_dir=root/"lexical-alias";alias_dir.symlink_to(root,target_is_directory=True)
+                self.assertEqual((alias_dir/"compiler.exe").resolve(strict=True),expected)
             for bad in (rows[:-1],rows[1:],rows+[rows[0]]):
                 with self.assertRaises(ValueError):native.build_artifacts(encoded(bad),root,0xaa64)
             with self.assertRaises(ValueError):native.build_artifacts(encoded(rows),root,0x8664)

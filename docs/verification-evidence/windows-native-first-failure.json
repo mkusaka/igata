@@ -1,0 +1,35 @@
+{
+  "status": "initial_native_windows_gate_failed_before_compile",
+  "run_id": 53012827003,
+  "source_revision": "d5d4d7ab5e1783daba804297d21e3cbc76dc474bd84a37074ff27d9ca37a4696",
+  "scope": "Both fixed native toolchain preparations succeeded, then synthetic assertion equality failed on the same canonical vs 8.3 short directory spelling before actual test build. No generated executable or actual test outcome. Both terminal jobs, no result artifact uploaded.",
+  "jobs": [
+    {
+      "architecture": "x64",
+      "job_id": 164146657111,
+      "conclusion": "failure",
+      "native_setup": "success",
+      "node": "v22.23.5 win32 x64",
+      "rustc_host": "x86_64-pc-windows-msvc",
+      "decoded_log_bytes": 25831,
+      "decoded_log_sha256": "1c08ca7684917dba828aa4c2a86283df40e49ec3731a8568687678375bafb85d"
+    },
+    {
+      "architecture": "arm64",
+      "job_id": 164146656764,
+      "conclusion": "failure",
+      "native_setup": "success",
+      "node": "v22.23.5 win32 arm64",
+      "rustc_host": "aarch64-pc-windows-msvc",
+      "decoded_log_bytes": 25950,
+      "decoded_log_sha256": "196ce9d1fff77419dc33c1db0c4d80dc9a0e278ff13dddd0f7de548f669bb8ac"
+    }
+  ],
+  "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+  "exact_failure": "FAIL: test_actual_artifact_inventory; line 48 self.assertEqual(compiler,root/\"compiler.exe\"); WindowsPath(.../runneradmin/.../compiler.exe) != WindowsPath(.../RUNNER~1/.../compiler.exe). Two other synthetic test cases passed per lane.",
+  "old_synthetic_sha256": "a4723bef504a5b93b2b38658702c6c1c9feb68df466acb7ffc72e3d952cf09e4",
+  "corrected_synthetic_sha256": "14e8423be072eed84a63c8e69e2fda29004b66d681993c545b3b6b3579ad3778",
+  "actual_gate_unchanged_sha256": "81088a2a60caaa2f6ac3ece928ceeec6b14085353f318d52909b58ea744856d8",
+  "workflow_unchanged_sha256": "6e6da902f7f426afb4e873de398d4531985e37c677c321ee091370c944dd546a",
+  "correction": "Expected existing file canonicalized resolve(strict=True), samefile checks for old alias and distinct file; positive hardlink and non-Windows symlink lexical alias controls. Neither native PE, root containment, actual test inventory, pinned versions nor offline requirements changed. One scoped retry authorized. Actual tests still unverified."
+}
