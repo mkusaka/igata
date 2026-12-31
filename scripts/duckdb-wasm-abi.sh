@@ -5,8 +5,10 @@ run_feature=0
 relocations=0
 query_abi=0
 query_check=0
+constructors=0
 forward=0
 case ${1:-} in
+    --run-constructors) constructors=1; shift ;;
     --run-relocations) run_feature=1; relocations=1; shift ;;
     --run-feature) run_feature=1; shift ;;
     --check-forwarded-query) query_check=1; forward=1; shift ;;
@@ -14,7 +16,7 @@ case ${1:-} in
     --query-abi) query_abi=1; shift ;;
 esac
 if [[ $# != 1 ]]; then
-    printf 'Usage: %s [--run-feature|--run-relocations|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
+    printf 'Usage: %s [--run-feature|--run-relocations|--run-constructors|--query-abi|--check-query|--check-forwarded-query] duckdb-wasm-1.32.0.tgz\n' "${0##*/}" >&2
     exit 2
 fi
 
@@ -53,6 +55,23 @@ verify().catch(error => {
 JS
 
 tar -xOf "$archive" package/dist/duckdb-mvp.wasm > "$wasm"
+if (( constructors )); then
+    node "$repo/scripts/workloads/duckdb-reference.cjs" --capture-constructors "$work" "$archive"
+    node "$repo/scripts/workloads/duckdb-link-fixture.cjs" "$archive" "$work"
+    args=(--entry __wasm_apply_data_relocs --entry __wasm_call_ctors)
+    while IFS= read -r field; do
+        args+=(--forward-invoke "$field")
+    done < "$work/ctor-invokes"
+    "$bin" compile "$wasm" --split-crates 256 --jobs 1 -o "$work/guest" "${args[@]}"
+    mkdir -p "$work/guest/tests"
+    cp "$work"/{loader.tsv,linked.tsv,before-ctors-bindings.tsv,after-ctors-bindings.tsv,guest-slots.tsv,ctor-host-calls.tsv} "$work/guest/tests/"
+    mv "$work"/{before-ctors.bin,after-ctors.bin} "$work/guest/tests/"
+    cp "$repo/scripts/workloads/"{duckdb-constructors.rs,duckdb-init-host.rs,duckdb-loader-host.rs,duckdb-table-fixture.rs} "$work/guest/tests/"
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 "${CARGO:-cargo}" test \
+        --offline -j1 --manifest-path "$work/guest/Cargo.toml" --test duckdb-constructors
+    exit
+fi
+
 if (( query_abi || query_check )); then
     node "$repo/scripts/workloads/duckdb-query-abi.cjs" "$wasm"
     if (( query_check )); then

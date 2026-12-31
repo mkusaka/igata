@@ -12,7 +12,7 @@ function engineImports(wasm, module) {
     return Array.from(wasm.Module.imports(module), ({ module, name, kind }) => ({ module, name, kind }));
 }
 
-function traceLoader(browser, bytes, output, relocations, tableOutput, linkedOutput) {
+function traceLoader(browser, bytes, output, relocations, tableOutput, linkedOutput, constructorCapture) {
     const wasm = runInContext('WebAssembly', browser);
     const declarations = moduleImports(bytes);
     const counts = new Map();
@@ -85,8 +85,8 @@ function traceLoader(browser, bytes, output, relocations, tableOutput, linkedOut
         writeFileSync(path, lines.join('\n') + '\n', { flag: 'wx' });
     }
 
-    let relocated = false;
-    if (relocations || tableOutput || linkedOutput) {
+    let relocated = false, constructed = false;
+    if (relocations || tableOutput || linkedOutput || constructorCapture) {
         const instantiate = wasm.instantiateStreaming;
         wasm.instantiateStreaming = async (...args) => {
             const { module, instance } = await instantiate(...args);
@@ -124,13 +124,46 @@ function traceLoader(browser, bytes, output, relocations, tableOutput, linkedOut
                 relocated = true;
                 return result;
             };
+            if (constructorCapture) {
+                // Observe the internal constructor export itself. Do not
+                // wrap public guest exports or change the loader's other
+                // function identities and registrations.
+                const constructors = instance.exports.__wasm_call_ctors;
+                assert.equal(typeof constructors, 'function');
+                const capture = name => writeFileSync(
+                    join(constructorCapture.dir, name), new Uint8Array(memory.buffer), { flag: 'wx' },
+                );
+                exports.__wasm_call_ctors = (...params) => {
+                    assert.ok(relocated, 'Worker constructors ran before data relocation');
+                    assert.ok(!constructed, 'Worker called constructors twice');
+                    // Emscripten calls its runtime callbacks with a JS
+                    // argument. Forward it unchanged; the zero-parameter
+                    // Wasm export itself ignores the extra JS argument.
+                    saveBindings(join(constructorCapture.dir, 'before-ctors-bindings.tsv'), true);
+                    capture('before-ctors.bin');
+                    constructorCapture.phase('constructors');
+                    let result;
+                    try {
+                        result = constructors(...params);
+                    } finally {
+                        constructorCapture.phase('worker initialization');
+                    }
+                    saveBindings(join(constructorCapture.dir, 'after-ctors-bindings.tsv'), true);
+                    capture('after-ctors.bin');
+                    constructed = true;
+                    return result;
+                };
+            }
             return { module, instance: { exports } };
         };
     }
 
     return () => {
         assert.ok(streamed, 'The DuckDB worker did not stream the pinned module');
-        if (relocations || tableOutput || linkedOutput) assert.ok(relocated, 'Worker did not apply data relocations');
+        if (relocations || tableOutput || linkedOutput || constructorCapture) {
+            assert.ok(relocated, 'Worker did not apply data relocations');
+        }
+        if (constructorCapture) assert.ok(constructed, 'Worker did not run constructors');
         if (output) saveBindings(output, false);
         let changedFunctions = 0;
         for (const [name, { kind, item, initial }] of bindings) {
@@ -147,13 +180,15 @@ function traceLoader(browser, bytes, output, relocations, tableOutput, linkedOut
     };
 }
 
-function traceImportCalls(browser, bytes, destination, slotsOutput, probeFeature = true) {
+function traceImportCalls(browser, bytes, destination, slotsOutput, countsOutput, probeFeature = true, splitConstructors = false) {
     const wasm = runInContext('WebAssembly', browser);
     const declarations = moduleImports(bytes);
     const functions = new Set(declarations.filter(({ kind }) => kind === 'function')
         .map(({ module, name }) => `${module}.${name}`));
     const phases = new Map([
-        'core start', 'feature export', 'worker initialization', 'connect', 'first query', 'disconnect',
+        'core start', 'feature export', 'worker initialization',
+        ...(splitConstructors ? ['constructors'] : []),
+        'connect', 'first query', 'disconnect',
     ].map(name => [name, new Map()]));
     const instantiate = wasm.instantiateStreaming;
     const slots = new Map([...phases.keys()].map(name => [name, new Map()]));
@@ -244,12 +279,12 @@ function traceImportCalls(browser, bytes, destination, slotsOutput, probeFeature
                 });
                 writeFileSync(slotsOutput, JSON.stringify(report) + '\n', { flag: 'wx' });
             }
-            for (const [name, counts] of phases) {
-                const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
-                console.log('Direct Wasm import calls', JSON.stringify({
-                    phase: name, total, counts: Object.fromEntries(counts),
-                }));
-            }
+            const report = [...phases].map(([phase, counts]) => ({
+                phase, total: [...counts.values()].reduce((sum, count) => sum + count, 0),
+                counts: Object.fromEntries(counts),
+            }));
+            for (const phase of report) console.log('Direct Wasm import calls', JSON.stringify(phase));
+            if (countsOutput) writeFileSync(countsOutput, JSON.stringify(report) + '\n', { flag: 'wx' });
         },
     };
 }
@@ -283,7 +318,8 @@ function observeNumericThrows(browser) {
 
 async function main(args) {
     const relocations = args[0] === '--capture-relocations' ? args.splice(1, 1)[0] : undefined;
-    const linking = args[0] === '--capture-linking' ? args.splice(1, 1)[0] : undefined;
+    const constructorDir = args[0] === '--capture-constructors' ? args.splice(1, 1)[0] : undefined;
+    const linking = constructorDir || (args[0] === '--capture-linking' ? args.splice(1, 1)[0] : undefined);
     const output = relocations ? join(relocations, 'loader.tsv')
         : linking ? join(linking, 'loader.tsv')
         : args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
@@ -294,6 +330,7 @@ async function main(args) {
     const invokes = linking ? join(linking, 'invokes')
         : args[0] === '--capture-invokes' ? args.splice(1, 1)[0] : undefined;
     const slotsOutput = linking ? join(linking, 'invoke-slots.json') : undefined;
+    const countsOutput = linking ? join(linking, 'import-calls.json') : undefined;
     const inventory = args[0] === '--trace-import-calls' || Boolean(invokes);
     const arrowOutput = relocations ? join(relocations, 'duckdb-sum.arrow')
         : linking ? join(linking, 'duckdb-sum.arrow')
@@ -301,7 +338,7 @@ async function main(args) {
     const errorRecovery = args[0] === '--check-error-recovery';
     const [archive, ...rest] = trace || inventory || arrowOutput || errorRecovery ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--capture-linking DIR|--capture-table FILE|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE|--check-error-recovery] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--capture-linking DIR|--capture-constructors DIR|--capture-table FILE|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE|--check-error-recovery] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -328,9 +365,15 @@ async function main(args) {
             }
         },
     });
-    const reportBindings = trace ? traceLoader(browser, wasm, output, relocations, tableOutput, linkedOutput) : undefined;
+    let calls;
+    const constructorCapture = constructorDir ? { dir: constructorDir, phase: name => calls.setPhase(name) } : undefined;
+    const reportBindings = trace
+        ? traceLoader(browser, wasm, output, relocations, tableOutput, linkedOutput, constructorCapture)
+        : undefined;
     const numericThrows = errorRecovery ? observeNumericThrows(browser) : undefined;
-    const calls = inventory ? traceImportCalls(browser, wasm, invokes, slotsOutput, !linking) : undefined;
+    calls = inventory
+        ? traceImportCalls(browser, wasm, invokes, slotsOutput, countsOutput, !linking, Boolean(constructorDir))
+        : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
     runInContext(member(filename).toString('utf8'), browser, { filename });

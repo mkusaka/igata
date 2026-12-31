@@ -220,6 +220,79 @@ The relocation command with full memory snapshots was not rerun with
 this observer revision. Generated Rust constructors and real SQL are
 still not verified.
 
+## Constructor replay
+
+For the pinned archive, capture the official worker immediately before
+and after `__wasm_call_ctors`, then derive a checked loader fixture:
+
+```sh
+mkdir new-constructor-capture
+node scripts/workloads/duckdb-reference.cjs --capture-constructors new-constructor-capture duckdb-wasm-1.32.0.tgz
+node scripts/workloads/duckdb-link-fixture.cjs duckdb-wasm-1.32.0.tgz new-constructor-capture
+node --test scripts/workloads/test-duckdb-table-map.cjs scripts/workloads/test-duckdb-link-fixture.cjs
+```
+
+The constructor-only phase separates direct imports from other worker
+initialization. It observes 544 calls: 501 through ten scalar invoke
+wrappers, all targeting initial table indices, and 43 direct non-invoke
+host calls using twelve names. The checked fixture distinguishes 27,184
+appended guest function indices from 277 GOT-labelled slots. It rejects
+unknown or ambiguous identities and constructor wrapper counts that do
+not match the recorded initial slots. Loader binding order and values
+are compared to the official instance.
+
+A minimal constructor host registers observed bounded Embind type
+metadata and supplies the pinned worker's static program name and
+WASI environment. It deliberately does not implement general JS/Embind
+object conversion, filesystem access, or unobserved calls. Unsupported
+calls fail explicitly. `test-duckdb-constructor-host.sh` translates and
+executes a small independent guest to check these host services and
+unknown-call rejection. A local ordinary Rust 1.101.0 run returned eight
+passed, zero failed, including the six bounded host/fixture unit tests
+and two adapter tests; Node fixture tests returned eight passed.
+
+On Linux x86-64, the updated official worker capture returned exit 0 in
+4.337 s with 485,624 KiB maximum child RSS. Both constructor memory
+snapshots are 16,777,216 bytes; 7,371 bytes changed. The pre-constructor
+snapshot also matches the earlier relocated-memory capture. The linked,
+pre- and post-constructor imported bindings (287 rows) are identical,
+SHA-256 `4b77b7e5f8f7609828d8cc1decf7d2fe73ce3ca93425350f02de81bf436a606d`.
+The before and after memory SHA-256 values are respectively
+`514070325ebdb61938fec8cebe0c6785d1ca6d364587c2a5e82c0c4a95ef8129`
+and `a75394070831ea8c784d96f44e7323b90a29b545621d19b9db3c6c10cc3a1c58`.
+These are reference observations, not measurements of translated Rust.
+
+Use the actual generated test, independently of the small adapter test:
+
+```sh
+bash scripts/duckdb-wasm-abi.sh --run-constructors duckdb-wasm-1.32.0.tgz
+```
+
+It translates relocation and constructor entry points with the ten
+observed wrappers, restores all checked guest function identities and
+linked imported binding values, executes both exports, and compares the
+before/after memory, imported globals, table size and memory size, and
+direct host-call counts. The snapshots are only assertion inputs; they
+are never written into guest memory. GOT-labelled slots without a
+validated host implementation remain null. No host result is invented
+for an unsupported call.
+
+Using the same compiler source as `93bfdeb` and binary SHA-256
+`8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7`,
+the local generation-only test completed in 30.974 s, maximum
+child RSS 132,020 KiB, 2,047 files and 378,968,890 bytes, split over 256
+crate groups. Separately, the full constructor test harness type-checked
+against a small split-generated crate with the same generated public API
+(`cargo check --test duckdb-constructors`, 0.79 s, exit 0). The full
+generated Cargo build and actual DuckDB constructor equivalence test
+were not run locally because the available
+workspace could not safely accommodate another large build. The separate
+`constructors` job in the existing DuckDB workflow exercises the large
+probe using a GitHub-hosted runner. Its result is not inferred from
+emission, the small adapter test, or the official worker's success.
+The actual generated open/connect/query/Arrow lifecycle, including GOT
+callbacks and other host functions, remains a separate unfinished task.
+
 ## Checking the query entry points
 
 The ABI workflow runs the query signature check. The two Cargo checks

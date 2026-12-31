@@ -14,6 +14,10 @@ on:
         description: Compare relocated guest memory with the official worker
         type: boolean
         default: false
+      run_constructors:
+        description: Execute generated constructors against the official worker
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -23,6 +27,15 @@ on:
       - scripts/workloads/duckdb-query-abi.cjs
       - scripts/workloads/duckdb-reference.cjs
       - scripts/workloads/duckdb-table-map.cjs
+      - scripts/workloads/duckdb-link-fixture.cjs
+      - scripts/workloads/test-duckdb-link-fixture.cjs
+      - scripts/workloads/duckdb-constructors.rs
+      - scripts/workloads/duckdb-init-host.rs
+      - scripts/workloads/duckdb-loader-host.rs
+      - scripts/workloads/duckdb-constructor-host.wat
+      - scripts/workloads/duckdb-constructor-host-tests.rs
+      - scripts/workloads/test-duckdb-constructor-host.sh
+      - scripts/workloads/duckdb-table-fixture.rs
       - scripts/workloads/test-duckdb-table-map.cjs
       - scripts/workloads/duckdb-relocations.rs
       - scripts/workloads/duckdb-arrow.rs
@@ -36,6 +49,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   inspect:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -44,12 +59,12 @@ jobs:
           persist-credentials: false
       - name: Verify the official archive and check query ABI
         run: |
-          node --test scripts/workloads/test-duckdb-table-map.cjs
+          node --test scripts/workloads/test-duckdb-table-map.cjs scripts/workloads/test-duckdb-link-fixture.cjs
           archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
           curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
           bash scripts/duckdb-wasm-abi.sh --query-abi "$archive"
       - name: Run the official DuckDB-Wasm SQL reference
-        if: github.event_name == 'workflow_dispatch' && inputs.run_reference && !inputs.run_feature && !inputs.run_relocations
+        if: github.event_name == 'workflow_dispatch' && inputs.run_reference && !inputs.run_feature && !inputs.run_relocations && !inputs.run_constructors
         run: node scripts/workloads/duckdb-reference.cjs "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
       - name: Build the compiler
         run: |
@@ -58,6 +73,10 @@ jobs:
           rustup default stable
           node --version
           cargo build --locked --release --bin igata
+      - name: Test the small generated constructor host
+        env:
+          IGATA_BIN: target/release/igata
+        run: bash scripts/workloads/test-duckdb-constructor-host.sh
       - name: Verify the package and translate the feature flags export
         env:
           CARGO_PROFILE_DEV_DEBUG: "0"
@@ -74,3 +93,27 @@ jobs:
             args+=(--run-feature)
           fi
           bash scripts/duckdb-wasm-abi.sh "${args[@]}" "$archive"
+  constructors:
+    permissions:
+      contents: read
+    if: github.event_name == 'push' || inputs.run_constructors
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare compiler and pinned reference
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold
+          rustup default stable
+          cargo build --locked --release --bin igata
+          archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
+          curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
+      - name: Execute generated relocations and constructors
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+          IGATA_BIN: target/release/igata
+        run: bash scripts/duckdb-wasm-abi.sh --run-constructors "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
