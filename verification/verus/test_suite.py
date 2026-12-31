@@ -192,7 +192,7 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError): checked_summary(1,projected.replace('5 errors','4 errors',1),path,path.read_text(),True,11)
 
     def test_historical_executable_mutant_names_and_exact_spans(self):
-        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs','w03_span_negative.rs'})
+        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs','w03_debit_negative.rs','w03_span_negative.rs','w03_number_negative.rs'})
         path = VERIFICATION/'w03_discriminant_negative.rs'
         source = path.read_text()
         doc = json.loads((VERIFICATION/'w03_discriminant_evidence.json').read_text())
@@ -254,14 +254,14 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
             raw=base64.b64decode(x['raw_logs']['negative.log']['content'],validate=True).decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
             with self.assertRaises(ValueError):checked_summary(1,projected,path,path.read_text()+'\n',True,num)
-            with self.assertRaises(ValueError):checked_summary(1,projected.replace('6 errors','5 errors',1),path,path.read_text(),True,num)
+            with self.assertRaises(ValueError):checked_summary(1,projected.replace(f'{len(spans)} errors',f'{len(spans)-1} errors',1),path,path.read_text(),True,num)
 
     def test_historical_span_executable_mutation(self):
         path=VERIFICATION/'w03_span_negative.rs';x=json.loads((VERIFICATION/'w03_span_evidence.json').read_text());digest,spans=run_suite.HISTORICAL_EXECUTABLE_NEGATIVES[path.name]
@@ -270,6 +270,15 @@ class Checks(unittest.TestCase):
         self.assertEqual(checked_summary(1,p,path,path.read_text(),True,10)['expected_rejections'],sorted(n for n,_,_ in spans))
         with self.assertRaises(ValueError):checked_summary(1,p.replace(':13:13',':13:14',1),path,path.read_text(),True,10)
         with self.assertRaises(ValueError):checked_summary(1,p.replace('10 verified','9 verified',1),path,path.read_text(),True,10)
+
+    def test_historical_number_nested_exact_mutations(self):
+        path=VERIFICATION/'w03_number_negative.rs';x=json.loads((VERIFICATION/'w03_number_evidence.json').read_text());digest,spans=run_suite.HISTORICAL_EXECUTABLE_NEGATIVES[path.name]
+        self.assertEqual(run_suite.sha(path.read_bytes()),digest)
+        raw=x['runs']['negative']['raw_output'];self.assertEqual(run_suite.sha(raw.encode()),x['runs']['negative']['raw_sha256']);p=raw.replace('--> '+path.name+':','--> '+str(path)+':')
+        self.assertEqual(checked_summary(1,p,path,path.read_text(),True,14)['expected_rejections'], sorted(n for n,_,_ in spans))
+        with self.assertRaises(ValueError):checked_summary(1,p.replace(':8:17',':8:13',1),path,path.read_text(),True,14)
+        with self.assertRaises(ValueError):checked_summary(1,p,path,path.read_text().replace('    fn incorrect_nonzero_padding','fn incorrect_nonzero_padding'),True,14)
+        with self.assertRaises(ValueError):checked_summary(1,p.replace('14 verified','13 verified',1),path,path.read_text(),True,14)
 
     def test_recorded_debit_sidecar_no_new_solver(self):
         p=VERIFICATION/'w03_debit_sidecar_evidence.json';self.assertEqual(run_suite.sha(p.read_bytes()),run_suite.HISTORICAL_DEBIT_SIDECAR_SHA);x=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_debit_sidecar(x))

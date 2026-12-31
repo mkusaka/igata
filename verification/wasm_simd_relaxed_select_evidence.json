@@ -1,0 +1,160 @@
+{
+  "status": "verified_independent_simd_relaxed_swizzle_laneselect",
+  "scope": "Relaxed i8x16 swizzle and i8x16/i16x8/i32x4/i64x2 laneselect source math. Distinct fixed configuration bits homogeneous per vector; deterministic forces option zero. Swizzle index <16 direct, signed-negative index >=128 always zero, 16..127 zero or modulo16; common domain and concrete fixed output difference. Lane select raw bit mask or sign-bit-expanded mask (1/2/4/8-byte widths); uniform lane masks agree or mixed-mask witness differs. Whole byte admissible result total/unique given fixed choice. No actual emitted/native SIMD, runtime process configuration invariant, frame/fuel/general compiler refinement.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivrelaxed-swizzle",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-irelaxed-laneselect",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed"
+    ],
+    "interpretation": "Fixed separate R_swizzle and R_laneselect parameters; deterministic forces index 0. Swizzle signed negative always zero and other invalid index alternative modulo lane count. Lane select alternative uses all bits expanded from high signed bit."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_bytes_evidence.json",
+  "base_verified_obligations": 182,
+  "observed_additional_logical_obligations": 12,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "b58e7e78a1eb048da0bbc8a709ebf1c16eda99dd9d6989f46004245e4f6cb634",
+      "log_sha256": "556519b78909eacce6b7a04e676e5f2606ec3ffe8b58f62e8143ec6f9cd74799",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_select.rs"
+      ],
+      "exit": 1,
+      "verified": null,
+      "error": "missing quantifier closing pipe; parser error",
+      "correction": "Single missing syntax character added, no model change."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_relaxed_select.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_relaxed_select.rs"
+    ],
+    "sha256": "67f09f528b8fdde41f5f8d02637d7de164e8fc0767f06fece0495c1d634df943",
+    "verified": 194,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "c04fe297ff0e16fc1ccb2861f0e386e7afcd475e491a2a3e8fba900e94426f73"
+  },
+  "negative_acceptance": "exit1 exactly nine intended false postconditions with spans; no other error or unknown",
+  "negative_intended_rejections_total": 9,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_relaxed_select_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_relaxed_select_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_select_negative.rs"
+      ],
+      "sha256": "790a0c0dcc91ea632729a9e082856ef06dc1d0b4f49d99ea8934e0bcb470b9f5",
+      "verified": 194,
+      "errors": 9,
+      "exit": 1,
+      "log_sha256": "3e846c6538ebf05055e9b7c5e256b46b28214e878fa0628bda5603b1b929ae7c",
+      "intended_postconditions_rejected": 9,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_relaxed_swizzle_negative_index_nonzero",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_standard_swizzle_differs",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_common_swizzle_indices_differs",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_swizzle_index16_choices_same",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_swizzle_can_differ",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_standard_laneselect_differs",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_uniform_lane_mask_choices_differ",
+          "line": 34,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_lane_mask_choices_same",
+          "line": 38,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_laneselect_can_differ",
+          "line": 43,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

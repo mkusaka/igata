@@ -1,0 +1,103 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 4,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_arrival_first"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_highest_ordinal"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 17,
+          "name": "wrong_missing_earlier"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 23,
+          "name": "wrong_diagnostic_token"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 13
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 13
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 798,
+      "sha256": "ca2edef3c8106e9aaf8ff921ad7869011bb18086e50b26ef6b2bb6a5fba76ac7"
+    },
+    "positive.rs": {
+      "bytes": 9127,
+      "sha256": "dab9cdd723dba013124c259d2b55e61ac6d34aca306125ee56addabd388aae0d"
+    }
+  },
+  "limits": [
+    "deterministic exact per-ordinal results/completeness/uniqueness are explicit premises",
+    "no parallel execution, short-circuit, cancellation, actual diagnostic construction or validator state proof",
+    "no proof of panic/IO failure handling, actual spooling, generated source, or time/memory improvement"
+  ],
+  "properties": [
+    "minimum arrival error ordinal remembers exact diagnostic token",
+    "reference first-error prefix is earliest ordinal",
+    "complete unique records equal exact per-ordinal reference results imply same earliest error regardless arrival order",
+    "all-success returns None",
+    "duplicate/missing ordinal/inconsistent token invalid",
+    "nonvacuous complete shuffled witness: arrival first error differs from reference first"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 1658,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfYXJyaXZhbF9maXJzdCgpCiAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKNiB8ICAgICBlbnN1cmVzIGFycml2YWxfbWluKHdpdG5lc3NfYXJyaXZhbHMoKSw0KT09U29tZSgoMmludCw5OWludCkpCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjExOjEzCiAgIHwKMTAgfCBwdWIgcHJvb2YgZm4gd3JvbmdfaGlnaGVzdF9vcmRpbmFsKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMSB8ICAgICBlbnN1cmVzIGFycml2YWxfbWluKHdpdG5lc3NfYXJyaXZhbHMoKSw0KT09U29tZSgoM2ludCw0MmludCkpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNzoxMwogICB8CjE1IHwgcHViIHByb29mIGZuIHdyb25nX21pc3NpbmdfZWFybGllcihyZWZzOlNlcTxPcHRpb248aW50Pj4scm93czpTZXE8Um93PixvOmludCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjE2IHwgICAgIHJlcXVpcmVzIDA8PW88cmVmcy5sZW4oKSwgZm9yYWxsfGo6aW50fCAhI1t0cmlnZ2VyXSBoYXNfb3JkaW5hbChyb3dzLG8saikKMTcgfCAgICAgZW5zdXJlcyB2YWxpZChyZWZzLHJvd3MpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIzOjEzCiAgIHwKMjEgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZGlhZ25vc3RpY190b2tlbihyZWZzOlNlcTxPcHRpb248aW50Pj4scm93czpTZXE8Um93PixqOmludCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMiB8ICAgICByZXF1aXJlcyAwPD1qPHJvd3MubGVuKCksMDw9cm93c1tqXS4wPHJlZnMubGVuKCkscm93c1tqXS4xIT1yZWZzW3Jvd3Nbal0uMF0KMjMgfCAgICAgZW5zdXJlcyB2YWxpZChyZWZzLHJvd3MpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDEzIHZlcmlmaWVkLCA0IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDQgcHJldmlvdXMgZXJyb3JzCgo=",
+      "encoding": "base64",
+      "sha256": "f7dbafae666b19aa931bd08f3edf9a1b57fda98f39d8d1afd6e0016de9c180a0"
+    },
+    "positive.log": {
+      "bytes": 45,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMyB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "encoding": "base64",
+      "sha256": "cc7f87e8f3a001d2f92b0332f8880726fbf45af690700a15e60ffee01cb7eddd"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8048676,
+    "mem_available_kib_before": 8188460,
+    "scratch_after_bytes": 11628,
+    "tmp_free_after": 4322861056,
+    "tmp_free_before": 4322869248,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent mathematical earliest error selection from complete unique exact per-ordinal results. No actual lowering, validation, cancellation, compiler, IO, runtime or performance proof.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

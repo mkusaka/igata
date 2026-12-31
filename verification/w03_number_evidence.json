@@ -1,0 +1,201 @@
+{
+  "schema": 1,
+  "classification": "verified exact historical emitted nested numeric helper with input length at most 8; not all loader callers, fresh compilation or std implementation",
+  "source_sha256": {
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "w03_number.rs": "535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5",
+    "w03_number_negative.rs": "abb2c5fde40458d2a211895b14638eae06d43a11c84819da0d856fcf0eec02b8",
+    "check_w03_number.py": "35ce84cd0fd980b0a0a1272d3bbaeebdbe9c28f65389d5771208d1ed31f49c1d",
+    "check_w03_debit.py": "e119136097fb1b6e6d0d38c6b181db811a4d37a8cca9409a32fb4dbbc558cb96",
+    "w03_discriminant_origin.json": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f"
+  },
+  "historical_origin": {
+    "receipt_path": "docs/verification-evidence/w03-env-children-experiment/existing-compiler-receipt.json",
+    "receipt_sha256": "eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2",
+    "compiler_sha256": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "wasm_text_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "emitted_manifest_sha256": "4c5c7ef4c0f3f867dba05ae9b9508d2b4a8f540c13f761b130e37cf8d5835cf9",
+    "all_11_emitted_files_and_2_inputs_matched": true,
+    "fragment": {
+      "file": "src/lib.rs",
+      "file_sha256": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+      "start": 36922,
+      "end_exclusive": 37072,
+      "raw_sha256": "b16f3796a193bc0070049d3d8fcffa2f3dca77232943e98dbc0e5ed142b4fde8",
+      "raw": "    fn number(bytes: &[u8]) -> u64 {\n        let mut x = [0; 8];\n        x[..bytes.len()].copy_from_slice(bytes);\n        u64::from_le_bytes(x)\n    }\n",
+      "first_line": 1064
+    }
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "trust": "Standard pinned Vstd contract for slice copy and core u64::from_le_bytes; mathematical adapter uses existing proved byte round-trip/open representation lemmas, no project axiom. This does not verify Rust core.",
+  "runs": {
+    "initial_positive": {
+      "source": "w03_number.rs",
+      "source_sha256": "158c7617199ef5519de40144962818a4bfcaa99dccde010752f5d0b021e63789",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4322934784,
+      "min_ram_available": 8062656512,
+      "max_lane_bytes": 1060864,
+      "elapsed_s": 1.564,
+      "raw_sha256": "5c0eea8302beea8d133f98b4ba9bb21307bac461980a6ea5c409a9966b2eda03",
+      "summary": [
+        "verification results:: 4 verified, 1 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 0,
+      "raw_output": "error: postcondition not satisfied\n  --> w03_number.rs:13:17\n   |\n13 |         ensures r==value(bytes@),\n   |                 ^^^^^^^^^^^^^^^^ failed this postcondition\n...\n17 |         u64::from_le_bytes(x)\n   |         --------------------- at the end of the function body\n\nverification results:: 4 verified, 1 errors\nerror: aborting due to 1 previous error\n\n"
+    },
+    "positive": {
+      "source": "w03_number.rs",
+      "source_sha256": "535991b93e3b6d44dd4937922d5f913a531cda142ec884a273d9d04d96ac24e5",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4322197504,
+      "min_ram_available": 8009129984,
+      "max_lane_bytes": 1081344,
+      "elapsed_s": 2.2,
+      "raw_sha256": "a338ebeb6d45ecbaecfa342df631c502ffb988e6b6c9439f5e38fdc2e9c0bfbe",
+      "summary": [
+        "verification results:: 14 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 14 verified, 0 errors\n"
+    },
+    "unsupported_negative": {
+      "source": "w03_number_negative.rs",
+      "source_sha256": "1577e076480193cb5c2a2d607f5e05c976ce590ac5e6a9ec9dcc22c1b7a1c124",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number_negative.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4322189312,
+      "min_ram_available": 8040218624,
+      "max_lane_bytes": 1089536,
+      "elapsed_s": 0.74,
+      "raw_sha256": "33d329f9a6ac2326dd0bcfd874feaedb4173e222cbfcf70d2af135850894f5d2",
+      "summary": [],
+      "errors": [
+        "error: `core::num::impl&%9::from_be_bytes` is not supported (note: you may be able to add a Verus specification to this function with `assume_specification`) (note: the vstd library provides some spec",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 1,
+      "raw_output": "error: `core::num::impl&%9::from_be_bytes` is not supported (note: you may be able to add a Verus specification to this function with `assume_specification`) (note: the vstd library provides some specification for the Rust std library, but it is currently limited)\n  --> w03_number_negative.rs:23:9\n   |\n23 |         u64::from_be_bytes(x)\n   |         ^^^^^^^^^^^^^^^^^^^^^\n   |\n   = help: the following declaration may resolve this error:\n           pub assume_specification [core::num::<impl u64>::from_be_bytes] (_0: [u8; core::::num::{impl#9}::from_be_bytes::{constant#0}]) -> u64;\n\nerror: aborting due to 1 previous error\n\n"
+    },
+    "negative": {
+      "source": "w03_number_negative.rs",
+      "source_sha256": "abb2c5fde40458d2a211895b14638eae06d43a11c84819da0d856fcf0eec02b8",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "w03_number_negative.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4322136064,
+      "min_ram_available": 8017321984,
+      "max_lane_bytes": 1105920,
+      "elapsed_s": 1.96,
+      "raw_sha256": "addc86876c3047106d3cfac108ad947e10effa6df2a852d1ff57333bbfa6f894",
+      "summary": [
+        "verification results:: 14 verified, 3 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: postcondition not satisfied",
+        "error: postcondition not satisfied",
+        "error: aborting due to 3 previous errors"
+      ],
+      "expected_exit": 1,
+      "raw_output": "error: postcondition not satisfied\n  --> w03_number_negative.rs:8:17\n   |\n 8 |         ensures r==value(bytes@),\n   |                 ^^^^^^^^^^^^^^^^ failed this postcondition\n...\n13 |         u64::from_le_bytes(x)\n   |         --------------------- at the end of the function body\n\nerror: postcondition not satisfied\n  --> w03_number_negative.rs:18:17\n   |\n18 |         ensures r==value(bytes@),\n   |                 ^^^^^^^^^^^^^^^^ failed this postcondition\n...\n23 |         u64::from_le_bytes([x[7],x[6],x[5],x[4],x[3],x[2],x[1],x[0]])\n   |         ------------------------------------------------------------- at the end of the function body\n\nerror: postcondition not satisfied\n  --> w03_number_negative.rs:28:17\n   |\n28 |         ensures r==value(bytes@),\n   |                 ^^^^^^^^^^^^^^^^ failed this postcondition\n...\n33 |         u64::from_le_bytes(x)\n   |         --------------------- at the end of the function body\n\nverification results:: 14 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+    }
+  },
+  "initial_positive_source": "//! Historical emitted nested load::number under the explicit slice-size precondition.\n#[path=\"w03_seed_frame.rs\"] pub mod math;\nuse vstd::prelude::*;\nverus! {\npub open spec fn padded(s:Seq<u8>) -> Seq<u8> {\n    Seq::new(8,|i:int| if i<s.len() {s[i]} else {0u8})\n}\npub open spec fn value(s:Seq<u8>) -> u64 {\n    math::read64(padded(s),0)\n}\n    fn number(bytes: &[u8]) -> (r: u64)\n        requires bytes@.len()<=8,\n        ensures r==value(bytes@),\n {\n        let mut x = [0; 8];\n        x[..bytes.len()].copy_from_slice(bytes);\n        u64::from_le_bytes(x)\n    }\n} // verus!\n",
+  "unsupported_negative_reconstruction": "In the final negative source, replace the exact reversed-array u64::from_le_bytes expression once with u64::from_be_bytes(x); that separate unsupported attempt was not counted as a semantic negative.",
+  "strict_negative_spans": [
+    {
+      "name": "incorrect_nonzero_padding",
+      "line": 8,
+      "column": 17,
+      "original": "let mut x = [0; 8];",
+      "changed": "let mut x = [1; 8];"
+    },
+    {
+      "name": "incorrect_big_endian_result",
+      "line": 18,
+      "column": 17,
+      "original": "u64::from_le_bytes(x)",
+      "changed": "u64::from_le_bytes([x[7],x[6],x[5],x[4],x[3],x[2],x[1],x[0]])"
+    },
+    {
+      "name": "incorrect_full_width_not_copied",
+      "line": 28,
+      "column": 17,
+      "original": "x[..bytes.len()].copy_from_slice(bytes);",
+      "changed": "if bytes.len() < 8 { x[..bytes.len()].copy_from_slice(bytes); }"
+    }
+  ],
+  "guard_policy": "one thread, 90s per stage, existing verifier, tmpfs total F lane <=2097152 bytes; normal filesystem >=4509715661, tmpfs and RAM each >=4294967296 bytes. No normal filesystem writes or ordinary rebuild."
+}

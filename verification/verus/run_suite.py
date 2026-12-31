@@ -138,6 +138,11 @@ NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
 # A separate historical executable body-mutation family, not a proof-fn
 # false-contract family. Its exact negative overlay is admitted by digest.
 HISTORICAL_EXECUTABLE_NEGATIVES = {
+    'w03_number_negative.rs': ('abb2c5fde40458d2a211895b14638eae06d43a11c84819da0d856fcf0eec02b8', (
+        ('incorrect_nonzero_padding', 8, 17),
+        ('incorrect_big_endian_result', 18, 17),
+        ('incorrect_full_width_not_copied', 28, 17),
+    )),
     'w03_span_negative.rs': ('76f8420b8e6f77dbd28deaadda066b1c578bdabef291311a83bb8b4201ed83d4', (
         ('incorrect_unaligned_accepted', 13, 13),
         ('incorrect_exact_end_rejected', 24, 13),
@@ -169,6 +174,18 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'output-rollback-math'/'negative.rs').resolve(): ('d0243a55e597146796195257378cfb99ef7b97313205dc296db49e47a2b6ee20', (
+        ('wrong_skip_newfile_removal', 6, 13),
+        ('wrong_backup_contents', 11, 13),
+        ('wrong_missing_restore', 16, 13),
+        ('wrong_incomplete_success', 22, 13),
+    )),
+    (VERIFICATION/'earliest-error-math'/'negative.rs').resolve(): ('ca2edef3c8106e9aaf8ff921ad7869011bb18086e50b26ef6b2bb6a5fba76ac7', (
+        ('wrong_arrival_first', 6, 13),
+        ('wrong_highest_ordinal', 11, 13),
+        ('wrong_missing_earlier', 17, 13),
+        ('wrong_diagnostic_token', 23, 13),
+    )),
     (VERIFICATION/'spool-range'/'negative.rs').resolve(): ('9144c14e125a60ac45a419d0b551ecb9178226c3b7eacb502468cf57a7b47b04', (
         ('wrong_wrapping_end', 6, 13),
         ('wrong_only_offset_checked', 10, 13),
@@ -203,6 +220,11 @@ def named_negative_record(target: Path):
 
 
 def negative_source_functions(target: Path, source: str):
+    if target.name == 'w03_number_negative.rs':
+        # This one historical nested executable fragment has four-space indentation.
+        # The registered digest and exact target path/span remain mandatory.
+        return [(source.count('\n', 0, m.start()) + 1, m.group(1))
+                for m in re.finditer(r'(?m)^    fn\s+([A-Za-z_]\w*)\s*\(', source)]
     if target.name in HISTORICAL_EXECUTABLE_NEGATIVES:
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in EXECUTABLE_NEGATIVE_FN.finditer(source)]
@@ -901,6 +923,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_finite.rs', 425, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_finite_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence.rs', 434, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_float_relaxed_trunc.rs', 464, [(VERIFICATION / 'wasm_simd_float_relaxed_trunc_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_relaxed_select.rs', 194, [(VERIFICATION / 'wasm_simd_relaxed_select_negative.rs', 9)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
@@ -1012,12 +1036,22 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['w03_span']={'scope':'historical admitted positive-alignment local span arithmetic, not native memory/caller/refinement','origin_checker_sha256':sha(span_checker.read_bytes()),'origin_log_sha256':sha(span_log.encode()),'origin_exit':span_code,'status':'recorded_origin_pass' if span_ok else 'fail'}
     success=success and span_ok
     source_cuts.extend([(span_pos,False,9),(span_neg,True,10)])
+    number_pos=VERIFICATION/'w03_number.rs'; number_neg=VERIFICATION/'w03_number_negative.rs'
+    if len(expected_negative_functions(number_neg,number_neg.read_text()))!=3:raise ValueError('historical number mutation count mismatch')
+    number_checker=VERIFICATION/'check_w03_number.py'
+    number_code,number_log=execute([sys.executable,'-B',str(number_checker)],out/'w03-number-origin.log',args.case_timeout)
+    number_ok=number_code==0 and number_log.strip()=='recorded historical helper, contract erasure and mutation identities checked'
+    receipt['historical_executable_fragments']['w03_number']={'scope':'historical nested load-number helper, len<=8, trusted std specs, no fresh/native/caller proof','origin_checker_sha256':sha(number_checker.read_bytes()),'origin_log_sha256':sha(number_log.encode()),'origin_exit':number_code,'status':'recorded_origin_pass' if number_ok else 'fail'}
+    success=success and number_ok
+    source_cuts.extend([(number_pos,False,14),(number_neg,True,14)])
     if len(expected_negative_functions(SPOOL_NEGATIVE_PATH, SPOOL_NEGATIVE_PATH.read_text())) != 5:
         raise ValueError('abstract spool negative source obligations mismatch')
     source_cuts.extend([(SPOOL_NEGATIVE_PATH.with_name('positive.rs'), False, 11), (SPOOL_NEGATIVE_PATH, True, 11)])
     source_cuts.extend([(VERIFICATION/'spool-range'/'positive.rs', False, 19), (VERIFICATION/'spool-range'/'negative.rs', True, 19)])
     source_cuts.extend([(VERIFICATION/'reachability-math'/'positive.rs', False, 9), (VERIFICATION/'reachability-math'/'negative.rs', True, 9)])
     source_cuts.extend([(VERIFICATION/'stable-filter-math'/'positive.rs', False, 6), (VERIFICATION/'stable-filter-math'/'negative.rs', True, 6)])
+    source_cuts.extend([(VERIFICATION/'earliest-error-math'/'positive.rs',False,13),(VERIFICATION/'earliest-error-math'/'negative.rs',True,13)])
+    source_cuts.extend([(VERIFICATION/'output-rollback-math'/'positive.rs',False,12),(VERIFICATION/'output-rollback-math'/'negative.rs',True,12)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

@@ -1,0 +1,104 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 4,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_skip_newfile_removal"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_backup_contents"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_missing_restore"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 22,
+          "name": "wrong_incomplete_success"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 12
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 12
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 899,
+      "sha256": "d0243a55e597146796195257378cfb99ef7b97313205dc296db49e47a2b6ee20"
+    },
+    "positive.rs": {
+      "bytes": 7084,
+      "sha256": "11ad6eac921d7feff9bbd197e0268f57f863d5bc85e71e884bd49062a81322ab"
+    }
+  },
+  "limits": [
+    "abstract finite file state content tokens only, not real file bytes/path/type/metadata",
+    "backup exactness, old state and uniqueness, successful operation semantics are premises",
+    "no proof of actual rename/remove/copy/links, directory creation, IO/panic/fault detection, path checks, temporal atomicity or concurrent readers/writers",
+    "incomplete rollback keeps flag; this does not ensure partial old state or ability to recover real files",
+    "no implementation or performance result"
+  ],
+  "properties": [
+    "unique destinations and exact old content/absence backup are required",
+    "ordered publish prefix preserves length and exact new token per applied target",
+    "successful full reverse rollback of published prefix restores all old content and absence",
+    "rollback attempt keep-stage flag iff some modeled restore fails; all-success yields restored old state; failure does not assert restore",
+    "concrete successful prefix with new and existing file"
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "bytes": 1782,
+      "content": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfc2tpcF9uZXdmaWxlX3JlbW92YWwoKQogIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgcm9sbGJhY2tfYXR0ZW1wdChzZXEhW1NvbWUoOWludCldLHNlcSFbKDBpbnQsOWludCxOb25lOjo8aW50PildLHNlcSFbZmFsc2VdLDEpLjA9PXNlcSFbTm9uZTo6PGludD5dCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHViIHByb29mIGZuIHdyb25nX2JhY2t1cF9jb250ZW50cygpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTEgfCAgICAgZW5zdXJlcyByb2xsYmFja19hbGwoc2VxIVtTb21lKDlpbnQpXSxzZXEhWygwaW50LDlpbnQsU29tZSgyaW50KSldLDEpPT1zZXEhW1NvbWUoMWludCldCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE2OjEzCiAgIHwKMTUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfbWlzc2luZ19yZXN0b3JlKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxNiB8ICAgICBlbnN1cmVzIHJvbGxiYWNrX2FsbChwdWJsaXNoX3ByZWZpeCh3aXRuZXNzX29sZCgpLHdpdG5lc3NfY2hhbmdlcygpLDIpLHdpdG5lc3NfY2hhbmdlcygpLDEpPT13aXRuZXNzX29sZCgpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyMjoxMwogICB8CjIxIHwgcHViIHByb29mIGZuIHdyb25nX2luY29tcGxldGVfc3VjY2VzcygpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjIgfCAgICAgZW5zdXJlcyAhcm9sbGJhY2tfYXR0ZW1wdChzZXEhW1NvbWUoOWludCldLHNlcSFbKDBpbnQsOWludCxOb25lOjo8aW50PildLHNlcSFbZmFsc2VdLDEpLjEKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMiB2ZXJpZmllZCwgNCBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byA0IHByZXZpb3VzIGVycm9ycwoK",
+      "encoding": "base64",
+      "sha256": "c7a2c9113456898637348df5c16bebf1e2ab581cad8ab89e24ff4d731f65def7"
+    },
+    "positive.log": {
+      "bytes": 45,
+      "content": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMiB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "encoding": "base64",
+      "sha256": "0ce52f04342b0949d299302e16295572d81fef28680366f111ca22f96471c812"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 8138592,
+    "mem_available_kib_before": 8157252,
+    "scratch_after_bytes": 9810,
+    "tmp_free_after": 4321898496,
+    "tmp_free_before": 4321959936,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent conditional abstract ordered output-prefix and reverse file-state rollback proof, no actual filesystem, path, atomicity, concurrency, compiler or performance claim.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}
