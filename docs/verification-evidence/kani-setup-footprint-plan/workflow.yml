@@ -1,0 +1,66 @@
+name: Standalone exact Kani setup footprint
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/kani-setup-footprint.yml']
+permissions:
+  contents: read
+concurrency:
+  group: kani-setup-footprint-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  footprint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed setup-only materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate exact materials and synthetic footprint controls
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/verification-evidence/kani-setup-footprint-plan
+          (cd "$material" && sha256sum -c materials.sha256)
+          python3 -B "$material/test_footprint.py"
+      - name: Guarded exact standalone stable CLI bundle beta setup only
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/verification-evidence/kani-setup-footprint-plan
+          python3 -B "$material/run.py" \
+            --scratch "$RUNNER_TEMP/kani-standalone-footprint-scratch" \
+            --out "$RUNNER_TEMP/kani-standalone-footprint-evidence"
+      - name: Check bounded diagnostic-only artifact inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYTHON'
+          import os, pathlib, stat
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'kani-standalone-footprint-evidence'
+          assert root.is_dir() and not root.is_symlink()
+          files=0;total=0
+          for p in root.rglob('*'):
+              assert not p.is_symlink() and p.resolve().is_relative_to(root.resolve())
+              if p.is_dir():continue
+              assert stat.S_ISREG(p.stat().st_mode)
+              files+=1;total+=p.stat().st_size
+          assert 0 < files <= 512 and total <= 25*1024**2
+          print(f'Bounded raw/structured receipt inventory: {files} files, {total} bytes')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('allowed=true\n')
+          PYTHON
+      - name: Preserve only setup receipts and component measurements
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        with:
+          name: kani-standalone-footprint-evidence
+          path: ${{ runner.temp }}/kani-standalone-footprint-evidence/**
+          retention-days: 7
+          if-no-files-found: error

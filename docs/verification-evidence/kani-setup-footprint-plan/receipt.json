@@ -1,0 +1,32 @@
+{
+  "status": "source_only_standalone_setup_footprint_plan",
+  "prior_actual_candidate_setup_failure_receipt_sha256": "4f2f6b7f5835e11a34a3d5eb5da072ed0bd4d9efb8c3d09aed3940e0799339bf",
+  "prior_successful_setup_job_log_sha256": "6f4b01eb76c4968e525026c64fbca63d2b9288082b8ecee954fd61e8429e48c4",
+  "compressed_asset_rounded_size_MB": 141,
+  "compressed_asset_sha256": "1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35",
+  "actual_installed_footprint_prior_unknown": true,
+  "candidate_compiler_build": false,
+  "solver_executed": false,
+  "actual_setup_executed": false,
+  "job_timeout_minutes": 15,
+  "internal_deadline_minutes": 13,
+  "filesystem_growth_cap_bytes": 3221225472,
+  "disk_min_bytes": 10737418240,
+  "ram_min_bytes": 4294967296,
+  "oom_unchanged_required": true,
+  "exact_original_guard_sha256": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+  "synthetic_actual": {
+    "passed": 4,
+    "failed": 0,
+    "exit": 0,
+    "native_setup_executed": false
+  },
+  "pinned_materials": {
+    "README.md": "3ffba37d563e0307775d69d11e1c73222a722555f2a8f89c1ad71d41a49e162e",
+    "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+    "footprint.py": "38172662bc25f17726ce3bdf059fd31c2571fea74bc420da32cc5f4987c20c54",
+    "run.py": "66cbb341ab27c525c92ea2e4dbcdf84e771135b95dbdc21d04b750ac59577969",
+    "test_footprint.py": "15898a45242c5e3e6e7d83f606890672989def5fd086b6ffc3e9492753ff66aa",
+    "workflow.yml": "e76cd5ca7cc8fef10e87ee42a991999a7ddb3e3cdffe791555a2df26b3c14c5a"
+  }
+}
