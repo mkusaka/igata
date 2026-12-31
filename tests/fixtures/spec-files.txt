@@ -325,3 +325,4 @@ shared-ref-equivalence
 shared-structs
 shared-tables
 shared-types
+shared-i31

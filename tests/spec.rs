@@ -60,7 +60,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
         WastRet::Core(Ret::RefEq) => "eqref".into(),
         WastRet::Core(Ret::RefStruct) => "struct".into(),
         WastRet::Core(Ret::RefArray) => "array".into(),
-        WastRet::Core(Ret::RefI31) => "i31".into(),
+        WastRet::Core(Ret::RefI31 | Ret::RefI31Shared) => "i31".into(),
         WastRet::Core(Ret::RefNull(_)) => u64::MAX.to_string(),
         WastRet::Core(Ret::RefExtern(Some(n)) | Ret::RefHost(n)) => n.to_string(),
         WastRet::Core(Ret::RefFunc(None) | Ret::RefExtern(None) | Ret::RefAny) => "nonnull".into(),
@@ -734,7 +734,7 @@ fn mixed_reference_results() {
 }
 
 const SPEC_NAMES: &str = include_str!("fixtures/spec-files.txt");
-const PINNED_TOTALS: (usize, usize, usize) = (327, 60_095, 6_369);
+const PINNED_TOTALS: (usize, usize, usize) = (328, 60_160, 6_369);
 
 #[test]
 fn pinned_spec_manifest() {
