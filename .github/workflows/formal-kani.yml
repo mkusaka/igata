@@ -1,0 +1,78 @@
+name: Bounded verification (Kani)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/formal-kani.yml'
+      - 'verification/kani/**'
+      - 'verification/verify_chain.py'
+      - 'verification/verify_control.py'
+      - 'tests/optimizer.rs'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+  pull_request:
+    paths:
+      - '.github/workflows/formal-kani.yml'
+      - 'verification/kani/**'
+      - 'verification/verify_chain.py'
+      - 'verification/verify_control.py'
+      - 'tests/optimizer.rs'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kani-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+jobs:
+  chain:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build ordinary compiler and extract exact bodies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold
+          rustup default stable
+          cargo build --locked --bin igata
+          python3 verification/kani/prepare.py --igata-bin target/debug/igata --compiler-source-revision HEAD --output "$RUNNER_TEMP/igata-kani"
+      - name: Install isolated pinned Kani verifier
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+        run: |
+          cargo install --locked --version 0.69.0 --root "$RUNNER_TEMP/kani-cli" kani-verifier
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          bundle="$RUNNER_TEMP/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz"
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
+            'https://github.com/model-checking/kani/releases/download/kani-0.69.0/kani-0.69.0-x86_64-unknown-linux-gnu.tar.gz' \
+            --output "$bundle"
+          printf '%s  %s\n' '1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35' "$bundle" | sha256sum --check
+          cargo kani setup --use-local-bundle "$bundle"
+          kani --version
+      - name: Positive and deliberate negative model checks
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+        run: |
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          python3 verification/kani/test_results.py
+          python3 verification/kani/run.py --output "$RUNNER_TEMP/igata-kani"
+      - name: Preserve bounded verification evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kani-chain-evidence
+          path: |
+            ${{ runner.temp }}/igata-kani/*.json
+            ${{ runner.temp }}/igata-kani/*.log
+          if-no-files-found: error
+          retention-days: 7

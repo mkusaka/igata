@@ -439,6 +439,30 @@ negative postconditions (eight new) rejected as intended. These source
 proofs do not certify corresponding actual emitted code or general
 lowering; older artifact evidence remains pinned to its recorded spec.
 
+The ninth independent source slice at dc9a02f proves exact Wasm i32
+memory and mutable-global roundtrip fixtures for arbitrary valid store
+inputs: little-endian bytes, out-of-bounds trap with entire store
+unchanged, correct target update and unrelated memory/global state
+preservation. It rejects invalid type and mutability assumptions.
+Verus `--no-cheating` returned 101 verified, zero errors; all thirty-nine
+negative controls (four new) rejected their intended postconditions.
+These are source theorems. Actual emitted memory/global proof, alias
+resolution, general compiler selection and remaining memory operations
+must still be checked separately.
+
+The isolated bounded Kani runner at e1556b7 extracts the actual emitted
+chain leaf/dispatcher and deterministic metering tail, fixes official
+Kani 0.69.0 package/bundle versions and hashes, and prepares two symbolic
+positive cases with four covers and two intentional negative controls
+at unwind bound eight. The ordinary generated wiring case and both
+expected failing ordinary variants, synthetic result-classification
+controls, and workflow static checks passed locally. Kani itself has
+not been executed locally; the dedicated GitHub-hosted `formal-kani`
+check is configured but its solver result remains unverified. Its
+workflow/ref concurrency group is independent of DuckDB and other
+workflows. This preparation is not a Kani proof and does not expand
+verified formal coverage until intended bounded checks actually pass.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

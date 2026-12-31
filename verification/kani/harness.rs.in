@@ -1,0 +1,94 @@
+//! Proof-only ordinary Rust model. The generator inserts actual emitted bodies.
+#![allow(dead_code, unused_mut, unused_variables)]
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trap { StackOverflow, Unreachable, FuelExhausted }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step { Return }
+
+pub struct Limits { fuel: u64 }
+pub struct Runtime {
+    limits: Limits,
+    memory: [u8; 4],
+    globals: [u64; 2],
+}
+
+impl Runtime {
+    // The native cancellation/deadline polling prefix is not modeled here.
+    // The deterministic fuel tail is copied from the actual generated runtime.
+    pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
+        // @TICK_TAIL@
+}
+
+ // @EMITTED_LEAF@
+ // @EMITTED_DISPATCH@
+
+fn leaf_holds(mut x: [u64; 3]) -> bool {
+    let before = x;
+    leaf0(&mut x);
+    let value = before[0] & 0xffff_ffff;
+    x == [value, value, before[2]]
+}
+
+fn dispatch_holds(
+    mut x: [u64; 3], mut hi: [u64; 2], fuel: u64, pc: usize, base: usize,
+    memory: [u8; 4], globals: [u64; 2],
+) -> (bool, bool) {
+    let before = x;
+    let before_hi = hi;
+    let mut rt = Runtime { limits: Limits { fuel }, memory, globals };
+    let result = f0(&mut rt, &mut x, &mut hi, pc, base);
+    let value = before[0] & 0xffff_ffff;
+    let result_slots = [value, value, before[2]];
+    let expected = if pc != 0 {
+        (Err(Trap::Unreachable), before, fuel)
+    } else if fuel < 9 {
+        (Err(Trap::FuelExhausted), before, fuel)
+    } else if fuel == 9 {
+        (Err(Trap::FuelExhausted), result_slots, 0)
+    } else {
+        (Ok(Step::Return), result_slots, fuel - 10)
+    };
+    ((result, x, rt.limits.fuel) == expected,
+        hi == before_hi && rt.memory == memory && rt.globals == globals)
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(8)]
+fn prove_leaf() {
+    kani::assert(leaf_holds(kani::any()), "igata_chain_leaf_identity");
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(8)]
+fn prove_dispatch() {
+    let fuel: u64 = kani::any();
+    let pc: usize = kani::any();
+    kani::cover!(pc != 0);
+    kani::cover!(pc == 0 && fuel < 9);
+    kani::cover!(pc == 0 && fuel == 9);
+    kani::cover!(pc == 0 && fuel >= 10);
+    let (outcome, preserved) = dispatch_holds(kani::any(), kani::any(), fuel, pc,
+        kani::any(), kani::any(), kani::any());
+    kani::assert(outcome, "igata_chain_dispatch_outcome");
+    kani::assert(preserved, "igata_chain_unrelated_state");
+}
+
+// These small ordinary checks only validate the extracted-model wiring and
+// deliberate mutations before Kani runs. They are not model-checking evidence.
+#[cfg(test)]
+#[test]
+fn ordinary_wiring() {
+    let x = [0xfedc_ba98_7654_3210, 9, u64::MAX];
+    assert!(leaf_holds(x), "igata_chain_leaf_identity");
+    for pc in [0, 1] {
+        for fuel in [0, 8, 9, 10, u64::MAX] {
+            let (outcome, preserved) =
+                dispatch_holds(x, [1, 2], fuel, pc, 0, [3, 4, 5, 6], [7, 8]);
+            assert!(outcome, "igata_chain_dispatch_outcome");
+            assert!(preserved, "igata_chain_unrelated_state");
+        }
+    }
+}

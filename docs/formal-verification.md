@@ -230,7 +230,7 @@ verified Rust's standard library or the solver.
 | Tool | Application | Current state / coverage |
 | --- | --- | --- |
 | [Verus-TLA](https://github.com/anvil-verifier/verus-tla) / `verus_temporal_logic` | Temporal safety, fairness-conditional progress for cancellation, async component resources, competing agents, and wait/notify protocols. Tie transitions back to the implementation | Planned; requires compatible Verus release/vstd pin. A liveness property is conditional on explicit fairness/host progress |
-| [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Planned; record input/loop bounds and model assumptions, unwinding assertions, coverage, and counterexamples. Bounded results are not unrestricted theorems |
+| [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Initial exact-body harness and isolated Hosted workflow prepared; actual bounded run pending. Bounded results are not unrestricted theorems |
 | [Loom](https://github.com/tokio-rs/loom) | Explore small concurrent executions of real synchronization wrappers under test-only mapped primitives; ownership, ordering, cancellation, wait/wake regressions | Initial notify model run: two positive models and one deliberately wrong count rejected. Loom does not explore every C11 execution; model search success is not a complete memory-model proof |
 | Other relevant proof or model-checking frameworks | Independent differential/formal cross-check for remaining unsupported features, e.g. temporal models and arithmetic | Evaluate against a named uncovered obligation before adding separate toolchains. Dynamic tests, fuzzing, and Miri provide further evidence but are not formal proofs |
 
@@ -258,6 +258,58 @@ schedule set is not a complete C11 proof. Real host memory, cancellation,
 wait timeouts and registration-versus-notify races are outside this
 particular model; they remain separate obligations. The root Cargo and
 generated crate manifests do not include Loom.
+
+### Initial Kani harness (prepared, not yet model checked)
+
+`verification/kani/prepare.py` extracts the actual chain leaf and dispatcher
+from the emitted ordinary Rust and the deterministic fuel-update tail of
+`Runtime::tick`, preserving their exact text and recording SHA-256 identities.
+The candidate has symbolic u64 locals, scratch values, fuel, a symbolic
+program counter/base, two high slots, four memory bytes and two global
+slots. The two scheduled harnesses check result identity, entry/exit fuel
+and trap ordering, and unrelated-state preservation. Four reachability
+covers distinguish invalid PC, fuel below nine, fuel exactly nine and
+successful return. An unwind bound of eight is explicit; do not disable
+unwinding/safety checks. Wrong-value and wrong-fuel candidates must fail
+only the intended named assertion. A verifier timeout, missing assertion,
+unsatisfied cover, undetermined property, or setup failure is not success.
+The model excludes the actual polling prefix (host cancellation/deadline),
+full runtime state, arbitrary frame shape and downstream host behavior.
+
+Kani 0.69.0 is pinned in the dedicated
+`.github/workflows/formal-kani.yml` workflow. The installer is version-pinned
+and locked, and the official Linux x86-64 release bundle is checked against
+SHA-256 `1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35`
+before local-bundle setup. See the
+[release](https://github.com/model-checking/kani/releases/tag/kani-0.69.0),
+[installation guide](https://model-checking.github.io/kani/install-guide.html),
+[verification results](https://model-checking.github.io/kani/verification-results.html)
+and [soundness notes](https://model-checking.github.io/kani/soundness.html).
+The pinned verifier requires a separate Rust toolchain; the
+local development machine does not have sufficient safe space for it while
+preserving generated workload caches. The scoped Hosted run is the planned
+actual model-checking evidence, not yet a pass. It does not cancel independent
+workflow groups or manual runs. Its generation JSON and actual logs are
+retained as run artifacts. Root Cargo and generated runtime manifests have no
+Kani dependency or proof overhead.
+
+The local preparation evidence in
+`verification/kani/initial_preparation.json` records one ordinary Rust model
+wiring test passing and two deliberate ordinary mutations rejected; these
+are only finite smoke tests, **not Kani proof results**. Three synthetic
+result-gate unit tests also passed. Once Kani is installed:
+
+```sh
+cargo build --locked --bin igata
+python3 verification/kani/prepare.py --igata-bin target/debug/igata --compiler-source-revision HEAD --output /tmp/igata-kani
+python3 verification/kani/test_results.py
+python3 verification/kani/run.py --output /tmp/igata-kani
+```
+
+A successful bounded result still applies to this fixed chain and the explicit
+model, not the full compiler or general runtime. Kani's modeled library
+and CBMC checks are separate from the Verus proof trust base. This overlap
+is intentional independent coverage.
 
 ### Coverage expansion and acceptance
 

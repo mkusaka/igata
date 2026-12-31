@@ -1,0 +1,45 @@
+{
+  "status": "prepared_not_verified",
+  "source_revision": "9c0d0dfb83325b0c949ef9331a6775bf326a3cab6cb54fd9d40e468d8a6164f6",
+  "compiler_source_revision": "93bfdeb16647dfc93a1b0a26ac673e15a204ed31baf947585f7e33f5a8f4ec4b",
+  "compiler_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "wat_sha256": "78ddf229425ddd9df6880f257f8b55cc14848a09a05e2ffb9aa6abd5af1b9e0b",
+  "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+  "emitted_runtime_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "emitted_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "actual_leaf_sha256": "a79ff4124402541ca853c4ebb5692e8a3bbe01237c1b5d9cce22bd550cbda9a5",
+  "actual_dispatch_sha256": "9fc81672c2c6e1d1d2ad00dc8decb2e223043daea37bf198e6033df3a2649a1a",
+  "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "copied_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "harness_template_sha256": "99516377027d0eb7465a4f0c3f71262651d61c27259933e033f68f7c06ec26af",
+  "candidates": {
+    "positive.rs": "fd3a6d6ac066acc2f1de71b03bb301e310ba6ae50a8b4887617cc6c7e95e6b2c",
+    "wrong_value.rs": "6722412428d3f7934206b18790d4e1fcc22f59b12814e0d04e2bc6cd886a3c6a",
+    "wrong_fuel.rs": "c2f5074de8af398d012923ed86d6a77fc0f70fd7a77d65dc99db45ca4bf42735"
+  },
+  "scope": "fixed source chain, 3 low slots, 2 high slots, 4 memory bytes, 2 globals, u64 symbolic values and fuel, no external polling",
+  "unwind_bound": 8,
+  "ordinary_rust_model_smoke": {
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "positive": {
+      "exit": 0,
+      "passed": 1,
+      "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79"
+    },
+    "wrong_value": {
+      "exit": 101,
+      "expected_assertion": "igata_chain_leaf_identity",
+      "log_sha256": "8f3ea2bbce7078cd9c865df3d059be5ce17401eea3dc820855cfd534e69720f1"
+    },
+    "wrong_fuel": {
+      "exit": 101,
+      "expected_assertion": "igata_chain_dispatch_outcome",
+      "log_sha256": "c0e86f881f3dfd315b7b12030ad18ffe5e2f4dfd3507ca41cd833d63349257b8"
+    }
+  },
+  "kani_run": "blocked_local_toolchain_capacity; hosted proof not yet executed",
+  "result_gate_synthetic_unit_tests": {
+    "passed": 3,
+    "failed": 0
+  }
+}

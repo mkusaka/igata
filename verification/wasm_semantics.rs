@@ -2456,4 +2456,226 @@ pub proof fn lemma_integer_unsigned_extend_then_wrap(value: u32)
     assert(0 <= value as int && (value as int) < 4294967296);
 }
 
+// Exact source fixture for (memory 1) and an exported function
+// (param i32 i32) (result i32):
+// local.get 0; local.get 1; i32.store; local.get 0; i32.load; end.
+// Alignment hints are omitted after validation; offsets are zero, and
+// both memargs resolve to memory identity zero. The source proof ranges
+// over valid memory32 byte sequences, not host pointers or allocation.
+pub open spec fn memory_roundtrip_arg() -> MemArg {
+    MemArg { memory: 0, offset: 0, address_type: ValueType::I32 }
+}
+
+pub open spec fn memory_roundtrip_function() -> Function {
+    Function {
+        local_types: seq![ValueType::I32, ValueType::I32],
+        results: seq![ValueType::I32],
+        code: seq![
+            Instr::LocalGet(0), Instr::LocalGet(1), Instr::I32Store(memory_roundtrip_arg()),
+            Instr::LocalGet(0), Instr::I32Load(memory_roundtrip_arg()), Instr::End,
+        ],
+    }
+}
+
+pub open spec fn wasm_memory_roundtrip(address: u32, value: u32, store: Store) -> Transition {
+    eval_steps(
+        memory_roundtrip_function(),
+        Frame { pc: 0, locals: seq![Value::I32(address), Value::I32(value)],
+            stack: Seq::empty(), store },
+        6,
+    )
+}
+
+pub open spec fn memory_roundtrip_expected(address: u32, value: u32, store: Store) -> Transition {
+    if store.memories.len() == 0 || !valid_memory_arg(store.memories[0], memory_roundtrip_arg()) {
+        Transition::Invalid
+    } else {
+        match store_le_i32(store.memories[0], address as nat, value) {
+            None => Transition::Trap(TrapKind::MemoryOutOfBounds, store),
+            Some(written) => Transition::Return(seq![Value::I32(value)], Store {
+                memories: store.memories.update(0, written), ..store
+            }),
+        }
+    }
+}
+
+pub proof fn lemma_wasm_memory_roundtrip(address: u32, value: u32, store: Store)
+    ensures wasm_memory_roundtrip(address, value, store) == memory_roundtrip_expected(address, value, store),
+{
+    let f = memory_roundtrip_function();
+    let arg = memory_roundtrip_arg();
+    let a = Value::I32(address);
+    let v = Value::I32(value);
+    let s0 = Frame { pc: 0, locals: seq![a, v], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![a], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![a, v], ..s1 };
+    assert(s0.locals[0] == a && s0.locals[1] == v);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(v) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack[0] == a && s2.stack[1] == v);
+    assert(s2.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    if store.memories.len() == 0 || !valid_memory_arg(store.memories[0], arg) {
+        assert(wasm_step(f, s2) == Transition::Invalid);
+        assert(eval_steps(f, s2, 4) == Transition::Invalid);
+    } else if (address as nat) + 4 > store.memories[0].len() {
+        lemma_store_oob(s2, arg, address as nat, value);
+        assert(wasm_step(f, s2) == Transition::Trap(TrapKind::MemoryOutOfBounds, store));
+        assert(eval_steps(f, s2, 4) == Transition::Trap(TrapKind::MemoryOutOfBounds, store));
+    } else {
+        let bytes = store.memories[0];
+        lemma_little_endian_roundtrip(bytes, address as nat, value);
+        let written = store_le_i32(bytes, address as nat, value).unwrap();
+        let updated = Store { memories: store.memories.update(0, written), ..store };
+        let s3 = Frame { pc: 3, stack: Seq::empty(), store: updated, ..s2 };
+        let s4 = Frame { pc: 4, stack: seq![a], ..s3 };
+        let s5 = Frame { pc: 5, stack: seq![v], ..s4 };
+        assert(wasm_step(f, s2) == Transition::Next(s3));
+        assert(s3.stack.push(a) =~= s4.stack);
+        assert(wasm_step(f, s3) == Transition::Next(s4));
+        assert(updated.memories[0] == written);
+        assert(written.len() == bytes.len());
+        assert(load_le_i32(written, address as nat) == Some(value));
+        assert(s4.stack.subrange(0, 0).push(v) =~= s5.stack);
+        assert(wasm_step(f, s4) == Transition::Next(s5));
+        assert(typed_values(s5.stack, f.results));
+        assert(wasm_step(f, s5) == Transition::Return(seq![v], updated));
+        assert(eval_steps(f, s5, 1) == Transition::Return(seq![v], updated));
+        assert(eval_steps(f, s4, 2) == eval_steps(f, s5, 1));
+        assert(eval_steps(f, s3, 3) == eval_steps(f, s4, 2));
+        assert(eval_steps(f, s2, 4) == eval_steps(f, s3, 3));
+    }
+    assert(eval_steps(f, s1, 5) == eval_steps(f, s2, 4));
+    assert(eval_steps(f, s0, 6) == eval_steps(f, s1, 5));
+}
+
+pub proof fn lemma_memory_roundtrip_oob(address: u32, value: u32, store: Store)
+    requires store.memories.len() > 0,
+        valid_memory_arg(store.memories[0], memory_roundtrip_arg()),
+        (address as nat) + 4 > store.memories[0].len(),
+    ensures wasm_memory_roundtrip(address, value, store)
+        == Transition::Trap(TrapKind::MemoryOutOfBounds, store),
+{
+    lemma_wasm_memory_roundtrip(address, value, store);
+}
+
+pub proof fn lemma_memory_roundtrip_preserves_unrelated_state(address: u32, value: u32, store: Store)
+    requires store.memories.len() > 0,
+        valid_memory_arg(store.memories[0], memory_roundtrip_arg()),
+        (address as nat) + 4 <= store.memories[0].len(),
+    ensures match wasm_memory_roundtrip(address, value, store) {
+        Transition::Return(results, updated) =>
+            results == seq![Value::I32(value)] && updated.globals == store.globals
+            && updated.memories.len() == store.memories.len()
+            && updated.memories[0].len() == store.memories[0].len()
+            && load_le_i32(updated.memories[0], address as nat) == Some(value)
+            && (forall |i: int| 0 < i < store.memories.len()
+                ==> #[trigger] updated.memories[i] == store.memories[i])
+            && (forall |i: int| 0 <= i < store.memories[0].len()
+                && (i < (address as int) || i >= (address as int) + 4)
+                ==> #[trigger] updated.memories[0][i] == store.memories[0][i]),
+        _ => false,
+    },
+{
+    lemma_wasm_memory_roundtrip(address, value, store);
+    lemma_little_endian_roundtrip(store.memories[0], address as nat, value);
+    let written = store_le_i32(store.memories[0], address as nat, value).unwrap();
+    let memories = store.memories.update(0, written);
+    assert(memories[0] == written);
+    assert forall |i: int| 0 < i < store.memories.len()
+        implies memories[i] == store.memories[i] by {
+        assert(i != 0);
+    }
+}
+
+// Exact source fixture for mutable i32 global identity zero:
+// local.get 0; global.set 0; global.get 0; end.
+// The proof allows arbitrary prior values; valid fixture initialization
+// to 3 is one instance. The linking step still must prove identity zero.
+pub open spec fn global_roundtrip_function() -> Function {
+    Function {
+        local_types: seq![ValueType::I32],
+        results: seq![ValueType::I32],
+        code: seq![Instr::LocalGet(0), Instr::GlobalSet(0), Instr::GlobalGet(0), Instr::End],
+    }
+}
+
+pub open spec fn wasm_global_roundtrip(value: u32, store: Store) -> Transition {
+    eval_steps(
+        global_roundtrip_function(),
+        Frame { pc: 0, locals: seq![Value::I32(value)], stack: Seq::empty(), store },
+        4,
+    )
+}
+
+pub open spec fn global_roundtrip_expected(value: u32, store: Store) -> Transition {
+    if store.globals.len() == 0 || !store.globals[0].mutable
+        || value_type(store.globals[0].value) != ValueType::I32
+    {
+        Transition::Invalid
+    } else {
+        Transition::Return(seq![Value::I32(value)], Store {
+            globals: store.globals.update(0, Global { value: Value::I32(value), ..store.globals[0] }),
+            ..store
+        })
+    }
+}
+
+pub proof fn lemma_wasm_global_roundtrip(value: u32, store: Store)
+    ensures wasm_global_roundtrip(value, store) == global_roundtrip_expected(value, store),
+{
+    let f = global_roundtrip_function();
+    let v = Value::I32(value);
+    let s0 = Frame { pc: 0, locals: seq![v], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![v], ..s0 };
+    assert(s0.locals[0] == v);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack[0] == v);
+    assert(s1.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    if store.globals.len() == 0 || !store.globals[0].mutable
+        || value_type(store.globals[0].value) != ValueType::I32
+    {
+        assert(wasm_step(f, s1) == Transition::Invalid);
+        assert(eval_steps(f, s1, 3) == Transition::Invalid);
+    } else {
+        let updated = Store {
+            globals: store.globals.update(0, Global { value: v, ..store.globals[0] }), ..store
+        };
+        let s2 = Frame { pc: 2, stack: Seq::empty(), store: updated, ..s1 };
+        let s3 = Frame { pc: 3, stack: seq![v], ..s2 };
+        assert(wasm_step(f, s1) == Transition::Next(s2));
+        assert(updated.globals[0].value == v);
+        assert(wasm_step(f, s2) == Transition::Next(s3));
+        assert(typed_values(s3.stack, f.results));
+        assert(wasm_step(f, s3) == Transition::Return(seq![v], updated));
+        assert(eval_steps(f, s3, 1) == Transition::Return(seq![v], updated));
+        assert(eval_steps(f, s2, 2) == eval_steps(f, s3, 1));
+        assert(eval_steps(f, s1, 3) == eval_steps(f, s2, 2));
+    }
+    assert(eval_steps(f, s0, 4) == eval_steps(f, s1, 3));
+}
+
+pub proof fn lemma_global_roundtrip_preserves_unrelated_state(value: u32, store: Store)
+    requires store.globals.len() > 0, store.globals[0].mutable,
+        value_type(store.globals[0].value) == ValueType::I32,
+    ensures match wasm_global_roundtrip(value, store) {
+        Transition::Return(results, updated) =>
+            results == seq![Value::I32(value)] && updated.memories == store.memories
+            && updated.globals.len() == store.globals.len()
+            && updated.globals[0].value == Value::I32(value)
+            && updated.globals[0].mutable == store.globals[0].mutable
+            && (forall |i: int| 0 < i < store.globals.len()
+                ==> #[trigger] updated.globals[i] == store.globals[i]),
+        _ => false,
+    },
+{
+    lemma_wasm_global_roundtrip(value, store);
+    let globals = store.globals.update(0, Global { value: Value::I32(value), ..store.globals[0] });
+    assert(globals[0].value == Value::I32(value) && globals[0].mutable == store.globals[0].mutable);
+    assert forall |i: int| 0 < i < store.globals.len()
+        implies globals[i] == store.globals[i] by {
+        assert(i != 0);
+    }
+}
+
 }
