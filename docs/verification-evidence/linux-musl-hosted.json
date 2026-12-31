@@ -1,0 +1,43 @@
+{
+  "status": "verified_actual_native_musl_selected_tests",
+  "source_revision": "48f860fd5d02727d11d75dd12374f394921181eb0f3f74aaec540aed90820d05",
+  "run_id": 53013389782,
+  "job_id": 164148498046,
+  "conclusion": "success",
+  "decoded_job_log_bytes": 30868,
+  "decoded_job_log_sha256": "57fc9102120d3e5ca22e3c7bb1145feaa65e5b76667abca93724b79e30c3abca",
+  "actual_test_counts": {
+    "lib": 46,
+    "flex": 5,
+    "simd": 3,
+    "snapshot": 12,
+    "table_callbacks": 1,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0,
+    "total_passed": 67
+  },
+  "generated_callback_guest": {
+    "actual_exit": 0,
+    "static_elf_identity_gate": "no PT_INTERP or DT_NEEDED, x86_64 ELF64",
+    "exact_local_dependency_graph_packages": 5
+  },
+  "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+  "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+  "compiler_host": "x86_64-unknown-linux-gnu",
+  "executed_target": "x86_64-unknown-linux-musl",
+  "native_tool_packages": {
+    "musl": "1.2.4-2 amd64",
+    "musl-dev": "1.2.4-2 amd64",
+    "musl-tools": "1.2.4-2 amd64",
+    "archive_origin": "Ubuntu noble/universe official mirror"
+  },
+  "node": "v22.23.5 linux x64 (host oracle)",
+  "node_archive_sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8",
+  "artifact": {
+    "id": 18350450808,
+    "size": 20968,
+    "digest": "sha256:a37e8cd80f59a3e5528d155af4db4c4514cc4d68bf9a478e0b3af5747ec49f6c"
+  },
+  "scope": "Job logs show each actual test summary and direct generated callback guest exit 0, static ELF and graph five. Complete raw artifact not retrieved; no assertion of absent individual native binary SHA. Distinct from cross-check, general native workload/profile suite remains open."
+}

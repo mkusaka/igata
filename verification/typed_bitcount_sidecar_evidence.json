@@ -1,0 +1,140 @@
+{
+  "status": "verified_reusable_named_bitcount_sidecar",
+  "identity": {
+    "schema": "igata.typed_bitcount.sidecar.v1",
+    "function": {
+      "index": 6,
+      "export": "HighZerosAlias",
+      "opcode": 121,
+      "canonical_op": "i64_clz",
+      "param_type": "i64",
+      "result_type": "i64",
+      "body_sha256": "ba2838ff9245739d76fe933dbfe881bbe348816280a6ce6c9376ca194f46aa42"
+    },
+    "dispatcher_index": 0,
+    "func_entry": "Func::scalar(1,1,2,Some(f0)),",
+    "typed_wrapper_sha256": "78eca07874ece8d7af787ba6194edcca24c8a62c6a8717a8cba6de0ee7281155",
+    "actual_dispatch_sha256": "abc1c35ee040ae28681fdfe2f5169c412244a9fa30334698a9aacf46d5aad598",
+    "input_sha256": "e67c0b7931d795c78695a5d138f4e2f2ec01a94bf82730bb479cc0f20dff16eb",
+    "decoded_sha256": "d71b292750f857b950227a0b84f71b27d512a62b52072176e0965af7365b021c",
+    "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+    "independent_semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "proof_overlay_sha256": "d378ca1d2c1c9fab570c11b1dca349747058eb446be8f09e8f8faf6e77d7a21f",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "56a439789f08b9202bee514b04e694be62f665291f40a2a77c5559f14da1d53f",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "98cc66e2491d1612d941b20d65da0fd1d946b8c0f1b45dd16cab8353ce666e14",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "proof_artifacts": {
+      "igata_bitcount_proof.vir": "2bd5f149c156d74d716cdab0f4c1954c005ddd01b0ede41c765f6e98aea22858",
+      "libigata_bitcount_proof.rlib": "fa344fb92e08985960f1b5350265930234cc95d716f552774076bd49ebe8974d",
+      "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f",
+      "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b"
+    },
+    "original_verified_receipt_sha256": "666ccbd312ccc511a1f357712215129a727f5f11f94ac51f59be4bdfaf6e11f1"
+  },
+  "identity_sha256": "04f4915a35bb2292d0d12f204b8b59f403cec4f8693ef1df62c0662df820b29c",
+  "producer_reproof": {
+    "exit": 0,
+    "verified": 31,
+    "errors": 0,
+    "diagnostics": [],
+    "expected_diagnostic": null,
+    "log_sha256": "1148ba386388405f41f3d72f3419e4674f520fb21a83f201df62e7823746ed96"
+  },
+  "consumer": {
+    "status": "verified_source_free_typed_bitcount_consumer",
+    "identity_sha256": "04f4915a35bb2292d0d12f204b8b59f403cec4f8693ef1df62c0662df820b29c",
+    "selected_function": {
+      "index": 6,
+      "export": "HighZerosAlias",
+      "opcode": 121,
+      "canonical_op": "i64_clz",
+      "param_type": "i64",
+      "result_type": "i64",
+      "body_sha256": "ba2838ff9245739d76fe933dbfe881bbe348816280a6ce6c9376ca194f46aa42"
+    },
+    "dispatcher_index": 0,
+    "imported_proof_artifacts": [
+      "igata_bitcount_proof.vir",
+      "libigata_bitcount_proof.rlib",
+      "typed_control_spec.vir",
+      "libtyped_control_spec.rlib"
+    ],
+    "model_fuel_two_calls": 6,
+    "model_independent_source_result": true,
+    "ordinary_native_Instance_invoke_refinement": "unproved",
+    "results": {
+      "positive": {
+        "exit": 0,
+        "verified": 1,
+        "errors": 0,
+        "diagnostics": [],
+        "log_sha256": "39bb92a9a90e6b82618a4c692bd41c2d80fe2f8df854fd13580c974f171737c4"
+      },
+      "wrong_value": {
+        "exit": 1,
+        "verified": 0,
+        "errors": 1,
+        "diagnostics": [
+          "postcondition not satisfied"
+        ],
+        "log_sha256": "0ef8a1d6d85d4e3235265da222a4912cababe70cbbe8faf867b3d0f44d85fac5"
+      },
+      "wrong_fuel": {
+        "exit": 1,
+        "verified": 0,
+        "errors": 1,
+        "diagnostics": [
+          "postcondition not satisfied"
+        ],
+        "log_sha256": "2ab3962e64b42b5cb59b723e204dcedef70995f11e5e2d5868591315ca371d88"
+      },
+      "wrong_frame": {
+        "exit": 1,
+        "verified": 0,
+        "errors": 1,
+        "diagnostics": [
+          "postcondition not satisfied"
+        ],
+        "log_sha256": "ce11d68b3bcb492185c697e654885080d67273e7592c6f9ff2d7876ea3ad6339"
+      }
+    },
+    "consumer_sources": {
+      "positive": "659353f3f7b17d16cf6789b7d6c94dced0f0e9bcfa7c9748b511608df1f53eb2",
+      "wrong_value": "a8169376c181d2f2981a1368465ad2eddcb61715589429f438227bb17e9d29e2",
+      "wrong_fuel": "42c1afdd61483b08895d2d8d83ebb1bb1cf061a13065119befd8809018d43a58",
+      "wrong_frame": "71b69716e19b95ddf30c604331c12809abda92b6d617475ffdc55f0de3d557d6"
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+  },
+  "identity_negative_controls": [
+    "manifest_pin",
+    "forged_dispatcher_identity_even_with_rehashed_manifest",
+    "input_bytes",
+    "ordinary_generated_bytes",
+    "proof_artifact_bytes"
+  ],
+  "ordinary_guest_untouched": true,
+  "consumer_producer_source_present": false,
+  "native_Instance_invoke_refinement": "unproved",
+  "actual_sidecar_receipt_sha256": "75491f07955708e5b61ea06ff142b88baecd501473c2cfde9a180e8a6e41bccf",
+  "producer_source_sha256": "d378ca1d2c1c9fab570c11b1dca349747058eb446be8f09e8f8faf6e77d7a21f",
+  "producer_export_log_sha256": "1148ba386388405f41f3d72f3419e4674f520fb21a83f201df62e7823746ed96",
+  "consumer_receipt_sha256": "7d4a8fd9c5e8b4518396315a4b6af8b0f01a7de723a3c73cd9221a13dce6f90d",
+  "ordinary_prior_exact_receipt_sha256": "9b4a14773ffeb94fca024001c187aff779e13201befdb00bcebabd123cbd25cf",
+  "ordinary_dependency_graph": [
+    "typed-bitcount-consumer",
+    "igata-guest"
+  ],
+  "ordinary_native_cases": 11340,
+  "resource_guard": {
+    "raw_sha256": "4ad43fc759fe9ae42d9915be2c673e3e958e56cc80262ba482fb326ba2ef177d",
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4373188608,
+    "min_memavailable": 7922536448,
+    "max_scratch_bytes": 8107742,
+    "samples": 37
+  }
+}

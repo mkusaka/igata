@@ -1,0 +1,19 @@
+{
+  "README.md": "a6a73fe9f8761712581c69f1864876a61c863d4f7be5e872e1703bd54aaa9d29",
+  "candidate.patch": "35c0a44fef8805cdad75579adbeeabd7390107421511113ceab8dc5616d2138b",
+  "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+  "input-pins.jsonl": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "negative.patch": "09bf45236a98ecd40a2046ba263d2dbe9593732271752d096c083d799071a4d3",
+  "normalize-workloads.py": "749cc44d0ba709604004ae31160079f8557a28bd62daef802e4cfc86693a6be0",
+  "normalize.py": "172433e2d468a7c65f9875b862ac863a711b0df563dfe46195ebfe09592ca4b7",
+  "normalizer-synthetic-receipt.json": "cb1f2242272400a5f3d85344c05c9b1a324881365b0f1305457683b770717bcb",
+  "old-normalizer-precheck.json": "b50af96490cfa3afc795702ac295c59a30dcac1792c66319e51c771b5433c9c7",
+  "ordinary-oracle.py": "9485a6259b227e8f55d71aa3a9c7922d7af80d5349fc615d57f8cf7f1a73fe7e",
+  "ordinary-shape-synthetic.json": "7ace60a9666ac78bc9292c23ed61f8715b34ccda0a7cf1460347ceb988465d8c",
+  "run.py": "0cf9b0022fddf8555ebf4d0efc6033604709b1e298206d16a080f51f4c167f5c",
+  "source-pins.json": "21094a29e06046f42692477969683daab2b6cc134b7b23efd210cf5c7c660c3f",
+  "success-report.py": "d11309b7936d1049993c5b65035d3bb507f7353a0e01930d978d232ae87b5c4d",
+  "synthetic-receipt.json": "eb11f1f714df0ec717c6936ecaa156fb0801e63b086441c94b6b29e81ad1b0ef",
+  "synthetic.py": "b4d123efa818fa0b1a19361eda777995401f4792defadbdf4c4acc9ff9ba2b76",
+  "workflow.yml": "16bb907df4d8a3fc77a5b792fcf4bb879750ef88698883e1aff8d124d32277ba"
+}

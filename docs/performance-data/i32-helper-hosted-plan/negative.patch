@@ -1,0 +1,7 @@
+diff --git a/src/runtime.rs b/src/runtime.rs
+index d9c505f0b1b5f9562a897c220a03b7514ca782a4754cca38d2de54357b737db5..6fe56511c1f3fd8db07abd437cf282dbc093d9583c51559e9bd7cee04042b53e 100644
+--- a/src/runtime.rs
++++ b/src/runtime.rs
+@@ -1298 +1298 @@ pub fn wasm_i32_add(a: u64, b: u64) -> u64 {
+-    (a as u32).wrapping_add(b as u32) as u64
++    a.wrapping_add(b)

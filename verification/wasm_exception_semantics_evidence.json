@@ -1,0 +1,90 @@
+{
+  "status": "verified_independent_resolved_tag_exception_dispatch_and_payload_projection",
+  "scope": "Resolved tag identity, innermost-first/source-clause order handler match, catch/catch_ref/catch_all/catch_all_ref payload/reference projection, exact unwind target activation/PC and unchanged outer frames/store/object set, null throw_ref trap, uncaught exception distinct from trap, new throw allocation exact i32/i64 payload and throw_ref reuse. Handler targets, resolved tag/address identity and type/label/stack mappings assumed prevalidated. Full references/float/v128 payload, actual decoder/validation/exception runtime, mixed engine refinement separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 161,
+  "base_historical_receipt": "verification/wasm_control_bulk_evidence.json",
+  "new_verified_obligations": 8,
+  "execution_note": "Actual tmpfs one-thread isolated with exact core source. Source semantics proof, not executable runtime.",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_exception_semantics.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_exception_semantics.rs"
+    ],
+    "sha256": "f05f253a6021dfb509bc66db807de650ded49959a2547413f3b3389b3011845d",
+    "verified": 169,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_initial_failed_attempt": {
+    "source_sha256": "939880e67f226cbdb59554276c8d6bf0dcf4edff9fe693eac511a2a8c0506ac0",
+    "verified": 169,
+    "errors": 10,
+    "solver_exit": 1,
+    "postconditions_reported": 10,
+    "unrelated_precondition_reported": 1,
+    "accepted": false,
+    "resolution": "Explicit well-formed fixture scalar_run sequence extraction and extensional equality proof; false contract and positive source unchanged."
+  },
+  "negative_acceptance": "exit1 exact ten postcondition-not-satisfied diagnostics and no unrelated error; no syntax/timeout/unknown",
+  "negative_intended_rejections_total": 10,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_exception_semantics_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_exception_semantics_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_exception_semantics_negative.rs"
+      ],
+      "sha256": "4ae27f3b99f31ece03f6eb569db0534e1b31fa2793bf01e0abda87bc461ca303",
+      "verified": 169,
+      "errors": 10,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

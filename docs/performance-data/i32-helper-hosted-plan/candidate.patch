@@ -1,0 +1,1124 @@
+diff --git a/src/lower/expressions.rs b/src/lower/expressions.rs
+index 981788e186f765df86fb2f948830b19126458da0fdd4071e6bd1ad5fa99e2e14..2739646b14a3db82e11a2ece382fbd4f4d6cb97a35b1a862884046ead2b987b0 100644
+--- a/src/lower/expressions.rs
++++ b/src/lower/expressions.rs
+@@ -307,0 +308,4 @@ fn binary(tag: u8, lhs: Value, rhs: Value) -> String {
++    // Factor the repeated low-word addition spelling without changing reduction.
++    if tag == 0x6a {
++        return format!("wasm_i32_add({lhs},{rhs})");
++    }
+diff --git a/src/runtime.rs b/src/runtime.rs
+index 61567ba0dc86b877b969bb7cb9c6a55835ab6ec51a491016cea11df4cc476468..d9c505f0b1b5f9562a897c220a03b7514ca782a4754cca38d2de54357b737db5 100644
+--- a/src/runtime.rs
++++ b/src/runtime.rs
+@@ -1294,0 +1295,6 @@ macro_rules! float_extreme {
++#[doc(hidden)]
++#[inline(always)]
++pub fn wasm_i32_add(a: u64, b: u64) -> u64 {
++    (a as u32).wrapping_add(b as u32) as u64
++}
++
+diff --git a/tests/compiler.rs b/tests/compiler.rs
+index 86efe237e2d3346229d0c73be94c4afb4d83c67fb52e4723d655c2f427f8184b..ea856e739c397222398070d20de942fa9163c5f416cffe8c21ec1c0da4af488b 100644
+--- a/tests/compiler.rs
++++ b/tests/compiler.rs
+@@ -193,0 +194 @@ fn folding_preserves_fuel_and_runtime_traps() {
++    assert!(!source.contains("wasm_i32_add("));
+@@ -299,0 +301,89 @@ fn legacy_exceptions_can_be_selected_or_pruned() {
++
++#[test]
++fn typed_i32_add_helper_preserves_nested_choice_alias_word_bits_and_fuel() {
++    let t = Temp::new("typed-i32-add-helper");
++    let source = t.0.join("helper.wat");
++    fs::write(&source, include_str!("fixtures/i32_add_helper.wat")).unwrap();
++    for shards in [0, 2] {
++        let out = t.0.join(format!("guest-{shards}"));
++        igata::generate(
++            &source,
++            &out,
++            &igata::Options {
++                split_crates: shards,
++                jobs: 1,
++                ..Default::default()
++            },
++        )
++        .unwrap();
++        let src = out.join("src");
++        let mut emitted = fs::read_to_string(src.join("lib.rs")).unwrap();
++        let mut parts = std::collections::BTreeSet::new();
++        for entry in fs::read_dir(&src).unwrap() {
++            let entry = entry.unwrap();
++            let name = entry.file_name();
++            let name = name.to_str().unwrap();
++            if name.starts_with("part") && name.ends_with(".rs") {
++                parts.insert(name.to_owned());
++                emitted.push_str(&fs::read_to_string(entry.path()).unwrap());
++            }
++        }
++        if shards > 1 {
++            let support = fs::read_to_string(src.join("support.rs")).unwrap();
++            assert!(support.contains("pub use runtime::*;"));
++            assert!(src.join("support/Cargo.toml").is_file());
++            emitted.push_str(&support);
++            let mut included = std::collections::BTreeSet::new();
++            for i in 0..shards {
++                let group = fs::read_to_string(src.join(format!("group{i}.rs"))).unwrap();
++                assert!(group.contains("use igata_support::*;"));
++                assert!(src.join(format!("group{i}/Cargo.toml")).is_file());
++                for file in group
++                    .lines()
++                    .filter_map(|line| line.strip_prefix("include!(\"")?.strip_suffix("\");"))
++                {
++                    assert!(included.insert(file.to_owned()));
++                }
++            }
++            assert_eq!(included, parts);
++        }
++        assert!(
++            fs::read_to_string(src.join("runtime.rs"))
++                .unwrap()
++                .contains("pub fn wasm_i32_add(a: u64, b: u64) -> u64")
++        );
++        assert!(emitted.contains("wasm_i32_add(wasm_i32_add("));
++        assert!(emitted.matches("wasm_i32_add((if ").count() >= 2);
++        fs::write(
++            src.join("main.rs"),
++            include_str!("fixtures/i32_add_helper.in"),
++        )
++        .unwrap();
++        let manifest = out.join("Cargo.toml");
++        assert!(
++            Command::new(env!("CARGO"))
++                .args(["generate-lockfile", "--offline", "--manifest-path"])
++                .arg(&manifest)
++                .status()
++                .unwrap()
++                .success()
++        );
++        assert!(
++            Command::new(env!("CARGO"))
++                .args([
++                    "run",
++                    "--locked",
++                    "--offline",
++                    "--quiet",
++                    "-j1",
++                    "--manifest-path"
++                ])
++                .arg(&manifest)
++                .env("CARGO_PROFILE_DEV_DEBUG", "0")
++                .env("CARGO_INCREMENTAL", "0")
++                .status()
++                .unwrap()
++                .success()
++        );
++    }
++}
+diff --git a/tests/fixtures/i32_add_helper.in b/tests/fixtures/i32_add_helper.in
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..79b8ed5b7712358ef639778be78a5c7760984835df6fcfce5d24533bcd8ace28
+--- /dev/null
++++ b/tests/fixtures/i32_add_helper.in
+@@ -0,0 +1,89 @@
++#![forbid(unsafe_code)]
++use igata_guest::{Instance, Limits, Trap};
++
++fn main() {
++    let values = [0u64, 1, 0x8000_0000, u32::MAX as u64, 1u64 << 32, u64::MAX];
++    let mut trace = Vec::new();
++    let mut cases = 0u64;
++    for a in values {
++        for b in values {
++            for c in [0u64,1,1u64<<32,u64::MAX] {
++                let sum=(a as u32).wrapping_add(b as u32);
++                let chosen=if c as u32!=0 { a as u32 } else { b as u32 };
++                let chosen_sum=chosen.wrapping_add(7);
++                let d=(1u64<<32)|7;
++                let checks=[
++                    ("nested",vec![a,b,c],sum.wrapping_add(c as u32),6u64),
++                    ("alias",vec![a,b],sum.wrapping_add(sum),7u64),
++                    ("choice",vec![a,b,c,d],chosen_sum,7u64),
++                    ("typed_choice",vec![a,b,c,d],chosen_sum,7u64),
++                ];
++                for (name,args,expected,cost) in checks {
++                    for fuel in [0,cost-1,cost,cost+1] {
++                        let mut vm=Instance::new((),Limits::default()).unwrap();
++                        vm.rt.limits.fuel=fuel;
++                        let raw=vm.invoke(name,&args);
++                        if fuel<cost {
++                            assert_eq!(raw,Err(Trap::FuelExhausted),"{name} {args:?}");
++                        } else {
++                            assert_eq!(raw,Ok(vec![expected as u64]),"{name} {args:?}");
++                            assert_eq!(vm.rt.limits.fuel,fuel-cost);
++                        }
++                        trace.push(vm.rt.limits.fuel);
++                        cases+=1;
++
++                        let mut typed=Instance::new((),Limits::default()).unwrap();
++                        typed.rt.limits.fuel=fuel;
++                        let result=match name {
++                            "nested"=>typed.export_nested(a as u32 as i32,b as u32 as i32,c as u32 as i32),
++                            "alias"=>typed.export_alias(a as u32 as i32,b as u32 as i32),
++                            "choice"=>typed.export_choice(a as u32 as i32,b as u32 as i32,c as u32 as i32,d as u32 as i32),
++                            "typed_choice"=>typed.export_typed_choice(a as u32 as i32,b as u32 as i32,c as u32 as i32,d as u32 as i32),
++                            _=>unreachable!(),
++                        };
++                        if fuel<cost {
++                            assert_eq!(result,Err(Trap::FuelExhausted),"{name} typed {args:?}");
++                        } else {
++                            assert_eq!(result,Ok(expected as i32),"{name} typed {args:?}");
++                            assert_eq!(typed.rt.limits.fuel,fuel-cost);
++                        }
++                        trace.push(typed.rt.limits.fuel);
++                        cases+=1;
++                    }
++                }
++            }
++            // Compare every exact trap type and remaining fuel across ordinary
++            // baseline/candidate runs, including the partial-charge boundary.
++            for fuel in [0u64,1,2,3,4,5,6,7,8,100] {
++                let mut raw=Instance::new((),Limits::default()).unwrap();
++                raw.rt.limits.fuel=fuel;
++                let raw_result=raw.invoke("trapping",&[a,b]);
++                let raw_tag=match raw_result {
++                    Err(Trap::FuelExhausted)=>0,
++                    Err(Trap::IntegerDivisionByZero)=>1,
++                    other=>panic!("unexpected raw trap {other:?}"),
++                };
++                if fuel==0 { assert_eq!(raw_tag,0); }
++                if fuel==100 { assert_eq!(raw_tag,1); }
++                trace.push(raw_tag);
++                trace.push(raw.rt.limits.fuel);
++                cases+=1;
++
++                let mut typed=Instance::new((),Limits::default()).unwrap();
++                typed.rt.limits.fuel=fuel;
++                let typed_tag=match typed.export_trapping(a as u32 as i32,b as u32 as i32) {
++                    Err(Trap::FuelExhausted)=>0,
++                    Err(Trap::IntegerDivisionByZero)=>1,
++                    other=>panic!("unexpected typed trap {other:?}"),
++                };
++                assert_eq!(typed_tag,raw_tag);
++                assert_eq!(typed.rt.limits.fuel,raw.rt.limits.fuel);
++                trace.push(typed_tag);
++                trace.push(typed.rt.limits.fuel);
++                cases+=1;
++            }
++        }
++    }
++    println!("actual i32 helper cases: {cases}");
++    println!("exact ordered fuel and trap trace: {trace:?}");
++}
+diff --git a/tests/fixtures/i32_add_helper.wat b/tests/fixtures/i32_add_helper.wat
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..47d1ab8a9064f9a8a693565338f8f32db5619f6e08e22cfbbb7ec0726d89d4e0
+--- /dev/null
++++ b/tests/fixtures/i32_add_helper.wat
+@@ -0,0 +1,11 @@
++(module
++  (func (export "nested") (param i32 i32 i32) (result i32)
++    local.get 0 local.get 1 i32.add local.get 2 i32.add)
++  (func (export "alias") (param i32 i32) (result i32)
++    local.get 0 local.get 1 i32.add local.tee 0 local.get 0 i32.add)
++  (func (export "choice") (param i32 i32 i32 i32) (result i32)
++    local.get 0 local.get 1 local.get 2 select local.get 3 i32.add)
++  (func (export "typed_choice") (param i32 i32 i32 i32) (result i32)
++    local.get 0 local.get 1 local.get 2 select (result i32) local.get 3 i32.add)
++  (func (export "trapping") (param i32 i32) (result i32)
++    local.get 0 local.get 1 i32.add i32.const 0 i32.div_s))
+diff --git a/tests/fixtures/i32_add_helper_direct.in b/tests/fixtures/i32_add_helper_direct.in
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..114fcdb7dfd5bae0cbc79ebc59646be022a4ad8a5cc419a693c5b78df9a423b4
+--- /dev/null
++++ b/tests/fixtures/i32_add_helper_direct.in
+@@ -0,0 +1,6 @@
++#![forbid(unsafe_code)]
++fn main() {
++    let values=[(1u64<<32,1u64),(u64::MAX,1),(u32::MAX as u64,1u64<<32)];
++    let actual=values.map(|(a,b)|igata_guest::wasm_i32_add(a,b));
++    println!("{actual:?}");
++}
+diff --git a/verification/check_ordinary_chain.py b/verification/check_ordinary_chain.py
+index f01f4e341a7c61f7815e2ceb41d4d681092f5d56681cfd12dbc0903dba2904e2..71c185caf4ab1623a0e4f553d00799b01a363566f4996fc5c20f073c97dd85c2 100644
+--- a/verification/check_ordinary_chain.py
++++ b/verification/check_ordinary_chain.py
+@@ -30 +30,2 @@ def main() -> None:
+-            or sha(manifest) != evidence["ordinary_manifest_sha256"]):
++            or sha(manifest) != evidence["ordinary_manifest_sha256"]
++            or any(key in evidence and sha(guest/name)!=evidence[key] for name,key in (("src/runtime.rs","native_runtime_source_sha256"),("src/lib.rs","ordinary_lib_sha256")))):
+@@ -56 +57,2 @@ def main() -> None:
+-            or sha(manifest) != evidence["ordinary_manifest_sha256"]):
++            or sha(manifest) != evidence["ordinary_manifest_sha256"]
++            or any(key in evidence and sha(guest/name)!=evidence[key] for name,key in (("src/runtime.rs","native_runtime_source_sha256"),("src/lib.rs","ordinary_lib_sha256")))):
+@@ -63,0 +66 @@ def main() -> None:
++        **{k:evidence[k] for k in ("native_runtime_source_sha256","ordinary_lib_sha256") if k in evidence},
+diff --git a/verification/check_ordinary_control.py b/verification/check_ordinary_control.py
+index 652ece8bb8e3b5211092385f6b240b3c16507a9d9628576e75e247de0744a908..4fb235f8766ee10d7c587076d028024480cdbc90d9433f487da8057649af6bd8 100644
+--- a/verification/check_ordinary_control.py
++++ b/verification/check_ordinary_control.py
+@@ -30 +30 @@ def main():
+-    if args.case == "global":
++    if args.case == "global" or "ordinary_library_sha256" in proof:
+@@ -31,0 +32,2 @@ def main():
++    if args.case=="countdown" and "wasm_i32_add(" in (guest/"src/part0.rs").read_text() and (not proof.get("actual_i32_add_helper") or "ordinary_library_sha256" not in proof):
++        raise RuntimeError("factored countdown actual helper identity missing")
+@@ -62 +64 @@ def main():
+-    if args.case == "global":
++    if args.case == "global" or "ordinary_library_sha256" in proof:
+@@ -63,0 +66 @@ def main():
++    if "actual_i32_add_helper" in proof:evidence["actual_i32_add_helper"]=proof["actual_i32_add_helper"]
+diff --git a/verification/check_ordinary_i32.py b/verification/check_ordinary_i32.py
+index ee468d840f5b0edbe0a500203bd935710bd386fc99aa83a9965d139b69089c23..80c5d4853f0917286d7a8492746b30b6bb957e3465ada6246b619f9ef8ebd3e2 100644
+--- a/verification/check_ordinary_i32.py
++++ b/verification/check_ordinary_i32.py
+@@ -20,0 +21,4 @@ def check_hashes(part: Path, manifest: Path, evidence: dict) -> None:
++    for name,key in (("runtime.rs","native_runtime_source_sha256"),("lib.rs","ordinary_lib_sha256")):
++        if key in evidence and sha(part.parent/name)!=evidence[key]:raise RuntimeError("ordinary i32 generated identity changed")
++    if "wasm_i32_add(" in part.read_text() and (not evidence.get("actual_i32_add_helper") or "native_runtime_source_sha256" not in evidence or "ordinary_lib_sha256" not in evidence):
++        raise RuntimeError("factored actual caller lacks proof/native source identity")
+@@ -57 +61,2 @@ def main() -> None:
+-            "emitted_part_sha256": sha(part), "ordinary_manifest_sha256": sha(manifest)}
++            "emitted_part_sha256": sha(part), "ordinary_manifest_sha256": sha(manifest),
++            **{k:proof[k] for k in ("native_runtime_source_sha256","ordinary_lib_sha256","actual_i32_add_helper") if k in proof}}
+diff --git a/verification/experiments/i32_add_source/README.md b/verification/experiments/i32_add_source/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..e6fbf7f2a255805592f4849cd6380b0c525e7f6c7a2a33ae5939bc9b3b186f69
+--- /dev/null
++++ b/verification/experiments/i32_add_source/README.md
+@@ -0,0 +1,17 @@
++# Experimental low-word addition source proof (not production acceptance)
++
++Exact source snapshots: base runtime and expression SHA256s, experimental runtime and expression SHA256s, helper body, old literal formatter expansion, proof input modules and generated checker candidates are pinned in preparation.json. The baseline commit recorded in source_evidence.json is a source-content reference; later proof/docs changes do not change these exact source bytes.
++
++Actual Verus proof: **182/0 exit 0** (161 source + 17 pending + four new obligations), strict combined mutant suite **182/3 exit 1** with three named intended postconditions, unrelated errors zero. Initial solver negatives agreed, but the first name-grep wrapper failed; final rerun uses exact diagnostic source spans plus the actual equivalence contract. Wrong width is the same separately fixed experiment mutant; wrong op/operand are isolated proof overlay mutants.
++
++The executable low-word helper body after ghost-contract erasure is byte-identical to the experimental source; the old tag-0x6a formatter expression substituted with two raw u64 arguments is the same literal expression. Source recovery removes only the two proposed inserts and yields the exact old runtime/expression files. Both placeholder names occur once, in order; reduce remains before the nonreduced formatter. The dependency theorem is conditional on the sound pure operand projection, not a proof of native String formatting or arbitrary emitted Value mapping.
++
++To reproduce in a fresh isolated working directory, copy these scripts/templates there. Stage base_runtime.rs and base_expressions.rs from the pinned base commit, and wasm_semantics.rs and optimizer_pending.rs from their exact SHA256-pinned source. Supply a candidate repo root containing the proposed two exact source files and its sibling mutant-runtime.rs containing the separate wrong-width candidate. Run:
++
++    python3 -B prepare.py /path/to/exact/experimental/root
++    verus --crate-type lib --num-threads 1 --no-cheating --multiple-errors 10 positive.rs
++    python3 -B verify_prepared_negative.py /path/to/verus
++
++The preparation script fails closed on any differing whole file, helper body, display format shape, source insertion/recovery, dependency hash, or wrong-width mutant source. The strict negative script requires the three distinct target-function source spans and named equivalence contract, no unknown/timeout/syntax failures.
++
++optimizer_static.json and tla_static.json record static unchanged extraction results. The separate experiment-only source pin patch is intentionally not part of this package; re-admit exact new whole digests only on isolated candidate and rerun all relevant source-specific proofs, TLA mappings, artifact verifiers and ordinary tests. Actual generated artifact proof, native runtime/whole compiler refinement, caller symbol resolution, performance and adoption are NOT established here. No production branch integration from this package.
+diff --git a/verification/experiments/i32_add_source/check_optimizer_fragments.py b/verification/experiments/i32_add_source/check_optimizer_fragments.py
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..8695a42a9ac3bbfbcbfde0760c5cb0a8cb9e98458d297454bbe03e3a5e21c9d9
+--- /dev/null
++++ b/verification/experiments/i32_add_source/check_optimizer_fragments.py
+@@ -0,0 +1,46 @@
++"""Static-only exact extraction comparison; no solver or production changes."""
++from pathlib import Path
++from hashlib import sha256
++import importlib,sys,json
++here=Path(__file__).resolve().parent
++verification=Path(sys.argv[1]);candidate=Path(sys.argv[2])
++old=(here/'base_expressions.rs').read_bytes();new=candidate.read_bytes()
++oldh=sha256(old).hexdigest();newh=sha256(new).hexdigest()
++assert oldh=='d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4'
++assert newh=='a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720'
++sys.dont_write_bytecode=True
++sys.path[:0]=[str(verification),str(verification/'kani')]
++rows={}
++for module,func,pin,mode in [
++    ('verify_optimizer_selector','extract',None,'text'),
++    ('verify_optimizer_comparison','extract',None,'text'),
++    ('verify_optimizer_take','extract',None,'text'),
++    ('verify_optimizer_emit_push','extract',None,'text'),
++    ('verify_optimizer_resolve','extract','SOURCE_SHA','bytes'),
++    ('verify_optimizer_terminal','source_parts','SOURCE','bytes'),
++    ('optimizer_flush','extract',None,'text'),
++    ('optimizer_same_slot','extract',None,'text'),
++    ('optimizer_terminal_literal','extract','SOURCE','bytes'),
++]:
++    m=importlib.import_module(module);f=getattr(m,func)
++    o=old.decode() if mode=='text' else old
++    n=new.decode() if mode=='text' else new
++    previous=f(o)
++    if pin:
++        assert getattr(m,pin)==oldh
++        try:f(n)
++        except ValueError as ex: initial_rejection=str(ex)
++        else:raise AssertionError('old whole-source pin unexpectedly accepted candidate')
++        # Deliberate *in-memory test only*. An actual experimental runner
++        # must re-admit the exact new whole-source hash and re-run its proof.
++        setattr(m,pin,newh)
++    else:initial_rejection=None
++    current=f(n)
++    assert previous==current,module
++    values=(previous,) if isinstance(previous,str) else previous
++    rows[module]=dict(actual_extracted_fragments_equal=True,
++        fragment_sha256=[sha256(x.encode()).hexdigest() for x in values],
++        old_pin_rejects_candidate=initial_rejection,pin_symbol=pin,
++        runner_sha256=sha256(Path(m.__file__).read_bytes()).hexdigest())
++    if pin:setattr(m,pin,oldh)
++print(json.dumps(dict(status='static_fragment_revalidation_only_not_solver',old_source_sha256=oldh,experimental_source_sha256=newh,extractors=rows),indent=2))
+diff --git a/verification/experiments/i32_add_source/helper_source_template.rs.in b/verification/experiments/i32_add_source/helper_source_template.rs.in
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..63f285626a2b34f24368099fc34700ed97448a7ce61f3e1d725106561a57f2bd
+--- /dev/null
++++ b/verification/experiments/i32_add_source/helper_source_template.rs.in
+@@ -0,0 +1,56 @@
++//! Experimental exact source helper and prior formatter-expression projection.
++//! The String emitter/actual generated caller correspondence is NOT assumed.
++#[path="wasm_semantics.rs"]
++mod wasm_semantics;
++#[path="optimizer_pending.rs"]
++mod optimizer_pending;
++use vstd::prelude::*;
++use wasm_semantics::*;
++use optimizer_pending as p;
++verus! {
++@ACTUAL_HELPER_ANNOTATED@
++
++pub fn previous_inline_i32_add(a:u64,b:u64)->(result:u64)
++    ensures result==i32_add(a as u32,b as u32) as u64,
++{
++    @PREVIOUS_FORMAT_EXPRESSION@
++}
++
++pub fn verify_helper_matches_previous(a:u64,b:u64)->(result:u64)
++    ensures result==i32_add(raw_slot_i32(a),raw_slot_i32(b)) as u64
++       &&result<=u32::MAX as u64,
++{
++    let old=previous_inline_i32_add(a,b);
++    let new=wasm_i32_add(a,b);
++    proof {
++        lemma_raw_slot_i32(a);lemma_raw_slot_i32(b);
++        assert(old==new);
++    }
++    new
++}
++
++pub open spec fn old_add_projection(a:u64,b:u64)->u64{i32_add(a as u32,b as u32) as u64}
++pub open spec fn helper_add_projection(a:u64,b:u64)->u64{i32_add(raw_slot_i32(a),raw_slot_i32(b)) as u64}
++pub open spec fn old_add_term(left:p::PureTerm,right:p::PureTerm)->p::PureTerm{
++    p::binary_term(left,right,|a:u64,b:u64|old_add_projection(a,b))
++}
++pub open spec fn helper_add_term(left:p::PureTerm,right:p::PureTerm)->p::PureTerm{
++    p::binary_term(left,right,|a:u64,b:u64|helper_add_projection(a,b))
++}
++// Conditional on the already-established pure term projections. The exact
++// producer text check preserves left/right placeholder order and multiplicity;
++// no string-to-term theorem is assumed here.
++pub proof fn lemma_projected_add_render_refinement(left:p::PureTerm,right:p::PureTerm,slots:Seq<u64>)
++    requires p::term_sound(left,slots.len()),p::term_sound(right,slots.len()),
++    ensures p::term_sound(old_add_term(left,right),slots.len()),
++        p::term_sound(helper_add_term(left,right),slots.len()),
++        old_add_term(left,right).reads==left.reads.union(right.reads),
++        helper_add_term(left,right).reads==left.reads.union(right.reads),
++        (old_add_term(left,right).evaluate)(slots)==(helper_add_term(left,right).evaluate)(slots),
++{
++    let a=(left.evaluate)(slots);let b=(right.evaluate)(slots);
++    lemma_raw_slot_i32(a);lemma_raw_slot_i32(b);
++    p::lemma_binary_term_sound(left,right,|x:u64,y:u64|old_add_projection(x,y),slots.len());
++    p::lemma_binary_term_sound(left,right,|x:u64,y:u64|helper_add_projection(x,y),slots.len());
++}
++}
+diff --git a/verification/experiments/i32_add_source/negative_named_result.json b/verification/experiments/i32_add_source/negative_named_result.json
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..bbf7e89da9c12205e41fcd39f5bfe8ff9ff0b9cf0b4a0ecc6532cd37808998dc
+--- /dev/null
++++ b/verification/experiments/i32_add_source/negative_named_result.json
+@@ -0,0 +1,24 @@
++{
++  "status": "strict_named_mutations_verified_as_rejections",
++  "command": [
++    "--crate-type",
++    "lib",
++    "--num-threads",
++    "1",
++    "--no-cheating",
++    "--multiple-errors",
++    "10",
++    "negative.rs"
++  ],
++  "solver_exit": 1,
++  "verified": 182,
++  "errors": 3,
++  "intended_names": [
++    "wrong_op",
++    "wrong_operand",
++    "wrong_width"
++  ],
++  "other_errors": 0,
++  "log_sha256": "367565cee2cc21402c7330e5ab6174443e7359b234310bcd61259e0ecd02ece8",
++  "source_sha256": "42ff303659ac7ab5631bba779fc0f0d23193db0632dca41b728cdc561c50d931"
++}
+diff --git a/verification/experiments/i32_add_source/optimizer_static.json b/verification/experiments/i32_add_source/optimizer_static.json
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..20c4a2e1d90c3f2d44e641858296f9ee72ec792769e4b1045dbe01b99847c1a9
+--- /dev/null
++++ b/verification/experiments/i32_add_source/optimizer_static.json
+@@ -0,0 +1,97 @@
++{
++  "status": "static_fragment_revalidation_only_not_solver",
++  "old_source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
++  "experimental_source_sha256": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
++  "extractors": {
++    "verify_optimizer_selector": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "808daefaff3fbf3e48b25a323a5854250696e37cf57b011e6cad75c0d64ff953"
++      ],
++      "old_pin_rejects_candidate": null,
++      "pin_symbol": null,
++      "runner_sha256": "6d4406c7f5ce4cb6906078895c6121e522ace1654ce00eb700da2c588c022ad2"
++    },
++    "verify_optimizer_comparison": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "b4b5c0c0f92584c64bf15c0b35a8c2a7665a0b7ee7b18a7903b9eb46727eb006",
++        "f19165cf70ec84db0032e2c853b935adbe34f5376c70766388c2b10b7fa5c146",
++        "198517c5fbfc21b88b6a7e170bd8b3c446d0c8b89f40244115c3bae1d3c3f2e9"
++      ],
++      "old_pin_rejects_candidate": null,
++      "pin_symbol": null,
++      "runner_sha256": "1a2b35f9e359e29057799961eecf1ec82e542848dfc045650dfe69f641511277"
++    },
++    "verify_optimizer_take": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "644b4d98fa06e575731c4e6575022b14e1ec27bebf034b27abad43f6fdb9b025"
++      ],
++      "old_pin_rejects_candidate": null,
++      "pin_symbol": null,
++      "runner_sha256": "b59d911f1a47f97409c76dddc5d3d6a649f940c0fc32945404332ad90bd3d347"
++    },
++    "verify_optimizer_emit_push": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "baaa0d51c9aa9411b8a43cbf02f9da7e044c450239ab716b636467e217237c49",
++        "98e1456abef8797286464fbf535f324449fb5b78fd7cd8cfc84371ec48587211",
++        "1e0c74b83363f01ef02f4e04da75f1fc57191c21e49497321d38efe7c8edc193"
++      ],
++      "old_pin_rejects_candidate": null,
++      "pin_symbol": null,
++      "runner_sha256": "fd78a901617b4dd3dc6fd77a7116e04eb02a02c869814e9b6b9412b8c5439da5"
++    },
++    "verify_optimizer_resolve": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "2c70f09a12f5ce806523c52a67392705add8b156cae50a4bc610146f4440cbb7"
++      ],
++      "old_pin_rejects_candidate": "source changed; exact re-admission required",
++      "pin_symbol": "SOURCE_SHA",
++      "runner_sha256": "ddc56eba7f8b8dbaf1932ce21ad8bd61e2eb63f4377bcb9c50170971d24df51d"
++    },
++    "verify_optimizer_terminal": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "b82ce6f17187938e246bba5b43ea5646e93f9f2d342cf25fadd36a242ab1466c",
++        "1f9be24a7975671d27045da4da0e77985d5705eb54369f6d677100560b981e80",
++        "dc665dcb317b273208545329aea7badb2ce1eb170a374064b3183832bc198e3c",
++        "3e863029ff50cd101cf7cde3fe56a0cb53d86d7deb060d93853aa1ce0b16a642"
++      ],
++      "old_pin_rejects_candidate": "changed source; exact re-admission required",
++      "pin_symbol": "SOURCE",
++      "runner_sha256": "c085e2a1e991bf7cb06af95919f6521cefba5128bbf2b0eda58d13d4033a88cf"
++    },
++    "optimizer_flush": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "9792d3477a93dbc07e7b44624afa705a67c5cb7858e63aae841f1dfd9924c5f6"
++      ],
++      "old_pin_rejects_candidate": null,
++      "pin_symbol": null,
++      "runner_sha256": "016f8b55f3e56c69ab76f1de689bdfece0b36abeac0401543bce3a80c677b845"
++    },
++    "optimizer_same_slot": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "3929343d4d0d99684dae95e42c28481d9ed1689232ae4895711c9c7d00fcf636",
++        "08c16f464523d709b3294f4ca559db0b5bcf6112e61b4a7fc8ff5ec81821c25c"
++      ],
++      "old_pin_rejects_candidate": null,
++      "pin_symbol": null,
++      "runner_sha256": "9d635a158185974ab35321e7c58015365f117fea193e8e12bf6cae6f02c5ebb0"
++    },
++    "optimizer_terminal_literal": {
++      "actual_extracted_fragments_equal": true,
++      "fragment_sha256": [
++        "dc665dcb317b273208545329aea7badb2ce1eb170a374064b3183832bc198e3c",
++        "1f9be24a7975671d27045da4da0e77985d5705eb54369f6d677100560b981e80"
++      ],
++      "old_pin_rejects_candidate": "changed source requires re-admission",
++      "pin_symbol": "SOURCE",
++      "runner_sha256": "3e9a62654adb5b538c7fb9946555ada08e0e9e1a55f2edaa9d80b47ef49db1af"
++    }
++  }
++}
+diff --git a/verification/experiments/i32_add_source/preparation.json b/verification/experiments/i32_add_source/preparation.json
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..5d05592609e088b6c627615ef1b72a72ff934cf1e4be1c0f6cc4420ec7995108
+--- /dev/null
++++ b/verification/experiments/i32_add_source/preparation.json
+@@ -0,0 +1,25 @@
++{
++  "status": "prepared_not_verified",
++  "base_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
++  "base_expressions_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
++  "experimental_runtime_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
++  "experimental_expressions_sha256": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
++  "helper_block_sha256": "76b2bd246fab2be0225883066f000154a0e28b4be9f5a4f6956c71bc86b1b298",
++  "helper_body_sha256": "a030ed2a11f16f8a42157e71b726ac65f03e6ce00818c88509dfa3f93353d983",
++  "formatter_insert_sha256": "2e8d838e3aca3170a0e9bc2ff363d466c28d3b29f638d4c1d6389ad311081cbd",
++  "old_expression_sha256": "665c7b8502abfc787a01cc8e76e1911a3cb2306bb99d1a63ddc7a02cacbd0c43",
++  "old_expression": "(a as u32).wrapping_add(b as u32) as u64",
++  "base_recovery_exact": true,
++  "actual_helper_annotation_erasure_exact": true,
++  "placeholder_order_and_multiplicity_exact": true,
++  "reduce_before_formatter_unchanged": true,
++  "positive_sha256": "0d1e7f818eba2c7f2378bf3406fcf5dffe4e8f1bd63c118a04dc1a76ceae607d",
++  "negative_sha256": "42ff303659ac7ab5631bba779fc0f0d23193db0632dca41b728cdc561c50d931",
++  "mutant_body_sha256": {
++    "wrong_width": "ff10034617a135d04a82b56ec55924d237dc477cdad760e4da18de4470f2bdcf",
++    "wrong_op": "6d9dfb811a99b10f6db9def76abfa80612de9b684ec854c42ed6977de91f4084",
++    "wrong_operand": "7539e550c4e52ce3bbbcf2e889f4e0b75a49ca5c2b66b8db1647f79153710595"
++  },
++  "semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
++  "pending_model_sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
++}
+diff --git a/verification/experiments/i32_add_source/prepare.py b/verification/experiments/i32_add_source/prepare.py
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..a6fe1e27701bf42446fa6577e7c0629eda32a218728d0c715d1a5d47dbec25db
+--- /dev/null
++++ b/verification/experiments/i32_add_source/prepare.py
+@@ -0,0 +1,101 @@
++from pathlib import Path
++from hashlib import sha256
++import json,re,sys
++here=Path(__file__).resolve().parent
++proposal=Path(sys.argv[1])
++h=lambda b:sha256(b).hexdigest()
++old_rt=(here/'base_runtime.rs').read_bytes();old_exp=(here/'base_expressions.rs').read_bytes()
++new_rt=(proposal/'src/runtime.rs').read_bytes();new_exp=(proposal/'src/lower/expressions.rs').read_bytes()
++assert h(old_rt)=='0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40'
++assert h(old_exp)=='d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4'
++assert h(new_rt)=='d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e'
++assert h(new_exp)=='a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720'
++helper_re=rb'(?m)^#\[doc\(hidden\)\]\n#\[inline\(always\)\]\npub fn wasm_i32_add\(a: u64, b: u64\) -> u64 \{\n[^\n]+\n\}\n\n'
++helpers=re.findall(helper_re,new_rt);assert len(helpers)==1
++helper=helpers[0]
++assert new_rt.replace(helper,b'',1)==old_rt
++signature=b'pub fn wasm_i32_add(a: u64, b: u64) -> u64 '
++assert helper.count(signature)==1
++body=helper[helper.index(signature)+len(signature):].rstrip(b'\n')
++assert body==b'{\n    (a as u32).wrapping_add(b as u32) as u64\n}'
++insert=b'''    // Factor the repeated low-word addition spelling without changing reduction.
++    if tag == 0x6a {
++        return format!("wasm_i32_add({lhs},{rhs})");
++    }
++'''
++sig=b'fn binary(tag: u8, lhs: Value, rhs: Value) -> String {\n'
++assert new_exp.count(sig+insert)==1 and old_exp.count(sig)==1
++assert new_exp.replace(sig+insert,sig,1)==old_exp
++assert insert.count(b'{lhs}')==insert.count(b'{rhs}')==1 and insert.index(b'{lhs}')<insert.index(b'{rhs}')
++# Exact old source dispatch shape and token substitution for this selected tag.
++assert old_exp.count(b'''    let (kind, op) = if tag >= 0x7c {
++        ("u64", tag - 0x7c)
++    } else {
++        ("u32", tag - 0x6a)
++    };''')==1
++assert old_exp.count(b'''    let method = match op {
++        0 => "wrapping_add",''')==1
++assert old_exp.count(b'let rhs_type = if op >= 10 { "u32" } else { kind };')==1
++matches=re.findall(rb'format!\("(\(\{lhs\} as \{kind\}\)\.\{method\}\(\{rhs\} as \{rhs_type\}\) as u64)"\)',old_exp)
++assert len(matches)==1
++assert matches[0].count(b'{lhs}')==matches[0].count(b'{rhs}')==1 and matches[0].index(b'{lhs}')<matches[0].index(b'{rhs}')
++old_expression=matches[0].decode().format(lhs='a',rhs='b',kind='u32',rhs_type='u32',method='wrapping_add')
++assert body==('{\n    '+old_expression+'\n}').encode()
++# The caller continues to choose reduce before binary formatter, unchanged.
++assert old_exp.count(b'''let value = match reduce(tag, &lhs, &rhs) {
++                    Some(rule) => rule.resolve(lhs, rhs),
++                    None => Value::Term(binary(tag, lhs, rhs)),
++                };''')==1
++assert new_exp.count(b'''let value = match reduce(tag, &lhs, &rhs) {
++                    Some(rule) => rule.resolve(lhs, rhs),
++                    None => Value::Term(binary(tag, lhs, rhs)),
++                };''')==1
++contract='''    ensures result==i32_add(raw_slot_i32(a),raw_slot_i32(b)) as u64
++        &&result<=u32::MAX as u64
++        &&wasm_i32_binary(Instr::I32Add,raw_slot_i32(a),raw_slot_i32(b))==Some(result as u32),
++'''
++proof='''    proof {
++        lemma_raw_slot_i32(a);lemma_raw_slot_i32(b);
++        lemma_i32_binary_add(raw_slot_i32(a),raw_slot_i32(b));
++    }
++'''
++def annotation(name:str,b:bytes)->str:
++    header='pub fn '+name+'(a: u64, b: u64) -> (result:u64)\n'+contract
++    code=header+'{\n'+proof+b.decode()[2:]
++    # Remove only verifier annotation and ghost proof to recover the
++    # executable signature+body (and restore mutation name if applicable).
++    recovered=code.replace(header,signature.decode(),1).replace(proof,'',1)
++    assert recovered==signature.decode()+b.decode()
++    return code
++attrs=helper.decode()[:helper.decode().index('pub fn ')]
++actual=attrs+annotation('wasm_i32_add',body)
++tpl=(here/'helper_source_template.rs.in').read_text()
++assert tpl.count('@ACTUAL_HELPER_ANNOTATED@')==tpl.count('@PREVIOUS_FORMAT_EXPRESSION@')==1
++positive=tpl.replace('@ACTUAL_HELPER_ANNOTATED@',actual).replace('@PREVIOUS_FORMAT_EXPRESSION@',old_expression)
++(here/'positive.rs').write_text(positive)
++mutants={
++'wrong_width': b'{\n    a.wrapping_add(b)\n}',
++'wrong_op': b'{\n    (a as u32).wrapping_sub(b as u32) as u64\n}',
++'wrong_operand':b'{\n    (a as u32).wrapping_add(1u32) as u64\n}',
++}
++# Width negative is the exact separately prepared E mutant source.
++width_file=proposal.parent/'mutant-runtime.rs'
++assert new_rt.replace(body,mutants['wrong_width'],1)==width_file.read_bytes()
++assert new_rt.count(body)==1
++neg='''mod positive;
++use vstd::prelude::*;
++use positive::wasm_semantics::*;
++verus! {
++'''
++# Make exact source semantics visible through the positive module solely to
++# import the same checked model, not duplicate it. Positive root module is
++# public in its own child; source-only visibility is a proof overlay change.
++positive=positive.replace('mod wasm_semantics;','pub mod wasm_semantics;',1)
++(here/'positive.rs').write_text(positive)
++for n,b in mutants.items(): neg+=annotation('mutant_'+n,b)+'\n'
++neg+='}\n';(here/'negative.rs').write_text(neg)
++e={'status':'prepared_not_verified','base_runtime_sha256':h(old_rt),'base_expressions_sha256':h(old_exp),'experimental_runtime_sha256':h(new_rt),'experimental_expressions_sha256':h(new_exp),'helper_block_sha256':h(helper),'helper_body_sha256':h(body),'formatter_insert_sha256':h(insert),'old_expression_sha256':h(old_expression.encode()),'old_expression':old_expression,'base_recovery_exact':True,'actual_helper_annotation_erasure_exact':True,'placeholder_order_and_multiplicity_exact':True,'reduce_before_formatter_unchanged':True,'positive_sha256':h((here/'positive.rs').read_bytes()),'negative_sha256':h((here/'negative.rs').read_bytes()),'mutant_body_sha256':{n:h(b) for n,b in mutants.items()},'semantics_sha256':h((here/'wasm_semantics.rs').read_bytes()),'pending_model_sha256':h((here/'optimizer_pending.rs').read_bytes())}
++assert e['semantics_sha256']=='2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076'
++assert e['pending_model_sha256']=='5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9'
++(here/'preparation.json').write_text(json.dumps(e,indent=2)+'\n')
++print(json.dumps(e,indent=2))
+diff --git a/verification/experiments/i32_add_source/source_evidence.json b/verification/experiments/i32_add_source/source_evidence.json
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..40dd649a63e0f53de7f7e9972310c1de31f7b160df88eecd6fadfdd7d466c391
+--- /dev/null
++++ b/verification/experiments/i32_add_source/source_evidence.json
+@@ -0,0 +1,97 @@
++{
++  "status": "verified_experimental_exact_source_helper_and_projected_formatter_semantics",
++  "scope": "Exact E experimental producer source only: pure low-word i32.add static helper body and old formatter expansion for tag0x6a. All raw u64 pairs, independent i32 source theorem, native-width wrapping and zero upper word; left/right placeholder ordering and count exact source check; conditional pure dependency term projection. No actual generated compiler artifact/caller assembly, whole compiler/runtime, performance, tests or adoption claims.",
++  "verus_version": "0.2026.12.27.fb52791",
++  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
++  "base_obligations": {
++    "wasm_semantics": 161,
++    "optimizer_pending": 17
++  },
++  "new_verified_obligations": 4,
++  "source_preparation": {
++    "status": "prepared_not_verified",
++    "base_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
++    "base_expressions_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
++    "experimental_runtime_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
++    "experimental_expressions_sha256": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
++    "helper_block_sha256": "76b2bd246fab2be0225883066f000154a0e28b4be9f5a4f6956c71bc86b1b298",
++    "helper_body_sha256": "a030ed2a11f16f8a42157e71b726ac65f03e6ce00818c88509dfa3f93353d983",
++    "formatter_insert_sha256": "2e8d838e3aca3170a0e9bc2ff363d466c28d3b29f638d4c1d6389ad311081cbd",
++    "old_expression_sha256": "665c7b8502abfc787a01cc8e76e1911a3cb2306bb99d1a63ddc7a02cacbd0c43",
++    "old_expression": "(a as u32).wrapping_add(b as u32) as u64",
++    "base_recovery_exact": true,
++    "actual_helper_annotation_erasure_exact": true,
++    "placeholder_order_and_multiplicity_exact": true,
++    "reduce_before_formatter_unchanged": true,
++    "positive_sha256": "0d1e7f818eba2c7f2378bf3406fcf5dffe4e8f1bd63c118a04dc1a76ceae607d",
++    "negative_sha256": "42ff303659ac7ab5631bba779fc0f0d23193db0632dca41b728cdc561c50d931",
++    "mutant_body_sha256": {
++      "wrong_width": "ff10034617a135d04a82b56ec55924d237dc477cdad760e4da18de4470f2bdcf",
++      "wrong_op": "6d9dfb811a99b10f6db9def76abfa80612de9b684ec854c42ed6977de91f4084",
++      "wrong_operand": "7539e550c4e52ce3bbbcf2e889f4e0b75a49ca5c2b66b8db1647f79153710595"
++    },
++    "semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
++    "pending_model_sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
++  },
++  "base_exact_git_snapshot": "50fb94fc05c5feb4a5f97b688ac8e12754838d05df1afc485fc5611ac86d71d0",
++  "positive": {
++    "command": [
++      "verus",
++      "--crate-type",
++      "lib",
++      "--num-threads",
++      "1",
++      "--no-cheating",
++      "--multiple-errors",
++      "10",
++      "positive.rs"
++    ],
++    "verified": 182,
++    "errors": 0,
++    "exit": 0,
++    "sha256": "0d1e7f818eba2c7f2378bf3406fcf5dffe4e8f1bd63c118a04dc1a76ceae607d"
++  },
++  "negative_initial_attempt": {
++    "solver_verified": 182,
++    "solver_errors": 3,
++    "solver_exit": 1,
++    "other_errors": 0,
++    "wrapper_exit": 1,
++    "gate_failure": "Function-name grep unavailable in diagnostic text; not accepted until exact location+contract replay"
++  },
++  "negative": {
++    "status": "strict_named_mutations_verified_as_rejections",
++    "command": [
++      "--crate-type",
++      "lib",
++      "--num-threads",
++      "1",
++      "--no-cheating",
++      "--multiple-errors",
++      "10",
++      "negative.rs"
++    ],
++    "solver_exit": 1,
++    "verified": 182,
++    "errors": 3,
++    "intended_names": [
++      "wrong_op",
++      "wrong_operand",
++      "wrong_width"
++    ],
++    "other_errors": 0,
++    "log_sha256": "367565cee2cc21402c7330e5ab6174443e7359b234310bcd61259e0ecd02ece8",
++    "source_sha256": "42ff303659ac7ab5631bba779fc0f0d23193db0632dca41b728cdc561c50d931"
++  },
++  "source_pin_adapter_patch_sha256": "32a9284d7161984d8858fcd27e14c621f95652ab8df7cb57d56beedf4961b6a2",
++  "optimizer_static_sha256": "9cb49d45fe85035b631487ab7e48307e9ca7902d0f9f15a42e9eccd9baac6c1a",
++  "tla_static_sha256": "71a400b7ac656d6f0359fd90d9792ea045862bb38d5cc152c3cd7a552934e495",
++  "executable_experiment_status": "not_compiled_or_run_here",
++  "ordinary_cargo_or_runtime_changes_by_this_proof_package": false,
++  "notes": [
++    "Actual E candidate production source immutable byte-for-byte during source proof; positive helper body/signature ghost erased exactly.",
++    "Actual ordinary candidate compiler/guest and affected artifact proofs required separately.",
++    "Exact source pin adapters are experiment-only, never standalone production merge; all affected source/whole-digest gates require replay on exact candidate.",
++    "No actual native String formatting/Value-to-term validation theorem, pure projections conditional on previously established term soundness."
++  ]
++}
+diff --git a/verification/experiments/i32_add_source/tla_static.json b/verification/experiments/i32_add_source/tla_static.json
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..782bf87f87f781624e6322466f06ed3ade4a57242eaaa5d91e28833c8a18c931
+--- /dev/null
++++ b/verification/experiments/i32_add_source/tla_static.json
+@@ -0,0 +1,41 @@
++{
++  "status": "prepared_static_only_not_solver",
++  "experimental_scope_only": true,
++  "old_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
++  "experimental_runtime_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
++  "worker_source_sha256": "8ad0adc62e9f02880500b5bbf9f2d5e7fb1c2751ab0f44ba83fd2fa3c5e1229e",
++  "threads_source_sha256": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
++  "actual_mapped_fragments_unchanged": {
++    "worker/tick": "3b3897c04cf066c15272cf05a58b91aa0ba76fbfdaed9d6579476ac1cbab56b4",
++    "worker/set_request_cancel": "594e1362dd5e40a42987c303b3a986cdea4c358d8844cf9c8277ea27d0ba799e",
++    "wait/shared_notify": "b564f177a0efe93a6d196f0f937bd811635ed1473f10efa4b906c1ce2647db1a",
++    "wait/atomic_notify": "03bbeae231ae39f7ac988a918042fefe0bc55fdec47cfacd3cf0f6881e760914",
++    "wait/atomic_wait": "cfe83c926a3aa52d95fb17e661d69bde8af7f5b552b908e7ec14ea6282b51d3b",
++    "wait/runtime_tick": "3b3897c04cf066c15272cf05a58b91aa0ba76fbfdaed9d6579476ac1cbab56b4"
++  },
++  "old_runtime_pins_reject_candidate": true,
++  "adapted_files": {
++    "verification/verify_optimizer_resolve.py": {
++      "old_sha256": "ddc56eba7f8b8dbaf1932ce21ad8bd61e2eb63f4377bcb9c50170971d24df51d",
++      "experimental_sha256": "ce1ecc41326782b22832c82d3ed34475e54c0482603a4668eb88e676849e70ca"
++    },
++    "verification/verify_optimizer_terminal.py": {
++      "old_sha256": "c085e2a1e991bf7cb06af95919f6521cefba5128bbf2b0eda58d13d4033a88cf",
++      "experimental_sha256": "77cbf1a839448a08a27575857ae1ed63669f12d7a2ea7e12f8239d3bbc4f842c"
++    },
++    "verification/kani/optimizer_terminal_literal.py": {
++      "old_sha256": "3e9a62654adb5b538c7fb9946555ada08e0e9e1a55f2edaa9d80b47ef49db1af",
++      "experimental_sha256": "4902ec73197a7e8acfd5457baeeb5f280fec8f425a4364c77f1723e3a541c137"
++    },
++    "verification/tla/verify_worker.py": {
++      "old_sha256": "519ddb113fea93b658609181ba5f90c8a46e51622e6df4100ffa9d2247ea2cb0",
++      "experimental_sha256": "0f8e99915933bd930eb4921682968d68c6b0665a8daeaadfa717e9f40749ef7e"
++    },
++    "verification/tla/verify_wait_protocol.py": {
++      "old_sha256": "8d4623beac0e73abd4cfd00352337ae7a67acf7fd4755a81a6a715bce93a1647",
++      "experimental_sha256": "6b5dcd06f3493bf040df125fb7700baf19a91fe68926c0111ef4411597a9a183"
++    }
++  },
++  "patch_sha256": "32a9284d7161984d8858fcd27e14c621f95652ab8df7cb57d56beedf4961b6a2",
++  "note": "Reply imports worker source_pin. No Git worktree writes. All new exact pins need actual experiment-only replay; old receipts historical. Never merge this separate guard patch alone."
++}
+diff --git a/verification/experiments/i32_add_source/verify_prepared_negative.py b/verification/experiments/i32_add_source/verify_prepared_negative.py
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..000d29ed8427ed99c195917e07cecdb58534370b6d0b84a40f9a07caf0b48d69
+--- /dev/null
++++ b/verification/experiments/i32_add_source/verify_prepared_negative.py
+@@ -0,0 +1,40 @@
++from pathlib import Path
++import re,sys,subprocess,json,hashlib
++root=Path(__file__).resolve().parent
++p=root/'negative.rs'
++prep=json.loads((root/'preparation.json').read_text())
++digest=lambda b:hashlib.sha256(b).hexdigest()
++assert digest(p.read_bytes())==prep['negative_sha256']
++assert digest((root/'positive.rs').read_bytes())==prep['positive_sha256']
++assert digest((root/'wasm_semantics.rs').read_bytes())==prep['semantics_sha256']
++assert digest((root/'optimizer_pending.rs').read_bytes())==prep['pending_model_sha256']
++text=p.read_text()
++lines=text.splitlines()
++labels={i:m.group(1) for i,line in enumerate(lines,1) if (m:=re.match(r'pub fn mutant_(\w+)\(',line))}
++assert set(labels.values())=={'wrong_width','wrong_op','wrong_operand'}
++cmd=[sys.argv[1],'--crate-type','lib','--num-threads','1','--no-cheating','--multiple-errors','10',p.name]
++r=subprocess.run(cmd,cwd=root,text=True,capture_output=True,timeout=120)
++log=r.stdout+r.stderr;(root/'negative_named.log').write_text(log)
++counts=re.findall(r'verification results:: (\d+) verified, (\d+) errors',log)
++errors=[line for line in log.splitlines() if line.startswith('error:')]
++other=[line for line in errors if line!='error: postcondition not satisfied' and not line.startswith('error: aborting due to')]
++blocks=re.findall(r'^error: postcondition not satisfied\n(.*?)(?=^error:|\Z)',log,re.M|re.S)
++seen=[]
++for block in blocks:
++    m=re.search(r'--> (?:[^\n]*[/\\])?negative\.rs:(\d+):\d+',block)
++    if not m:raise RuntimeError('diagnostic does not point to exact negative source: '+block)
++    position=int(m.group(1));candidate=[(i,name) for i,name in labels.items() if i<=position]
++    if not candidate:raise RuntimeError('unexpected source position: '+block)
++    start,name=max(candidate)
++    if position>=min((i for i in labels if i>start),default=len(lines)+1):raise RuntimeError('outside specified function')
++    # The checked contract is the helper equivalence obligation, not an unrelated
++    # failure even within the same function.
++    if 'result==i32_add(raw_slot_i32(a),raw_slot_i32(b)) as u64' not in block:raise RuntimeError('missing exact equivalence contract: '+block)
++    seen.append(name)
++print('exit',r.returncode,'counts',counts,'named',sorted(seen),'other',other)
++if (r.returncode!=1 or counts!=[('182','3')] or sorted(seen)!=sorted(labels.values())
++        or other or errors.count('error: postcondition not satisfied')!=3):
++    raise RuntimeError('strict expected-negative gate failed')
++receipt=dict(status='strict_named_mutations_verified_as_rejections',command=cmd[1:],solver_exit=r.returncode,verified=182,errors=3,intended_names=sorted(seen),other_errors=0,log_sha256=digest(log.encode()),source_sha256=digest(p.read_bytes()))
++(root/'negative_named_result.json').write_text(json.dumps(receipt,indent=2)+'\n')
++print(json.dumps(receipt,indent=2))
+diff --git a/verification/i32_add_helper.py b/verification/i32_add_helper.py
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..049a77498c19fab2e490bc15773294163cf3631b9e71646c8980249f5c3e9463
+--- /dev/null
++++ b/verification/i32_add_helper.py
+@@ -0,0 +1,55 @@
++#!/usr/bin/env python3
++"""Experimental proof-only exact actual low-word helper extraction.
++
++Ordinary generated source is never edited. An actual caller containing the
++proposed helper may be certified only by extracting its one exact native
++implementation from the *same* generated runtime. Old inline callers keep
++identical overlays. No candidate compiler generation is inferred from this
++structural adapter.
++"""
++from __future__ import annotations
++import re
++from verify_chain import function_parts,digest,replace_once
++NAME="wasm_i32_add"
++SIGNATURE="pub fn wasm_i32_add(a: u64, b: u64) -> u64"
++EXPRESSION="(a as u32).wrapping_add(b as u32) as u64"
++EXPECTED_BODY="{\n    "+EXPRESSION+"\n}"
++CONTRACT="""
++    ensures result==i32_add(raw_slot_i32(a),raw_slot_i32(b)) as u64
++        &&result<=u32::MAX as u64
++        &&wasm_i32_binary(Instr::I32Add,raw_slot_i32(a),raw_slot_i32(b))==Some(result as u32),
++"""
++GHOST="""
++    proof {
++        lemma_raw_slot_i32(a);lemma_raw_slot_i32(b);
++        lemma_i32_binary_add(raw_slot_i32(a),raw_slot_i32(b));
++    }"""
++
++def called(caller:str)->bool:
++    mentioned=bool(re.search(r"\bwasm_i32_add\b",caller));calls=bool(re.search(r"\bwasm_i32_add\(",caller))
++    if mentioned and not calls:raise ValueError("unknown actual i32 helper call shape")
++    return calls
++
++def extract(runtime:str|None,caller:str):
++    if not called(caller):return "",None
++    if runtime is None:raise ValueError("actual i32 helper caller lacks generated native implementation")
++    if runtime.count("pub fn wasm_i32_add(")!=1:raise ValueError("missing or duplicate actual i32 helper")
++    sig,body=function_parts(runtime,SIGNATURE)
++    if body!=EXPECTED_BODY:raise ValueError("actual i32 helper body outside supported experimental cut")
++    annotated="{"+GHOST+body[1:]
++    if "{"+annotated[1+len(GHOST):]!=body:raise ValueError("i32 helper ghost erasure changes executable body")
++    named=replace_once(sig,"-> u64","-> (result:u64)")
++    return "\n"+named+CONTRACT+annotated+"\n",{"helper_body_sha256":digest(body.encode()),"helper_signature_sha256":digest(sig.encode()),"actual_generation_required":True}
++
++def wrong_width(helper):
++    # A deliberately incorrect candidate only. Never alter the runtime file.
++    return replace_once(helper,EXPRESSION,"a.wrapping_add(b)")
++
++def countdown_mutant(body):
++    inline="x[1]=(x[1] as u32).wrapping_add(1u64 as u32) as u64;"
++    factored="x[1]=wasm_i32_add(x[1],1u64);"
++    if body.count(inline)+body.count(factored)!=1:
++        raise ValueError("unsupported or ambiguous actual countdown increment for mutation")
++    if inline in body:
++        return replace_once(body,inline,inline.replace("1u64 as u32","2u64 as u32"))
++    return replace_once(body,factored,factored.replace("1u64","2u64"))
+diff --git a/verification/kani/optimizer_terminal_literal.py b/verification/kani/optimizer_terminal_literal.py
+index 8a38cff96e64880286c5492dd225f6d47165e5a36a154c9d55be87b9e44e06f2..7f0c04d5325f698c81c1b06796101f7b0e5d74f53662351d768d688572e4eb84 100644
+--- a/verification/kani/optimizer_terminal_literal.py
++++ b/verification/kani/optimizer_terminal_literal.py
+@@ -20 +20 @@ from verify_optimizer_selector import digest,replace_once,source_pin
+-SOURCE="d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
++SOURCE="a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720"
+diff --git a/verification/test_i32_add_helper.py b/verification/test_i32_add_helper.py
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..bc473cc844255ebfd7246b596bfde2c590d9b417fd4b10f4836f3f108180e172
+--- /dev/null
++++ b/verification/test_i32_add_helper.py
+@@ -0,0 +1,17 @@
++"""Synthetic exact extraction/mutation controls; not a generated candidate artifact."""
++import unittest
++from i32_add_helper import extract,called,countdown_mutant,wrong_width,SIGNATURE,EXPECTED_BODY,EXPRESSION,GHOST,CONTRACT
++class Helper(unittest.TestCase):
++    def setUp(self):self.runtime='#[doc(hidden)]\n#[inline(always)]\n'+SIGNATURE+' '+EXPECTED_BODY+'\n';self.caller='loop{x[1]=wasm_i32_add(x[1],1u64);}'
++    def test_old_inline_is_unchanged(self):
++        old='loop{x[1]=(x[1] as u32).wrapping_add(1u64 as u32) as u64;}'
++        self.assertEqual(extract(None,old),('',None));self.assertEqual(extract(self.runtime,old),('',None));self.assertIn('wrapping_add(2u64 as u32)',countdown_mutant(old))
++    def test_exact_factored_call_and_ghost_erasure(self):
++        txt,e=extract(self.runtime,self.caller);self.assertTrue(e['actual_generation_required']);self.assertIn(CONTRACT,txt);self.assertIn('{'+GHOST+EXPECTED_BODY[1:],txt);self.assertIn(EXPECTED_BODY,txt.replace(GHOST,''));self.assertIn('wasm_i32_add(x[1],2u64)',countdown_mutant(self.caller));self.assertIn('a.wrapping_add(b)',wrong_width(txt));self.assertIn(EXPRESSION,self.runtime)
++    def test_wrong_body_missing_duplicate_and_unrecognized(self):
++        for rt in (None,'',self.runtime+self.runtime,self.runtime.replace(EXPRESSION,'a.wrapping_add(b)')):
++            with self.subTest(rt=rt),self.assertRaises(ValueError):extract(rt,self.caller)
++        with self.assertRaises(ValueError):called('wasm_i32_add (x[1],1u64)')
++        for body in ('x[1]=wasm_i32_add(x[1],3u64);',self.caller+self.caller,'x[1]=a;'):
++            with self.subTest(body=body),self.assertRaises(ValueError):countdown_mutant(body)
++if __name__=='__main__':unittest.main()
+diff --git a/verification/tla/verify_wait_protocol.py b/verification/tla/verify_wait_protocol.py
+index 5d9c74075e1a931fec8e65fea1a83cb37b0fb453985ed48eb5e61e16e1db8f75..f39ae7a0766f371bb967af4767ad532fd43974edf756218516cf90d514e94b16 100644
+--- a/verification/tla/verify_wait_protocol.py
++++ b/verification/tla/verify_wait_protocol.py
+@@ -23,0 +24,2 @@ SOURCE_HASHES = {
++        # Experimental pure i32.add helper insertion; revalidate this exact pin.
++        "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
+diff --git a/verification/tla/verify_worker.py b/verification/tla/verify_worker.py
+index b9520c0421586efa117f54f3bce66ae49b3f2eabd8a9b49952b852944d25b4d6..17de8e5f6d8acff131812a27184c7b47e6a0bce53d2cdfae3d811de148be4a4d 100644
+--- a/verification/tla/verify_worker.py
++++ b/verification/tla/verify_worker.py
+@@ -27,0 +28,2 @@ SOURCE_HASHES = {
++        # Experimental pure i32.add helper insertion; revalidate this exact pin.
++        "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
+diff --git a/verification/verify_chain.py b/verification/verify_chain.py
+index 75bf18fc18bc4aa6233ae87024dee188310ea90166ca0050fd530a805fe0acb2..8a0e9a0eabf68febed2e45b212c529fe946ce9453b7b280935f0ea6da9b4a7d0 100644
+--- a/verification/verify_chain.py
++++ b/verification/verify_chain.py
+@@ -166,0 +167 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
++    if "wasm_i32_add(" in leaf[1]+dispatch[1]:raise ValueError("reduced chain unexpectedly emitted i32 add helper")
+@@ -167,0 +169 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
++    runtime=(guest/"src/runtime.rs").read_bytes();lib=(guest/"src/lib.rs").read_bytes()
+@@ -197 +199 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
+-    if parts[0].read_bytes() != part_data or (guest / "Cargo.toml").read_bytes() != original_manifest:
++    if parts[0].read_bytes() != part_data or (guest / "Cargo.toml").read_bytes() != original_manifest or (guest/"src/runtime.rs").read_bytes()!=runtime or (guest/"src/lib.rs").read_bytes()!=lib:
+@@ -206,0 +209,2 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
++        "native_runtime_source_sha256": digest(runtime),
++        "ordinary_lib_sha256": digest(lib),
+diff --git a/verification/verify_countdown.py b/verification/verify_countdown.py
+index 814ca9009ee516c1b8219289c3150027d9de6fbf5ebbbff3a5b1f63698f1076a..913c874ad9634d1389bc5841d408fd5291521a0b82f33c54becdcf271f11aa5f 100644
+--- a/verification/verify_countdown.py
++++ b/verification/verify_countdown.py
+@@ -12,0 +13 @@ from verify_control import RUNTIME_PREFIX, tick_tail, run_verus
++from i32_add_helper import extract as extract_add_helper, countdown_mutant
+@@ -180 +181 @@ def annotate(body):
+-def overlay(sig, body, tail, wide):
++def overlay(sig, body, tail, wide, runtime=None):
+@@ -182 +183,2 @@ def overlay(sig, body, tail, wide):
+-    return RUNTIME_PREFIX + "{\n" + tail + "\n}\n" + wide + "\n" + SPEC + named + CONTRACT + annotate(body) + BRIDGE + "\n}\n"
++    helper,_ = extract_add_helper(runtime,body)
++    return RUNTIME_PREFIX + "{\n" + tail + "\n}\n" + wide + "\n" + helper + SPEC + named + CONTRACT + annotate(body) + BRIDGE + "\n}\n"
+@@ -197 +199,2 @@ def run(args, output):
+-    wide = (guest / "src/lib.rs").read_text().count("pub const WIDE:bool=false;")
++    lib = (guest / "src/lib.rs").read_bytes()
++    wide = lib.decode().count("pub const WIDE:bool=false;")
+@@ -209 +212 @@ def run(args, output):
+-        ("wrong_counter", replace_once(body, "wrapping_add(1u64 as u32)", "wrapping_add(2u64 as u32)")),
++        ("wrong_counter", countdown_mutant(body)),
+@@ -212 +215 @@ def run(args, output):
+-        source = overlay(signature, actual, tail, "pub const WIDE:bool=false;")
++        source = overlay(signature, actual, tail, "pub const WIDE:bool=false;", runtime.decode())
+@@ -220 +223 @@ def run(args, output):
+-    if part_path.read_bytes() != part or runtime_path.read_bytes() != runtime or (guest / "Cargo.toml").read_bytes() != manifest:
++    if part_path.read_bytes() != part or runtime_path.read_bytes() != runtime or (guest / "Cargo.toml").read_bytes() != manifest or (guest/"src/lib.rs").read_bytes()!=lib:
+@@ -230,0 +234 @@ def run(args, output):
++        "actual_i32_add_helper": extract_add_helper(runtime.decode(),body)[1],
+@@ -233,0 +238 @@ def run(args, output):
++        "ordinary_library_sha256": digest(lib),
+diff --git a/verification/verify_countdown_failure.py b/verification/verify_countdown_failure.py
+index c4ee6c4438d26cae488a1aff162fbf0ff3f9e132fc0204a018af0786d72ff509..7299087f524bd6cf68055d25d1dc24c183830e0fc77b10822f4e31754c589750 100644
+--- a/verification/verify_countdown_failure.py
++++ b/verification/verify_countdown_failure.py
+@@ -151,2 +151,3 @@ def run(a):
+-    _,tail=tick_tail((guest/"src/runtime.rs").read_text())
+-    base=actual_overlay(f,target,*disp,tail)
++    runtime=(guest/"src/runtime.rs").read_text()
++    _,tail=tick_tail(runtime)
++    base=actual_overlay(f,target,*disp,tail,runtime)
+diff --git a/verification/verify_countdown_failure_frame.py b/verification/verify_countdown_failure_frame.py
+index 84887cd167ce8aba76fc7eefe3b0c6104b4c739bac4334b13b36cf3812097fa2..d6d7947343c691760a8d9374ad24b46dce8833828df61be286ca5fef20540afb 100644
+--- a/verification/verify_countdown_failure_frame.py
++++ b/verification/verify_countdown_failure_frame.py
+@@ -95,2 +95,3 @@ def main():
+-    _,tail=tick_tail((guest/"src/runtime.rs").read_text())
+-    base=actual_overlay(f,target,*disp,tail)
++    runtime=(guest/"src/runtime.rs").read_text()
++    _,tail=tick_tail(runtime)
++    base=actual_overlay(f,target,*disp,tail,runtime)
+diff --git a/verification/verify_downstream_chain.py b/verification/verify_downstream_chain.py
+index fd7802b72f78e08ddf682d8a61cf48761d50d8cbc2a11c44cfbc5e001c52a7f8..5334b0af28d5d8b1c5a9257f969e8d8a2ed8217b829a340dce092347188607f2 100644
+--- a/verification/verify_downstream_chain.py
++++ b/verification/verify_downstream_chain.py
+@@ -76 +76,2 @@ def main():
+-        or ordinary_hashes["Cargo.toml"]!=chain_evidence["ordinary_manifest_sha256"]):
++        or ordinary_hashes["Cargo.toml"]!=chain_evidence["ordinary_manifest_sha256"]
++        or any(key in chain_evidence and ordinary_hashes[name]!=chain_evidence[key] for name,key in (("src/runtime.rs","native_runtime_source_sha256"),("src/lib.rs","ordinary_lib_sha256")))):
+diff --git a/verification/verify_i32.py b/verification/verify_i32.py
+index 2c3c072eda67da0c8d75fb2e9be729123bca1bee6de043cd89b0787f6987b942..a9ef8bb46e49ce6b740524d7d7d7ce46eb99ea019757769ece878ff090100987 100644
+--- a/verification/verify_i32.py
++++ b/verification/verify_i32.py
+@@ -23,0 +24,2 @@ from verify_chain import (
++from i32_add_helper import extract as extract_add_helper, wrong_width as wrong_helper_width
++
+@@ -217,0 +220,4 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
++        runtime = (guest / "src/runtime.rs").read_bytes()
++        lib = (guest / "src/lib.rs").read_bytes()
++        helper, helper_identity = extract_add_helper(runtime.decode(), leaf[1]+dispatch[1])
++        if helper and op != "add":raise ValueError("unexpected i32 add helper in non-add fixture")
+@@ -226,0 +233 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
++        if helper:tests["wrong_helper_width"]=(leaf,dispatch,"ensures result==i32_add")
+@@ -229 +236,2 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
+-            source = make_overlay(base, op, actual_leaf, actual_dispatch)
++            use_helper=wrong_helper_width(helper) if name=="wrong_helper_width" else helper
++            source = make_overlay(base+use_helper, op, actual_leaf, actual_dispatch)
+@@ -238 +246 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
+-        if parts[0].read_bytes() != part_data or (guest / "Cargo.toml").read_bytes() != manifest:
++        if parts[0].read_bytes() != part_data or (guest / "Cargo.toml").read_bytes() != manifest or (guest/"src/runtime.rs").read_bytes()!=runtime or (guest/"src/lib.rs").read_bytes()!=lib:
+@@ -246,0 +255,3 @@ def run(args: argparse.Namespace, output: pathlib.Path) -> None:
++            "native_runtime_source_sha256": digest(runtime),
++            "ordinary_lib_sha256": digest(lib),
++            "actual_i32_add_helper": helper_identity,
+diff --git a/verification/verify_optimizer_resolve.py b/verification/verify_optimizer_resolve.py
+index 511134b2c956ab8892de1b73dbaf40b32836f3ec4272140171a99722d4f59fcb..5e25636f83189c838af453a201502acb68158338c2d6ecfcc9cfcbe7c66e3086 100644
+--- a/verification/verify_optimizer_resolve.py
++++ b/verification/verify_optimizer_resolve.py
+@@ -15 +15 @@ from verify_optimizer_selector import digest, replace_once, source_pin
+-SOURCE_SHA = "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
++SOURCE_SHA = "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720"
+diff --git a/verification/verify_optimizer_terminal.py b/verification/verify_optimizer_terminal.py
+index 2553f7134cabdc6ddfef2588218c990a5a1cafa85cf289b9fc1766cf62103c2d..d3081f2fc052ab05aea083f224b922538c88424b854ea86cd98882dcebcd16a2 100644
+--- a/verification/verify_optimizer_terminal.py
++++ b/verification/verify_optimizer_terminal.py
+@@ -19 +19 @@ from verify_optimizer_selector import digest, replace_once, source_pin
+-SOURCE = "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
++SOURCE = "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720"
+diff --git a/verification/verify_typed_control.py b/verification/verify_typed_control.py
+index 140ca1c3594dfd7b0d949a1c877af662f162ac09f090290774c5ea5cc304afd7..8302f9e4009cdfc54026625e631aea3c73e5bd2f4df3b783c59f53eafd3b8a5f 100644
+--- a/verification/verify_typed_control.py
++++ b/verification/verify_typed_control.py
+@@ -10,0 +11 @@ from verify_countdown import overlay as countdown_overlay
++from i32_add_helper import extract as extract_add_helper,countdown_mutant,called as add_helper_called
+@@ -57 +58 @@ def binding_controls(lib,part,functions,bound):
+-def actual_overlay(f,target,signature,body,tail):
++def actual_overlay(f,target,signature,body,tail,runtime=None):
+@@ -58,0 +60 @@ def actual_overlay(f,target,signature,body,tail):
++        if add_helper_called(body):raise ValueError("unexpected actual i32 add in branch-only fixture")
+@@ -76 +78 @@ def actual_overlay(f,target,signature,body,tail):
+-        raw=countdown_overlay(signature,body,tail,"pub const WIDE:bool=false;")
++        raw=countdown_overlay(signature,body,tail,"pub const WIDE:bool=false;",runtime)
+@@ -87 +89 @@ def candidates(f,signature,body):
+-        "wrong_value":replace_once(body,"wrapping_add(1u64 as u32)","wrapping_add(2u64 as u32)"),
++        "wrong_value":countdown_mutant(body),
+@@ -140,2 +142,2 @@ def run(a):
+-                p=case/(name+".rs");p.write_text(actual_overlay(f,target,sig,actual,tail));hashes[name]=digest(p.read_bytes())
+-            e["functions"].append({**f.record(),"dispatcher_index":target,"func_entry":row,"actual_dispatch_sha256":digest(body.encode()),"candidates":hashes})
++                p=case/(name+".rs");p.write_text(actual_overlay(f,target,sig,actual,tail,runtime));hashes[name]=digest(p.read_bytes())
++            e["functions"].append({**f.record(),"dispatcher_index":target,"func_entry":row,"actual_dispatch_sha256":digest(body.encode()),"actual_i32_add_helper":extract_add_helper(runtime,body)[1],"candidates":hashes})

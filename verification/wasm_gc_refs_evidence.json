@@ -1,0 +1,75 @@
+{
+  "status": "verified_independent_resolved_gc_ref_i31_cast_projection",
+  "scope": "Resolved GC type and object identity, prevalidated subtype relation (no structural shape alias), nullability and shared qualifiers, i31.new low31 mask and signed/unsigned extraction incl mathematical modulo32 sign extension, ref.test/cast identity and failure distinction. Excludes module type graph derivation/validation, func/extern refs, typed heap fields, actual runtime GC/shared concurrency, whole compiler refinement.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {},
+  "base_verified_obligations": 0,
+  "new_verified_obligations": 12,
+  "execution_note": "Independent standalone Verus source cut, no prior Igata core module imported. vstd and pinned Verus toolchain only.",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_gc_refs.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_gc_refs.rs"
+    ],
+    "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c",
+    "verified": 12,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 exactly nine postconditions not satisfied, zero unrelated errors; no timeout/unknown",
+  "negative_intended_rejections_total": 9,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_gc_refs_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_gc_refs_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_gc_refs_negative.rs"
+      ],
+      "sha256": "e664410dc0020cd9f6eef89e2e3352635b2720e5f369f0a41989b4776121e881",
+      "verified": 12,
+      "errors": 9,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 9,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -1,0 +1,16 @@
+{
+  "source": "read-only actual existing C09 old ordinary generator output; no new actual generation or timing; lexical and ordered include flatten precheck only",
+  "compiler_binary_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+  "oracle_sha256": "172433e2d468a7c65f9875b862ac863a711b0df563dfe46195ebfe09592ca4b7",
+  "all_old_lexical_normalized_equal_original_flat": true,
+  "all_helper_count_zero": true,
+  "workloads": {
+    "lua": [6,4790850,"5102038f6014d3135a90a5de7076040930b3c889af4af3849c6e0d97b3b68687"],
+    "mpy": [12,12315309,"292de4b6b630d2754456d0f830629f7de6840610ff0fa11075f1f675ae61cc59"],
+    "qjs": [13,12304280,"1b855c2e0384ae61e492863eb6bc5193d7a5029eb31693b8ef2f85ef6227171a"],
+    "sqlite3": [22,10274296,"4495b550d939cb11c91d15a3c793a75f4d429a5c6d3958cfe2d8e81a86398f95"],
+    "graphviz": [26,14195980,"cdb807bfb8e56a2c2a47773a9b6693975e0d9ae21c7b40b8717aae21f502b85"]
+  },
+  "fields": ["part_files", "flattened_source_bytes", "flattened_source_sha256"],
+  "new_actual_artifact_comparison": false
+}

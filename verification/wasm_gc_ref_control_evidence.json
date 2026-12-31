@@ -1,0 +1,79 @@
+{
+  "status": "verified_independent_gc_reference_identity_null_cast_control_projection",
+  "scope": "GC eq-domain ref.eq compares resolved references or i31 low31 value identity under same projected shared domain; null/is_null/as_non_null preserves identity or traps; br_on_cast/br_on_cast_fail are complementary branch/fallthrough decisions preserving operand identity. Static operand/ref target types, resolved subtype and actual label/stack/CFG transfer, native/shared runtime separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    }
+  },
+  "base_verified_obligations": 12,
+  "base_historical_receipt": "verification/wasm_gc_refs_evidence.json",
+  "new_verified_obligations": 6,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_gc_ref_control.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_gc_ref_control.rs"
+    ],
+    "sha256": "173bc3e98abfacdb79f30fac722370b34cbbdac30fd20bd164f41389943e2fb5",
+    "verified": 18,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 exact seven postconditions not satisfied, zero unrelated errors; no timeout/unknown",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_gc_ref_control_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_gc_ref_control_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_gc_ref_control_negative.rs"
+      ],
+      "sha256": "7501fde923519bb5f40596e3236f34814d02be962aa6e97b1e791697d0e8d05d",
+      "verified": 19,
+      "errors": 7,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 1,
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

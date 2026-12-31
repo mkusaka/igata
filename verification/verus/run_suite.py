@@ -61,7 +61,7 @@ ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_float.py': 'verify_typed_float_demo.py',
     'verify_typed_bitcount.py': 'verify_typed_bitcount_demo.py',
 }
-DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py', 'verify_bitcounts.py', 'verify_typed_bitcount_demo.py'}
+DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py', 'verify_bitcounts.py', 'verify_typed_bitcount_demo.py', 'verify_typed_store_sidecar_demo.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -195,6 +195,50 @@ def check_typed_scalar_sidecar_receipt(doc: dict, source_receipt_sha: str) -> bo
                         and results[k]['diagnostics'] == ['postcondition not satisfied']
                         for k in ('wrong_value', 'wrong_fuel', 'wrong_frame')))
     except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def check_typed_bitcount_sidecar_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
+    try:
+        identity=doc['identity']; consumer=doc['consumer']; exported=doc['producer_reproof']
+        row=next(f for f in parent['functions'] if f['export']=='HighZerosAlias')
+        positive=parent['dispatchers']['0']['results']['positive']
+        controls={'manifest_pin','forged_dispatcher_identity_even_with_rehashed_manifest',
+                  'input_bytes','ordinary_generated_bytes','proof_artifact_bytes'}
+        artifacts={'igata_bitcount_proof.vir','libigata_bitcount_proof.rlib',
+                   'typed_control_spec.vir','libtyped_control_spec.rlib'}
+        results=consumer['results']
+        return (doc['status']=='verified_reusable_named_bitcount_sidecar'
+                and parent['status']=='verified_named_typed_bitcount_artifact'
+                and identity['schema']=='igata.typed_bitcount.sidecar.v1'
+                and identity['original_verified_receipt_sha256']==parent_sha
+                and identity['function']['export']=='HighZerosAlias'
+                and identity['function']['canonical_op']=='i64_clz'
+                and identity['function']['index']==6 and identity['dispatcher_index']==0
+                and all(row[k]==v for k,v in identity['function'].items())
+                and all(identity[k]==row[k] for k in ('dispatcher_index','func_entry','typed_wrapper_sha256','actual_dispatch_sha256'))
+                and all(identity[k]==parent[k] for k in ('input_sha256','decoded_sha256','compiler_sha256','independent_semantics_sha256','ordinary_generated_hashes'))
+                and identity['proof_overlay_sha256']==parent['dispatchers']['0']['candidates']['positive']
+                and set(identity['proof_artifacts'])==artifacts
+                and all(identity['proof_artifacts'][k]==v for k,v in parent['source_artifacts'].items())
+                and exported['exit']==0 and exported['verified']==positive['verified']>=31
+                and exported['errors']==0 and not exported['diagnostics']
+                and len(doc['identity_negative_controls'])==5 and set(doc['identity_negative_controls'])==controls
+                and doc['ordinary_guest_untouched'] is True and doc['consumer_producer_source_present'] is False
+                and doc['native_Instance_invoke_refinement']=='unproved'
+                and consumer['status']=='verified_source_free_typed_bitcount_consumer'
+                and consumer['identity_sha256']==doc['identity_sha256']
+                and consumer['selected_function']==identity['function'] and consumer['dispatcher_index']==0
+                and set(consumer['imported_proof_artifacts'])==artifacts
+                and consumer['model_fuel_two_calls']==6 and consumer['model_independent_source_result'] is True
+                and consumer['ordinary_native_Instance_invoke_refinement']=='unproved'
+                and artifact_version_matches(consumer,'compiler')
+                and set(results)=={'positive','wrong_value','wrong_fuel','wrong_frame'}
+                and results['positive']['exit']==0 and results['positive']['verified']==1
+                and results['positive']['errors']==0 and not results['positive']['diagnostics']
+                and all(results[k]['exit']==1 and results[k]['verified']==0 and results[k]['errors']==1
+                        and results[k]['diagnostics']==['postcondition not satisfied'] for k in ('wrong_value','wrong_fuel','wrong_frame')))
+    except (KeyError,ValueError,TypeError,AttributeError,StopIteration):
         return False
 
 
@@ -530,6 +574,9 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_memory.rs', 191, [(VERIFICATION / 'wasm_simd_memory_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_extended_load.rs', 202, [(VERIFICATION / 'wasm_simd_extended_load_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
+        (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
+        (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -861,6 +908,70 @@ def proof_suite(args: argparse.Namespace) -> int:
         record = {'status':'blocked','reason':'typed-control source proof missing'}
     receipt['artifacts'][case] = record
     success &= typed_ok
+    write_json(out/'proof-suite.json',receipt)
+    case = 'typed-bitcount-sidecar'
+    origin = out/'typed-bitcount'
+    target = out/case
+    sidecar_ok = False
+    if receipt['artifacts'].get('typed-bitcount',{}).get('status') == 'pass':
+        code,log = execute([sys.executable,str(VERIFICATION/'export_typed_bitcount_sidecar.py'),
+                            '--artifact',str(origin),'--source-proof',str(out/'typed-control'),
+                            '--export-name','HighZerosAlias','--igata-bin',str(args.igata_bin),
+                            '--verus',str(args.verus),'--output',str(target)],out/(case+'.log'),args.artifact_timeout)
+        path=target/'evidence.json'
+        record={'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code==0 and path.is_file():
+            try:
+                doc=json.loads(path.read_text()); parent_path=origin/'evidence.json'
+                sidecar_ok=check_typed_bitcount_sidecar_receipt(doc,json.loads(parent_path.read_text()),sha(parent_path.read_bytes()))
+                sidecar_ok &= sha((target/'sidecar/identity.json').read_bytes())==doc['identity_sha256']
+                sidecar_ok &= all(sha((target/'sidecar'/name).read_bytes())==digest for name,digest in doc['identity']['proof_artifacts'].items())
+            except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                sidecar_ok=False
+            record['evidence_sha256']=sha(path.read_bytes())
+        record['status']='pass' if sidecar_ok else 'fail'
+        if not sidecar_ok:record['reason']='exact named bitcount sidecar producer/reproof/consumer identity gate failed'
+    else:
+        record={'status':'blocked','reason':'named bitcount attachment did not pass'}
+    receipt['artifacts'][case]=record
+    success &= sidecar_ok
+    write_json(out/'proof-suite.json',receipt)
+    case='typed-store-sidecar'
+    origin=out/'typed-store'
+    target=out/case
+    sidecar_ok=False
+    if (receipt['artifacts'].get('typed-store',{}).get('status')=='pass'
+            and receipt['artifacts'].get('typed-control',{}).get('status')=='pass'):
+        code, log=execute([sys.executable,str(VERIFICATION/'verify_typed_store_sidecar_demo.py'),
+                           '--artifact',str(origin),'--source-proof',str(out/'typed-control'),
+                           '--igata-bin',str(args.igata_bin),'--verus',str(args.verus),'--output',str(target)],
+                          out/(case+'.log'),args.artifact_timeout)
+        path=target/'evidence.json'
+        record={'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code==0 and path.is_file():
+            try:
+                from verify_typed_store_sidecar_demo import validate
+                demo=json.loads(path.read_text())
+                sidecar_ok=(demo['status']=='verified_named_stateful_sidecar_demo'
+                            and set(demo['modules'])=={'memory','global'})
+                for kind in ('memory','global'):
+                    evidence=target/kind/'evidence.json'
+                    doc=json.loads(evidence.read_text())
+                    parent_path=origin/kind/'evidence.json'
+                    sidecar_ok &= (validate(doc,json.loads(parent_path.read_text()),sha(parent_path.read_bytes()))
+                                  and artifact_version_matches(doc['consumer'],'compiler')
+                                  and demo['modules'][kind]=={'status':'pass','evidence_sha256':sha(evidence.read_bytes()),'identity_sha256':doc['identity_sha256']}
+                                  and sha((target/kind/'sidecar/identity.json').read_bytes())==doc['identity_sha256']
+                                  and all(sha((target/kind/'sidecar'/n).read_bytes())==h for n,h in doc['identity']['proof_artifacts'].items()))
+            except (OSError,ValueError,TypeError,KeyError,AttributeError,StopIteration):
+                sidecar_ok=False
+            record['evidence_sha256']=sha(path.read_bytes())
+        record['status']='pass' if sidecar_ok else 'fail'
+        if not sidecar_ok:record['reason']='exact stateful sidecar producer/consumer/negative gate failed'
+    else:
+        record={'status':'blocked','reason':'actual typed-store or verified typed-control source missing'}
+    receipt['artifacts'][case]=record
+    success &= sidecar_ok
     write_json(out/'proof-suite.json',receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
@@ -1220,6 +1331,44 @@ def ordinary_suite(args: argparse.Namespace) -> int:
     else:
         record = {'status':'blocked','reason':'named bitcount actual proof missing'}
     receipt['cases'][case] = record
+    success &= ok
+    # The selected sidecar uses the same generated guest and prior ordinary
+    # result for all seven named functions. This adds no ordinary dependency.
+    case='typed-bitcount-sidecar'
+    ok=False
+    if (previous['artifacts'].get(case,{}).get('status')=='pass'
+            and receipt['cases'].get('typed-bitcount',{}).get('status')=='pass'):
+        try:
+            proof_path=out/'typed-bitcount/evidence.json'
+            proof=json.loads(proof_path.read_text()); side=json.loads((out/case/'evidence.json').read_text())
+            ordinary=json.loads((out/'typed-bitcount/ordinary-evidence.json').read_text())
+            ok=(check_typed_bitcount_sidecar_receipt(side,proof,sha(proof_path.read_bytes()))
+                and ordinary['ordinary_generated_hashes']==side['identity']['ordinary_generated_hashes']
+                and ordinary['ordinary_tree_packages']==['typed-bitcount-consumer','igata-guest']
+                and ordinary['total_cases']==11340 and ordinary['exit']==0)
+        except (OSError,ValueError,TypeError,KeyError,AttributeError):
+            ok=False
+    receipt['cases'][case]={'status':'pass' if ok else 'blocked',
+                            'scope':'same exact ordinary seven-export artifact receipt; no added dependency'}
+    success &= ok
+    # The stateful sidecar reuses the two exact ordinary generated guest
+    # receipts: no new native case or ordinary proof dependency.
+    case='typed-store-sidecar'
+    ok=previous['artifacts'].get(case,{}).get('status')=='pass'
+    try:
+        from verify_typed_store_sidecar_demo import validate
+        for kind,expected in [('memory',768),('global',72)]:
+            parent_path=out/'typed-store'/kind/'evidence.json'
+            side=json.loads((out/case/kind/'evidence.json').read_text())
+            ordinary=json.loads((out/'typed-store'/kind/'ordinary-evidence.json').read_text())
+            ok &= (receipt['cases'].get('typed-store-'+kind,{}).get('status')=='pass'
+                   and validate(side,json.loads(parent_path.read_text()),sha(parent_path.read_bytes()))
+                   and ordinary['ordinary_generated_hashes']==side['identity']['ordinary_generated_hashes']
+                   and ordinary['ordinary_tree_packages']==['typed-store-consumer','igata-guest']
+                   and ordinary['total_cases']==expected and ordinary['exit']==0)
+    except (OSError,ValueError,TypeError,KeyError,AttributeError,StopIteration):
+        ok=False
+    receipt['cases'][case]={'status':'pass' if ok else 'blocked','scope':'same exact two ordinary stateful artifacts; zero additional native cases'}
     success &= ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)

@@ -1,0 +1,60 @@
+//! Downstream only: no producer implementation is compiled here.
+use vstd::prelude::*;
+extern crate igata_store_proof;
+extern crate typed_control_spec;
+use igata_store_proof::{Runtime,Step,Trap,verify_global,global_outcome,model_store,written_globals};
+use typed_control_spec::wasm_semantics::*;
+verus! {
+pub fn consume_one(rt:&mut Runtime,x:&mut[u64],hi:&mut[u64],base:usize) -> (result:Result<Step,Trap>)
+    requires old(x)@.len()==2, old(rt).globals@.len()>0,
+    ensures
+        final(hi)@==old(hi)@,
+        final(rt).high_globals@==old(rt).high_globals@,
+        global_outcome(old(x)@,final(x)@,old(rt).globals@,final(rt).globals@,old(rt).limits.fuel,final(rt).limits.fuel,result),
+        old(rt).limits.fuel<3 ==> model_store(final(rt))==model_store(old(rt)),
+        old(rt).limits.fuel>=3 ==> wasm_global_roundtrip(raw_slot_i32(old(x)@[0]),model_store(old(rt)))
+            == Transition::Return(seq![Value::I32(final(x)@[1] as u32)],model_store(final(rt))),
+{
+    verify_global(rt,x,hi,base)
+}
+pub fn consume_twice(rt:&mut Runtime,x:&mut[u64],hi:&mut[u64],base:usize) -> (result:Result<Step,Trap>)
+    requires old(x)@.len()==2,old(rt).globals@.len()>0,old(rt).limits.fuel>=8,
+    ensures result==Ok(Step::Return),
+        final(x)@==seq![old(x)@[0],old(x)@[0]],
+        final(rt).globals@ == old(rt).globals@.update(0,old(x)@[0]),
+        final(rt).limits.fuel == old(rt).limits.fuel-8,
+        final(rt).high_globals@==old(rt).high_globals@,
+        final(hi)@ == old(hi)@,
+        wasm_global_roundtrip(raw_slot_i32(old(x)@[0]),model_store(old(rt)))
+            == Transition::Return(seq![Value::I32(old(x)@[0] as u32)],model_store(final(rt))),
+{
+    let ghost entry=x@;
+    let ghost entry_store=model_store(rt);
+    let ghost entry_globals=rt.globals@;
+    verify_global(rt,x,hi,base)?;
+    proof {
+        assert(rt.globals@ =~= entry_globals.update(0,entry[0]));
+        assert(rt.globals@.len()>0);
+        assert(x@ =~= seq![entry[0],entry[0]]);
+    }
+    let ghost first_store=model_store(rt);
+    let ghost first_globals=rt.globals@;
+    let result=verify_global(rt,x,hi,base);
+    proof {
+        assert(rt.globals@ =~= first_globals.update(0,entry[0]));
+        assert(rt.globals@ =~= entry_globals.update(0,entry[0]));
+        lemma_raw_slot_i32(entry[0]);
+        lemma_wasm_global_roundtrip(raw_slot_i32(entry[0]),entry_store);
+        lemma_wasm_global_roundtrip(raw_slot_i32(entry[0]),first_store);
+        let g=entry_store.globals[0];
+        let first_update=entry_store.globals.update(0,Global { value:Value::I32(raw_slot_i32(entry[0])),..g });
+        assert(first_store.globals =~= first_update);
+        assert(first_store.globals[0]==first_update[0]);
+        assert(first_update.update(0,first_update[0]) =~= first_update);
+        assert(model_store(rt).globals =~= first_update);
+        assert(model_store(rt).memories =~= entry_store.memories);
+        assert(model_store(rt)==first_store);
+    }
+    result
+}
+}

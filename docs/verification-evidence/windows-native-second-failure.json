@@ -1,0 +1,30 @@
+{
+  "status": "second_native_windows_execution_failed_at_library",
+  "source_revision": "48f860fd5d02727d11d75dd12374f394921181eb0f3f74aaec540aed90820d05",
+  "run_id": 53013389735,
+  "scope": "Both lanes passed exact pinned toolchain, OS/PE/native identity and synthetic canonical alias controls, actual compiler/test executable build and five flex actual tests. The actual igata lib test executable returned 101; stdout contained failure but driver emitted only empty stderr. Exact failing assertion is not visible in the accessible job log. SIMD/snapshot/table callback were not reached. Raw artifact retained; not downloaded by alternative routes.",
+  "jobs": [
+    {
+      "arch": "x64",
+      "job_id": 164148497561,
+      "log_bytes": 26941,
+      "log_sha256": "c2bf5dde2b4242f4c267de9d05888d2cfbb8c4f67b58ae901b9f5c266719f2e4",
+      "artifact_id": 18349313273,
+      "artifact_size": 11687,
+      "artifact_digest": "sha256:ab82a9b431ad86d1577461681618a1c0ad4f539792eb7acf461361c0ebc87fd1"
+    },
+    {
+      "arch": "arm64",
+      "job_id": 164148497887,
+      "log_bytes": 26926,
+      "log_sha256": "ea3125524f5e4aab211a305e917d87fa2f23e579864cde8618ae891f6dcbae5e",
+      "artifact_id": 18349228450,
+      "artifact_size": 11689,
+      "artifact_digest": "sha256:0dff5f7abb46822a12e37b0679da1ff52fcc59bc7590f7f2433f28348790363c"
+    }
+  ],
+  "actual_flex_each_lane": 5,
+  "native_lib_exit": 101,
+  "library_failure_name": "unknown from available log",
+  "next_diagnosis": "One Windows-only retry adds bounded sanitized stdout/stderr failure summaries and executes independent remaining suites after failure; aggregate failure retained. No production source fix or native identity/result relaxation. Original shared gate source retained unchanged for the successful musl job."
+}

@@ -1,0 +1,50 @@
+{
+  "0": {
+    "bindings": 5,
+    "helper_calls": 7,
+    "owner_changed": []
+  },
+  "2": {
+    "bindings": 5,
+    "helper_calls": 7,
+    "owner_changed": [
+      [
+        "nested",
+        "src/group0.rs",
+        "src/group1.rs"
+      ],
+      [
+        "alias",
+        "src/group0.rs",
+        "src/group1.rs"
+      ],
+      [
+        "choice",
+        "src/group1.rs",
+        "src/group0.rs"
+      ],
+      [
+        "typed_choice",
+        "src/group1.rs",
+        "src/group0.rs"
+      ],
+      [
+        "trapping",
+        "src/group1.rs",
+        "src/group0.rs"
+      ]
+    ]
+  },
+  "bad_case_count": true,
+  "bad_trace": true,
+  "duplicate_function": "actual exported function source missing/duplicated: f0",
+  "duplicate_part": "invalid or duplicate actual part include",
+  "export_binding": "exact fixture export mapping mismatch",
+  "func_binding": "actual FUNC/slot/target mismatch",
+  "synthetic_only": true,
+  "wrong_child_path": "group child/support manifest mismatch",
+  "wrong_count": "fixture did not exercise exact helper call count: choice",
+  "wrong_fuel": "actual caller correspondence mismatch: nested/normalized_bodies_sha256",
+  "wrong_runtime": "candidate runtime exact helper body missing",
+  "wrong_support": "support runtime helper visibility"
+}

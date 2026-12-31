@@ -1,0 +1,33 @@
+//! Downstream only: no producer implementation is compiled here.
+use vstd::prelude::*;
+extern crate igata_store_proof;
+extern crate typed_control_spec;
+use igata_store_proof::{Runtime,Step,Trap,verify_memory,memory_outcome,in_bounds,model_store};
+use typed_control_spec::wasm_semantics::*;
+verus! {
+pub fn consume_one(rt:&mut Runtime,x:&mut[u64],hi:&mut[u64],base:usize) -> (result:Result<Step,Trap>)
+    requires old(x)@.len()==4,old(x)@[0]<=u32::MAX as u64,
+        old(rt).memory@.len()<=usize::MAX as nat,old(rt).memory@.len()<=4294967296nat,
+    ensures
+        final(hi)@ == old(hi)@,
+        final(rt).globals@ == old(rt).globals@,
+        old(rt).limits.fuel<5 ==> result==Err(Trap::FuelExhausted) && final(rt).limits.fuel==old(rt).limits.fuel
+            && final(x)@==old(x)@ && model_store(final(rt))==model_store(old(rt)),
+        old(rt).limits.fuel>=5 && old(x)@[0] as nat+4>old(rt).memory@.len() ==>
+            result==Err(Trap::MemoryOutOfBounds) && final(rt).limits.fuel==old(rt).limits.fuel-5
+            && final(rt).memory@==old(rt).memory@
+            && wasm_memory_roundtrip(raw_slot_i32(old(x)@[0]),raw_slot_i32(old(x)@[1]),model_store(old(rt)))
+                == Transition::Trap(TrapKind::MemoryOutOfBounds,model_store(final(rt))),
+        old(rt).limits.fuel>=5 && old(x)@[0] as nat+4<=old(rt).memory@.len() ==>
+            final(rt).memory@ == store_le_i32(old(rt).memory@,old(x)@[0] as nat,raw_slot_i32(old(x)@[1])).unwrap()
+            && wasm_memory_roundtrip(raw_slot_i32(old(x)@[0]),raw_slot_i32(old(x)@[1]),model_store(old(rt)))
+                == Transition::Return(seq![Value::I32(final(x)@[2] as u32)],model_store(final(rt))),
+        old(rt).limits.fuel==5 && old(x)@[0] as nat+4<=old(rt).memory@.len() ==>
+            result==Err(Trap::FuelExhausted) && final(rt).limits.fuel==0,
+        old(rt).limits.fuel>=6 && old(x)@[0] as nat+4<=old(rt).memory@.len() ==>
+            result==Ok(Step::Return) && final(x)@[0]==raw_slot_i32(old(x)@[1]) as u64
+            && final(rt).limits.fuel == old(rt).limits.fuel-6,
+{
+    verify_memory(rt,x,hi,base)
+}
+}

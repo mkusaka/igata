@@ -1,0 +1,37 @@
+//! Source-free downstream proof using only imported producer/source proof metadata.
+use vstd::prelude::*;
+extern crate igata_bitcount_proof;
+extern crate typed_control_spec;
+use igata_bitcount_proof::{Runtime, Step, Trap, verify_operation, model_store, operation_value};
+use typed_control_spec::wasm_semantics::*;
+verus! {
+pub open spec fn independent_value(raw:u64) -> u64 {
+    @SOURCE_VALUE@
+}
+pub open spec fn after_one(before:Seq<u64>) -> Seq<u64> {
+    before.update(0,operation_value(before)).update(1,operation_value(before))
+}
+pub fn consume_twice(rt:&mut Runtime,x:&mut[u64],hi:&mut[u64],base:usize) -> (result:Result<Step,Trap>)
+    requires old(x)@.len()==2,old(rt).limits.fuel>=6,
+    ensures result==Ok(Step::Return),
+        final(x)@ == after_one(after_one(old(x)@)),
+        final(x)@[0] == independent_value(independent_value(old(x)@[0])),
+        final(rt).limits.fuel == old(rt).limits.fuel-6,
+        model_store(final(rt))==model_store(old(rt)),
+        final(hi)@ == old(hi)@,
+{
+    let ghost entry=x@;
+    verify_operation(rt,x,hi,base)?;
+    proof {
+        assert(x@ =~= after_one(entry));
+        assert(operation_value(entry)==independent_value(entry[0]));
+    }
+    let ghost first=x@;
+    let result=verify_operation(rt,x,hi,base);
+    proof {
+        assert(x@ =~= after_one(first));
+        assert(operation_value(first)==independent_value(first[0]));
+    }
+    result
+}
+}

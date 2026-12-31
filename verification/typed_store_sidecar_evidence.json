@@ -1,0 +1,330 @@
+{
+  "demo_wrapper_validation": "actual_receipt_validation_and_mutation_controls_only; direct export invocations were actual",
+  "full_compiler_refinement": "unproved",
+  "installed_proof_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "modules": {
+    "global": {
+      "actual_stage_log_sha256": "9ac490c0b8bbc4bfc7932d70b318ee39803a9d93a996f341ba80eb84d64e59d2",
+      "consumer": {
+        "consumer_sources": {
+          "positive": "0193e52bca6724c005d86c3430cb09f832cf917f4dfe9f05f2572ae43d075395",
+          "wrong_frame": "7c93a77a1a1f6528feaf10da66c74cfa63676463a8c0ebd041210f38925adb79",
+          "wrong_fuel": "f2017fa1583a7bd48da0e4fb1e21d84a65cb4e361b7515b4fd426b02c9da636e",
+          "wrong_write": "82d7002a8d548319d573df5e227f8bdf95860f5150028391cb78537ceab3cdc1"
+        },
+        "dispatcher_index": 0,
+        "identity_sha256": "bb5f2e0bf1840fc7789d8cc6a9683a657d3f39d13c203f889797a75bd6796c11",
+        "imported_proof_artifacts": [
+          "igata_store_proof.vir",
+          "libigata_store_proof.rlib",
+          "typed_control_spec.vir",
+          "libtyped_control_spec.rlib"
+        ],
+        "ordinary_native_Instance_invoke_refinement": "unproved",
+        "results": {
+          "positive": {
+            "diagnostics": [],
+            "errors": 0,
+            "exit": 0,
+            "log_sha256": "eb489a3cdf1ba4a03ff3bd67b4faa07cde1814bf7fffb2e7cca399985d2f8959",
+            "verified": 2
+          },
+          "wrong_frame": {
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "errors": 1,
+            "exit": 1,
+            "log_sha256": "e5a3ef9e1ffb38fc1e069f5c8fcbbfbfef6c607fa8ef606723928e7b7b795e52",
+            "verified": 1
+          },
+          "wrong_fuel": {
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "errors": 1,
+            "exit": 1,
+            "log_sha256": "eb03c03a33fc47073fcb19e153474058055a40494c25e2285b9307ab775fcab4",
+            "verified": 1
+          },
+          "wrong_write": {
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "errors": 1,
+            "exit": 1,
+            "log_sha256": "f1d00f16771dc1550a5293dbddd98f3f11cb1044f79a3b10506fd017f3bef3a8",
+            "verified": 1
+          }
+        },
+        "selected_function": {
+          "arity": 1,
+          "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b",
+          "export": "Second",
+          "index": 1,
+          "kind": "global_roundtrip",
+          "slots": 2
+        },
+        "status": "verified_source_free_typed_store_consumer",
+        "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+      },
+      "demo_receipt_negative_controls": [
+        "wrong_dispatcher",
+        "wrong_positive_result",
+        "wrong_parent_pin",
+        "missing_negative",
+        "extra_source"
+      ],
+      "exact_export_receipt_sha256": "0236f6e44fbc86015617e814dcd12426d04951bc3855159193ecd5e4997ec4cf",
+      "guard_log_sha256": "345a7b4a591d8024d356ab2ef7615531ed521ef55173d13b67b7b66deb95f1c2",
+      "identity": {
+        "actual_dispatch_sha256": "14b908a5ba24b0e7e36b3a7af5040b93f7beb1f8a91799ffb1e9c3259dbb7f57",
+        "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+        "decoded_sha256": "d33af93dfb3e8df70c8e6329df2ba4a6e50071c35a164e096cbd3f16283030c6",
+        "dispatcher_index": 0,
+        "func_entry": "Func::scalar(1,1,2,Some(f0)),",
+        "function": {
+          "arity": 1,
+          "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b",
+          "export": "Second",
+          "index": 1,
+          "kind": "global_roundtrip",
+          "slots": 2
+        },
+        "independent_semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+        "input_sha256": "c8f653244c71f84f3b40155e02981e6bda7ecfda94f834c80da9b8cd47236a46",
+        "module": {
+          "functions": [
+            {
+              "arity": 1,
+              "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b",
+              "export": "First",
+              "index": 0,
+              "kind": "global_roundtrip",
+              "slots": 2
+            },
+            {
+              "arity": 1,
+              "body_sha256": "5dc1c27819bc0e17819e95239ae335600ea92810a4887595b6715745023c738b",
+              "export": "Second",
+              "index": 1,
+              "kind": "global_roundtrip",
+              "slots": 2
+            }
+          ],
+          "global_initial_i32": 4294967279,
+          "kind": "global_roundtrip",
+          "memory_max": null,
+          "memory_min": null
+        },
+        "ordinary_generated_hashes": {
+          "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+          "src/lib.rs": "5d164ab0b72d62036d07f8b8afe5238ed23a7787c7c0491fd7911c60d3a23447",
+          "src/part0.rs": "1dcc98cc66856c637b850c02fc5e3e4b7971a79afeda705c910489375ec1c8ec",
+          "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40"
+        },
+        "original_verified_receipt_sha256": "db9e8fe79a73645088bd8eda1641bb3efaf027aee1c4ae4a42ce9fbdbb2128da",
+        "proof_artifacts": {
+          "igata_store_proof.vir": "019d1979f6f13f3e7c46b474b768c29ba11cff849f72ff9abab01b33deedfce3",
+          "libigata_store_proof.rlib": "c0668310dafa58e8297dfde57b83cf422a12a9bc7a55d4d474d06293e13420fd",
+          "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b",
+          "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f"
+        },
+        "proof_overlay_sha256": "39b0401d8413c8b677c440b2a1173e8a1d7d3cdc391bbcb5ed0c4869a2aaca2c",
+        "schema": "igata.typed_store.sidecar.v1",
+        "typed_export_wrapper_sha256": "7e4a63bffd53eaf702f131163af0f9f2c048413a209ab297bfa780241cde441f"
+      },
+      "identity_negative_controls": [
+        "manifest_pin",
+        "forged_dispatcher_identity_even_with_rehashed_manifest",
+        "input_bytes",
+        "ordinary_generated_bytes",
+        "proof_artifact_bytes"
+      ],
+      "identity_sha256": "bb5f2e0bf1840fc7789d8cc6a9683a657d3f39d13c203f889797a75bd6796c11",
+      "ordinary_prior_cases": 72,
+      "ordinary_prior_lock_sha256": "39cabebe718b2cd0dadc2f7b292ddc8973304a18b08cc047e9d58a81503e901a",
+      "ordinary_prior_log_sha256": "f1b99b859f674f674a3f9fff9e17c21aa2533e24d7a45f4f41788e7fe8357e5e",
+      "ordinary_prior_receipt_sha256": "e543f89e7a21b497457ed55100437b63ab428d933d3118d81b94d35a20dec7ca",
+      "original_verified_receipt_sha256": "db9e8fe79a73645088bd8eda1641bb3efaf027aee1c4ae4a42ce9fbdbb2128da",
+      "producer_reproof": {
+        "diagnostics": [],
+        "errors": 0,
+        "exit": 0,
+        "expected_diagnostic": null,
+        "log_sha256": "7b5e4fff93ae53089ff1e2be33e185bf9a66d29ecafabd0b6f458d69d7ab3e26",
+        "verified": 5
+      }
+    },
+    "memory": {
+      "actual_stage_log_sha256": "8c533ce83996ccb4744fb56d6c8006db4e6ac32edd86aeb60cbeffe88aeb7ccb",
+      "consumer": {
+        "consumer_sources": {
+          "positive": "ed9f0e7cb32b050f9616fb74e07807c72068739b5c336d26b4dbebcd6f52a544",
+          "wrong_frame": "fb0702806372b0ebad08084b4e176462a3486ec113df78ba00ef7ce52309bc0c",
+          "wrong_fuel": "6fbcef93315e7d2255d65695955b0962d6279f79c71ebd88918b419735d8c548",
+          "wrong_write": "85059648f17663ed19ac614383bc9b9ea95e962830afc7d893a7834b1e3ac990"
+        },
+        "dispatcher_index": 0,
+        "identity_sha256": "92de95a52ff81b90a13f8a2671cb38998fa4a716f469db5084fa88cb344d2024",
+        "imported_proof_artifacts": [
+          "igata_store_proof.vir",
+          "libigata_store_proof.rlib",
+          "typed_control_spec.vir",
+          "libtyped_control_spec.rlib"
+        ],
+        "ordinary_native_Instance_invoke_refinement": "unproved",
+        "results": {
+          "positive": {
+            "diagnostics": [],
+            "errors": 0,
+            "exit": 0,
+            "log_sha256": "39bb92a9a90e6b82618a4c692bd41c2d80fe2f8df854fd13580c974f171737c4",
+            "verified": 1
+          },
+          "wrong_frame": {
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "errors": 1,
+            "exit": 1,
+            "log_sha256": "5c4acfd7aa58ceafff24de65f1e28312119ab8a1020452d35ec197f7b8e92dee",
+            "verified": 0
+          },
+          "wrong_fuel": {
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "errors": 1,
+            "exit": 1,
+            "log_sha256": "96cc50bbd88c4009cec6f6e9b376e972a09d78df96db96e4dffc31e9f4fbf9c5",
+            "verified": 0
+          },
+          "wrong_write": {
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "errors": 1,
+            "exit": 1,
+            "log_sha256": "2fb3b9687f7d41d899c33cbce7911ee6d621b26032810001aed7376c61b263c9",
+            "verified": 0
+          }
+        },
+        "selected_function": {
+          "arity": 2,
+          "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46",
+          "export": "Second",
+          "index": 1,
+          "kind": "memory_roundtrip",
+          "slots": 4
+        },
+        "status": "verified_source_free_typed_store_consumer",
+        "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+      },
+      "demo_receipt_negative_controls": [
+        "wrong_dispatcher",
+        "wrong_positive_result",
+        "wrong_parent_pin",
+        "missing_negative",
+        "extra_source"
+      ],
+      "exact_export_receipt_sha256": "f1a2a8b2a71c861fa84ff103088f50b13e34a7f8334eb62a4faf561e49e5a3ed",
+      "guard_log_sha256": "9b5ae0efc1e2a0ebfca18f1952e44b7b24ff97fcf54a5e44649742817897112a",
+      "identity": {
+        "actual_dispatch_sha256": "26e8d9685a84fe68ef22db11b3724a5180a1089e8deb16bf8361def3e2690f19",
+        "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+        "decoded_sha256": "c95f692c16082321254971466d0893519b4626e7e2168115447a38dda29b32c7",
+        "dispatcher_index": 0,
+        "func_entry": "Func::scalar(2,1,4,Some(f0)),",
+        "function": {
+          "arity": 2,
+          "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46",
+          "export": "Second",
+          "index": 1,
+          "kind": "memory_roundtrip",
+          "slots": 4
+        },
+        "independent_semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+        "input_sha256": "3cd57870f6c76241db373c9024aff9b449a67412470e63538954624166d7eece",
+        "module": {
+          "functions": [
+            {
+              "arity": 2,
+              "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46",
+              "export": "First",
+              "index": 0,
+              "kind": "memory_roundtrip",
+              "slots": 4
+            },
+            {
+              "arity": 2,
+              "body_sha256": "94fa19c7babab9b812a3014f0326fe7ff72e47bc550283a903eb0f253bd79e46",
+              "export": "Second",
+              "index": 1,
+              "kind": "memory_roundtrip",
+              "slots": 4
+            }
+          ],
+          "global_initial_i32": null,
+          "kind": "memory_roundtrip",
+          "memory_max": 3,
+          "memory_min": 2
+        },
+        "ordinary_generated_hashes": {
+          "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+          "src/lib.rs": "d7b5c094035d5e6f4fd8af79b5e5a420b046d9528b9a6355569516e6c8b1b71e",
+          "src/part0.rs": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+          "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40"
+        },
+        "original_verified_receipt_sha256": "0fe1a6fefedc250500fb7598817c6367fe0423b112aa48356f619f6d235da750",
+        "proof_artifacts": {
+          "igata_store_proof.vir": "c4bff6413c8a63364841018654fec1382fab34d4561632d4f90f25d8be1f8af6",
+          "libigata_store_proof.rlib": "3bc6af111e9481d3a056be7aeed469782223344d5828f7e3957c825665b8cacb",
+          "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b",
+          "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f"
+        },
+        "proof_overlay_sha256": "a9ebe0f37314e117786f28a0086bd607bf416815c8c7d40b2699f630b088d6a3",
+        "schema": "igata.typed_store.sidecar.v1",
+        "typed_export_wrapper_sha256": "c014440f40203e5da6d6a45fafc98c0634d7ad10c5ee9b8e8aae4355392be026"
+      },
+      "identity_negative_controls": [
+        "manifest_pin",
+        "forged_dispatcher_identity_even_with_rehashed_manifest",
+        "input_bytes",
+        "ordinary_generated_bytes",
+        "proof_artifact_bytes"
+      ],
+      "identity_sha256": "92de95a52ff81b90a13f8a2671cb38998fa4a716f469db5084fa88cb344d2024",
+      "ordinary_prior_cases": 768,
+      "ordinary_prior_lock_sha256": "39cabebe718b2cd0dadc2f7b292ddc8973304a18b08cc047e9d58a81503e901a",
+      "ordinary_prior_log_sha256": "7e51b4d55168909f0a146f087d03f0ba5a269ec9a1d5d2365db7bf367e08f4ab",
+      "ordinary_prior_receipt_sha256": "68f49ebead471c857291535002fc93cb62d71e550e1d9960f922a5e3acba1dac",
+      "original_verified_receipt_sha256": "0fe1a6fefedc250500fb7598817c6367fe0423b112aa48356f619f6d235da750",
+      "producer_reproof": {
+        "diagnostics": [],
+        "errors": 0,
+        "exit": 0,
+        "expected_diagnostic": null,
+        "log_sha256": "d163cb26ec303e893b58c3a9e881d0c8c2ba7ebeba830395e486e3c9e3aea407",
+        "verified": 16
+      }
+    }
+  },
+  "native_Instance_invoke_refinement": "unproved",
+  "new_ordinary_execution_in_this_stage": false,
+  "normal_workspace_writes": false,
+  "ordinary_dependency_graph": [
+    "typed-store-consumer",
+    "igata-guest"
+  ],
+  "schema": "igata.typed_store.sidecar.initial-evidence.v1",
+  "scripts_sha256": {
+    "consume_typed_store_sidecar.py": "519b3343211884f2c02898e390c37616a562e20cfadc216553f7ddd44c80fac5",
+    "export_typed_store_sidecar.py": "91327275d7e2238751ec5f04db7edbb71db077fce2ba37ab4ce999dddf385d0f",
+    "typed_store_sidecar_global.rs.in": "0193e52bca6724c005d86c3430cb09f832cf917f4dfe9f05f2572ae43d075395",
+    "typed_store_sidecar_memory.rs.in": "ed9f0e7cb32b050f9616fb74e07807c72068739b5c336d26b4dbebcd6f52a544",
+    "verify_typed_store_sidecar_demo.py": "33c118328cf3caaeb90ae64b7131b8bd4f494f8fb7140ddc1bdd818149ec6263"
+  },
+  "status": "actual_stateful_sidecar_export_and_source_free_consumer_both_verified",
+  "verifier_version": "0.2026.12.27.fb52791"
+}

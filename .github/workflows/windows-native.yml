@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/windows-native.yml
       - scripts/windows-native-check.py
+      - scripts/windows-native-diagnose.py
+      - scripts/test-windows-native-diagnose.py
       - scripts/test-windows-native-check.py
       - Cargo.toml
       - Cargo.lock
@@ -85,7 +87,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -B scripts/test-windows-native-check.py
           if ($LASTEXITCODE -ne 0) { throw 'Native gate synthetic controls failed' }
-          python -B scripts/windows-native-check.py --target $env:CARGO_BUILD_TARGET --node "$env:RUNNER_TEMP/pinned-node/node.exe" --output "$env:RUNNER_TEMP/windows-native-evidence"
+          python -B scripts/test-windows-native-diagnose.py
+          if ($LASTEXITCODE -ne 0) { throw 'Native failure observer controls failed' }
+          python -B scripts/windows-native-diagnose.py --target $env:CARGO_BUILD_TARGET --node "$env:RUNNER_TEMP/pinned-node/node.exe" --output "$env:RUNNER_TEMP/windows-native-evidence"
           if ($LASTEXITCODE -ne 0) { throw 'Actual native tests or identity failed' }
       - name: Preserve exact native result receipts
         if: ${{ always() }}
