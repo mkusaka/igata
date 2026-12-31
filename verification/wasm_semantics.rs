@@ -1351,4 +1351,172 @@ pub proof fn lemma_i32_eqz(function: Function, frame: Frame, input: u32)
 {
 }
 
+// Independent semantic contracts for selected actual expression-reducer
+// cases in src/lower/expressions.rs::reduce. This classifier is a proof-side
+// contract for those *preconditions*, not the executable rule selector.
+// Constant-constant folding and other instructions need separate proofs.
+pub ghost enum SourceReduction {
+    Keep,
+    PassLeft,
+    PassRight,
+    Constant(u32),
+}
+
+// literal_left is true when the known literal is the left operand.
+pub open spec fn i32_literal_reduction(op: Instr, literal: u32, literal_left: bool) -> SourceReduction {
+    let pass_other = if literal_left { SourceReduction::PassRight } else { SourceReduction::PassLeft };
+    match op {
+        Instr::I32Add => if literal == 0u32 { pass_other } else { SourceReduction::Keep },
+        Instr::I32Sub => if !literal_left && literal == 0u32 {
+            SourceReduction::PassLeft
+        } else { SourceReduction::Keep },
+        Instr::I32Mul => if literal == 0u32 {
+            SourceReduction::Constant(0u32)
+        } else if literal == 1u32 {
+            pass_other
+        } else { SourceReduction::Keep },
+        Instr::I32And => if literal == 0u32 {
+            SourceReduction::Constant(0u32)
+        } else if literal == 0xffff_ffffu32 {
+            pass_other
+        } else { SourceReduction::Keep },
+        Instr::I32DivU => if !literal_left && literal == 1u32 {
+            SourceReduction::PassLeft
+        } else { SourceReduction::Keep },
+        Instr::I32Rotl => if !literal_left && (literal & 31u32) == 0u32 {
+            SourceReduction::PassLeft
+        } else if literal_left && literal == 0u32 {
+            SourceReduction::Constant(0u32)
+        } else { SourceReduction::Keep },
+        _ => SourceReduction::Keep,
+    }
+}
+
+// The actual reducer's "same" case must be justified by a live slot/word
+// identity invariant. Here that hypothesis is explicit source equality.
+pub open spec fn i32_equal_operand_reduction(op: Instr) -> SourceReduction {
+    match op {
+        Instr::I32Sub => SourceReduction::Constant(0u32),
+        Instr::I32And => SourceReduction::PassLeft,
+        _ => SourceReduction::Keep,
+    }
+}
+
+pub open spec fn apply_i32_reduction(op: Instr, decision: SourceReduction, left: u32, right: u32) -> Option<u32> {
+    match decision {
+        SourceReduction::Keep => i32_binary_value(op, left, right),
+        SourceReduction::PassLeft => Some(left),
+        SourceReduction::PassRight => Some(right),
+        SourceReduction::Constant(value) => Some(value),
+    }
+}
+
+pub proof fn lemma_i32_literal_identities(value: u32, shift: u32)
+    ensures
+        i32_add(value, 0u32) == value,
+        i32_add(0u32, value) == value,
+        i32_sub(value, 0u32) == value,
+        i32_sub(value, value) == 0u32,
+        i32_mul(value, 0u32) == 0u32,
+        i32_mul(0u32, value) == 0u32,
+        i32_mul(value, 1u32) == value,
+        i32_mul(1u32, value) == value,
+        i32_and(value, 0u32) == 0u32,
+        i32_and(0u32, value) == 0u32,
+        i32_and(value, 0xffff_ffffu32) == value,
+        i32_and(0xffff_ffffu32, value) == value,
+        i32_and(value, value) == value,
+        shift & 31u32 == 0u32 ==> i32_rotl(value, shift) == value,
+        i32_rotl(0u32, shift) == 0u32,
+        i32_binary_value(Instr::I32DivU, value, 1u32) == Some(value),
+{
+    assert((value as int) % 4294967296 == value as int) by (nonlinear_arith);
+    assert(value & 0u32 == 0u32) by (bit_vector);
+    assert(0u32 & value == 0u32) by (bit_vector);
+    assert(value & 0xffff_ffffu32 == value) by (bit_vector);
+    assert(0xffff_ffffu32 & value == value) by (bit_vector);
+    assert(value & value == value) by (bit_vector);
+    assert((shift & 31u32) <= 31u32) by (bit_vector);
+    let n = shift & 31u32;
+    if n != 0u32 {
+        assert(1 <= 32 - (n as int) && 32 - (n as int) < 32);
+        let complement = (32 - n as int) as u32;
+        assert(0u32 << n == 0u32) by (bit_vector);
+        assert(0u32 >> complement == 0u32) by (bit_vector);
+        assert(i32_rotl(0u32, shift) == (0u32 << n) | (0u32 >> complement));
+        assert(0u32 | 0u32 == 0u32) by (bit_vector);
+    } else {
+        assert(i32_rotl(0u32, shift) == 0u32);
+    }
+}
+
+pub proof fn lemma_i32_literal_reduction_sound(op: Instr, literal: u32, other: u32, literal_left: bool)
+    requires admitted_i32_binary(op),
+    ensures apply_i32_reduction(
+        op, i32_literal_reduction(op, literal, literal_left),
+        if literal_left { literal } else { other },
+        if literal_left { other } else { literal },
+    ) == i32_binary_value(
+        op,
+        if literal_left { literal } else { other },
+        if literal_left { other } else { literal },
+    ),
+{
+    lemma_i32_literal_identities(other, literal);
+    lemma_i32_literal_identities(literal, other);
+}
+
+pub proof fn lemma_i32_equal_reduction_sound(op: Instr, left: u32, right: u32)
+    requires admitted_i32_binary(op), left == right,
+    ensures apply_i32_reduction(op, i32_equal_operand_reduction(op), left, right)
+        == i32_binary_value(op, left, right),
+{
+    lemma_i32_literal_identities(left, right);
+}
+
+pub ghost enum MeteredValue {
+    Return(u32, nat),
+    Trap(TrapKind, nat),
+}
+
+// The caller supplies the original checkpoint cost, which both sides
+// must use. Proving that the executable emitter retains that original
+// cost (and performs no additional observable work) is a separate VC.
+pub open spec fn meter_i32_result(
+    value: Option<u32>, fuel: nat, original_cost: nat,
+    cancelled: bool, deadline_expired: bool,
+) -> MeteredValue {
+    match checkpoint(fuel, original_cost, cancelled, deadline_expired) {
+        MeterResult::Trap(kind, remaining) => MeteredValue::Trap(kind, remaining),
+        MeterResult::Ok(remaining) => match value {
+            Some(v) => MeteredValue::Return(v, remaining),
+            None => MeteredValue::Trap(TrapKind::IntegerDivisionByZero, remaining),
+        },
+    }
+}
+
+pub proof fn lemma_i32_literal_reduction_metered(
+    op: Instr, literal: u32, other: u32, literal_left: bool,
+    fuel: nat, original_cost: nat, cancelled: bool, deadline_expired: bool,
+)
+    requires admitted_i32_binary(op),
+    ensures meter_i32_result(
+        apply_i32_reduction(
+            op, i32_literal_reduction(op, literal, literal_left),
+            if literal_left { literal } else { other },
+            if literal_left { other } else { literal },
+        ),
+        fuel, original_cost, cancelled, deadline_expired,
+    ) == meter_i32_result(
+        i32_binary_value(
+            op,
+            if literal_left { literal } else { other },
+            if literal_left { other } else { literal },
+        ),
+        fuel, original_cost, cancelled, deadline_expired,
+    ),
+{
+    lemma_i32_literal_reduction_sound(op, literal, other, literal_left);
+}
+
 }

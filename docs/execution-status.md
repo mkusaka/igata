@@ -363,6 +363,18 @@ Runtime::tick and its refinement remain unproved; deterministic fuel
 tail evidence does not establish native interruption behavior. Generic
 CFG extraction, emitted loop and memory obligations remain open.
 
+The fifth independent slice at 64adc507 proves selected i32 reduction
+contracts from the actual `src/lower/expressions.rs` rule inventory:
+for literal identity/constant and equal-input rules with their explicit
+preconditions, independent source value/typed trap is preserved for all
+inputs. With original instruction cost retained, the model preserves
+fuel and cancellation/deadline outcomes. Actual `reduce` selection,
+constant-folding correctness, operand identity across slot versions and
+effect boundaries remain distinct F02 proof obligations. Verus
+`--no-cheating` returned 54 verified and zero errors; five negative
+files rejected thirteen intended false postconditions. The older actual
+artifacts were not rerun with this fifth model in this revision.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision
