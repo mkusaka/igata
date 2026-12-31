@@ -91,7 +91,7 @@ def main() -> None:
         "candidates": files,
         "scope": "fixed source chain, 3 low slots, 2 high slots, 4 memory bytes, "
                  "2 globals, u64 symbolic values and fuel, no external polling",
-        "unwind_bound": 8,
+        "unwind_bound": 32,
     }
     (output / "generation.json").write_text(json.dumps(evidence, indent=2) + "\n")
     print(json.dumps(evidence, indent=2))

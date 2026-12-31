@@ -23,11 +23,23 @@ impl Runtime {
  // @EMITTED_LEAF@
  // @EMITTED_DISPATCH@
 
+// Compare each modeled scalar explicitly. This is exactly array equality,
+    // but avoids a compiler-generated memcmp loop over the byte representation.
+fn same3(a: [u64; 3], b: [u64; 3]) -> bool {
+    a[0] == b[0] && a[1] == b[1] && a[2] == b[2]
+}
+fn same2(a: [u64; 2], b: [u64; 2]) -> bool {
+    a[0] == b[0] && a[1] == b[1]
+}
+fn same4_bytes(a: [u8; 4], b: [u8; 4]) -> bool {
+    a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3]
+}
+
 fn leaf_holds(mut x: [u64; 3]) -> bool {
     let before = x;
     leaf0(&mut x);
     let value = before[0] & 0xffff_ffff;
-    x == [value, value, before[2]]
+    same3(x, [value, value, before[2]])
 }
 
 fn dispatch_holds(
@@ -49,20 +61,20 @@ fn dispatch_holds(
     } else {
         (Ok(Step::Return), result_slots, fuel - 10)
     };
-    ((result, x, rt.limits.fuel) == expected,
-        hi == before_hi && rt.memory == memory && rt.globals == globals)
+    (result == expected.0 && same3(x, expected.1) && rt.limits.fuel == expected.2,
+        same2(hi, before_hi) && same4_bytes(rt.memory, memory) && same2(rt.globals, globals))
 }
 
 #[cfg(kani)]
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(32)]
 fn prove_leaf() {
     kani::assert(leaf_holds(kani::any()), "igata_chain_leaf_identity");
 }
 
 #[cfg(kani)]
 #[kani::proof]
-#[kani::unwind(8)]
+#[kani::unwind(32)]
 fn prove_dispatch() {
     let fuel: u64 = kani::any();
     let pc: usize = kani::any();

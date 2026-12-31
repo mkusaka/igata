@@ -1,0 +1,18 @@
+{
+  "status": "failed_incomplete_not_verified",
+  "head_sha": "7172357e9a1114e2ce3171c275d4771b48e8e773c69e2d6a68ed7b5a54f54223",
+  "run_id": 52978955924,
+  "job_id": 164033100656,
+  "artifact_id": 18333809855,
+  "artifact_sha256": "0fecfee6ed3b566e426f762f1ed23617a4a70ff9a89cac9a42021d6232127a4e",
+  "compiler_generation": "success",
+  "pinned_install": "success",
+  "first_harness": "prove_leaf",
+  "unwind_bound": 8,
+  "failed_checks": 1,
+  "total_checks": 102,
+  "undetermined": 101,
+  "failure": "unwinding assertion in CBMC builtin-library-memcmp",
+  "result_gate": "rejected",
+  "next_candidate": "equivalent scalar comparisons; explicit unwind32; all checks retained"
+}

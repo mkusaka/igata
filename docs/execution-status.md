@@ -462,6 +462,27 @@ check is configured but its solver result remains unverified. Its
 workflow/ref concurrency group is independent of DuckDB and other
 workflows. This preparation is not a Kani proof and does not expand
 verified formal coverage until intended bounded checks actually pass.
+The [first Hosted Kani run](https://github.com/mkusaka/igata/actions/runs/52978955924/job/164033100656)
+completed compiler generation and pinned setup, but the first leaf
+model check failed a builtin memcmp unwinding assertion at bound 8:
+one failed and 101 undetermined checks. This was rejected, not a proof.
+At 7e7f764 the same array equality requirements are expressed as exact
+scalar comparisons with explicit unwind 32, preserving the ordinary
+source, safety and all unwinding assertions; the ordinary positive and
+intentional failures and synthetic result gate passed. The corrected
+actual Kani run has not yet completed.
+
+The exact same-slot predicate at d57835f extracts the real `Value` enum
+and `reduce` match statement from the compiler source. The ordinary
+Rust wiring test passes 1,296 finite cases with three deliberate
+predicate mutations rejected at the intended assertion (exit 101). The
+separate Kani candidate admits all six value shapes, arbitrary index
+and raw values, five reachability covers and unwind bound 8. Text
+payloads are empty because the predicate never inspects them. The same
+standalone workflow now prepares and executes both bounded candidates,
+recording each independently; a chain proof failure does not suppress
+the optimizer run when setup succeeds. Actual same-slot Kani discharge,
+slot-version/value identity and deferred-effect barriers remain unproved.
 
 The actual emitted global set/get dispatcher at f0a542f uses the ninth
 source specification (exact digest in

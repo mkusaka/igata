@@ -7,6 +7,7 @@ on:
       - 'verification/kani/**'
       - 'verification/verify_chain.py'
       - 'verification/verify_control.py'
+      - 'verification/verify_optimizer_selector.py'
       - 'tests/optimizer.rs'
       - 'src/**'
       - 'Cargo.toml'
@@ -18,6 +19,7 @@ on:
       - 'verification/kani/**'
       - 'verification/verify_chain.py'
       - 'verification/verify_control.py'
+      - 'verification/verify_optimizer_selector.py'
       - 'tests/optimizer.rs'
       - 'src/**'
       - 'Cargo.toml'
@@ -34,19 +36,22 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build ordinary compiler and extract exact bodies
+        id: prepare
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y mold
           rustup default stable
           cargo build --locked --bin igata
           python3 verification/kani/prepare.py --igata-bin target/debug/igata --compiler-source-revision HEAD --output "$RUNNER_TEMP/igata-kani"
+          python3 verification/kani/optimizer_same_slot.py --output "$RUNNER_TEMP/kani-optimizer"
       - name: Install isolated pinned Kani verifier
+        id: setup
         env:
           KANI_HOME: ${{ runner.temp }}/kani-home
         run: |
@@ -66,6 +71,13 @@ jobs:
           export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
           python3 verification/kani/test_results.py
           python3 verification/kani/run.py --output "$RUNNER_TEMP/igata-kani"
+      - name: Verify the exact optimizer same-slot predicate
+        if: ${{ always() && steps.prepare.outcome == 'success' && steps.setup.outcome == 'success' }}
+        env:
+          KANI_HOME: ${{ runner.temp }}/kani-home
+        run: |
+          export PATH="$RUNNER_TEMP/kani-cli/bin:$PATH"
+          python3 verification/kani/optimizer_same_slot.py --output "$RUNNER_TEMP/kani-optimizer" --run-kani
       - name: Preserve bounded verification evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -74,5 +86,7 @@ jobs:
           path: |
             ${{ runner.temp }}/igata-kani/*.json
             ${{ runner.temp }}/igata-kani/*.log
+            ${{ runner.temp }}/kani-optimizer/*.json
+            ${{ runner.temp }}/kani-optimizer/*.log
           if-no-files-found: error
           retention-days: 7

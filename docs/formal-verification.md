@@ -299,7 +299,7 @@ program counter/base, two high slots, four memory bytes and two global
 slots. The two scheduled harnesses check result identity, entry/exit fuel
 and trap ordering, and unrelated-state preservation. Four reachability
 covers distinguish invalid PC, fuel below nine, fuel exactly nine and
-successful return. An unwind bound of eight is explicit; do not disable
+successful return. An unwind bound of 32 is explicit (larger than the largest 24-byte modeled array); do not disable
 unwinding/safety checks. Wrong-value and wrong-fuel candidates must fail
 only the intended named assertion. A verifier timeout, missing assertion,
 unsatisfied cover, undetermined property, or setup failure is not success.
@@ -317,8 +317,14 @@ before local-bundle setup. See the
 and [soundness notes](https://model-checking.github.io/kani/soundness.html).
 The pinned verifier requires a separate Rust toolchain; the
 local development machine does not have sufficient safe space for it while
-preserving generated workload caches. The scoped Hosted run is the planned
-actual model-checking evidence, not yet a pass. It does not cancel independent
+preserving generated workload caches. The first scoped Hosted run (52978955924, job 164033100656)
+successfully installed the pinned solver and emitted the candidate, but
+its first positive model check failed an unwinding assertion in
+CBMC's library memcmp, leaving 101 properties undetermined.
+The gate correctly rejected it. The next candidate expands array equality
+to equivalent scalar-by-scalar comparisons and increases the explicit
+bound while retaining all safety/unwinding assertions. The revised
+Hosted run must establish actual bounded model-checking evidence. It does not cancel independent
 workflow groups or manual runs. Its generation JSON and actual logs are
 retained as run artifacts. Root Cargo and generated runtime manifests have no
 Kani dependency or proof overhead.

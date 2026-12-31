@@ -1,0 +1,68 @@
+//! Proof-only harness: exact Value enum and actual same predicate are inserted.
+#![allow(dead_code, unused_variables)]
+
+@VALUE_ENUM@
+
+fn actual_same(lhs: &Value, rhs: &Value) -> bool {
+@SAME_STATEMENT@
+    same
+}
+
+// Test all six shapes, arbitrary slot indices and raw bits. Text payloads
+// are empty strings because the extracted predicate never reads them.
+fn value_shape(kind: u8, index: usize, bits: u64) -> Value {
+    match kind % 6 {
+        0 => Value::Slot(index),
+        1 => Value::Word(index),
+        2 => Value::Bits(bits),
+        3 => Value::Term(String::new()),
+        4 => Value::Choice(String::new()),
+        _ => Value::WordChoice(String::new()),
+    }
+}
+
+fn same_holds(lkind: u8, rkind: u8, li: usize, ri: usize, lb: u64, rb: u64) -> bool {
+    let lhs = value_shape(lkind, li, lb);
+    let rhs = value_shape(rkind, ri, rb);
+    let expected = (lkind % 6 == 0 && rkind % 6 == 0
+        || lkind % 6 == 1 && rkind % 6 == 1) && li == ri;
+    actual_same(&lhs, &rhs) == expected
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(8)]
+fn prove_same_slot() {
+    let lkind: u8 = kani::any();
+    let rkind: u8 = kani::any();
+    let li: usize = kani::any();
+    let ri: usize = kani::any();
+    kani::cover!(lkind % 6 == 0 && rkind % 6 == 0 && li == ri);
+    kani::cover!(lkind % 6 == 1 && rkind % 6 == 1 && li == ri);
+    kani::cover!(lkind % 6 == 0 && rkind % 6 == 0 && li != ri);
+    kani::cover!(lkind % 6 == 0 && rkind % 6 == 1 && li == ri);
+    kani::cover!(lkind % 6 == 3 && rkind % 6 == 3);
+    kani::assert(same_holds(lkind, rkind, li, ri, kani::any(), kani::any()),
+        "igata_optimizer_same_slot_predicate");
+}
+
+// Ordinary bounded cases establish only the exact extraction/wiring and
+// mutation sensitivity. A symbolic proof is a separate Kani result.
+#[cfg(test)]
+#[test]
+fn ordinary_wiring() {
+    for lkind in 0..6 {
+        for rkind in 0..6 {
+            for li in [0usize, 1, usize::MAX] {
+                for ri in [0usize, 1, usize::MAX] {
+                    for lb in [0u64, u64::MAX] {
+                        for rb in [0u64, u64::MAX] {
+                            assert!(same_holds(lkind, rkind, li, ri, lb, rb),
+                                "igata_optimizer_same_slot_predicate");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
