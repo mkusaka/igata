@@ -562,6 +562,14 @@
         "rlib_sha256": "96a0b9729f3aa98378a221aae6be7c92cc498ba769f074687572ab75ddb7fc2e"
       }
     ],
-    "actual_thumb_replay": "pending Hosted CI; target not installed locally"
+    "actual_thumb_replay": {
+      "status": "success",
+      "run": 52996591723,
+      "job": 164092241501,
+      "revision": "7f50da84e10d6f46284bd65c3a7ebd1c594450ccced2f27c6c87107470d43afc",
+      "raw_decoded_job_log_sha256": "8ff2913b870955ea4f680b2ea610df55edb5ce8e2f076f12e4711b52c660160b",
+      "actual_target": "thumbv7em-none-eabi",
+      "scope": "actual corrected isolated storage-only lib compile and seven compiler/generated crate cross-checks; not guest execution"
+    }
   }
 }

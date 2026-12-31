@@ -32,6 +32,7 @@ ARTIFACTS = {
     'verify_division.py': ('integer-division', 'compiler', 'check_ordinary_division.py', []),
     'verify_compare_convert.py': ('compare-convert', 'compiler', 'check_ordinary_compare_convert.py', []),
     'verify_typed_scalar_demo.py': ('typed-scalar', 'compiler', 'check_ordinary_typed_scalar.py', []),
+    'verify_typed_control_demo.py': ('typed-control', 'compiler', 'check_ordinary_typed_control.py', []),
     'verify_control.py': ('control', 'compiler', 'check_ordinary_control.py', ['--case', 'branch']),
     'verify_countdown.py': ('countdown', 'compiler', 'check_ordinary_control.py', ['--case', 'countdown']),
     'verify_global.py': ('global', 'compiler', 'check_ordinary_control.py', ['--case', 'global']),
@@ -48,7 +49,10 @@ ARTIFACTS = {
 # Its complete proof/prepare/unsupported/mapping pipeline is exercised by the
 # registered real-binary demo, including the ordinary consumer of that result.
 # Keep this explicit mapping fail-closed against unregistered verify_*.py files.
-ATTACHMENT_ENTRYPOINTS = {'verify_typed_scalar.py': 'verify_typed_scalar_demo.py'}
+ATTACHMENT_ENTRYPOINTS = {
+    'verify_typed_scalar.py': 'verify_typed_scalar_demo.py',
+    'verify_typed_control.py': 'verify_typed_control_demo.py',
+}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')

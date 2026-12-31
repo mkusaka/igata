@@ -840,6 +840,76 @@ python3 verification/consume_typed_scalar_sidecar.py \
     --verus /path/to/verus --output /tmp/independent-consumer
 ```
 
+### Automatically attaching branch and loop proofs to admitted CFGs
+
+`verification/verify_typed_control.py` is a separate narrow binary CFG
+entry point, sharing the independent canonical scalar binary reader
+and type/section checks. It accepts any supported one-to-one named
+export in two explicit i32-input/i32-output instruction shapes:
+
+- A `block (result i32)` with arbitrary canonical signed-LEB32 taken
+  and not-taken constants, ordered `local.get 0`, `br_if 0`, drop and
+  End. The independent source specification parameterizes both i32
+  constants and proves the exact result and arbitrary store frame.
+- An exact structured, finite countdown with one i32 local, a nested
+  block/loop, `eqz` and `br_if 1` exit, increment/decrement, `br 0`
+  repeat, and returned counter. The decoder checks the original
+  instruction bytes and depths rather than inferring a loop from
+  convenient emitted Rust.
+
+These are explicit recognized CFG families, not arbitrary control-flow
+graphs. The independently tested decoder checks signed integer
+encodings and source depth/local/sequence constraints, rejecting 16
+malformed or unsupported examples. Extra instructions/shapes are
+unsupported, not automatically assigned a generic proof claim. After
+the ordinary compiler generates the admitted input, the proof runner
+checks the complete export/FUNC/dispatcher mapping and frame size.
+Unknown optimized output shapes or inappropriate aliasing fail the
+preparation gate. Actual proof candidates are generated from those
+decoded constants, CFG shape, dispatch index and exact emitted body;
+erasing the inserted ghost snapshots, loop invariants and decreasing
+variants recovers the same executable Rust. Branch and countdown
+proofs share the independently exported source-model crate, not
+source semantics copied from the compiler.
+
+The fresh mixed actual demo used arbitrary exports `Pick` (branch
+constants -1 and -2147483648) and `RepeatUntilZero` (countdown).
+The independent core/parameterized branch export discharged 164
+obligations, the two selected actual dispatchers discharged five and
+six respectively, and all four deliberate wrong-result or wrong-fuel
+mutants failed their intended obligations. Three malformed generated
+binding controls were rejected, a wrong-depth Wasm input was rejected
+before compilation/verification, and the exact preparation-only
+artifact/candidate hashes matched the later verified outputs.
+The same actual native guest passed 328 finite ordinary result,
+fuel and memory/global frame tests (55 branch, 273 countdown) via
+a Cargo graph comprising only the consumer and `igata-guest`.
+The exact input/compiler/source spec/dispatcher/proof/ordinary
+identities are in `verification/typed_control_initial_evidence.json`.
+
+The branch proof covers both paths, modeled fuel exhaustion, result
+and scratch effects, and memory/globals/high-slot frame. The
+countdown proof covers all u32 inputs when the modeled fuel suffices,
+successful exact total fuel `9 + 12*n`, and bounded-loop invariants
+including the actual batching optimization. The insufficient-fuel
+countdown proof covers FuelExhausted, nonincreasing remaining fuel
+below nine, and unchanged modeled memory/globals/high slots. It does
+**not** yet establish the exact failing checkpoint, partial internal
+scratch state or exact remaining fuel for every insufficient-fuel
+execution; the finite ordinary tests check these fuel boundaries but
+do not substitute for a proof. Native host polling/cancellation/
+deadline/link/Instance refinement and whole-compiler correctness
+remain separate.
+
+```sh
+python3 verification/verify_typed_control.py --input-wasm input.wasm \
+    --igata-bin target/debug/igata --verus /path/to/verus \
+    --output /tmp/igata-typed-control
+python3 verification/check_ordinary_typed_control.py /tmp/igata-typed-control
+python3 verification/verify_typed_control_demo.py --igata-bin target/debug/igata \
+    --verus /path/to/verus --output /tmp/igata-typed-control-demo
+```
+
 ### Coverage expansion and acceptance
 
 - Prove original typed integer instruction semantics, including wrapping,

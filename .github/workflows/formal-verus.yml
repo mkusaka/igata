@@ -54,6 +54,7 @@ jobs:
           cargo build --locked --bin igata
           python3 verification/verus/test_suite.py
           python3 -B verification/test_typed_scalar_wasm.py
+          python3 -B verification/test_typed_control_wasm.py
       - name: Install isolated pinned Verus toolchain
         id: setup
         env:
