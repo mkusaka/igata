@@ -1,0 +1,16 @@
+{
+  "README.md": "29d73e39f59aa7eba90cd0757c5bf40c34d70095906bc31076985fe20c7465fb",
+  "alias.wat": "18b868efeb6c6dcbc3a2eb82b2bcc51850d45f488b8ac80a1e388c6fcd1da587",
+  "guard.py": "091c082d916cbb5e6caae4c78a7b5d7d531a86bacba0869ce14195fcaf1a0015",
+  "input-pins.jsonl": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "invalid.wat": "c3f0cf0718f5f88fe7d53c88038be40f4e31687c9e3affde2094f74172b75313",
+  "observer.patch.b64": "1bb25e2eeb8424fa4f78754f8b50e085cafaf05e715d0db6086c1c7734b4b7ab",
+  "observer_gate.py": "39fb553f616936ceea81b76db9e03d6f70159661f535dc84bea1860600170e83",
+  "opaque.wat": "76d0274cae5b177d7f2f932ad240dec0057e43f169d3533e9556222a26681ea5",
+  "run.py": "e270c3059b8c4efe201f349d0f06677eb7f999b42d2c6324aad90084b96457ef",
+  "source-pins.json": "7f4d822a40e83a23ddb74c584d06a5b3eaec8391be30795e3fe27ef391b519f3",
+  "success-report.py": "c15642c1056feeb864b0f8ac7650eb069cccd2a9c9fefb8b9a4be7bfb07d275d",
+  "synthetic-receipt.json": "8b6ff59badd8b20b12f51c3c7cc1ac3c32d28be49efefbf4884b6eb0136cde4a",
+  "synthetic.py": "a9dec05f09d5ddeab3c6b5735823ed595c11a97ead099dc9b43bc914680a3db5",
+  "workflow.yml": "b12bdc61174160a6ddd6e903b1b83aea391b420b679ff4c0c46ad8fb75545019"
+}

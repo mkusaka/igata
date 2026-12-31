@@ -1,0 +1,63 @@
+{
+  "baseline_source": {
+    "src/lib.rs": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    "src/lower.rs": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+    "src/lower/expressions.rs": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4"
+  },
+  "baseline_tree": "1a63c349ecdcdf8766bb02ca297c9faa9de4fcbbc6ff874d9d20b7cd3a27a38d",
+  "candidate_source": {
+    "src/eligibility_observer.rs": "896a8a906bc6ce84ff7414d13b6317471782d609d87f839dcc05b5102c86d67d",
+    "src/lib.rs": "acaa3288dd432a3b407ec7f79692b57bb4457e8e45c489f37d247e4a121e7342",
+    "src/lower.rs": "1ca68b873138f254f2ba16ad0490a454e316eb58ae1815ada4bdfce0f323187c",
+    "src/lower/expressions.rs": "24612d0100e784f8db6cc790384cdf55c31caf7b998483b08ebcd356ebe661a1"
+  },
+  "candidate_tree": "18bd43b9970414a8eb17b1f502e976b89d1069b6a4faed7ba652374faa619f30",
+  "control_inputs": {
+    "alias.wat": "18b868efeb6c6dcbc3a2eb82b2bcc51850d45f488b8ac80a1e388c6fcd1da587",
+    "invalid.wat": "c3f0cf0718f5f88fe7d53c88038be40f4e31687c9e3affde2094f74172b75313",
+    "opaque.wat": "76d0274cae5b177d7f2f932ad240dec0057e43f169d3533e9556222a26681ea5"
+  },
+  "fixtures": {
+    "graphviz": {
+      "bytes": 1507296,
+      "path": "goccy/go-graphviz/76e04975df88d41930377420c9a3170ef0031379/internal/wasm/graphviz.wasm",
+      "sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e"
+    },
+    "lua": {
+      "bytes": 520025,
+      "path": "wapm-packages/lua/15bb0e8eff2f598cc2e066e9ea71ee1fcba7d1ca/lua.wasm",
+      "sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+    },
+    "mpy": {
+      "bytes": 1117330,
+      "path": "hd3a/micropython-wasm/1e8d43d77f0e1d87c55d3866ddebaa7dab5eec0a/micropython.wasm",
+      "sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4"
+    },
+    "qjs": {
+      "bytes": 1151919,
+      "path": "fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm",
+      "sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2"
+    },
+    "sqlite3": {
+      "bytes": 909466,
+      "path": "sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm",
+      "sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5"
+    }
+  },
+  "input_pins_sha256": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "mold_asset_sha256": "9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d",
+  "mold_asset_url": "https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz",
+  "normal_delta": [
+    "src/eligibility_observer.rs",
+    "src/lib.rs",
+    "src/lower.rs",
+    "src/lower/expressions.rs"
+  ],
+  "patch_sha256": "54007d9bb8df8b616599c6971909afddacd57cf7c695f7df76812c83f536414d",
+  "remote_baseline": "03bc22d7678cd733fc6c45360db116661901b7af687258c7881ec55d562494e4",
+  "unchanged_source": {
+    "Cargo.lock": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "Cargo.toml": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+    "src/partition.rs": "681c21a7ee37c4ab9a00c6a4e273f09adec4ea1dd6133d772f566ec6c9ce32f8"
+  }
+}
