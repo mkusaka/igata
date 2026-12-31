@@ -1,0 +1,65 @@
+{
+  "status": "bounded_model_check_passed",
+  "native_variant": "specialized_u32",
+  "checkout_revision": "913ab5a61912c56073a761d6e4cb2ea7c2f677156471469d7da5be9e7d1c243a",
+  "compiler_sha256": "3836be10ce2e78cdde222902abf6afc43aab5323f10b3e9a400b78258a6d8d24",
+  "wat_sha256": "9bfd033f922ca8ca0cc008dadeddc4a9b76f23acdb2a0d93137f7f395e089ee6",
+  "emitted_part_sha256": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+  "emitted_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+  "emitted_lib_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+  "emitted_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "actual_address_sha256": "3345e8107777f210618d96a1e14865aac066b4ccfdaeb12808e423cc07dc0d6a",
+  "actual_dispatch_sha256": "4e0fd982a96c1bdb8339cdca04835ed695af0dce7a6ef13ef62a4790d6aae023",
+  "actual_native_methods_sha256": [
+    "027d32ad558bad2174a7391b03c592f94b5b049dfa7af3ba92e09aaea72dd21e",
+    "43459fd36ed96fb6bdead25ec8a1704f9156b724f50d04ee2c9bb2f11e2dad54",
+    "8e6381cb3ea465ba907d1a90c40e88f58a168d64e1980dd884e3c2d959939736",
+    "1ddef20b6d589a1a003712f1876e4e29d2968867f361f248e405b0f2703a3690",
+    "1a8eadf464c8a91c06bb0f89e9c7078357bfae4e62e07aee5ad55d46a61e30fe"
+  ],
+  "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "copied_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "scope": "8 byte memory, typed i32 address/value, u64 fuel, four low/high slots, two globals; no native polling/link/execute",
+  "unwind_bound": 64,
+  "candidates": {
+    "positive.rs": "2749d76ec9555f3a679ffe97f9f5f57a975db6100dcda73bd0181d205dd191e1",
+    "wrong_store.rs": "e8ed08a16c3887d5c10a62b270173030909371c62c9d6b855134c9cb60eec865",
+    "wrong_fuel.rs": "8b3d95dd38eb344cbc0daf72372dd64b0faa95c7bf63849817328a6f74190129"
+  },
+  "kani_version": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+  "runs": {
+    "positive": {
+      "exit": 0,
+      "properties": 408,
+      "failures": [],
+      "covers_satisfied": 4,
+      "log_sha256": "bb5364cb15a3a2ffe1a5d15cd4be00ea02d0fcd17bd94049e3ac89d469b8445d"
+    },
+    "wrong_store": {
+      "exit": 1,
+      "properties": 408,
+      "failures": [
+        "\"igata_memory_dispatch_outcome\""
+      ],
+      "covers_satisfied": 4,
+      "log_sha256": "dd995f055a404b2f0f368aa950170145bb5f2ab7e90a71bc1280d707b2a41a83"
+    },
+    "wrong_fuel": {
+      "exit": 1,
+      "properties": 408,
+      "failures": [
+        "\"igata_memory_dispatch_outcome\""
+      ],
+      "covers_satisfied": 4,
+      "log_sha256": "a11d8e5cad5232467caac5e1cba9070e033db19a30b9d4ca7a2386a8add87413"
+    }
+  },
+  "hosted": {
+    "run_id": 52985050505,
+    "job_id": 164053376284,
+    "artifact_id": 18337448117,
+    "artifact_digest": "sha256:a2c64c4fdbb1c7d462a19580197fb9fc155ab4ba54f8972b2bb18e12c3cf7b9b",
+    "workflow_conclusion": "success",
+    "evidence_source": "actual GitHub Actions job output and artifact metadata"
+  }
+}

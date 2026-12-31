@@ -733,8 +733,7 @@ optimized assembly byte-identical to the baseline, with four alternating
 release-process rounds all six paired median ratios between 0.985 and
 0.9998. See [accepted performance evidence](../verification/memory_perf_final_evidence.json)
 and [rejected candidate evidence](../verification/memory_perf_rejected_candidate.json).
-The specialized ordinary Kani wiring passed, while the actual specialized
-solver remains a distinct next run. This source change updates the current
+The specialized ordinary Kani wiring passed and the [actual specialized Kani Hosted job](https://github.com/mkusaka/igata/actions/runs/52985050505/job/164053376284) on main `913ab5a6` subsequently completed successfully. Its exact specialized memory/dispatcher receipt records 408 properties and all four covers, with each deliberate wrong store/fuel variant rejecting solely the expected outcome assertion (exit 1). See [specialized bounded evidence](../verification/kani_memory_specialized_hosted_evidence.json); this is distinct from the older generic-memory 509-property receipt, with the same small eight-byte memory and unwind64 scope. Native polling, link and execute wrappers, arbitrary memory sizes and the general compiler remain unproved. This source change updates the current
 compiler; older successful proof, CI and measurement revisions are not
 current combined evidence. The latest registered Verus suite includes the
 new exact memory dispatcher and ordinary consumer and both worker/Reply
