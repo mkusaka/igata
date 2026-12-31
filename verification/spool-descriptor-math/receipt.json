@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_accepted_individual_math_pair",
+  "run_id": 53054065342,
+  "job_id": 164283083687,
+  "overall_batch": "failed_partial_2_of_5",
+  "source": {
+    "positive": {
+      "sha256": "4756af79b963d1f3f14d757cc45a29296b4c17bfedfd876876a5c06339409ab3",
+      "bytes": 8589
+    },
+    "negative": {
+      "sha256": "793eea0c5c7d8fa7bea264bb11e2dc3df88c8050b602d4cc2ed3b4aee40dde07",
+      "bytes": 1503
+    }
+  },
+  "stages": [
+    {
+      "accepted": true,
+      "errors": 0,
+      "exit": 0,
+      "id": "spool-descriptor",
+      "intended": [],
+      "mode": "positive",
+      "note_count": 0,
+      "raw_bytes": 45,
+      "raw_sha256": "cc7f87e8f3a001d2f92b0332f8880726fbf45af690700a15e60ffee01cb7eddd",
+      "verified": 13
+    },
+    {
+      "accepted": true,
+      "errors": 9,
+      "exit": 1,
+      "id": "spool-descriptor",
+      "intended": [
+        "wrong_drop_empty_group",
+        "wrong_duplicate_ordinal",
+        "wrong_field_length_same_total",
+        "wrong_gapped_offset",
+        "wrong_none_collapses_empty",
+        "wrong_overlapping_offset",
+        "wrong_reordered_ordinal",
+        "wrong_spool_masks_lower",
+        "wrong_truncated_file"
+      ],
+      "mode": "negative",
+      "note_count": 0,
+      "raw_bytes": 4160,
+      "raw_sha256": "eea185d1a1b9d3cd74c6b6862e0906f8af82f943a344cd72472c25543295c411",
+      "verified": 13
+    }
+  ],
+  "central_receipt_path": "docs/verification-evidence/pure-math-batch-actual-partial.json",
+  "central_receipt_sha256": "02a278b58cc257e55a88040a514c45a9f6083d7c084f7f55d456a1ac3049cc93",
+  "raw_logs_independently_retrieved": false,
+  "scope": "Pure flatten/decode/order and lower-error precedence; no File/IO/worker/runtime"
+}

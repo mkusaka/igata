@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_accepted_individual_math_pair",
+  "run_id": 53054065342,
+  "job_id": 164283083687,
+  "overall_batch": "failed_partial_2_of_5",
+  "source": {
+    "positive": {
+      "sha256": "137e2b12e9130d101908b9f1ab50de397865ce57f1632ace5480ddd57aacd93c",
+      "bytes": 7949
+    },
+    "negative": {
+      "sha256": "8ca686304657ebc8797290cdb537b506eed5c10c0b078ee48d4ad271d0307189",
+      "bytes": 856
+    }
+  },
+  "stages": [
+    {
+      "accepted": true,
+      "errors": 0,
+      "exit": 0,
+      "id": "arena-epoch",
+      "intended": [],
+      "mode": "positive",
+      "note_count": 0,
+      "raw_bytes": 45,
+      "raw_sha256": "0db84fdca805e20957a6a5f77ba941cb3a95665386d6103b420b85cfa71f3609",
+      "verified": 10
+    },
+    {
+      "accepted": true,
+      "errors": 6,
+      "exit": 1,
+      "id": "arena-epoch",
+      "intended": [
+        "wrong_append_changes_render",
+        "wrong_consumed_root",
+        "wrong_pending_reset",
+        "wrong_published_lease_reset",
+        "wrong_reset_with_lease",
+        "wrong_stale_epoch"
+      ],
+      "mode": "negative",
+      "note_count": 0,
+      "raw_bytes": 2319,
+      "raw_sha256": "a1d262be6b5b8229e1c1039d2055cb374f98280d7b51b738a7834da7489ea22b",
+      "verified": 10
+    }
+  ],
+  "central_receipt_path": "docs/verification-evidence/pure-math-batch-actual-partial.json",
+  "central_receipt_sha256": "02a278b58cc257e55a88040a514c45a9f6083d7c084f7f55d456a1ac3049cc93",
+  "raw_logs_independently_retrieved": false,
+  "scope": "Conditional mathematical arena/lease model; no allocator/emitter"
+}

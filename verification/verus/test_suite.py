@@ -27,6 +27,83 @@ def negative(path=SOURCE, line=LINE, category='postcondition not satisfied', cou
 
 
 class Checks(unittest.TestCase):
+
+    def test_hosted_pure_math_exact_source_count_and_spans(self):
+        for path,(digest,count,negative_mode,nerrors) in run_suite.HOSTED_PURE_MATH_EXACT.items():
+            source=path.read_text()
+            self.assertEqual(run_suite.sha(source.encode()),digest)
+            summary=f'verification results:: {count} verified, {nerrors} errors\n'
+            if negative_mode:
+                names=run_suite.ABSTRACT_NEGATIVE_RECORDS[path][1]
+                self.assertEqual(len(names),nerrors)
+                blocks=[f'error: postcondition not satisfied\n --> {path}:{line}:{col}\n  | failed this postcondition\n' for name,line,col in names]
+                log='\n'.join(blocks)+summary+f'error: aborting due to {nerrors} previous errors\n'
+                self.assertEqual(checked_summary(1,log,path,source,True,count)['errors'],nerrors)
+                for bad in (log.replace(':13\n',':14\n',1),log.replace('postcondition not satisfied','assertion failed',1),log.replace('previous errors','previous error'),'\n'.join(blocks[:-1])+summary,log.replace(str(path),str(path.with_name('wrong.rs')),1)):
+                    with self.assertRaises(ValueError):checked_summary(1,bad,path,source,True,count)
+            else:
+                log=summary
+                self.assertEqual(checked_summary(0,log,path,source,False,count)['verified'],count)
+            for bad in (log.replace(f'{count} verified',f'{count+1} verified'), 'note: unknown\n'+log, 'warning: unknown\n'+log, log+'rlimit\n'):
+                with self.assertRaises(ValueError):checked_summary(1 if negative_mode else 0,bad,path,source,negative_mode,count)
+            with self.assertRaises(ValueError):checked_summary(1 if negative_mode else 0,log,path,source+' ',negative_mode,count)
+
+    def test_formal_workflow_tracks_verifier_inputs(self):
+        # Model only the quoted path glob subset in this workflow, not a GitHub event replay.
+        import fnmatch,re
+        from functools import lru_cache
+        yml=(VERIFICATION.parent/'.github/workflows/formal-verus.yml').read_text()
+        def rules(event):
+            block=re.search(r'^  '+event+r':\n((?:    [^\n]*\n)+)',yml,re.M)
+            self.assertIsNotNone(block)
+            paths=re.search(r'^    paths:\n((?:      - [^\n]*\n)+)',block[1],re.M)
+            self.assertIsNotNone(paths)
+            ans=[]
+            for line in paths[1].splitlines():
+                item=re.fullmatch(r"      - '(!?[A-Za-z0-9_./*-]+)'",line)
+                self.assertIsNotNone(item)
+                ans.append(item[1])
+            self.assertEqual(len(ans),len(set(ans)))
+            return ans
+        def selected(globs,path):
+            hit=False
+            for rule in globs:
+                chunks=tuple(rule.lstrip('!').split('/'));parts=tuple(path.split('/'))
+                @lru_cache(None)
+                def matches(i,j):
+                    if i==len(chunks):return j==len(parts)
+                    if chunks[i]=='**':
+                        return matches(i+1,j) or (j<len(parts) and matches(i,j+1))
+                    return j<len(parts) and fnmatch.fnmatchcase(parts[j],chunks[i]) and matches(i+1,j+1)
+                if matches(0,0):hit=not rule.startswith('!')
+            return hit
+        expected={
+            'verification/*.wasm.hex':'verification/typed_control_demo.wasm.hex',
+            'verification/*.rs.in':'verification/typed_store_sidecar_memory.rs.in',
+            'verification/w03_discriminant_actual.rs.txt':'verification/w03_discriminant_actual.rs.txt',
+            'verification/*_evidence.json':'verification/wasm_store_windows_evidence.json',
+            'verification/i32-extra-evidence.json':'verification/i32-extra-evidence.json',
+            'verification/w03_discriminant_origin.json':'verification/w03_discriminant_origin.json',
+            'verification/*-math/*.rs':'verification/greedy-batch-math/negative.rs',
+            'verification/*-math/receipt.json':'verification/minload-math/receipt.json',
+            'verification/spool-range/*.rs':'verification/spool-range/ordinal.rs',
+            'verification/spool-range/receipt.json':'verification/spool-range/receipt.json',
+            'tests/fixtures/contiguous.wat':'tests/fixtures/contiguous.wat',
+            'tests/guests/preview2-env-children.wat':'tests/guests/preview2-env-children.wat',
+        }
+        no=('docs/formal-verification.md','verification/tla/wait_protocol.md',
+            'verification/spool-range/README.md','verification/kani/unrelated.rs',
+            'verification/loom/unrelated.rs','verification/memory_perf_rejected_candidate.json',
+            'tests/guests/unrelated.wat')
+        push=rules('push');self.assertEqual(push,rules('pull_request'))
+        for rule,witness in expected.items():
+            self.assertTrue((VERIFICATION.parent/witness).is_file(),witness)
+            self.assertIn(rule,push)
+            self.assertTrue(selected(push,witness),witness)
+            self.assertFalse(selected([x for x in push if x!=rule],witness),rule)
+        for path in no:self.assertFalse(selected(push,path),path)
+        self.assertTrue(selected([x for x in push if x!='!verification/**/*.md'],no[1]))
+        self.assertTrue(selected(push+['verification/**'],no[3]))
     def test_exact_emit_threshold_receipt(self):
         doc=json.loads((VERIFICATION/'optimizer_emit_threshold_initial_evidence.json').read_text())
         self.assertTrue(run_suite.check_optimizer_emit_threshold_receipt(doc))

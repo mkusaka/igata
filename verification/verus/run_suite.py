@@ -363,6 +363,25 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'arena-epoch-math'/'negative.rs').resolve(): ('8ca686304657ebc8797290cdb537b506eed5c10c0b078ee48d4ad271d0307189', (
+        ('wrong_reset_with_lease',6,13),
+        ('wrong_stale_epoch',9,13),
+        ('wrong_consumed_root',12,13),
+        ('wrong_published_lease_reset',15,13),
+        ('wrong_pending_reset',18,13),
+        ('wrong_append_changes_render',21,13),
+    )),
+    (VERIFICATION/'spool-descriptor-math'/'negative.rs').resolve(): ('793eea0c5c7d8fa7bea264bb11e2dc3df88c8050b602d4cc2ed3b4aee40dde07', (
+        ('wrong_none_collapses_empty',6,13),
+        ('wrong_drop_empty_group',9,13),
+        ('wrong_field_length_same_total',12,13),
+        ('wrong_truncated_file',15,13),
+        ('wrong_overlapping_offset',18,13),
+        ('wrong_gapped_offset',21,13),
+        ('wrong_duplicate_ordinal',24,13),
+        ('wrong_reordered_ordinal',27,13),
+        ('wrong_spool_masks_lower',30,13),
+    )),
     (VERIFICATION/'bounded-completion-math'/'negative.rs').resolve(): ('f60c05d87edf94421ed408ac2c3d3e7a5bf25ab5101a7c9f5fac4e131e8e4a4e', (
         ('wrong_premature_empty',8,13),
         ('wrong_omit_duplicate_pops',11,13),
@@ -562,6 +581,13 @@ ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECOR
     )),
 }
 
+HOSTED_PURE_MATH_EXACT = {
+    (VERIFICATION/'arena-epoch-math'/'positive.rs').resolve(): ('137e2b12e9130d101908b9f1ab50de397865ce57f1632ace5480ddd57aacd93c', 10, False, 0),
+    (VERIFICATION/'arena-epoch-math'/'negative.rs').resolve(): ('8ca686304657ebc8797290cdb537b506eed5c10c0b078ee48d4ad271d0307189', 10, True, 6),
+    (VERIFICATION/'spool-descriptor-math'/'positive.rs').resolve(): ('4756af79b963d1f3f14d757cc45a29296b4c17bfedfd876876a5c06339409ab3', 13, False, 0),
+    (VERIFICATION/'spool-descriptor-math'/'negative.rs').resolve(): ('793eea0c5c7d8fa7bea264bb11e2dc3df88c8050b602d4cc2ed3b4aee40dde07', 13, True, 9),
+}
+
 
 def named_negative_record(target: Path):
     if target.resolve() in ABSTRACT_NEGATIVE_RECORDS:
@@ -677,6 +703,14 @@ def checked_summary(code: int, log: str, target: Path, source: str,
             seen_notes.add(key)
         if negative and (log.count('error: aborting due to')!=1 or not log.rstrip().endswith('verification results:: 427 verified, 10 errors\nerror: aborting due to 10 previous errors')):
             raise ValueError('resolved extended-load ordinary terminal footer mismatch')
+    if target.resolve() in HOSTED_PURE_MATH_EXACT:
+        expected_sha,exact_count,expected_negative,expected_errors=HOSTED_PURE_MATH_EXACT[target.resolve()]
+        if sha(source.encode())!=expected_sha or verified!=exact_count or negative!=expected_negative or errors!=expected_errors or re.search(r'(?mi)^\s*(warning:|note:)|rlimit',log):
+            raise ValueError('hosted pure math exact source/count/diagnostic mismatch')
+        terminal=f'verification results:: {exact_count} verified, {expected_errors} errors'
+        if negative:terminal+=f'\nerror: aborting due to {expected_errors} previous errors'
+        if not log.rstrip().endswith(terminal) or (negative and log.count('error: aborting due to')!=1):
+            raise ValueError('hosted pure math terminal footer mismatch')
     diagnostics = list(ERROR.finditer(log))
     if not negative:
         if code != 0 or errors or diagnostics or verified < minimum:
@@ -1762,6 +1796,21 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['abstract_bounded_worklist_completion_import']={'scope':'finite abstract worklist completion upper bound only, not actual Python termination or runtime/performance','receipt_sha256':sha(completion_bytes),'status':'recorded_origin_pass' if completion_ok else 'fail'}
     success=success and completion_ok
     source_cuts.extend([(VERIFICATION/'bounded-completion-math'/'positive.rs',False,26),(VERIFICATION/'bounded-completion-math'/'negative.rs',True,26)])
+    hosted_math_bytes=(ROOT/'docs/verification-evidence/pure-math-batch-actual-partial.json').read_bytes()
+    hosted_math_doc=json.loads(hosted_math_bytes)
+    hosted_math_ok=(sha(hosted_math_bytes)=='02a278b58cc257e55a88040a514c45a9f6083d7c084f7f55d456a1ac3049cc93' and hosted_math_doc['conclusion']=='failure' and hosted_math_doc['accepted_individual_cases']==['arena-epoch','spool-descriptor'] and hosted_math_doc['unaccepted_cases']==['resolved-i31','generic-fold','prepaid-fill'] and hosted_math_doc['artifact_metadata']['retrieved'] is False)
+    for name,expected_receipt in (
+        ('arena-epoch','fcef4019b109876daec3d0eccf3d05be27b47cd44befdd1000703049ae7790ee'),
+        ('spool-descriptor','c037917075b44788d848bd27f715163d9ed2d5c40ec4c22f084c9c3c91a015a3'),
+    ):
+        d=VERIFICATION/(name+'-math');rb=(d/'receipt.json').read_bytes();rd=json.loads(rb)
+        pos=HOSTED_PURE_MATH_EXACT[(d/'positive.rs').resolve()];neg=HOSTED_PURE_MATH_EXACT[(d/'negative.rs').resolve()]
+        hosted_math_ok=hosted_math_ok and sha(rb)==expected_receipt and rd['status']=='hosted_strict_accepted_individual_math_pair' and rd['central_receipt_sha256']==sha(hosted_math_bytes) and rd['raw_logs_independently_retrieved'] is False and sha((d/'positive.rs').read_bytes())==pos[0] and sha((d/'negative.rs').read_bytes())==neg[0] and [x['verified'] for x in rd['stages']]==[pos[1],neg[1]] and [x['errors'] for x in rd['stages']]==[0,neg[3]] and all(x['accepted'] is True for x in rd['stages'])
+    receipt['historical_executable_fragments']['hosted_pure_math_individual_origins']={'scope':'two actual individually strict accepted source-only mathematical pairs; whole hosted batch failed; compact official log and raw digests only, raw independent replay not claimed','receipt_sha256':sha(hosted_math_bytes),'status':'recorded_origin_pass' if hosted_math_ok else 'fail'}
+    success=success and hosted_math_ok
+    if hosted_math_ok:
+        source_cuts.extend([(VERIFICATION/'arena-epoch-math'/'positive.rs',False,10),(VERIFICATION/'arena-epoch-math'/'negative.rs',True,10)])
+        source_cuts.extend([(VERIFICATION/'spool-descriptor-math'/'positive.rs',False,13),(VERIFICATION/'spool-descriptor-math'/'negative.rs',True,13)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

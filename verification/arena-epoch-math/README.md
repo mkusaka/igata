@@ -1,0 +1,3 @@
+# arena-epoch mathematical proof
+
+Exact independent source-only model and deliberate wrong contracts. Hosted actual pair 10/0 and 10/6 independently accepted by the strict run gate; the overall batch failed because three other cases did not pass. The linked [public compact receipt](../../docs/verification-evidence/pure-math-batch-actual-partial.json) records all five outcomes and accepted source/raw digests. The raw logs were not independently downloaded or replayed. Future aggregate verification reruns these exact source files. Scope: Conditional mathematical arena/lease model; no allocator/emitter. No production adoption.

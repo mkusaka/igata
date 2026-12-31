@@ -1,0 +1,3 @@
+# spool-descriptor mathematical proof
+
+Exact independent source-only model and deliberate wrong contracts. Hosted actual pair 13/0 and 13/9 independently accepted by the strict run gate; the overall batch failed because three other cases did not pass. The linked [public compact receipt](../../docs/verification-evidence/pure-math-batch-actual-partial.json) records all five outcomes and accepted source/raw digests. The raw logs were not independently downloaded or replayed. Future aggregate verification reruns these exact source files. Scope: Pure flatten/decode/order and lower-error precedence; no File/IO/worker/runtime. No production adoption.

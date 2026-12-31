@@ -1,0 +1,510 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_accepted_two_independent_pairs_batch_incomplete",
+  "run_id": 53054065342,
+  "job_id": 164283083687,
+  "head_sha": "61f00c4981f6bcc811ebc5bc58bfc7fdba2a806cbc8b17b3b5149a8f57386a25",
+  "conclusion": "failure",
+  "base": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+  "base_tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8",
+  "portable_exact_sources": [
+    {
+      "id": "resolved-i31",
+      "positive_sha256": "bc6ac15311642c4af7145631f102b10fe8986bb39ad9e69c1b43a4bca58881eb",
+      "negative_sha256": "3a1f00f339fda2bc558e70b63aee91c3684cda88b70c81d3fd3d801e2aa582ec",
+      "positive_bytes": 9506,
+      "negative_bytes": 3782,
+      "negative_expected": [
+        {
+          "function": "incorrect_i31_new_keeps_high_bit",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_signed_is_unsigned",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_unsigned_sign_extends",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_wrong_shared_succeeds",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_null_get_succeeds",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_new_accepts_reference",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_get_changes_store",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_loses_prefix_identity",
+          "line": 33,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_roundtrip_pc_once",
+          "line": 36,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_accepts_unresolved_broad_declared_type",
+          "line": 41,
+          "column": 13
+        }
+      ],
+      "scope": "Resolved i31 independent model, exact typed/raw frame/heap/source only; no native mapping"
+    },
+    {
+      "id": "generic-fold",
+      "positive_sha256": "571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1",
+      "negative_sha256": "9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74",
+      "positive_bytes": 5805,
+      "negative_bytes": 1299,
+      "negative_expected": [
+        {
+          "function": "incorrect_generic_failure_index_is_local",
+          "line": 8,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_failure_rolls_back_state",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_failure_changes_reason",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_failed_left_runs_suffix",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_completed_prefix_wrong_state",
+          "line": 20,
+          "column": 13
+        }
+      ],
+      "scope": "Generic finite first-failure relation, toy witness, not Wasm/native"
+    },
+    {
+      "id": "arena-epoch",
+      "positive_sha256": "137e2b12e9130d101908b9f1ab50de397865ce57f1632ace5480ddd57aacd93c",
+      "negative_sha256": "8ca686304657ebc8797290cdb537b506eed5c10c0b078ee48d4ad271d0307189",
+      "positive_bytes": 7949,
+      "negative_bytes": 856,
+      "negative_expected": [
+        {
+          "function": "wrong_reset_with_lease",
+          "line": 6,
+          "column": 13
+        },
+        {
+          "function": "wrong_stale_epoch",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "wrong_consumed_root",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "wrong_published_lease_reset",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "wrong_pending_reset",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "wrong_append_changes_render",
+          "line": 21,
+          "column": 13
+        }
+      ],
+      "scope": "Conditional mathematical arena/lease model; no allocator/emitter"
+    },
+    {
+      "id": "spool-descriptor",
+      "positive_sha256": "4756af79b963d1f3f14d757cc45a29296b4c17bfedfd876876a5c06339409ab3",
+      "negative_sha256": "793eea0c5c7d8fa7bea264bb11e2dc3df88c8050b602d4cc2ed3b4aee40dde07",
+      "positive_bytes": 8589,
+      "negative_bytes": 1503,
+      "negative_expected": [
+        {
+          "function": "wrong_none_collapses_empty",
+          "line": 6,
+          "column": 13
+        },
+        {
+          "function": "wrong_drop_empty_group",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "wrong_field_length_same_total",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "wrong_truncated_file",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "wrong_overlapping_offset",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "wrong_gapped_offset",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "wrong_duplicate_ordinal",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "wrong_reordered_ordinal",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "wrong_spool_masks_lower",
+          "line": 30,
+          "column": 13
+        }
+      ],
+      "scope": "Pure flatten/decode/order and lower-error precedence; no File/IO/worker/runtime"
+    },
+    {
+      "id": "prepaid-fill",
+      "positive_sha256": "d7e4fd2f3979f286069013a5ec46ae8499ce53664ff43be0b92d4bbe0431186a",
+      "negative_sha256": "2ae232b05d5130924d6167f9f7b2435b2237f0746fa6302c3925ee533bf52444",
+      "positive_bytes": 7791,
+      "negative_bytes": 766,
+      "negative_expected": [
+        {
+          "function": "incorrect_zero_count_has_no_prepaid_iteration",
+          "line": 5,
+          "column": 13
+        },
+        {
+          "function": "incorrect_round_above_chunk",
+          "line": 8,
+          "column": 13
+        },
+        {
+          "function": "incorrect_first_iteration_charged_twice",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_denied_poll_commits_next_chunk",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_intermediate_destination_already_agrees",
+          "line": 17,
+          "column": 13
+        }
+      ],
+      "scope": "Pure closed-form prepaid symbolic fill; conditional sampled schedule, actual interruption/poll/clock unproved"
+    }
+  ],
+  "accepted_individual_cases": [
+    "arena-epoch",
+    "spool-descriptor"
+  ],
+  "unaccepted_cases": [
+    "resolved-i31",
+    "generic-fold",
+    "prepaid-fill"
+  ],
+  "raw_decoded_public_job_sha256": "98ea6685cb27ba7313fdb3f424a6378b588cdffaa78eb0d0a24a1845d0996bf0",
+  "raw_decoded_public_job_bytes": 38013,
+  "compact_transcript_sha256": "04b851a60cd07c1dfa9bb4090faa791a949c24736da88f758e23d799fed5b366",
+  "compact_transcript_bytes": 5241,
+  "compact_transcript": "2026-12-31T23:15:54.2087670Z IGATA_PURE_MATH_PREFLIGHT {\"baseline\":\"92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31\",\"candidate_ids\":[\"resolved-i31\",\"generic-fold\",\"arena-epoch\",\"spool-descriptor\",\"prepaid-fill\"],\"material_manifest_sha256\":\"d925d6d9de6d82cfe1c056706c0e34a3c30ce0aca0c6ff8946f23c56704b53db\",\"synthetic\":{\"accepted_synthetic_cases\":17,\"guard_accepts\":1,\"guard_refusals\":12,\"ordinary_invocations\":0,\"rejected_adverse_controls\":135,\"solver_invocations\":0,\"version_exact_accepts\":1,\"version_exact_refusals\":8},\"tree\":\"711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8\"}\n2026-12-31T23:16:02.7567011Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":325,\"raw_sha256\":\"fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844\",\"stage\":\"rustup\"}\n2026-12-31T23:16:03.5133393Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"download\"}\n2026-12-31T23:16:04.5499623Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"extract\"}\n2026-12-31T23:16:04.8942089Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":183,\"raw_sha256\":\"924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0\",\"stage\":\"version\"}\n2026-12-31T23:16:42.3533775Z IGATA_PURE_MATH_STAGE {\"accepted\":false,\"exit\":1,\"id\":\"resolved-i31\",\"mode\":\"positive\",\"raw_bytes\":4582,\"raw_sha256\":\"a087ec4b91d52d62d03858d3ac21c46a3ea292a73b081b0eccc937af1d1efb62\",\"reason\":\"warning_limit_or_recommendation\"}\n2026-12-31T23:16:43.5437645Z IGATA_PURE_MATH_STAGE {\"accepted\":false,\"exit\":0,\"id\":\"generic-fold\",\"mode\":\"positive\",\"raw_bytes\":44,\"raw_sha256\":\"378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701\",\"reason\":\"obligation_count\"}\n2026-12-31T23:16:44.9861040Z IGATA_PURE_MATH_STAGE {\"accepted\":true,\"errors\":0,\"exit\":0,\"id\":\"arena-epoch\",\"intended\":[],\"mode\":\"positive\",\"note_count\":0,\"raw_bytes\":45,\"raw_sha256\":\"0db84fdca805e20957a6a5f77ba941cb3a95665386d6103b420b85cfa71f3609\",\"verified\":10}\n2026-12-31T23:16:46.4290335Z IGATA_PURE_MATH_STAGE {\"accepted\":true,\"errors\":6,\"exit\":1,\"id\":\"arena-epoch\",\"intended\":[\"wrong_append_changes_render\",\"wrong_consumed_root\",\"wrong_pending_reset\",\"wrong_published_lease_reset\",\"wrong_reset_with_lease\",\"wrong_stale_epoch\"],\"mode\":\"negative\",\"note_count\":0,\"raw_bytes\":2319,\"raw_sha256\":\"a1d262be6b5b8229e1c1039d2055cb374f98280d7b51b738a7834da7489ea22b\",\"verified\":10}\n2026-12-31T23:16:47.8704283Z IGATA_PURE_MATH_STAGE {\"accepted\":true,\"errors\":0,\"exit\":0,\"id\":\"spool-descriptor\",\"intended\":[],\"mode\":\"positive\",\"note_count\":0,\"raw_bytes\":45,\"raw_sha256\":\"cc7f87e8f3a001d2f92b0332f8880726fbf45af690700a15e60ffee01cb7eddd\",\"verified\":13}\n2026-12-31T23:16:49.5645955Z IGATA_PURE_MATH_STAGE {\"accepted\":true,\"errors\":9,\"exit\":1,\"id\":\"spool-descriptor\",\"intended\":[\"wrong_drop_empty_group\",\"wrong_duplicate_ordinal\",\"wrong_field_length_same_total\",\"wrong_gapped_offset\",\"wrong_none_collapses_empty\",\"wrong_overlapping_offset\",\"wrong_reordered_ordinal\",\"wrong_spool_masks_lower\",\"wrong_truncated_file\"],\"mode\":\"negative\",\"note_count\":0,\"raw_bytes\":4160,\"raw_sha256\":\"eea185d1a1b9d3cd74c6b6862e0906f8af82f943a344cd72472c25543295c411\",\"verified\":13}\n2026-12-31T23:17:12.8728037Z IGATA_PURE_MATH_STAGE {\"accepted\":false,\"exit\":1,\"id\":\"prepaid-fill\",\"mode\":\"positive\",\"raw_bytes\":4501,\"raw_sha256\":\"874e5bb9593b2cc13814694854f1cfa126b68988ffccc55ad6c7a7d8346916e0\",\"reason\":\"exit_error_count\"}\n2026-12-31T23:17:12.9747189Z IGATA_PURE_MATH_COMPLETE {\"accepted_cases\":{\"arena-epoch\":true,\"generic-fold\":false,\"prepaid-fill\":false,\"resolved-i31\":false,\"spool-descriptor\":true},\"baseline\":\"92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31\",\"candidate_adopted\":false,\"complete\":false,\"guard\":{\"minimum_free\":90206482432,\"minimum_ram\":15076184064,\"oom_final\":{\"cgroup_oom\":0,\"cgroup_oom_kill\":0,\"oom_cgroup_dev\":31,\"oom_cgroup_inode\":6687,\"system_oom_kill\":0},\"oom_initial\":{\"cgroup_oom\":0,\"cgroup_oom_kill\":0,\"oom_cgroup_dev\":31,\"oom_cgroup_inode\":6687,\"system_oom_kill\":0},\"peak_growth\":827420672},\"setup\":[{\"exit\":0,\"raw_bytes\":325,\"raw_sha256\":\"fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844\",\"stage\":\"rustup\"},{\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"download\"},{\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"extract\"},{\"exit\":0,\"raw_bytes\":183,\"raw_sha256\":\"924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0\",\"stage\":\"version\"}],\"status\":\"pure_math_batch_incomplete\",\"tools\":{\"libvstd.rlib\":\"3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461\",\"rust_verify\":\"94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21\",\"version.json\":\"e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea\",\"verus\":\"e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8\",\"vstd.vir\":\"b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0\",\"z3\":\"e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765\"},\"tree\":\"711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8\"}\n",
+  "observations": [
+    {
+      "kind": "PREFLIGHT",
+      "data": {
+        "baseline": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+        "candidate_ids": [
+          "resolved-i31",
+          "generic-fold",
+          "arena-epoch",
+          "spool-descriptor",
+          "prepaid-fill"
+        ],
+        "material_manifest_sha256": "d925d6d9de6d82cfe1c056706c0e34a3c30ce0aca0c6ff8946f23c56704b53db",
+        "synthetic": {
+          "accepted_synthetic_cases": 17,
+          "guard_accepts": 1,
+          "guard_refusals": 12,
+          "ordinary_invocations": 0,
+          "rejected_adverse_controls": 135,
+          "solver_invocations": 0,
+          "version_exact_accepts": 1,
+          "version_exact_refusals": 8
+        },
+        "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 325,
+        "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+        "stage": "rustup"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "download"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "extract"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 183,
+        "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+        "stage": "version"
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 1,
+        "id": "resolved-i31",
+        "mode": "positive",
+        "raw_bytes": 4582,
+        "raw_sha256": "a087ec4b91d52d62d03858d3ac21c46a3ea292a73b081b0eccc937af1d1efb62",
+        "reason": "warning_limit_or_recommendation"
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 0,
+        "id": "generic-fold",
+        "mode": "positive",
+        "raw_bytes": 44,
+        "raw_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701",
+        "reason": "obligation_count"
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 0,
+        "exit": 0,
+        "id": "arena-epoch",
+        "intended": [],
+        "mode": "positive",
+        "note_count": 0,
+        "raw_bytes": 45,
+        "raw_sha256": "0db84fdca805e20957a6a5f77ba941cb3a95665386d6103b420b85cfa71f3609",
+        "verified": 10
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 6,
+        "exit": 1,
+        "id": "arena-epoch",
+        "intended": [
+          "wrong_append_changes_render",
+          "wrong_consumed_root",
+          "wrong_pending_reset",
+          "wrong_published_lease_reset",
+          "wrong_reset_with_lease",
+          "wrong_stale_epoch"
+        ],
+        "mode": "negative",
+        "note_count": 0,
+        "raw_bytes": 2319,
+        "raw_sha256": "a1d262be6b5b8229e1c1039d2055cb374f98280d7b51b738a7834da7489ea22b",
+        "verified": 10
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 0,
+        "exit": 0,
+        "id": "spool-descriptor",
+        "intended": [],
+        "mode": "positive",
+        "note_count": 0,
+        "raw_bytes": 45,
+        "raw_sha256": "cc7f87e8f3a001d2f92b0332f8880726fbf45af690700a15e60ffee01cb7eddd",
+        "verified": 13
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 9,
+        "exit": 1,
+        "id": "spool-descriptor",
+        "intended": [
+          "wrong_drop_empty_group",
+          "wrong_duplicate_ordinal",
+          "wrong_field_length_same_total",
+          "wrong_gapped_offset",
+          "wrong_none_collapses_empty",
+          "wrong_overlapping_offset",
+          "wrong_reordered_ordinal",
+          "wrong_spool_masks_lower",
+          "wrong_truncated_file"
+        ],
+        "mode": "negative",
+        "note_count": 0,
+        "raw_bytes": 4160,
+        "raw_sha256": "eea185d1a1b9d3cd74c6b6862e0906f8af82f943a344cd72472c25543295c411",
+        "verified": 13
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 1,
+        "id": "prepaid-fill",
+        "mode": "positive",
+        "raw_bytes": 4501,
+        "raw_sha256": "874e5bb9593b2cc13814694854f1cfa126b68988ffccc55ad6c7a7d8346916e0",
+        "reason": "exit_error_count"
+      }
+    },
+    {
+      "kind": "COMPLETE",
+      "data": {
+        "accepted_cases": {
+          "arena-epoch": true,
+          "generic-fold": false,
+          "prepaid-fill": false,
+          "resolved-i31": false,
+          "spool-descriptor": true
+        },
+        "baseline": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+        "candidate_adopted": false,
+        "complete": false,
+        "guard": {
+          "minimum_free": 90206482432,
+          "minimum_ram": 15076184064,
+          "oom_final": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6687,
+            "system_oom_kill": 0
+          },
+          "oom_initial": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 31,
+            "oom_cgroup_inode": 6687,
+            "system_oom_kill": 0
+          },
+          "peak_growth": 827420672
+        },
+        "setup": [
+          {
+            "exit": 0,
+            "raw_bytes": 325,
+            "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+            "stage": "rustup"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "download"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "extract"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 183,
+            "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+            "stage": "version"
+          }
+        ],
+        "status": "pure_math_batch_incomplete",
+        "tools": {
+          "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+          "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+          "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea",
+          "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+          "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+          "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765"
+        },
+        "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8"
+      }
+    }
+  ],
+  "artifact_metadata": {
+    "id": 18367190518,
+    "bytes": 6560,
+    "sha256": "3a44a82bd129bb01eb42a0beaa3b6457b1a57bad98b44a59bea0aa77eb1148fa",
+    "retrieved": false
+  },
+  "classification": "Two exact individually accepted actual Hosted complete math positive/negative pairs and three rejected positives; whole gate failed. Raw accepted diagnostics are recorded by SHA in the public compact results but have not been independently retrieved or replayed. No proof adoption, compiler/native/IO/runtime/performance result.",
+  "generic_count_digest_corroboration": {
+    "observed_bytes": 44,
+    "observed_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701",
+    "candidate_summary": "verification results:: 6 verified, 0 errors\n",
+    "status": "unique matching candidate in finite known single-digit summary format, not a direct raw read. Gate remains rejected, negatives unrun."
+  }
+}
