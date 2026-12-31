@@ -363,6 +363,42 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'wasm_simd_resolved_ref_memory_chain_negative.rs').resolve(): ('292313e54a58c2978dbb16d7e9e85b0737b0373872ae44da49993b73493ae17d', (
+        ('incorrect_chain_success_wrong_pc',11,13),
+        ('incorrect_chain_success_changes_heap',15,13),
+        ('incorrect_chain_success_changes_locals',19,13),
+        ('incorrect_chain_refonly_changes_store',23,13),
+        ('incorrect_chain_protected_identity_changes',27,13),
+        ('incorrect_chain_failure_prefix_not_completed',31,13),
+        ('incorrect_concrete_failed_cast_rolls_back_store',34,13),
+        ('incorrect_concrete_failure_index_not_one',37,13),
+        ('incorrect_concrete_failure_loses_reference_identity',40,13),
+    )),
+    (VERIFICATION/'closure-math'/'negative.rs').resolve(): ('1136eb586861e1d04e74bb3b4c2bb27a0bb0f702dd7aa26b6a1d8a4d90378438', (
+        ('wrong_forward_single_pass',7,13),
+        ('wrong_missing_rhs',10,13),
+        ('wrong_missing_root',13,13),
+        ('wrong_unrelated_version',16,13),
+        ('wrong_forward_edge',21,13),
+    )),
+    (VERIFICATION/'live-dag-math'/'negative.rs').resolve(): ('93e5b335fa7cd9e7ee2f71075f2dd347f927a4f2ee504f2b8f7be697674dc62c', (
+        ('wrong_missing_dependency',6,13),
+        ('wrong_missing_root',9,13),
+        ('wrong_late_version',12,13),
+        ('wrong_width',15,13),
+        ('wrong_missing_scratch',18,13),
+    )),
+    (VERIFICATION/'wasm_simd_mixed_typed_ref_steps_negative.rs').resolve(): ('c3c00f3a05b577230b49afdf1d558796bad5ab4aef909cbf650c45debe839373', (
+        ('incorrect_typed_memory_breaks_reference_wf',13,13),
+        ('incorrect_typed_memory_changes_reference_identity',17,13),
+        ('incorrect_typed_oob_changes_heap',21,13),
+        ('incorrect_ref_test_result_flips',25,13),
+        ('incorrect_ref_test_changes_memory',29,13),
+        ('incorrect_ref_cast_replaces_identity',33,13),
+        ('incorrect_ref_cast_failure_is_invalid',37,13),
+        ('incorrect_ref_cast_failure_changes_heap_or_store',41,13),
+        ('incorrect_declared_ref_mismatch_allowed',45,13),
+    )),
     (VERIFICATION/'ssa-schedule-math'/'negative.rs').resolve(): ('3c51a86b7f954bed149edcd6f660c25dea130bc14e44ac3afe22e858dc236438', (
         ('wrong_omitted_touched_slot',6,13),
         ('wrong_included_untouched_slot',11,13),
@@ -1349,6 +1385,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_shift.rs', 220, [(VERIFICATION / 'wasm_simd_shift_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_memory.rs', 191, [(VERIFICATION / 'wasm_simd_memory_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_mixed_memory_steps.rs',199,[(VERIFICATION / 'wasm_simd_mixed_memory_steps_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_mixed_typed_ref_steps.rs',218,[(VERIFICATION / 'wasm_simd_mixed_typed_ref_steps_negative.rs',9)]),
+        (VERIFICATION / 'wasm_simd_resolved_ref_memory_chain.rs',230,[(VERIFICATION / 'wasm_simd_resolved_ref_memory_chain_negative.rs',9)]),
         (VERIFICATION / 'wasm_simd_extended_load.rs', 202, [(VERIFICATION / 'wasm_simd_extended_load_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_unique.rs', 418, [(VERIFICATION / 'wasm_simd_float_unique_basic_negative.rs', 3)]),
@@ -1640,6 +1678,12 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['abstract_ssa_schedule_import']={'scope':'canonical ascending touched-slot mathematical bitmap schedule, complete exact prior model imports; no actual emitter/IO/native/performance','receipt_sha256':sha(schedule_bytes),'status':'recorded_origin_pass' if schedule_ok else 'fail'}
     success=success and schedule_ok
     source_cuts.extend([(VERIFICATION/'ssa-schedule-math'/'positive.rs',False,26),(VERIFICATION/'ssa-schedule-math'/'negative.rs',True,26)])
+    source_cuts.extend([(VERIFICATION/'live-dag-math'/'positive.rs',False,5),(VERIFICATION/'live-dag-math'/'negative.rs',True,5)])
+    closure_bytes=(VERIFICATION/'closure-math'/'receipt.json').read_bytes();closure_doc=json.loads(closure_bytes)
+    closure_ok=sha(closure_bytes)=='2db267faf8f33d8d3f51c2850ce151093c19ad0a1fb7bbc376cb4e82d614583a' and all(sha((VERIFICATION/'closure-math'/n).read_bytes())==x['sha256'] for n,x in closure_doc['files'].items()) and (VERIFICATION/'closure-math'/'dag.rs').read_bytes()==(VERIFICATION/'live-dag-math'/'positive.rs').read_bytes() and sha((VERIFICATION/'live-dag-math'/'receipt.json').read_bytes())==closure_doc['prior_import']['receipt_sha256']
+    receipt['historical_executable_fragments']['abstract_live_dag_closure_import']={'scope':'exact abstract finite descending dependency and least closure under supplied roots; no actual extractor/emitter/IO/native/fuel/performance','receipt_sha256':sha(closure_bytes),'status':'recorded_origin_pass' if closure_ok else 'fail'}
+    success=success and closure_ok
+    source_cuts.extend([(VERIFICATION/'closure-math'/'positive.rs',False,12),(VERIFICATION/'closure-math'/'negative.rs',True,12)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

@@ -1,0 +1,93 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_missing_dependency"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 9,
+          "name": "wrong_missing_root"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 12,
+          "name": "wrong_late_version"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 15,
+          "name": "wrong_width"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 18,
+          "name": "wrong_missing_scratch"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 5
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 5
+    }
+  },
+  "command": "verus --crate-type lib --num-threads 1 --no-cheating --multiple-errors 10 <source>; timeout 120; existing pinned solver",
+  "files": {
+    "negative.rs": {
+      "bytes": 805,
+      "sha256": "93e5b335fa7cd9e7ee2f71075f2dd347f927a4f2ee504f2b8f7be697674dc62c"
+    },
+    "positive.rs": {
+      "bytes": 5947,
+      "sha256": "ab4e98c3b4869cc94c33b19897d9e1af09173fbf9754b73ced3a6d73c42b699b"
+    }
+  },
+  "limits": [
+    "Root-map completeness and construction, liveness closure extraction, exact old actual nested RHS/emit/alias/Trap/fuel/PC/native correspondence, actual scheduling/compiler/runtime/RSS/performance not proved.",
+    "No claim that chosen live set is minimal, no actual code change."
+  ],
+  "properties": [
+    "Every topologically prior dependency of a live node is also live. Prefix induction proves sparse Some values equal full values and dead indices are None.",
+    "Every touched final root including scratch must be represented by the supplied root map and live. Under these premises whole frozen materialized frame equals full evaluation.",
+    "Direct raw slot initial inputs, literals, copy, low32 and full64 wrapping additions, no side effects/traps inside the model. High-bit concrete and unused version witness."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwcm9vZiBmbiB3cm9uZ19taXNzaW5nX2RlcGVuZGVuY3koKQogIHwgICAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgY2xvc2VkX2F0KHNlcSFbKDFuYXQsMGludCwwaW50LDl1NjQpLCgybmF0LDBpbnQsMGludCwwdTY0KV0sc2V0IVsxaW50XSwxKQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAtLT4gbmVnYXRpdmUucnM6OToxMwogIHwKOCB8IHByb29mIGZuIHdyb25nX21pc3Npbmdfcm9vdCgpCiAgfCAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjkgfCAgICAgZW5zdXJlcyByb290X3ZhbGlkKHNlcSFbU29tZSgwaW50KV0sc2V0IVtdLDEsMCkKICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjEyOjEzCiAgIHwKMTEgfCBwcm9vZiBmbiB3cm9uZ19sYXRlX3ZlcnNpb24oKQogICB8ICAgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTIgfCAgICAgZW5zdXJlcyB2YWxpZF9kZWYoKDJuYXQsMWludCwwaW50LDB1NjQpLDEsMCkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNToxMwogICB8CjE0IHwgcHJvb2YgZm4gd3Jvbmdfd2lkdGgoKQogICB8ICAgICAgIC0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxNSB8ICAgICBlbnN1cmVzIGFkZDMyKDQyOTQ5NjcyOTYsMSk9PWFkZDY0KDQyOTQ5NjcyOTYsMSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTg6MTMKICAgfAoxNyB8ICAgcHJvb2YgZm4gd3JvbmdfbWlzc2luZ19zY3JhdGNoKCkKICAgfCAgICAgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTggfCAgICAgICBlbnN1cmVzIGZ1bGxfZnJhbWUoc2VxIVs5dTY0LDQ0dTY0XSxzZXEhWzV1NjRdLHNlcSFbU29tZSgwaW50KSxTb21lKDBpbnQpXSkKICAgfCAgX19fX19fX19fX19fX14KMTkgfCB8ICAgICAgICAgPT1mdWxsX2ZyYW1lKHNlcSFbOXU2NCw0NHU2NF0sc2VxIVs1dTY0XSxzZXEhW1NvbWUoMGludCksTm9uZV0pCiAgIHwgfF9fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDUgdmVyaWZpZWQsIDUgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNSBwcmV2aW91cyBlcnJvcnMKCg==",
+      "bytes": 1831,
+      "sha256": "d41cefe1d7036b1ff7a2b21f0b13e278dd770c4dadd22eb8a9b3e471b662de3b"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA1IHZlcmlmaWVkLCAwIGVycm9ycwo=",
+      "bytes": 44,
+      "sha256": "7b5e4fff93ae53089ff1e2be33e185bf9a66d29ecafabd0b6f458d69d7ab3e26"
+    }
+  },
+  "scope": "Independent abstract pure topological raw-version DAG and final-root materialization; no actual compiler/runtime/IO or performance proof.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

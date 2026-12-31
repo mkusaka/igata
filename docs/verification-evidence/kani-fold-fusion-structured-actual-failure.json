@@ -1,0 +1,71 @@
+{
+  "status": "actual_structured_attempt_unaccepted",
+  "run": 53044070231,
+  "job": 164250290789,
+  "head": "9ada1f0eccb2c978690c825fe205a08a0f65ea20b56f1b31caac2048ad08a9a5",
+  "actual": {
+    "setup": {
+      "actual_beta": "rustc 1.102.0-beta.1 (0330530c0 2026-12-21)",
+      "candidate_adopted": false,
+      "help_sha256": "c768a118b3855c272ad0acaf4e80e63808c59f910c523537e75618e80268174f",
+      "kani": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+      "lock_mode": "no_direct_locked_offline_flags_graph_and_lock_identity",
+      "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+      "profile": "minimal"
+    },
+    "ordinary_positive": {
+      "candidate_source_sha256": "37a73f6a7543f675ebed816595be0f93f0127621fafe7c80301e39cfe9c901d0",
+      "case": "positive",
+      "cases_completed": 270,
+      "exit": 0,
+      "failed_property": null,
+      "identity_verified": true,
+      "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+      "manifest_sha256": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+      "mode": "ordinary",
+      "original_public_path_gate": "allowed_but_raw_not_published",
+      "raw_bytes": 150,
+      "raw_publication": "not_published_structured_scope",
+      "raw_sha256": "1c92b4e46dcbecc97b57624dccb8db8068cec26bf8aad7330e11c25774787953",
+      "schema": 2,
+      "test_artifact_sha256": "9e7fac67ab9a04450caf799a45298f33c0ac463c1de79e54470f9fc8b6240c61"
+    },
+    "failure": {
+      "completed": [
+        "ordinary/positive"
+      ],
+      "failure_class": "ValueError",
+      "last_process": {
+        "exit": 0,
+        "guard": false,
+        "name": "positive-metadata-after",
+        "raw_log_sha256": "2a8febd61d23ebedf1f9db08d1d2dba73c7d0a100f4d7c984344d82d18352617"
+      },
+      "stage": "positive-metadata-after"
+    }
+  },
+  "actual_compact_log_lines": [
+    "2026-12-31T21:52:27.4808816Z IGATA_F35_SETUP {\"actual_beta\":\"rustc 1.102.0-beta.1 (0330530c0 2026-12-21)\",\"candidate_adopted\":false,\"help_sha256\":\"c768a118b3855c272ad0acaf4e80e63808c59f910c523537e75618e80268174f\",\"kani\":\"Kani Rust Verifier 0.69.0 (standalone)\\nCBMC 6.11.0\",\"lock_mode\":\"no_direct_locked_offline_flags_graph_and_lock_identity\",\"lock_sha256\":\"43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737\",\"profile\":\"minimal\"}",
+    "2026-12-31T21:52:47.1203436Z IGATA_F35_CASE {\"candidate_source_sha256\":\"37a73f6a7543f675ebed816595be0f93f0127621fafe7c80301e39cfe9c901d0\",\"case\":\"positive\",\"cases_completed\":270,\"exit\":0,\"failed_property\":null,\"identity_verified\":true,\"lock_sha256\":\"43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737\",\"manifest_sha256\":\"ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce\",\"mode\":\"ordinary\",\"original_public_path_gate\":\"allowed_but_raw_not_published\",\"raw_bytes\":150,\"raw_publication\":\"not_published_structured_scope\",\"raw_sha256\":\"1c92b4e46dcbecc97b57624dccb8db8068cec26bf8aad7330e11c25774787953\",\"schema\":2,\"test_artifact_sha256\":\"9e7fac67ab9a04450caf799a45298f33c0ac463c1de79e54470f9fc8b6240c61\"}",
+    "2026-12-31T21:55:14.1576745Z positive-kani exit 0 guard False",
+    "2026-12-31T21:55:14.5617498Z positive-metadata-after exit 0 guard False",
+    "2026-12-31T21:55:14.5693980Z IGATA_F35_FAILURE {\"completed\":[\"ordinary/positive\"],\"failure_class\":\"ValueError\",\"last_process\":{\"exit\":0,\"guard\":false,\"name\":\"positive-metadata-after\",\"raw_log_sha256\":\"2a8febd61d23ebedf1f9db08d1d2dba73c7d0a100f4d7c984344d82d18352617\"},\"stage\":\"positive-metadata-after\"}",
+    "2026-12-31T21:55:14.5701808Z IGATA_F35_TERMINAL no complete structured attestation",
+    "2026-12-31T21:55:15.1935887Z SHA256 digest of uploaded artifact is c98b545c57eb4e479dd01af845ada9200998155ed348d260eab3cbc8c0193b89",
+    "2026-12-31T21:55:15.5104026Z Artifact kani-fold-fusion-selector-structured-evidence successfully finalized. Artifact ID 18362556741",
+    "2026-12-31T21:55:15.5105245Z Artifact kani-fold-fusion-selector-structured-evidence has been successfully uploaded! Final size is 18959 bytes. Artifact ID is 18362556741"
+  ],
+  "positive_kani_process_exit": 0,
+  "positive_kani_named_attestation_accepted": false,
+  "metadata_after_process_exit": 0,
+  "remaining_mutants_executed": 0,
+  "exact_ValueError_cause_known": false,
+  "artifact_metadata": {
+    "id": 18362556741,
+    "bytes": 18959,
+    "sha256": "c98b545c57eb4e479dd01af845ada9200998155ed348d260eab3cbc8c0193b89",
+    "contents_accessed": false
+  },
+  "prior_original_raw_publication_failure_sha256": "ebaf03e5f51ddf9b9be6e88097bbd4e28a66f9bcb47d888217d35b7e55271aeb",
+  "candidate_adopted": false
+}

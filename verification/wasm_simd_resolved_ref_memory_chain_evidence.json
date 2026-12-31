@@ -1,0 +1,169 @@
+{
+  "status": "verified_independent_finite_resolved_ref_memory_chain",
+  "scope": "Independent finite source composition of already verified mixed SIMD memory and resolved GC ref.test/cast. Successful chains preserve resolved typed-ref well-formedness, heap identity, locals, exact PC increment by instruction count and stack delta; ref-only chain preserves Store; conditional protected mixed prefix preserved. First Invalid or memory/ref trap index in-range and exact completed prefix execution yields before-state, whose Store/heap trap retains (no rollback of successful writes). Concrete admitted source Store128 overwrites 16 zero bytes with 90, followed by nullable null cast to nonnullable fails at index1 with changed prior Store and reference identity retained. No actual module validation/native Instance/GC allocation/trap unwinder/locks/resources/fuel/general compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Independent mixed prefix projection over previously verified SIMD source memory math; no new source memory semantics or Wasm validation claim."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_memory.rs": {
+      "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    },
+    "verification/wasm_simd_mixed_memory_steps.rs": {
+      "sha256": "e2c269fa06d7f83e647edcde1b6088cf90bf6c973e4d6cb0b8ef50ad8c28d414"
+    },
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_simd_mixed_typed_ref_steps.rs": {
+      "sha256": "b4b18da1592ca88aaed2c74eb99f839eb33c43682cb1b8d4845c04cd3cb0942a"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_mixed_typed_ref_steps_evidence.json",
+  "base_verified_obligations": 218,
+  "observed_additional_logical_obligations": 12,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "62f12d3075c797850b79580b9f00676dcb1a13ca0faa88badd9d4144c4ec75e7",
+      "log_sha256": "fe8e8af56903569678a9ab06d03c8e45ba487b0b7bf99b55eaae7fbaae602cdc",
+      "exit": 1,
+      "verified": null,
+      "errors": null,
+      "error": "enum struct literal parse; no solver output",
+      "correction": "Parenthesized same exact expected ReferenceTrap struct expression."
+    },
+    {
+      "source_sha256": "3338c4ca4a24a15012f66dc164f88c1682fddeadfefbced2cb687c0de9f4bd9c",
+      "log_sha256": "e855191497490b0358e5bc86e5f8fc9c24101106c77db49515ad5cd0a8e4c7dc",
+      "exit": 1,
+      "verified": 229,
+      "errors": 1,
+      "error": "concrete witness function not discharged (decode, Next, final trap and prefix outcome), 4 related diagnostic lines; inconsistent ghost enum kind field warning",
+      "correction": "Explicit exact old source decode eligibility, address/type/index, prefix/update and recursive unfold proof hints; distinct enum variant kind field labels only; no source result/contract change or warning suppression."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_resolved_ref_memory_chain.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_resolved_ref_memory_chain.rs"
+    ],
+    "sha256": "80fb73ba1a7ac92502cc159544091845068e400d66cecd317967fa7de73e3d33",
+    "verified": 230,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "87899d6485090af4ac7d0a5ab355775cf722ff1d422171fe652dc9becf96d9c1"
+  },
+  "negative_acceptance": "exit1 exactly nine named incorrect postconditions; other errors/warnings/recommendation-not-met absent. Includes concrete earlier-write rollback, first failure index and retained reference identity witnesses.",
+  "negative_intended_rejections_total": 9,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_resolved_ref_memory_chain_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_resolved_ref_memory_chain_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_resolved_ref_memory_chain_negative.rs"
+      ],
+      "sha256": "292313e54a58c2978dbb16d7e9e85b0737b0373872ae44da49993b73493ae17d",
+      "verified": 230,
+      "errors": 9,
+      "exit": 1,
+      "log_sha256": "3d0b7e532abe4db641f32bdb307d4705eaca3104026a3923b3019a3cc4ebf0bc",
+      "intended_postconditions_rejected": 9,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_chain_success_wrong_pc",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_chain_success_changes_heap",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_chain_success_changes_locals",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "function": "incorrect_chain_refonly_changes_store",
+          "line": 23,
+          "column": 13
+        },
+        {
+          "function": "incorrect_chain_protected_identity_changes",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_chain_failure_prefix_not_completed",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_concrete_failed_cast_rolls_back_store",
+          "line": 34,
+          "column": 13
+        },
+        {
+          "function": "incorrect_concrete_failure_index_not_one",
+          "line": 37,
+          "column": 13
+        },
+        {
+          "function": "incorrect_concrete_failure_loses_reference_identity",
+          "line": 40,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

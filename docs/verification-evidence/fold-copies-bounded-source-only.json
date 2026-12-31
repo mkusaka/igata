@@ -1,0 +1,43 @@
+{
+  "kani_runs": 0,
+  "material_command": "python3 -B prepare_fold_copies_bounded.py --repo ROOT",
+  "material_exit": 0,
+  "material_observations": {
+    "generated_full_source_sha256": {
+      "change_meta": "9d2010a7e924c5db9929b9c836f64bad9c2bcefc5963d2b8096fbcd7b45168cd",
+      "drop_tee_value": "c6172c76a91a857a3ebae0d5defc36cf288e5abeb7e025f83fbf8f1e4c77a291",
+      "ignore_dead_clear": "9ca077f41439fc0743c3e6005c022e55d1ae3a0ed73bd7aae303bd9453b76372",
+      "ignore_start": "ad302ac5b1e828260b4dcf54c229ba48c2b2dcac6ce69398363bfd6b16e21cb6",
+      "positive": "d943bdd2dcf39ebad4a50c60c4aa6e3631a739630c8d2b5aa3ebfb26d2416796",
+      "stale_version": "0ecc6696e1cc4e43e8f68d41e919a18b491ec9fecfd81c5f4747cd91de06ef97"
+    },
+    "kani_runs": 0,
+    "ordinary_runs": 0,
+    "plan_sha256": "e69213679be5f2c144f59afc8f723dae3c7f2bb426c526c5b94ce361429482fa",
+    "static_rejections": [
+      "different source",
+      "wrong manifest",
+      "wrong lock",
+      "missing function",
+      "repeated alias",
+      "wrong interpreter",
+      "changed admissible domain"
+    ],
+    "status": "source_only_not_rust_or_kani_execution",
+    "template_sha256": "f8678cde12faaa23a0ecea02cd30554f21a199b46e78f0e6ed6385d7d51d0968"
+  },
+  "ordinary_runs": 0,
+  "source": {
+    "fold-copies-bounded.rs.in": {
+      "bytes": 7016,
+      "sha256": "f8678cde12faaa23a0ecea02cd30554f21a199b46e78f0e6ed6385d7d51d0968"
+    },
+    "prepare_fold_copies_bounded.py": {
+      "bytes": 3694,
+      "sha256": "4d7b32719e39670829c79ae9d9a8fd4dfa9b7f4031ecd2bcf98f89ed0f6a6a05"
+    }
+  },
+  "status": "source_only_not_a_formal_result",
+  "stdout_sha256": "8c23bb9e080ddea0faa77382266eea0f621819b0998273f78cdc7dfac59850fd",
+  "usage": "Optional --prepare-dir creates new source packages only. If a future isolated execution is authorized, positive ordinary matrix+five golden witnesses+seven-action test, each bad ordinary variant runs only its matching named witness. Kani copies_four_rows checks the combined endpoint/metadata contract with seven input covers in every variant; copies_positive_actions is positive only with seven named actual transformation covers. No unwind failures count. BTreeMap support and resources remain untested."
+}

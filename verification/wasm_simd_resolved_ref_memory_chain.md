@@ -1,0 +1,7 @@
+# Independent finite resolved typed-ref/mixed-memory source composition
+
+Compose only the previously verified resolved ref.test/ref.cast and mixed SIMD memory source steps. Successful finite sequences preserve heap/local identity and typed-ref well-formedness, exact PC increment by instruction count and stack length delta; reference-only chains preserve Store and a protected mixed prefix remains exactly unchanged if no step consumes it. On the first invalid, memory trap or reference trap, the reported index is in range and the preceding prefix independently runs to the exact before-state. Trap Store and heap equal that state (not necessarily the original state).
+
+A concrete admitted source trace stores 16 bytes of value 90 over zeroed memory, preserving its reference slot, then a cast from nullable null to nonnullable any yields CastFailure at index 1. The proved trap before-state contains the changed bytes and exact reference identity, so rollback to the original Store is rejected by a genuine reachable witness. No native/actual compiler/Instance validation, GC allocation, runtime trap machinery or fuel claim.
+
+Pinned Verus 230/0 positive (218 former obligations rechecked, 12 observed additions) and 230/9 strict intended false contracts. Initial parser failure and 229/1 concrete witness proof failure are preserved; exact source predicates/outcomes unchanged (proof hints and ghost field labels only).

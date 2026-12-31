@@ -1,0 +1,31 @@
+{
+  "status": "source_only_phase_observer_design_and_synthetic_data_gate",
+  "old_observed_giant_failure_receipt_sha256": "76b8f747459b2d8be9868c3fb014d7c50c9c03595a45ba8a379761cdc2d482a4",
+  "baseline_oracle_source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "baseline_oracle_git_blob": "86881f96414f4c1a9450f6c36f07ea2761db234662499f28658da98a31371dac",
+  "baseline_oracle_sha256": "202ed7ac0f6157853a7ea29db1c4c56274ca4755da460bf6e0cfdc304c8bd073",
+  "files": {
+    "phase_gate.py": "80a569ba37b3852c7f19e43ff2a777174da4596eb1ede3d91bfd9b7d5d3e8467",
+    "test_phase_gate.py": "f287680d3f169fe1b62612b7bbf07711c5cfbf70df4bec07baf2389c474f1736"
+  },
+  "mock_observation": {
+    "original_gate_mandatory": true,
+    "positive_combinations": 5,
+    "rejected": [
+      "out of order phase",
+      "duplicate phase",
+      "wrong site line",
+      "wrong stage site",
+      "raw path field",
+      "unbounded numeric",
+      "arbitrary text",
+      "unknown observation shape",
+      "event after failure",
+      "unknown case"
+    ],
+    "status": "synthetic_diagnostic_only_no_actual_rust_or_giant_execution"
+  },
+  "mock_stdout_sha256": "f05ec8154ff1761c5e882baaecc6a113d9ad88cee3ac278f4201b3f88a8be1f3",
+  "actual_new_compiler_or_rust_test_or_giant_executed": false,
+  "actual_source_instrumented": false
+}

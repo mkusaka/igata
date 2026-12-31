@@ -1,0 +1,154 @@
+{
+  "status": "verified_independent_simd_mixed_resolved_typed_ref_steps",
+  "scope": "Independent resolved typed GC reference slots instantiate previously opaque MixedMemFrame<ResolvedRefSlot>. Explicit well-formedness checks existing gc_ref_valid, gc_ref_type_valid and gc_matches against supplied resolved heap for each reference slot; no type validator or heap construction claim. SIMD memory valid Next preserves reference well-formedness, exact mixed prefix/local reference identity, identical heap, source Store update; OOB traps same full original Store and heap. ref.test exact I32 Boolean, ref.cast success preserves exact identity retagged target and well-formedness, CastFailure preserves Store/heap, wrong declared type Invalid. No actual native Instance/ref representation/allocation/GC barriers, module subtype validation, generated code/fuel/trap machinery or full compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Independent mixed prefix projection over previously verified SIMD source memory math; no new source memory semantics or Wasm validation claim."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_memory.rs": {
+      "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    },
+    "verification/wasm_simd_mixed_memory_steps.rs": {
+      "sha256": "e2c269fa06d7f83e647edcde1b6088cf90bf6c973e4d6cb0b8ef50ad8c28d414"
+    },
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_mixed_memory_steps_evidence.json",
+  "additional_base_historical_receipts": [
+    "verification/wasm_gc_refs_evidence.json"
+  ],
+  "base_verified_obligations": 211,
+  "base_verified_obligations_breakdown": {
+    "mixed_memory": 199,
+    "gc_refs": 12
+  },
+  "observed_additional_logical_obligations": 7,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_mixed_typed_ref_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_mixed_typed_ref_steps.rs"
+    ],
+    "sha256": "b4b18da1592ca88aaed2c74eb99f839eb33c43682cb1b8d4845c04cd3cb0942a",
+    "verified": 218,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "fd2a51056be8b019bd06cedbffd723106c8745785d9883e4fac9498d68a57815"
+  },
+  "negative_acceptance": "exit1 exactly nine named incorrect postconditions; other errors/warnings/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 9,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_mixed_typed_ref_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_mixed_typed_ref_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_mixed_typed_ref_steps_negative.rs"
+      ],
+      "sha256": "c3c00f3a05b577230b49afdf1d558796bad5ab4aef909cbf650c45debe839373",
+      "verified": 218,
+      "errors": 9,
+      "exit": 1,
+      "log_sha256": "0731f2433ff3bda432eb63555dd5049df62e16aa3bcf082642eb9c8407ee040c",
+      "intended_postconditions_rejected": 9,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_typed_memory_breaks_reference_wf",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_typed_memory_changes_reference_identity",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_typed_oob_changes_heap",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ref_test_result_flips",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ref_test_changes_memory",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ref_cast_replaces_identity",
+          "line": 33,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ref_cast_failure_is_invalid",
+          "line": 37,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ref_cast_failure_changes_heap_or_store",
+          "line": 41,
+          "column": 13
+        },
+        {
+          "function": "incorrect_declared_ref_mismatch_allowed",
+          "line": 45,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

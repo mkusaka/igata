@@ -1,0 +1,103 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 7,
+          "name": "wrong_forward_single_pass"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 10,
+          "name": "wrong_missing_rhs"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 13,
+          "name": "wrong_missing_root"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_unrelated_version"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_forward_edge"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 12
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "imported_obligations": 5,
+      "new_obligations": 7,
+      "verified": 12
+    }
+  },
+  "command": "verus --crate-type lib --num-threads 1 --no-cheating --multiple-errors 10 <source>; timeout 120; existing pinned solver",
+  "files": {
+    "dag.rs": {
+      "bytes": 5947,
+      "sha256": "ab4e98c3b4869cc94c33b19897d9e1af09173fbf9754b73ced3a6d73c42b699b"
+    },
+    "negative.rs": {
+      "bytes": 675,
+      "sha256": "1136eb586861e1d04e74bb3b4c2bb27a0bb0f702dd7aa26b6a1d8a4d90378438"
+    },
+    "positive.rs": {
+      "bytes": 5014,
+      "sha256": "ed84d8754a9c8474d3428548fecbfa86d85c04046e269c29a6f6345c3bfbfc89"
+    }
+  },
+  "limits": [
+    "No proof of actual Python DFS equivalence, actual dependency/SSA/root extraction, nested expressions, barriers/fuel/Trap/PC, native compiler/IO/scheduling/RSS/runtime/performance. No code adoption."
+  ],
+  "prior_import": {
+    "dag.rs": "ab4e98c3b4869cc94c33b19897d9e1af09173fbf9754b73ced3a6d73c42b699b",
+    "receipt_sha256": "e95405e2170253b01ecdce4a4813d3e18c619e034d52d41da624d27bbd6e01d9",
+    "strict_prior_actual": "5 verified / 0 errors + 5 verified / 5 intended negatives"
+  },
+  "properties": [
+    "Descending step retains roots and adds required strictly-prior dependencies only. Later ordinals not introduced by earlier steps, all retained nodes in range, all visited nodes closed.",
+    "Any supplied closed set containing roots is a superset of the computed closure; precise least live set under given edge semantics.",
+    "Prior separate full-vs-live values and supplied whole-root materialization theorem verified in same imported source. Concrete chain excludes unrelated version."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjc6MTMKICB8CjYgfCBwcm9vZiBmbiB3cm9uZ19mb3J3YXJkX3NpbmdsZV9wYXNzKCkKICB8ICAgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjcgfCAgICAgZW5zdXJlcyBjbG9zZWRfYXQoY2hhaW4oKSxzdGVwKGNoYWluKCksc3RlcChjaGFpbigpLHN0ZXAoY2hhaW4oKSxzdGVwKGNoYWluKCksc2V0IVsyaW50XSwwKSwxKSwyKSwzKSwxKQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMDoxMwogICB8CiA5IHwgcHJvb2YgZm4gd3JvbmdfbWlzc2luZ19yaHMoKQogICB8ICAgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMCB8ICAgICBlbnN1cmVzIGNsb3NlZF9hdChzZXEhWygxbmF0LDBpbnQsMGludCw3dTY0KSwoMW5hdCwwaW50LDBpbnQsOXU2NCksKDNuYXQsMGludCwxaW50LDB1NjQpXSxzZXQhWzBpbnQsMmludF0sMikKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTM6MTMKICAgfAoxMiB8IHByb29mIGZuIHdyb25nX21pc3Npbmdfcm9vdCgpCiAgIHwgICAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMyB8ICAgICBlbnN1cmVzIHNldCFbMmludF0uc3Vic2V0X29mKHNldCFbMGludCwxaW50XSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTY6MTMKICAgfAoxNSB8IHByb29mIGZuIHdyb25nX3VucmVsYXRlZF92ZXJzaW9uKCkKICAgfCAgICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTYgfCAgICAgZW5zdXJlcyBjbG9zZV9kb3duKGNoYWluKCksc2V0IVsyaW50XSw0KS5jb250YWlucygzKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjE6MTMKICAgfAoyMCB8IHByb29mIGZuIHdyb25nX2ZvcndhcmRfZWRnZSgpCiAgIHwgICAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMSB8ICAgICBlbnN1cmVzIHZhbGlkX2RlZigoMm5hdCwxaW50LDBpbnQsMHU2NCksMCwwKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDEyIHZlcmlmaWVkLCA1IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDUgcHJldmlvdXMgZXJyb3JzCgo=",
+      "bytes": 1871,
+      "sha256": "4f0fa5d9dee0f880f4336f889fb5c330b70a473d71f449465671ff6aafb52cea"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMiB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "0ce52f04342b0949d299302e16295572d81fef28680366f111ca22f96471c812"
+    }
+  },
+  "scope": "Independent constructive descending liveness closure/minimality on abstract topologically valid version DAG; source math only.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

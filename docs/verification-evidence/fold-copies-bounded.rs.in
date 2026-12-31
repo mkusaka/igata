@@ -1,0 +1,120 @@
+//! F36 bounded candidate; not built or verified by preparation.
+#![allow(dead_code)]
+use std::collections::{BTreeMap,BTreeSet};
+use wasmparser::Operator::{self,*};
+@ACTUAL_INSTRUCTION_ALIAS@
+@ACTUAL_COPIES_FN@
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum Tag {G(u32),S(u32),T(u32),C(u32),N,Out}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+struct Row{tag:Tag,pos:usize,top:u32,dead:bool}
+#[derive(Clone,Copy)]
+struct Raw{kind:u8,key:u32,word:u32,pos:usize,top:u32,dead:bool}
+fn make(x:Raw)->Instruction<'static>{
+    let key=x.key%3;let op=match x.kind%5{0=>LocalGet{local_index:key},1=>LocalSet{local_index:key},2=>LocalTee{local_index:key},3=>I32Const{value:x.word as i32},_=>Nop};
+    (op,x.pos,x.top,x.dead)
+}
+fn snap(x:&Instruction<'_>)->Row{
+    let tag=match x.0{LocalGet{local_index:k}=>Tag::G(k),LocalSet{local_index:k}=>Tag::S(k),LocalTee{local_index:k}=>Tag::T(k),I32Const{value}=>Tag::C(value as u32),Nop=>Tag::N,_=>Tag::Out};
+    Row{tag,pos:x.1,top:x.2,dead:x.3}
+}
+fn snaps(x:&[Instruction<'_>;4])->[Row;4]{[snap(&x[0]),snap(&x[1]),snap(&x[2]),snap(&x[3])]}
+#[derive(Clone,Copy,Debug)]
+struct Entry{locals:[u32;3],stack:[u32;4]}
+struct State{locals:[u32;3],cells:[u32;8],sp:usize}
+// Independent stack semantics. No map, versions, previous, optimizer helper or transformed stack slots.
+fn interp(rows:&[Row;4],i:usize,end:usize,s:Entry)->Option<State>{
+    let mut z=State{locals:s.locals,cells:[s.stack[0],s.stack[1],s.stack[2],s.stack[3],0,0,0,0],sp:4};
+    for j in i..end{
+        match rows[j].tag{
+            Tag::G(k) if k<3 && z.sp<8=>{z.cells[z.sp]=z.locals[k as usize];z.sp+=1;}
+            Tag::C(word) if z.sp<8=>{z.cells[z.sp]=word;z.sp+=1;}
+            Tag::S(k) if k<3 && z.sp>0=>{z.sp-=1;z.locals[k as usize]=z.cells[z.sp];}
+            Tag::T(k) if k<3 && z.sp>0=>{z.locals[k as usize]=z.cells[z.sp-1];}
+            Tag::N=>{},_=>return None
+        }
+    }
+    Some(z)
+}
+fn same(a:&State,b:&State)->bool{a.locals==b.locals && a.sp==b.sp && (0..a.sp).all(|i|a.cells[i]==b.cells[i])}
+struct Observed{before:[Row;4],after:[Row;4],starts:u8,segments:usize,endpoint:bool,metadata:bool,dead_rows:bool}
+fn observe(inps:[Raw;4],starts:u8,entry:Entry)->Observed{
+    let mut ops=[make(inps[0]),make(inps[1]),make(inps[2]),make(inps[3])];let before=snaps(&ops);
+    let mut blocks=BTreeSet::new();for j in 0..4{if starts&(1u8<<j)!=0{blocks.insert(j);}}
+    copies(&mut ops,&blocks);let after=snaps(&ops);
+    let mut segments=0;let mut endpoint=true;
+    for i in 0..4{
+        if before[i].dead || !(i==0||starts&(1u8<<i)!=0||before[i-1].dead){continue;}
+        let mut end=i+1;while end<4 && !before[end].dead && starts&(1u8<<end)==0{end+=1;}
+        let a=interp(&before,i,end,entry);let b=interp(&after,i,end,entry);
+        endpoint &= match (a,b){(Some(x),Some(y))=>same(&x,&y),_=>false};segments+=1;
+    }
+    let mut metadata=true;let mut dead_rows=true;
+    for j in 0..4{
+        let (a,b)=(before[j],after[j]);metadata &= (a.pos,a.top,a.dead)==(b.pos,b.top,b.dead);
+        dead_rows &= !a.dead || a.tag==b.tag;
+    }
+    Observed{before,after,starts:starts&15,segments,endpoint,metadata,dead_rows}
+}
+fn contract(z:&Observed)->bool{z.endpoint && z.metadata && z.dead_rows}
+fn tags(x:&[Row;4])->[Tag;4]{[x[0].tag,x[1].tag,x[2].tag,x[3].tag]}
+fn dmask(x:&[Row;4])->u8{let mut d=0;for i in 0..4{if x[i].dead{d|=1u8<<i;}}d}
+// Seven identifiable input shapes; action covers for the original candidate are a separate harness.
+fn shape(z:&Observed)->[bool;7]{
+    use Tag::*;
+    let a=tags(&z.before);let d=dmask(&z.before);let b=z.starts;
+    [a==[G(0),S(1),G(1),N] && d==0 && b==0,
+     a==[G(0),S(1),G(0),S(1)] && d==0 && b==0,
+     a==[G(0),S(0),N,N] && d==0 && b==0,a==[G(0),T(0),N,N] && d==0 && b==0,
+     a==[G(0),S(1),S(0),G(1)] && d==0 && b==0,a==[G(0),S(1),G(1),N] && d==0 && b==4,
+     a==[G(0),N,S(0),N] && d==2 && b==0]
+}
+fn action(z:&Observed)->[bool;7]{
+    use Tag::*;let x=tags(&z.after);let k=shape(z);
+    [k[0]&&x[2]==G(0),k[1]&&x[2]==N&&x[3]==N,k[2]&&x[0]==N&&x[1]==N,
+     k[3]&&x[0]==G(0)&&x[1]==N,k[4]&&x[3]==G(1),k[5]&&x[2]==G(1),k[6]&&x[2]==S(0)]
+}
+#[cfg(kani)] fn arbitrary()->Observed{
+    fn row()->Raw{Raw{kind:kani::any(),key:kani::any(),word:kani::any(),pos:kani::any(),top:kani::any(),dead:kani::any()}}
+    observe([row(),row(),row(),row()],kani::any(),Entry{locals:kani::any(),stack:kani::any()})
+}
+#[cfg(kani)] #[kani::proof] #[kani::unwind(24)]
+fn copies_four_rows(){let z=arbitrary();let k=shape(&z);
+    kani::cover!(k[0],"input fresh");kani::cover!(k[1],"input duplicate");kani::cover!(k[2],"input self set");
+    kani::cover!(k[3],"input self tee");kani::cover!(k[4],"input stale");kani::cover!(k[5],"input start");kani::cover!(k[6],"input dead");
+    kani::assert(contract(&z),"igata_copies_segment_and_metadata");
+}
+#[cfg(kani)] #[kani::proof] #[kani::unwind(24)]
+fn copies_positive_actions(){let z=arbitrary();let k=action(&z);
+    kani::cover!(k[0],"actual fresh redirect");kani::cover!(k[1],"actual duplicate eliminated");
+    kani::cover!(k[2],"actual self set removed");kani::cover!(k[3],"actual tee value retained");
+    kani::cover!(k[4],"actual stale invalidated");kani::cover!(k[5],"actual start clears");kani::cover!(k[6],"actual dead clears");
+}
+#[cfg(test)] mod ordinary{
+    use super::*;
+    fn row(code:u8,i:usize,dead:bool)->Raw{
+        // 0,1=Get; 2,3=Set; 4,5=Tee; 6=fixed Const; 7=Nop.
+        Raw{kind:code/2+(code==7) as u8,key:(code%2) as u32,word:0x87654321,pos:usize::MAX-i,top:8+i as u32,dead}
+    }
+    const ES:[Entry;3]=[Entry{locals:[13,19,23],stack:[7,11,2,21]},Entry{locals:[0,u32::MAX,1],stack:[u32::MAX,1,0,17]},Entry{locals:[42,42,42],stack:[0,u32::MAX,42,0]}];
+    fn execute(c:[u8;4],s:u8,d:u8,e:Entry)->Observed{
+        observe([row(c[0],0,d&1!=0),row(c[1],1,d&2!=0),row(c[2],2,d&4!=0),row(c[3],3,d&8!=0)],s,e)
+    }
+    #[test] fn matrix(){
+        let mut programs=0;let mut segments=0;
+        for n in 0usize..4096{let c=[(n&7)as u8,((n>>3)&7)as u8,((n>>6)&7)as u8,((n>>9)&7)as u8];
+            for (s,d) in [(0,0),(4,0),(0,2),(10,5)]{for e in ES{let z=execute(c,s,d,e);
+                assert!(contract(&z),"igata_copies_segment_and_metadata");programs+=1;segments+=z.segments;
+            }}
+        }
+        assert_eq!((programs,segments),(49152,86016));
+        let dead=execute([0,2,1,4],15,15,ES[0]);assert!(contract(&dead));assert_eq!(dead.segments,0);
+    }
+    fn witness(c:[u8;4],s:u8,d:u8){assert!(contract(&execute(c,s,d,ES[0])),"igata_copies_segment_and_metadata");}
+    #[test] fn stale_version(){witness([0,3,2,1],0,0)}
+    #[test] fn ignore_start(){witness([0,3,1,7],4,0)}
+    #[test] fn ignore_dead_clear(){witness([0,7,2,7],0,2)}
+    #[test] fn drop_tee_value(){witness([0,4,7,7],0,0)}
+    #[test] fn change_meta(){witness([0,2,7,7],0,0)}
+    #[test] fn seven_positive_actions(){for (i,(c,s,d)) in [([0,3,1,7],0,0),([0,3,0,3],0,0),([0,2,7,7],0,0),([0,4,7,7],0,0),([0,3,2,1],0,0),([0,3,1,7],4,0),([0,7,2,7],0,2)].into_iter().enumerate(){assert!(action(&execute(c,s,d,ES[0]))[i]);}}
+}
