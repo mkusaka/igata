@@ -1006,6 +1006,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_relaxed_select.rs', 194, [(VERIFICATION / 'wasm_simd_relaxed_select_negative.rs', 9)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15.rs', 215, [(VERIFICATION / 'wasm_simd_relaxed_q15_basic_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_relaxed_dot_pair.rs',232,[(VERIFICATION / 'wasm_simd_relaxed_dot_pair_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_relaxed_dot_add.rs',244,[(VERIFICATION / 'wasm_simd_relaxed_dot_add_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge.rs', 217, [(VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),

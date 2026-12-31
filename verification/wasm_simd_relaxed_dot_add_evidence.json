@@ -1,0 +1,185 @@
+{
+  "status": "verified_independent_simd_relaxed_dot_add_math",
+  "scope": "Wasm relaxed i32x4 dot-add i8x16/i7x16_s independent source math, all raw bytes and i32 accumulators. R_idot coupled RHS signed/unsigned extension plus wrap/saturation; R_idot_add independently chooses 16/32-bit pair result width. Sign-extend pair results then add pairs and original accumulator modulo 2^32; exact i32 lane bytes and whole-vector fixed-choice total/unique. Common nonnegative RHS and deterministic global override, concrete pair width difference. No actual process fixed config/native/emitted SIMD/frame/fuel/compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivrelaxed-dot",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html#syntax-vextternop",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#aux-relaxed"
+    ],
+    "interpretation": "Separate R_idot_add selects pair intermediate width 2*N1 or N2; R_idot controls RHS extension and wrap/saturation, widen signed pair sums, then pairwise add and modular accumulator add."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_relaxed_q15.rs": {
+      "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616"
+    },
+    "verification/wasm_simd_relaxed_dot_pair.rs": {
+      "sha256": "3965a5a428427122be24429924d927b64f50d1f5ccdff23035d9def2152abc8d"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_relaxed_dot_pair_evidence.json",
+  "base_verified_obligations": 232,
+  "observed_additional_logical_obligations": 12,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "3cd5bffb3e6bfd9e95b0be5c4083f0b061b281989bbff65ba33d3dd76d8dda23",
+      "log_sha256": "0dfbb46271ae0922c64ce1d423f8cd308832fc00e01bc8e7763660502971dbf6",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_dot_add.rs"
+      ],
+      "exit": 1,
+      "verified": 241,
+      "errors": 1,
+      "error": "zero accumulator lane extraction assertion not proved",
+      "correction": "Added explicit byte values and zero shifts only."
+    },
+    {
+      "source_sha256": "ce6ad63396f475af7c644dc252f10fb3933751c70395cf4d3ecdf26b7dd1fd9b",
+      "log_sha256": "2c2da785337d83e95745d770b0e28a2814fb3382bc95177e96eb208699bbcd2c",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_dot_add.rs"
+      ],
+      "exit": 1,
+      "verified": 242,
+      "errors": 1,
+      "error": "same zero accumulator lane extraction assertion still not proved",
+      "correction": "Added explicit lane-validity and ground OR/load relation bridge within concrete difference lemma only; model and contracts unchanged."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_relaxed_dot_add.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_relaxed_dot_add.rs"
+    ],
+    "sha256": "497aa1946abee42b4cf30bc053fc54cd148889495e244647a17045a33ea0f286",
+    "verified": 244,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "535ba954ee87227054841fa6203fb2211e55c3990ae6f56a4714cea8b8c1805e"
+  },
+  "negative_acceptance": "exit1 exactly eight intended false postconditions with spans; no unrelated error or unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_relaxed_dot_add_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_relaxed_dot_add_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_relaxed_dot_add_negative.rs"
+      ],
+      "sha256": "f44441f3551b06e966759719284c4ec06c0bad9a8b11422d6a703edb2125aa59",
+      "verified": 244,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "620c13a214e6dffaf5f0b8606e7969d2872cb97fee2b30462c3aacb66022fb19",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_i32_lane_byte_differs",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i32_lanes_equal_vectors_distinct",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_relaxed_dot_add_whole_differs",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot_add_common_pair_differs",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot_add_common_vector_differs",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_deterministic_dot_add_config_changes_bits",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot_add_pair_width_and_rhs_must_couple",
+          "line": 34,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot_add_pair_width_choices_same",
+          "line": 37,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}
