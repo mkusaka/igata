@@ -1,0 +1,167 @@
+{
+  "status": "verified_independent_simd_sqrt_unary_relation_step",
+  "scope": "Standard f32x4/f64x2 sqrt prior independent source value relation instantiated into generic UnaryRelationFrame<S> with arbitrary abstract Store. Valid vector accepts any previously allowed output (incl ordinary allowed NaN choices), witness total, unique output and wrong-output rejection under exact existing deterministic/non-NaN-result cut, distinct allowed outputs distinct Next; exact pc/prefix/locals/Store preservation. Invalid shape distinct from wrong choice. No actual emitted/native frame, mixed scalar, runtime process option/fuel/trap or general compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fsqrt",
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Reuses previously verified sqrt value relation in a generic projected unary vector frame."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_sqrt.rs": {
+      "sha256": "bee90aab3b76cb9e8ffadc7db20904e3b9137caec411914b7035255fc5c987fa"
+    },
+    "verification/wasm_simd_float_sqrt.rs": {
+      "sha256": "657603dc8a7326f2855afa6e75d6813eca6cb22c41a933adf98324ed999abaa7"
+    },
+    "verification/wasm_simd_float_sqrt_whole.rs": {
+      "sha256": "2aec1f258ba7c497e1776105d8db7dbd57482e9e75f84e883ddd35505556db1f"
+    },
+    "verification/wasm_simd_unary_relation_projection.rs": {
+      "sha256": "c5930a5e281f7c479d8f4cc13a0645b816f4e41ce8e7ee79746af8c7ad37fd67"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_sqrt_whole_evidence.json",
+  "additional_base_historical_receipts": [
+    "verification/wasm_simd_unary_relation_projection_evidence.json"
+  ],
+  "base_verified_obligations": 427,
+  "base_verified_obligations_breakdown": {
+    "sqrt_whole": 422,
+    "generic_unary": 5
+  },
+  "observed_additional_logical_obligations": 6,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_sqrt_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_sqrt_steps.rs"
+    ],
+    "sha256": "fe509b09a3b469a86ccd5117f30cf4781c32db2f1bf15eac6362cf6b481999bd",
+    "verified": 433,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "6992a8db3a2ef624dce68343d0ae3631e4f3f613428dd7f0327952a97d1a05f0"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/warnings/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_sqrt_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_sqrt_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_sqrt_steps_negative.rs"
+      ],
+      "sha256": "6390024d8e7ac22c7d10463bf8402b5207a8ce6ce0a8a5f19213a798b1da143d",
+      "verified": 433,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "bc032888570b7791cbcfa4b62f26d2af2c483e67cc8696d9fdfbb5f1cb29b9ac",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_sqrt_projected_total_rejected",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_sqrt_projected_unique_changes_value",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_sqrt_projected_wrong_deterministic_not_rejected",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_sqrt_projected_distinct_collapses",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_sqrt_projected_invalid_rejected",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "function": "incorrect_sqrt_projected_changes_store",
+          "line": 33,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

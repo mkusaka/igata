@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
@@ -348,6 +348,58 @@ class Checks(unittest.TestCase):
         for bad in (projected.replace(':15:12',':15:13',1),projected.replace('assertion failed','postcondition not satisfied',1),projected.replace('174 verified','173 verified'),projected+'\nnote: recommendation not met: value may be out of range of the target type\n'):
             with self.assertRaises(ValueError):checked_summary(1,bad,target,target.read_text(),True,174)
         bad=copy.deepcopy(doc);bad['shape_and_erasure']['rejects'].pop();self.assertFalse(run_suite.check_recorded_countdown_batch(bad))
+
+    def test_exact_generic_source_registry_receipt(self):
+        import base64
+        q=VERIFICATION/'verus'/'generic-source-registry-evidence.json'
+        self.assertEqual(run_suite.sha(q.read_bytes()),'9b900df10857687733fd7e90a25f278f927a0fba8fd69063dcfc17407e2944da')
+        j=json.loads(q.read_text())
+        for name,x in j['families'].items():
+            path=VERIFICATION/(name+'_negative.rs');source=path.read_text()
+            digest,spans=run_suite.GENERIC_SOURCE_NEGATIVES[path.name]
+            self.assertEqual(digest,run_suite.sha(source.encode()))
+            self.assertEqual(list(spans),[tuple(y) for y in x['exact_spans']])
+            self.assertEqual(x['generic_parameter'],'S')
+            self.assertEqual(run_suite.sha((VERIFICATION/(name+'_evidence.json')).read_bytes()),x['evidence_sha256'])
+            self.assertEqual(run_suite.expected_negative_functions(path,source),{n for n,_,_ in spans})
+            for kind,run in x['recorded_raw_logs'].items():
+                b=base64.b64decode(run['base64'],validate=True);self.assertEqual(len(b),run['bytes']);self.assertEqual(run_suite.sha(b),run['sha256'])
+                target=path if kind=='negative' else VERIFICATION/(name+'.rs')
+                raw=b.decode().replace('--> '+target.name+':','--> '+str(target)+':')
+                out=checked_summary(run['exit'],raw,target,target.read_text(),kind=='negative',run['verified'])
+                self.assertEqual((out['verified'],out['errors']),(run['verified'],run['errors']))
+                if kind=='negative':
+                    self.assertEqual(out['expected_rejections'],sorted(n for n,_,_ in spans))
+                    for bad in (raw.replace(':13',':14',1),raw.replace('postcondition not satisfied','assertion failed',1),raw.replace(f"{len(spans)} errors",f"{len(spans)-1} errors",1)):
+                        with self.assertRaises(ValueError):checked_summary(1,bad,path,source,True,run['verified'])
+                    for bad in (source.replace('<S>','<T>',1),source.replace('<S>','',1),source+'\n'):
+                        with self.assertRaises(ValueError):run_suite.expected_negative_functions(path,bad)
+                    with self.assertRaises(ValueError):run_suite.expected_negative_functions(VERIFICATION/'wrong'/path.name,source)
+        self.assertEqual(run_suite.expected_negative_functions(VERIFICATION/'unknown_negative.rs','proof fn incorrect_unknown<S>() {}'),set())
+
+    def test_complete_extension_negative_source_inventory(self):
+        import ast
+        module=ast.parse(Path(run_suite.__file__).read_text())
+        fn=next(n for n in module.body if isinstance(n,ast.FunctionDef) and n.name=='proof_suite')
+        ext=next(n.value for n in fn.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='extensions' for t in n.targets))
+        for entry in ext.elts:
+            for pair in entry.elts[2].elts:
+                path_expr,minimum=pair.elts
+                self.assertIsInstance(path_expr,ast.BinOp);self.assertIsInstance(path_expr.left,ast.Name);self.assertEqual(path_expr.left.id,'VERIFICATION')
+                path=VERIFICATION/ast.literal_eval(path_expr.right)
+                count=len(run_suite.expected_negative_functions(path,path.read_text()))
+                if path.name in run_suite.NAMED_NEGATIVE_SOURCES or path.name in run_suite.GENERIC_SOURCE_NEGATIVES:self.assertEqual(count,ast.literal_eval(minimum),path.name)
+                else:self.assertGreaterEqual(count,ast.literal_eval(minimum),path.name)
+
+    def test_historical_countdown_dispatch_postconditions(self):
+        p=VERIFICATION/'wasm_countdown_dispatch_frame_evidence.json'
+        self.assertEqual(run_suite.sha(p.read_bytes()),'05f4104327c4ce17e5fe186a1439c3ec0876cf39cd74b10e1331156d49b02ab0')
+        doc=json.loads(p.read_text());self.assertTrue(run_suite.check_recorded_countdown_dispatch(doc))
+        target=VERIFICATION/'wasm_countdown_dispatch_frame_negative.rs';raw=doc['negative']['raw_output']
+        projected=raw.replace('--> '+target.name+':','--> '+str(target)+':')
+        for bad in (projected.replace(':6:13',':6:14',1),projected.replace('postcondition not satisfied','assertion failed',1),projected.replace('175 verified','174 verified')):
+            with self.assertRaises(ValueError):checked_summary(1,bad,target,target.read_text(),True,175)
+        bad=copy.deepcopy(doc);bad['historical_origin']['part_bytes']-=1;self.assertFalse(run_suite.check_recorded_countdown_dispatch(bad))
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'

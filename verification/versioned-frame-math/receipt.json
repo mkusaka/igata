@@ -1,0 +1,126 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 6,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_late_alias_read"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_missing_scratch"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_new_version_not_visible"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_upper_bits_preserved"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 26,
+          "name": "wrong_old_immutable_version_overwritten"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 31,
+          "name": "wrong_external_pc_changed"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 10
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 10
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1025,
+      "sha256": "7dbb916e5dd636056961913473754ad576199c722ba8e6255c628f69b216a448"
+    },
+    "positive.rs": {
+      "bytes": 9570,
+      "sha256": "56e83ecd83efb8fe8c3d48ec4d7d1e0b6f9191de3dc912d5a0d20364edb01704"
+    }
+  },
+  "limits": [
+    "Future source candidate must compare against exact *old emitted raw assignment sequence*, not assume raw Wasm steps directly represent old optimized scratch/frame behavior. Existing reducer, formatter, actual eligible regions, alias/branch/typed/width handling and real source correspondence are unproved.",
+    "No machine SSA rendering, generated code, actual frame ABI/F02 native/Trap/fuel/control proof, IO/cancellation or performance assertion.",
+    "Pure abstract model alone neither establishes actual eliminated writes nor measured source bytes, AST/compiler work, binary, build or runtime improvements."
+  ],
+  "premises": [
+    "Valid in-range source/destination slot indices and at most 16 assignments.",
+    "Pure total deterministic modeled assignment operations only, no effects/traps or external observer inside the region; arbitrary input raw u64 frame.",
+    "External precharged fuel/PC/barrier marker abstract context passed unchanged, not proof actual tick/Trap/fuel behavior."
+  ],
+  "properties": [
+    "Initial immutable values equal input frame and map slots to their initial values. Every operation reads current version, appends a fresh value, updates only its destination version and marks touched.",
+    "After every valid assignment prefix, all version reads equal the exact sequential raw slot frame; all version indices remain valid, immutable value sequence extends without overwriting earlier versions.",
+    "Touch history exactly equals the assigned destinations; untouched slots retain initial raw input. Final materialization of all touched slots, including scratch, exactly equals the entire sequential frame.",
+    "Concrete old/new alias example preserves old value 10 in scratch while later local overwrite/read yields 99; raw high bits 2^32 plus 2 under modeled low32 add yields 2. Abstract external context unchanged."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfbGF0ZV9hbGlhc19yZWFkKCkKICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjYgfCAgICAgZW5zdXJlcyBleGVjdXRlX3JlZ2lvbihleGFtcGxlX2ZyYW1lKCksZXhhbXBsZV9vcHMoKSwoNSw5LHRydWUpKS4wPT1zZXEhWzk5dTY0LDk5dTY0LDk5dTY0XQogIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHViIHByb29mIGZuIHdyb25nX21pc3Npbmdfc2NyYXRjaCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTEgfCAgICAgZW5zdXJlcyBleGVjdXRlX3JlZ2lvbihleGFtcGxlX2ZyYW1lKCksZXhhbXBsZV9vcHMoKSwoNSw5LHRydWUpKS4wPT1zZXEhWzk5dTY0LDk5dTY0LDB1NjRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE2OjEzCiAgIHwKMTUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfbmV3X3ZlcnNpb25fbm90X3Zpc2libGUoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTYgfCAgICAgZW5zdXJlcyBleGVjdXRlX3JlZ2lvbihleGFtcGxlX2ZyYW1lKCksZXhhbXBsZV9vcHMoKSwoNSw5LHRydWUpKS4wPT1zZXEhWzk5dTY0LDEwdTY0LDEwdTY0XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjE6MTMKICAgfAoyMCB8IHB1YiBwcm9vZiBmbiB3cm9uZ191cHBlcl9iaXRzX3ByZXNlcnZlZCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMSB8ICAgICBlbnN1cmVzIGV4ZWN1dGVfcmVnaW9uKGhpZ2hfZnJhbWUoKSxoaWdoX29wcygpLCg1LDksdHJ1ZSkpLjA9PXNlcSFbNDI5NDk2NzI5NnU2NCwydTY0LDQyOTQ5NjcyOTh1NjRdCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyNjoxMwogICB8CjI1IHwgcHViIHByb29mIGZuIHdyb25nX29sZF9pbW11dGFibGVfdmVyc2lvbl9vdmVyd3JpdHRlbigpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjYgfCAgICAgZW5zdXJlcyB2ZXJzaW9uZWQoZXhhbXBsZV9mcmFtZSgpLGV4YW1wbGVfb3BzKCksZXhhbXBsZV9vcHMoKS5sZW4oKSkuMFswXT09OTl1NjQKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczozMToxMwogICB8CjMwIHwgcHViIHByb29mIGZuIHdyb25nX2V4dGVybmFsX3BjX2NoYW5nZWQoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQozMSB8ICAgICBlbnN1cmVzIGV4ZWN1dGVfcmVnaW9uKGV4YW1wbGVfZnJhbWUoKSxleGFtcGxlX29wcygpLCg1LDksdHJ1ZSkpLjE9PSg1LDEwLHRydWUpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMCB2ZXJpZmllZCwgNiBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byA2IHByZXZpb3VzIGVycm9ycwoK",
+      "bytes": 2574,
+      "sha256": "f1b03f7ef702fa1fe2c3c4984e3d0483ff2ee01bd5b8843205943adea5dafaf7"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxMCB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "0db84fdca805e20957a6a5f77ba941cb3a95665386d6103b420b85cfa71f3609"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7987916,
+    "mem_available_kib_before": 8045424,
+    "scratch_after_bytes": 13214,
+    "tmp_free_after": 4309057536,
+    "tmp_free_before": 4309065728,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Pure abstract finite raw-slot assignment region equivalence over modeled total operations: literal, copy, mathematical low32 modular add, modular64 add; not actual Igata emitter/optimizer or native runtime proof.",
+  "source_design_references": [
+    {
+      "observed_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+      "repo_relative_path": "src/lower/expressions.rs"
+    },
+    {
+      "observed_sha256": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+      "repo_relative_path": "src/lower.rs"
+    }
+  ],
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}
