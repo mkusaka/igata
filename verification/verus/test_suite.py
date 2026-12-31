@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10),('ssa-writeback-math',18)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16),('flush-threshold-math',10),('staged-collector-math',12),('versioned-frame-math',10),('ssa-writeback-math',18),('ssa-schedule-math',26)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math','ssa-schedule-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math','flush-threshold-math','staged-collector-math','versioned-frame-math','ssa-writeback-math','ssa-schedule-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))
@@ -394,6 +394,34 @@ class Checks(unittest.TestCase):
                         with self.assertRaises(ValueError):run_suite.expected_negative_functions(path,bad)
                     with self.assertRaises(ValueError):run_suite.expected_negative_functions(VERIFICATION/'wrong'/path.name,source)
         self.assertEqual(run_suite.expected_negative_functions(VERIFICATION/'unknown_negative.rs','proof fn incorrect_unknown<S>() {}'),set())
+
+    def test_exact_mixed_memory_generic_o_registry_receipt(self):
+        import base64
+        q=VERIFICATION/'verus'/'generic-mixed-memory-registry-evidence.json'
+        self.assertEqual(run_suite.sha(q.read_bytes()),'e5a37494688da8d3fa441ed220f2def37a8dd894b2e129e39e07d4a2413ca3b7')
+        x=json.loads(q.read_text())['families']['wasm_simd_mixed_memory_steps']
+        path=VERIFICATION/'wasm_simd_mixed_memory_steps_negative.rs';source=path.read_text()
+        dg,spans=run_suite.GENERIC_SOURCE_NEGATIVES[path.name]
+        self.assertEqual(dg,run_suite.sha(source.encode()))
+        self.assertEqual(x['generic_parameter'],'O')
+        self.assertEqual(list(spans),[tuple(y) for y in x['exact_spans']])
+        self.assertEqual(run_suite.sha((VERIFICATION/'wasm_simd_mixed_memory_steps_evidence.json').read_bytes()),x['evidence_sha256'])
+        self.assertEqual(run_suite.expected_negative_functions(path,source),{n for n,_,_ in spans})
+        for kind,run in x['recorded_raw_logs'].items():
+            b=base64.b64decode(run['base64'],validate=True)
+            self.assertEqual(len(b),run['bytes']);self.assertEqual(run_suite.sha(b),run['sha256'])
+            target=path if kind=='negative' else VERIFICATION/'wasm_simd_mixed_memory_steps.rs'
+            raw=b.decode().replace('--> '+target.name+':','--> '+str(target)+':')
+            out=checked_summary(run['exit'],raw,target,target.read_text(),kind=='negative',run['verified'])
+            self.assertEqual((out['verified'],out['errors']),(run['verified'],run['errors']))
+            if kind=='negative':
+                self.assertEqual(out['expected_rejections'],sorted(n for n,_,_ in spans))
+                for bad in (raw.replace(':13',':14',1),raw.replace('postcondition not satisfied','assertion failed',1),raw.replace('8 errors','7 errors',1)):
+                    with self.assertRaises(ValueError):checked_summary(1,bad,path,source,True,199)
+        for bad in (source.replace('<O>','<S>',1),source.replace('<O>','',1),source+'\n'):
+            with self.assertRaises(ValueError):run_suite.expected_negative_functions(path,bad)
+        with self.assertRaises(ValueError):run_suite.expected_negative_functions(VERIFICATION/'wrong'/path.name,source)
+        self.assertEqual(run_suite.expected_negative_functions(VERIFICATION/'unknown_negative.rs','proof fn incorrect_unknown<O>() {}'),set())
 
     def test_complete_extension_negative_source_inventory(self):
         import ast

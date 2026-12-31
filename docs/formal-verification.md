@@ -189,6 +189,8 @@ are recorded separately.
 
 ## Verus capability inventory
 
+See the [pinned capability disposition ledger](verification-evidence/verus-capability-inventory.md), [exact row and evidence inventory](verification-evidence/verus-capability-inventory.json), and [offline integrity receipt](verification-evidence/verus-capability-inventory-check.json). The offline checker is `python3 -B verification/check_verus_capability_inventory.py --repo .`; its independent negative controls are `python3 -B verification/test_verus_capability_inventory.py --repo .`. These checks validate the inventory and existing identities, not new proofs.
+
 Primary reference: [Verus guide, full chapter inventory](https://raw.githubusercontent.com/verus-lang/verus/main/source/docs/guide/src/SUMMARY.md),
 [language support matrix](https://verus-lang.github.io/verus/guide/features.html),
 [Cargo verification](https://verus-lang.github.io/verus/guide/cargo_verus.html),

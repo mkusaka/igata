@@ -1,0 +1,146 @@
+{
+  "status": "verified_independent_simd_mixed_memory_source_projection",
+  "scope": "MixedMemFrame<O> source projection accepts existing SIMD memory operands only as top Int / optional Vec pair, preserves mixed float/opaque prefix and locals, transports exact existing Store and source SimdFrame pc. Lifts prior simd_memory_step Next/Trap/Invalid: exact valid load or store result, load Store unchanged, store selected memory bytes/range and other memory/global preservation, OOB trap exact unchanged full Store; invalid not a trap. Opaque O is uninterpreted (e.g. future reference slot), no actual GC typed reference validation/creation, native Instance/dispatcher/resource/fuel or complete compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/instructions.html"
+    ],
+    "interpretation": "Independent mixed prefix projection over previously verified SIMD source memory math; no new source memory semantics or Wasm validation claim."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_memory.rs": {
+      "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_memory_evidence.json",
+  "base_verified_obligations": 191,
+  "observed_additional_logical_obligations": 8,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "4e0441882732c9e2d543fd504dc4e8cd5412649c532d0e0ba3a817b6da540e25",
+      "log_sha256": "052beb4d693291f80f3dbd2f8ffb07b5ce1609ea4e7975b0bb05e0a78a289cec",
+      "exit": 1,
+      "verified": null,
+      "errors": null,
+      "error": "E0608 matches macro indexing ghost Seq, E0283 missing int literal type; no solver output",
+      "correction": "Equivalent explicit match on next.stack.last() at len=1, explicit int suffix for store/load result count; no semantic change."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_mixed_memory_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_mixed_memory_steps.rs"
+    ],
+    "sha256": "e2c269fa06d7f83e647edcde1b6088cf90bf6c973e4d6cb0b8ef50ad8c28d414",
+    "verified": 199,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "4fd20bb595830e11e1c8a9450c26e25220200d82fc1ccda221706cd6e0fed4b5"
+  },
+  "negative_acceptance": "exit1 exactly eight named incorrect postconditions; other errors/warnings/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_mixed_memory_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_mixed_memory_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_mixed_memory_steps_negative.rs"
+      ],
+      "sha256": "702b8ef6cc8a453e2326b394e2974667a3c87d5c5084e7e19bf32aa34e71d3d8",
+      "verified": 199,
+      "errors": 8,
+      "exit": 1,
+      "log_sha256": "d2ab70b3ab21332a578684adaa4abb985003086d25bdf8a4f406e31a1a335cc4",
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_mixed_mem_next_keeps_pc",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_mem_next_changes_locals",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_mem_next_changes_opaque_prefix",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_mem_next_changes_float_prefix",
+          "line": 23,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_load_changes_store",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_mem_oob_becomes_invalid",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_oob_changes_store",
+          "line": 35,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_mem_missing_operands_accepted",
+          "line": 39,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -1,0 +1,137 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_omitted_touched_slot"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_included_untouched_slot"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_duplicate_constructed"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_descending_order"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 26,
+          "name": "wrong_out_of_range_included"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 26
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "new_vs_imported": 8,
+      "verified": 26
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 719,
+      "sha256": "3c51a86b7f954bed149edcd6f660c25dea130bc14e44ac3afe22e858dc236438"
+    },
+    "positive.rs": {
+      "bytes": 4249,
+      "sha256": "9052a5ad25743ea455d5e35dc4c0fe2efbaab7c43a249051f99d1cbe6cf8bfe8"
+    },
+    "ssa.rs": {
+      "bytes": 9570,
+      "sha256": "56e83ecd83efb8fe8c3d48ec4d7d1e0b6f9191de3dc912d5a0d20364edb01704"
+    },
+    "wb.rs": {
+      "bytes": 5765,
+      "sha256": "4e147a4e952833b2f31dd7859aeebecdf223b0b1390500d45c6fc0235a03aef5"
+    }
+  },
+  "limits": [
+    "Actual touched bitmap construction from old emitted assignments, actual source extraction/writeback code/observer/Trap/fuel/native ABI/IO/worker schedule/RSS/runtime/performance remain unproved. No actual source/runtime or performance claim."
+  ],
+  "prior_imports": {
+    "previous_imported_obligations": 18,
+    "ssa.rs": {
+      "prior_receipt_sha256": "1900ff9b90210c6e4d1e96c8297611b0c5ec82204e545fb359090f5376e2fbcd",
+      "sha256": "56e83ecd83efb8fe8c3d48ec4d7d1e0b6f9191de3dc912d5a0d20364edb01704"
+    },
+    "wb.rs": {
+      "prior_receipt_sha256": "ef75f588ced940f7443ccbf89c3b19850b3030a95990bf414c12ad95033c759f",
+      "sha256": "4e147a4e952833b2f31dd7859aeebecdf223b0b1390500d45c6fc0235a03aef5"
+    }
+  },
+  "prior_rejected_parse": {
+    "exit": 1,
+    "negative_executed": false,
+    "positive_source": {
+      "bytes": 4248,
+      "sha256": "17cfc858d875f5d5ffe015720bc6d8913fb4694d05945f727c7a7e671cab6b89"
+    },
+    "raw_log": {
+      "base64": "ZXJyb3I6IFRoaXMgYmxvY2sgbG9va3MgbGlrZSBpdCBtaWdodCBiZSBwYXJ0IG9mIHRoZSBjbGF1c2UuIElmIHlvdSBtZWFudCBpdCB0byBiZSBwYXJ0IG9mIHRoZSBjbGF1c2UsIHB1dCBhIGNvbW1hIGFmdGVyIGl0LgogIC0tPiBwb3NpdGl2ZS5yczo5MDoxMwogICB8CjkwIHwgICAgICAgZW5zdXJlcyB7CiAgIHwgIF9fX19fX19fX19fX19eCjkxIHwgfCAgICAgICAgIGxldCBzPXNzYTo6dmVyc2lvbmVkKGZyYW1lLG9wcyxvcHMubGVuKCkpOwo5MiB8IHwgICAgICAgICBsZXQgcT1zY2hlZHVsZShzLHMuMi5sZW4oKSk7CjkzIHwgfCAgICAgICAgICh3Yjo6Zmx1c2goZnJhbWUscyxxLHEubGVuKCkpLGN0eCk9PShzc2E6OnNlcXVlbnRpYWwoZnJhbWUsb3BzLG9wcy5sZW4oKSksY3R4KQo5NCB8IHwgICAgIH0KICAgfCB8X19fX19eCgplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDEgcHJldmlvdXMgZXJyb3IKCg==",
+      "bytes": 460,
+      "sha256": "e7002f9e09095e945afa724c0d4d2641caf7b2f1f65b0e6b8a4fc8e8c19bb431"
+    },
+    "reason": "ensures block parser delimiter; added only comma, no contract change.",
+    "source_delta": "--- prior-positive.rs\n+++ positive.rs\n@@ -91,7 +91,7 @@\n         let s=ssa::versioned(frame,ops,ops.len());\n         let q=schedule(s,s.2.len());\n         (wb::flush(frame,s,q,q.len()),ctx)==(ssa::sequential(frame,ops,ops.len()),ctx)\n-    }\n+    },\n {\n     ssa::lemma_run(frame,ops,ops.len());\n     let s=ssa::versioned(frame,ops,ops.len());let q=schedule(s,s.2.len());\n"
+  },
+  "properties": [
+    "Construct ascending ordinal order by scanning the touched bitmap prefix and append exactly true entries. Count is exact, all ordinals within bound, strictly ascending/distinct, membership iff touched.",
+    "Complete bitmap scan yields valid schedule with exact complete touched coverage.",
+    "Compose previous frozen writeback and raw-slot frame mathematical proof: constructed full schedule yields exactly original final frame for all modeled valid <=16 assignments; external abstract context unchanged."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfb21pdHRlZF90b3VjaGVkX3Nsb3QoKQogIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgc2NoZWR1bGUoc2FtcGxlKCksMyk9PXNlcSFbMGludF0KICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTE6MTMKICAgfAoxMCB8IHB1YiBwcm9vZiBmbiB3cm9uZ19pbmNsdWRlZF91bnRvdWNoZWRfc2xvdCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMSB8ICAgICBlbnN1cmVzIHNjaGVkdWxlKHNhbXBsZSgpLDMpPT1zZXEhWzBpbnQsMWludCwyaW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE2OjEzCiAgIHwKMTUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZHVwbGljYXRlX2NvbnN0cnVjdGVkKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxNiB8ICAgICBlbnN1cmVzIHNjaGVkdWxlKHNhbXBsZSgpLDMpPT1zZXEhWzBpbnQsMGludCwyaW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIxOjEzCiAgIHwKMjAgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZGVzY2VuZGluZ19vcmRlcigpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjIxIHwgICAgIGVuc3VyZXMgc2NoZWR1bGUoc2FtcGxlKCksMyk9PXNlcSFbMmludCwwaW50XQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyNjoxMwogICB8CjI1IHwgcHViIHByb29mIGZuIHdyb25nX291dF9vZl9yYW5nZV9pbmNsdWRlZCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjYgfCAgICAgZW5zdXJlcyBzY2hlZHVsZShzYW1wbGUoKSwzKT09c2VxIVswaW50LDJpbnQsM2ludF0KICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAyNiB2ZXJpZmllZCwgNSBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byA1IHByZXZpb3VzIGVycm9ycwoK",
+      "bytes": 1737,
+      "sha256": "04ac49f7b5099e85ba96ad1d17071ac8cd8eba5cde7c88b79c07c64b07bfdbd5"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAyNiB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "46b5f25032a1ea0dd1ba897f03d32455fe8ee8222ee4db82a5c6c855ff1340df"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7935828,
+    "mem_available_kib_before": 8050156,
+    "scratch_after_bytes": 22085,
+    "tmp_free_after": 4307673088,
+    "tmp_free_before": 4307681280,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Pure canonical ascending touched-bitmap schedule construction and composed frozen SSA complete frame, conditional abstract mathematical proof, no actual emitter proof.",
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

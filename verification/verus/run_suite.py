@@ -269,6 +269,16 @@ F32_BATCH_ASSERTIONS = {
 # unchanged; declared names, generic parameter spelling and primary spans
 # are admitted only for these digest-pinned source paths.
 GENERIC_SOURCE_NEGATIVES = {
+    'wasm_simd_mixed_memory_steps_negative.rs': ('702b8ef6cc8a453e2326b394e2974667a3c87d5c5084e7e19bf32aa34e71d3d8', (
+        ('incorrect_mixed_mem_next_keeps_pc',11,13),
+        ('incorrect_mixed_mem_next_changes_locals',15,13),
+        ('incorrect_mixed_mem_next_changes_opaque_prefix',19,13),
+        ('incorrect_mixed_mem_next_changes_float_prefix',23,13),
+        ('incorrect_mixed_load_changes_store',27,13),
+        ('incorrect_mixed_mem_oob_becomes_invalid',31,13),
+        ('incorrect_mixed_oob_changes_store',35,13),
+        ('incorrect_mixed_mem_missing_operands_accepted',39,13),
+    )),
     'wasm_simd_mixed_relation_steps_negative.rs': ('fcbc75cf29201f3aaf0a24f4f0a30f459788ca65021803a92ec4383c51137e3c', (
         ('incorrect_mixed_relation_keeps_pc',12,13),
         ('incorrect_mixed_relation_changes_store',16,13),
@@ -353,6 +363,13 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'ssa-schedule-math'/'negative.rs').resolve(): ('3c51a86b7f954bed149edcd6f660c25dea130bc14e44ac3afe22e858dc236438', (
+        ('wrong_omitted_touched_slot',6,13),
+        ('wrong_included_untouched_slot',11,13),
+        ('wrong_duplicate_constructed',16,13),
+        ('wrong_descending_order',21,13),
+        ('wrong_out_of_range_included',26,13),
+    )),
     (VERIFICATION/'ssa-writeback-math'/'negative.rs').resolve(): ('729549b16c67932eee68e02446507c0577f723a680afb8872120f25f04ad152a', (
         ('wrong_missing_final_scratch',6,13),
         ('wrong_late_recompute_from_written_slot',11,13),
@@ -495,6 +512,11 @@ def negative_source_functions(target: Path, source: str):
         # declarations. The general fallback and other generic families remain unchanged.
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in re.finditer(r'(?m)^proof fn\s+([A-Za-z_]\w*)(?:<S>)?\s*\(', source)]
+    if target.name == 'wasm_simd_mixed_memory_steps_negative.rs':
+        # This pinned family has precisely one opaque type parameter <O>.
+        # Other <S> families and the fallback grammar remain unchanged.
+        return [(source.count('\n', 0, m.start()) + 1, m.group(1))
+                for m in re.finditer(r'(?m)^proof fn\s+([A-Za-z_]\w*)<O>\s*\(', source)]
     if target.name in GENERIC_SOURCE_NEGATIVES:
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in re.finditer(r'(?m)^proof fn\s+([A-Za-z_]\w*)<S>\s*\(', source)]
@@ -1326,6 +1348,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_integer.rs', 199, [(VERIFICATION / 'wasm_simd_integer_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_shift.rs', 220, [(VERIFICATION / 'wasm_simd_shift_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_memory.rs', 191, [(VERIFICATION / 'wasm_simd_memory_negative.rs', 10)]),
+        (VERIFICATION / 'wasm_simd_mixed_memory_steps.rs',199,[(VERIFICATION / 'wasm_simd_mixed_memory_steps_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_extended_load.rs', 202, [(VERIFICATION / 'wasm_simd_extended_load_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_unique.rs', 418, [(VERIFICATION / 'wasm_simd_float_unique_basic_negative.rs', 3)]),
@@ -1612,6 +1635,11 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['abstract_ssa_writeback_import']={'scope':'frozen mathematical versioned frame and writeback schedule only; not actual emitter/scheduler/IO/native/fuel/performance','receipt_sha256':sha(ssa_bytes),'status':'recorded_origin_pass' if ssa_ok else 'fail'}
     success=success and ssa_ok
     source_cuts.extend([(VERIFICATION/'ssa-writeback-math'/'positive.rs',False,18),(VERIFICATION/'ssa-writeback-math'/'negative.rs',True,18)])
+    schedule_bytes=(VERIFICATION/'ssa-schedule-math'/'receipt.json').read_bytes();schedule_doc=json.loads(schedule_bytes)
+    schedule_ok=sha(schedule_bytes)=='5a1e1f8cdb061fd8829bc6b288fbbcd7d33964bde03a9f51a7d210895bff96cd' and all(sha((VERIFICATION/'ssa-schedule-math'/n).read_bytes())==x['sha256'] for n,x in schedule_doc['files'].items()) and (VERIFICATION/'ssa-schedule-math'/'ssa.rs').read_bytes()==(VERIFICATION/'versioned-frame-math'/'positive.rs').read_bytes() and (VERIFICATION/'ssa-schedule-math'/'wb.rs').read_bytes()==(VERIFICATION/'ssa-writeback-math'/'positive.rs').read_bytes() and sha((VERIFICATION/'versioned-frame-math'/'receipt.json').read_bytes())==schedule_doc['prior_imports']['ssa.rs']['prior_receipt_sha256'] and sha((VERIFICATION/'ssa-writeback-math'/'receipt.json').read_bytes())==schedule_doc['prior_imports']['wb.rs']['prior_receipt_sha256']
+    receipt['historical_executable_fragments']['abstract_ssa_schedule_import']={'scope':'canonical ascending touched-slot mathematical bitmap schedule, complete exact prior model imports; no actual emitter/IO/native/performance','receipt_sha256':sha(schedule_bytes),'status':'recorded_origin_pass' if schedule_ok else 'fail'}
+    success=success and schedule_ok
+    source_cuts.extend([(VERIFICATION/'ssa-schedule-math'/'positive.rs',False,26),(VERIFICATION/'ssa-schedule-math'/'negative.rs',True,26)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

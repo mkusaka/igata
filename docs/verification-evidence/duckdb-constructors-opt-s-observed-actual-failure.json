@@ -1,0 +1,324 @@
+{
+  "status": "actual_giant_build_and_child_execution_observed_unaccepted",
+  "run": 53031290339,
+  "job": 164208085997,
+  "control_revision": "579983ad595d72a147c260843410042d698976cdae8287bdf340f6c0d834811d",
+  "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "source_oracle": {
+    "path": "scripts/workloads/duckdb-constructors.rs",
+    "git_blob": "86881f96414f4c1a9450f6c36f07ea2761db234662499f28658da98a31371dac",
+    "source_url": "https://github.com/mkusaka/igata/blob/a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5/scripts/workloads/duckdb-constructors.rs"
+  },
+  "actual": {
+    "tiny": {
+      "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts",
+      "profile": "tiny",
+      "classification": "exact_observation_pass",
+      "accepted": true,
+      "facts": {
+        "build_verified": true,
+        "binary_identity": "verified",
+        "binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+        "binary_bytes": 2104720,
+        "format_verified": true,
+        "launch_attempted": true,
+        "launch_error": null,
+        "child_exit": 0,
+        "child_signal": null,
+        "guard": "none",
+        "wrapper_exit": 0,
+        "oracle_verified": true
+      },
+      "oracle": {
+        "status": "observed",
+        "raw_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+        "raw_bytes": 772,
+        "exact_case_summary": true,
+        "start_count": 1,
+        "summary_count": 1,
+        "summary": [
+          "ok",
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        "passed": [
+          "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+          "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+          "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+          "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+          "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+          "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+          "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+          "generated_guest_calls_only_known_constructor_hooks"
+        ],
+        "failed": [],
+        "ignored": [],
+        "unknown_case_count": 0,
+        "duplicate_case": false,
+        "markers": {
+          "assertion": 0,
+          "assert_eq": 0,
+          "unwrap": 0,
+          "memory_mismatch": 0,
+          "panic": 0
+        }
+      },
+      "receipt_identities": {
+        "profile_receipt_sha256": "1ac777d2389080b940947abd69e6f8a5f0e27364b0a26aa38854b16418051d24",
+        "build_receipt_sha256": "f2d54dc7e2d21364c19450e06577dc2d701fc2fece94b74454420b34b041a4a6"
+      },
+      "registered_event_invalid": false
+    },
+    "official": {
+      "scope": "observation only; no claim of execution or verified fixture beyond independently supplied actual facts",
+      "profile": "official",
+      "classification": "child_nonzero_exit",
+      "accepted": false,
+      "facts": {
+        "build_verified": true,
+        "binary_identity": "verified",
+        "binary_sha256": "1004ea024213db23060be4ba5e9fb330536aed5e0f403fa1f44e62292a9d12e4",
+        "binary_bytes": 495566304,
+        "format_verified": true,
+        "launch_attempted": true,
+        "launch_error": null,
+        "child_exit": 101,
+        "child_signal": null,
+        "guard": "none",
+        "wrapper_exit": 1,
+        "oracle_verified": false
+      },
+      "oracle": {
+        "status": "observed",
+        "raw_sha256": "23855cfbc2ff32c161be882fc549a72c33f60d217681eeb9de16d43477bad551",
+        "raw_bytes": 1018,
+        "exact_case_summary": false,
+        "start_count": 1,
+        "summary_count": 1,
+        "summary": [
+          "FAILED",
+          6,
+          1,
+          0,
+          0,
+          0
+        ],
+        "passed": [
+          "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+          "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+          "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+          "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+          "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+          "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots"
+        ],
+        "failed": [],
+        "ignored": [],
+        "unknown_case_count": 0,
+        "duplicate_case": false,
+        "markers": {
+          "assertion": 0,
+          "assert_eq": 1,
+          "unwrap": 0,
+          "memory_mismatch": 0,
+          "panic": 1
+        }
+      },
+      "receipt_identities": {
+        "profile_receipt_sha256": "025d0222bfa34eef3b2f3c034101d82c92786224ada06314009d09b4397703e4",
+        "build_receipt_sha256": "5b3e79d9cc26a1ea724febed631779be45268aca79df8291770dd375b6fc7291"
+      },
+      "registered_event_invalid": false
+    },
+    "driver": {
+      "status": "unaccepted",
+      "scope": "one opt-s-only actual giant DuckDB constructor validation after measured representative margin; same source and official oracle, no production/default profile change",
+      "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+      "profile": "s",
+      "giant_build_budget_s": 7200,
+      "giant_target_cap_bytes": 17179869184,
+      "final_receipt_sha256": "804b19d3c202327cdef6e4bd9f50994ed5dd7000f1abf573271cae247e5dd8a0",
+      "tiny": {
+        "actual_library_count": 4,
+        "profile": {
+          "opt_level": "s",
+          "debuginfo": 0,
+          "debug_assertions": true,
+          "overflow_checks": true
+        },
+        "test_binary_sha256": "36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be",
+        "test_binary_bytes": 2104720,
+        "oracle": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0,
+          "filtered_out": 0,
+          "required_case": "generated_guest_calls_only_known_constructor_hooks",
+          "test_names": [
+            "adapter_rejects_wrong_supported_signatures_and_malformed_calls",
+            "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+            "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+            "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+            "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+            "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+            "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots",
+            "generated_guest_calls_only_known_constructor_hooks"
+          ],
+          "log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6"
+        },
+        "generated_manifest_sha256": "2b623af0a13f997e12d87b51565db71002d7639d239739ac3c425407c8aac974",
+        "actual_cargo_profile_receipt_sha256": "1ac777d2389080b940947abd69e6f8a5f0e27364b0a26aa38854b16418051d24"
+      },
+      "official": null,
+      "stages": {
+        "compiler-build": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 85.405,
+          "max_child_rss_kib": 1081964,
+          "disk_free_before": 90367700992,
+          "disk_free_after": 90198622208,
+          "watched_bytes_final": 176689152
+        },
+        "tiny-generate": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 0.005,
+          "max_child_rss_kib": 7496,
+          "disk_free_before": 90198605824,
+          "disk_free_after": 90198335488,
+          "watched_bytes_final": 241664
+        },
+        "tiny-lock": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 0.033,
+          "max_child_rss_kib": 80356,
+          "disk_free_before": 90198298624,
+          "disk_free_after": 90198286336,
+          "watched_bytes_final": 274432
+        },
+        "tiny-metadata": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 0.066,
+          "max_child_rss_kib": 96116,
+          "disk_free_before": 90198282240,
+          "disk_free_after": 90198261760,
+          "watched_bytes_final": 274432
+        },
+        "tiny-build": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 4.922,
+          "max_child_rss_kib": 295760,
+          "disk_free_before": 90198249472,
+          "disk_free_after": 90192134144,
+          "watched_bytes_final": 5971968
+        },
+        "tiny-execute": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 0.066,
+          "max_child_rss_kib": 21368,
+          "disk_free_before": 90192125952,
+          "disk_free_after": 90192080896,
+          "watched_bytes_final": 5971968
+        },
+        "official-generate": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 7.306,
+          "max_child_rss_kib": 459756,
+          "disk_free_before": 90192056320,
+          "disk_free_after": 89697280000,
+          "watched_bytes_final": 493621248
+        },
+        "official-lock": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 0.066,
+          "max_child_rss_kib": 80428,
+          "disk_free_before": 89697275904,
+          "disk_free_after": 89697239040,
+          "watched_bytes_final": 418463744
+        },
+        "official-metadata": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 0.098,
+          "max_child_rss_kib": 96240,
+          "disk_free_before": 89697230848,
+          "disk_free_after": 89696657408,
+          "watched_bytes_final": 418463744
+        },
+        "official-build": {
+          "status": "accepted",
+          "exit": 0,
+          "reason": null,
+          "elapsed_s": 5025.491,
+          "max_child_rss_kib": 2040160,
+          "disk_free_before": 89696468992,
+          "disk_free_after": 88277135360,
+          "watched_bytes_final": 1415122944
+        },
+        "official-execute": {
+          "status": "unaccepted",
+          "exit": 1,
+          "reason": null,
+          "elapsed_s": 0.67,
+          "max_child_rss_kib": 105032,
+          "disk_free_before": 88277073920,
+          "disk_free_after": 88277028864,
+          "watched_bytes_final": 1415122944
+        }
+      },
+      "failure_category": "RuntimeError",
+      "reason": "official-execute not completed",
+      "failure_diagnostic": null
+    }
+  },
+  "allowlisted_exact_job_log_lines": [
+    "2026-12-31T20:14:22.7009151Z IGATA_DUCKDB_EXECUTE_OBSERVATION {\"scope\":\"observation only; no claim of execution or verified fixture beyond independently supplied actual facts\",\"profile\":\"tiny\",\"classification\":\"exact_observation_pass\",\"accepted\":true,\"facts\":{\"build_verified\":true,\"binary_identity\":\"verified\",\"binary_sha256\":\"36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be\",\"binary_bytes\":2104720,\"format_verified\":true,\"launch_attempted\":true,\"launch_error\":null,\"child_exit\":0,\"child_signal\":null,\"guard\":\"none\",\"wrapper_exit\":0,\"oracle_verified\":true},\"oracle\":{\"status\":\"observed\",\"raw_sha256\":\"ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6\",\"raw_bytes\":772,\"exact_case_summary\":true,\"start_count\":1,\"summary_count\":1,\"summary\":[\"ok\",8,0,0,0,0],\"passed\":[\"adapter_rejects_wrong_supported_signatures_and_malformed_calls\",\"duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure\",\"duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration\",\"duckdb_init_host::tests::registers_only_known_bounded_metadata\",\"duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites\",\"duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only\",\"duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots\",\"generated_guest_calls_only_known_constructor_hooks\"],\"failed\":[],\"ignored\":[],\"unknown_case_count\":0,\"duplicate_case\":false,\"markers\":{\"assertion\":0,\"assert_eq\":0,\"unwrap\":0,\"memory_mismatch\":0,\"panic\":0}},\"receipt_identities\":{\"profile_receipt_sha256\":\"1ac777d2389080b940947abd69e6f8a5f0e27364b0a26aa38854b16418051d24\",\"build_receipt_sha256\":\"f2d54dc7e2d21364c19450e06577dc2d701fc2fece94b74454420b34b041a4a6\"},\"registered_event_invalid\":false}",
+    "2026-12-31T21:38:18.2887003Z IGATA_DUCKDB_EXECUTE_OBSERVATION {\"scope\":\"observation only; no claim of execution or verified fixture beyond independently supplied actual facts\",\"profile\":\"official\",\"classification\":\"child_nonzero_exit\",\"accepted\":false,\"facts\":{\"build_verified\":true,\"binary_identity\":\"verified\",\"binary_sha256\":\"1004ea024213db23060be4ba5e9fb330536aed5e0f403fa1f44e62292a9d12e4\",\"binary_bytes\":495566304,\"format_verified\":true,\"launch_attempted\":true,\"launch_error\":null,\"child_exit\":101,\"child_signal\":null,\"guard\":\"none\",\"wrapper_exit\":1,\"oracle_verified\":false},\"oracle\":{\"status\":\"observed\",\"raw_sha256\":\"23855cfbc2ff32c161be882fc549a72c33f60d217681eeb9de16d43477bad551\",\"raw_bytes\":1018,\"exact_case_summary\":false,\"start_count\":1,\"summary_count\":1,\"summary\":[\"FAILED\",6,1,0,0,0],\"passed\":[\"duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure\",\"duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration\",\"duckdb_init_host::tests::registers_only_known_bounded_metadata\",\"duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites\",\"duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only\",\"duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots\"],\"failed\":[],\"ignored\":[],\"unknown_case_count\":0,\"duplicate_case\":false,\"markers\":{\"assertion\":0,\"assert_eq\":1,\"unwrap\":0,\"memory_mismatch\":0,\"panic\":1}},\"receipt_identities\":{\"profile_receipt_sha256\":\"025d0222bfa34eef3b2f3c034101d82c92786224ada06314009d09b4397703e4\",\"build_receipt_sha256\":\"5b3e79d9cc26a1ea724febed631779be45268aca79df8291770dd375b6fc7291\"},\"registered_event_invalid\":false}",
+    "2026-12-31T21:38:18.2902401Z IGATA_DUCKDB_CONSTRUCTORS_OPT_S {\"status\":\"unaccepted\",\"scope\":\"one opt-s-only actual giant DuckDB constructor validation after measured representative margin; same source and official oracle, no production/default profile change\",\"source_revision\":\"a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5\",\"profile\":\"s\",\"giant_build_budget_s\":7200,\"giant_target_cap_bytes\":17179869184,\"final_receipt_sha256\":\"804b19d3c202327cdef6e4bd9f50994ed5dd7000f1abf573271cae247e5dd8a0\",\"tiny\":{\"actual_library_count\":4,\"profile\":{\"opt_level\":\"s\",\"debuginfo\":0,\"debug_assertions\":true,\"overflow_checks\":true},\"test_binary_sha256\":\"36062d87963d71e7478661385710e0c0196fd4d6d424101d1e1d7b588bbab2be\",\"test_binary_bytes\":2104720,\"oracle\":{\"passed\":8,\"failed\":0,\"ignored\":0,\"filtered_out\":0,\"required_case\":\"generated_guest_calls_only_known_constructor_hooks\",\"test_names\":[\"adapter_rejects_wrong_supported_signatures_and_malformed_calls\",\"duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure\",\"duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration\",\"duckdb_init_host::tests::registers_only_known_bounded_metadata\",\"duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites\",\"duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only\",\"duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots\",\"generated_guest_calls_only_known_constructor_hooks\"],\"log_sha256\":\"ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6\"},\"generated_manifest_sha256\":\"2b623af0a13f997e12d87b51565db71002d7639d239739ac3c425407c8aac974\",\"actual_cargo_profile_receipt_sha256\":\"1ac777d2389080b940947abd69e6f8a5f0e27364b0a26aa38854b16418051d24\"},\"official\":null,\"stages\":{\"compiler-build\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":85.405,\"max_child_rss_kib\":1081964,\"disk_free_before\":90367700992,\"disk_free_after\":90198622208,\"watched_bytes_final\":176689152},\"tiny-generate\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":0.005,\"max_child_rss_kib\":7496,\"disk_free_before\":90198605824,\"disk_free_after\":90198335488,\"watched_bytes_final\":241664},\"tiny-lock\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":0.033,\"max_child_rss_kib\":80356,\"disk_free_before\":90198298624,\"disk_free_after\":90198286336,\"watched_bytes_final\":274432},\"tiny-metadata\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":0.066,\"max_child_rss_kib\":96116,\"disk_free_before\":90198282240,\"disk_free_after\":90198261760,\"watched_bytes_final\":274432},\"tiny-build\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":4.922,\"max_child_rss_kib\":295760,\"disk_free_before\":90198249472,\"disk_free_after\":90192134144,\"watched_bytes_final\":5971968},\"tiny-execute\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":0.066,\"max_child_rss_kib\":21368,\"disk_free_before\":90192125952,\"disk_free_after\":90192080896,\"watched_bytes_final\":5971968},\"official-generate\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":7.306,\"max_child_rss_kib\":459756,\"disk_free_before\":90192056320,\"disk_free_after\":89697280000,\"watched_bytes_final\":493621248},\"official-lock\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":0.066,\"max_child_rss_kib\":80428,\"disk_free_before\":89697275904,\"disk_free_after\":89697239040,\"watched_bytes_final\":418463744},\"official-metadata\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":0.098,\"max_child_rss_kib\":96240,\"disk_free_before\":89697230848,\"disk_free_after\":89696657408,\"watched_bytes_final\":418463744},\"official-build\":{\"status\":\"accepted\",\"exit\":0,\"reason\":null,\"elapsed_s\":5025.491,\"max_child_rss_kib\":2040160,\"disk_free_before\":89696468992,\"disk_free_after\":88277135360,\"watched_bytes_final\":1415122944},\"official-execute\":{\"status\":\"unaccepted\",\"exit\":1,\"reason\":null,\"elapsed_s\":0.67,\"max_child_rss_kib\":105032,\"disk_free_before\":88277073920,\"disk_free_after\":88277028864,\"watched_bytes_final\":1415122944}},\"failure_category\":\"RuntimeError\",\"reason\":\"official-execute not completed\",\"failure_diagnostic\":null}"
+  ],
+  "artifact_metadata": {
+    "id": 18362340628,
+    "bytes": 281363,
+    "sha256": "ebafffce1ec6e31175d5755269ce913a4d99e5e1bb33a2f4e2d6f933802b518c",
+    "inventory_files": 85,
+    "inventory_bytes": 2821984,
+    "contents_accessed": false
+  },
+  "failure_inference": {
+    "expected_official_case_set": [
+      "constructors_match_the_official_worker",
+      "duckdb_init_host::tests::bounded_program_name_never_partially_writes_on_failure",
+      "duckdb_init_host::tests::malformed_or_unrecognized_calls_fail_without_registration",
+      "duckdb_init_host::tests::registers_only_known_bounded_metadata",
+      "duckdb_table_fixture::tests::checks_binding_order_before_global_rewrites",
+      "duckdb_table_fixture::tests::checks_counts_for_direct_host_calls_only",
+      "duckdb_table_fixture::tests::rejects_slot_mutations_before_installing_any_slots"
+    ],
+    "missing_from_passed": "constructors_match_the_official_worker",
+    "direct_failed_name_observed": false,
+    "failed_name_complement_inference_only": true,
+    "actual_failing_assertion_line_or_values_known": false,
+    "prior_giant_child_result_remains_unknown": true,
+    "scope": "The unfiltered 7-case summary is 6/1 with six exact common case rows passed. The missing expected case is the constructor comparison, not a directly parsed failed row. One assert_eq marker and one panic marker do not locate the failing assertion; no linear-memory byte mismatch marker does not exclude length mismatch."
+  },
+  "new_giant_retry_executed": false,
+  "production_changed": false
+}

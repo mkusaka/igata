@@ -1,0 +1,67 @@
+{
+  "inventory_sha256": "1e325c44c50509bd8a82f76fd233f7aa34180d1bf74b489570f8cc660e555e88",
+  "results": {
+    "adverse-metadata-controls": {
+      "actual": {
+        "accepted_baseline": true,
+        "new_solver_runs": 0,
+        "rejected": [
+          "wrong tool pin",
+          "wrong source tree",
+          "wrong reference commit",
+          "count drift",
+          "lost guide row",
+          "repeated guide position",
+          "lost Rust row",
+          "repeated Rust ID",
+          "unknown evidence",
+          "observation with no receipt",
+          "unsupported called verified",
+          "vstd called verified",
+          "real syntax blocker erased",
+          "placeholder counted",
+          "stale source digest",
+          "missing receipt"
+        ],
+        "status": "synthetic_rejections_not_new_proofs"
+      },
+      "exit": 0,
+      "stdout_sha256": "50c85750b393b8ace90e6f3fb8d9409adfb5c247216eb5205454365d9652f53c"
+    },
+    "repo-integrity": {
+      "actual": {
+        "existing_evidence_pairs": 14,
+        "guide_links": 158,
+        "new_solver_runs": 0,
+        "outline_only": 28,
+        "rust_rows": 100,
+        "status": "historical_inventory_integrity_only",
+        "upstream_documents_replayed": false
+      },
+      "exit": 0,
+      "stdout_sha256": "50433cece49764593f4b0b4ef424322308fb843d07ff764065987e911b8149cf"
+    },
+    "upstream-replay": {
+      "actual": {
+        "linked": 158,
+        "matrix": 100,
+        "rejected": [
+          "wrong guide bytes",
+          "wrong matrix bytes",
+          "guide link moved",
+          "rust tier changed"
+        ],
+        "status": "exact_upstream_docs_replayed_no_solver",
+        "unlinked": 28
+      },
+      "exit": 0,
+      "stdout_sha256": "4c88ff845ad4302d4d5b8565d98c3448b5ad09d5f96134d79881dc9564b3846f"
+    }
+  },
+  "schema": 1,
+  "scope": "offline document reconciliation, historical evidence bytes and synthetic refusal controls; nothing compiled, no new proof",
+  "scripts": {
+    "check_verus_capability_inventory.py": "255b1c737d3fc95a5f8f467779be13f95f3cd3049a7499c9695358cdd4ca92d1",
+    "test_verus_capability_inventory.py": "841f6395f8e93f3f606e2668a52dff43f9e578d1c5be1b7411042f8cb5f97c56"
+  }
+}
