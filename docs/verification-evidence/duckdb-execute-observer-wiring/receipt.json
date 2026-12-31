@@ -1,0 +1,34 @@
+{
+  "scope": "reviewed source only and synthetic mocks; actual tiny not yet executed",
+  "source_revision": "a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5",
+  "old_driver_sha256": "bcc1c4dd4e338d6a72e44ab0772602853ade59908a1f70fbd74c4d1db9fbc9b2",
+  "historical_execute_sha256": "d0d2d54f0ea7bba941eb636bcd7596fde2ece7b5009de8730eb795bf930c04f1",
+  "historical_nine_non_main_functions_ast_identical": true,
+  "synthetic_actual_tests": {
+    "passed": 8,
+    "failed": 0,
+    "exit": 0,
+    "real_native_child_launched": false,
+    "popen_mocked": true,
+    "original_outer_gate_called": true
+  },
+  "resource_bounds": {
+    "job_minutes": 15,
+    "disk_free_min_bytes": 21474836480,
+    "memory_available_min_bytes": 4294967296,
+    "target_bytes_max": 2147483648,
+    "raw_artifact_max_bytes": 8388608,
+    "raw_artifact_files_max": 512
+  },
+  "native_binary_upload": false,
+  "giant_trigger": false,
+  "actual_tiny_observed": false,
+  "pinned_sources": {
+    "observe.py": "1bcc0f403c199da7b229d886ca54a0e6df8af6f80cad86d758d5985476121808",
+    "observed_execute.py": "2442a027d9522888b39145545ac1451b2d3cf8c69674230f992f84ed2f5638dd",
+    "test_wiring.py": "6acea1366b42f414dd08df4aa297ac9c87413502dde4169761d0f0aeccb52290",
+    "tiny_driver.py": "9230cdaa741e36ab5c4bd8bc652d043341988d60f6c66c8cc06b4446fa4e43fb",
+    "workflow.yml": "efdade339b4bb48fc95e134ba65e8da751cf39fee93430358402a25d4070b079",
+    "README.md": "5c9cf9c1ee971a31cab6e03b16b2de7a18dd1ad8233311f4481d59054b198781"
+  }
+}

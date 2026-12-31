@@ -1,0 +1,98 @@
+name: DuckDB tiny constructor execution observer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/duckdb-observed-tiny.yml']
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-observed-tiny-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tiny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout isolated verification control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout exact historical tiny compiler and oracle source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          ref: a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+      - name: Verify immutable materials and synthetic gate parity
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/verification-evidence/duckdb-execute-observer-wiring
+          (cd "$material" && sha256sum -c materials.sha256)
+          python3 -B scripts/workloads/test-duckdb-constructors-opt-s.py
+          python3 -B "$material/test_wiring.py" "$GITHUB_WORKSPACE/source/scripts/workloads/duckdb-constructor-check.py" scripts/workloads/duckdb-constructors-opt-s.py
+      - name: Prepare exact pinned compiler toolchain
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+          sudo apt-get update -qq
+          sudo apt-get install -y mold binutils time
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          rustc -Vv | grep -F 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
+          rustc -Vv | grep -F 'host: x86_64-unknown-linux-gnu'
+          mold --version | grep -F 'mold 2.30.0'
+          test "$(node --version)" = v22.23.5
+          cargo fetch --locked
+      - name: One guarded fresh opt-s tiny constructor execution only
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B docs/verification-evidence/duckdb-execute-observer-wiring/tiny_driver.py \
+            --source-root "$GITHUB_WORKSPACE/source" \
+            --igata-bin "$GITHUB_WORKSPACE/source/target/release/igata" \
+            --work "$RUNNER_TEMP/duckdb-observed-tiny"
+      - name: Check bounded exact raw and structured diagnostic inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYTHON'
+          import glob, os, pathlib, stat
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'duckdb-observed-tiny'
+          assert root.is_dir() and not root.is_symlink()
+          logs=root/'logs'; diag=root/'tiny'/'diagnostics'
+          paths=set(logs.rglob('*')) if logs.is_dir() else set()
+          for pattern in ('*.json','*.log','*.jsonl'):
+              paths.update(diag.glob(pattern))
+          total=0;files=0
+          for p in paths:
+              assert not p.is_symlink() and p.resolve().is_relative_to(root.resolve())
+              if p.is_dir():continue
+              assert stat.S_ISREG(p.stat().st_mode)
+              total+=p.stat().st_size;files+=1
+          assert 0 < files <= 512 and total <= 8*1024**2
+          print(f'Bounded raw/structured receipt inventory: {files} files, {total} bytes')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('allowed=true\n')
+          PYTHON
+      - name: Preserve bounded raw and structured diagnostic receipts only
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: duckdb-observed-tiny-receipts
+          path: |
+            ${{ runner.temp }}/duckdb-observed-tiny/logs/**
+            ${{ runner.temp }}/duckdb-observed-tiny/tiny/diagnostics/*.json
+            ${{ runner.temp }}/duckdb-observed-tiny/tiny/diagnostics/*.log
+            ${{ runner.temp }}/duckdb-observed-tiny/tiny/diagnostics/*.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
