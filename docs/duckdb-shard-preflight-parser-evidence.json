@@ -1,0 +1,39 @@
+{
+  "status": "read_only_parser_validation_not_preflight",
+  "hosted_resource_guard_on_local_correctly_refused": true,
+  "old_tiny_archive_only": {
+    "igata-group0": {
+      "archive_sha256": "94b5a79d689a317ed1be0b88a1a408447b06fbbdecb0f31ff3f14c859c12e2ea",
+      "section_log_sha256": "361a482f0d8ea97a959f8fee0731034d18045106a8144407f751dde83721d97d",
+      "allocated_totals": {
+        "alloc_sections": 31,
+        "max_alignment": 16,
+        "allocated_filebacked": 3120,
+        "executable_text": 2323,
+        "allocated_readonly": 293,
+        "rodata": 141,
+        "allocated_writable": 504
+      },
+      "object_members": 1,
+      "metadata_members": 2,
+      "raw_bytes": 10977
+    },
+    "igata-support": {
+      "archive_sha256": "5d351bc8c0ede90f5926ce9342cead1a0e8c77e2db5e91d40e91338ab6e9c472",
+      "section_log_sha256": "5cc3e2be6863f0f69c3ee85e9fb234fea5e959587fbb380cbc36c6207a7d9bc0",
+      "allocated_totals": {
+        "alloc_sections": 3949,
+        "max_alignment": 16,
+        "allocated_filebacked": 716712,
+        "executable_text": 601782,
+        "allocated_readonly": 103114,
+        "rodata": 14658,
+        "allocated_writable": 11816,
+        "allocated_nobits": 8
+      },
+      "object_members": 16,
+      "metadata_members": 2,
+      "raw_bytes": 1587995
+    }
+  }
+}

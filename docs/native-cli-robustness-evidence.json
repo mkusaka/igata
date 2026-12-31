@@ -1,0 +1,214 @@
+{
+  "status": "verified_actual_current_source_cli_and_robustness_tests",
+  "scope": "Exact original tests/run.rs and tests/robustness.rs compiled directly against the actual existing release compiler library. Native CLI generated Rust executions and fixed-seed boundary checks, not full cargo test or general sandbox proof.",
+  "main_source_identity_revision": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "compiler_source_revision": "074f26c4c60d3417d502a96dc2abee67a41b585118917f475de26727f06acb29",
+  "compiler_inputs_ls_tree_sha256": "1773d8dbac5cb4cac403d6887b057355f038895c24200f46fe84842f32bc1b98",
+  "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+  "toolchain": "Linux x86_64 Rust/Cargo 1.101.0, rustc 4fe83d837, mold 3.1.0, offline; linked actual release bitcode with opt-level3/thin LTO/codegen-units1; generated guest ordinary jobs1 dev debug0 incremental0",
+  "replay_script_sha256": "72f805d18652d679e57f85949cc4a126e9cb94326248284e22ee6d8d13d8c637",
+  "observed": {
+    "passed": 21,
+    "failed": 0,
+    "ignored": 2,
+    "fixed_seed_wasi_boundary_calls": 17920,
+    "import_names": 35,
+    "wrong_arities": 69,
+    "malformed_binary_cases": 256,
+    "malformed_wat_cases": 7,
+    "core_import_cancel_matrix": 16
+  },
+  "initial_link_only_failures": [
+    {
+      "exit": 1,
+      "category": "E0463, direct test link search did not include the existing proc-macro library output directory; no test executed",
+      "stderr_sha256": "305b6d3275fb0a960b74214bcca29d3606dab33ac28681d661ddf7cd1bed00fc",
+      "guard": {
+        "exit": 1,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 0.5075112859994988,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4452392960,
+        "min_ram_available": 8508899328,
+        "max_scratch_bytes": 4096
+      }
+    },
+    {
+      "exit": 1,
+      "category": "mold undefined symbols with bitcode-only actual release rlib; ar/file confirmed LLVM IR bitcode. No test executed. Correct final link used exact release thin LTO.",
+      "stderr_sha256": "f6139ed795645e475572a8e98cf1bb04a4adce0a112515e1ce7964589741d9dc",
+      "guard": {
+        "exit": 1,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 1.0075643960008165,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4449734656,
+        "min_ram_available": 8460083200,
+        "max_scratch_bytes": 1048576
+      }
+    }
+  ],
+  "cases": {
+    "robustness": {
+      "case": "robustness",
+      "status": "actual_pass",
+      "source_file": "tests/robustness.rs",
+      "source_sha256": "e2adacde2bdf349d6a5c75c0dc48f264cf9428409d3e6fd58fc75d2444886fa5",
+      "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+      "linked_libraries": {
+        "libanyhow-53401af19c0b50e8.rlib": "e6d67bdbdb923a2da535a39c4cc9e93c74e487c296ac2d6a21ee28111dba2aa4",
+        "libbitflags-cdfa9c0f567bb35a.rlib": "b95ee50a963d17968b06b9bbfb1433b54ea58fb555e70f89fa35843518d0a9c8",
+        "libbumpalo-8b88aeb02f1e1b13.rlib": "f92a0112842348b46088e4b0ae8bf3e06ef1a51164383689952f43e435022165",
+        "libequivalent-3b5ac31ec8b8bea7.rlib": "83bf9ed75c1bd3bd8bfa687ca6ee498dce7efb9e03efd95860a3065c396f47e5",
+        "libhashbrown-d5446773b7e80cfd.rlib": "1acc7476570843ee029277d12cd113430c62ec44bb4354d87b4b4b5e85bb0d11",
+        "libigata-fa50cdadf7d330dc.rlib": "24da03ffc9fdb3abde8d66950c7c44e24f70db7fb794d1f11c8d0b3b773d2058",
+        "libindexmap-d3b5e2462cdb1993.rlib": "fe7b91b11568bee50f39a2830c1860806f669d7974e1d637eca50c862c628a81",
+        "libitoa-5ca9b0d9764ed467.rlib": "f38b7cdc0086369d65ce866bf43ebe1baee031241ded619565c3f42fa89fc410",
+        "libleb128fmt-4c40ba4403db5908.rlib": "f50dfdffb7d90e973f7a69ba41a36142902716c013fe8487484574bf6769cf92",
+        "libmemchr-bc7faad0ae6d229b.rlib": "0b634e9b5d4b0aa88370bc0f8192331e415b77413d8efc973c6dc0fcef7b5789",
+        "libproc_macro2-426349ea5e8ac17f.rlib": "29503c673e932e0eddc82a7bcc8813ae037824c77a9e92aa2fb60bcf298b9a94",
+        "libquote-7e121744cc910e47.rlib": "58ac5ad2c9e92238c7acee78fb7e23a086551ff8c8dda28d6b7af0df86d123c0",
+        "libsemver-6a164fe4a28922fd.rlib": "8b8f31c8f3f3adeafc4b7f2dc6fcd98ee0222ff02e74cf260e1c2381f7403681",
+        "libserde-a1ed35451aaa5724.rlib": "652aac1fbba2f0594c9f3bf03a956416360297facb1b73ed2f2fadd59724db93",
+        "libserde_core-eb2262291a119b37.rlib": "804ba4fefc79d97164e8cfca44cc2f525bf4a7aba1af0287f41815481cd154ac",
+        "libserde_json-320fc777d98cf18e.rlib": "32f07382aaef530ca69359dcd98a78a521721d78573ab43fd44165f6d763c98b",
+        "libserde_spanned-abbbc89f31252d1b.rlib": "36a5f062b60abb98b23ddfe70cda8c114e5982adb7376372fec22041283caa2d",
+        "libsyn-9610fde6318e05ae.rlib": "662cb0474b44c23e8425168a10980bc6e78b129daf7566a4b969863c81af7996",
+        "libtermcolor-0a760d7ec12a3c5e.rlib": "3da49ad28f42955d2ef146a011ef913fd9ee98f5c933b8f943730bf0daa606de",
+        "libtoml-1bfbbfa4e4f01069.rlib": "03c0046960a47af13a7fc8659066e28b5ff5645058add15b07cf2b40b60369af",
+        "libtoml_datetime-c3740e9c0922c22d.rlib": "5161f49469bbfbc1b681331f9658dd36e4c988839e39cf8ee494caedf857f1b2",
+        "libtoml_edit-312f074accb21c33.rlib": "433e6bbd950c9d2255543ebdf991c406d677ab34461c1c65994720a7e46ff252",
+        "libunicode_ident-c0fca99d4cc85e62.rlib": "c1f39fbce0fea2fe6b2180799f11e44d45e94fb3ef8054233c3d03b556f6d27e",
+        "libunicode_width-0ef289c56cc9f366.rlib": "564e333a6a4a5595edce1ceaceb1f421ece17350ac696b94fd1cf34c41d1aa4c",
+        "libwasm_encoder-a4abee82f0af0f1e.rlib": "a0d979c382c7c8905a184420db7c39f0f9bfa0fdda170832f77f65d6013b91e5",
+        "libwasmparser-42d187e9584917b7.rlib": "a086f87a0222e591b782a52bf1110f11a7aaa715ed39dfaa1a444c4693052045",
+        "libwasmprinter-13726543e1ea9fc4.rlib": "f3a6cc6968480266af4333ef4af0022ac600bb448a3a8392d96b4fbe90629222",
+        "libwast-c94e4c76a1376242.rlib": "624030654d3aecf8d7b7ac3e046891f6d20f02b74e584f0dd54c035554689c50",
+        "libwat-679c8317f79f16ed.rlib": "a2a46fc74e4202d59c1a2a4ee503055b2ec34f3e26bf567efd4d2dc2cd6f35ca",
+        "libwinnow-fbfcaf27235dbf27.rlib": "664fb94057c848dbbc7d54a24dfc52126575091ccfeac772834c78209f44928f",
+        "libzmij-6199614ec00013d6.rlib": "14d9a87c7e289e17ca481ba85abed40683971169206c0303da5895f89e22723b"
+      },
+      "test_binary_sha256": "cb70966ed513099409c243df80107914a3721f2dc4ca3bc66ce8baf23fcc2b88",
+      "normal_counts": {
+        "passed": 5,
+        "ignored": 0,
+        "failed": 0
+      },
+      "named_passes": [
+        "malformed_inputs_fail_without_overwriting_previous_output",
+        "memory_and_table_faults_leave_prior_state_intact",
+        "successful_core_imports_check_cancellation_before_return",
+        "unsupported_imports_stay_lazy_and_preview1_checks_widths",
+        "wasi_rejects_wrong_arities_and_handles_boundary_arguments"
+      ],
+      "raw_log_sha256": {
+        "normal.stdout": "675925479d7537ec24f141b47787e87df3ee8387a9ab9c6f6bd282fee19ef9f2",
+        "compile.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr_sha256": {
+        "normal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "compile.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "raw_receipt_sha256": "1ab20d4dc49ee0e584c147680c6d2ec5b011c8f49a2630421dc07a167085c076",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 19.135487423001905,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4430770176,
+        "min_ram_available": 7747940352,
+        "max_scratch_bytes": 18571264
+      }
+    },
+    "run": {
+      "case": "run",
+      "status": "actual_pass",
+      "source_file": "tests/run.rs",
+      "source_sha256": "31ddb9b5742bcee580878edf29d1611f286c3be41078dd09d67adecd661e0a26",
+      "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+      "linked_libraries": {
+        "libanyhow-53401af19c0b50e8.rlib": "e6d67bdbdb923a2da535a39c4cc9e93c74e487c296ac2d6a21ee28111dba2aa4",
+        "libbitflags-cdfa9c0f567bb35a.rlib": "b95ee50a963d17968b06b9bbfb1433b54ea58fb555e70f89fa35843518d0a9c8",
+        "libbumpalo-8b88aeb02f1e1b13.rlib": "f92a0112842348b46088e4b0ae8bf3e06ef1a51164383689952f43e435022165",
+        "libequivalent-3b5ac31ec8b8bea7.rlib": "83bf9ed75c1bd3bd8bfa687ca6ee498dce7efb9e03efd95860a3065c396f47e5",
+        "libhashbrown-d5446773b7e80cfd.rlib": "1acc7476570843ee029277d12cd113430c62ec44bb4354d87b4b4b5e85bb0d11",
+        "libigata-fa50cdadf7d330dc.rlib": "24da03ffc9fdb3abde8d66950c7c44e24f70db7fb794d1f11c8d0b3b773d2058",
+        "libindexmap-d3b5e2462cdb1993.rlib": "fe7b91b11568bee50f39a2830c1860806f669d7974e1d637eca50c862c628a81",
+        "libitoa-5ca9b0d9764ed467.rlib": "f38b7cdc0086369d65ce866bf43ebe1baee031241ded619565c3f42fa89fc410",
+        "libleb128fmt-4c40ba4403db5908.rlib": "f50dfdffb7d90e973f7a69ba41a36142902716c013fe8487484574bf6769cf92",
+        "libmemchr-bc7faad0ae6d229b.rlib": "0b634e9b5d4b0aa88370bc0f8192331e415b77413d8efc973c6dc0fcef7b5789",
+        "libproc_macro2-426349ea5e8ac17f.rlib": "29503c673e932e0eddc82a7bcc8813ae037824c77a9e92aa2fb60bcf298b9a94",
+        "libquote-7e121744cc910e47.rlib": "58ac5ad2c9e92238c7acee78fb7e23a086551ff8c8dda28d6b7af0df86d123c0",
+        "libsemver-6a164fe4a28922fd.rlib": "8b8f31c8f3f3adeafc4b7f2dc6fcd98ee0222ff02e74cf260e1c2381f7403681",
+        "libserde-a1ed35451aaa5724.rlib": "652aac1fbba2f0594c9f3bf03a956416360297facb1b73ed2f2fadd59724db93",
+        "libserde_core-eb2262291a119b37.rlib": "804ba4fefc79d97164e8cfca44cc2f525bf4a7aba1af0287f41815481cd154ac",
+        "libserde_json-320fc777d98cf18e.rlib": "32f07382aaef530ca69359dcd98a78a521721d78573ab43fd44165f6d763c98b",
+        "libserde_spanned-abbbc89f31252d1b.rlib": "36a5f062b60abb98b23ddfe70cda8c114e5982adb7376372fec22041283caa2d",
+        "libsyn-9610fde6318e05ae.rlib": "662cb0474b44c23e8425168a10980bc6e78b129daf7566a4b969863c81af7996",
+        "libtermcolor-0a760d7ec12a3c5e.rlib": "3da49ad28f42955d2ef146a011ef913fd9ee98f5c933b8f943730bf0daa606de",
+        "libtoml-1bfbbfa4e4f01069.rlib": "03c0046960a47af13a7fc8659066e28b5ff5645058add15b07cf2b40b60369af",
+        "libtoml_datetime-c3740e9c0922c22d.rlib": "5161f49469bbfbc1b681331f9658dd36e4c988839e39cf8ee494caedf857f1b2",
+        "libtoml_edit-312f074accb21c33.rlib": "433e6bbd950c9d2255543ebdf991c406d677ab34461c1c65994720a7e46ff252",
+        "libunicode_ident-c0fca99d4cc85e62.rlib": "c1f39fbce0fea2fe6b2180799f11e44d45e94fb3ef8054233c3d03b556f6d27e",
+        "libunicode_width-0ef289c56cc9f366.rlib": "564e333a6a4a5595edce1ceaceb1f421ece17350ac696b94fd1cf34c41d1aa4c",
+        "libwasm_encoder-a4abee82f0af0f1e.rlib": "a0d979c382c7c8905a184420db7c39f0f9bfa0fdda170832f77f65d6013b91e5",
+        "libwasmparser-42d187e9584917b7.rlib": "a086f87a0222e591b782a52bf1110f11a7aaa715ed39dfaa1a444c4693052045",
+        "libwasmprinter-13726543e1ea9fc4.rlib": "f3a6cc6968480266af4333ef4af0022ac600bb448a3a8392d96b4fbe90629222",
+        "libwast-c94e4c76a1376242.rlib": "624030654d3aecf8d7b7ac3e046891f6d20f02b74e584f0dd54c035554689c50",
+        "libwat-679c8317f79f16ed.rlib": "a2a46fc74e4202d59c1a2a4ee503055b2ec34f3e26bf567efd4d2dc2cd6f35ca",
+        "libwinnow-fbfcaf27235dbf27.rlib": "664fb94057c848dbbc7d54a24dfc52126575091ccfeac772834c78209f44928f",
+        "libzmij-6199614ec00013d6.rlib": "14d9a87c7e289e17ca481ba85abed40683971169206c0303da5895f89e22723b"
+      },
+      "test_binary_sha256": "fd61a1485a32e2e42a2b9f74cac39ecb66d37618618d05c35817df716dfc46ca",
+      "normal_counts": {
+        "passed": 16,
+        "ignored": 2,
+        "failed": 0
+      },
+      "named_passes": [
+        "bench_reuses_one_instance_and_reports_separate_timings",
+        "function_profiles_rank_calls_exclude_zeroes_and_never_overwrite",
+        "infinite_loop_hits_fuel_limit",
+        "malformed_options_fail_before_compilation",
+        "malformed_wasi_import_is_rejected_before_start_side_effects",
+        "stdin_snapshot_preserves_non_utf8_and_embedded_nul",
+        "wasi_directory_mount_snapshots_nested_files",
+        "wasi_echo_receives_only_explicit_input_and_environment",
+        "wasi_mount_reads_snapshot",
+        "wasi_output_limit_returns_guest_errno",
+        "wasi_socket_imports_deny_without_changing_guest_memory",
+        "wasi_socket_imports_reject_wrong_result_before_start",
+        "wasi_standard_unsupported_imports_reject_wrong_result_before_start",
+        "wasi_standard_unsupported_imports_return_enosys_without_memory_effect",
+        "watchdog_reaps_spinning_guest_and_cleans_build_directory",
+        "zero_deadline_traps_before_guest_initialization"
+      ],
+      "raw_log_sha256": {
+        "normal.stdout": "bf0b3f7a43b5db191a13eb64c61ed16d307fa00ee770e7b9a060fa361ee6bc7b",
+        "compile.stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "stderr_sha256": {
+        "normal.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "compile.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "raw_receipt_sha256": "8e5c53afd8db879f8a0eae37de49a5014204edc7fc681b670eb448a79d15e78d",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 59.88220504000128,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4413796352,
+        "min_ram_available": 7690706944,
+        "max_scratch_bytes": 22990848
+      }
+    }
+  }
+}

@@ -490,6 +490,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_float_rounding_total.rs', 383, [(VERIFICATION / 'wasm_float_rounding_total_negative.rs', 9)]),
         (VERIFICATION / 'wasm_float_conversion.rs', 413, [(VERIFICATION / 'wasm_float_conversion_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_bytes.rs', 182, [(VERIFICATION / 'wasm_simd_bytes_negative.rs', 10), (VERIFICATION / 'wasm_simd_state_negative.rs', 5)]),
+        (VERIFICATION / 'wasm_simd_integer.rs', 199, [(VERIFICATION / 'wasm_simd_integer_negative.rs', 10)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),

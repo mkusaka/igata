@@ -1,0 +1,684 @@
+{
+  "status": "bounded_model_check_passed_all_float_sign_operators",
+  "workflow_run_id": 53006415877,
+  "checkout_revision": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "toolchain": {
+    "kani": "0.69.0 (standalone)",
+    "cbmc": "6.11.0",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "kani_archive_pinned_sha256": "1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35"
+  },
+  "scope": "exact actual fixed-op native unary/binary float abs/neg/copysign selected arm with validated complete setup and disjoint omitted selectors, actual emitted dispatcher arbitrary raw u64 values, deterministic fuel, bounded scratch/hi/memory/global projection",
+  "positives": 6,
+  "reported_positive_properties_total": 2034,
+  "positive_reachability_covers_total": 38,
+  "intended_negative_executions": 18,
+  "negative_all_sole_intended_assertion": true,
+  "hosted_ordinary_actual_cases_total": 8640,
+  "exact_local_candidate_hash_matches": 24,
+  "local_preparation_receipt_sha256": "c82bd68a16e2dc8276118e16a3aa0a71eb602968aeb595af4ad04ef3aefc988e",
+  "prior_verus_native_support_probe": "six actual unsupported exit1, no assumed specification; remains separate gap from Kani symbolic success",
+  "cases": {
+    "f32_neg": {
+      "job_id": 164125121877,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "46816bc6036fdf74f1c27cab875ac8cb1fd0c3d1ffe111fbe25a7d7769a5e3e6",
+      "decoded_job_log_utf8_bytes": 37114,
+      "artifact": {
+        "id": 18346058217,
+        "name": "kani-float-sign-f32_neg",
+        "digest": "sha256:be0ce8dfeccfb513de0645c4546198f8896ee5744f69a854a40c7d929e0c3576",
+        "size_bytes": 48940
+      },
+      "ordinary_actual_cases": 216,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "f32_neg",
+          "variant": "positive",
+          "status": "accepted",
+          "candidate_sha256": "85c47362aec68ec302e716c255aedec4830bc1b68fdb653baf05c92ea7a9ee37",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "2ddd6c18b8c7a6b086bc0e072155e5fae018563829c4f2ab26be874eac6a6971",
+          "raw_log_bytes": 122281,
+          "result": {
+            "exit": 0,
+            "properties": 326,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "2ddd6c18b8c7a6b086bc0e072155e5fae018563829c4f2ab26be874eac6a6971"
+          }
+        },
+        "wrong_sign": {
+          "operator": "f32_neg",
+          "variant": "wrong_sign",
+          "status": "accepted",
+          "candidate_sha256": "5f37085f7a325cadc8ef3678204fcd9d23dc6a2906a304a2454e0d6ba91a0454",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "4977c3bc8e16676838e64b00b71a992b74d930d6ce7362fd4ee827b046ea1284",
+          "raw_log_bytes": 122921,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "4977c3bc8e16676838e64b00b71a992b74d930d6ce7362fd4ee827b046ea1284"
+          }
+        },
+        "wrong_payload": {
+          "operator": "f32_neg",
+          "variant": "wrong_payload",
+          "status": "accepted",
+          "candidate_sha256": "04069d4789b655357a1aca8456bf45a76ca5a39d3f34c88f670eb21f246d0e5f",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "68c3ff2e0dab48972df74932d3cd249793e61d75fcd2af337870dc12aa0997d3",
+          "raw_log_bytes": 123373,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "68c3ff2e0dab48972df74932d3cd249793e61d75fcd2af337870dc12aa0997d3"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "f32_neg",
+          "variant": "wrong_fuel",
+          "status": "accepted",
+          "candidate_sha256": "b5f31b80f780ec3ab77431236ca035d28664e103b67133a24ea3e6dba2186ff8",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "72f79f883421b30b23287c7e08ea6b8aef4ceed5a57a990453ca537324189b92",
+          "raw_log_bytes": 122918,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "72f79f883421b30b23287c7e08ea6b8aef4ceed5a57a990453ca537324189b92"
+          }
+        }
+      }
+    },
+    "f64_abs": {
+      "job_id": 164125122170,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "4b082d6a5c87658ddfb672c4e3f75d110c31f151c6f992f561ff17bf6660c55c",
+      "decoded_job_log_utf8_bytes": 37107,
+      "artifact": {
+        "id": 18347885441,
+        "name": "kani-float-sign-f64_abs",
+        "digest": "sha256:4cf4ae6fd3a3671a3b47e9d3d09685f8525314639d835bd8abe2d99ba5e3b73a",
+        "size_bytes": 49181
+      },
+      "ordinary_actual_cases": 216,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "f64_abs",
+          "variant": "positive",
+          "status": "accepted",
+          "candidate_sha256": "bf9f47a1a5612599308b8aa5f5d3a6631af1aa2015fec27fc476dfda5924be58",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "c671077c70bee39149cbd2527712a637d961793db1b81c608196cf9751664993",
+          "raw_log_bytes": 122279,
+          "result": {
+            "exit": 0,
+            "properties": 326,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "c671077c70bee39149cbd2527712a637d961793db1b81c608196cf9751664993"
+          }
+        },
+        "wrong_sign": {
+          "operator": "f64_abs",
+          "variant": "wrong_sign",
+          "status": "accepted",
+          "candidate_sha256": "63852d89f7aa0031e22db0d5ec6b2f78d45e83bd4b766fd9b955f6ae43fb5ac4",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "86d5ce5d4788f3ac3f7930208e971a19576e6254cf68deda51c941243e1ffa76",
+          "raw_log_bytes": 122725,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "86d5ce5d4788f3ac3f7930208e971a19576e6254cf68deda51c941243e1ffa76"
+          }
+        },
+        "wrong_payload": {
+          "operator": "f64_abs",
+          "variant": "wrong_payload",
+          "status": "accepted",
+          "candidate_sha256": "63635847082aa207789e274739bdec83eab1e45615a58f50995d6f57f68e58fc",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "a9fa53b16fb29acb826ee8f1fc0b69f3a0a21b669c025b6d97c6c5b936f61d6a",
+          "raw_log_bytes": 123375,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "a9fa53b16fb29acb826ee8f1fc0b69f3a0a21b669c025b6d97c6c5b936f61d6a"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "f64_abs",
+          "variant": "wrong_fuel",
+          "status": "accepted",
+          "candidate_sha256": "ad836f0c5d69973888d186ade4b8b6c6ba919ffeeaab93c50d27c26f7611a65b",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "1a41f2f5a4aa40a28a3e3f78986499cce1c2fa679664701e2dc07348346bfaa6",
+          "raw_log_bytes": 122920,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "1a41f2f5a4aa40a28a3e3f78986499cce1c2fa679664701e2dc07348346bfaa6"
+          }
+        }
+      }
+    },
+    "f32_copysign": {
+      "job_id": 164125122174,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "d426b555e969ec668d4139bd132dd727f6e62854da4793dd4084a72ae456062c",
+      "decoded_job_log_utf8_bytes": 36664,
+      "artifact": {
+        "id": 18345893817,
+        "name": "kani-float-sign-f32_copysign",
+        "digest": "sha256:5efa00d56f0c1f3300fce603cb46d7b54b6c20c6d53fa0097108733588615a76",
+        "size_bytes": 51459
+      },
+      "ordinary_actual_cases": 3888,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "f32_copysign",
+          "variant": "positive",
+          "status": "accepted",
+          "candidate_sha256": "9e14e1e97a155dea41db35b303232d9db4795268c9ddf1dc6e7438a38a8219c1",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "8573eccdd5f931e2d03674165e24ad0b1788dbc1fe705b01bb65b79f0177f22b",
+          "raw_log_bytes": 135294,
+          "result": {
+            "exit": 0,
+            "properties": 365,
+            "failures": [],
+            "covers_satisfied": 7,
+            "log_sha256": "8573eccdd5f931e2d03674165e24ad0b1788dbc1fe705b01bb65b79f0177f22b"
+          }
+        },
+        "wrong_sign": {
+          "operator": "f32_copysign",
+          "variant": "wrong_sign",
+          "status": "accepted",
+          "candidate_sha256": "0725846e43ac5d328e1ead57b7f1548cabbfefa9416184ac4aea3e99aba1a93c",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "fd481a24f26efd97ab1ffe4d9bf6dabae48e07d45ec1080ba9656f8d8850b13d",
+          "raw_log_bytes": 135849,
+          "result": {
+            "exit": 1,
+            "properties": 365,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 7,
+            "log_sha256": "fd481a24f26efd97ab1ffe4d9bf6dabae48e07d45ec1080ba9656f8d8850b13d"
+          }
+        },
+        "wrong_payload": {
+          "operator": "f32_copysign",
+          "variant": "wrong_payload",
+          "status": "accepted",
+          "candidate_sha256": "4cad957cc08cee812b99bd5fb0c06891f35d668ee17d8256494c0a3012a23ba5",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "e7eebe5d7a3236ad979bd54e9df5bd5a86aab107bcdaa114cffef17fff9f7672",
+          "raw_log_bytes": 136456,
+          "result": {
+            "exit": 1,
+            "properties": 365,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 7,
+            "log_sha256": "e7eebe5d7a3236ad979bd54e9df5bd5a86aab107bcdaa114cffef17fff9f7672"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "f32_copysign",
+          "variant": "wrong_fuel",
+          "status": "accepted",
+          "candidate_sha256": "803dfe8861d3c5e187047145428450985835f276f47f28e5d981d9a07c700beb",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "a54b4664479c8c15b7ddaa88cc7a27bedc96add28ce2ce4f53ed7b9c5c862c7a",
+          "raw_log_bytes": 135843,
+          "result": {
+            "exit": 1,
+            "properties": 365,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 7,
+            "log_sha256": "a54b4664479c8c15b7ddaa88cc7a27bedc96add28ce2ce4f53ed7b9c5c862c7a"
+          }
+        }
+      }
+    },
+    "f32_abs": {
+      "job_id": 164125122298,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "39db0c5734d92df28af86bce097ed91a25f23c32d851d5b31f8893c4dd8b688e",
+      "decoded_job_log_utf8_bytes": 37114,
+      "artifact": {
+        "id": 18346842085,
+        "name": "kani-float-sign-f32_abs",
+        "digest": "sha256:6a6d9742582401c85eff9d26447a33f405ac5078606f4a4a3a96a9d7e6017a1f",
+        "size_bytes": 48957
+      },
+      "ordinary_actual_cases": 216,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "f32_abs",
+          "variant": "positive",
+          "status": "accepted",
+          "candidate_sha256": "276bcb2f6b2612d7b153ce3a9ff9e80074ff7b7eac5b81a32223817b2fe5b5a4",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "d84a33f4acc9e7dfc8c8559cd308254b9fe402431eefb134f80d3e4e24e830b3",
+          "raw_log_bytes": 122279,
+          "result": {
+            "exit": 0,
+            "properties": 326,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "d84a33f4acc9e7dfc8c8559cd308254b9fe402431eefb134f80d3e4e24e830b3"
+          }
+        },
+        "wrong_sign": {
+          "operator": "f32_abs",
+          "variant": "wrong_sign",
+          "status": "accepted",
+          "candidate_sha256": "8bd30a047c357818ffc12e9b20b6ba1b6133bec428953c87e812814b4ea3bb0d",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "9a841cca31060f20b8684c547df50034907eae591e02cab926c6db36776508fc",
+          "raw_log_bytes": 122727,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "9a841cca31060f20b8684c547df50034907eae591e02cab926c6db36776508fc"
+          }
+        },
+        "wrong_payload": {
+          "operator": "f32_abs",
+          "variant": "wrong_payload",
+          "status": "accepted",
+          "candidate_sha256": "f9d9efb3662285f6e284e2a88c6920098662735f97b35086e0c1984a8bbb884f",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "3575a06d16fbb20635ce5038d60646908b343d9099877338628af3c84323a8aa",
+          "raw_log_bytes": 123373,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "3575a06d16fbb20635ce5038d60646908b343d9099877338628af3c84323a8aa"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "f32_abs",
+          "variant": "wrong_fuel",
+          "status": "accepted",
+          "candidate_sha256": "ea20f3ac9ce4922911642bdf13280ac351424dbff417333f5eec5f30764ed34f",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "c4cd446f85aee9342437c56bd4005d7d28274ed4db19b3934e1151b09ce756bb",
+          "raw_log_bytes": 122923,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "c4cd446f85aee9342437c56bd4005d7d28274ed4db19b3934e1151b09ce756bb"
+          }
+        }
+      }
+    },
+    "f64_neg": {
+      "job_id": 164125122303,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "f670f6951997567585727d97cb519dc36049f3f55bfd63084ef88cf69da89a87",
+      "decoded_job_log_utf8_bytes": 37106,
+      "artifact": {
+        "id": 18347490964,
+        "name": "kani-float-sign-f64_neg",
+        "digest": "sha256:b3e65a7c3580b85ec4cf7b33da5af865e3c7d21a943afa573b5476bde47c466e",
+        "size_bytes": 49205
+      },
+      "ordinary_actual_cases": 216,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "f64_neg",
+          "variant": "positive",
+          "status": "accepted",
+          "candidate_sha256": "7b65b32a26fb149cea27e5a124b4d3b5d7faac451c9439d05c74e93d26cc449b",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "082bd21547313568e80f1767d151e8de38d47d44e77527cad3372483880ef79e",
+          "raw_log_bytes": 122281,
+          "result": {
+            "exit": 0,
+            "properties": 326,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "082bd21547313568e80f1767d151e8de38d47d44e77527cad3372483880ef79e"
+          }
+        },
+        "wrong_sign": {
+          "operator": "f64_neg",
+          "variant": "wrong_sign",
+          "status": "accepted",
+          "candidate_sha256": "3c415cbbf32491615a61443a986d7796260c3415596bee6d8016e90be69025bc",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "99760c6cd078553f6d2953ec812cdd846a0efb6971c52ebce1ac422428eba486",
+          "raw_log_bytes": 122730,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "99760c6cd078553f6d2953ec812cdd846a0efb6971c52ebce1ac422428eba486"
+          }
+        },
+        "wrong_payload": {
+          "operator": "f64_neg",
+          "variant": "wrong_payload",
+          "status": "accepted",
+          "candidate_sha256": "32e4f4222a8a7f13ce5e7fa27ee4ea6c4cbdd80bf6a1a13f0a9fbc4a6a2acf61",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "f6496d85e6f9dc4508ee2a26a2b8a0f108f212d9d082ea6af0e25952b16bed3f",
+          "raw_log_bytes": 123375,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "f6496d85e6f9dc4508ee2a26a2b8a0f108f212d9d082ea6af0e25952b16bed3f"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "f64_neg",
+          "variant": "wrong_fuel",
+          "status": "accepted",
+          "candidate_sha256": "c121880efb9a1c002c3f8bfbe8a74caef6bfbe3ec210bb8fd284341186d72bee",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 6,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "ce77b5ac7cbd80f92e7ebf580ba490bcbfada3d745bb52302249517749c65053",
+          "raw_log_bytes": 122925,
+          "result": {
+            "exit": 1,
+            "properties": 326,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "ce77b5ac7cbd80f92e7ebf580ba490bcbfada3d745bb52302249517749c65053"
+          }
+        }
+      }
+    },
+    "f64_copysign": {
+      "job_id": 164125122305,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "72c510b1b43cf78bf485e04ab3322b6ed58c062c3268d4656a61999206202c26",
+      "decoded_job_log_utf8_bytes": 36672,
+      "artifact": {
+        "id": 18346867123,
+        "name": "kani-float-sign-f64_copysign",
+        "digest": "sha256:c011f2b012962facbdca97c9142a42b35eeb6c25223d2b2ced5e6498efc66b0a",
+        "size_bytes": 51598
+      },
+      "ordinary_actual_cases": 3888,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "f64_copysign",
+          "variant": "positive",
+          "status": "accepted",
+          "candidate_sha256": "c223e3247d085c30de37f3f25059dd7e11cf9e4c10dfab6d3d8003b255297284",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "c5f4bb4458c67834f70c56fe276923a51f0b197c0cfac0117505d8e4212abbf1",
+          "raw_log_bytes": 135096,
+          "result": {
+            "exit": 0,
+            "properties": 365,
+            "failures": [],
+            "covers_satisfied": 7,
+            "log_sha256": "c5f4bb4458c67834f70c56fe276923a51f0b197c0cfac0117505d8e4212abbf1"
+          }
+        },
+        "wrong_sign": {
+          "operator": "f64_copysign",
+          "variant": "wrong_sign",
+          "status": "accepted",
+          "candidate_sha256": "2f98151d3c7f75931e1378cdf7141113f9be6c428cfc4d3992bc7490a600fd47",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "1d76898008e6ca61b9500d5eb4ccf41537c821321179e6cf2f2f4ed6f78df892",
+          "raw_log_bytes": 135846,
+          "result": {
+            "exit": 1,
+            "properties": 365,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 7,
+            "log_sha256": "1d76898008e6ca61b9500d5eb4ccf41537c821321179e6cf2f2f4ed6f78df892"
+          }
+        },
+        "wrong_payload": {
+          "operator": "f64_copysign",
+          "variant": "wrong_payload",
+          "status": "accepted",
+          "candidate_sha256": "bf0477c7c458b0691ffcbef9100a4b2349f886ed434b01d436eaf11b2fb28385",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "cc7abcd0367564136ac57f968f151903e7a309be68b85d934c14bf99d43008c5",
+          "raw_log_bytes": 136457,
+          "result": {
+            "exit": 1,
+            "properties": 365,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 7,
+            "log_sha256": "cc7abcd0367564136ac57f968f151903e7a309be68b85d934c14bf99d43008c5"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "f64_copysign",
+          "variant": "wrong_fuel",
+          "status": "accepted",
+          "candidate_sha256": "c2e0a08cc5c508e282ae8e3070d6f8cfce26ed2dfb0bfeca6c1e7cac903c207e",
+          "required_labels": [
+            "igata_float_sign_outcome",
+            "igata_float_sign_unrelated"
+          ],
+          "expected_covers": 7,
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "c28210f29d65d20e95f7e1059c9818ad6a19d479b7e5c3dafe01a2231c271e22",
+          "raw_log_bytes": 135848,
+          "result": {
+            "exit": 1,
+            "properties": 365,
+            "failures": [
+              "\"igata_float_sign_outcome\""
+            ],
+            "covers_satisfied": 7,
+            "log_sha256": "c28210f29d65d20e95f7e1059c9818ad6a19d479b7e5c3dafe01a2231c271e22"
+          }
+        }
+      }
+    }
+  },
+  "evidence_source": "actual GitHub Connector decoded per-job output compact solver receipts, exact candidate SHA matched local preparation, terminal job states and 6 matching artifact metadata. Raw ZIP not materialized; full native linkage/polling/Instance and compiler-wide refinement separate."
+}

@@ -66,3 +66,5 @@ Primary references:
 - https://doc.rust-lang.org/std/primitive.f32.html
 - https://webassembly.github.io/spec/core/exec/numerics.html
 - https://model-checking.github.io/kani/rust-feature-support/intrinsics.html
+
+The dedicated Hosted replay subsequently completed all six operator lanes at ce0b81a2 (run 53006415877). See [actual per-case receipt](../float_sign_hosted_evidence.json): 2,034 positive property checks, 38 positive covers, 18 exact single-outcome mutation rejections, and 8,640 ordinary native cases. The bounded projection and original Verus unsupported scope are unchanged.
