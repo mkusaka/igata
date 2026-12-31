@@ -422,3 +422,59 @@ the corresponding experiments; they remain rejected.
 - [batch-b2 patch](batch-b2/source.patch), SHA-256 `1d215e1de83b849087716e7cf76a28eef35600a6f4679bca933b6ce773e85c5f`.
   Base commit `e6875067ca3c881529501dbc5314066123fa7028ff23ec161982248cf7b5aec7`, tree `cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee`.
   Candidate commit `78356ee3f135d1f8837a7d1cdd12b26b785ced76a15b00210d836ffce10c3d63`, tree `f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447`.
+
+## Lua generation phase diagnostic
+
+Instrumented **diagnostic-only** compiler, source patch
+`e9445cd665b9c3b57d4417cee437b1881d57d488bf61f40b8a3b9ce55b2aa44c`,
+actual eval `0f0244d9ec7819c11d18d7df7b740c3a2b2ec6b6a0ceb6fcd18ac4e25e7786fd`
+with identical tree `f82e4116065d96353fb55766e17eb6ab2930df9774650f163b39b68910f89704`.
+[Build receipt](generation-phase/probe-build.json) SHA-256
+`4aefcad9ea6008d13c0dcdcded377dd612cbd489c7d908cec2d7c1d6b6b68a21`;
+[inert diagnostic full-index zero-context patch](generation-phase/diagnostic.patch)
+SHA-256 `7920629c882315506ce6641d05aeea1a2f2720d1d1d16770b8e90ff05f1520c1`, exact base B2 source commit
+`78356ee3f135d1f8837a7d1cdd12b26b785ced76a15b00210d836ffce10c3d63`
+tree `f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447`.
+The patch is not automatically applied or production source.
+
+Initial v1 attempt: [failure explanation](generation-phase/failed-monotonic/README.md)
+and [35 raw events](generation-phase/failed-monotonic/events.jsonl)
+SHA-256 `f1237bdcf8c536367459a373ad98992656ff1407d9220f46458e75aa0f1c45a2`.
+[Reference trees](generation-phase/failed-monotonic/reference-trees.jsonl),
+[metadata](generation-phase/failed-monotonic/metadata.json),
+[schedule](generation-phase/failed-monotonic/schedule.json).
+The original [v1 driver](generation-phase/driver-v1.py) SHA-256
+`f4938cd341c44fd54d71d1982bc750577fbb98b36a8b962543b8b2b68ac9e1cf`
+failed on an incorrect monotonic procfs snapshot assertion; no
+completed diagnostic summaries for v1.
+
+Full v2 rerun on same exact binaries and seed:
+[driver](generation-phase/driver-v2.py) SHA-256
+`ad4eea55b963f854b4d3225df1e76be8d5160f4dcaab8976bafc0ac8046c1b79`,
+[metadata](generation-phase/metadata.json), [schedule](generation-phase/schedule.json),
+[completion](generation-phase/completion.json),
+[six exact production reference trees](generation-phase/reference-trees.jsonl)
+SHA-256 `963c803533ce73c4839f261b48e97a548da878f51d4ae2a2ffdb15ff7b82519a`.
+
+- Raw 930 phase events, chronological rounds
+  [1](generation-phase/events-round-1.jsonl), [2](generation-phase/events-round-2.jsonl),
+  [3](generation-phase/events-round-3.jsonl), [4](generation-phase/events-round-4.jsonl),
+  [5](generation-phase/events-round-5.jsonl), 186 each. Concatenation
+  SHA-256 `ce201c00090817eb639e36030712017a4ffe390b1593542184d1f62da97bcba9`.
+- 30 run receipts, six per round
+  [1](generation-phase/runs-round-1.jsonl), [2](generation-phase/runs-round-2.jsonl),
+  [3](generation-phase/runs-round-3.jsonl), [4](generation-phase/runs-round-4.jsonl),
+  [5](generation-phase/runs-round-5.jsonl). Concatenation
+  SHA-256 `20a4762b8abca6eae4787e6e890f99266ba2e218662ab96e90d7ac93300b4f1c`.
+- [Summary per policy/scope](generation-phase/summary.json),
+  SHA-256 `204853ee5e5eca49a5241749f2383409d0b8c67607c883cd9353dc7ed1e229f4`.
+
+All 30 instrumented trees match the exact corresponding production
+reference trees. Seven sampled HWM decreases are explicitly retained;
+max sampled HWM/RSS is not a precise allocation trace. The independent
+wait4 peak is for the **instrumented** diagnostic process only.
+The whole-process production benchmarks and original numeric gates
+remain separate. Full-module retained finished-code capacity is
+4,042,450 B in baseline and 1,883,472 B in both bounded policies.
+The observed capacity slack motivates a targeted experiment rather
+than changing thresholds or selecting prior favorable measurements.

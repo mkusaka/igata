@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Diagnostic-only Lua generation phase measurements under exact policy variants.
+Never substitute these perturbed procfs observations for official timings.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import shutil
+import statistics
+import subprocess
+import tempfile
+
+POLICIES=("baseline","b1","b2")
+SCOPES=("full-module","entry-filtered")
+ROUNDS=5
+SEED=20270104
+MIN_FREE=42*1024**3//10
+LUA_SHA="9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+REQUIRED_FIELDS=("vm_rss_kib","vm_hwm_kib","rss_anon_kib","rss_file_kib","threads")
+
+def sha(p):
+    with p.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+def json_file(p,value):
+    with p.open("x") as f: print(json.dumps(value,sort_keys=True,indent=2),file=f)
+
+def json_line(f,value):
+    print(json.dumps(value,sort_keys=True),file=f,flush=True)
+
+def free(tmp):
+    n=shutil.disk_usage(tmp).free
+    if n<=MIN_FREE:raise RuntimeError(f"disk safety guard: {n}")
+    return n
+
+def tree(root):
+    entries=[]; digest=hashlib.sha256();length=0
+    for p in sorted(root.rglob("*")):
+        if p.is_symlink():raise RuntimeError("unexpected symlink")
+        if p.is_file():
+            name=p.relative_to(root).as_posix();h=sha(p);size=p.stat().st_size
+            entries.append((name,size,h));length+=size
+            digest.update(name.encode()+b"\0"+h.encode()+b"\n")
+        elif not p.is_dir():raise RuntimeError("unexpected file type")
+    assert entries
+    return {"sha256":digest.hexdigest(),"bytes":length,"files":len(entries),"entries":entries}
+
+def compact_tree(receipt):
+    return {k:v for k,v in receipt.items() if k!="entries"}
+
+def summary(events, policy, observed):
+    fixed=("emit_start","after_input_read","after_module_parse","after_private_validation","schedule",
+           "before_plan","after_plan","before_lower_all","after_lower_all","before_commit","after_commit")
+    def one(name):
+        here=[e for e in events if e["phase"]==name]
+        assert len(here)==1
+        return here[0]
+    for name in fixed:one(name)
+    assert all(e["policy"]==policy for e in events)
+    assert all(all(isinstance(e[k],int) and e[k]>=0 for k in REQUIRED_FIELDS) for e in events)
+    assert all(a["elapsed_ns"]<=b["elapsed_ns"] for a,b in zip(events,events[1:]))
+    # Kernel high-water reading should be monotonic in this process. If
+    # anything unexpected happens retain raw events and stop attribution.
+    assert all(a["vm_hwm_kib"]<=b["vm_hwm_kib"] for a,b in zip(events,events[1:]))
+    selected=[e for e in events if e["phase"]=="batch_selected"]
+    assert [e["batch"] for e in selected]==list(range(len(selected)))
+    assert sum(e["extra"]["body_count"] for e in selected)==755
+    assert sum(e["extra"]["encoded_bytes"] for e in selected)==496713
+    assert one("after_lower_all")["extra"]["batch_count"]==len(selected)
+    limits=one("schedule")["extra"]
+    available=observed
+    jobs=min(64,max(1,available))
+    expected={"jobs":jobs,"body_cap":jobs*32,"encoded_cap":min(jobs,8)*256*1024}
+    if policy!="baseline":
+        expected["body_cap"]=min(expected["body_cap"],128)
+        expected["encoded_cap"]=min(expected["encoded_cap"],128*1024)
+        if policy=="b2":expected["jobs"]=min(jobs,5)
+    if limits!=expected:raise RuntimeError(f"actual policy schedule unexpected: {limits} vs {expected}")
+    per=[]
+    for i,sel in enumerate(selected):
+        stages={}
+        for phase in ("before_lower_batch","batch_selected","after_lower_batch","after_emit_batch"):
+            matches=[e for e in events if e["batch"]==i and e["phase"]==phase]
+            assert len(matches)==1;stages[phase]=matches[0]
+        before,after,emit=(stages[k] for k in ("before_lower_batch","after_lower_batch","after_emit_batch"))
+        count=sel["extra"]["body_count"]
+        assert after["extra"]["result_count"]==count
+        assert before["extra"]["remaining"]-emit["extra"]["remaining"]==count
+        per.append({"batch":i,**sel["extra"],"lower_ns":after["elapsed_ns"]-before["elapsed_ns"],
+            "emit_ns":emit["elapsed_ns"]-after["elapsed_ns"],
+            "before_hwm_kib":before["vm_hwm_kib"],"after_lower_hwm_kib":after["vm_hwm_kib"],
+            "after_emit_hwm_kib":emit["vm_hwm_kib"],
+            "retained_code_len":after["extra"]["retained_code_len"],
+            "retained_code_capacity":after["extra"]["retained_code_capacity"],
+            "retained_rss_kib":after["vm_rss_kib"],"after_emit_rss_kib":emit["vm_rss_kib"]})
+    high=max(e["vm_hwm_kib"] for e in events)
+    first=next(e for e in events if e["vm_hwm_kib"]==high)
+    return {"schedule":limits,"batch_count":len(per),
+        "peak_encoded_batch_bytes":max(e["encoded_bytes"] for e in per),
+        "selected_worker_sum":sum(e["workers"] for e in per if e["workers"]>=2),
+        "retained_code_capacity_peak":max(e["retained_code_capacity"] for e in per),
+        "retained_code_len_peak":max(e["retained_code_len"] for e in per),
+        "before_lower_hwm_kib":one("before_lower_all")["vm_hwm_kib"],
+        "after_lower_hwm_kib":one("after_lower_all")["vm_hwm_kib"],
+        "after_commit_hwm_kib":one("after_commit")["vm_hwm_kib"],
+        "peak_sampled_hwm_kib":high,"first_peak_phase":first["phase"],"first_peak_batch":first["batch"],
+        "max_rss_anon_kib":max(e["rss_anon_kib"] for e in events),
+        "max_rss_file_kib":max(e["rss_file_kib"] for e in events),
+        "parse_and_input_ns":one("after_module_parse")["elapsed_ns"]-one("emit_start")["elapsed_ns"],
+        "plan_ns":one("after_plan")["elapsed_ns"]-one("before_plan")["elapsed_ns"],
+        "lower_with_probe_ns":sum(b["lower_ns"] for b in per),
+        "emit_with_probe_ns":sum(b["emit_ns"] for b in per),
+        "commit_probe_ns":one("after_commit")["elapsed_ns"]-one("before_commit")["elapsed_ns"],
+        "total_instrumented_ns":one("after_commit")["elapsed_ns"]-one("emit_start")["elapsed_ns"],
+        "per_batch":per}
+
+def main():
+    p=argparse.ArgumentParser()
+    for k in ("baseline","b1","b2","probe","source","lua","out","tmp"):
+        p.add_argument("--"+k,type=Path,required=True)
+    for k in (*POLICIES,"probe"):
+        p.add_argument("--"+k+"-build-receipt",type=Path,required=True)
+    a=p.parse_args()
+    out=a.out.resolve();tmp=a.tmp.resolve();source=a.source.resolve();lua=a.lua.resolve()
+    binaries={k:getattr(a,k).resolve() for k in POLICIES}
+    observed=len(os.sched_getaffinity(0))
+    if observed!=9:raise RuntimeError("expected nine CPU affinity for exact workload schedule; report and repin")
+    if sha(lua)!=LUA_SHA:raise RuntimeError("incorrect Lua input")
+    assert len({sha(p) for p in [*binaries.values(),a.probe]})==4
+    all_binaries={**binaries,"probe":a.probe.resolve()}
+    receipt_paths={k:getattr(a,k+"_build_receipt").resolve() for k in all_binaries}
+    receipts={k:json.loads(v.read_text()) for k,v in receipt_paths.items()}
+    for k,binary in all_binaries.items():
+        r=receipts[k]
+        assert r["actual_root_compiled"] is True and r["exit"]==0 and r["binary_sha256"]==sha(binary)
+        commit=subprocess.check_output(["git","-C",source,"rev-parse",r["commit"]],text=True).strip()
+        tree_id=subprocess.check_output(["git","-C",source,"rev-parse",r["commit"]+"^{tree}"],text=True).strip()
+        assert commit==r["commit"] and tree_id==r["tree"]
+        assert r["flags"]==receipts["baseline"]["flags"]
+    assert subprocess.check_output(["git","-C",source,"rev-parse","HEAD"],text=True).strip()==receipts["probe"]["commit"]
+    assert not subprocess.check_output(["git","-C",source,"status","--porcelain"],text=True).strip()
+    delta=subprocess.check_output(["git","-C",source,"diff","--name-only",receipts["b2"]["commit"],receipts["probe"]["commit"]],text=True).splitlines()
+    assert set(delta)=={"src/generation_probe.rs","src/lib.rs","src/partition.rs"}
+    out.mkdir(exist_ok=False)
+    env=dict(os.environ);env.pop("IGATA_PHASE_POLICY",None)
+    args={"full-module":[],"entry-filtered":["--entry","_llvm_bswap_i32","--entry","_memcpy","--entry","_memset"]}
+    rng=random.Random(SEED)
+    schedule=[]
+    for r in range(1,ROUNDS+1):
+        combos=[(k,s) for k in POLICIES for s in SCOPES];rng.shuffle(combos)
+        schedule.extend({"round":r,"policy":k,"scope":s} for k,s in combos)
+    json_file(out/"metadata.json",{"kind":"instrumented diagnostic, no official timing",
+        "seed":SEED,"rounds":ROUNDS,"affinity_cpu_count":observed,"input_sha256":LUA_SHA,
+        "reference_binary_sha256":{k:sha(v) for k,v in binaries.items()},"probe_binary_sha256":sha(a.probe),
+        "build_receipt_hashes":{k:sha(v) for k,v in receipt_paths.items()},
+        "compiler_source_commits":{k:r["commit"] for k,r in receipts.items()},
+        "compiler_source_trees":{k:r["tree"] for k,r in receipts.items()},
+        "release_build_flags":receipts["baseline"]["flags"],
+        "probe_commit":subprocess.check_output(["git","-C",source,"rev-parse","HEAD"],text=True).strip(),
+        "probe_tree":subprocess.check_output(["git","-C",source,"rev-parse","HEAD^{tree}"],text=True).strip(),
+        "compiler_args":args,"limitations":"sampled procfs, logging overhead, retained string capacities not allocator totals; phase timings not official"})
+    json_file(out/"schedule.json",schedule)
+    refs={}
+    with (out/"reference-trees.jsonl").open("x") as f:
+        for policy in POLICIES:
+            for scope in SCOPES:
+                free(tmp)
+                with tempfile.TemporaryDirectory(prefix="igata-phase-ref-",dir=tmp) as d:
+                    project=Path(d)/"guest"
+                    subprocess.run([binaries[policy],"compile",lua,"-o",project,*args[scope]],env=env,check=True)
+                    rec=tree(project)
+                refs[policy,scope]=rec
+                json_line(f,{"policy":policy,"scope":scope,**compact_tree(rec)})
+    for scope in SCOPES:
+        assert refs["baseline",scope]==refs["b1",scope]==refs["b2",scope]
+    summaries=[]
+    with (out/"events.jsonl").open("x") as events_file,(out/"runs.jsonl").open("x") as runs_file:
+        for run in schedule:
+            policy,scope=run["policy"],run["scope"]
+            free(tmp)
+            with tempfile.TemporaryDirectory(prefix="igata-phase-probe-",dir=tmp) as d:
+                project=Path(d)/"guest"
+                command=[a.probe.resolve(),"compile",lua,"-o",project,*args[scope]]
+                child=subprocess.run(command,env={**env,"IGATA_PHASE_POLICY":policy},capture_output=True)
+                events=[]
+                for line in child.stderr.decode(errors="replace").splitlines():
+                    if line.startswith("IGATA_PHASE "):
+                        event=json.loads(line[len("IGATA_PHASE "):])
+                        events.append(event);json_line(events_file,{**run,**event})
+                if child.returncode!=0:
+                    json_file(out/"failure.json",{**run,"exit":child.returncode,
+                              "stderr":child.stderr.decode(errors="replace")})
+                    raise RuntimeError("diagnostic exited nonzero")
+                rec=tree(project)
+            if rec!=refs[policy,scope]:
+                json_file(out/"mismatch.json",{**run,"reference":compact_tree(refs[policy,scope]),
+                          "diagnostic":compact_tree(rec)})
+                raise RuntimeError("diagnostic output not equal to exact production reference")
+            result={**run,**summary(events,policy,observed),"tree":compact_tree(rec),"tree_equal":True}
+            json_line(runs_file,result);summaries.append(result)
+    assert len(summaries)==30
+    aggregate=[]
+    fields=("batch_count","peak_encoded_batch_bytes","selected_worker_sum","retained_code_capacity_peak",
+            "retained_code_len_peak","before_lower_hwm_kib","after_lower_hwm_kib","after_commit_hwm_kib",
+            "peak_sampled_hwm_kib","max_rss_anon_kib","max_rss_file_kib","parse_and_input_ns","plan_ns",
+            "lower_with_probe_ns","emit_with_probe_ns","commit_probe_ns","total_instrumented_ns")
+    for k in POLICIES:
+        for scope in SCOPES:
+            rs=[r for r in summaries if r["policy"]==k and r["scope"]==scope]
+            assert len(rs)==ROUNDS
+            row={"policy":k,"scope":scope,"first_peak_phases":[r["first_peak_phase"] for r in rs]}
+            for field in fields:
+                values=[r[field] for r in rs]
+                row[field]={"min":min(values),"median":statistics.median(values),"max":max(values),"samples":values}
+            aggregate.append(row)
+    json_file(out/"summary.json",aggregate)
+    json_file(out/"completion.json",{"runs":len(summaries),"reference_trees":len(refs),"all_output_trees_equal":True,
+                                     "diagnostic_not_official_timing":True,"final_free_bytes":free(tmp)})
+    print("30 diagnostic-only phase runs, six actual production reference trees, all emitted trees equal")
+
+if __name__=="__main__":
+    main()

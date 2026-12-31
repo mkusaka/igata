@@ -304,6 +304,37 @@ types alone.
    `LICENSE-IGATA` alongside any `NOTICE-*` files from the source recipe.
    No command publishes a crate.
 
+### Actual reviewed update and drift detection
+
+The [local reviewed update receipt](recipe-evidence/reviewed-api-update.json)
+records a small independent copy of `recipes/add`: the existing lock and API
+were accepted, then a deliberate C declaration removal (`status`), type
+change (`scale`), and addition (`increment`) produced exactly the three
+expected qualified API markers and an exit-1 drift result. The stale lock
+was rejected before building and remained identical to the old lock. After
+review of the owned fixture, an explicit unlocked build and reviewed new API
+baseline were followed by successful locked regeneration (all 16 generated
+files identical), actual Rust integration tests (three calls, including
+`increment(41) == 42`), and offline package verification. The archived API,
+lock and test were checked against the reviewed inputs. A fresh independent
+driver replay produced exactly the same complete crate hash. The real
+project recipe was not changed.
+
+Run the same isolated experiment with the pinned SDK and ordinary compiler:
+
+```sh
+python3 scripts/recipe-api-update.py --igata-bin target/debug/igata --output fresh-api-update
+```
+
+The [actual public drift receipt](recipe-evidence/upstream-drift-actual.json)
+also records four existing Git-backed recipes: all four reported a
+different remote HEAD than their pins, both through the actual read-only
+GitHub monitor and through `igata update-check` (exit 1 specifically for
+drift, not network failure). Their pinned revisions are not changed;
+repository HEAD drift does not imply an available release or security fix.
+An actual reviewed update/release of those external projects and full
+toolchain attestations remain open. No crate was published.
+
 When `split_crates` exceeds one, `package` regenerates a standalone crate
 in `target/igata/<package>/package/` from the same Wasm and lock data.
 It preserves the split workspace in `crate/` for subsequent tests. Cargo

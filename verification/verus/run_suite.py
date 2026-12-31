@@ -31,6 +31,7 @@ ARTIFACTS = {
     'verify_i64.py': ('i64', 'compiler', 'check_ordinary_i64.py', []),
     'verify_division.py': ('integer-division', 'compiler', 'check_ordinary_division.py', []),
     'verify_compare_convert.py': ('compare-convert', 'compiler', 'check_ordinary_compare_convert.py', []),
+    'verify_typed_scalar_demo.py': ('typed-scalar', 'compiler', 'check_ordinary_typed_scalar.py', []),
     'verify_control.py': ('control', 'compiler', 'check_ordinary_control.py', ['--case', 'branch']),
     'verify_countdown.py': ('countdown', 'compiler', 'check_ordinary_control.py', ['--case', 'countdown']),
     'verify_global.py': ('global', 'compiler', 'check_ordinary_control.py', ['--case', 'global']),
@@ -43,6 +44,11 @@ ARTIFACTS = {
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
 }
+# The arbitrary-input CLI requires an independently supplied Wasm artifact.
+# Its complete proof/prepare/unsupported/mapping pipeline is exercised by the
+# registered real-binary demo, including the ordinary consumer of that result.
+# Keep this explicit mapping fail-closed against unregistered verify_*.py files.
+ATTACHMENT_ENTRYPOINTS = {'verify_typed_scalar.py': 'verify_typed_scalar_demo.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -195,6 +201,10 @@ def proof_suite(args: argparse.Namespace) -> int:
             (VERIFICATION / 'wasm_call_semantics_negative.rs', 10),
             (VERIFICATION / 'wasm_call_trace_negative.rs', 6),
         ]),
+        (VERIFICATION / 'wasm_indirect_calls.rs', 228, [
+            (VERIFICATION / 'wasm_indirect_calls_negative.rs', 8),
+            (VERIFICATION / 'wasm_indirect_activation_negative.rs', 9),
+        ]),
     ]
     extension_negative_paths = {p for _, _, group in extensions for p, _ in group}
     negatives = sorted(p for p in VERIFICATION.glob('wasm_*_negative.rs')
@@ -237,9 +247,12 @@ def proof_suite(args: argparse.Namespace) -> int:
         receipt['source'][path.name] = record
         write_json(out / 'proof-suite.json', receipt)
     present = {p.name for p in VERIFICATION.glob('verify_*.py')}
-    if present != set(ARTIFACTS):
-        receipt['artifact_registration_error'] = {'missing': sorted(set(ARTIFACTS)-present),
-                                                 'unregistered': sorted(present-set(ARTIFACTS))}
+    registered = set(ARTIFACTS) | set(ATTACHMENT_ENTRYPOINTS)
+    if not set(ATTACHMENT_ENTRYPOINTS.values()) <= set(ARTIFACTS):
+        raise ValueError('arbitrary input proof CLI has no registered actual artifact demo')
+    if present != registered:
+        receipt['artifact_registration_error'] = {'missing': sorted(registered-present),
+                                                 'unregistered': sorted(present-registered)}
         success = False
     for script, (case, implementation, _, _) in ARTIFACTS.items():
         target = out / case

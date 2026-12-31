@@ -1,0 +1,152 @@
+[
+  {
+    "policy": "b1",
+    "round": 1,
+    "scope": "full-module"
+  },
+  {
+    "policy": "baseline",
+    "round": 1,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b2",
+    "round": 1,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b1",
+    "round": 1,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "baseline",
+    "round": 1,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 1,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b2",
+    "round": 2,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 2,
+    "scope": "full-module"
+  },
+  {
+    "policy": "baseline",
+    "round": 2,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 2,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b2",
+    "round": 2,
+    "scope": "full-module"
+  },
+  {
+    "policy": "baseline",
+    "round": 2,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 3,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 3,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 3,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 3,
+    "scope": "full-module"
+  },
+  {
+    "policy": "baseline",
+    "round": 3,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "baseline",
+    "round": 3,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 4,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 4,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 4,
+    "scope": "full-module"
+  },
+  {
+    "policy": "baseline",
+    "round": 4,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 4,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "baseline",
+    "round": 4,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 5,
+    "scope": "full-module"
+  },
+  {
+    "policy": "b2",
+    "round": 5,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 5,
+    "scope": "full-module"
+  },
+  {
+    "policy": "baseline",
+    "round": 5,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "b1",
+    "round": 5,
+    "scope": "entry-filtered"
+  },
+  {
+    "policy": "baseline",
+    "round": 5,
+    "scope": "full-module"
+  }
+]

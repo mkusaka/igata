@@ -1,0 +1,61 @@
+{
+  "affinity_cpu_count": 9,
+  "build_receipt_hashes": {
+    "b1": "f4e92d017491252ba2d294ea910748ba415ca5ef819337e9408f6e8576eef55c",
+    "b2": "3d9107ec110c7465bc55e6291bbcd69f453a1e936d98f39a9c337eb40f2b8655",
+    "baseline": "42cdceb6309fe1d78edc0d0e0d3b65af49a1c3a667f85305f68d92e614d29306",
+    "probe": "4aefcad9ea6008d13c0dcdcded377dd612cbd489c7d908cec2d7c1d6b6b68a21"
+  },
+  "compiler_args": {
+    "entry-filtered": [
+      "--entry",
+      "_llvm_bswap_i32",
+      "--entry",
+      "_memcpy",
+      "--entry",
+      "_memset"
+    ],
+    "full-module": []
+  },
+  "compiler_source_commits": {
+    "b1": "9a912b8356d77b23dd768962c0675b50cf69e19fc9bedf4947c4566d074e9476",
+    "b2": "bfc4d69a13a70b8e151cb0814c5be0852c863ccb5ddf41d90354a4dfcb1a1c21",
+    "baseline": "e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630",
+    "probe": "0f0244d9ec7819c11d18d7df7b740c3a2b2ec6b6a0ceb6fcd18ac4e25e7786fd"
+  },
+  "compiler_source_trees": {
+    "b1": "cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee",
+    "b2": "f15479fd7f753a8ae975e74fe0c1450778dc1ee06d05b29935bff7a64f997447",
+    "baseline": "5ba0b2166edcde9bd02e6372b1e1e9f0df3f20e052f3eba5c2b3edee23f74454",
+    "probe": "f82e4116065d96353fb55766e17eb6ab2930df9774650f163b39b68910f89704"
+  },
+  "input_sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8",
+  "kind": "instrumented diagnostic, no official timing",
+  "limitations": "sampled procfs counters may decrease/inexact; all decreases retained, sampled maxima only; logging overhead, retained string capacities not allocator totals; diagnostic wait4 peak separate from official timing",
+  "probe_binary_sha256": "d3dfe8f68f2c8246d9bc6c2362153789e5d3bec694e97713c36b8a6f8b13756e",
+  "probe_commit": "0f0244d9ec7819c11d18d7df7b740c3a2b2ec6b6a0ceb6fcd18ac4e25e7786fd",
+  "probe_tree": "f82e4116065d96353fb55766e17eb6ab2930df9774650f163b39b68910f89704",
+  "reference_binary_sha256": {
+    "b1": "161f27c9cbb5418bbbe5cba11caf0c1e055ac5e340e1cac50610c4285784ec03",
+    "b2": "b8135b0975a66377d4c51a6be92362c297747e669abb4c2950d19d2c29b9c7fd",
+    "baseline": "fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202"
+  },
+  "release_build_flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "rerun_plan": "same seed and full 30 diagnostic runs; first failed monotonic-attempt remains separate",
+  "rounds": 5,
+  "seed": 20270104,
+  "timer_source_sha256": "20d8da546d2870ab6bd7198285700bb3b68dc7ab92db5a97e8a4bbdf962430f8",
+  "why_hwm_not_monotonic": [
+    "https://github.com/torvalds/linux/blob/v6.18/fs/proc/task_mmu.c",
+    "https://man7.org/linux/man-pages/man5/proc_pid_status.5.html"
+  ]
+}

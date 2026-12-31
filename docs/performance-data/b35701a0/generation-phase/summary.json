@@ -1,0 +1,1580 @@
+[
+  {
+    "after_commit_hwm_kib": {
+      "max": 12868,
+      "median": 12444,
+      "min": 11856,
+      "samples": [
+        12628,
+        11856,
+        12868,
+        12444,
+        12432
+      ]
+    },
+    "after_lower_hwm_kib": {
+      "max": 12740,
+      "median": 12316,
+      "min": 11728,
+      "samples": [
+        12500,
+        11728,
+        12740,
+        12316,
+        12304
+      ]
+    },
+    "batch_count": {
+      "max": 3,
+      "median": 3,
+      "min": 3,
+      "samples": [
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "before_lower_hwm_kib": {
+      "max": 6008,
+      "median": 5952,
+      "min": 5704,
+      "samples": [
+        5960,
+        5704,
+        5940,
+        5952,
+        6008
+      ]
+    },
+    "commit_probe_ns": {
+      "max": 288646,
+      "median": 202396,
+      "min": 177699,
+      "samples": [
+        202396,
+        203587,
+        179271,
+        177699,
+        288646
+      ]
+    },
+    "diagnostic_wait4_elapsed_ns": {
+      "max": 38255647,
+      "median": 35927113,
+      "min": 33659459,
+      "samples": [
+        37761533,
+        33659459,
+        35248539,
+        38255647,
+        35927113
+      ]
+    },
+    "diagnostic_wait4_peak_kib": {
+      "max": 12240,
+      "median": 11700,
+      "min": 11568,
+      "samples": [
+        11568,
+        11576,
+        12240,
+        11700,
+        11976
+      ]
+    },
+    "emit_with_probe_ns": {
+      "max": 7614304,
+      "median": 5105136,
+      "min": 2540205,
+      "samples": [
+        5105136,
+        4637101,
+        6123843,
+        7614304,
+        2540205
+      ]
+    },
+    "first_peak_phases": [
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit"
+    ],
+    "hwm_decrease_count": {
+      "max": 0,
+      "median": 0,
+      "min": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "lower_with_probe_ns": {
+      "max": 20811782,
+      "median": 16847961,
+      "min": 16029619,
+      "samples": [
+        19389330,
+        16847961,
+        16029619,
+        16791728,
+        20811782
+      ]
+    },
+    "max_rss_anon_kib": {
+      "max": 7652,
+      "median": 7148,
+      "min": 6892,
+      "samples": [
+        7412,
+        6892,
+        7652,
+        7096,
+        7148
+      ]
+    },
+    "max_rss_file_kib": {
+      "max": 5348,
+      "median": 5216,
+      "min": 4964,
+      "samples": [
+        5216,
+        4964,
+        5216,
+        5348,
+        5284
+      ]
+    },
+    "max_sampled_rss_kib": {
+      "max": 12868,
+      "median": 12444,
+      "min": 11856,
+      "samples": [
+        12628,
+        11856,
+        12868,
+        12444,
+        12432
+      ]
+    },
+    "parse_and_input_ns": {
+      "max": 6181060,
+      "median": 5376335,
+      "min": 5074200,
+      "samples": [
+        5376335,
+        5074200,
+        5877983,
+        6181060,
+        5080721
+      ]
+    },
+    "peak_encoded_batch_bytes": {
+      "max": 258072,
+      "median": 258072,
+      "min": 258072,
+      "samples": [
+        258072,
+        258072,
+        258072,
+        258072,
+        258072
+      ]
+    },
+    "peak_sampled_hwm_kib": {
+      "max": 12868,
+      "median": 12444,
+      "min": 11856,
+      "samples": [
+        12628,
+        11856,
+        12868,
+        12444,
+        12432
+      ]
+    },
+    "plan_ns": {
+      "max": 5511229,
+      "median": 5060669,
+      "min": 4944324,
+      "samples": [
+        5511229,
+        4944324,
+        5060669,
+        5228613,
+        4960899
+      ]
+    },
+    "policy": "baseline",
+    "retained_code_capacity_peak": {
+      "max": 4042450,
+      "median": 4042450,
+      "min": 4042450,
+      "samples": [
+        4042450,
+        4042450,
+        4042450,
+        4042450,
+        4042450
+      ]
+    },
+    "retained_code_len_peak": {
+      "max": 2430144,
+      "median": 2430144,
+      "min": 2430144,
+      "samples": [
+        2430144,
+        2430144,
+        2430144,
+        2430144,
+        2430144
+      ]
+    },
+    "scope": "full-module",
+    "selected_worker_sum": {
+      "max": 27,
+      "median": 27,
+      "min": 27,
+      "samples": [
+        27,
+        27,
+        27,
+        27,
+        27
+      ]
+    },
+    "total_instrumented_ns": {
+      "max": 36930778,
+      "median": 34708873,
+      "min": 32475683,
+      "samples": [
+        36437754,
+        32475683,
+        34154908,
+        36930778,
+        34708873
+      ]
+    }
+  },
+  {
+    "after_commit_hwm_kib": {
+      "max": 6716,
+      "median": 6556,
+      "min": 6460,
+      "samples": [
+        6528,
+        6460,
+        6556,
+        6716,
+        6696
+      ]
+    },
+    "after_lower_hwm_kib": {
+      "max": 6628,
+      "median": 6488,
+      "min": 6328,
+      "samples": [
+        6396,
+        6328,
+        6488,
+        6584,
+        6628
+      ]
+    },
+    "batch_count": {
+      "max": 3,
+      "median": 3,
+      "min": 3,
+      "samples": [
+        3,
+        3,
+        3,
+        3,
+        3
+      ]
+    },
+    "before_lower_hwm_kib": {
+      "max": 6000,
+      "median": 5752,
+      "min": 5572,
+      "samples": [
+        5620,
+        5572,
+        5752,
+        6000,
+        5872
+      ]
+    },
+    "commit_probe_ns": {
+      "max": 182586,
+      "median": 135855,
+      "min": 119720,
+      "samples": [
+        156186,
+        130487,
+        119720,
+        135855,
+        182586
+      ]
+    },
+    "diagnostic_wait4_elapsed_ns": {
+      "max": 13063579,
+      "median": 10497560,
+      "min": 10059626,
+      "samples": [
+        11291219,
+        10075584,
+        10059626,
+        13063579,
+        10497560
+      ]
+    },
+    "diagnostic_wait4_peak_kib": {
+      "max": 6264,
+      "median": 6160,
+      "min": 6088,
+      "samples": [
+        6160,
+        6088,
+        6124,
+        6256,
+        6264
+      ]
+    },
+    "emit_with_probe_ns": {
+      "max": 373093,
+      "median": 257769,
+      "min": 210077,
+      "samples": [
+        227984,
+        210077,
+        257769,
+        373093,
+        277418
+      ]
+    },
+    "first_peak_phases": [
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit"
+    ],
+    "hwm_decrease_count": {
+      "max": 0,
+      "median": 0,
+      "min": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "lower_with_probe_ns": {
+      "max": 3289015,
+      "median": 2555419,
+      "min": 2276797,
+      "samples": [
+        2758905,
+        2499784,
+        2276797,
+        3289015,
+        2555419
+      ]
+    },
+    "max_rss_anon_kib": {
+      "max": 1496,
+      "median": 1480,
+      "min": 1440,
+      "samples": [
+        1496,
+        1480,
+        1476,
+        1440,
+        1480
+      ]
+    },
+    "max_rss_file_kib": {
+      "max": 5276,
+      "median": 5080,
+      "min": 4980,
+      "samples": [
+        5032,
+        4980,
+        5080,
+        5276,
+        5216
+      ]
+    },
+    "max_sampled_rss_kib": {
+      "max": 6716,
+      "median": 6556,
+      "min": 6460,
+      "samples": [
+        6528,
+        6460,
+        6556,
+        6716,
+        6696
+      ]
+    },
+    "parse_and_input_ns": {
+      "max": 6316084,
+      "median": 5439721,
+      "min": 5006109,
+      "samples": [
+        5675537,
+        5439721,
+        5370007,
+        6316084,
+        5006109
+      ]
+    },
+    "peak_encoded_batch_bytes": {
+      "max": 258072,
+      "median": 258072,
+      "min": 258072,
+      "samples": [
+        258072,
+        258072,
+        258072,
+        258072,
+        258072
+      ]
+    },
+    "peak_sampled_hwm_kib": {
+      "max": 6716,
+      "median": 6556,
+      "min": 6460,
+      "samples": [
+        6528,
+        6460,
+        6556,
+        6716,
+        6696
+      ]
+    },
+    "plan_ns": {
+      "max": 204298,
+      "median": 61523,
+      "min": 44627,
+      "samples": [
+        63586,
+        44627,
+        53782,
+        204298,
+        61523
+      ]
+    },
+    "policy": "baseline",
+    "retained_code_capacity_peak": {
+      "max": 24150,
+      "median": 24150,
+      "min": 24150,
+      "samples": [
+        24150,
+        24150,
+        24150,
+        24150,
+        24150
+      ]
+    },
+    "retained_code_len_peak": {
+      "max": 12183,
+      "median": 12183,
+      "min": 12183,
+      "samples": [
+        12183,
+        12183,
+        12183,
+        12183,
+        12183
+      ]
+    },
+    "scope": "entry-filtered",
+    "selected_worker_sum": {
+      "max": 27,
+      "median": 27,
+      "min": 27,
+      "samples": [
+        27,
+        27,
+        27,
+        27,
+        27
+      ]
+    },
+    "total_instrumented_ns": {
+      "max": 11164983,
+      "median": 9179420,
+      "min": 8875338,
+      "samples": [
+        9950100,
+        8902529,
+        8875338,
+        11164983,
+        9179420
+      ]
+    }
+  },
+  {
+    "after_commit_hwm_kib": {
+      "max": 11408,
+      "median": 10756,
+      "min": 10480,
+      "samples": [
+        10756,
+        10480,
+        11408,
+        10684,
+        11012
+      ]
+    },
+    "after_lower_hwm_kib": {
+      "max": 11280,
+      "median": 10692,
+      "min": 10480,
+      "samples": [
+        10692,
+        10480,
+        11280,
+        10560,
+        11012
+      ]
+    },
+    "batch_count": {
+      "max": 6,
+      "median": 6,
+      "min": 6,
+      "samples": [
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    "before_lower_hwm_kib": {
+      "max": 5960,
+      "median": 5900,
+      "min": 5644,
+      "samples": [
+        5900,
+        5644,
+        5960,
+        5916,
+        5884
+      ]
+    },
+    "commit_probe_ns": {
+      "max": 231289,
+      "median": 167704,
+      "min": 164689,
+      "samples": [
+        183286,
+        164689,
+        167704,
+        231289,
+        166010
+      ]
+    },
+    "diagnostic_wait4_elapsed_ns": {
+      "max": 49577284,
+      "median": 43095779,
+      "min": 37378244,
+      "samples": [
+        37378244,
+        43095779,
+        47017695,
+        49577284,
+        40201176
+      ]
+    },
+    "diagnostic_wait4_peak_kib": {
+      "max": 11012,
+      "median": 10644,
+      "min": 10480,
+      "samples": [
+        10644,
+        10480,
+        10952,
+        10560,
+        11012
+      ]
+    },
+    "emit_with_probe_ns": {
+      "max": 7941428,
+      "median": 7087377,
+      "min": 3312201,
+      "samples": [
+        3312201,
+        7087377,
+        7833038,
+        7941428,
+        4140332
+      ]
+    },
+    "first_peak_phases": [
+      "before_commit",
+      "after_lower_batch",
+      "before_commit",
+      "before_commit",
+      "after_lower_batch"
+    ],
+    "hwm_decrease_count": {
+      "max": 1,
+      "median": 0,
+      "min": 0,
+      "samples": [
+        0,
+        0,
+        1,
+        1,
+        0
+      ]
+    },
+    "lower_with_probe_ns": {
+      "max": 27924212,
+      "median": 22433008,
+      "min": 20987551,
+      "samples": [
+        20987551,
+        21242476,
+        25819705,
+        27924212,
+        22433008
+      ]
+    },
+    "max_rss_anon_kib": {
+      "max": 6192,
+      "median": 5560,
+      "min": 5496,
+      "samples": [
+        5536,
+        5496,
+        6192,
+        5560,
+        5636
+      ]
+    },
+    "max_rss_file_kib": {
+      "max": 5220,
+      "median": 5216,
+      "min": 4984,
+      "samples": [
+        5220,
+        4984,
+        5216,
+        5124,
+        5220
+      ]
+    },
+    "max_sampled_rss_kib": {
+      "max": 11408,
+      "median": 10756,
+      "min": 10480,
+      "samples": [
+        10756,
+        10480,
+        11408,
+        10684,
+        10856
+      ]
+    },
+    "parse_and_input_ns": {
+      "max": 7291626,
+      "median": 5533024,
+      "min": 5055471,
+      "samples": [
+        5319680,
+        7291626,
+        5055471,
+        5959486,
+        5533024
+      ]
+    },
+    "peak_encoded_batch_bytes": {
+      "max": 127076,
+      "median": 127076,
+      "min": 127076,
+      "samples": [
+        127076,
+        127076,
+        127076,
+        127076,
+        127076
+      ]
+    },
+    "peak_sampled_hwm_kib": {
+      "max": 11408,
+      "median": 10756,
+      "min": 10480,
+      "samples": [
+        10756,
+        10480,
+        11408,
+        10684,
+        11012
+      ]
+    },
+    "plan_ns": {
+      "max": 6022722,
+      "median": 5366883,
+      "min": 4798644,
+      "samples": [
+        5498300,
+        4997354,
+        6022722,
+        4798644,
+        5366883
+      ]
+    },
+    "policy": "b1",
+    "retained_code_capacity_peak": {
+      "max": 1883472,
+      "median": 1883472,
+      "min": 1883472,
+      "samples": [
+        1883472,
+        1883472,
+        1883472,
+        1883472,
+        1883472
+      ]
+    },
+    "retained_code_len_peak": {
+      "max": 1191361,
+      "median": 1191361,
+      "min": 1191361,
+      "samples": [
+        1191361,
+        1191361,
+        1191361,
+        1191361,
+        1191361
+      ]
+    },
+    "scope": "full-module",
+    "selected_worker_sum": {
+      "max": 54,
+      "median": 54,
+      "min": 54,
+      "samples": [
+        54,
+        54,
+        54,
+        54,
+        54
+      ]
+    },
+    "total_instrumented_ns": {
+      "max": 48258829,
+      "median": 41972108,
+      "min": 36096919,
+      "samples": [
+        36096919,
+        41972108,
+        45910148,
+        48258829,
+        39018761
+      ]
+    }
+  },
+  {
+    "after_commit_hwm_kib": {
+      "max": 6660,
+      "median": 6488,
+      "min": 6416,
+      "samples": [
+        6444,
+        6584,
+        6660,
+        6416,
+        6488
+      ]
+    },
+    "after_lower_hwm_kib": {
+      "max": 6528,
+      "median": 6420,
+      "min": 6284,
+      "samples": [
+        6376,
+        6516,
+        6528,
+        6284,
+        6420
+      ]
+    },
+    "batch_count": {
+      "max": 6,
+      "median": 6,
+      "min": 6,
+      "samples": [
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    "before_lower_hwm_kib": {
+      "max": 6000,
+      "median": 5760,
+      "min": 5616,
+      "samples": [
+        5760,
+        5748,
+        6000,
+        5616,
+        5760
+      ]
+    },
+    "commit_probe_ns": {
+      "max": 221534,
+      "median": 171419,
+      "min": 131829,
+      "samples": [
+        131829,
+        131910,
+        197969,
+        221534,
+        171419
+      ]
+    },
+    "diagnostic_wait4_elapsed_ns": {
+      "max": 13439240,
+      "median": 12976850,
+      "min": 11919383,
+      "samples": [
+        11919383,
+        13439240,
+        13005897,
+        12976850,
+        12398218
+      ]
+    },
+    "diagnostic_wait4_peak_kib": {
+      "max": 6320,
+      "median": 6136,
+      "min": 6008,
+      "samples": [
+        6016,
+        6280,
+        6320,
+        6008,
+        6136
+      ]
+    },
+    "emit_with_probe_ns": {
+      "max": 412763,
+      "median": 370718,
+      "min": 303920,
+      "samples": [
+        370718,
+        303920,
+        412413,
+        412763,
+        360816
+      ]
+    },
+    "first_peak_phases": [
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit"
+    ],
+    "hwm_decrease_count": {
+      "max": 0,
+      "median": 0,
+      "min": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "lower_with_probe_ns": {
+      "max": 5471039,
+      "median": 4660546,
+      "min": 3621987,
+      "samples": [
+        4465172,
+        5471039,
+        4920227,
+        4660546,
+        3621987
+      ]
+    },
+    "max_rss_anon_kib": {
+      "max": 1396,
+      "median": 1372,
+      "min": 1296,
+      "samples": [
+        1296,
+        1372,
+        1320,
+        1388,
+        1396
+      ]
+    },
+    "max_rss_file_kib": {
+      "max": 5340,
+      "median": 5148,
+      "min": 5028,
+      "samples": [
+        5148,
+        5212,
+        5340,
+        5028,
+        5092
+      ]
+    },
+    "max_sampled_rss_kib": {
+      "max": 6660,
+      "median": 6488,
+      "min": 6416,
+      "samples": [
+        6444,
+        6584,
+        6660,
+        6416,
+        6488
+      ]
+    },
+    "parse_and_input_ns": {
+      "max": 6278279,
+      "median": 5519922,
+      "min": 4976042,
+      "samples": [
+        5095843,
+        5519922,
+        4976042,
+        5582046,
+        6278279
+      ]
+    },
+    "peak_encoded_batch_bytes": {
+      "max": 127076,
+      "median": 127076,
+      "min": 127076,
+      "samples": [
+        127076,
+        127076,
+        127076,
+        127076,
+        127076
+      ]
+    },
+    "peak_sampled_hwm_kib": {
+      "max": 6660,
+      "median": 6488,
+      "min": 6416,
+      "samples": [
+        6444,
+        6584,
+        6660,
+        6416,
+        6488
+      ]
+    },
+    "plan_ns": {
+      "max": 58879,
+      "median": 46039,
+      "min": 44837,
+      "samples": [
+        49365,
+        45308,
+        46039,
+        58879,
+        44837
+      ]
+    },
+    "policy": "b1",
+    "retained_code_capacity_peak": {
+      "max": 24150,
+      "median": 24150,
+      "min": 24150,
+      "samples": [
+        24150,
+        24150,
+        24150,
+        24150,
+        24150
+      ]
+    },
+    "retained_code_len_peak": {
+      "max": 12183,
+      "median": 12183,
+      "min": 12183,
+      "samples": [
+        12183,
+        12183,
+        12183,
+        12183,
+        12183
+      ]
+    },
+    "scope": "entry-filtered",
+    "selected_worker_sum": {
+      "max": 54,
+      "median": 54,
+      "min": 54,
+      "samples": [
+        54,
+        54,
+        54,
+        54,
+        54
+      ]
+    },
+    "total_instrumented_ns": {
+      "max": 12216741,
+      "median": 11713762,
+      "min": 10771691,
+      "samples": [
+        10771691,
+        12216741,
+        11713762,
+        11793853,
+        11200630
+      ]
+    }
+  },
+  {
+    "after_commit_hwm_kib": {
+      "max": 10440,
+      "median": 10396,
+      "min": 10080,
+      "samples": [
+        10156,
+        10396,
+        10408,
+        10440,
+        10080
+      ]
+    },
+    "after_lower_hwm_kib": {
+      "max": 10440,
+      "median": 10396,
+      "min": 10080,
+      "samples": [
+        10156,
+        10396,
+        10408,
+        10440,
+        10080
+      ]
+    },
+    "batch_count": {
+      "max": 6,
+      "median": 6,
+      "min": 6,
+      "samples": [
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    "before_lower_hwm_kib": {
+      "max": 6012,
+      "median": 5964,
+      "min": 5944,
+      "samples": [
+        6012,
+        5960,
+        6008,
+        5944,
+        5964
+      ]
+    },
+    "commit_probe_ns": {
+      "max": 714068,
+      "median": 246593,
+      "min": 158299,
+      "samples": [
+        287815,
+        158299,
+        174463,
+        714068,
+        246593
+      ]
+    },
+    "diagnostic_wait4_elapsed_ns": {
+      "max": 112703769,
+      "median": 42850353,
+      "min": 39774801,
+      "samples": [
+        39774801,
+        42767865,
+        42850353,
+        112703769,
+        44007987
+      ]
+    },
+    "diagnostic_wait4_peak_kib": {
+      "max": 10440,
+      "median": 10396,
+      "min": 10080,
+      "samples": [
+        10156,
+        10396,
+        10408,
+        10440,
+        10080
+      ]
+    },
+    "emit_with_probe_ns": {
+      "max": 49326399,
+      "median": 6304438,
+      "min": 3448906,
+      "samples": [
+        3448906,
+        6304438,
+        4121912,
+        49326399,
+        6562790
+      ]
+    },
+    "first_peak_phases": [
+      "after_lower_batch",
+      "after_lower_batch",
+      "after_lower_batch",
+      "after_lower_batch",
+      "after_lower_batch"
+    ],
+    "hwm_decrease_count": {
+      "max": 1,
+      "median": 1,
+      "min": 1,
+      "samples": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "lower_with_probe_ns": {
+      "max": 45539410,
+      "median": 24077686,
+      "min": 23656632,
+      "samples": [
+        24171473,
+        24077686,
+        24031635,
+        45539410,
+        23656632
+      ]
+    },
+    "max_rss_anon_kib": {
+      "max": 4944,
+      "median": 4884,
+      "min": 4696,
+      "samples": [
+        4884,
+        4696,
+        4884,
+        4944,
+        4716
+      ]
+    },
+    "max_rss_file_kib": {
+      "max": 5280,
+      "median": 5216,
+      "min": 5152,
+      "samples": [
+        5216,
+        5216,
+        5280,
+        5152,
+        5216
+      ]
+    },
+    "max_sampled_rss_kib": {
+      "max": 10164,
+      "median": 10096,
+      "min": 9912,
+      "samples": [
+        10100,
+        9912,
+        10164,
+        10096,
+        9932
+      ]
+    },
+    "parse_and_input_ns": {
+      "max": 6454803,
+      "median": 5459711,
+      "min": 4961329,
+      "samples": [
+        4961329,
+        5078536,
+        5982040,
+        6454803,
+        5459711
+      ]
+    },
+    "peak_encoded_batch_bytes": {
+      "max": 127076,
+      "median": 127076,
+      "min": 127076,
+      "samples": [
+        127076,
+        127076,
+        127076,
+        127076,
+        127076
+      ]
+    },
+    "peak_sampled_hwm_kib": {
+      "max": 10440,
+      "median": 10396,
+      "min": 10080,
+      "samples": [
+        10156,
+        10396,
+        10408,
+        10440,
+        10080
+      ]
+    },
+    "plan_ns": {
+      "max": 5660886,
+      "median": 4969262,
+      "min": 4706064,
+      "samples": [
+        4706064,
+        4969262,
+        5611720,
+        5660886,
+        4871334
+      ]
+    },
+    "policy": "b2",
+    "retained_code_capacity_peak": {
+      "max": 1883472,
+      "median": 1883472,
+      "min": 1883472,
+      "samples": [
+        1883472,
+        1883472,
+        1883472,
+        1883472,
+        1883472
+      ]
+    },
+    "retained_code_len_peak": {
+      "max": 1191361,
+      "median": 1191361,
+      "min": 1191361,
+      "samples": [
+        1191361,
+        1191361,
+        1191361,
+        1191361,
+        1191361
+      ]
+    },
+    "scope": "full-module",
+    "selected_worker_sum": {
+      "max": 30,
+      "median": 30,
+      "min": 30,
+      "samples": [
+        30,
+        30,
+        30,
+        30,
+        30
+      ]
+    },
+    "total_instrumented_ns": {
+      "max": 110566908,
+      "median": 41568910,
+      "min": 38364578,
+      "samples": [
+        38364578,
+        41568910,
+        40877445,
+        110566908,
+        42279056
+      ]
+    }
+  },
+  {
+    "after_commit_hwm_kib": {
+      "max": 6660,
+      "median": 6484,
+      "min": 6340,
+      "samples": [
+        6484,
+        6560,
+        6340,
+        6476,
+        6660
+      ]
+    },
+    "after_lower_hwm_kib": {
+      "max": 6528,
+      "median": 6416,
+      "min": 6208,
+      "samples": [
+        6416,
+        6492,
+        6208,
+        6344,
+        6528
+      ]
+    },
+    "batch_count": {
+      "max": 6,
+      "median": 6,
+      "min": 6,
+      "samples": [
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    "before_lower_hwm_kib": {
+      "max": 6004,
+      "median": 5844,
+      "min": 5604,
+      "samples": [
+        5764,
+        5876,
+        5604,
+        5844,
+        6004
+      ]
+    },
+    "commit_probe_ns": {
+      "max": 249356,
+      "median": 118348,
+      "min": 114042,
+      "samples": [
+        223237,
+        118348,
+        114042,
+        249356,
+        115214
+      ]
+    },
+    "diagnostic_wait4_elapsed_ns": {
+      "max": 13297498,
+      "median": 12418025,
+      "min": 10759376,
+      "samples": [
+        12418025,
+        10933554,
+        13297498,
+        12683736,
+        10759376
+      ]
+    },
+    "diagnostic_wait4_peak_kib": {
+      "max": 6332,
+      "median": 6144,
+      "min": 5904,
+      "samples": [
+        6144,
+        6300,
+        6068,
+        5904,
+        6332
+      ]
+    },
+    "emit_with_probe_ns": {
+      "max": 430982,
+      "median": 304309,
+      "min": 283598,
+      "samples": [
+        297860,
+        375958,
+        430982,
+        283598,
+        304309
+      ]
+    },
+    "first_peak_phases": [
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit",
+      "before_commit"
+    ],
+    "hwm_decrease_count": {
+      "max": 0,
+      "median": 0,
+      "min": 0,
+      "samples": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "lower_with_probe_ns": {
+      "max": 3600625,
+      "median": 3179899,
+      "min": 2908530,
+      "samples": [
+        3179899,
+        2908530,
+        3600625,
+        3376081,
+        3094461
+      ]
+    },
+    "max_rss_anon_kib": {
+      "max": 1348,
+      "median": 1336,
+      "min": 1328,
+      "samples": [
+        1336,
+        1348,
+        1336,
+        1328,
+        1332
+      ]
+    },
+    "max_rss_file_kib": {
+      "max": 5328,
+      "median": 5148,
+      "min": 5004,
+      "samples": [
+        5148,
+        5212,
+        5004,
+        5148,
+        5328
+      ]
+    },
+    "max_sampled_rss_kib": {
+      "max": 6660,
+      "median": 6484,
+      "min": 6340,
+      "samples": [
+        6484,
+        6560,
+        6340,
+        6476,
+        6660
+      ]
+    },
+    "parse_and_input_ns": {
+      "max": 6905845,
+      "median": 5820686,
+      "min": 5222836,
+      "samples": [
+        6366390,
+        5679183,
+        6905845,
+        5820686,
+        5222836
+      ]
+    },
+    "peak_encoded_batch_bytes": {
+      "max": 127076,
+      "median": 127076,
+      "min": 127076,
+      "samples": [
+        127076,
+        127076,
+        127076,
+        127076,
+        127076
+      ]
+    },
+    "peak_sampled_hwm_kib": {
+      "max": 6660,
+      "median": 6484,
+      "min": 6340,
+      "samples": [
+        6484,
+        6560,
+        6340,
+        6476,
+        6660
+      ]
+    },
+    "plan_ns": {
+      "max": 112520,
+      "median": 45920,
+      "min": 44227,
+      "samples": [
+        112520,
+        45208,
+        44227,
+        46631,
+        45920
+      ]
+    },
+    "policy": "b2",
+    "retained_code_capacity_peak": {
+      "max": 24150,
+      "median": 24150,
+      "min": 24150,
+      "samples": [
+        24150,
+        24150,
+        24150,
+        24150,
+        24150
+      ]
+    },
+    "retained_code_len_peak": {
+      "max": 12183,
+      "median": 12183,
+      "min": 12183,
+      "samples": [
+        12183,
+        12183,
+        12183,
+        12183,
+        12183
+      ]
+    },
+    "scope": "entry-filtered",
+    "selected_worker_sum": {
+      "max": 30,
+      "median": 30,
+      "min": 30,
+      "samples": [
+        30,
+        30,
+        30,
+        30,
+        30
+      ]
+    },
+    "total_instrumented_ns": {
+      "max": 11908066,
+      "median": 11245846,
+      "min": 9595958,
+      "samples": [
+        11245846,
+        9779072,
+        11908066,
+        11322456,
+        9595958
+      ]
+    }
+  }
+]

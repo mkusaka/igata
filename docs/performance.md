@@ -896,6 +896,107 @@ unchanged, and the longer-term objectives remain unmet.
 The selected ordinary 32-test success and deterministic tree
 matches do not resolve the performance or formal gates.
 
+### Observed Lua generation phases (instrumented diagnostic only)
+
+Because neither the worker-cap policy nor B1 or B2 satisfied the
+controlled adoption gates, a separate local compiler instrumented
+generation phases under three exact scheduler policies. Its source
+patch `e9445cd665b9c3b57d4417cee437b1881d57d488bf61f40b8a3b9ce55b2aa44c`
+was actually built from
+`0f0244d9ec7819c11d18d7df7b740c3a2b2ec6b6a0ceb6fcd18ac4e25e7786fd`,
+identical tree
+`f82e4116065d96353fb55766e17eb6ab2930df9774650f163b39b68910f89704`.
+The actual root recompile took 1m 16s. This diagnostic binary has
+SHA-256
+`d3dfe8f68f2c8246d9bc6c2362153789e5d3bec694e97713c36b8a6f8b13756e`;
+all three exact measured production-like experiment binaries and the
+older baseline binary were retained separately. The driver checks the
+source, binary and build-receipt identities.
+
+The instrumented process records `Instant` and Linux procfs memory
+snapshots before/after parsing, planning, lower-batch selection and
+execution, output emission and commit. It counts selected workers,
+encoded batch bytes and retained finished function-code string
+lengths and capacities. Retained string capacity is an allocation
+indicator, not an allocator census. No production runtime code or
+emitted source was changed; each instrumented output must match its
+exact production reference tree. The
+[diagnostic raw evidence and source patch](performance-data/b35701a0/README.md#lua-generation-phase-diagnostic)
+cover the initial failed measurement validation and the full rerun.
+
+The first attempt completed all six production reference output
+trees and the first matching diagnostic tree, then exited 1 because
+the driver incorrectly assumed sampled procfs VmHWM was monotonic.
+The first B1 full-module trace shows 7652→7456 KiB from
+after-lower to after-emit. The upstream
+[Linux v6.18 procfs source](https://github.com/torvalds/linux/blob/v6.18/fs/proc/task_mmu.c)
+computes its status high-water value using stored high water and the
+current RSS counters and documents inconsistent snapshots;
+[the official Linux man page](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html)
+also describes these counters as inaccurate. This is evidence against
+the assumed measurement invariant, not proof of the precise reason
+for this particular decrease. The failed trace remains intact.
+The second driver retained all decreases, reports only sampled
+maxima, requires the phase and required field data, and records
+wait4 resource usage for the *instrumented* process separately.
+
+Using the unchanged diagnostic binary, same seed and the full
+five-round three-policy/two-scope schedule (30 runs), all six actual
+production reference output trees and all 30 diagnostic output
+trees matched. There were 930 raw phase events, including seven
+observed VmHWM decreases in seven full-module runs (two B1 and
+five B2), none discarded. The sampled HWM and wait4 peak can differ;
+neither the instrumented phase timings nor these instrumented peak
+numbers are the official ordinary compiler performance gate.
+
+Full-module diagnostic medians (all sizes in bytes or KiB as stated):
+
+| Policy | Batches | Selected worker assignments | Peak encoded batch bytes | Retained code capacity bytes | Retained code length bytes | Max sampled anon KiB | Max sampled file KiB | Max sampled HWM KiB | Diagnostic wait4 peak KiB | Lower phase ms (instrumented) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| baseline | 3 | 27 | 258072 | 4042450 | 2430144 | 7148 | 5216 | 12444 | 11700 | 16.85 |
+| b1 | 6 | 54 | 127076 | 1883472 | 1191361 | 5560 | 5216 | 10756 | 10644 | 22.43 |
+| b2 | 6 | 30 | 127076 | 1883472 | 1191361 | 4884 | 5216 | 10396 | 10396 | 24.08 |
+
+Entry-filtered diagnostic medians:
+
+| Policy | Batches | Selected worker assignments | Peak encoded batch bytes | Retained code capacity bytes | Retained code length bytes | Max sampled anon KiB | Max sampled file KiB | Max sampled HWM KiB | Diagnostic wait4 peak KiB | Lower phase ms (instrumented) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| baseline | 3 | 27 | 258072 | 24150 | 12183 | 1480 | 5080 | 6556 | 6160 | 2.56 |
+| b1 | 6 | 54 | 127076 | 24150 | 12183 | 1372 | 5148 | 6488 | 6136 | 4.66 |
+| b2 | 6 | 30 | 127076 | 24150 | 12183 | 1336 | 5148 | 6484 | 6144 | 3.18 |
+
+The actual batch lengths match the earlier static schedule model.
+Full-module peak retained capacity falls from 4,042,450 to
+1,883,472 bytes, with the maximum per-batch slack (capacity minus
+length) declining from 1,612,306 to 754,576 bytes. The observed
+anonymous RSS decreases under both bounded policies, while sampled
+file-backed RSS remains around 5,216 KiB. Before lowering, median
+sampled HWM is already 5,952/5,900/5,964 KiB. Much of the measured
+RSS growth is associated with lowering and retained results; RSS
+can stay high after emission, and the sampled first peak sometimes
+occurs before commit rather than within worker execution. This
+does not establish exact allocator attribution or show that all
+capacity slack is resident/reclaimable. The diagnostic full lower
+phase is longer under the six-batch policies, but the times include
+logging and host variation. The entry-filtered policy retains only
+24,150 code-capacity bytes under all three schedules, yet additional
+batch/worker scheduling is still visible in the diagnostic times.
+
+A targeted next experiment retains the original parallelism and
+batch limits and compacts completed generated strings with meaningful
+capacity slack before retaining their results. The phase data give
+a specific testable resource hypothesis without another worker-count
+or batch-threshold search; actual allocator release and elapsed
+time must be measured, not assumed. First compare diagnostic-only
+capacity, sampled RSS and wait4 peak with equivalent output trees;
+if promising, compile an ordinary candidate and independently
+apply the original controlled numeric gates. The pre-lowering and
+file-backed footprint also makes clear that batch work alone is
+unlikely to establish the long-term 5× RSS objective on the
+520,025-byte Lua input; process footprint remains a separate
+investigation. Previously failed ordinary candidate gates and all
+raw results remain unchanged.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

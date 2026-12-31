@@ -700,16 +700,83 @@ output identities are in `verification/compare_convert_initial_evidence.json`.
 
 This is coverage of the named actual fixture dispatcher functions, not
 a proof of every generated comparison/conversion, the optimizer/whole
-compiler, or the actual native polling/link/host layers. Automatically
-deriving these annotations for arbitrary admitted typed Wasm input
-is a separate generalization effort; unsupported program shapes must
-not be silently accepted.
+compiler, or the actual native polling/link/host layers. Automatic arbitrary-input proof attachment is now a separate narrow
+typed-scalar entry point described below; unsupported program shapes
+must not be silently accepted.
 
 ```sh
 cargo build --locked --bin igata
 python3 verification/verify_compare_convert.py --igata-bin target/debug/igata \
     --verus /path/to/verus --output /tmp/igata-compare-convert
 python3 verification/check_ordinary_compare_convert.py /tmp/igata-compare-convert
+```
+
+### Automatically attaching proofs to admitted typed Wasm input
+
+`verification/verify_typed_scalar.py` admits a deliberately bounded,
+independently decoded WebAssembly binary subset, not a fixed list of
+export names. The decoder admits a module with only type, function,
+export and code sections; one-to-one named exports for 1–64 functions;
+one or two ordered i32/i64 `local.get` parameters, exactly one of
+the 30 integer compare/eqz/width-conversion operators above, and End.
+It checks canonical ULEB32 encodings, types and original body bytes.
+The opcode/section/type tables follow the official
+[WebAssembly binary instructions](https://webassembly.github.io/spec/core/binary/instructions.html),
+[modules](https://webassembly.github.io/spec/core/binary/modules.html)
+and [types](https://webassembly.github.io/spec/core/binary/types.html).
+The Python decoder and generated-code extraction are trusted, separately
+tested preparation, not themselves machine-verified implementations.
+This conservative decoder is not a general Wasm validator: even valid
+Wasm with an extra nop, an unrelated custom section, another opcode,
+additional locals, or a more general CFG is outside its current domain.
+
+Admitted bytes go through the actual compiler, then through the
+complete export/FUNC/dispatcher identity gate. Duplicate Wasm functions
+may share a generated body only when independent source body digest,
+operator, parameter and result types agree; unexpected aliasing or
+additional generated dispatchers are rejected. Contracts, loop
+invariants, source-lemma invocations and intentional value/fuel mutants
+are derived from that typed input and the real emitted Rust. The
+positive executable body remains byte-identical after ghost erasure.
+The ordinary crate is unchanged by this process; all annotations live
+in separate proof candidates. `--prepare-only` explicitly yields
+`prepared_not_verified`, never a proof claim. Unsupported input fails
+before generation with `unsupported_input` (exit 2); unfamiliar output
+shape is recorded as `generated_output_unverified` (exit 3).
+
+The independently tested decoder covers all 30 admitted opcode
+encodings and 19 unsupported or malformed controls. The fresh actual
+arbitrary-name demo uses four exports in nonregistry order:
+`CmpAlpha`, `WideLow`, `CmpBeta`, `SignedNarrow`. The two comparison
+exports independently decode to the same input type and body and
+actually share one emitted dispatcher; the module has three distinct
+generated dispatchers. Positive Verus verification discharged 36
+per-export obligations (26 when the duplicate dispatcher projection
+is counted once); all eight wrong-value/wrong-fuel mutants were
+rejected for their intended obligations. This is coverage of those
+actual generated artifact identities, not proof of 36 separate source
+functions. Four malformed generated-binding controls, the
+`prepared_not_verified` control, and the valid but unsupported extra
+instruction were also rejected/recorded independently. The same
+ordinary generated guest passed 3,264 ordinary consumer cases;
+its Cargo dependency graph is only the ordinary consumer and
+`igata-guest`. The compiler/source/runtime/dispatcher/annotation
+digests, preparation and unsupported-input receipts and proof outcomes
+are in `verification/typed_scalar_initial_evidence.json`.
+
+This entry point derives annotations automatically for arbitrary
+admitted modules; it does not prove arbitrary CFGs, all integer
+arithmetic, the complete compiler or the native runtime/host/linking
+refinement. In particular, deterministic tick fuel/state contracts
+do not discharge the separate native cancellation/deadline obligations.
+
+```sh
+python3 verification/verify_typed_scalar.py --input-wasm input.wasm \
+    --igata-bin target/debug/igata --verus /path/to/verus \
+    --output /tmp/igata-typed-scalar
+python3 verification/check_ordinary_typed_scalar.py /tmp/igata-typed-scalar
+python3 verification/verify_typed_scalar_demo.py --igata-bin target/debug/igata \
+    --verus /path/to/verus --output /tmp/igata-typed-scalar-demo
 ```
 
 ### Coverage expansion and acceptance

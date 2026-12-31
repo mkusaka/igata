@@ -1,0 +1,194 @@
+{
+  "status": "verified_local_reviewed_api_update",
+  "scope": "Exercise a deliberately reviewed local C API update; never modify recipes or publish.",
+  "compiler_sha256": "70b8364f3819de6611e34ac66b44dfdf034522590c633b87429f0e4f06417e19",
+  "original_inputs": {
+    "add.c": "d8e48b463059b17214c9ad2ed0b7dfa64c75b4d6019e173d45b10f7eba7be91a",
+    "add.h": "8e8719188d0ec32a5358c976fa2692eabc7f135e31af3e9d5ab34b2161429a8f",
+    "igata.toml": "760df2049568e5ae3afe483a19d02cd40f8f29bf87d735cb10b27f13e4d678de",
+    "igata.lock": "1eeb6e1d4c4495679d2cd6a6d8efd7e63860359da7edfb2d7c56334f7dfe47b1",
+    "smoke.rs": "404415673d8da171351fbe94990d4b00a1a43ae04dd09853fde6c75b30b39d0f"
+  },
+  "stages": {
+    "baseline_build": {
+      "args": [
+        "build",
+        "--locked",
+        "baseline/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "baseline_no_drift": {
+      "args": [
+        "api-diff",
+        "baseline/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "changed_api_diff": {
+      "args": [
+        "api-diff",
+        "changed/igata.toml"
+      ],
+      "exit": 1,
+      "log_sha256": "d083dc034aa2dc3ccf502073714892a9262432f0aa13e6f2d6c01736882dc489"
+    },
+    "changed_stale_lock": {
+      "args": [
+        "build",
+        "--locked",
+        "changed/igata.toml"
+      ],
+      "exit": 1,
+      "log_sha256": "a83d20ffcfa624383b3445c80fb99e9214b3de85681cffecaf7a1dce5ad1605f"
+    },
+    "reviewed_build": {
+      "args": [
+        "build",
+        "changed/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "reviewed_no_drift": {
+      "args": [
+        "api-diff",
+        "changed/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "reviewed_generate": {
+      "args": [
+        "generate",
+        "changed/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "reviewed_test": {
+      "args": [
+        "test",
+        "--locked",
+        "changed/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "a7f83257093e7a700391fdb1a041fb8b687796f5039a4182a1f8ac9feb9e17d0"
+    },
+    "reviewed_package": {
+      "args": [
+        "package",
+        "--locked",
+        "changed/igata.toml"
+      ],
+      "exit": 0,
+      "log_sha256": "2e12afce3df87f8ba5bf0c2af269ad96f7ba30cf5ec42b392d500b323f1e4260"
+    }
+  },
+  "drift_markers": [
+    "+ FunctionDecl:increment",
+    "- FunctionDecl:status",
+    "~ FunctionDecl:scale"
+  ],
+  "baseline_lock_sha256": "1eeb6e1d4c4495679d2cd6a6d8efd7e63860359da7edfb2d7c56334f7dfe47b1",
+  "reviewed_inputs": {
+    "add.c": "5bf93ce405dac2c0acb963b413a7a199bbe87120b8ceea8392d8c38de928d3de",
+    "add.h": "248ae27069710a8082c0da530ce06098d3bcea4262bf2820c2c75921b037ea1e",
+    "igata.toml": "3af4c496386f041a66f19f7361d5d4bd723450232665aac41fa16fd408d03691",
+    "igata.lock": "3a1b3cc78e5a42bc1cd9be861a13a16bc5a409b21a086b337704c6d56e7a1722",
+    "smoke.rs": "7791c5913353523e04249e91134d79c1e93d62f0e3593e6e67eeba8485b13129",
+    "api.json": "130a5afc3cc3e737938f3fdd8811e56793e8a3881c69725e46fad6a1dc38504b"
+  },
+  "reviewed_wasm_sha256": "481eb0973ca6124a6c1bcd47bb9757df5b1d3d5e20d8a8f75ec192bbefd0fdd7",
+  "regenerated_crate": {
+    ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "Cargo.toml": "8200ea14abc5382918a6ccf58a60ccf2ef5401ef2a29dc74fbb783b0d94ad8f6",
+    "LICENSE-IGATA": "d8038145848be6c16ccb477c74171a9fd1e6fc49af2146e3e06e2b572cb206dd",
+    "api.json": "130a5afc3cc3e737938f3fdd8811e56793e8a3881c69725e46fad6a1dc38504b",
+    "bom.cdx.json": "4563c98f217dad93ef295dda22d371b6b4bdbc6aafe9ad6c81f318221f975a84",
+    "igata.lock": "3a1b3cc78e5a42bc1cd9be861a13a16bc5a409b21a086b337704c6d56e7a1722",
+    "src/bindings.rs": "41023bcc14d1f74e47dbf28e9587cdd00957846297eb1c33dee79a168c5f712c",
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "src/lib.rs": "28c76ed7a51aafad3d860444cf8dcbdd765967ef2ffbd5c503da27cc6b5d7c70",
+    "src/part0.rs": "828731562bb97d119e2651577cdfd721c24000e10e51ccab14a48f55a170d71b",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+    "tests/recipe_0.rs": "7791c5913353523e04249e91134d79c1e93d62f0e3593e6e67eeba8485b13129"
+  },
+  "package_sha256": "fd3ae98284072b2bb9cc8bab3e9522e7b5cbb645dc3d711c6547fd2135ea36ed",
+  "package_members": [
+    "igata-add-0.1.0/Cargo.lock",
+    "igata-add-0.1.0/Cargo.toml",
+    "igata-add-0.1.0/Cargo.toml.orig",
+    "igata-add-0.1.0/LICENSE-IGATA",
+    "igata-add-0.1.0/api.json",
+    "igata-add-0.1.0/bom.cdx.json",
+    "igata-add-0.1.0/igata.lock",
+    "igata-add-0.1.0/src/bindings.rs",
+    "igata-add-0.1.0/src/component_state.rs",
+    "igata-add-0.1.0/src/fibers.rs",
+    "igata-add-0.1.0/src/gc.rs",
+    "igata-add-0.1.0/src/lib.rs",
+    "igata-add-0.1.0/src/part0.rs",
+    "igata-add-0.1.0/src/runtime.rs",
+    "igata-add-0.1.0/src/threads.rs",
+    "igata-add-0.1.0/src/wasi.rs",
+    "igata-add-0.1.0/tests/recipe_0.rs"
+  ],
+  "actual_generated_test": {
+    "passed": 1,
+    "failed": 0,
+    "export_invocations": 3
+  },
+  "compiler_source_revision": "a3b1222f353e9a59f28e9a7abd9e70f8f360c6e44c18e2bd07f4bc983b66cb48",
+  "toolchain": "Linux x86_64, Rust/Cargo 1.101.0, mold 3.1.0, WASI SDK 35/Clang 23.1.6",
+  "runner_sha256": "daec2f0e8f29771bd1dc8631b5686874caae40a0e4833f9f96c21fecc17d0748",
+  "first_manual_attempt": {
+    "same_reviewed_inputs": true,
+    "identical_complete_package": true,
+    "check_interruption": "first shell assertion expected bare names; actual qualified names observed and exact comparison corrected before successful continuation",
+    "stages": {
+      "baseline_build": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "baseline_no_drift": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "changed_api_diff": {
+        "exit": 1,
+        "log_sha256": "d083dc034aa2dc3ccf502073714892a9262432f0aa13e6f2d6c01736882dc489"
+      },
+      "changed_stale_lock": {
+        "exit": 1,
+        "log_sha256": "a83d20ffcfa624383b3445c80fb99e9214b3de85681cffecaf7a1dce5ad1605f"
+      },
+      "reviewed_build": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "reviewed_no_drift": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "reviewed_generate": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "reviewed_test": {
+        "exit": 0,
+        "log_sha256": "9dfc57954c4546cb41109ff3fb0f6f44e3f87c4fe4b03ff8a509fdc0022ed837"
+      },
+      "reviewed_package": {
+        "exit": 0,
+        "log_sha256": "cb92ea5a3ca0f4e5b133bde94e5a6c61d31e43c3d535b7740154af7087835ec3"
+      }
+    }
+  }
+}

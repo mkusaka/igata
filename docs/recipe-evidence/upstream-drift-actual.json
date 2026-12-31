@@ -1,0 +1,51 @@
+{
+  "status": "verified_readonly_drift_detection",
+  "checked_at_utc": "2026-12-31T15:46:04Z",
+  "scope": "Public repository HEAD read only; differences do not imply an available release or fix. No source pin or production release changed.",
+  "compiler_sha256": "70b8364f3819de6611e34ac66b44dfdf034522590c633b87429f0e4f06417e19",
+  "monitor_sha256": "9eb87229d1b99c87d56c73fd3b5c5b913a534cff18d814baea6ce525fd841ae0",
+  "monitor_report_sha256": "500810770455e7729611590a16cf1d89f62f5870a6bc189f1dd4563136c15dd8",
+  "offline_unit_tests": {
+    "passed": 3,
+    "failed": 0,
+    "log_sha256": "372ee57a30b8a8b17bb056a0814266786a922da7dcf4139f4f9a2457745d6424"
+  },
+  "rows": [
+    {
+      "recipe": "lua",
+      "repository": "lua/lua",
+      "pin": "1ab3208a1fceb12fca8f24ba57d6e13c5bff15e3",
+      "head": "497ac3a1fabc2555467a9ff71d17c15e48942162",
+      "status": "differs",
+      "cli_exit": 1,
+      "cli_log_sha256": "b9f4655d72b559abde96197e23e8abb12fe6bd56d74b8c0fa39cae5dbbb63f31"
+    },
+    {
+      "recipe": "sqlite",
+      "repository": "sqlite/sqlite",
+      "pin": "3cd92ce875fd4e5601e535c35fef33494a6684e3",
+      "head": "29f99a55190b1bc5d507c00c45ae2c93945a045e",
+      "status": "differs",
+      "cli_exit": 1,
+      "cli_log_sha256": "e07f470b5e1b124ae78c267776e010df004fa05ec5a232faf93c80133d8fd2e1"
+    },
+    {
+      "recipe": "sqlite-memory",
+      "repository": "sqlite/sqlite",
+      "pin": "3cd92ce875fd4e5601e535c35fef33494a6684e3",
+      "head": "29f99a55190b1bc5d507c00c45ae2c93945a045e",
+      "status": "differs",
+      "cli_exit": 1,
+      "cli_log_sha256": "78b1a13fc38a48ac668eb20e54639b64b552a8199ca0c661287afaadaf0f0b41"
+    },
+    {
+      "recipe": "zlib",
+      "repository": "madler/zlib",
+      "pin": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+      "head": "3a4e51569cbdf19726935cd308e69d395d051935",
+      "status": "differs",
+      "cli_exit": 1,
+      "cli_log_sha256": "c25b036c7b0736b80f35b2cb817d9270e95a0b8e2963722cc52cf563b44558d8"
+    }
+  ]
+}

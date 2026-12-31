@@ -1,0 +1,258 @@
+diff --git a/src/generation_probe.rs b/src/generation_probe.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..296d3b2d63432fb66822df5620e56ebceb1eb6c98c6f1a911210028e0ca34e70
+--- /dev/null
++++ b/src/generation_probe.rs
+@@ -0,0 +1,77 @@
++//! Local diagnostic-only generation probe. Not a production compiler feature.
++//! Procfs snapshots perturb execution and are not official benchmark timing.
++use serde_json::{Value, json};
++use std::time::Instant;
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++pub(super) enum Policy {
++    Baseline,
++    B1,
++    B2,
++}
++
++impl Policy {
++    fn name(self) -> &'static str {
++        match self {
++            Self::Baseline => "baseline",
++            Self::B1 => "b1",
++            Self::B2 => "b2",
++        }
++    }
++}
++
++pub(super) struct Probe {
++    start: Instant,
++    policy: Policy,
++}
++
++impl Probe {
++    pub(super) fn new() -> crate::Res<Self> {
++        let policy = match std::env::var("IGATA_PHASE_POLICY")?.as_str() {
++            "baseline" => Policy::Baseline,
++            "b1" => Policy::B1,
++            "b2" => Policy::B2,
++            _ => return Err("IGATA_PHASE_POLICY must be baseline, b1, or b2".into()),
++        };
++        Ok(Self {
++            start: Instant::now(),
++            policy,
++        })
++    }
++
++    pub(super) fn policy(&self) -> Policy {
++        self.policy
++    }
++
++    pub(super) fn note(&self, phase: &str, batch: Option<usize>, extra: Value) {
++        let elapsed_ns = u64::try_from(self.start.elapsed().as_nanos()).unwrap_or(u64::MAX);
++        // Read procfs only outside official timing. Missing fields stay
++        // null; the diagnostic receipt must not infer them.
++        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
++        let metric = |key: &str| -> Option<u64> {
++            status.lines().find_map(|line| {
++                line.strip_prefix(key)?
++                    .split_whitespace()
++                    .next()?
++                    .parse()
++                    .ok()
++            })
++        };
++        eprintln!(
++            "IGATA_PHASE {}",
++            json!({
++                "policy": self.policy.name(),
++                "phase": phase,
++                "batch": batch,
++                "elapsed_ns": elapsed_ns,
++                "vm_rss_kib": metric("VmRSS:"),
++                "vm_hwm_kib": metric("VmHWM:"),
++                "rss_anon_kib": metric("RssAnon:"),
++                "rss_file_kib": metric("RssFile:"),
++                "rss_shmem_kib": metric("RssShmem:"),
++                "threads": metric("Threads:"),
++                "extra": extra,
++            })
++        );
++    }
++}
+diff --git a/src/lib.rs b/src/lib.rs
+index d2142044559993bd1b5c00f8c9869433d5f8cc1745323ed60e135ad33567d07d..5e60bb1c854658ab08e631f1fe97f839b43eee780fa8a5431b5e84d7b9a78230 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -26,0 +27 @@ pub use reflect::interface;
++mod generation_probe;
+@@ -672,0 +674,2 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    let probe = generation_probe::Probe::new()?;
++    probe.note("emit_start", None, serde_json::json!({}));
+@@ -701,0 +705,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note(
++        "after_input_read",
++        None,
++        serde_json::json!({"input_bytes": bytes.len()}),
++    );
+@@ -746,0 +755,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note(
++        "after_module_parse",
++        None,
++        serde_json::json!({"body_count": bodies.len(), "func_count": m.funcs.len()}),
++    );
+@@ -759,0 +773 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    probe.note("after_private_validation", None, serde_json::json!({}));
+@@ -824 +838 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
+-        partition::LoweringSchedule::new(
++        partition::LoweringSchedule::with_policy(
+@@ -827,0 +842 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++            probe.policy(),
+@@ -831,0 +847,6 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    let (jobs, body_cap, encoded_cap) = schedule.limits();
++    probe.note(
++        "schedule",
++        None,
++        serde_json::json!({"jobs": jobs, "body_cap": body_cap, "encoded_cap": encoded_cap}),
++    );
+@@ -1263,0 +1285 @@ native-simd=[]
++    probe.note("before_plan", None, serde_json::json!({"root_capacity": root.capacity(), "support_capacity": support.capacity()}));
+@@ -1264,0 +1287,5 @@ native-simd=[]
++    probe.note(
++        "after_plan",
++        None,
++        serde_json::json!({"live": plan.iter().flatten().count()}),
++    );
+@@ -1353,0 +1381,5 @@ native-simd=[]
++    probe.note(
++        "before_lower_all",
++        None,
++        serde_json::json!({"body_count": bodies.len()}),
++    );
+@@ -1373,0 +1406 @@ native-simd=[]
++    let mut probe_batch = 0usize;
+@@ -1375,7 +1408,15 @@ native-simd=[]
+-        let outputs = partition::lower_batch(&mut iter, schedule, |(f, b)| {
+-            let operator_capacity = operator_counts[f.index as usize];
+-            if plan[f.index as usize] != Some(f.index as usize) {
+-                if m.relaxed_dead_code {
+-                    lower::lower(&m, f, b, &bytes, false, operator_capacity)?;
+-                } else {
+-                    f.into_validator(Default::default()).validate(&b)?;
++        probe.note(
++            "before_lower_batch",
++            Some(probe_batch),
++            serde_json::json!({"remaining": iter.len()}),
++        );
++        let outputs =
++            partition::lower_batch(&mut iter, schedule, &probe, probe_batch, |(f, b)| {
++                let operator_capacity = operator_counts[f.index as usize];
++                if plan[f.index as usize] != Some(f.index as usize) {
++                    if m.relaxed_dead_code {
++                        lower::lower(&m, f, b, &bytes, false, operator_capacity)?;
++                    } else {
++                        f.into_validator(Default::default()).validate(&b)?;
++                    }
++                    return Ok(lower::Lowered::default());
+@@ -1383,4 +1424,21 @@ native-simd=[]
+-                return Ok(lower::Lowered::default());
+-            }
+-            lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)
+-        })?;
++                lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)
++            })?;
++        let (retained_len, retained_capacity) =
++            outputs.iter().fold((0usize, 0usize), |sum, lowered| {
++                std::iter::once(&lowered.function)
++                    .chain(lowered.shared_leaf.iter())
++                    .chain(lowered.groups.iter())
++                    .fold(sum, |(len, capacity), text| {
++                        (
++                            len.saturating_add(text.len()),
++                            capacity.saturating_add(text.capacity()),
++                        )
++                    })
++            });
++        probe.note(
++            "after_lower_batch",
++            Some(probe_batch),
++            serde_json::json!({
++            "result_count": outputs.len(), "retained_code_len": retained_len,
++            "retained_code_capacity": retained_capacity}),
++        );
+@@ -1442,0 +1501,10 @@ native-simd=[]
++        probe.note(
++            "after_emit_batch",
++            Some(probe_batch),
++            serde_json::json!({
++            "remaining": iter.len(), "root_capacity": root.capacity(),
++            "support_capacity": support.capacity(), "dispatch_capacity": dispatchers.capacity(),
++            "file_count": file_sizes.len(),
++            "pending_part_bytes": buffers.iter().flatten().map(|part| part.len).sum::<usize>()}),
++        );
++        probe_batch += 1;
+@@ -1443,0 +1512,5 @@ native-simd=[]
++    probe.note(
++        "after_lower_all",
++        None,
++        serde_json::json!({"batch_count": probe_batch}),
++    );
+@@ -1562,0 +1636,5 @@ native-simd=[]
++    probe.note(
++        "before_commit",
++        None,
++        serde_json::json!({"file_count": files.len()}),
++    );
+@@ -1563,0 +1642,5 @@ native-simd=[]
++    probe.note(
++        "after_commit",
++        None,
++        serde_json::json!({"file_count": files.len()}),
++    );
+diff --git a/src/partition.rs b/src/partition.rs
+index b27375d5d8305d89302f8d2dae83d6b5a22b51db0fc1a7ad758670ca2b62afaa..86a5c5371798b08ce376ebd688a23f1cf5d50f1c0975e8b81b5547b186688645 100644
+--- a/src/partition.rs
++++ b/src/partition.rs
+@@ -16,0 +17,14 @@ impl LoweringSchedule {
++        Self::with_policy(
++            requested,
++            available,
++            encoded_body_bytes,
++            crate::generation_probe::Policy::B2,
++        )
++    }
++
++    pub(super) fn with_policy(
++        requested: usize,
++        available: usize,
++        encoded_body_bytes: usize,
++        policy: crate::generation_probe::Policy,
++    ) -> Self {
+@@ -22,4 +36,7 @@ impl LoweringSchedule {
+-        if requested == 0 && (SMALL_MIN..=SMALL_MAX).contains(&encoded_body_bytes) {
+-            // Keep B1's independent live-state caps while separately testing
+-            // a five-worker ceiling in the same automatic size window.
+-            jobs = jobs.min(5);
++        if requested == 0
++            && (SMALL_MIN..=SMALL_MAX).contains(&encoded_body_bytes)
++            && policy != crate::generation_probe::Policy::Baseline
++        {
++            if policy == crate::generation_probe::Policy::B2 {
++                jobs = jobs.min(5);
++            }
+@@ -34,0 +52,4 @@ impl LoweringSchedule {
++
++    pub(super) fn limits(self) -> (usize, usize, usize) {
++        (self.jobs, self.max_bodies, self.max_encoded_bytes)
++    }
+@@ -211,0 +233,2 @@ pub(super) fn lower_batch<'a>(
++    probe: &crate::generation_probe::Probe,
++    batch_index: usize,
+@@ -220,0 +244,6 @@ pub(super) fn lower_batch<'a>(
++    probe.note(
++        "batch_selected",
++        Some(batch_index),
++        serde_json::json!({"body_count": sizes.len(), "encoded_bytes": bytes,
++            "workers": workers, "max_body_bytes": sizes.iter().copied().max().unwrap_or(0)}),
++    );

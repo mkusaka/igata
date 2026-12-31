@@ -1,0 +1,6 @@
+{"bytes": 4955947, "files": 16, "policy": "baseline", "scope": "full-module", "sha256": "b2d848377ac0f137fcfd56f057acb77e754c965944c7de79aba8e08ddd5b8583"}
+{"bytes": 241698, "files": 11, "policy": "baseline", "scope": "entry-filtered", "sha256": "5caaad2332d070bc0eecb94eeaefe43213e667bd6f440398254e88ee9f0ae0ab"}
+{"bytes": 4955947, "files": 16, "policy": "b1", "scope": "full-module", "sha256": "b2d848377ac0f137fcfd56f057acb77e754c965944c7de79aba8e08ddd5b8583"}
+{"bytes": 241698, "files": 11, "policy": "b1", "scope": "entry-filtered", "sha256": "5caaad2332d070bc0eecb94eeaefe43213e667bd6f440398254e88ee9f0ae0ab"}
+{"bytes": 4955947, "files": 16, "policy": "b2", "scope": "full-module", "sha256": "b2d848377ac0f137fcfd56f057acb77e754c965944c7de79aba8e08ddd5b8583"}
+{"bytes": 241698, "files": 11, "policy": "b2", "scope": "entry-filtered", "sha256": "5caaad2332d070bc0eecb94eeaefe43213e667bd6f440398254e88ee9f0ae0ab"}
