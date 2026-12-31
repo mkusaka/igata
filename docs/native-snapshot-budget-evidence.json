@@ -1,0 +1,176 @@
+{
+  "status": "verified_actual_native_snapshot_and_import_budget_tests",
+  "scope": "Exact tests/snapshot.rs and tests/import_budget.rs with the actual compiled current production library and embedded snapshot implementation. Fixed native imported-alias concurrency fixture and exact state/limit/copy-on-write checks. Not all shared scheduler refinement or general large-guest/host resource proof.",
+  "compiler_source_revision": "074f26c4c60d3417d502a96dc2abee67a41b585118917f475de26727f06acb29",
+  "main_source_identity_revision": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+  "toolchain": "Linux x86_64 Rust 1.101.0, actual root release library linked thin-LTO opt3 codegen-units1, mold3.1.0 offline",
+  "actual_passed": 14,
+  "actual_failed": 0,
+  "actual_ignored": 0,
+  "replay_script_sha256": "56b7c12704c92ae8117d75c49c849b713366df0838d832b2feff2a2abd450f87",
+  "cases": {
+    "snapshot": {
+      "case": "snapshot",
+      "status": "actual_pass",
+      "source_sha256": "76ee16da909fb696e16f24f78494773c9fa3e8c5570931e22144ccc865d91d2e",
+      "source_file": "tests/snapshot.rs",
+      "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+      "linked_libigata_sha256": "24da03ffc9fdb3abde8d66950c7c44e24f70db7fb794d1f11c8d0b3b773d2058",
+      "test_binary_sha256": "617115145978fd9f3cbd823c78c40c6282a9845ff0418909940ffd61dcc5e8da",
+      "pass": 12,
+      "fail": 0,
+      "ignored": 0,
+      "log_sha256": "d8b0179856fb6cdf5d995dd46383b6d8b93393319bc483753f859c769d7cb996",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compile_stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compile_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "raw_case_receipt_sha256": "5a5ab95d58c3806530376725c4e7453bf41f7925d7561b44ca8aca4e21e1f710",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 5.530192641999747,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4384174080,
+        "min_ram_available": 7813959680,
+        "max_scratch_bytes": 5947392
+      },
+      "names": [
+        "checkpoint_covers_memory_globals_tables_segments_and_streams",
+        "cloned_checkpoints_copy_private_state_only_on_mutation",
+        "consuming_one_of_two_snapshots_isolates_writes_and_preserves_shared_memory",
+        "consuming_round_trip_allows_a_non_clone_host",
+        "empty_buffer_access_keeps_the_checkpoint_shared",
+        "fork_is_isolated_but_shares_cancellation",
+        "oversized_restore_fails_atomically",
+        "primary_growth_accounts_for_all_private_memories",
+        "restore_keeps_live_absolute_deadline",
+        "restore_preserves_live_request_cancellation",
+        "restore_rejects_saved_table_and_heap_above_live_limits",
+        "restored_imported_memory_growth_obeys_live_page_limit"
+      ]
+    },
+    "import_budget": {
+      "case": "import_budget",
+      "status": "actual_pass",
+      "source_sha256": "10014c5949e5257a1821ac43d4c6aeadf9cfa5777bf9274d173603e0a24cd88a",
+      "source_file": "tests/import_budget.rs",
+      "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+      "linked_libigata_sha256": "24da03ffc9fdb3abde8d66950c7c44e24f70db7fb794d1f11c8d0b3b773d2058",
+      "test_binary_sha256": "1c224851dd2efdf007f406425db4e5fde4bcf938779eeba5228771a868bced17",
+      "pass": 2,
+      "fail": 0,
+      "ignored": 0,
+      "log_sha256": "bf4c0860732b6c77b6d778a9862c6cbace0ac36f598b3b33bab96ef206559a5a",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compile_stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "compile_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "raw_case_receipt_sha256": "f5ad36dcba9313e8c065aaa04913739ffb5d2238e6cb2c93b6f0d5279605ac27",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 4.0332962539978325,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4378415104,
+        "min_ram_available": 7856685056,
+        "max_scratch_bytes": 5742592
+      },
+      "names": [
+        "an_alias_reserves_one_growth_delta_per_index_until_the_last_instance_drops",
+        "competing_host_buffers_respect_the_shared_guest_budget_in_reverse_index_order"
+      ]
+    }
+  },
+  "snapshot_cost_microbenchmark": {
+    "case": "snapshot_cost",
+    "status": "actual_pass",
+    "source_sha256": "6bc378eac6645541e71be28fa1603965f1b24b3c51bca3760be5c729df11a71b",
+    "source_file": "tests/snapshot_cost.rs",
+    "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+    "linked_libigata_sha256": "24da03ffc9fdb3abde8d66950c7c44e24f70db7fb794d1f11c8d0b3b773d2058",
+    "test_binary_sha256": "f46b7c704d252455f5b18b0acf1a86a289d0bcce04378f8c38f9c3977bcb8117",
+    "pass": 1,
+    "fail": 0,
+    "ignored": 0,
+    "log_sha256": "92afbb47adaa49efa3d82344a26d7c264e0dfb251fea05d1b6d95b259c7e294d",
+    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "compile_stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "compile_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "diagnostic_distributions": [
+      {
+        "bytes": 65536,
+        "operation": "deep_fork",
+        "samples": 101,
+        "warmups": 3,
+        "p50_ns": 1282,
+        "p95_ns": 1763,
+        "p99_ns": 2845
+      },
+      {
+        "bytes": 65536,
+        "operation": "checkpoint_clone",
+        "samples": 101,
+        "warmups": 3,
+        "p50_ns": 30,
+        "p95_ns": 30,
+        "p99_ns": 31
+      },
+      {
+        "bytes": 65536,
+        "operation": "first_write_detach",
+        "samples": 101,
+        "warmups": 3,
+        "p50_ns": 1282,
+        "p95_ns": 1823,
+        "p99_ns": 23125
+      },
+      {
+        "bytes": 4194304,
+        "operation": "deep_fork",
+        "samples": 101,
+        "warmups": 3,
+        "p50_ns": 103606,
+        "p95_ns": 214785,
+        "p99_ns": 333985
+      },
+      {
+        "bytes": 4194304,
+        "operation": "checkpoint_clone",
+        "samples": 101,
+        "warmups": 3,
+        "p50_ns": 30,
+        "p95_ns": 140,
+        "p99_ns": 330
+      },
+      {
+        "bytes": 4194304,
+        "operation": "first_write_detach",
+        "samples": 101,
+        "warmups": 3,
+        "p50_ns": 103486,
+        "p95_ns": 195936,
+        "p99_ns": 312822
+      }
+    ],
+    "scope": "Exact existing rotated-order microbenchmark. Native local test harness using embedded snapshot implementation; measured clone/fork/first write, not whole-process RSS, cross-host comparison, or complete performance acceptance.",
+    "raw_receipt_sha256": "7b97a4ea5564a28bb3c86829cc9025e0a120b25132e4c0f445c3d9fa60c8065f",
+    "guard": {
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 5.03154990999974,
+      "min_workspace_free": 4510064640,
+      "min_tmp_free": 4354793472,
+      "min_ram_available": 7812026368,
+      "max_scratch_bytes": 5791744
+    },
+    "timed_samples": 606,
+    "warmups": 18,
+    "host_note": "Sampled isolated local CPU; native source test harness, not whole-process RSS or independently repeated multi-host acceptance."
+  }
+}

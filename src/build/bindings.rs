@@ -1135,7 +1135,7 @@ mod tests {
             return_spelling("int (*(void))(int)"),
             ("int (*)(int)".into(), true)
         );
-        assert_eq!(return_spelling("int (*(int))[4]").1, false);
+        assert!(!return_spelling("int (*(int))[4]").1);
         assert_eq!(
             return_spelling("int (int (*)(int), int)"),
             ("int".into(), true)

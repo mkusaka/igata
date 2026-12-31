@@ -13,3 +13,7 @@ gh attestation verify guest.wasm --repo mkusaka/igata --signer-workflow mkusaka/
 ```
 
 Inspect the source revision and workflow identity in the verification output before relying on the artifact. The input lock constrains the example guest. Runner images and the stable compiler channel may change independently.
+
+## Local fixture evidence
+
+Two [fresh offline current-source actual locked WAT replays](recipe-evidence/wat-provenance-local.json) passed native GCD (4,096 pairs each), ordinary Cargo package verification, exact Wasm/API/recipe and Cargo lock identity, MIT notice and minimal CycloneDX subject. The complete 16-member package bytes were identical, SHA-256 bd11a9c80fe7a75680e73f105f902e25dd0ac30311c5fbb64e644b37ad74883f. The changed owned input was refused with its prior generated tree/package unchanged; altered SBOM/subject digest checks were refused. This tests the inputs and mechanism, not an issued signature or verification of a signed attestation. The manual GitHub workflow has not been dispatched for actual attestation here.

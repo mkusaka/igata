@@ -1,0 +1,118 @@
+//! Exact terminal-literal match: bounded ordinary/Kani projection over raw
+//! scalar bit patterns. The real selector's earlier tag/literal extraction
+//! and source/slot correspondence are separate obligations.
+#![allow(dead_code)]
+@REDUCTION@
+fn actual_literal(word:bool,op:u8,n:u64,left:bool,mask:u64)->Option<Reduction>{
+    use Reduction::*;
+    @PASS@
+    @LITERAL@
+}
+
+// Independent choice model, also used to establish completeness of the
+// terminal decision (including None) rather than only soundness of Some.
+fn expected_literal(word:bool,op:u8,n:u64,left:bool,mask:u64)->Option<Reduction>{
+    use Reduction::*;
+    if (op==0||op==8||op==9)&&n==0{Some(Pass{right:left,word})}
+    else if op==1&&!left&&n==0{Some(Pass{right:false,word})}
+    else if (op==2||op==7)&&n==0{Some(Constant(0))}
+    else if op==2&&n==1{Some(Pass{right:left,word})}
+    else if (op==3||op==4)&&!left&&n==1{Some(Pass{right:false,word})}
+    else if (op==5||op==6)&&!left&&(n==1||op==5&&n==mask){Some(Constant(0))}
+    else if op==7&&n==mask{Some(Pass{right:left,word})}
+    else if op==8&&n==mask{Some(Constant(mask))}
+    else if (10..=14).contains(&op)&&!left&&n&(if word{31}else{63})==0{Some(Pass{right:false,word})}
+    else if (10..=14).contains(&op)&&left&&n==0{Some(Constant(0))}
+    else{None}
+}
+fn same_decision(a:&Option<Reduction>,b:&Option<Reduction>)->bool{
+    use Reduction::*;
+    match(a,b){
+        (None,None)=>true,(Some(Constant(a)),Some(Constant(b)))=>a==b,
+        (Some(Pass{right:a,word:w}),Some(Pass{right:b,word:x}))=>a==b&&w==x,_=>false,
+    }
+}
+fn source32(op:u8,a:u32,b:u32)->Option<u64>{
+    Some(match op{
+        0=>a.wrapping_add(b),1=>a.wrapping_sub(b),2=>a.wrapping_mul(b),
+        3=>(a as i32).checked_div(b as i32)? as u32,4=>a.checked_div(b)?,
+        5=>{if b==0{return None;}(a as i32).wrapping_rem(b as i32) as u32},
+        6=>a.checked_rem(b)?,7=>a&b,8=>a|b,9=>a^b,10=>a.wrapping_shl(b),
+        11=>(a as i32).wrapping_shr(b) as u32,12=>a.wrapping_shr(b),
+        13=>a.rotate_left(b),14=>a.rotate_right(b),_=>return None,
+    }as u64)
+}
+fn source64(op:u8,a:u64,b:u64)->Option<u64>{
+    Some(match op{
+        0=>a.wrapping_add(b),1=>a.wrapping_sub(b),2=>a.wrapping_mul(b),
+        3=>(a as i64).checked_div(b as i64)? as u64,4=>a.checked_div(b)?,
+        5=>{if b==0{return None;}(a as i64).wrapping_rem(b as i64) as u64},
+        6=>a.checked_rem(b)?,7=>a&b,8=>a|b,9=>a^b,10=>a.wrapping_shl(b as u32),
+        11=>(a as i64).wrapping_shr(b as u32) as u64,12=>a.wrapping_shr(b as u32),
+        13=>a.rotate_left(b as u32),14=>a.rotate_right(b as u32),_=>return None,
+    })
+}
+fn apply(rule:Reduction,l:u64,r:u64)->u64{
+    match rule{
+        Reduction::Constant(n)=>n,
+        Reduction::Pass{right,word}=>{let v=if right{r}else{l};if word{v as u32 as u64}else{v}}
+    }
+}
+fn holds(word:bool,op:u8,raw_literal:u64,left:bool,other:u64)->bool{
+    let mask=if word{u32::MAX as u64}else{u64::MAX};
+    let n=raw_literal&mask;
+    let (l,r)=if left{(n,other)}else{(other,n)};
+    let actual=actual_literal(word,op,n,left,mask);
+    if !same_decision(&actual,&expected_literal(word,op,n,left,mask)){return false;}
+    match actual{
+        None=>true,
+        Some(rule)=>{let expected=if word{source32(op,l as u32,r as u32)}else{source64(op,l,r)};
+            expected==Some(apply(rule,l,r))}
+    }
+}
+
+// Separate harnesses make the width boundary explicit. Every cover follows
+// a nonvacuous literal admission condition; negative runs preserve covers.
+#[cfg(kani)]
+fn cover_rules(word:bool,op:u8,n:u64,left:bool){
+    let mask=if word{u32::MAX as u64}else{u64::MAX};
+    let n=n&mask;
+    kani::cover!((op==0||op==8||op==9)&&n==0);
+    kani::cover!(op==1&&!left&&n==0);
+    kani::cover!((op==2||op==7)&&n==0);
+    kani::cover!(op==2&&n==1);
+    kani::cover!((op==3||op==4)&&!left&&n==1);
+    kani::cover!((op==5||op==6)&&!left&&n==1);
+    kani::cover!(op==5&&!left&&n==mask);
+    kani::cover!(op==7&&n==mask);
+    kani::cover!(op==8&&n==mask);
+    kani::cover!((10..=14).contains(&op)&&!left&&n&(if word{31}else{63})==0);
+    kani::cover!((10..=14).contains(&op)&&left&&n==0);
+    kani::cover!(op==3&&!left&&n==0); // deliberate nonadmission
+}
+#[cfg(kani)]
+#[kani::proof]
+fn prove_terminal_literal32(){
+    let op=kani::any::<u8>()%15;let n:u64=kani::any();let left:bool=kani::any();let other:u64=kani::any();
+    cover_rules(true,op,n,left);
+    kani::assert(holds(true,op,n,left,other),"igata_optimizer_terminal_literal");
+}
+#[cfg(kani)]
+#[kani::proof]
+fn prove_terminal_literal64(){
+    let op=kani::any::<u8>()%15;let n:u64=kani::any();let left:bool=kani::any();let other:u64=kani::any();
+    cover_rules(false,op,n,left);
+    kani::assert(holds(false,op,n,left,other),"igata_optimizer_terminal_literal");
+}
+
+#[cfg(test)]
+#[test]
+fn ordinary_wiring(){
+    let values=[0u64,1,2,15,16,31,32,63,64,0x7fff_ffff,0x8000_0000,0xffff_ffff,0x1_0000_0000,
+        0x8000_0000_0000_0000,0x7fff_ffff_ffff_ffff,u64::MAX];
+    for word in [false,true]{for op in 0..15u8{for left in [false,true]{
+        for n in values{for other in values{
+            assert!(holds(word,op,n,left,other),"igata_optimizer_terminal_literal");
+        }}
+    }}}
+}

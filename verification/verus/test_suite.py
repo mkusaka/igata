@@ -27,6 +27,20 @@ def negative(path=SOURCE, line=LINE, category='postcondition not satisfied', cou
 
 
 class Checks(unittest.TestCase):
+    def test_bitcount_receipt_exact_source_and_negative_controls(self):
+        doc=json.loads((VERIFICATION/'bitcount_initial_evidence.json').read_text())['proof']
+        parent={k:doc[k] for k in ('compiler_sha256','source_export','source_artifacts','independent_semantics_sha256')}
+        parent.update(status='verified_named_typed_control_artifact',
+                      verifier_version='Version: '+run_suite.VERSION+'\nToolchain: 1.100.1-x86_64-unknown-linux-gnu')
+        parent_sha=doc['reused_source_receipt_sha256']
+        self.assertTrue(run_suite.check_bitcount_receipt(doc,parent,parent_sha))
+        self.assertFalse(run_suite.check_bitcount_receipt(doc,parent,'0'*64))
+        bad=copy.deepcopy(doc)
+        bad['operators']['i32_clz']['results']['wrong_fuel']['errors']=2
+        self.assertFalse(run_suite.check_bitcount_receipt(bad,parent,parent_sha))
+        bad=copy.deepcopy(doc);bad['operators'].pop('i64_popcnt')
+        self.assertFalse(run_suite.check_bitcount_receipt(bad,parent,parent_sha))
+
     def test_positive_requires_complete_summary(self):
         self.assertEqual(checked_summary(0, positive(), SOURCE, TEXT)['errors'], 0)
         for code, log in [(1, positive()), (None, positive()), (0, positive(MIN_SOURCE_OBLIGATIONS-1)),

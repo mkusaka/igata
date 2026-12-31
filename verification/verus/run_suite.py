@@ -60,7 +60,7 @@ ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_store.py': 'verify_typed_store_demo.py',
     'verify_typed_float.py': 'verify_typed_float_demo.py',
 }
-DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py'}
+DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py', 'verify_bitcounts.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -262,6 +262,39 @@ def check_i32_extra_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
                     return False
         return True
     except (KeyError,ValueError,TypeError,AttributeError,IndexError):
+        return False
+
+
+def check_bitcount_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
+    try:
+        names = tuple(f'i{w}_{op}' for w in (32,64) for op in ('clz','ctz','popcnt'))
+        if not (doc['status']=='verified_actual_bitcounts'
+                and parent['status']=='verified_named_typed_control_artifact'
+                and artifact_version_matches(parent,'compiler')
+                and doc['reused_source_receipt_sha256']==parent_sha
+                and all(doc[k]==parent[k] for k in ('compiler_sha256','source_export',
+                    'source_artifacts','independent_semantics_sha256'))
+                and doc['bridge_helper_sha256']==sha((VERIFICATION/'bitcount_bridge.rs.in').read_bytes())
+                and doc['independent_semantics_sha256']==sha((VERIFICATION/'wasm_semantics.rs').read_bytes())
+                and doc['source_export']['exit']==0 and doc['source_export']['errors']==0
+                and doc['source_export']['verified']>=164 and set(doc['operators'])==set(names)):
+            return False
+        for index,name in enumerate(names):
+            row=doc['operators'][name]
+            results=row['results']
+            positive=results['positive']
+            if not (row['index']==index and set(results)=={'positive','wrong_value','wrong_fuel'}
+                    and set(row['candidates'])==set(results) and len(set(row['candidates'].values()))==3
+                    and positive['exit']==0 and positive['errors']==0 and positive['verified']>=31
+                    and not positive['diagnostics'] and positive['expected_diagnostic'] is None):
+                return False
+            for mutant,hint in [('wrong_value','partial_slots(entry,x@)'),('wrong_fuel','rt.limits.fuel==entry_fuel-2')]:
+                neg=results[mutant];heading='invariant not satisfied at end of loop body'
+                if not (neg['exit']==1 and neg['errors']==1 and neg['verified']==positive['verified']-1
+                        and neg['expected_diagnostic']==[heading,hint,1] and neg['diagnostics']==[heading]):
+                    return False
+        return True
+    except (KeyError, ValueError, TypeError, AttributeError, OSError):
         return False
 
 
@@ -492,6 +525,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_bytes.rs', 182, [(VERIFICATION / 'wasm_simd_bytes_negative.rs', 10), (VERIFICATION / 'wasm_simd_state_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_integer.rs', 199, [(VERIFICATION / 'wasm_simd_integer_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_shift.rs', 220, [(VERIFICATION / 'wasm_simd_shift_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_memory.rs', 191, [(VERIFICATION / 'wasm_simd_memory_negative.rs', 10)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -759,6 +793,32 @@ def proof_suite(args: argparse.Namespace) -> int:
         record = {'status':'blocked','reason':'typed-control source proof missing'}
     receipt['artifacts'][case] = record
     success &= extra_ok
+    write_json(out/'proof-suite.json',receipt)
+    case = 'bitcounts'
+    origin = out/'typed-control'
+    target = out/case
+    bitcount_ok = False
+    if receipt['artifacts'].get('typed-control',{}).get('status') == 'pass':
+        code, log = execute([sys.executable,str(VERIFICATION/'verify_bitcounts.py'),
+                             '--source-proof',str(origin),'--igata-bin',str(args.igata_bin),
+                             '--verus',str(args.verus),'--output',str(target)],
+                            out/(case+'.log'),args.artifact_timeout)
+        path = target/'evidence.json'
+        record = {'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code == 0 and path.is_file():
+            try:
+                parent = origin/'evidence.json'
+                bitcount_ok = check_bitcount_receipt(json.loads(path.read_text()),json.loads(parent.read_text()),sha(parent.read_bytes()))
+            except (OSError,TypeError,ValueError,KeyError):
+                bitcount_ok = False
+            record['evidence_sha256'] = sha(path.read_bytes())
+        record['status'] = 'pass' if bitcount_ok else 'fail'
+        if not bitcount_ok:
+            record['reason'] = 'exact six bitcount actual dispatcher/reused-source/negative receipt mismatch'
+    else:
+        record = {'status':'blocked','reason':'typed-control source proof missing'}
+    receipt['artifacts'][case] = record
+    success &= bitcount_ok
     write_json(out/'proof-suite.json',receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
@@ -1070,6 +1130,28 @@ def ordinary_suite(args: argparse.Namespace) -> int:
         record['status'] = 'pass' if ok else 'fail'
     else:
         record = {'status':'blocked','reason':'additional i32 actual proof missing'}
+    receipt['cases'][case] = record
+    success &= ok
+    case = 'bitcounts'
+    path = out/case
+    ok = False
+    if previous['artifacts'].get(case,{}).get('status') == 'pass':
+        code, log = execute([sys.executable,str(VERIFICATION/'check_ordinary_bitcounts.py'),str(path)],
+                            out/(case+'-ordinary.log'),args.artifact_timeout)
+        evidence = path/'ordinary-evidence.json'
+        record = {'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code == 0 and evidence.is_file():
+            try:
+                doc = json.loads(evidence.read_text()); proof = json.loads((path/'evidence.json').read_text())
+                ok = (doc['exit']==0 and doc['total_cases']==9720 and doc['cases']=={k:1620 for k in proof['operators']}
+                      and len(doc['test_values'])==135 and doc['ordinary_tree_packages']==['bitcount-consumer','igata-guest']
+                      and doc['ordinary_generated_hashes']==proof['ordinary_generated_hashes'] and doc['raw_and_typed_native_apis'] is True)
+            except (ValueError,TypeError,OSError,KeyError):
+                ok = False
+            record['evidence_sha256'] = sha(evidence.read_bytes())
+        record['status'] = 'pass' if ok else 'fail'
+    else:
+        record = {'status':'blocked','reason':'actual bitcount proof missing'}
     receipt['cases'][case] = record
     success &= ok
     receipt['registered_suite_passed'] = success

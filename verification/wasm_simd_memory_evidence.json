@@ -1,0 +1,83 @@
+{
+  "status": "verified_independent_simd_full_lane_splat_zero_memory",
+  "scope": "v128 full 16-byte load/store, lane load/store widths1/2/4/8, load splat1/2/4/8, zero loads4/8, checked mathematical memory32/64 effective address, exact selected bytes and unrelated state, whole-store OOB trap. Extending loads/actual runtime/emitter/whole compiler separately.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 182,
+  "base_historical_receipt": "verification/wasm_simd_bytes_evidence.json",
+  "new_verified_obligations": 9,
+  "execution_note": "actual isolated tmpfs source and exact dependencies; canonical repo and relative actual commands",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_memory.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_memory.rs"
+    ],
+    "sha256": "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225",
+    "verified": 191,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated errors excluding aggregate abort, no timeout/unknown",
+  "negative_intended_rejections_total": 10,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_memory_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_memory_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_memory_negative.rs"
+      ],
+      "sha256": "b800a89be958a7ccec313bd73626bcccae7efd6814afc02601c94cb2507c4717",
+      "verified": 194,
+      "extra_fixture_or_witness_checks": 3,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

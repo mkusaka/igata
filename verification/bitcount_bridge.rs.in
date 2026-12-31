@@ -1,0 +1,143 @@
+// Independent scan uniqueness. Candidate count describes the first set bit
+// and the preceding zero bits within the source width.
+pub proof fn leading_unique(v:u64,w:nat,c:nat)
+    requires w<=64,c<=w,
+        c<w ==> (v>>((w-1-c) as u64))&1u64==1u64,
+        forall|j:u64| w-c<=j<w ==> #[trigger] ((v>>j)&1u64)==0u64,
+    ensures count_leading_zero(v,w)==c,
+    decreases w,
+{
+    if w>0 {
+        let top=(w-1) as u64;
+        if c==0 {
+            assert((v>>top)&1u64==1u64);
+        } else {
+            assert(w-c<=top<w);
+            assert((v>>top)&1u64==0u64);
+            leading_unique(v,(w-1) as nat,(c-1) as nat);
+        }
+    }
+}
+pub proof fn trailing_unique(v:u64,w:nat,c:nat)
+    requires w<=64,c<=w,
+        c<w ==> (v>>(c as u64))&1u64==1u64,
+        forall|j:u64| j<c ==> #[trigger] ((v>>j)&1u64)==0u64,
+    ensures count_trailing_zero(v,w)==c,
+    decreases w,
+{
+    if w>0 {
+        if c==0 {
+            assert(v>>0u64==v) by(bit_vector);
+            assert(v&1u64==1u64);
+        } else {
+            assert((v>>0u64)&1u64==0u64);
+            assert(v>>0u64==v) by(bit_vector);
+            let k=(c-1) as u64;
+            let next=v>>1u64;
+            if c<w {
+                let index=c as u64;
+                assert(k<63u64 && index==k+1 ==> ((v>>1u64)>>k)==(v>>index)) by(bit_vector);
+                assert((next>>k)&1u64==1u64);
+            }
+            assert forall|j:u64| j<c-1 implies #[trigger] ((next>>j)&1u64)==0u64 by {
+                let index=(j+1) as u64;
+                assert(j<63u64 && index==j+1 ==> ((v>>1u64)>>j)==(v>>index)) by(bit_vector);
+                assert((v>>index)&1u64==0u64);
+            };
+            trailing_unique(next,(w-1) as nat,(c-1) as nat);
+        }
+    }
+}
+pub proof fn population(v:u64,w:nat)
+    requires w<=64, v>>(w as u64)==0u64,
+    ensures count_set_bits(v,w)==nat_count_ones(v as nat),
+    decreases w,
+{
+    if w==0 {
+        assert(v>>0u64==v) by(bit_vector);
+        assert(v==0);
+    } else {
+        let shift=w as u64;
+        let k=(w-1) as u64;
+        let next=v>>1u64;
+        assert(k<64u64 && shift==k+1 ==> ((v>>1u64)>>k)==(v>>shift)) by(bit_vector);
+        population(next,(w-1) as nat);
+        assert(v/2u64==v>>1u64) by(bit_vector);
+        assert(v%2u64==v&1u64) by(bit_vector);
+        assert((v as nat)/2==next as nat);
+        assert((v as nat)%2==(v&1u64) as nat);
+        if v<2 {
+            assert(next==0);
+            assert(v<2u64 ==> v&1u64==v) by(bit_vector);
+        }
+    }
+}
+pub proof fn clz32(v:u32)
+    ensures count_leading_zero(v as u64,32)==u32_leading_zeros(v),
+{
+    axiom_u32_leading_zeros(v);
+    let c=u32_leading_zeros(v) as nat;
+    let raw=v as u64;
+    if c<32 {
+        let j=(31-c) as u32;
+        let k=j as u64;
+        assert(k<32u64 && k==j as u64 ==> (((v as u64)>>k)&1u64)==((v>>j)&1u32) as u64) by(bit_vector);
+        assert((v>>j)&1u32!=0u32);
+        assert((v>>j)&1u32<=1u32) by(bit_vector);
+    }
+    assert forall|k:u64| 32-c<=k<32 implies #[trigger] ((raw>>k)&1u64)==0u64 by {
+        let j=k as u32;
+        assert(k<32u64 && k==j as u64 ==> (((v as u64)>>k)&1u64)==((v>>j)&1u32) as u64) by(bit_vector);
+        assert((v>>j)&1u32==0u32);
+    };
+    leading_unique(raw,32,c);
+}
+pub proof fn ctz32(v:u32)
+    ensures count_trailing_zero(v as u64,32)==u32_trailing_zeros(v),
+{
+    axiom_u32_trailing_zeros(v);
+    let c=u32_trailing_zeros(v) as nat;
+    let raw=v as u64;
+    if c<32 {
+        let j=c as u32;
+        let k=j as u64;
+        assert(k<32u64 && k==j as u64 ==> (((v as u64)>>k)&1u64)==((v>>j)&1u32) as u64) by(bit_vector);
+        assert((v>>j)&1u32==1u32);
+    }
+    assert forall|k:u64| k<c implies #[trigger] ((raw>>k)&1u64)==0u64 by {
+        let j=k as u32;
+        assert(k<32u64 && k==j as u64 ==> (((v as u64)>>k)&1u64)==((v>>j)&1u32) as u64) by(bit_vector);
+        assert((v>>j)&1u32==0u32);
+    };
+    trailing_unique(raw,32,c);
+}
+pub proof fn popcnt32(v:u32)
+    ensures count_set_bits(v as u64,32)==nat_count_ones(v as nat),
+{
+    assert((v as u64)>>32u64==0u64) by(bit_vector);
+    population(v as u64,32);
+}
+pub proof fn clz64(v:u64)
+    ensures count_leading_zero(v,64)==u64_leading_zeros(v),
+{
+    axiom_u64_leading_zeros(v);
+    let c=u64_leading_zeros(v) as nat;
+    if c<64 {
+        let j=(63-c) as u64;
+        assert((v>>j)&1u64!=0u64);
+        assert((v>>j)&1u64<=1u64) by(bit_vector);
+    }
+    leading_unique(v,64,c);
+}
+pub proof fn ctz64(v:u64)
+    ensures count_trailing_zero(v,64)==u64_trailing_zeros(v),
+{
+    axiom_u64_trailing_zeros(v);
+    trailing_unique(v,64,u64_trailing_zeros(v) as nat);
+}
+pub proof fn popcnt64(v:u64)
+    ensures count_set_bits(v,64)==nat_count_ones(v as nat),
+{
+    assert(v>>64u64==0u64) by(bit_vector);
+    population(v,64);
+}

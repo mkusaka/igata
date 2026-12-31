@@ -1,0 +1,756 @@
+{
+  "status": "verified_job_level_current_source_ci_partial",
+  "run_id": 53006416003,
+  "source_revision": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "overall_conclusion": "failure",
+  "scope": "Independently fetched exact current-source Hosted job steps and decoded logs. Seven success jobs and one failed verify; no inference of skipped checks, entire proposal coverage or performance.",
+  "jobs": {
+    "portability": {
+      "job_id": 164125257458,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 49198,
+        "sha256": "6e84b7ae04bb3e4fabe53d1a25ec359d8ad7b89ab6c24a5b81111fb42ae09fc0"
+      },
+      "test_summary_counts": [],
+      "tests": [],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run sudo apt-get update -qq && sudo apt-get install -y mold",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run rustup default stable",
+          "conclusion": "success"
+        },
+        {
+          "name": "Cross-check compiler and generated Rust",
+          "conclusion": "success"
+        },
+        {
+          "name": "Check GC and continuation storage with core and alloc",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "targets": [
+        "aarch64-unknown-linux-gnu",
+        "aarch64-apple-darwin",
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-musl",
+        "aarch64-pc-windows-msvc",
+        "aarch64-apple-ios",
+        "aarch64-linux-android"
+      ],
+      "scope": "Cargo compiler check and generated vectors Rust native-simd check on each triple, NEON cfg on iOS/Android, thumbv7em-none-eabi storage-only core/alloc compile; not native runtime on these platforms",
+      "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "cpython": {
+      "job_id": 164125257836,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 68442,
+        "sha256": "1eb2eb2055aa48736809e01754e9f7edce3a0e6778799def0793789f0a03c1a9"
+      },
+      "test_summary_counts": [
+        [
+          3,
+          0,
+          0
+        ]
+      ],
+      "tests": [
+        "python_sandbox::rejects_memory_below_one_page",
+        "sandboxed_python_eval",
+        "run_cpython"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run sudo apt-get update -qq && sudo apt-get install -y mold unzip curl nodejs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run rustup default stable",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run IGATA_LARGE_JOBS=2 bash scripts/cpython.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "workloads": {
+      "job_id": 164125257899,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 109574,
+        "sha256": "72c56ff174d71041a16a139796b66956e6f914e0f75227991b1151b2b17fd399"
+      },
+      "test_summary_counts": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "tests": [
+        "reference",
+        "lisp_repl",
+        "command",
+        "command",
+        "micropython_interrupt_and_stack",
+        "value_tags",
+        "geometry_and_color",
+        "lexical_api",
+        "emscripten_memory",
+        "inflate_repeated_match",
+        "evaluate_python",
+        "upstream_sqlite_select1_section_one",
+        "transaction_and_error_recovery",
+        "sql_logic_test_select1",
+        "javascript_runtime",
+        "independent_allocations",
+        "unicode_database",
+        "arithmetic_and_lazy_flags",
+        "scans_rotates_and_population_counts",
+        "aligned_heap_buffers_and_nested_stack_frames"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run sudo apt-get update -qq && sudo apt-get install -y mold nodejs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run rustup default stable",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run node scripts/workloads/test-generation.cjs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh large",
+          "conclusion": "success"
+        },
+        {
+          "name": "Measure pinned large Wasm generation",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Upload large workload generation measurements",
+          "conclusion": "skipped"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh inflate",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh micropython",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh database",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh javascript",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh googlesql",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/workloads.sh cpython",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/spidermonkey.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/linux.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run bash scripts/llama.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "quiet_unnamed_test": {
+        "script": "scripts/spidermonkey.sh",
+        "passed": 1,
+        "reason": "actual libtest terse output '.'; exact name unavailable"
+      },
+      "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "binding": {
+      "job_id": 164125257982,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 42136,
+        "sha256": "0cf22616736706683c315358237d2622e3f16a7a2bb13ad96fcab473bca803a4"
+      },
+      "test_summary_counts": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          2,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "tests": [
+        "typed_layout_strings_and_explicit_ownership",
+        "explicit_function_table_callbacks_are_not_memory_offsets",
+        "guest_memory_exports_link_across_instances_and_charge_each_alias"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Prepare pinned ABI toolchain and locked compiler",
+          "conclusion": "success"
+        },
+        {
+          "name": "Actual generated C binding layout, ownership, strings and callbacks",
+          "conclusion": "success"
+        },
+        {
+          "name": "Actual C11 and C++17 standalone imported memory links",
+          "conclusion": "success"
+        },
+        {
+          "name": "Preserve both actual ABI receipts",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observed_rustc": "1.101.0 (4fe83d837 2026-12-22)"
+    },
+    "graphviz": {
+      "job_id": 164125258029,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 54597,
+        "sha256": "525988895b48fc0c726fed463becc6f5511ec678d3d05ea1e06181c06b1f0637"
+      },
+      "test_summary_counts": [
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "tests": [
+        "render_dot_graphs"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run sudo apt-get update -qq && sudo apt-get install -y mold unzip curl nodejs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run rustup default stable",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run IGATA_LARGE_JOBS=2 bash scripts/graphviz.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "upstream": {
+      "job_id": 164125258054,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 129661,
+        "sha256": "2c096544273abac8931e6f80c6fcdd6c79d55adbe760e75a6c971bd708cd8d34"
+      },
+      "test_summary_counts": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "tests": [
+        "adler32_reference_vectors",
+        "lua_integer_and_string_helpers",
+        "sql_completion",
+        "indexed_png_filters_and_transparency",
+        "linux_to_shell",
+        "real_pthreads",
+        "upstream_lua_scripts",
+        "api::tests::rejects_invalid_query_buffers",
+        "sqlite_guard_drop_matches_explicit_close_after_query_error",
+        "typed_rows_preserve_values_and_recover_from_errors",
+        "typed_query_reads_stored_rows_at_the_buffer_limit",
+        "isolated_in_memory_query"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install build prerequisites",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify WASI SDK archive",
+          "conclusion": "success"
+        },
+        {
+          "name": "Test pinned zlib, Lua, SQLite and libpng builds",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run WASI_SDK_PATH=\"$PWD/sdk\" bash scripts/linux-boot.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run WASI_SDK_PATH=\"$PWD/sdk\" bash scripts/pthreads.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run WASI_SDK_PATH=\"$PWD/sdk\" IGATA_LARGE_JOBS=2 bash scripts/lua-suite.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Initialize and test the memory-only SQLite recipe",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+    },
+    "inference": {
+      "job_id": 164125258211,
+      "conclusion": "success",
+      "decoded_log": {
+        "bytes": 61514,
+        "sha256": "e6e75553bd8566c409107dc4ea4d4ed75385dc6f27424fc8b03127178d1fd7d8"
+      },
+      "test_summary_counts": [
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "tests": [
+        "tiny_stories_greedy_decode"
+      ],
+      "steps": [
+        {
+          "name": "Set up job",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run sudo apt-get update -qq && sudo apt-get install -y mold unzip curl nodejs",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run rustup default stable",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run IGATA_LARGE_JOBS=2 bash scripts/inference.sh",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "conclusion": "success"
+        }
+      ],
+      "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+    }
+  },
+  "verify_failure": {
+    "job_id": 164125257875,
+    "conclusion": "failure",
+    "decoded_log": {
+      "bytes": 42130,
+      "sha256": "68b6fdf6371693c3b4286591bccfb1c4a6bf65a88742c391bd6f8c1173516648"
+    },
+    "steps": [
+      {
+        "name": "Set up job",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run sudo apt-get update -qq && sudo apt-get install -y mold clang lld nodejs",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run rustup default stable",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run rustup component add rustfmt clippy llvm-tools-preview",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run rustup target add wasm32-unknown-unknown wasm32-wasip2",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run cargo fmt --all --check",
+        "conclusion": "success"
+      },
+      {
+        "name": "Run cargo clippy --locked --all-targets -- -D warnings",
+        "conclusion": "failure"
+      },
+      {
+        "name": "Run cargo test --locked --all-targets",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --features native-simd --lib --test simd --test flex",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --features wit --lib --test component --test component_drafts --test core_link",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run bash scripts/wasip2.sh",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --release",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo run --locked -- test recipes/add/igata.toml",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo run --locked -- test recipes/handles/igata.toml",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo run --locked -- test recipes/wat/igata.toml --locked",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run bash scripts/spec.sh",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --test native_simd -- --ignored --nocapture",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --test throughput -- --ignored --nocapture",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --test wide_fill -- --ignored --nocapture --test-threads=1",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run IGATA_BIN=target/debug/igata IGATA_PGO=1 IGATA_SAMPLES=5 IGATA_ITERATIONS=10000 bash scripts/perf.sh balanced",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Run cargo test --locked --test run -- --ignored",
+        "conclusion": "skipped"
+      },
+      {
+        "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "conclusion": "success"
+      },
+      {
+        "name": "Complete job",
+        "conclusion": "success"
+      }
+    ],
+    "observed_error": "used assert_eq! with a literal bool",
+    "lint": "clippy::bool-assert-comparison",
+    "file": "src/build/bindings.rs",
+    "line": 1138,
+    "status": "full_clippy_failed_later_verify_steps_skipped",
+    "observed_rustc": "1.100.1 (20ddd0171 2026-11-25)"
+  }
+}

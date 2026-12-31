@@ -1,0 +1,34 @@
+{
+  "status": "verified_narrow_test_only_ci_lint_fix",
+  "scope": "Exact mapped return_spelling function and contiguous three existing assertion lines extracted from source; old lint reproduced and only equivalent bool assertion corrected. Whole crate clippy/tests still pending actual Hosted replay.",
+  "prior_ci_run": 53006416003,
+  "prior_ci_job": 164125257875,
+  "prior_ci_log_sha256": "68b6fdf6371693c3b4286591bccfb1c4a6bf65a88742c391bd6f8c1173516648",
+  "file": "src/build/bindings.rs",
+  "line": 1138,
+  "source_before_sha256": "f81cbfe17b87e32b23714f19aa72963a405cf61706973135d660f62d4a89e2e1",
+  "source_after_sha256": "b42412b03e3d8ca8933410e190b09bd6d617d7e54d923cc38e95c2916bf07864",
+  "semantic_change": "none; one test assert_eq!(boolean,false) -> assert!(!boolean); no suppression; production function bytes identical",
+  "clippy": "0.1.101 (4fe83d837d 2026-12-22)",
+  "old_mapped": {
+    "source_sha256": "ede4a91a735a58bb9a496b3b0d32a48da2a2ed72bdf8a9643dbf36d2d2d2bba8",
+    "exit": 1,
+    "diagnostic": "used assert_eq! with a literal bool; -D clippy::bool-assert-comparison",
+    "log_sha256": "ed53fb62f22118ec9a06ffa35f1bea39dca0932b9810959c15522e8b8a5c88a6"
+  },
+  "fixed_mapped": {
+    "source_sha256": "d0ac37afe6cc505a326e5a71ca3544c53af74594d75822d3abddc7f7c59a2152",
+    "clippy_exit": 0,
+    "clippy_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "test_exit": 0,
+    "test_passed": 1,
+    "three_assertions": true,
+    "test_binary_sha256": "9faadcc630a335dd4207bf4818e0769fadc2cf4edcb59d24c545c869df308695",
+    "test_log_sha256": "bb241702627817913c5036a8a9d03fe68788d62dd570a513f7405b8e6bab501b",
+    "rustfmt_check_exit": 0,
+    "rustfmt_log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "whole_repository_verify": "pending fresh CI",
+  "prior_hosted_observed_rustc": "1.100.1 (20ddd0171 2026-11-25)",
+  "local_reproduction_rustc": "1.101.0 (4fe83d837 2026-12-22)"
+}
