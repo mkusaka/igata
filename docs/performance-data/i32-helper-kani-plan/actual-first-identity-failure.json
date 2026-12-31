@@ -1,0 +1,34 @@
+{
+  "status": "actual_kani_identity_preflight_failure_no_compiler_or_solver",
+  "run_id": 53032099670,
+  "job_id": 164210777888,
+  "head_sha": "3927dffaffa756b2306c203b404d82416c5a27f63c0e04a931e403204874c40e",
+  "url": "https://github.com/mkusaka/igata/actions/runs/53032099670",
+  "job_conclusion": "failure",
+  "decoded_job_log_sha256": "b308eadb6343869789ae6f05c239b83467af4bf1bf4a78494110583f2f9a21f4",
+  "decoded_log_chars": 34791,
+  "compact": {
+    "artifact_failure_type": null,
+    "candidate_adopted": false,
+    "candidate_binary_sha256": null,
+    "candidate_commit": null,
+    "candidate_tree": null,
+    "failed_stage": "identity",
+    "failure_type": "AssertionError",
+    "final_receipt_sha256": "6e1322763309f33a43a8a61293487b5c722233f2466b30bc7c585325f7d8698d",
+    "results": {},
+    "status": "unaccepted"
+  },
+  "observed_boundary": "Exact checkouts and material/synthetic result tests succeeded; guarded actual driver failed identity before patch/compile/solver. No proof result accepted.",
+  "raw_diagnostic_inventory": {
+    "files": 2,
+    "bytes": 258
+  },
+  "artifact": {
+    "id": 18357142269,
+    "bytes": 476,
+    "digest": "sha256:53014b0b3d3de0c123dee8e48d5c3fad2ba93a92a731ffa3bfb0aab65e8bd82c",
+    "content_accessed": false
+  },
+  "source_hypothesis": "Local reproduction with the exact pinned existing source-pins bytes shows patch_sha256 is a two-entry mapping and the old identity assertion compared the whole map to a scalar candidate digest. The original compact reports AssertionError at identity only; precise assertion line not emitted. Correction keeps both original candidate and negative patch hashes and exact key set; absent/extra/wrong identities reject."
+}

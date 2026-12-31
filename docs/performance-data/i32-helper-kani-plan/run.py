@@ -2,6 +2,7 @@
 import argparse,base64,hashlib,importlib.util,json,os,pathlib,shutil,sys,time
 from guard import Runner,sha,put,git,command,RUST,CARGO,MOLD_SHA,MOLD_VERSION,LOCK_SHA,MAX_ARTIFACT
 from check_receipts import verify_same,verify_terminal,verify_chain
+from identity_gate import validate_materials
 CANDIDATE='fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0'
 BASE='11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba'
 PINS_SHA='a234c4837dce372637f44716f7cce17cd4db3f54ae904d43e2a652d0958e28ba'
@@ -44,12 +45,13 @@ def main():
     a=p.parse_args();src=a.baseline_source.resolve();control=a.control.resolve();scratch=a.scratch.resolve();out=a.out.resolve();scratch.mkdir(exist_ok=False);out.mkdir(exist_ok=False);proofs=scratch/'proofs';proofs.mkdir();runner=Runner(scratch,out,[scratch,out,src,control]);runner.deadline=min(runner.deadline,time.monotonic()+53*60)
     state={'status':'unaccepted','scope':'actual Kani same-slot/terminal32/64/chain exact candidate only; no flush/unrelated/performance/adoption','results':{}};step='identity'
     try:
-        material=control/'docs/performance-data/i32-helper-residual-plan';prior=control/'docs/verification-evidence/i32-helper-residual-8-6-actual-success.json'
-        assert sha(material/'source-pins.json')==PINS_SHA and sha(material/'candidate.patch.b64')==B64_SHA and sha(prior)==RESIDUAL_SHA
-        pins=json.loads((material/'source-pins.json').read_text());old=json.loads(prior.read_text())
-        assert pins['candidate_tree']==CANDIDATE and pins['remote_baseline']==BASE and pins['patch_sha256']==PATCH_SHA and old['status']=='actual_isolated_residual_8_proof_6_ordinary_complete_not_adopted' and old['source_identity']['candidate_tree']==CANDIDATE and old['ordinary_total']==4300 and old['candidate_adopted'] is False
+        step='identity-materials'
+        pins,decoded=validate_materials(control)
+        step='identity-baseline'
         assert git(src,'rev-parse','HEAD')==BASE and git(src,'rev-parse','HEAD^{tree}')==pins['baseline_tree'] and not git(src,'status','--porcelain')
-        patch=scratch/'candidate.patch';patch.write_bytes(base64.b64decode((material/'candidate.patch.b64').read_bytes().strip(),validate=True));assert sha(patch)==PATCH_SHA
+        step='identity-patch-bytes'
+        patch=scratch/'candidate.patch';patch.write_bytes(decoded);assert sha(patch)==PATCH_SHA
+        step='identity-patch-apply'
         runner.run('candidate-patch-check',['git','-C',src,'apply','--unidiff-zero','--index','--check',patch],timeout=30)
         runner.run('candidate-patch-apply',['git','-C',src,'apply','--unidiff-zero','--index','--whitespace=error-all',patch],timeout=30)
         assert git(src,'write-tree')==CANDIDATE;git(src,'diff','--cached','--check')

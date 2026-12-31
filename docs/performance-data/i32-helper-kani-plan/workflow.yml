@@ -35,6 +35,7 @@ jobs:
           material=docs/performance-data/i32-helper-kani-plan
           (cd "$material" && sha256sum -c materials.sha256)
           python3 -B "$material/test_receipts.py" verification/kani/run.py
+          python3 -B "$material/test_identity.py" "$GITHUB_WORKSPACE/control"
       - name: Guarded fresh exact candidate compiler and scoped Kani replay
         working-directory: control
         env:

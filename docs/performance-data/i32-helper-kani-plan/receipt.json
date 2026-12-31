@@ -1,5 +1,5 @@
 {
-  "status": "inert_source_and_synthetic_receipt_controls_only",
+  "status": "inert_corrected_identity_gate_after_actual_preflight_failure",
   "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
   "candidate_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
   "same_slot_expected_mutations": 3,
@@ -29,11 +29,24 @@
   "candidate_adopted": false,
   "flush_retry": false,
   "pinned_materials": {
-    "README.md": "532c7823d8690ff765d371f622ea7a425eee8b66f3ab0a46820c45ac6eb08a19",
+    "README.md": "bf68e729549a2feb1087e1ec2b57d7c7e7635fc9447fe1c1f0ab943809193930",
     "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
-    "run.py": "707c4bc599d5bf1876723c4f0bc1037c2e699963c4995e2819e691de937f3e23",
+    "run.py": "3eb914693f3e77da26a6bc74945947a5456fd5be506105a1fec676bb1eb93278",
     "check_receipts.py": "3b86732703cf7dea6414c347a9000eb0eeddcaa1bc2af5246260b9823cce5e16",
     "test_receipts.py": "521f96072055c7f4f47e6ba075b6b2da5c0b7dc77466b9a8e2af9129fc6f22df",
-    "workflow.yml": "dd7360104d8facd46f41d64e98a9eb11aa16024f6a10be8461e44f108c864f2c"
-  }
+    "workflow.yml": "299233dafc8feb7cc797675422f0eef732ec2c67af80df986d9cdaaab97e22ac",
+    "identity_gate.py": "3f8a19107772af91f9e100632e2163b158f767db840c936fec4051e56718d25e",
+    "test_identity.py": "53a5dc6fae9f41e5d19f7dd6df2e77448981aaa1aca40f3ede1369a38d2bbbc4",
+    "actual-first-identity-failure.json": "56553473882efffecd73d7d4a385afbff020204d4b5f6ccd8697309790ae1b69"
+  },
+  "prior_actual_identity_failure_sha256": "56553473882efffecd73d7d4a385afbff020204d4b5f6ccd8697309790ae1b69",
+  "actual_identity_fixture_tests": {
+    "passed": 8,
+    "failed": 0,
+    "exit": 0,
+    "old_whole_map_scalar_assertion_reproduced": true,
+    "actual_pinned_map_decoded_candidate_verified": true
+  },
+  "post_identity_runner_stages_byte_identical": true,
+  "original_proof_parser_and_guard_byte_identical": true
 }
