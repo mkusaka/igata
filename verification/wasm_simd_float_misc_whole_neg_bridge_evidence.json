@@ -1,0 +1,126 @@
+{
+  "status": "verified_exact_opaque_equivalence_bridge_for_simd_double_negation",
+  "scope": "Exact opaque postcondition is equivalent to unchanged universal double-negation full-vector byte identity, with same valid-vector premise. Positive zero vector concrete nonvacuity witness. Separate false neg postcondition reject; initial transparent query rlimit remains unaccepted (see base receipt). No runtime or emitted claim.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    },
+    "verification/wasm_simd_float_misc_whole.rs": {
+      "sha256": "6f06b79c58a36145ed318301ac2b69dc9fa0de35772d70873c1d0ec46cd608b6"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_misc_whole_evidence.json",
+  "base_verified_obligations": 430,
+  "observed_additional_logical_obligations": 3,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_misc_whole_neg_bridge.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_misc_whole_neg_bridge.rs"
+    ],
+    "sha256": "53f5fee87f9bf2ac76110ba137ba83a99a1b13f1fa0437fc2904ff5cb5ac4695",
+    "verified": 433,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "a85b9b3912bbb3ef28c30dc092d5c2434f68bf23b94373650edf83c96e50eec4"
+  },
+  "negative_acceptance": "exit1 one exact intended false postcondition, no unrelated error or unknown",
+  "negative_intended_rejections_total": 1,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_misc_whole_neg_bridge_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_misc_whole_neg_bridge_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_misc_whole_neg_bridge_negative.rs"
+      ],
+      "sha256": "f8b3343815b359a8997119b14f991a9a7f54d7cd932675f5332c37870ca65f3b",
+      "verified": 433,
+      "errors": 1,
+      "exit": 1,
+      "log_sha256": "8a13105c89fd23647d21b329963aabba4cd5e9b0d111beb68c3c77b9962dc37f",
+      "intended_postconditions_rejected": 1,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_vec_neg_twice_changes_bits_wrapped",
+          "line": 9,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "classification": "verified exact executable fragment from a historical emitted component, not compilation refinement",
+  "scope": "Precondition-free tag-width function verified directly with named-return/ensures overlay; exact body/erasure restored to actual retained compiled source. No invocation coverage, complete variant layout, Wasm semantics, current whole guest or automatic proof emission claimed.",
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "source_sha256": {
+    "w03_discriminant.rs": "1a9622bd51c96946f7cf79726a232c73dc8a9c48c428b56d0d5e3128a664e349",
+    "w03_discriminant_negative.rs": "5c06bea270b55c237633516795db5c99e814928a0b87ff7e3399c287529562b1",
+    "w03_discriminant_actual.rs.txt": "6c4fc9ae6487d0f0b1fc9c2114ce3d54a204c8bb18ce8b6f83bff7af62efe22d",
+    "w03_discriminant_origin.json": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f",
+    "check_w03_discriminant.py": "8f4a216af4eb9b8e087964fd7005923da90219952e98903683f1a6fa0aea4f8f"
+  },
+  "positive": {
+    "source": "w03_discriminant.rs",
+    "source_sha256": "1a9622bd51c96946f7cf79726a232c73dc8a9c48c428b56d0d5e3128a664e349",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_discriminant.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4303097856,
+    "min_ram_available": 8092012544,
+    "max_lane_bytes": 319488,
+    "elapsed_s": 1.162,
+    "raw_sha256": "3c25f41d00f776556053537ef13d1ade995c7cac38eb514a16183d9e78df62f1",
+    "summary": [
+      "verification results:: 3 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 3 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_discriminant_negative.rs",
+    "source_sha256": "5c06bea270b55c237633516795db5c99e814928a0b87ff7e3399c287529562b1",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_discriminant_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4303089664,
+    "min_ram_available": 8059392000,
+    "max_lane_bytes": 327680,
+    "elapsed_s": 0.892,
+    "raw_sha256": "6a3627393b91cf969040d33f68859b462a2a689c3aecdfa5d4ac597e9ea0c048",
+    "summary": [
+      "verification results:: 3 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_discriminant_negative.rs:9:13\n   |\n 9 |       ensures variant_count_width(n,w),\n   |               ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n10 |    {\n11 | /     if n < 256 {\n12 | |         1\n13 | |     } else if n <= 65536 {\n14 | |         2\n15 | |     } else {\n16 | |         4\n17 | |     }\n   | |_____- at the end of the function body\n\nerror: postcondition not satisfied\n  --> w03_discriminant_negative.rs:21:13\n   |\n21 |       ensures variant_count_width(n,w),\n   |               ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n22 |    {\n23 | /     if n <= 256 {\n24 | |         1\n25 | |     } else if n < 65536 {\n26 | |         2\n27 | |     } else {\n28 | |         4\n29 | |     }\n   | |_____- at the end of the function body\n\nerror: postcondition not satisfied\n  --> w03_discriminant_negative.rs:33:13\n   |\n33 |       ensures variant_count_width(n,w),\n   |               ^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n34 |    {\n35 | /     if n <= 256 {\n36 | |         1\n37 | |     } else if n <= 65536 {\n38 | |         2\n39 | |     } else {\n40 | |         2\n41 | |     }\n   | |_____- at the end of the function body\n\nverification results:: 3 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "incorrect_shrink_at_256",
+      "line": 9,
+      "column": 13
+    },
+    {
+      "name": "incorrect_shrink_at_65536",
+      "line": 21,
+      "column": 13
+    },
+    {
+      "name": "incorrect_widest_tag",
+      "line": 33,
+      "column": 13
+    }
+  ],
+  "ordinary_provenance_coverage": "All 11 ordinary emitted files + separately pinned Cargo.lock/driver matched against the public historical receipt. Actual retained ELF64 binary verified at originally reported hash. No template replacement or original crate edit.",
+  "historical_fragment": {
+    "file": "src/lib.rs",
+    "name": "discriminant",
+    "start": 34845,
+    "end_exclusive": 34978,
+    "first_line": 989,
+    "last_line": 997,
+    "sha256": "6c4fc9ae6487d0f0b1fc9c2114ce3d54a204c8bb18ce8b6f83bff7af62efe22d",
+    "body_sha256": "f276a54def1908469620f95fdd74d04e33e527fa506e47d099db58067033e28e",
+    "byte_exact_after_deleting_only_ghost_insertions": true
+  },
+  "architecture": "Historical artifact x86_64 ELF64 Linux; no global size assumption in accepted proof. Explicit proved usize::BITS==32 or ==64, same precondition-free function value contract.",
+  "origin_checker_sha256": "8f4a216af4eb9b8e087964fd7005923da90219952e98903683f1a6fa0aea4f8f",
+  "origin_checker_actual_exit": 0,
+  "origin_checker_actual_output": "pinned historical emitted tree + fragment checked",
+  "first_failed_positive": {
+    "source": "w03_discriminant.rs",
+    "source_sha256": "cdc50069dfe742d58d3685c6df08aa72b54cd2c3abb28d13dca2e62102e123cf",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_discriminant.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4303118336,
+    "min_ram_available": 8076361728,
+    "max_lane_bytes": 303104,
+    "elapsed_s": 1.149,
+    "raw_sha256": "2520a5446c61e5b05e64777af01444aeff9544a1726757f857c8ce922bd42840",
+    "summary": [],
+    "errors": [
+      "error: assertion failed",
+      "error: `external_body`/`assume_specification` not allowed with `--no-cheating`",
+      "error: aborting due to 2 previous errors"
+    ],
+    "expected_exit": 0,
+    "raw_output": "error: assertion failed\n  --> w03_discriminant.rs:39:12\n   |\n39 |     assert(a==1 && b==1 && c==2 && d==2 && e==4 && f==4);\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nerror: `external_body`/`assume_specification` not allowed with `--no-cheating`\n --> w03_discriminant.rs:5:1\n  |\n5 | global size_of usize == 8;\n  | ^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: aborting due to 2 previous errors\n\n",
+    "status": "failed_unaccepted_no_axiom_or_boundary_credit",
+    "attempted_source": "//! A ghost-only result contract around exact bytes of a historical emitted helper.\n//! The return binder and ensures clause are the only insertions in the executable function.\nuse vstd::prelude::*;\nverus! {\nglobal size_of usize == 8;\n\npub open spec fn capacity(w:usize)->nat {\n    if w==1 {256} else if w==2 {65536} else if w==4 {4294967296} else {0}\n}\npub open spec fn variant_count_width(n:usize,w:usize)->bool {\n    (w==1 || w==2 || w==4)\n    && (n as nat<=4294967296 ==> n as nat<=capacity(w))\n    && (n as nat>4294967296 ==> w==4)\n    && (forall|j:usize| (j==1 || j==2 || j==4) && j<w ==> n as nat>capacity(j))\n}\n\nfn discriminant(n: usize) -> (w: usize)\n    ensures variant_count_width(n,w),\n {\n    if n <= 256 {\n        1\n    } else if n <= 65536 {\n        2\n    } else {\n        4\n    }\n}\n\n// The target word-size directive is backed by the historical ELF64 x86-64 consumer.\nproof fn actual_width_profile() ensures usize::BITS==64 {}\n\nfn checked_boundaries() {\n    let a=discriminant(0);\n    let b=discriminant(256);\n    let c=discriminant(257);\n    let d=discriminant(65536);\n    let e=discriminant(65537);\n    let f=discriminant(usize::MAX);\n    assert(a==1 && b==1 && c==2 && d==2 && e==4 && f==4);\n}\n} // verus!\n"
+  },
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build."
+}

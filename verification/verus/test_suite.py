@@ -167,6 +167,31 @@ class Checks(unittest.TestCase):
         self.assertEqual(run_suite.expected_negative_functions(SOURCE, TEXT),
                          {name for _, name in run_suite.source_functions(TEXT) if name.startswith('incorrect_')})
 
+    def test_historical_executable_mutant_names_and_exact_spans(self):
+        self.assertEqual(set(run_suite.HISTORICAL_EXECUTABLE_NEGATIVES), {'w03_discriminant_negative.rs'})
+        path = VERIFICATION/'w03_discriminant_negative.rs'
+        source = path.read_text()
+        doc = json.loads((VERIFICATION/'w03_discriminant_evidence.json').read_text())
+        digest, spans = run_suite.HISTORICAL_EXECUTABLE_NEGATIVES[path.name]
+        self.assertEqual(run_suite.source_functions(source), [])  # not proof-fn false contracts
+        self.assertEqual(run_suite.sha(source.encode()), digest)
+        self.assertEqual([(x['name'],x['line'],x['column']) for x in doc['strict_negative_postconditions']], list(spans))
+        raw=doc['negative']['raw_output']
+        self.assertEqual(run_suite.sha(raw.encode()),doc['negative']['raw_sha256'])
+        projected=raw.replace('--> '+path.name+':','--> '+str(path)+':')
+        self.assertEqual(projected.count('--> '+str(path)+':'),3)
+        got=checked_summary(1, projected, path, source, True, 3)
+        self.assertEqual(got['expected_rejections'], sorted(name for name,_,_ in spans))
+        self.assertEqual(got['verified'],3)
+        with self.assertRaises(ValueError): checked_summary(1,projected,path,source.replace('fn incorrect_shrink_at_256','proof fn incorrect_shrink_at_256'),True,3)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace(':9:13',':9:14',1),path,source,True,3)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace(str(path),str(path.with_name('other_negative.rs')),1),path,source,True,3)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace('3 errors','2 errors',1),path,source,True,3)
+        with self.assertRaises(ValueError): checked_summary(1,projected.replace('postcondition not satisfied','assertion failed',1),path,source,True,3)
+        with self.assertRaises(ValueError): checked_summary(0,projected,path,source,True,3)
+        self.assertEqual(run_suite.expected_negative_functions(SOURCE,TEXT),
+                         {name for _,name in run_suite.source_functions(TEXT) if name.startswith('incorrect_')})
+
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'
         self.assertTrue(run_suite.artifact_version_matches({'verus_version':pin}, 'predicate'))

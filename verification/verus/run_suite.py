@@ -111,6 +111,27 @@ NAMED_NEGATIVE_SOURCES = {
 # obligations in the independent model. Neither helper may be rejected.
 NAMED_NEGATIVE_WITNESSES = {'w03_argument_list_negative.rs': {'planned_one_is_valid', 'checked_element'}}
 NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
+# A separate historical executable body-mutation family, not a proof-fn
+# false-contract family. Its exact negative overlay is admitted by digest.
+HISTORICAL_EXECUTABLE_NEGATIVES = {
+    'w03_discriminant_negative.rs': ('5c06bea270b55c237633516795db5c99e814928a0b87ff7e3399c287529562b1', (
+        ('incorrect_shrink_at_256', 9, 13),
+        ('incorrect_shrink_at_65536', 21, 13),
+        ('incorrect_widest_tag', 33, 13),
+    )),
+}
+EXECUTABLE_NEGATIVE_FN = re.compile(r'(?m)^fn\s+([A-Za-z_]\w*)\s*\(')
+
+
+def named_negative_record(target: Path):
+    return NAMED_NEGATIVE_SOURCES.get(target.name) or HISTORICAL_EXECUTABLE_NEGATIVES.get(target.name)
+
+
+def negative_source_functions(target: Path, source: str):
+    if target.name in HISTORICAL_EXECUTABLE_NEGATIVES:
+        return [(source.count('\n', 0, m.start()) + 1, m.group(1))
+                for m in EXECUTABLE_NEGATIVE_FN.finditer(source)]
+    return source_functions(source)
 
 
 def sha(data: bytes) -> str:
@@ -126,8 +147,8 @@ def source_functions(source: str) -> list[tuple[int, str]]:
 
 
 def expected_negative_functions(target: Path, source: str) -> set[str]:
-    functions = source_functions(source)
-    pinned = NAMED_NEGATIVE_SOURCES.get(target.name)
+    functions = negative_source_functions(target, source)
+    pinned = named_negative_record(target)
     if pinned is None:
         return {name for _, name in functions if name.startswith('incorrect_')}
     digest, spans = pinned
@@ -153,9 +174,9 @@ def checked_summary(code: int, log: str, target: Path, source: str,
         if code != 0 or errors or diagnostics or verified < minimum:
             raise ValueError('independent source proof too small or failed')
         return {'verified': verified, 'errors': errors, 'exit': code}
-    functions = source_functions(source)
+    functions = negative_source_functions(target, source)
     expected = expected_negative_functions(target, source)
-    named_spans = {name: (line, col) for name, line, col in NAMED_NEGATIVE_SOURCES.get(target.name, ('', ()))[1]}
+    named_spans = {name: (line, col) for name, line, col in (named_negative_record(target) or ('', ()))[1]}
     negative_minimum = max(minimum, NAMED_NEGATIVE_MINIMA.get(target.name, minimum))
     if not expected or code != 1 or errors != len(expected) or verified < negative_minimum:
         raise ValueError('expected exact negative proof count and source obligations')
@@ -717,6 +738,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
         (VERIFICATION / 'wasm_simd_float_unique.rs', 418, [(VERIFICATION / 'wasm_simd_float_unique_basic_negative.rs', 3)]),
         (VERIFICATION / 'wasm_simd_float_unique_ordinary.rs', 423, [(VERIFICATION / 'wasm_simd_float_unique_ordinary_negative.rs', 1)]),
+        (VERIFICATION / 'wasm_simd_float_misc_whole.rs', 430, [(VERIFICATION / 'wasm_simd_float_misc_whole_basic_negative.rs', 7)]),
+        (VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge.rs', 433, [(VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
@@ -777,6 +800,22 @@ def proof_suite(args: argparse.Namespace) -> int:
     if sum(name.startswith('incorrect_') for _, name in source_functions(reduction_negative.read_text())) < 7:
         raise ValueError('missing independent reduction-state negative obligations')
     source_cuts.extend([(reduction_positive, False, 28), (reduction_negative, True, 28)])
+    # Historical executable fragment only; the retained full ordinary tree
+    # is not regenerated here. Recheck recorded bytes/ghost erasure and
+    # exact mutant edits before the two local-source Verus cases.
+    historical_pos = VERIFICATION / 'w03_discriminant.rs'
+    historical_neg = VERIFICATION / 'w03_discriminant_negative.rs'
+    if len(expected_negative_functions(historical_neg, historical_neg.read_text())) != 3:
+        raise ValueError('historical executable mutation count mismatch')
+    checker = VERIFICATION / 'check_w03_discriminant.py'
+    checker_code, checker_log = execute([sys.executable, '-B', str(checker)], out/'w03-discriminant-origin.log', args.case_timeout)
+    checker_ok = checker_code == 0 and checker_log.strip() == 'recorded bytes and ghost/negative overlays checked (actual tree not supplied)'
+    receipt['historical_executable_fragments'] = {'w03_discriminant': {
+        'scope': 'recorded historical emitted fragment and exact ghost erasure only; no fresh emitted tree or native implementation proof',
+        'origin_checker_sha256': sha(checker.read_bytes()), 'origin_log_sha256': sha(checker_log.encode()),
+        'origin_exit': checker_code, 'status': 'recorded_origin_pass' if checker_ok else 'fail'}}
+    success = success and checker_ok
+    source_cuts.extend([(historical_pos, False, 3), (historical_neg, True, 3)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
@@ -792,6 +831,8 @@ def proof_suite(args: argparse.Namespace) -> int:
             record['status'] = 'expected_rejection' if is_negative else 'pass'
         except ValueError as error:
             record.update(status='fail', reason=str(error)); success = False
+        if path in (historical_pos, historical_neg):
+            record['classification'] = 'historical_exact_executable_fragment_body_mutation' if is_negative else 'historical_exact_executable_fragment_contract'
         receipt['source'][path.name] = record
         write_json(out / 'proof-suite.json', receipt)
     present = {p.name for p in VERIFICATION.glob('verify_*.py')}

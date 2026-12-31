@@ -1,0 +1,29 @@
+{
+  "classification": "historical_executable_fragment_source_provenance_and_parser_registration_not_fresh_solver",
+  "proof_receipt_sha256": "bb80ad2d36a06adc50bc581283efbf1d17c7cccb493dd2a519331730016681a0",
+  "origin_manifest_sha256": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f",
+  "actual_recorded_byte_checker": {
+    "command": [
+      "python3",
+      "-B",
+      "verification/check_w03_discriminant.py"
+    ],
+    "exit": 0,
+    "output": "recorded bytes and ghost/negative overlays checked (actual tree not supplied)",
+    "checker_sha256": "8f4a216af4eb9b8e087964fd7005923da90219952e98903683f1a6fa0aea4f8f"
+  },
+  "actual_synthetic_parser_tests": {
+    "command": [
+      "python3",
+      "-B",
+      "verification/verus/test_suite.py"
+    ],
+    "passed": 19,
+    "failed": 0,
+    "elapsed_seconds": 0.039,
+    "exit": 0,
+    "registry_sha256": "5f5b774631a980dda3a34d62743759b60381589a14dc2b8d50b71d7a61a8d2d9",
+    "test_suite_sha256": "b5d4794e7df0ec2790b7022ca4000b4964739c019ff66f7f1d1586ecfaf616a9"
+  },
+  "scope": "Recorded historical generated source byte identity, ghost erasure and exact three executable body mutations; separate classification and strict source-name/span/diagnostic/parser controls. Fresh actual guest not supplied or rebuilt; earlier retained ordinary full identity is separately recorded. No new solver, compiler, native runtime, complete ABI or general translation theorem."
+}
