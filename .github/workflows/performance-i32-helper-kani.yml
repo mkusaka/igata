@@ -1,0 +1,76 @@
+name: Isolated i32 helper candidate Kani replay
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/performance-i32-helper-kani.yml']
+permissions:
+  contents: read
+concurrency:
+  group: i32-helper-kani-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout isolated reviewed proof materials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout immutable exact experimental baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: 11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba
+          path: baseline
+      - name: Verify immutable materials and synthetic strict raw gates
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/performance-data/i32-helper-kani-plan
+          (cd "$material" && sha256sum -c materials.sha256)
+          python3 -B "$material/test_receipts.py" verification/kani/run.py
+      - name: Guarded fresh exact candidate compiler and scoped Kani replay
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 -B docs/performance-data/i32-helper-kani-plan/run.py \
+            --baseline-source "$GITHUB_WORKSPACE/baseline" \
+            --control "$GITHUB_WORKSPACE/control" \
+            --scratch "$RUNNER_TEMP/i32-helper-kani-scratch" \
+            --out "$RUNNER_TEMP/i32-helper-kani-evidence"
+      - name: Check bounded diagnostic-only artifact inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B - <<'PYTHON'
+          import os, pathlib, stat
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'i32-helper-kani-evidence'
+          assert root.is_dir() and not root.is_symlink()
+          total=0;files=0
+          for p in root.rglob('*'):
+              assert not p.is_symlink() and p.resolve().is_relative_to(root.resolve())
+              if p.is_dir():continue
+              assert stat.S_ISREG(p.stat().st_mode)
+              total+=p.stat().st_size;files+=1
+          assert 0 < files <= 512 and total <= 25*1024**2
+          print(f'Bounded raw/structured receipt inventory: {files} files, {total} bytes')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:out.write('allowed=true\n')
+          PYTHON
+      - name: Preserve bounded source and raw proof receipts only
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: i32-helper-kani-evidence
+          path: ${{ runner.temp }}/i32-helper-kani-evidence/**
+          if-no-files-found: error
+          retention-days: 7

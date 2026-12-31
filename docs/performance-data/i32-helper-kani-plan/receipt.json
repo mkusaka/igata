@@ -1,0 +1,39 @@
+{
+  "status": "inert_source_and_synthetic_receipt_controls_only",
+  "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "candidate_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
+  "same_slot_expected_mutations": 3,
+  "terminal_widths": [
+    32,
+    64
+  ],
+  "terminal_mutations_each": 5,
+  "chain_original_harnesses": 4,
+  "synthetic_tests": {
+    "passed": 7,
+    "failed": 0,
+    "exit": 0,
+    "solver_or_compiler_executed": false
+  },
+  "actual_runner_guard_sha256": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+  "guard_is_exact_existing_residual": true,
+  "internal_deadline_minutes": 53,
+  "job_timeout_minutes": 60,
+  "max_target_bytes": 268435456,
+  "max_new_filesystem_bytes": 3221225472,
+  "min_disk_bytes": 10737418240,
+  "min_ram_bytes": 4294967296,
+  "raw_artifact_max_bytes": 26214400,
+  "raw_artifact_max_files": 512,
+  "actual_Kani_executed": false,
+  "candidate_adopted": false,
+  "flush_retry": false,
+  "pinned_materials": {
+    "README.md": "532c7823d8690ff765d371f622ea7a425eee8b66f3ab0a46820c45ac6eb08a19",
+    "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+    "run.py": "707c4bc599d5bf1876723c4f0bc1037c2e699963c4995e2819e691de937f3e23",
+    "check_receipts.py": "3b86732703cf7dea6414c347a9000eb0eeddcaa1bc2af5246260b9823cce5e16",
+    "test_receipts.py": "521f96072055c7f4f47e6ba075b6b2da5c0b7dc77466b9a8e2af9129fc6f22df",
+    "workflow.yml": "dd7360104d8facd46f41d64e98a9eb11aa16024f6a10be8461e44f108c864f2c"
+  }
+}
