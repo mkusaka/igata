@@ -4,13 +4,20 @@ const { createHash, webcrypto } = require('node:crypto');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { createContext, runInContext } = require('node:vm');
+const { captureAppendedSlots, moduleImports } = require('./duckdb-table-map.cjs');
 
-function traceLoader(browser, bytes, output, relocations) {
+// Copy the three fields into this realm before a strict comparison with
+// the byte inventory. Native Module.imports otherwise returns VM-realm objects.
+function engineImports(wasm, module) {
+    return Array.from(wasm.Module.imports(module), ({ module, name, kind }) => ({ module, name, kind }));
+}
+
+function traceLoader(browser, bytes, output, relocations, tableOutput, linkedOutput) {
     const wasm = runInContext('WebAssembly', browser);
-    const module = new wasm.Module(bytes);
+    const declarations = moduleImports(bytes);
     const counts = new Map();
     const bindings = new Map();
-    for (const { module: namespace, name, kind } of wasm.Module.imports(module)) {
+    for (const { module: namespace, name, kind } of declarations) {
         const category = `${namespace} ${kind}`;
         counts.set(category, (counts.get(category) ?? 0) + 1);
         if (kind !== 'function') bindings.set(`${namespace}.${name}`, { namespace, name, kind });
@@ -44,10 +51,21 @@ function traceLoader(browser, bytes, output, relocations) {
         });
     }
 
+    let streamed = false;
     for (const name of ['instantiate', 'instantiateStreaming']) {
         const original = wasm[name];
         if (typeof original !== 'function') continue;
-        wasm[name] = (input, imports, ...options) => original(input, observe(imports), ...options);
+        if (name === 'instantiateStreaming') {
+            wasm[name] = async (input, imports, ...options) => {
+                const result = await original(input, observe(imports), ...options);
+                assert.ok(!streamed, 'Expected a single streamed DuckDB module');
+                assert.deepEqual(engineImports(wasm, result.module), declarations);
+                streamed = true;
+                return result;
+            };
+        } else {
+            wasm[name] = (input, imports, ...options) => original(input, observe(imports), ...options);
+        }
     }
     wasm.Instance = new Proxy(wasm.Instance, {
         construct(original, [module, imports, ...options], target) {
@@ -68,7 +86,7 @@ function traceLoader(browser, bytes, output, relocations) {
     }
 
     let relocated = false;
-    if (relocations) {
+    if (relocations || tableOutput || linkedOutput) {
         const instantiate = wasm.instantiateStreaming;
         wasm.instantiateStreaming = async (...args) => {
             const { module, instance } = await instantiate(...args);
@@ -80,10 +98,29 @@ function traceLoader(browser, bytes, output, relocations) {
             const exports = { ...instance.exports };
             exports.__wasm_apply_data_relocs = (...params) => {
                 assert.equal(relocated, false);
-                saveBindings(`${relocations}/linked.tsv`, true);
-                snapshot('before');
+                if (tableOutput) {
+                    const tables = [...bindings.values()].filter(binding => binding.kind === 'table');
+                    assert.equal(tables.length, 1);
+                    const [table] = tables;
+                    const got = [...bindings.values()]
+                        .filter(binding => binding.kind === 'global' && binding.namespace === 'GOT.func')
+                        .map(binding => [binding.name, readBinding(binding.kind, binding.item)]);
+                    const manifest = captureAppendedSlots(bytes, instance.exports, table.item, table.initial, got);
+                    writeFileSync(tableOutput, JSON.stringify(manifest) + '\n', { flag: 'wx' });
+                    const counts = Object.create(null);
+                    for (const entry of manifest.entries) counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
+                    console.log('Linked table inventory', JSON.stringify({
+                        initial: manifest.initialLength, linked: manifest.length, nulls: manifest.nulls,
+                        existingGot: manifest.existingGot.length, counts,
+                    }));
+                }
+                if (linkedOutput) saveBindings(linkedOutput, true);
+                if (relocations) {
+                    saveBindings(`${relocations}/linked.tsv`, true);
+                    snapshot('before');
+                }
                 const result = instance.exports.__wasm_apply_data_relocs(...params);
-                snapshot('after');
+                if (relocations) snapshot('after');
                 relocated = true;
                 return result;
             };
@@ -92,7 +129,8 @@ function traceLoader(browser, bytes, output, relocations) {
     }
 
     return () => {
-        if (relocations) assert.ok(relocated, 'Worker did not apply data relocations');
+        assert.ok(streamed, 'The DuckDB worker did not stream the pinned module');
+        if (relocations || tableOutput || linkedOutput) assert.ok(relocated, 'Worker did not apply data relocations');
         if (output) saveBindings(output, false);
         let changedFunctions = 0;
         for (const [name, { kind, item, initial }] of bindings) {
@@ -109,16 +147,23 @@ function traceLoader(browser, bytes, output, relocations) {
     };
 }
 
-function traceImportCalls(browser, bytes, destination) {
+function traceImportCalls(browser, bytes, destination, slotsOutput, probeFeature = true) {
     const wasm = runInContext('WebAssembly', browser);
-    const declarations = wasm.Module.imports(new wasm.Module(bytes));
+    const declarations = moduleImports(bytes);
     const functions = new Set(declarations.filter(({ kind }) => kind === 'function')
         .map(({ module, name }) => `${module}.${name}`));
     const phases = new Map([
         'core start', 'feature export', 'worker initialization', 'connect', 'first query', 'disconnect',
     ].map(name => [name, new Map()]));
     const instantiate = wasm.instantiateStreaming;
-    let phase = phases.get('core start');
+    const slots = new Map([...phases.keys()].map(name => [name, new Map()]));
+    let phaseName = 'core start';
+    let phase = phases.get(phaseName);
+    function setPhase(name) {
+        phaseName = name;
+        phase = phases.get(phaseName);
+        assert.ok(phase, 'Unknown import trace phase');
+    }
     let streamed = false;
 
     wasm.instantiateStreaming = async (input, imports, ...options) => {
@@ -136,6 +181,15 @@ function traceImportCalls(browser, bytes, destination) {
                         return new Proxy(item, {
                             apply(fn, receiver, args) {
                                 phase.set(key, (phase.get(key) ?? 0) + 1);
+                                if (slotsOutput && key.startsWith('env.invoke_')) {
+                                    const slot = args[0];
+                                    assert.ok(Number.isSafeInteger(slot) && slot >= 0, 'Invalid invoke table index');
+                                    const field = key.slice(4);
+                                    const bySignature = slots.get(phaseName);
+                                    if (!bySignature.has(field)) bySignature.set(field, new Map());
+                                    const counts = bySignature.get(field);
+                                    counts.set(slot, (counts.get(slot) ?? 0) + 1);
+                                }
                                 return Reflect.apply(fn, receiver, args);
                             },
                         });
@@ -144,16 +198,18 @@ function traceImportCalls(browser, bytes, destination) {
             },
         });
         const result = await instantiate(input, observed, ...options);
-        assert.deepEqual(wasm.Module.imports(result.module), declarations);
-        phase = phases.get('feature export');
-        // Probe after native core start, before Emscripten receives the instance.
-        assert.equal(result.instance.exports.duckdb_web_get_feature_flags(), 16);
-        phase = phases.get('worker initialization');
+        assert.deepEqual(engineImports(wasm, result.module), declarations);
+        if (probeFeature) {
+            setPhase('feature export');
+            // Probe after native core start, before Emscripten receives the instance.
+            assert.equal(result.instance.exports.duckdb_web_get_feature_flags(), 16);
+        }
+        setPhase('worker initialization');
         return result;
     };
 
     return {
-        setPhase(name) { phase = phases.get(name); },
+        setPhase,
         report() {
             assert.ok(streamed, 'The DuckDB worker did not stream the main module');
             if (destination) {
@@ -169,6 +225,24 @@ function traceImportCalls(browser, bytes, destination) {
                 }
                 assert.ok(fields.size > 0);
                 writeFileSync(destination, [...fields].sort().join('\n') + '\n', { flag: 'wx' });
+            }
+            if (slotsOutput) {
+                // Only the invoke wrapper name, its first (table-index)
+                // argument and invocation counts are recorded. No SQL
+                // payloads or other direct import arguments are captured.
+                const report = [...slots].map(([phase, signatures]) => {
+                    const calls = [];
+                    for (const [name, total] of [...phases.get(phase)].filter(([name]) => name.startsWith('env.invoke_'))) {
+                        const field = name.slice(4);
+                        const counts = signatures.get(field);
+                        assert.ok(counts, 'Missing direct invoke table indices');
+                        assert.equal([...counts.values()].reduce((sum, count) => sum + count, 0), total);
+                        for (const [slot, count] of counts) calls.push({ name: field, slot, count });
+                    }
+                    calls.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : a.slot - b.slot);
+                    return { phase, calls };
+                });
+                writeFileSync(slotsOutput, JSON.stringify(report) + '\n', { flag: 'wx' });
             }
             for (const [name, counts] of phases) {
                 const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
@@ -209,17 +283,25 @@ function observeNumericThrows(browser) {
 
 async function main(args) {
     const relocations = args[0] === '--capture-relocations' ? args.splice(1, 1)[0] : undefined;
-    const output = relocations ? `${relocations}/loader.tsv`
+    const linking = args[0] === '--capture-linking' ? args.splice(1, 1)[0] : undefined;
+    const output = relocations ? join(relocations, 'loader.tsv')
+        : linking ? join(linking, 'loader.tsv')
         : args[0] === '--capture-bindings' ? args.splice(1, 1)[0] : undefined;
-    const trace = args[0] === '--trace-imports' || Boolean(output);
-    const invokes = args[0] === '--capture-invokes' ? args.splice(1, 1)[0] : undefined;
+    const tableOutput = linking ? join(linking, 'table.json')
+        : args[0] === '--capture-table' ? args.splice(1, 1)[0] : undefined;
+    const linkedOutput = linking ? join(linking, 'linked.tsv') : undefined;
+    const trace = args[0] === '--trace-imports' || Boolean(output) || Boolean(tableOutput);
+    const invokes = linking ? join(linking, 'invokes')
+        : args[0] === '--capture-invokes' ? args.splice(1, 1)[0] : undefined;
+    const slotsOutput = linking ? join(linking, 'invoke-slots.json') : undefined;
     const inventory = args[0] === '--trace-import-calls' || Boolean(invokes);
     const arrowOutput = relocations ? join(relocations, 'duckdb-sum.arrow')
+        : linking ? join(linking, 'duckdb-sum.arrow')
         : args[0] === '--capture-arrow' ? args.splice(1, 1)[0] : undefined;
     const errorRecovery = args[0] === '--check-error-recovery';
     const [archive, ...rest] = trace || inventory || arrowOutput || errorRecovery ? args.slice(1) : args;
     if (!archive || rest.length) {
-        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE|--check-error-recovery] duckdb-wasm-1.32.0.tgz');
+        throw new Error('Usage: duckdb-reference.cjs [--trace-imports|--capture-bindings FILE|--capture-relocations DIR|--capture-linking DIR|--capture-table FILE|--trace-import-calls|--capture-invokes FILE|--capture-arrow FILE|--check-error-recovery] duckdb-wasm-1.32.0.tgz');
     }
     const bytes = readFileSync(archive);
     const digest = 'IewXTNYEjsZCPE9weUWgtjGxUlMRo7qhX0GF6tq/KjK8bnY+RAl4cyUdYUfcdzbyb4b9ZxPC+FOsCcxgaKFWMg==';
@@ -246,9 +328,9 @@ async function main(args) {
             }
         },
     });
-    const reportBindings = trace ? traceLoader(browser, wasm, output, relocations) : undefined;
+    const reportBindings = trace ? traceLoader(browser, wasm, output, relocations, tableOutput, linkedOutput) : undefined;
     const numericThrows = errorRecovery ? observeNumericThrows(browser) : undefined;
-    const calls = inventory ? traceImportCalls(browser, wasm, invokes) : undefined;
+    const calls = inventory ? traceImportCalls(browser, wasm, invokes, slotsOutput, !linking) : undefined;
     runInContext('globalThis.self = globalThis; globalThis.importScripts = () => { throw new Error("Unexpected worker script"); };', browser);
     const filename = 'duckdb-browser-mvp.worker.js';
     runInContext(member(filename).toString('utf8'), browser, { filename });

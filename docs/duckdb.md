@@ -91,7 +91,11 @@ It checks the connection handle, allocation size, SQL bytes and call order.
 The driver reads the Arrow result before clearing the response, then frees
 the request and disconnects even when the value is wrong. This test uses
 the official Arrow bytes and a corrupted copy. It does not execute SQL
-in the translated guest.
+in the translated guest. Cleanup following an earlier acquisition or
+guest invocation failure is not covered by that corrupt-response case.
+Add independent failures after connection, request allocation and query
+invocation, and verify releases of only the resources actually acquired
+before treating this test driver as a general connection lifecycle.
 
 A fresh generated instance runs core start with the initial loader inputs.
 The harness checks its memory against the first image, applies the observed
@@ -154,6 +158,67 @@ linking metadata describes how much memory and table space to reserve and
 their required alignment. The loader chooses the actual offsets and
 resolves the symbols. See the
 [WebAssembly dynamic linking conventions](https://github.com/WebAssembly/tool-conventions/blob/main/DynamicLinking.md).
+
+## Linked function table inventory
+
+The loader adds function slots that are not part of the initial active
+element segments. A null-filled table growth preserves its size but not
+the identities of those functions. Use the official worker to capture
+the linked table immediately before data relocation:
+
+```sh
+node scripts/workloads/duckdb-reference.cjs --capture-table TABLE.json duckdb-wasm-1.32.0.tgz
+node --test scripts/workloads/test-duckdb-table-map.cjs
+```
+
+For a combined loader fixture without the two full-memory snapshots, use
+`--capture-linking DIR` with a fresh directory. One reference execution
+writes initial and linked import bindings, the table inventory, distinct
+direct invoke wrapper names and table-index counts by phase, and the
+official Arrow response. The combined mode does not make the optional
+feature-export call. Direct invoke table-index counts must sum to the
+corresponding import call count in every phase; they exclude indirect
+callbacks that do not pass through those wrappers. No other direct import
+argument is recorded and no capture file is overwritten.
+
+Per reference run, the import inventory is decoded from the pinned MVP
+input and checked against the instantiated engine, avoiding a second native
+module compilation just to enumerate imports. The capture scans the validated
+binary's export section for original Wasm
+function indices. It matches actual table function identity to the native
+instance's exports, retains aliases with identical indices, and records
+ambiguous identities separately. A non-export-matched GOT-labelled slot
+records its imported names but **not** an inferred host signature or
+behavior. Other unidentified slots are reported as unknown. The initial
+size, linked size, counts, null entries and any GOT references to initial
+slots are explicit. The report uses the fixed public archive and the
+worker still has to complete its SQL check successfully. A file left by
+a failed check is not an acceptance result.
+
+This is reference-side instrumentation, not generated guest table
+installation. Validate indices, types, quotas, callback behavior, and
+the actual constructors in the translated Rust guest before treating
+the table as a compatible loader implementation.
+
+A local Linux x86-64 run using Node 24.24.0 at source revision
+`80a9c26` completed the combined capture and SQL assertion successfully.
+The reference table grew from 42,171 to 69,632 entries. Every appended
+slot was non-null: 27,184 matched an original Wasm function index by
+export identity, and 277 were GOT-labelled without a guest export
+identity. There were zero ambiguous or unknown entries and no GOT
+references to initial slots. The 279 GOT function globals name 277
+distinct slots because two pairs of symbols share a slot.
+
+The combined mode reported 501 direct invoke calls during initialization,
+429,113 on connection, 9,907 during the query and 35 on disconnection.
+Only two of these direct wrapper calls used GOT-labelled appended slots,
+both during connection. The captured Arrow output was 482 bytes; the
+standalone Rust decoder and its two related response/cleanup tests all
+passed on that reference. This was one capture (4.483 s elapsed; maximum
+child RSS 488,596 KiB), not a controlled performance comparison.
+The relocation command with full memory snapshots was not rerun with
+this observer revision. Generated Rust constructors and real SQL are
+still not verified.
 
 ## Checking the query entry points
 

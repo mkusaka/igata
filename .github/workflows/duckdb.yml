@@ -22,6 +22,8 @@ on:
       - scripts/workloads/duckdb-features.rs
       - scripts/workloads/duckdb-query-abi.cjs
       - scripts/workloads/duckdb-reference.cjs
+      - scripts/workloads/duckdb-table-map.cjs
+      - scripts/workloads/test-duckdb-table-map.cjs
       - scripts/workloads/duckdb-relocations.rs
       - scripts/workloads/duckdb-arrow.rs
       - scripts/workloads/duckdb-arrow-tests.rs
@@ -42,6 +44,7 @@ jobs:
           persist-credentials: false
       - name: Verify the official archive and check query ABI
         run: |
+          node --test scripts/workloads/test-duckdb-table-map.cjs
           archive="$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz"
           curl -fsSL --retry 3 https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz -o "$archive"
           bash scripts/duckdb-wasm-abi.sh --query-abi "$archive"

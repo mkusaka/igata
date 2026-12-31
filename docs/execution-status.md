@@ -33,7 +33,7 @@ dependencies, and failures individually. Do not overwrite newer main changes.
 | Dynamic linking and per-agent TLS | INTEGRATED | Reconciled 3b6b601 and 3cb0d17, local dylink tests (5 normal and 1 opt-in Clang test), fmt and Clippy passed. [f6849762](https://github.com/mkusaka/igata/commit/f6849762ef21840d58003e680eed50b039040f8bdf1a02b44119f381c070df8b) has the tested tree. See [dylink](dylink.md). |
 | Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. A subsequent independent prefix run passed 10 of the 13 additional inputs (135 invocations, 151 negative cases, zero unsupported on those ten). The shared-i31 assertion was subsequently fixed and its 65 invocations passed, with no unsupported directives. The shared-global initializer fix then passed all 26 negative cases in that declaration/validation fixture, with zero unsupported. The historical shared-builtins fixture then passed after profile-specific projection and strict negative checks. All 13 added fixtures individually passed (200 invocations, 179 negative, zero unsupported in total). The passing manifest is now 330 scripts; the expanded whole-cohort run remains open. |
 | GoogleSQL collation and grouped threshold | INTEGRATED | Reconciled 40a3128 and e97d983 in e3e44d6 and 1b8ec12. Actual generated 256-shard Rust library: 277 passed, zero failed, four ignored (854.14 seconds); CLI built and every assertion in the script passed. See [workload evidence](large.md). The integrated SQL files match the tested local source, while the newer combined compiler tree and full CI still need verification. |
-| GoogleSQL deferred aggregate evaluation and opt-in private releases | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. Preserve the working API; fix and retest conditional aggregation, dependency locks, feature-off and feature-on results before adoption. |
+| GoogleSQL deferred aggregate evaluation and opt-in private releases | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. A repair candidate 8fb1a9a passed six focused reference-V8/host-evaluator cases, including the old UDA regression and resource rejection. Four additional guest exports have not yet been compiled or executed as generated Rust. Preserve the verified generated cache, compare regenerated group trees and rebuild the changed groups under the same locked input; do not conflate this reference check with an emitted-guest pass. Private-release feature remains separate. |
 | Other historical candidate branches | DETAIL_DEFERRED | Source commits were compared through patch identity, new paths, and added declarations. Earlier named core linking, direct GC waits, numeric stream copies, bounds reuse, tag identity and provider binding have newer implementations. Do not reapply obsolete versions; evaluate any remaining behavioral gaps with their acceptance rows. Temporary CI-only branches are not product changes. |
 
 ### Remaining SQL reconciliation
@@ -58,6 +58,12 @@ dependencies, and failures individually. Do not overwrite newer main changes.
   and unselected failing branches, group independence, analytic cases,
   existing UDA results, and subsequent valid queries in the same session.
   Run the complete generated library and CLI suite and inventory.
+  The current repair candidate passed six focused V8-bridge/evaluator
+  cases, including the pre-existing UDA and resource-error cases. This is
+  reference-side evidence only. Four new exports need to be regenerated
+  and verified in the actual compiled guest. Keep the previous successful
+  generated cache and compare the new group-tree digests before rebuilding;
+  resource pressure is not evidence of generated execution.
 - **Explicit private-release provider:** 3311802 adds an optional OpenDP
   dependency and provider boundary, but its historical integration job
   obtained a dependency lock during CI rather than committing the updated
@@ -169,7 +175,7 @@ not a new measurement.
 | E06 | QuickJS | INTEGRATED | Scripted runtime and isolated closure snapshot branches; full upstream coverage and cold costs remain open. |
 | E07 | Graphviz | INTEGRATED | Selected layouts/SVG comparisons; broader upstream graph rendering and performance. |
 | E08 | CPython | INTEGRATED | Pinned interpreter and standard-library scenarios; expand upstream modules and capabilities. |
-| E09 | DuckDB | READY | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB. Run constructors, connection, SQL, response verification, release and disconnect in generated Rust. |
+| E09 | DuckDB | IN_PROGRESS | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB on recorded revision. Combined linked-table reference capture passed: 27,184 guest-index and 277 GOT-labelled appended entries, direct invoke counts validated, official Arrow decoder 3 tests passed. Restore typed table identities and host callbacks in the generated guest; run constructors, connection, SQL, response verification, release and disconnect. |
 | E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Conditional aggregate and private-release branches remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
 | E11 | SpiderMonkey | INTEGRATED | Selected scripts on pinned embedding; no claim of full engine conformance. |
 | E12 | llama.cpp | INTEGRATED | Bounded pinned inference regression; no general performance or model claim. |
@@ -229,9 +235,9 @@ establish equivalence of the generated artifact.
 
 | ID | State | Acceptance evidence / next action |
 |---|---|---|
-| F01 | READY | Build an independent formal Wasm operation, type, control-flow and state specification. Include observable results, memories, globals, trap and remaining fuel. Specify supported and excluded operations explicitly, independent of Igata lowering. |
+| F01 | IN_PROGRESS | Build an independent formal Wasm operation, type, control-flow and state specification. Include observable results, memories, globals, trap and remaining fuel. Specify supported and excluded operations explicitly, independent of Igata lowering. |
 | F02 | READY | Use Verus to prove that lowering and optimization preserve the independent specification; account for typed transitions, branches, traps, resource checks and fuel. Record theorem revision, exact assumptions, proof scope and verifier result. |
-| F03 | READY | Generate verification conditions (requires, ensures, loop invariants, lemmas) from Wasm operations, types and CFG. Verify the actual emitted Rust artifact against the corresponding original Wasm, not another manually translated function. Track this per generated artifact separately from compiler-wide proofs. |
+| F03 | IN_PROGRESS | Generate verification conditions (requires, ensures, loop invariants, lemmas) from Wasm operations, types and CFG. Verify the actual emitted Rust artifact against the corresponding original Wasm, not another manually translated function. Track this per generated artifact separately from compiler-wide proofs. |
 | F04 | READY | Users of generated crates can reuse verified Rust interfaces and contracts. Keep ordinary Cargo compilation separate from opt-in Verus verification, with no execution-time proof overhead; demonstrate that normal build/behavior and runtime cost are unaffected. |
 | F05 | READY | Start with the optimizer integer chain fixture and independent specification, then expand to branches, memories and loops. Verify generated output, and deliberately introduce an incorrect translation in an isolated test to confirm that the specified equivalence obligation rejects it. A syntax or unrelated build error, a timeout or an unproved assumption is not a passing negative proof test. |
 | F06 | READY | Inventory Verus features and use every applicable capability; inventory verus-tla and other extensions, Loom and Kani, then build missing Igata-specific verification extensions when needed. Record justified exclusions. Overlapping proof or bounded-check coverage is welcome; distinguish each model, its assumptions and its scope. |
@@ -249,6 +255,15 @@ applicability with reasons, bounds/scope, evidence, and status.
 Test ordinary/proof-enabled builds for equal runtime behavior, ordinary
 output and dependency boundary, and no added runtime instructions,
 allocation or cost from proof code.
+
+An initial chain emission observation on the earlier compiler at 5035e86
+found the actual generated leaf truncates its input to i32 and copies the
+result slot. Its body is preceded by a nine-fuel checkpoint and followed
+by a one-fuel return checkpoint. Wasm's ordinary semantics and the
+Igata-specific checkpoint resource contract must be defined separately;
+the runtime cancellation/deadline/fuel wrapper still needs its own
+refinement proof. A proof-only Verus toolchain is being prepared; an
+actual verifier success has not yet been demonstrated.
 
 No formal proof coverage is claimed by current regression or benchmark
 results. Establish initial proof tooling and acceptance commands, then
@@ -276,6 +291,7 @@ by the rows above rather than inferred from a phase label or CI status.
 | fb198f9 (local shared draft verification) | C03, T01 | shared-globals fixed with profile-specific rejection of non-shared initializer references; 26 negative cases, zero invocations/unsupported, passed | Expanded full run not yet confirmed | New manifest 329, >=60,160 calls, >=6,395 negative; shared-builtins repaired in the follow-up |
 | 93bfdeb (local tested source) | C03, S06, W03, T01 | Remaining shared-builtins historical profile fixture passed (2 negative cases); modern bounded component agents, fmt, Clippy wit all-targets and full C/C++ standalone archive with typed trap names passed | Expanded full run not yet confirmed | New manifest 330, >=60,160 calls and >=6,397 negative cases; run full expanded cohort |
 | 1b8ec12 (local tested SQL source) | E10, O01, T01 | Rust 1.101.0 Linux x86-64; generated 256 shards, root compiler and library, 277 passed, 0 failed, 4 ignored, full CLI assertions passed, script exit 0 | Integrated SQL files identical; combined compiler full run not yet confirmed | Conditional/deferred aggregation and opt-in provider remain separate |
+| c1f32cd (actual reference source) | E09, C07 | Pinned DuckDB official combined capture exit 0; table 42,171 to 69,632; 27,184 guest identities, 277 GOT-labelled, zero ambiguous/unknown; 5 small Node tests, standalone Arrow decoder 3 tests passed | Generated Rust constructor and SQL still not verified | Restore the actual table, then run initializer and bounded SQL/lifecycle |
 
 Before a row is VERIFIED, record revision, input, build/profile/environment,
 test command, expected and actual result, and independent hosted CI status

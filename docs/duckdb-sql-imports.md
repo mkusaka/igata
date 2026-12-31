@@ -89,3 +89,28 @@ a zero-argument function in a small probe, while the typed path rejects
 it. This option does not implement JS exception handling or Emscripten
 stack restoration. Full DuckDB SQL execution also
 depends on the other loader and host bindings listed above.
+
+## Linked-slot reference
+
+The combined capture in [DuckDB loader inventory](duckdb.md#linked-function-table-inventory)
+also records direct-wrapper table indices. It omits the extra feature
+probe and otherwise confirms the earlier call totals. The distinction
+between initial and appended slots is:
+
+| Phase | Direct wrapper calls to initial slots | Calls to GOT-labelled appended slots | Distinct initial slots |
+| --- | ---: | ---: | ---: |
+| Worker initialization | 501 | 0 | 78 |
+| Connection | 429,111 | 2 | 1,318 |
+| First query | 9,907 | 0 | 971 |
+| Disconnect | 35 | 0 | 10 |
+
+During the connection, slot 69,377 was labelled
+`duckdb_web_fs_get_default_data_protocol` and called once via `invoke_i`
+(no arguments, i32 result). Slot 69,376 was labelled
+`duckdb_web_test_platform_feature` and called once via `invoke_ii`
+(one i32 argument, i32 result). These observed signatures fit the two
+existing typed [host callback forms](table-callbacks.md). This does not
+establish their host implementation or the complete indirect call
+inventory. In particular, no direct invoke wrapper used an appended
+guest-export slot, but other guest indirect-call paths were not traced.
+Their initial and appended identities still must be respected.
