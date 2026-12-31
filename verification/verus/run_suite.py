@@ -69,6 +69,39 @@ ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
 LOCATION = re.compile(r'(?m)^\s*--> (.+?):(\d+):(\d+)\s*$')
 
+# Independently verified W03 mathematical cuts retain their exact original
+# negative source bytes and named postconditions rather than being renamed to
+# the historical `incorrect_` convention. Explicit names, source digests and
+# observed primary spans are pinned; no generic non-prefix admission.
+NAMED_NEGATIVE_SOURCES = {
+    'w03_seed_frame_negative.rs': ('fd7684238830f68ba85a5f89252a04239e00fae520d811a3b3f8367aa2a661fc', (
+        ('swapped_result_words', 13, 13),
+        ('spuriously_grown_memory', 20, 13),
+        ('clobbered_following_byte', 27, 13),
+    )),
+    'w03_string_frame_negative.rs': ('4e9cbfbd7248476695e2cbbd1c1d081cb5e36882de1cdc9713c1e73c1c79e622', (
+        ('count_characters_instead_of_bytes', 12, 13),
+        ('swap_descriptor_words', 20, 13),
+        ('append_spurious_nul_to_empty_payload', 28, 13),
+    )),
+    'w03_child_memories_negative.rs': ('693fb53982250efedef16820ab474134c869f1d9260b9a3ce9849f2302de494d', (
+        ('different_names_always_admit_private_write', 13, 13),
+        ('aliased_observer_still_sees_old_byte', 17, 13),
+        ('distinct_sibling_payload_is_overwritten', 21, 13),
+    )),
+    'w03_utf8_scalar_negative.rs': ('9b4f7178634256f8e7be3061ee784d473ffe1aa0b292e4bc8918a5d6ef066902', (
+        ('lambda_fits_one_byte', 8, 13),
+        ('accept_overlong_nul', 12, 13),
+        ('encode_a_surrogate', 16, 13),
+        ('accept_above_last_scalar', 20, 13),
+    )),
+    'w03_utf8_text_negative.rs': ('8748e68820e7cb34f770731a5dadccafe32bd49e0f72e3831c1d1f8c59220454', (
+        ('an_invalid_interior_scalar_is_ignored', 8, 13),
+        ('embedded_nul_terminates_the_text', 18, 13),
+        ('empty_text_includes_a_nul_terminator', 32, 13),
+    )),
+}
+
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -80,6 +113,21 @@ def write_json(path: Path, obj: object) -> None:
 
 def source_functions(source: str) -> list[tuple[int, str]]:
     return [(source.count('\n', 0, m.start()) + 1, m.group(1)) for m in PROOF_FN.finditer(source)]
+
+
+def expected_negative_functions(target: Path, source: str) -> set[str]:
+    functions = source_functions(source)
+    pinned = NAMED_NEGATIVE_SOURCES.get(target.name)
+    if pinned is None:
+        return {name for _, name in functions if name.startswith('incorrect_')}
+    digest, spans = pinned
+    expected = {name for name, _, _ in spans}
+    actual = [name for _, name in functions]
+    if (target.resolve() != (VERIFICATION / target.name).resolve()
+            or sha(source.encode()) != digest or len(actual) != len(expected)
+            or set(actual) != expected or len(spans) != len(expected)):
+        raise ValueError('exact named negative source identity or obligation mismatch: ' + target.name)
+    return expected
 
 
 def checked_summary(code: int, log: str, target: Path, source: str,
@@ -94,7 +142,8 @@ def checked_summary(code: int, log: str, target: Path, source: str,
             raise ValueError('independent source proof too small or failed')
         return {'verified': verified, 'errors': errors, 'exit': code}
     functions = source_functions(source)
-    expected = {name for _, name in functions if name.startswith('incorrect_')}
+    expected = expected_negative_functions(target, source)
+    named_spans = {name: (line, col) for name, line, col in NAMED_NEGATIVE_SOURCES.get(target.name, ('', ()))[1]}
     if not expected or code != 1 or errors != len(expected) or verified < minimum:
         raise ValueError('expected exact negative proof count and source obligations')
     failed = []
@@ -108,7 +157,7 @@ def checked_summary(code: int, log: str, target: Path, source: str,
         loc = LOCATION.search(block)
         if not loc:
             raise ValueError('negative lacks a primary source location')
-        path, line, _ = loc.groups()
+        path, line, column = loc.groups()
         location = Path(path)
         # rustc-style diagnostics can print an absolute path or a path
         # relative to this checkout. Never accept a mismatched file name.
@@ -120,6 +169,8 @@ def checked_summary(code: int, log: str, target: Path, source: str,
         containing = [name for start, name in functions if start <= line]
         if not containing or containing[-1] not in expected or 'failed this postcondition' not in block:
             raise ValueError('negative did not fail its intended postcondition')
+        if named_spans and named_spans[containing[-1]] != (line, int(column)):
+            raise ValueError('named negative failed outside its exact primary source span')
         failed.append(containing[-1])
     if set(failed) != expected or len(failed) != len(expected):
         raise ValueError('missing, duplicate or unexpected negative obligation')
@@ -655,11 +706,15 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_unique_ordinary.rs', 423, [(VERIFICATION / 'wasm_simd_float_unique_ordinary_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
+        (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
         (VERIFICATION / 'wasm_simd_float_sqrt.rs', 409, [(VERIFICATION / 'wasm_simd_float_sqrt_basic_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_sqrt_ordinary.rs', 414, [(VERIFICATION / 'wasm_simd_float_sqrt_ordinary_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_sqrt_whole.rs', 422, [(VERIFICATION / 'wasm_simd_float_sqrt_whole_negative.rs', 4)]),
         (VERIFICATION / 'w03_seed_frame.rs', 4, [(VERIFICATION / 'w03_seed_frame_negative.rs', 3)]),
         (VERIFICATION / 'w03_string_frame.rs', 9, [(VERIFICATION / 'w03_string_frame_negative.rs', 3)]),
+        (VERIFICATION / 'w03_child_memories.rs', 13, [(VERIFICATION / 'w03_child_memories_negative.rs', 3)]),
+        (VERIFICATION / 'w03_utf8_scalar.rs', 18, [(VERIFICATION / 'w03_utf8_scalar_negative.rs', 4)]),
+        (VERIFICATION / 'w03_utf8_text.rs', 35, [(VERIFICATION / 'w03_utf8_text_negative.rs', 3)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -676,7 +731,9 @@ def proof_suite(args: argparse.Namespace) -> int:
                        if p not in extension_negative_paths)
     for _, _, group in extensions:
         for path, minimum_negatives in group:
-            if sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) < minimum_negatives:
+            count = len(expected_negative_functions(path, path.read_text()))
+            if ((path.name in NAMED_NEGATIVE_SOURCES and count != minimum_negatives)
+                    or count < minimum_negatives):
                 raise ValueError('missing independent extension negative source obligations: ' + path.name)
     total_negatives = sum(sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) for path in negatives)
     if len(negatives) < 12 or total_negatives < MIN_NEGATIVE_OBLIGATIONS:
@@ -708,7 +765,8 @@ def proof_suite(args: argparse.Namespace) -> int:
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()
-        count = sum(name.startswith('incorrect_') for _, name in source_functions(source))
+        count = (len(expected_negative_functions(path, source)) if is_negative else
+                 sum(name.startswith('incorrect_') for _, name in source_functions(source)))
         log = out / (path.stem + '.log')
         command = [str(args.verus), '--crate-type', 'lib', '--num-threads', '1', '--no-cheating',
                    '--multiple-errors', str(max(10, count)), str(path)]

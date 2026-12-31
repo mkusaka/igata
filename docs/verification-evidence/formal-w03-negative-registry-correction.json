@@ -1,0 +1,44 @@
+{
+  "status": "formal_aggregate_preflight_failed_registry_correction_parser_checked_not_solver_replayed",
+  "scope": "Read-only official job log of the terminal formal aggregate and local strict synthetic result-parser controls only. Independent mathematical F receipts remain exact; no fresh aggregate proof, ordinary Cargo verification or workflow change.",
+  "failed_run": {
+    "revision": "dcde5beb1d9c8a9f966d5154d595dacf6c9dbceb4a2538b2d22f12eb95391bb8",
+    "run_id": 53023967035,
+    "job_id": 164183897790,
+    "job_conclusion": "failure",
+    "decoded_job_log_sha256": "99442b3e83814d7fa65d850f1e3f6e881f6eb889d0ae73b05a8db1d9b4eb89d8",
+    "ordinary_compiler": "success",
+    "pinned_verus_setup": "success",
+    "aggregate_source_registry": "failure_before_aggregate_solver",
+    "exact_primary_exception": "ValueError: missing independent extension negative source obligations: w03_seed_frame_negative.rs",
+    "ordinary_dependent_stage": "failure_missing_proof_suite_json",
+    "artifact_stage": "failure_no_receipt_json"
+  },
+  "correction": {
+    "verified_source_files_changed": false,
+    "existing_legacy_prefix_convention_unchanged": true,
+    "admission": "Exact W03 negative source SHA-256, complete expected function names, exact count, expected primary line/column, correct target path, postcondition diagnostic and marker, exit 1, minimum positive verified count; duplicate/missing/unexpected negative rejection fails closed.",
+    "registry_sha256": "bbaccb344924f3f05c75246f2487e3e8ecbf022a3ad84a6e0c3ce8a057bc342a",
+    "parser_controls_sha256": "9576efc18f71c24bd165e664ba8e6c41e89d610f7466796292f603940fa0a4cd",
+    "actual_synthetic_parser_tests": {
+      "command": [
+        "python3",
+        "-B",
+        "verification/verus/test_suite.py"
+      ],
+      "passed": 18,
+      "failed": 0,
+      "elapsed_seconds": 0.023,
+      "exit": 0,
+      "actual_solver_replayed": false,
+      "note": "Five historical raw F logs and source hashes independently checked, then only primary relative path spelling projected in a parser control; actual original bytes untouched. Controls reject source/name/path/span/count/marker/diagnostic/missing/duplicate/exit mismatch."
+    },
+    "exact_negative_receipts": {
+      "w03_seed_frame": "7758be4d8e55cd942a795436cbe41290bdd8f6d2ddbe007c54ccfdf5a71d6a6a",
+      "w03_string_frame": "876b009a5a895a5aeef4b8efc61037c33bfdcaa254368357e4d500ef5b3001a5",
+      "w03_child_memories": "99023a18aeda066ec2b2fe664ff1a5c4bf86fdcf7663729b3108347ca4ba2662",
+      "w03_utf8_scalar": "8c7d290198bdab3fa62cb22853cfc28417e476d670343c87a7bf556f3e264146",
+      "w03_utf8_text": "04da037cf175424526071af0ce62bd109782b49c2e57a6b3e1b398103c40450a"
+    }
+  }
+}

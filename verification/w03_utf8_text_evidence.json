@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "classification": "verified independent source mathematics only",
+  "scope": "Strict shortest-form whole UTF-8 sequences by induction and independent byte-count/capacity-based memory32 descriptor composition, including preserved outside frame. No actual Rust codec/allocator/host/compiler refinement.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_utf8_scalar.rs": "41d0ede971c60ccd857ff517cd008f4e50f989f0f840ca50577d2ad2a22fb662",
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "w03_string_frame.rs": "8e3b7888e8461fdaef84aef75b31b03b15026c7227095e36da1db72cf310eb8e",
+    "w03_utf8_text.rs": "c62c551804c471410bd1acef7899bd31a2c40a03d02a8718f5518797435c9936",
+    "w03_utf8_text_negative.rs": "8748e68820e7cb34f770731a5dadccafe32bd49e0f72e3831c1d1f8c59220454"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "sources": [
+      "w03_utf8_scalar.rs",
+      "w03_seed_frame.rs",
+      "w03_string_frame.rs"
+    ],
+    "prior_verified_count": 27,
+    "included_in_current_totals": true
+  },
+  "positive": {
+    "source": "w03_utf8_text.rs",
+    "source_sha256": "c62c551804c471410bd1acef7899bd31a2c40a03d02a8718f5518797435c9936",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_utf8_text.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4303994880,
+    "min_ram_available": 7950270464,
+    "max_lane_bytes": 180224,
+    "elapsed_s": 3.079,
+    "raw_sha256": "894b19adbd6d2e088b1693c3ea44a13fcbbfb6382ca5b7f2eba2545e2d16bdcd",
+    "summary": [
+      "verification results:: 35 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 35 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_utf8_text_negative.rs",
+    "source_sha256": "8748e68820e7cb34f770731a5dadccafe32bd49e0f72e3831c1d1f8c59220454",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_utf8_text_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4303986688,
+    "min_ram_available": 7911882752,
+    "max_lane_bytes": 188416,
+    "elapsed_s": 2.264,
+    "raw_sha256": "8e69aaf830e453ea4365f05a580cf473078423acf87a94ceb04e0397648482f3",
+    "summary": [
+      "verification results:: 35 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_utf8_text_negative.rs:8:13\n  |\n7 | proof fn an_invalid_interior_scalar_is_ignored()\n  |       ------------------------------------------ at the end of the function body\n8 |     ensures encode_text(seq![0x41u32,0xd800u32,0x42u32]).is_some(),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf8_text_negative.rs:18:13\n   |\n17 | proof fn embedded_nul_terminates_the_text()\n   |       ------------------------------------- at the end of the function body\n18 |     ensures decode_text(rendered(seq![0x41u32,0u32,0x42u32]))==Some(seq![0x41u32]),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf8_text_negative.rs:32:13\n   |\n31 | proof fn empty_text_includes_a_nul_terminator()\n   |       ----------------------------------------- at the end of the function body\n32 |     ensures encode_text(Seq::empty())==Some(seq![0u8]),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 35 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "an_invalid_interior_scalar_is_ignored",
+      "line": 8
+    },
+    {
+      "name": "embedded_nul_terminates_the_text",
+      "line": 18
+    },
+    {
+      "name": "empty_text_includes_a_nul_terminator",
+      "line": 32
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build.",
+  "separate_runtime_evidence": {
+    "run": 53021027631,
+    "job": 164174052901,
+    "assertions": 26,
+    "not_part_of_proof": true
+  }
+}

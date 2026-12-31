@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "classification": "verified independent source mathematics only",
+  "scope": "Strict UTF-8 for one Unicode scalar: valid scalar round-trip and length; any accepted input byte sequence is the exact shortest encoding of a valid scalar. No streaming/native encoder/runtime/compiler refinement.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_utf8_scalar.rs": "41d0ede971c60ccd857ff517cd008f4e50f989f0f840ca50577d2ad2a22fb662",
+    "w03_utf8_scalar_negative.rs": "9b4f7178634256f8e7be3061ee784d473ffe1aa0b292e4bc8918a5d6ef066902"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "sources": [],
+    "prior_verified_count": 0,
+    "included_in_current_totals": false
+  },
+  "positive": {
+    "source": "w03_utf8_scalar.rs",
+    "source_sha256": "41d0ede971c60ccd857ff517cd008f4e50f989f0f840ca50577d2ad2a22fb662",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_utf8_scalar.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304150528,
+    "min_ram_available": 8037470208,
+    "max_lane_bytes": 139264,
+    "elapsed_s": 2.185,
+    "raw_sha256": "4b388fe161f8b775271f1fee14452b66b968c0b7db56b9ca56f3356563120497",
+    "summary": [
+      "verification results:: 18 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 18 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_utf8_scalar_negative.rs",
+    "source_sha256": "9b4f7178634256f8e7be3061ee784d473ffe1aa0b292e4bc8918a5d6ef066902",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_utf8_scalar_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304142336,
+    "min_ram_available": 7984693248,
+    "max_lane_bytes": 147456,
+    "elapsed_s": 1.535,
+    "raw_sha256": "efb9697e9c37766f496d8d275b199cbb5942dcf5545e39fa7111092aa3600d57",
+    "summary": [
+      "verification results:: 18 verified, 4 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 4 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> w03_utf8_scalar_negative.rs:8:13\n  |\n7 | proof fn lambda_fits_one_byte()\n  |       ------------------------- at the end of the function body\n8 |     ensures width(0x03bbu32) == 1,\n  |             ^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf8_scalar_negative.rs:12:13\n   |\n11 | proof fn accept_overlong_nul()\n   |       ------------------------ at the end of the function body\n12 |     ensures decode(seq![0xc0u8,0x80u8]) == Some(0u32),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf8_scalar_negative.rs:16:13\n   |\n15 | proof fn encode_a_surrogate()\n   |       ----------------------- at the end of the function body\n16 |     ensures encode(0xd800u32).is_some(),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_utf8_scalar_negative.rs:20:13\n   |\n19 | proof fn accept_above_last_scalar()\n   |       ----------------------------- at the end of the function body\n20 |     ensures decode(seq![0xf4u8,0x90u8,0x80u8,0x80u8]) == Some(0x110000u32),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 18 verified, 4 errors\nerror: aborting due to 4 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "lambda_fits_one_byte",
+      "line": 8
+    },
+    {
+      "name": "accept_overlong_nul",
+      "line": 12
+    },
+    {
+      "name": "encode_a_surrogate",
+      "line": 16
+    },
+    {
+      "name": "accept_above_last_scalar",
+      "line": 20
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build.",
+  "separate_runtime_evidence": {
+    "run": 53021027631,
+    "job": 164174052901,
+    "assertions": 26,
+    "not_part_of_proof": true
+  }
+}

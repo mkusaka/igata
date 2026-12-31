@@ -104,6 +104,61 @@ class Checks(unittest.TestCase):
         self.assertEqual(set(checked_summary(1, log, path, source, True, minimum)['expected_rejections']), {name for _, name in fns})
         with self.assertRaises(ValueError): checked_summary(1, log, SOURCE, TEXT, True, minimum)
 
+    def test_named_w03_obligations_exact_source_and_spans(self):
+        minima = {'w03_seed_frame_negative.rs': 4, 'w03_string_frame_negative.rs': 9,
+                  'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
+                  'w03_utf8_text_negative.rs': 35}
+        self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
+        for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
+            with self.subTest(filename=filename):
+                path = VERIFICATION / filename
+                source = path.read_text()
+                minimum = minima[filename]
+                doc = json.loads(path.with_name(filename.replace('_negative.rs', '_evidence.json')).read_text())
+                raw = doc['negative']['raw_output']
+                self.assertEqual(run_suite.sha(source.encode()), digest)
+                self.assertEqual(doc['negative']['source_sha256'], digest)
+                self.assertEqual(run_suite.sha(raw.encode()), doc['negative']['raw_sha256'])
+                self.assertEqual([(x['name'], x['line'], 13) for x in doc['strict_negative_postconditions']], list(spans))
+                self.assertEqual(doc['negative']['exit'], 1)
+                self.assertEqual(doc['positive']['exit'], 0)
+                self.assertEqual(run_suite.sha(doc['positive']['raw_output'].encode()), doc['positive']['raw_sha256'])
+                self.assertEqual(checked_summary(0, doc['positive']['raw_output'], path, source, minimum=minimum)['verified'], minimum)
+                expected = {name for name, _, _ in spans}
+                self.assertEqual(run_suite.expected_negative_functions(path, source), expected)
+                # Local proof receipt was emitted from its own verification
+                # directory. Project only primary path spelling to checkout
+                # root, like Hosted's absolute source path. Do not alter the
+                # stored raw log, claim a new solver run or weaken resolution.
+                projected = raw.replace('--> '+filename+':', '--> '+str(path)+':')
+                self.assertEqual(projected.count('--> '+str(path)+':'), len(spans))
+                got = checked_summary(1, projected, path, source, True, minimum)
+                self.assertEqual(got['expected_rejections'], sorted(expected))
+                blocks = [f'error: postcondition not satisfied\n --> {path}:{line}:{col}\nfailed this postcondition\n'
+                          for _, line, col in spans]
+                summary = f'verification results:: {minimum} verified, {len(spans)} errors\n'
+                good = ''.join(blocks) + summary
+                self.assertEqual(checked_summary(1, good, path, source, True, minimum)['expected_rejections'], sorted(expected))
+                # Corrupt source identity, source name, count, primary span,
+                # path, diagnostic kind/marker, duplicate/missing and exit.
+                for bad_source in [source+'\n', source.replace(spans[0][0], 'renamed_false_postcondition', 1)]:
+                    with self.assertRaises(ValueError): checked_summary(1, good, path, bad_source, True, minimum)
+                with self.assertRaises(ValueError): run_suite.expected_negative_functions(run_suite.ROOT/'wrong'/filename, source)
+                _, line, col = spans[0]
+                for bad in [good.replace(f':{line}:{col}\n', f':{line}:{col+1}\n', 1),
+                            good.replace(f':{line}:{col}\n', f':{line+1}:{col}\n', 1),
+                            good.replace(str(path), str(path.with_name('other_negative.rs')), 1),
+                            good.replace('postcondition not satisfied', 'assertion failed', 1),
+                            good.replace('failed this postcondition', 'wrong marker', 1),
+                            blocks[0]+''.join(blocks[:-1])+summary,
+                            ''.join(blocks[:-1])+summary,
+                            good.replace(f'{len(spans)} errors', f'{len(spans)-1} errors'),
+                            good.replace(f'{minimum} verified', f'{minimum-1} verified')]:
+                    with self.assertRaises(ValueError): checked_summary(1, bad, path, source, True, minimum)
+                with self.assertRaises(ValueError): checked_summary(0, good, path, source, True, minimum)
+        self.assertEqual(run_suite.expected_negative_functions(SOURCE, TEXT),
+                         {name for _, name in run_suite.source_functions(TEXT) if name.startswith('incorrect_')})
+
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'
         self.assertTrue(run_suite.artifact_version_matches({'verus_version':pin}, 'predicate'))

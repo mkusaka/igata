@@ -1,0 +1,5 @@
+# Independent standard SIMD integer/float conversion
+
+For both signed and unsigned modes, all i32 words resulting from f32x4 saturation and the lower two words from f64x2 saturation satisfy the existing scalar total non-trapping saturating conversion relation; f64x2 saturation writes zero to upper words. The f32x4 i32 conversion and f64x2 convert-low use exact scalar nearest-even rounding: output lanes are finite, retain the integer sign, and the upper two i32 input words cannot influence f64x2 convert-low. Both vector relations have a unique complete 16-byte witness by the previously verified byte extensionality bridge. This covers eight standard signed/unsigned op shapes, not relaxed SIMD.
+
+Pinned Verus: 457/0 positive (447 prior obligations rechecked plus ten additional), 457/6 negative with exactly six named false postconditions rejected and no unrelated errors. Every test has the exact source and command digest in its receipt. No actual emitter/runtime/frame/fuel or general compiler-correctness claim.

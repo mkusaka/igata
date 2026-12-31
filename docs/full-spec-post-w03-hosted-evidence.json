@@ -1,0 +1,34 @@
+{
+  "status": "verified_full_pinned_spec",
+  "revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "manifest_sha256": "7d02dbeb760e7a2e33b66586ccc6d1fa735316e06cbaadf7e041676d480dcc58",
+  "runner_sha256": "04832182bdc629757b42d69593d3b8b4f595311277f348799d7da39354758521",
+  "harness_sha256": "e2a1e7489884a2717fd9fde924ef03a01e9461e1482404bfbceff774d2111a8f",
+  "log_sha256": "54e29c98db0b848a88f7804a1fd00e94365fba9e4845e113ca18e152a2bbc2e7",
+  "exit": 0,
+  "minima": [
+    330,
+    60160,
+    6397
+  ],
+  "scripts": 330,
+  "invocations": 60160,
+  "negative": 6397,
+  "unsupported": 0,
+  "run_id": 53020648471,
+  "job_id": 164172841887,
+  "decoded_job_log_sha256": "e78a42bfc050dd8e79779398caf1e3c9a28195a0757d71ef1b955fc3d64a42c7",
+  "artifact": {
+    "id": 18354212526,
+    "digest": "sha256:116dc76f9abf23096a89585bcc3a0fae20e08189c3655e9e8d38c92a9464ee87",
+    "size_bytes": 8053
+  },
+  "actual_rust_harness": {
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 2,
+    "seconds": 1374.38
+  },
+  "scope": "Fresh whole pinned 330-WAST-script set at recorded post-Preview2-seed source revision. Direct official job log and artifact metadata only; no artifact content accessed. Does not establish every later revision or arbitrary proposal/profile combinations."
+}

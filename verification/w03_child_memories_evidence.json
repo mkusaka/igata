@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "classification": "verified independent source mathematics only",
+  "scope": "Given an already-supplied mapping from child labels to resolved memory IDs, prove disjoint captures preserve all other memories and commute; abstract guard rejects aliases and an explicit witness changes an aliased observer. No actual resolver/allocator/refinement.",
+  "context_revision": "64d10f48de2d12705f745007c97c89530cee2e35d6e7a95ca06a0c1df4558d00",
+  "source_sha256": {
+    "w03_seed_frame.rs": "a7ff96aded651f217ba0bd85d696bbd4d6b05204a8078e3940d0d0429add7724",
+    "w03_string_frame.rs": "8e3b7888e8461fdaef84aef75b31b03b15026c7227095e36da1db72cf310eb8e",
+    "w03_child_memories.rs": "20efda9fd1b3475854228cfd67bab450caac1ea5c90b1c79446d845313c93ac0",
+    "w03_child_memories_negative.rs": "693fb53982250efedef16820ab474134c869f1d9260b9a3ce9849f2302de494d"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "reused_math": {
+    "sources": [
+      "w03_seed_frame.rs",
+      "w03_string_frame.rs"
+    ],
+    "prior_verified_count": 9,
+    "included_in_current_totals": true
+  },
+  "positive": {
+    "source": "w03_child_memories.rs",
+    "source_sha256": "20efda9fd1b3475854228cfd67bab450caac1ea5c90b1c79446d845313c93ac0",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_child_memories.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304490496,
+    "min_ram_available": 8020025344,
+    "max_lane_bytes": 94208,
+    "elapsed_s": 2.342,
+    "raw_sha256": "cc7f87e8f3a001d2f92b0332f8880726fbf45af690700a15e60ffee01cb7eddd",
+    "summary": [
+      "verification results:: 13 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "verification results:: 13 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "w03_child_memories_negative.rs",
+    "source_sha256": "693fb53982250efedef16820ab474134c869f1d9260b9a3ce9849f2302de494d",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "w03_child_memories_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4304482304,
+    "min_ram_available": 8001929216,
+    "max_lane_bytes": 102400,
+    "elapsed_s": 1.869,
+    "raw_sha256": "14b5d4753d1c58c4a5cfd4c25cb6f920d1cef38cee9870c5b18f7b8038fd9c7f",
+    "summary": [
+      "verification results:: 13 verified, 3 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 3 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n  --> w03_child_memories_negative.rs:13:13\n   |\n12 | proof fn different_names_always_admit_private_write()\n   |       ----------------------------------------------- at the end of the function body\n13 |     ensures guarded(witness_mem(),alias_map(),0,1,4,24,witness_bytes()) != Decision::Aliased,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_child_memories_negative.rs:17:13\n   |\n16 | proof fn aliased_observer_still_sees_old_byte()\n   |       ----------------------------------------- at the end of the function body\n17 |     ensures direct(witness_mem(),0,4,24,witness_bytes())[alias_map()[1]][24] == 0u8,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> w03_child_memories_negative.rs:21:13\n   |\n20 | proof fn distinct_sibling_payload_is_overwritten()\n   |       -------------------------------------------- at the end of the function body\n21 |     ensures direct(two_mems(),0,4,24,witness_bytes())[1][24] == 0x61u8,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nverification results:: 13 verified, 3 errors\nerror: aborting due to 3 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    {
+      "name": "different_names_always_admit_private_write",
+      "line": 13
+    },
+    {
+      "name": "aliased_observer_still_sees_old_byte",
+      "line": 17
+    },
+    {
+      "name": "distinct_sibling_payload_is_overwritten",
+      "line": 21
+    }
+  ],
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build.",
+  "separate_runtime_evidence": {
+    "run": 53021027631,
+    "job": 164174052901,
+    "assertions": 26,
+    "not_part_of_proof": true
+  }
+}
