@@ -545,6 +545,21 @@ obligations remain open. See [the comparison receipt](../verification/optimizer_
 This proof is a separate Verus cut; earlier Kani success is on its own
 recorded e50aa9eb revision, not this changed helper revision.
 
+The actual generated native `effective_address` and `checked_window`
+helper bodies at 6c4368a are extracted without executable change; erased
+closure annotations recover the exact Rust bodies. For arbitrary valid
+Rust slice length (within `usize::MAX`), u64 address/offset, and length,
+Verus proves checked non-wrapping address, checked borrowed window,
+prophetic final borrowed span and preservation of all unrelated bytes.
+[The exact helper receipt](../verification/memory_helpers_initial_evidence.json)
+records 2 verified, zero errors, and two deliberate actual-body
+mutants (wrong address subtraction and wrong window length), each one
+expected rejection. The pinned verifier's separate feature probe cannot
+justify the native `load_from`/`store_to` byte conversion and first-chunk
+operations; seven unsupported diagnostics are not proof. The actual
+emitted whole-memory dispatcher, native load/store and complete runtime
+refinement remain open.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

@@ -1,0 +1,50 @@
+{
+  "scope": "actual effective_address and checked_window bodies, closure contracts erased byte-exactly; arbitrary valid Rust slice, u64 addr/offset, usize len, prophetic returned borrow content and unrelated byte preservation",
+  "expected_slice_length_domain": "original slice length <= usize::MAX",
+  "unproved_native_helpers": [
+    "load_from",
+    "store_to"
+  ],
+  "unproved_emitted_memory_dispatcher": true,
+  "igata_binary_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "wat_sha256": "9bfd033f922ca8ca0cc008dadeddc4a9b76f23acdb2a0d93137f7f395e089ee6",
+  "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "emitted_part_sha256": "f7a52b5302b47bce0c46b775003165c553c58087bee73a00dbd16df962d9bc41",
+  "ordinary_library_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "actual_address_body_sha256": "31c2c197f08096e8ed6cb1f48df51907bb1f47030f20f2d4e258f542607f28a8",
+  "actual_window_body_sha256": "6046c73a86f3f5adabc8cbe92f4346191845ca8cd58720ecc9f7bc4503048b32",
+  "actual_load_body_sha256": "78bf0a7ae4906ff9e1d174db2f6b5db0caa1341ab5e2e006e9becac78ed9358a",
+  "actual_store_body_sha256": "f2bfc0d9bcc7390f89bfb6b91e01b1db2279cd5a38ef8dbad7a5230984c505b2",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "positive": {
+      "exit": 0,
+      "verified": 2,
+      "errors": 0,
+      "expected_diagnostic": null,
+      "log_sha256": "eb489a3cdf1ba4a03ff3bd67b4faa07cde1814bf7fffb2e7cca399985d2f8959"
+    },
+    "wrong_address": {
+      "exit": 1,
+      "verified": 1,
+      "errors": 1,
+      "expected_diagnostic": "postcondition not satisfied",
+      "log_sha256": "aeeba7b51899d9552f63276e30080e80900c02299624a5357282e98eb639d8b1"
+    },
+    "wrong_window": {
+      "exit": 1,
+      "verified": 1,
+      "errors": 1,
+      "expected_diagnostic": "unable to prove post-condition of closure",
+      "log_sha256": "95c0962fccb5ee790d6716f9c75bb538b2d7eb6a2607cd881cc45e36bf81751a"
+    }
+  },
+  "native_feature_support_probe": {
+    "exit": 1,
+    "not_a_semantic_proof": true,
+    "unsupported_first_chunk": true,
+    "unsupported_byte_conversion": true,
+    "log_sha256": "2a4de96ef801c1c367f3fdb5c63710642a6c9608b63c545acc5f734b0b66b679"
+  }
+}

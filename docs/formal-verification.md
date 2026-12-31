@@ -289,6 +289,44 @@ python3 verification/verify_global.py --igata-bin target/debug/igata --verus /pa
 python3 verification/check_ordinary_control.py /tmp/igata-global-proof --case global
 ```
 
+### Native address and mutable window helpers
+
+`verification/verify_memory_helpers.py` starts with the actual emitted
+memory roundtrip fixture. It extracts the full native `effective_address`
+and `Runtime::checked_window` bodies, adds a return contract and closure
+contracts, and checks that erasing the closure annotations recovers the
+original Rust body text. The address contract proves checked u64 addition
+and conversion to usize, rejecting overflow/out-of-range addresses.
+The window contract covers arbitrary valid Rust slices (length at most
+usize::MAX), success with the exact initial range, failure without any
+change, and the prophetic relationship between the final returned mutable
+borrow and the original slice: bytes outside the range are preserved.
+The proof uses the pinned official vstd slice/option/borrow specifications,
+not a handwritten assumption about these helpers.
+
+The pinned Verus run verified both exact helpers (2 verified, 0 errors).
+Deliberately changing addition to subtraction failed the address
+postcondition, and deliberately returning the wrong length failed the
+closure postcondition. Each negative rejected exactly one obligation.
+The generated source and normal Cargo manifest stayed unchanged.
+See `verification/memory_helpers_initial_evidence.json`.
+
+The full native `load_from` and `store_to` bodies and the emitted
+memory dispatcher are **not yet proved**. A separate feature-support
+probe of these exact bodies failed with seven unsupported-library
+diagnostics (including `first_chunk`, `first_chunk_mut` and integer
+byte conversions) under the pinned Verus release. No new unchecked
+specifications were supplied. The next step is to establish proofs
+for real supported safe-Rust implementation primitives and connect the
+actual generated dispatcher, with independent semantic and performance
+regression checks. A Kani bounded verification of the existing native
+bodies is a complementary obligation.
+
+```sh
+python3 verification/verify_memory_helpers.py --igata-bin target/debug/igata --verus /path/to/verus --output /tmp/igata-memory-verus
+# To reproduce the separate feature-support probe, add --probe-unproved-native.
+```
+
 ### Initial Kani bounded proof (verified for the named model)
 
 `verification/kani/prepare.py` extracts the actual chain leaf and dispatcher
