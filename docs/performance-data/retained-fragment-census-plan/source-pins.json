@@ -1,0 +1,66 @@
+{
+  "remote_baseline": "b0321182267c7400ff96f09d24e17a918edc937dac3b9566b4b15131c145b32d",
+  "baseline_tree": "9ef453727e45111208cb76cbd847c52d0a33a3195e0d3a286a3b9f654aff5f04",
+  "candidate_tree": "8e4ded7c3a4e25e40dbd042160bc5de2c2e4b660613fb82e1ef4921fb269c072",
+  "patch_sha256": "acfc47f46e705d0f5c4688a4e77b0d1038a5c0feb315fd6321706c61e94b2578",
+  "normal_delta": [
+    "src/lib.rs",
+    "src/output.rs",
+    "src/partition.rs",
+    "src/retention_observer.rs"
+  ],
+  "baseline_source": {
+    "src/lib.rs": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    "src/output.rs": "0ebcf792e2100b3df6fbf1ad2dfaab9ba837ccc86acd38a54f1825bd7c8c4827",
+    "src/partition.rs": "681c21a7ee37c4ab9a00c6a4e273f09adec4ea1dd6133d772f566ec6c9ce32f8"
+  },
+  "candidate_source": {
+    "src/lib.rs": "e3a25a5a736ff48f9d76a547f2f62300fb364f904eefbf5cc2aab7c1d243a0df",
+    "src/output.rs": "55b57464d8bcdd32dc80aecc7462b2807362ca0ea3dd453ecd157dfbbc7607b4",
+    "src/partition.rs": "1ff1cd9540dbfeb129867578e03fca2072257a0ba47acbade68869ec65c6cbab",
+    "src/retention_observer.rs": "99b3d5cbe2d47b8566309ca0e8b687f7368cbedb663ef98da01054e8dea7bbb4"
+  },
+  "candidate_git_blobs": {
+    "src/lib.rs": "896d2c1cc168d2c4c52ab385eb5ba3178dcd6298d44a510cfd8b31dde24e5f96",
+    "src/output.rs": "a07c8caac721824a693d4a8b12784e85807bb5deac23b542d92e84e2a45970ef",
+    "src/partition.rs": "8793f7cb5bcb9c1882dc28b9b49a4d303185dc1bb051cfafbb6110206ff16937",
+    "src/retention_observer.rs": "aa5df3fcb8fe9c062e387ee373fa0bc0bf2cb120d6449f69fe60100e067023ad"
+  },
+  "unchanged_source": {
+    "src/lower.rs": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+    "Cargo.toml": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+    "Cargo.lock": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737"
+  },
+  "fixtures": {
+    "graphviz": {
+      "bytes": 1507296,
+      "path": "goccy/go-graphviz/76e04975df88d41930377420c9a3170ef0031379/internal/wasm/graphviz.wasm",
+      "sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e"
+    },
+    "lua": {
+      "bytes": 520025,
+      "path": "wapm-packages/lua/15bb0e8eff2f598cc2e066e9ea71ee1fcba7d1ca/lua.wasm",
+      "sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+    },
+    "mpy": {
+      "bytes": 1117330,
+      "path": "hd3a/micropython-wasm/1e8d43d77f0e1d87c55d3866ddebaa7dab5eec0a/micropython.wasm",
+      "sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4"
+    },
+    "qjs": {
+      "bytes": 1151919,
+      "path": "fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm",
+      "sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2"
+    },
+    "sqlite3": {
+      "bytes": 909466,
+      "path": "sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm",
+      "sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5"
+    }
+  },
+  "input_pins_sha256": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "controls_sha256": "bf8a538f1a9eda5fad2850c40c8a3f45bc2070fce99a0349ef59f1e783f82f5c",
+  "mold_asset_url": "https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz",
+  "mold_asset_sha256": "9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d",
+  "scope": "retained completed Lowered capacity observation only; no actual handoff, guest runtime or official timing/RSS measurement"
+}
