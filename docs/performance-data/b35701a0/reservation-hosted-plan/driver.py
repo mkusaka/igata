@@ -172,4 +172,63 @@ def main():
     assert len(pairs)==2*rounds
     put(out/'pairs.json',pairs);put(out/'summary.json',summary);put(out/'completion.json',{'runs':len(results),'pairs':len(pairs),'reference_trees':len(refs),'raw_events':sum(r['event_count'] for r in results),'all_tree_matches':True,'all_append_used_bytes_matches':True,'official_performance':False,'separate_smaps_observation':a.smaps,'sample_exclusions':0})
     print(f'{len(results)} diagnostic runs, {len(pairs)} adjacent pairs, two reference trees; separate smaps={a.smaps}, no exclusions')
-if __name__=='__main__':main()
+
+def compact_failure_record(exc):
+    """Failure-only observability: never change, skip, or retry a check."""
+    import traceback
+    frames=traceback.extract_tb(exc.__traceback__)
+    here=[f for f in frames if Path(f.filename).name==Path(__file__).name]
+    last=here[-1] if here else frames[-1]
+    result={'exception_type':type(exc).__name__,'file':Path(last.filename).name,
+            'line':last.lineno,'check':(last.line or '')[:512] if here else None}
+    context={};tb=exc.__traceback__;found=None
+    while tb is not None:
+        if Path(tb.tb_frame.f_code.co_filename).name==Path(__file__).name:found=tb.tb_frame.f_locals
+        tb=tb.tb_next
+    if found is not None:
+        run=found.get('run')
+        if isinstance(run,dict):
+            context['run']={k:run[k] for k in ('scope','policy','round') if k in run and isinstance(run[k],(str,int))}
+        def nums(value,keys):
+            return {k:value[k] for k in keys if isinstance(value,dict) and k in value and isinstance(value[k],(int,bool,type(None)))}
+        app=found.get('append');sched=found.get('schedule');expected=found.get('expected_schedule')
+        keys=('jobs','requested_jobs','body_count','encoded_body_bytes')
+        if isinstance(app,dict):context['append']=nums(app,APPEND)
+        if isinstance(sched,dict):context['schedule']=nums(sched,keys)
+        if isinstance(expected,dict):context['expected_schedule']=nums(expected,keys)
+        events=found.get('events')
+        if isinstance(events,list):
+            phases=(*FIXED,'before_lower_batch','after_lower_batch','after_emit_batch')
+            context['event_count']=len(events)
+            context['phase_counts']={p:sum(1 for e in events if isinstance(e,dict) and e.get('phase')==p) for p in phases}
+            if events and isinstance(events[-1],dict):
+                e=events[-1];last_event=nums(e,('batch','elapsed_ns',*RSS));last_event['phase']=e.get('phase') if e.get('phase') in phases else 'unknown'
+                last_event['append']=nums(e.get('append'),APPEND)
+                last_event['extra']=nums(e.get('extra'),('jobs','requested_jobs','body_count','encoded_body_bytes','remaining','result_count','retained_code_len','retained_code_capacity','batch_count'))
+                mapping=e.get('mapping_rss_observation')
+                last_event['mapping']=nums(mapping,('available','self_executable_mapping_count','self_executable_mapping_rss_kib','other_inode_mapping_rss_kib','inode_zero_mapping_rss_kib','total_mapping_rss_kib','sample_elapsed_ns'))
+                context['last_event']=last_event
+        for k in ('receipt','identity','b','d','result'):
+            value=found.get(k)
+            if isinstance(value,dict):
+                hashes={n:value[n] for n in ('sha256','tree','commit','binary_sha256','source_lock_sha256','normal_tree','probe_tree','reference_sha256','probe_sha256') if isinstance(value.get(n),str) and len(value[n])==64 and all(c in '0123456789abcdef' for c in value[n])}
+                allowed=nums(value,('files','bytes','actual_root_compiled','exit','equal_reference_tree','candidate_adopted','official_performance'))
+                if hashes or allowed:context[k]={**hashes,**allowed}
+    result['context']=context
+    data=json.dumps(result,sort_keys=True,separators=(',',':'))
+    if len(data.encode())>3500:
+        result['context']={k:context[k] for k in ('run','event_count','phase_counts','append','schedule') if k in context}
+        result['context_truncated']=True;data=json.dumps(result,sort_keys=True,separators=(',',':'))
+    if len(data.encode())>3500:
+        result.pop('context',None);result['context_truncated']=True;data=json.dumps(result,sort_keys=True,separators=(',',':'))
+    return data
+
+if __name__=='__main__':
+    import sys
+    try:
+        main()
+    except Exception as exc:
+        try:message=compact_failure_record(exc)
+        except Exception:message=json.dumps({'exception_type':type(exc).__name__,'compact_record_unavailable':True})
+        print('IGATA_DIAGNOSTIC_FAILURE '+message,file=sys.stderr,flush=True)
+        raise

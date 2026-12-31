@@ -71,7 +71,18 @@ class Runner:
         receipt={'name':name,'argv':[self.redact(x) for x in args],'exit':status,'guard':guard,'initial':before,'final':after,'observed_minimum':minimum,'max_new_fs_bytes':max(peak_used,after['fs_used'])-self.start['fs_used'],'elapsed_s':time.monotonic()-start,'target_disk_bytes_max':max_target if target_limit is not None else None,'raw_log_sha256':sha(raw),'redacted_log_sha256':sha(log)}
         put(self.out/(name+'-step.json'),receipt);self.steps.append(receipt)
         print(name,'exit',status,'guard',bool(guard),flush=True)
-        if status!=0 or guard or not self.allowed(after) or max_target>MAX_TARGET:raise RuntimeError(name+' did not pass bounded execution')
+        if status!=0 or guard or not self.allowed(after) or max_target>MAX_TARGET:
+            if name in ('phase','mapping-only'):
+                # The artifact has the complete original/redacted evidence;
+                # expose only the driver's bounded, path-redacted compact
+                # assertion receipt to the job log for accessible triage.
+                compact=[s for s in log.read_text(errors='replace').splitlines() if s.startswith('IGATA_DIAGNOSTIC_FAILURE ')]
+                if compact:
+                    message=compact[-1].encode('utf-8')
+                    print(message.decode('utf-8') if len(message)<=4096 else 'IGATA_DIAGNOSTIC_FAILURE record exceeded log bound; see artifact',flush=True)
+                else:
+                    print('IGATA_DIAGNOSTIC_FAILURE no compact child record; exact raw log SHA256 '+receipt['raw_log_sha256'],flush=True)
+            raise RuntimeError(name+' did not pass bounded execution')
         return receipt,raw
 
     def build(self,name,src,target,expected_commit,expected_tree,env,flags):

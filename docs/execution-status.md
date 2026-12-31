@@ -116,10 +116,10 @@ and the [proposal inventory](proposals.md).
 | C06 | P0 | VERIFIED | Typed Rust export surface on core fixtures; extend API coverage for additional proposal value types with C03. |
 | C07 | P0 | VERIFIED | Host import interface and typed signatures on core fixtures; extend cross-module combinations with C03. |
 | C08 | P0 | VERIFIED | Split large outputs and compile generated guests; baseline GoogleSQL and large guest jobs pass. |
-| C09 | P0 | INTEGRATED | Bounded parallel generation; [worker comparison](performance.md#parallel-generation). Re-run fixed whole-module matrix with serial and multiple workers. |
-| C10 | P0 | INTEGRATED | Stable generated file trees and deterministic failure order; actual Lua default/explicit worker sweep had all 50 full-module output tree hashes identical. Repeat other workloads, cold/warm generation and supported hosts. |
+| C09 | P0 | INTEGRATED | Bounded parallel generation; [actual fixed five input matrix](performance-data/generation-determinism/evidence.json): 25 full-module generations with automatic and explicit 1/4/9 workers; identical complete trees, no measured universal resource bound. Worker performance/runtime acceptance remains separate. |
+| C10 | P0 | INTEGRATED | Stable file trees and deterministic failure order; [actual fixed five input matrix](performance-data/generation-determinism/evidence.json) confirms exact files/content/mode and 4 identical first validation failures with omitted invalid bodies and unchanged prior output. Historical Lua sweep gave 50 identical tree captures; extend across hosts, architectures and other inputs. |
 | C11 | P1 | INTEGRATED | Reachability from selected exports/start and indirect-call targets; measure retained size and preserve original identity on larger graphs. |
-| C12 | P1 | INTEGRATED | Byte-identical regenerated files retain mtimes. Incremental publication still validates/lowers/stages; measure real incremental build time and avoid claiming incremental lowering. |
+| C12 | P1 | INTEGRATED | [Actual five input matrix](performance-data/generation-determinism/evidence.json): all 20 in-place regenerations retain exact full-tree nanosecond mtimes. Incremental publication still validates/lowers/stages; actual incremental Cargo build time and incremental lowering not established. |
 | C13 | P1 | DETAIL_DEFERRED | Inspect names, hints and Wasm offsets; full source-level debug mapping/reconstruction remains open. |
 | C14 | P1 | INTEGRATED | Multi-crate split, including 256-group GoogleSQL. Evaluate automatic sizing with root crate and rustc memory, and packaging of the same guest. |
 | C15 | P2 | INTEGRATED | Hot-function profiles and LLVM PGO have separate mechanisms; repeat performance and equivalence matrix with matched inputs. |

@@ -1,3 +1,4 @@
+# Observation-only retry of run 53000644351: compact child assertion receipt; same pins, seed, checks and bounds.
 # INERT TEMPLATE: only the integrator may register this as
 # .github/workflows/performance-reservation.yml and request one run.
 name: Reservation diagnostic only
