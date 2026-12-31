@@ -1,0 +1,54 @@
+{
+  "scope": "actual fuel-batched countdown, success fuel exact and failure remainder bounded; native Runtime polling refinement unproved",
+  "input_wat_sha256": "3a11c60176a2f0d3553f58635099a5f5b75aef7f11c6afdceec0213f00fb822e",
+  "igata_binary_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "emitted_part_sha256": "63f3254d8c2ef30febd244578ffc79e9b9eb99c007fd7984857da6a058c802bb",
+  "emitted_dispatch_body_sha256": "a91d278387967f7dcf537a5658a8f7cfd0d158b97558f2bfb7f1e95f4364ccdd",
+  "erased_outer_annotation_sha256": "5546e3f8be92b28de5c87ed659ebbbcd0b30f6e7459cf4abff2a9c06c9ba757d",
+  "erased_inner_annotation_sha256": "4b4f01c71c53be9e3f9248ad9e424cb5cb9c93369213a1a2beed95758855e80e",
+  "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "native_tick_body_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "proved_native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "independent_semantics_sha256": "cf25aa5141f50cbbf3beb6e2e6eac4f530cc71a39797d835765e40d25b3ac86b",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "positive": {
+      "exit": 0,
+      "verified": 46,
+      "errors": 0,
+      "log_sha256": "b65664c2b3b9bd0b430e4d1ae81f141f80c41412e04706385a96005789c6a990"
+    },
+    "wrong_counter": {
+      "exit": 1,
+      "verified": 45,
+      "errors": 1,
+      "log_sha256": "b158c6ca873874eefe9d71f41f7b49b58830eaf0be793fd218af989c0f475a16"
+    },
+    "wrong_batch_fuel": {
+      "exit": 1,
+      "verified": 45,
+      "errors": 1,
+      "log_sha256": "e5bd48da33e75803bf3035e529c9da411ee7238b62371a857153a946792a033a"
+    }
+  },
+  "fixture_source_revision": "ae1f51c027805a11e7b05116a86b32534fe3b19c76de04897d45be99cc722dcd",
+  "compiler_source_revision": "93bfdeb16647dfc93a1b0a26ac673e15a204ed31baf947585f7e33f5a8f4ec4b",
+  "independent_semantics_revision": "ebe44878e270333ebd0b1571f6e4bfd22ed2325219d3d5e786475b401eb1178b",
+  "verifier_flags": [
+    "--crate-type",
+    "lib",
+    "--num-threads",
+    "1",
+    "--no-cheating"
+  ],
+  "normal_cargo": {
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "exit": 0,
+    "result_and_fuel_cases": 273,
+    "emitted_part_sha256": "63f3254d8c2ef30febd244578ffc79e9b9eb99c007fd7984857da6a058c802bb",
+    "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+  },
+  "unproved": "exact failure remaining fuel and partial scratch state, native Runtime polling refinement"
+}

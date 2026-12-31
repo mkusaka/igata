@@ -149,6 +149,44 @@ mutations (44 verified / one failed function). The ordinary generated
 guest passed 55 result/fuel boundary cases. Source, runtime and manifest
 identities remain unchanged.
 
+## Generated fuel-batched countdown
+
+`verification/verify_countdown.py` generates the exact two-local
+countdown fixture, connects the independent inductive source theorem to
+the actual batched dispatcher, inserts outer CFG invariants and a
+decreasing rank, and annotates the actual inner inclusive range with
+erased iterator-index/sequence invariants. The model proves the
+conservation of remaining plus completed iterations, bounded batch
+prepayment, and the successful result and exact successful metering
+`12 * n + 9` across the full decoded i32 input domain. Both the
+counter and batch-charge intentional mutations violate the inferred
+invariants. It shares the exact native deterministic tick tail with
+the branch proof and checks that removing inserted proof annotations
+recovers the executable body byte-for-byte.
+
+When there is insufficient fuel, this cut proves the returned
+FuelExhausted trap, nonincrease and a remaining-fuel bound below nine.
+**The exact remaining fuel and partial scratch state on failure, as well
+as native cancellation/time polling refinement, are still unproved.**
+Do not conflate the independent source evaluation step count with
+Igata's guest fuel.
+
+```sh
+python3 verification/verify_countdown.py --igata-bin /path/to/igata \
+  --verus /path/to/verus --output /path/to/new-countdown-proof-output
+# In the ordinary toolchain:
+python3 verification/check_ordinary_control.py /path/to/new-countdown-proof-output --case countdown
+```
+
+The pinned measured run in `verification/countdown_initial_evidence.json`
+verified 46 obligations and rejected the two intended negative
+functions (45 verified / one error each). The real ordinary generated
+guest passed 273 cases spanning batch boundaries, high raw bits,
+and fuel exhaustion; those tests check the exact residual fuel in
+those cases but do not establish it for all inputs. The compiler source,
+proof source, actual emitted part, metering tail and manifest hashes
+are recorded separately.
+
 ## Verus capability inventory
 
 Primary reference: [Verus guide, full chapter inventory](https://raw.githubusercontent.com/verus-lang/verus/main/source/docs/guide/src/SUMMARY.md),

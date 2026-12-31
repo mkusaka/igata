@@ -407,6 +407,23 @@ proof of the full native wait registration/timer/cancellation or C11
 behavior. The separate proof package is not a root Cargo dependency.
 Kani and temporal-logic tooling/application remain separate gates.
 
+The exact emitted fuel-batched countdown at 9c0d0df inserts
+proof-only outer decreasing-state and inner iterator invariants that
+erase to the actual generated body. The pinned fourth independent
+specification and exact emitted source/deterministic metering hashes
+are in [the countdown evidence](../verification/countdown_initial_evidence.json).
+Verus `--no-cheating` returned 46 verified, zero errors; wrong counter
+and wrong batched fuel copies each rejected their intended invariant
+(45 verified, one error). For all u32 inputs the no-interruption success
+contract consumes exactly `12*n+9` units of fuel, and the source result
+and modeled memory/globals match. The failure proof establishes its trap
+and the residual-fuel bound/nonincrease but not exact failed residual
+fuel or partial scratch state. The ordinary generated consumer passed
+273 result/fuel cases with unchanged emitted hashes (including batch
+boundary cases and measured failure residues). This test set is not a
+proof of those remaining failure fields. Native polling refinement,
+compiler-wide loop correctness and reruns with newer models remain open.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision
