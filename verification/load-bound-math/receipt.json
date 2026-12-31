@@ -1,0 +1,121 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_total_sum_omits_weight"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 11,
+          "name": "wrong_individual_bound_is_global"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 16,
+          "name": "wrong_count_bound_without_weight"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 21,
+          "name": "wrong_rounding_no_total_cap"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 25,
+          "name": "wrong_hot_subset_bound_removed"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 31
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "new_vs_imported": 17,
+      "verified": 31
+    }
+  },
+  "files": {
+    "lpt.rs": {
+      "bytes": 9259,
+      "sha256": "110214a9264d6ad535ac83b29daf2f962e98100a96c557846aa158c4085d7389"
+    },
+    "negative.rs": {
+      "bytes": 646,
+      "sha256": "8788fc1ce4eba41058431e3001bcd34633f47d2c4279799c930f3740ee9ce2ec"
+    },
+    "positive.rs": {
+      "bytes": 5198,
+      "sha256": "81609fb0698d91c650d74aacf441245b342b4a11dd2bcb49394fa818e5a6a9f0"
+    }
+  },
+  "limits": [
+    "S and total bounds are explicit assumptions, not derived from actual parser, generated-file accounting, page/resource limits, source layout or platform.",
+    "Sufficient bound is not necessary; does not claim actual Rust arithmetic is checked, parse source ranges are nonoverlapping, allocation is safe, or host/runtime performance.",
+    "No claim that all values in actual source fit usize/u128; source and machine correspondence would require separate proof and evidence."
+  ],
+  "prior_import": {
+    "file": "lpt.rs",
+    "previous_obligations": 14,
+    "prior_receipt_sha256": "0f4ba4cf69a5ce0c175f71830126df36b53f8c3a0e82e09202e1c2f0edd6636c",
+    "sha256": "110214a9264d6ad535ac83b29daf2f962e98100a96c557846aa158c4085d7389"
+  },
+  "properties": [
+    "Sum of all slot loads equals total weight of every assigned input prefix, from all-zero initial state.",
+    "For any slot and next ordinal, old load plus next weight does not exceed supplied total bound S and machine maximum, provided exact total input weight<=S<=machine_max, positive number of slots and per-job bounds.",
+    "For a sequence with count and every individual natural weight at most 2^64-1, its exact total fits in 2^128-1.",
+    "For mathematical 0<=hot<=total, total>0, 0<=L<=256, supplied cap>=0 and total<=floor(cap/(L+1)), hot*L, floor(total/2) and their sum all lie between zero and cap. Instantiating cap=2^128-1 proves a sufficient exact-integer condition for rounded numerator range."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3JvbmdfdG90YWxfc3VtX29taXRzX3dlaWdodCgpCiAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKNiB8ICAgICBlbnN1cmVzIHN1bShzZXEhWzNuYXQsNG5hdF0sMik9PTYKICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMToxMwogICB8CjEwIHwgcHViIHByb29mIGZuIHdyb25nX2luZGl2aWR1YWxfYm91bmRfaXNfZ2xvYmFsKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjExIHwgICAgIGVuc3VyZXMgc3VtKHNlcSFbMTVuYXQsMTVuYXRdLDIpPD0xNQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNjoxMwogICB8CjE1IHwgcHViIHByb29mIGZuIHdyb25nX2NvdW50X2JvdW5kX3dpdGhvdXRfd2VpZ2h0KCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjE2IHwgICAgIGVuc3VyZXMgc3VtKHNlcSFbMTZuYXRdLDEpPD0xNQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoyMToxMwogICB8CjIwIHwgcHViIHByb29mIGZuIHdyb25nX3JvdW5kaW5nX25vX3RvdGFsX2NhcCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjEgfCAgICAgZW5zdXJlcyByb3VuZGVkX251bWVyYXRvcih1MTI4bWF4KCkgYXMgaW50LHUxMjhtYXgoKSBhcyBpbnQsMjU2KTw9dTEyOG1heCgpCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjI1OjEzCiAgIHwKMjQgfCBwdWIgcHJvb2YgZm4gd3JvbmdfaG90X3N1YnNldF9ib3VuZF9yZW1vdmVkKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyNSB8ICAgICBlbnN1cmVzIHJvdW5kZWRfbnVtZXJhdG9yKDIwLDEwLDEpPD0yMAogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDMxIHZlcmlmaWVkLCA1IGVycm9ycwplcnJvcjogYWJvcnRpbmcgZHVlIHRvIDUgcHJldmlvdXMgZXJyb3JzCgo=",
+      "bytes": 1727,
+      "sha256": "0b79aeda940fbf84f3745eff3c5163b57357d26b26a40c9d91f24c1bf7dcaa6f"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAzMSB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "1148ba386388405f41f3d72f3419e4674f520fb21a83f201df62e7823746ed96"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7916648,
+    "mem_available_kib_before": 8039664,
+    "scratch_after_bytes": 16875,
+    "tmp_free_after": 4311609344,
+    "tmp_free_before": 4311625728,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent abstract exact assignment load sum and sufficient machine-range arithmetic premises; no actual implementation/overflow checking proof.",
+  "source_design_reference": {
+    "observed_sha256": "681c21a7ee37c4ab9a00c6a4e273f09adec4ea1dd6133d772f566ec6c9ce32f8",
+    "repo_relative_path": "src/partition.rs",
+    "source_linked_proof": false
+  },
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

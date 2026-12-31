@@ -1,0 +1,124 @@
+{
+  "status": "verified_independent_simd_v128_bitwise",
+  "scope": "Standard v128 not/and/or/xor/andnot independent source bytewise values, all 16 byte positions exact, valid vector total, not involution, andnot composition, vector self identities and De Morgan exact. No actual emitter/guest/native frame, resource fuel or generalized compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "Bitwise v128 operators apply to all bits, bytewise formulation exact under 128-bit byte representation."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_bytes_evidence.json",
+  "base_verified_obligations": 182,
+  "observed_additional_logical_obligations": 8,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_bitwise.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_bitwise.rs"
+    ],
+    "sha256": "c36d6d6264e0bc3a1b387f500d065f551ff7815e4531536a37b8388c56ba96c9",
+    "verified": 190,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "3205118c1a59dbd7f35222a2aa56ef2b5e0ea567678e867a5da71280b42384d9"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/recommendation-not-met absent. Negative contains one additional verified bit-vector fact in andnot fixture, no additional rejected obligation.",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_bitwise_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_bitwise_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_bitwise_negative.rs"
+      ],
+      "sha256": "9bcee1ae589b3035250fa939aff73d247395851415ccb9c3a4b3a963830599b2",
+      "verified": 191,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "d179074445eb01a052624adf33708da3c788fb76a5b10c63b459b608a19dc1f9",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_not_double_changes_value",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_andnot_equals_and",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_and_self_changes_value",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_xor_self_keeps_nonzero",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_de_morgan_violates_equivalence",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitwise_invalid_size_accepted",
+          "line": 29,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -1,0 +1,126 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_no_upper_clamp"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 10,
+          "name": "wrong_no_cold_feasibility"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 14,
+          "name": "wrong_half_tie_truncated"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 18,
+          "name": "wrong_duplicate_ordinal_removed"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 23,
+          "name": "wrong_zero_weight_total_positive"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 28
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "new_vs_imported": 14,
+      "verified": 28
+    }
+  },
+  "files": {
+    "lpt.rs": {
+      "bytes": 9259,
+      "sha256": "110214a9264d6ad535ac83b29daf2f962e98100a96c557846aa158c4085d7389"
+    },
+    "negative.rs": {
+      "bytes": 647,
+      "sha256": "a8e486cbf4ea1784801f8290bd67cd8bd65667af90266617427a23e0de6b056e"
+    },
+    "positive.rs": {
+      "bytes": 10762,
+      "sha256": "e9e32f13a7480edffd09f09b1c9b74d51d668285c41e9edb24a90a83971009f9"
+    }
+  },
+  "limits": [
+    "Math uses unbounded integers/naturals, not actual u128 rounding multiplication/sum or usize overflow bounds.",
+    "Zero weights do not imply positive total or occupancy; empty/uniform profile and actual hot index generation are separate.",
+    "No claim of actual worker execution, real proof of source correspondence, host/interleaving, file layout, code-size/runtime/build or performance optimality."
+  ],
+  "premises": [
+    "For integer H,C positive and 2<=L<=H+C, class slot bounds feasible for every share value.",
+    "For integer total T>0, 0<=hot<=T, nonnegative L, rounded share floor((hot*L+floor(T/2))/T) defined.",
+    "Full assignment requires input jobs with strictly positive natural weights bounded by M, both classes nonempty and package budget within total count."
+  ],
+  "prior_import": {
+    "file": "lpt.rs",
+    "previous_verified_obligations": 14,
+    "prior_receipt_sha256": "0f4ba4cf69a5ce0c175f71830126df36b53f8c3a0e82e09202e1c2f0edd6636c",
+    "sha256": "110214a9264d6ad535ac83b29daf2f962e98100a96c557846aa158c4085d7389"
+  },
+  "properties": [
+    "Rounded share in [0,L], exact scaled rounding error |share*T-hot*L| <= floor(T/2).",
+    "With n clamped to [max(1,L-C),min(H,L-1)], n in [1,H], L-n in [1,C], n+(L-n)=L.",
+    "Stable class split exact total count and weight sum; each original ordinal maps to its correct prefix class index and retains the exact token/weight. Same-class earlier/later ordinals strictly ordered, including repeated equal tokens.",
+    "Composed full assignment has exactly L groups with none empty, class-local traces retain every ordinal and exact weight/group projection, traces count all originals and per-class load spread<=M."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjUgfCBwdWIgcHJvb2YgZm4gd3Jvbmdfbm9fdXBwZXJfY2xhbXAoKQogIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQo2IHwgICAgIGVuc3VyZXMgc2hhcmUoOTksMTAwLDQpPD0xCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMDoxMwogICB8CiA5IHwgcHViIHByb29mIGZuIHdyb25nX25vX2NvbGRfZmVhc2liaWxpdHkoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxMCB8ICAgICBlbnN1cmVzIDQtY2xhbXAoc2hhcmUoMSwxMDAsNCksMSwzKTw9MQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE0OjEzCiAgIHwKMTMgfCBwdWIgcHJvb2YgZm4gd3JvbmdfaGFsZl90aWVfdHJ1bmNhdGVkKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoxNCB8ICAgICBlbnN1cmVzIHNoYXJlKDEsNCwyKT09MAogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjE4OjEzCiAgIHwKMTcgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZHVwbGljYXRlX29yZGluYWxfcmVtb3ZlZCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CjE4IHwgICAgIGVuc3VyZXMgc3BsaXQoc2VxIVsoKDdpbnQsMW5hdCksdHJ1ZSksKCg3aW50LDFuYXQpLGZhbHNlKSwoKDdpbnQsMW5hdCksdHJ1ZSldLDMpLjAubGVuKCk9PTEKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjIzOjEzCiAgIHwKMjIgfCBwdWIgcHJvb2YgZm4gd3JvbmdfemVyb193ZWlnaHRfdG90YWxfcG9zaXRpdmUoKQogICB8IC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMjMgfCAgICAgZW5zdXJlcyB0b3RhbF93ZWlnaHQoc2VxIVsoKDBpbnQsMG5hdCksdHJ1ZSksKCgxaW50LDBuYXQpLGZhbHNlKV0sMik+MAogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCnZlcmlmaWNhdGlvbiByZXN1bHRzOjogMjggdmVyaWZpZWQsIDUgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNSBwcmV2aW91cyBlcnJvcnMKCg==",
+      "bytes": 1765,
+      "sha256": "b11cef905f7b864775d024aa75cf519ec16689cb33fd4529d97c39a162ab2042"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAyOCB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "878a247a76b1164bbac4d7f538041af4bff5eb28e592177d0f4edab9c8c5374a"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7889636,
+    "mem_available_kib_before": 8041956,
+    "scratch_after_bytes": 22478,
+    "tmp_free_after": 4312137728,
+    "tmp_free_before": 4312145920,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Abstract class partition and proportional package-budget clamp, composed with the exact prior stable min-load assignment math; no actual compiler, Rust machine arithmetic, host or performance proof.",
+  "source_design_reference": {
+    "observed_sha256": "681c21a7ee37c4ab9a00c6a4e273f09adec4ea1dd6133d772f566ec6c9ce32f8",
+    "repo_relative_path": "src/partition.rs",
+    "source_linked_proof": false
+  },
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

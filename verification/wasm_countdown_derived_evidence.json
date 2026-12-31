@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "classification": "Standalone derived loop invariant and ghost-annotated executable reference witness for one exact WAT fixture. Decoded source CFG equals independent source model. Not a fresh generated guest proof or new native execution.",
+  "source_sha256": {
+    "generate_countdown_loop_invariant.py": "7caecf6307deed6e245bbe853c5ad51a941ebc1d0749425944fbd3883492eb25",
+    "wasm_countdown_derived.rs": "1836c9307b51951fbe1e1bfb09cd562e0725f83f3d23910ad294c4b1b5a31377",
+    "wasm_countdown_derived_negative.rs": "f8ec8a8f7b8c9ae31ced5da8b5124be67dc7dce8e469f011645a9d5e86f84e56",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "fixture_host": {
+    "path": "verification/verify_countdown.py",
+    "sha256": "5e7a1d7ddf879f9eb6d0cfb2b548e16d571f94aad4501c890aaf9e82a7c7704c",
+    "wat_sha256": "3a11c60176a2f0d3553f58635099a5f5b75aef7f11c6afdceec0213f00fb822e",
+    "source_anchor_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff"
+  },
+  "older_fixed_emitted_proof": {
+    "path": "verification/countdown_initial_evidence.json",
+    "sha256": "4a1fc0272c4ff4fac8c5bdbfb8d3fe8fd263a0b6fbd82483e77676cf7acd14ec",
+    "not_newly_rerun": true
+  },
+  "inferred_plan": {
+    "ops": [
+      [
+        "i32.const",
+        0
+      ],
+      [
+        "local.set",
+        1
+      ],
+      [
+        "local.get",
+        0
+      ],
+      [
+        "i32.eqz"
+      ],
+      [
+        "br_if",
+        14
+      ],
+      [
+        "local.get",
+        1
+      ],
+      [
+        "i32.const",
+        1
+      ],
+      [
+        "i32.add"
+      ],
+      [
+        "local.set",
+        1
+      ],
+      [
+        "local.get",
+        0
+      ],
+      [
+        "i32.const",
+        1
+      ],
+      [
+        "i32.sub"
+      ],
+      [
+        "local.set",
+        0
+      ],
+      [
+        "br",
+        2
+      ],
+      [
+        "local.get",
+        1
+      ],
+      [
+        "end"
+      ]
+    ],
+    "head": 2,
+    "exit": 14,
+    "guard": 4,
+    "backedge": 13,
+    "rank_local": 0,
+    "count_local": 1,
+    "deltas": [
+      -1,
+      1
+    ],
+    "invariant_weights": [
+      1,
+      1
+    ],
+    "iteration_steps": 12,
+    "fixed_steps": 7
+  },
+  "generator_rejects": [
+    "wrong-input-width",
+    "counter-skips-two",
+    "rank-does-not-decrease",
+    "unexpected-read",
+    "wrong-exit-label",
+    "wrong-backedge",
+    "effect-in-loop",
+    "extra-operation",
+    "bad-stack",
+    "nonzero-initial-count",
+    "unrecognized-wat-identity",
+    "unrecognized-interpreter",
+    "wrong-prior-fixture"
+  ],
+  "positive": {
+    "source": "wasm_countdown_derived.rs",
+    "source_sha256": "1836c9307b51951fbe1e1bfb09cd562e0725f83f3d23910ad294c4b1b5a31377",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_countdown_derived.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4312121344,
+    "min_ram_available": 7738851328,
+    "max_lane_bytes": 2519040,
+    "elapsed_s": 14.846,
+    "raw_sha256": "b336c2356b35ae20e48c373f2aea7739d5ff42c08b54133fcb301d88efb3125f",
+    "summary": [
+      "verification results:: 168 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 168 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_countdown_derived_negative.rs",
+    "source_sha256": "f8ec8a8f7b8c9ae31ced5da8b5124be67dc7dce8e469f011645a9d5e86f84e56",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_countdown_derived_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4311879680,
+    "min_ram_available": 7740755968,
+    "max_lane_bytes": 2531328,
+    "elapsed_s": 16.94,
+    "raw_sha256": "1a3450c950966eda4906ca52166ffe1f6a04d0daa93a83a0803276b018c079af",
+    "summary": [
+      "verification results:: 168 verified, 4 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 4 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> wasm_countdown_derived_negative.rs:6:13\n  |\n5 | proof fn incorrect_invariant_ignores_increment(store:Store)\n  |       ----------------------------------------------------- at the end of the function body\n6 |     ensures inv(3u32,2u32,0u32),\n  |             ^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n --> wasm_countdown_derived_negative.rs:9:13\n  |\n8 | proof fn incorrect_rank_increases(store:Store)\n  |       ---------------------------------------- at the end of the function body\n9 |     ensures rank(2u32)>rank(3u32),\n  |             ^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_countdown_derived_negative.rs:12:13\n   |\n11 | proof fn incorrect_one_step_count(store:Store)\n   |       ---------------------------------------- at the end of the function body\n12 |     ensures eval_steps(decoded(),countdown_head(3u32,0u32,store),12)==Transition::Next(countdown_head(2u32,0u32,store)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_countdown_derived_negative.rs:15:13\n   |\n14 | proof fn incorrect_exit_result(store:Store)\n   |       ------------------------------------- at the end of the function body\n15 |     ensures eval_steps(decoded(),countdown_initial(3u32,store),43)==Transition::Return(seq![Value::I32(0u32)],store),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 168 verified, 4 errors\nerror: aborting due to 4 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    6,
+    9,
+    12,
+    15
+  ],
+  "prior_attempts": [],
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "scope": "Input WAT/typed shape/scope targets/affine transfer to invariant and decreasing rank, tracked with the independent source interpreter through each successful prefix and exit. No reconstructed missing guest, native lowering, fuel/interrupt refinement, arbitrary loops or runtime overhead. Generated reference loop not linked by Cargo."
+}

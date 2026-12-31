@@ -127,6 +127,12 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_selected_arm_starts_on_tag',22,13),
         ('incorrect_second_product_field_skips_padding',25,13),
     )),
+    'wasm_countdown_derived_negative.rs': ('f8ec8a8f7b8c9ae31ced5da8b5124be67dc7dce8e469f011645a9d5e86f84e56', (
+        ('incorrect_invariant_ignores_increment',6,13),
+        ('incorrect_rank_increases',9,13),
+        ('incorrect_one_step_count',12,13),
+        ('incorrect_exit_result',15,13),
+    )),
     'wasm_meter_schedule_negative.rs': ('a1a5f60da068b9231bee85845d58d40e049968f69f0db92ddd50acf60060d8e3', (
         ('incorrect_discount_noop',6,13),
         ('incorrect_charge_all_up_front',10,13),
@@ -245,6 +251,20 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'load-bound-math'/'negative.rs').resolve(): ('8788fc1ce4eba41058431e3001bcd34633f47d2c4279799c930f3740ee9ce2ec', (
+        ('wrong_total_sum_omits_weight',6,13),
+        ('wrong_individual_bound_is_global',11,13),
+        ('wrong_count_bound_without_weight',16,13),
+        ('wrong_rounding_no_total_cap',21,13),
+        ('wrong_hot_subset_bound_removed',25,13),
+    )),
+    (VERIFICATION/'hot-cold-math'/'negative.rs').resolve(): ('a8e486cbf4ea1784801f8290bd67cd8bd65667af90266617427a23e0de6b056e', (
+        ('wrong_no_upper_clamp',6,13),
+        ('wrong_no_cold_feasibility',10,13),
+        ('wrong_half_tie_truncated',14,13),
+        ('wrong_duplicate_ordinal_removed',18,13),
+        ('wrong_zero_weight_total_positive',23,13),
+    )),
     (VERIFICATION/'minload-math'/'negative.rs').resolve(): ('e382bd739c6d47e67136f82ca5fa81e108e7ef69169ebef547c709cfe50316ca', (
         ('wrong_stable_tie',6,13),
         ('wrong_nonminimum',11,13),
@@ -1130,6 +1150,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_integer_reductions.rs',209,[(VERIFICATION / 'wasm_simd_integer_reductions_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_integer_reduction_steps.rs',212,[(VERIFICATION / 'wasm_simd_integer_reduction_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_integer_width_ops.rs',246,[(VERIFICATION / 'wasm_simd_integer_width_ops_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_bitwise.rs',190,[(VERIFICATION / 'wasm_simd_bitwise_negative.rs',6)]),
+        (VERIFICATION / 'wasm_simd_bitwise_steps.rs',195,[(VERIFICATION / 'wasm_simd_bitwise_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_relaxed_int_steps.rs',265,[(VERIFICATION / 'wasm_simd_relaxed_int_steps_negative.rs',8)]),
         (VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge.rs', 217, [(VERIFICATION / 'wasm_simd_relaxed_q15_choice_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
@@ -1158,6 +1180,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_store_windows.rs',176,[(VERIFICATION / 'wasm_store_windows_negative.rs',6)]),
         (VERIFICATION / 'wasm_store_window_meter.rs',188,[(VERIFICATION / 'wasm_meter_schedule_negative.rs',5)]),
         (VERIFICATION / 'wasm_copy_sequence_meter.rs',197,[]),
+        (VERIFICATION / 'wasm_countdown_derived.rs',168,[(VERIFICATION / 'wasm_countdown_derived_negative.rs',4)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1306,6 +1329,13 @@ def proof_suite(args: argparse.Namespace) -> int:
     meter_ok=store_ok and seq_ok and sha(meter_bytes)=='d5724f1a74a5346e82bf07c65defae00db72a48387aaad5f11f14af946dca288' and meter_anchors==meter_doc['source_anchor_sha256'] and all(sha((VERIFICATION/n).read_bytes())==h for n,h in meter_doc['source_sha256'].items())
     receipt['historical_executable_fragments']['meter_schedule']={'scope':'abstract identical entry/live layout and identical sampled interrupt schedule for independently certified windows/multiple pairs; actual planner/native atomic poll/time unproved','receipt_sha256':sha(meter_bytes),'status':'recorded_origin_pass' if meter_ok else 'fail'}
     success=success and meter_ok
+    derived_bytes=(VERIFICATION/'wasm_countdown_derived_evidence.json').read_bytes();derived_doc=json.loads(derived_bytes)
+    derived_code,derived_log=execute([sys.executable,'-B',str(VERIFICATION/'generate_countdown_loop_invariant.py')],out/'countdown-derived-origin.log',args.case_timeout)
+    try:derived_mark=json.loads(derived_log)
+    except ValueError:derived_mark={}
+    derived_ok=sha(derived_bytes)=='1996b91c0975159d9615498fce6ca0dc4a01bebd2fd013139785f5144c642c52' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in derived_doc['source_sha256'].items()) and all(sha((ROOT/derived_doc[k]['path']).read_bytes())==derived_doc[k]['sha256'] for k in ('fixture_host','older_fixed_emitted_proof')) and derived_code==0 and derived_mark=={'plan':derived_doc['inferred_plan'],'rejections':derived_doc['generator_rejects'],'overlay_sha256':derived_doc['source_sha256']['wasm_countdown_derived.rs']}
+    receipt['historical_executable_fragments']['countdown_derived_reference']={'scope':'exact original WAT affine CFG reference invariant/rank and executable reference loop only; no new emitted-body reconstruction, production generator, native or fuel proof','receipt_sha256':sha(derived_bytes),'origin_exit':derived_code,'origin_log_sha256':sha(derived_log.encode()),'status':'recorded_origin_pass' if derived_ok else 'fail'}
+    success=success and derived_ok
     realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
     if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
     source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])
@@ -1330,6 +1360,16 @@ def proof_suite(args: argparse.Namespace) -> int:
     source_cuts.extend([(VERIFICATION/'parent-bucket-math'/'positive.rs',False,33),(VERIFICATION/'parent-bucket-math'/'negative.rs',True,33)])
     source_cuts.extend([(VERIFICATION/'greedy-batch-math'/'positive.rs',False,9),(VERIFICATION/'greedy-batch-math'/'negative.rs',True,9)])
     source_cuts.extend([(VERIFICATION/'minload-math'/'positive.rs',False,14),(VERIFICATION/'minload-math'/'negative.rs',True,14)])
+    hot_cold_bytes=(VERIFICATION/'hot-cold-math'/'receipt.json').read_bytes();hot_cold_doc=json.loads(hot_cold_bytes)
+    hot_cold_ok=sha(hot_cold_bytes)=='f485d109f81c95aeefeb9520400b4586d75bbb773e21fe962acaa6690de15d3e' and all(sha((VERIFICATION/'hot-cold-math'/n).read_bytes())==x['sha256'] for n,x in hot_cold_doc['files'].items()) and (VERIFICATION/'hot-cold-math'/'lpt.rs').read_bytes()==(VERIFICATION/'minload-math'/'positive.rs').read_bytes() and sha((VERIFICATION/'minload-math'/'receipt.json').read_bytes())==hot_cold_doc['prior_import']['prior_receipt_sha256']
+    receipt['historical_executable_fragments']['abstract_hot_cold_import']={'scope':'exact abstract LPT import with fixed classified ordinal/weight premises, no actual Rust machine arithmetic, producer or performance','receipt_sha256':sha(hot_cold_bytes),'status':'recorded_origin_pass' if hot_cold_ok else 'fail'}
+    success=success and hot_cold_ok
+    source_cuts.extend([(VERIFICATION/'hot-cold-math'/'positive.rs',False,28),(VERIFICATION/'hot-cold-math'/'negative.rs',True,28)])
+    load_bytes=(VERIFICATION/'load-bound-math'/'receipt.json').read_bytes();load_doc=json.loads(load_bytes)
+    load_ok=sha(load_bytes)=='6c658028293a91b383f988b53b959709f663395c0e90802bd20a659ec8ebee42' and all(sha((VERIFICATION/'load-bound-math'/n).read_bytes())==x['sha256'] for n,x in load_doc['files'].items()) and (VERIFICATION/'load-bound-math'/'lpt.rs').read_bytes()==(VERIFICATION/'minload-math'/'positive.rs').read_bytes()
+    receipt['historical_executable_fragments']['abstract_load_import']={'scope':'exact abstract LPT import and sufficient mathematical sum/load/rounding bounds; actual Rust arithmetic/host allocation not established','receipt_sha256':sha(load_bytes),'status':'recorded_origin_pass' if load_ok else 'fail'}
+    success=success and load_ok
+    source_cuts.extend([(VERIFICATION/'load-bound-math'/'positive.rs',False,31),(VERIFICATION/'load-bound-math'/'negative.rs',True,31)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

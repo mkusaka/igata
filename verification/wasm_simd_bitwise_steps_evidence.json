@@ -1,0 +1,127 @@
+{
+  "status": "verified_independent_simd_v128_bitwise_typed_steps",
+  "scope": "Standard v128 not/and/or/xor/andnot already verified values linked to independent projected typed SimdFrame. Exact top vector operand shape for unary or ordered pair for binary, output replaces consumed vectors with one valid vector, PC+1, stack prefix/length, locals and Store unchanged; invalid/malformed input produces Invalid. No actual emitted/native frame/fuel, trap or full compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "Bitwise v128 operators apply to all bits, bytewise formulation exact under 128-bit byte representation."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_simd_bitwise.rs": {
+      "sha256": "c36d6d6264e0bc3a1b387f500d065f551ff7815e4531536a37b8388c56ba96c9"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_bitwise_evidence.json",
+  "base_verified_obligations": 190,
+  "observed_additional_logical_obligations": 5,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_bitwise_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_bitwise_steps.rs"
+    ],
+    "sha256": "ec158912de8f2b1766de6aa241ff607770822ea37379b80dbea472aa7e0b6e7a",
+    "verified": 195,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "28ed70d67093e5d5e03334b516dd865950b55fb99b325ef34da8bcff9e8988cb"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_bitwise_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_bitwise_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_bitwise_steps_negative.rs"
+      ],
+      "sha256": "845e998fbdbbd1224cb8dd9fb2d9212c4a4e32f2d0885c7c1dabf5d73faf8cdc",
+      "verified": 195,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "2ed2e0418587c6c8bc36a2558bddce352397724755ebc320c211ef2b67239fa0",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_bitwise_step_keeps_pc",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitwise_step_changes_store",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitwise_step_changes_locals",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitwise_step_discards_prefix",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitwise_step_scalar_result",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_bitwise_step_bad_operands_accepted",
+          "line": 30,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}
