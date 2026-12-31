@@ -2,10 +2,13 @@
 use igata_guest::{Host, Instance, Limits, Trap, wasi::Wasi};
 
 mod googlesql_execute;
+#[cfg(feature = "opendp")]
+pub use googlesql_execute::OpenDpCount;
 pub use googlesql_execute::{
-    CivilDate, CivilDateTime, Database, Float64, Json, KeyInput, KeyProvider, Numeric, Parameter,
-    Query, ResultSet, SqlInterval, SqlRange, SqlTimestamp, SqlUuid, Table, TimeOfDay, Type, Value,
-    base64, from_base64,
+    CivilDate, CivilDateTime, Contribution, Database, Float64, Json, KeyInput, KeyProvider,
+    Numeric, Parameter, PrivacyCall, PrivacyMode, PrivacyProvider, PrivacyRequest, Query,
+    ResultSet, SqlInterval, SqlRange, SqlTimestamp, SqlUuid, Table, TimeOfDay, Type, Value, base64,
+    from_base64,
 };
 type ResultOf<T> = Result<T, String>;
 type Vm = Instance<SqlHost>;
@@ -337,7 +340,10 @@ fn time_raw_parser() {
     report("first_parse", &mut first_parse);
     report("steady_parse", &mut steady_parse);
     println!("raw_parser steady_throughput parses_per_s {throughput:.3}");
-    println!("raw_parser steady_fuel before {} after {}", steady_fuel.0, steady_fuel.1);
+    println!(
+        "raw_parser steady_fuel before {} after {}",
+        steady_fuel.0, steady_fuel.1
+    );
 }
 
 #[test]

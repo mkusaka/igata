@@ -1,15 +1,16 @@
 # GoogleSQL builtin inventory
 
 The pinned v0.5.0 guest with the executor's language features declares
-596 function entries and 1,167 signatures. The default catalog provides
+626 function entries and 1,221 signatures. The default catalog provides
 577 entries and 1,118 signatures. Registering the configured catalog
 enables ARRAY_REDUCE, RADIANS, DEGREES, BYTES edit distance and a
 predicate overload of NULLIF. VECTOR enables four more functions and
 nine additional metric overloads. VARIANT adds six names and two subscript
 overloads. COLLATE adds one signature and conditional evaluation adds the
-internal `$with_side_effects` function. Deduplication yields 570 names and
-1,120 distinct name and signature pairs. The regular workload tests
-compare these counts and the listed names against the configured guest
+internal `$with_side_effects` function. Basic anonymization and
+differential-privacy features register private and internal aggregate names.
+Deduplication yields 600 names and 1,174 distinct name and signature pairs.
+The regular workload tests compare these counts and the listed names against the configured guest
 catalog. This verifies registration. Function behavior is checked by
 separate workload tests. Reproduce the raw list from the guest after
 building with the GoogleSQL script and retaining the output directory.
@@ -156,3 +157,41 @@ for limits on these operations and registered protocol messages.
 `st_nearest_neighbors`, `st_numgeometries`, `st_numpoints`, `st_perimeter`,
 `st_pointn`, `st_simplify`, `st_snaptogrid`, `st_startpoint`, `st_touches`,
 `st_unaryunion`, `st_union`, `st_union_agg`, `st_within`, `st_x`, `st_y`.
+
+## Private aggregation and internal catalog entries (30)
+
+These names are registered by the configured guest. Simple private
+aggregates require an explicit trusted provider; report variants and
+rewrite-internal helpers are rejected by the provider boundary, and none
+of these registrations alone is a privacy guarantee.
+
+`$anon_avg_with_report_json`,
+`$anon_avg_with_report_proto`,
+`$anon_count_star`,
+`$anon_count_star_with_report_json`,
+`$anon_count_star_with_report_proto`,
+`$anon_count_with_report_json`,
+`$anon_count_with_report_proto`,
+`$anon_quantiles_with_report_json`,
+`$anon_quantiles_with_report_proto`,
+`$anon_sum_with_report_json`,
+`$anon_sum_with_report_proto`,
+`$differential_privacy_approx_count_distinct`,
+`$differential_privacy_approx_quantiles`,
+`$differential_privacy_avg`,
+`$differential_privacy_count`,
+`$differential_privacy_count_star`,
+`$differential_privacy_extract_for_dp_approx_count_distinct`,
+`$differential_privacy_init_for_dp_approx_count_distinct`,
+`$differential_privacy_merge_partial_for_dp_approx_count_distinct`,
+`$differential_privacy_percentile_cont`,
+`$differential_privacy_stddev_pop`,
+`$differential_privacy_sum`,
+`$differential_privacy_var_pop`,
+`anon_avg`,
+`anon_count`,
+`anon_percentile_cont`,
+`anon_quantiles`,
+`anon_stddev_pop`,
+`anon_sum`,
+`anon_var_pop`

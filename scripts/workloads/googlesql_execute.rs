@@ -21,6 +21,9 @@ mod binary;
 mod protection;
 #[path = "googlesql_proto.rs"]
 mod proto;
+#[cfg(feature = "opendp")]
+pub use plan::privacy::OpenDpCount;
+pub use plan::privacy::{Contribution, PrivacyCall, PrivacyMode, PrivacyProvider, PrivacyRequest};
 pub use protection::{KeyInput, KeyProvider};
 pub use proto::SqlUuid;
 #[path = "googlesql_regex.rs"]
@@ -511,6 +514,7 @@ struct Routines {
 #[derive(Clone, Default)]
 struct Session {
     provider: Option<Rc<dyn KeyProvider>>,
+    privacy: Option<Rc<dyn PrivacyProvider>>,
     user: String,
     attributes: BTreeMap<String, String>,
 }
@@ -526,6 +530,7 @@ impl Database {
             user,
             attributes,
             provider: None,
+            privacy: None,
         });
         db.analyzer.session = db.routines.session.clone();
         Ok(db)
@@ -2881,6 +2886,7 @@ struct TableFunction {
 }
 enum Op {
     Pipeline(Box<plan::pipeline::Operator>),
+    Private(Box<plan::privacy::PrivateScan>),
     Sample(Box<plan::sample::Sample>),
     Relation(usize),
     Clusters(Box<Scan>, Column, Expr, Vec<usize>),
@@ -3003,6 +3009,7 @@ impl Scan {
             Ok(out)
         };
         Ok(match &self.op {
+            Op::Private(s) => s.run(tables, outer, recursive)?,
             Op::Sample(s) => s.run(tables, outer, recursive)?,
             Op::Single => vec![outer.clone()],
             Op::Relation(i) => {

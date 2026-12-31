@@ -12,6 +12,8 @@ mod map_literal;
 mod mutation;
 #[path = "googlesql_pipeline.rs"]
 pub(super) mod pipeline;
+#[path = "googlesql_privacy.rs"]
+pub(super) mod privacy;
 #[path = "googlesql_recognize.rs"]
 pub(super) mod recognize;
 #[path = "googlesql_reshape.rs"]
@@ -199,6 +201,10 @@ fn configure_language(vm: &mut Vm, language: Handle) -> ResultOf<()> {
         // WITH in table-valued subqueries and query-constant frame expressions.
         // Lateral references, aggregate UDF nesting, typed literals, angle and
         // lambda overloads, geography parsers, and extended networking.
+        // ANONYMIZATION, case-insensitive options, DIFFERENTIAL_PRIVACY and
+        // max_rows_contributed. Public groups, nested privacy, reports and
+        // per-aggregation budgets are not enabled by this provider path.
+        25, 86, 89, 96,
         // Wasmify binding for FEATURE_AGGREGATION_THRESHOLD (upstream enum 92).
         93, 11002, 13027, 13028, 14035, 14014, 14015, 178, 175, 14119, 14117, 14046, 13015, 13011,
         144, 14032, 14103, 14104, 198, 14110, 183, 26, 13024, 14131,
@@ -1352,6 +1358,7 @@ impl Analyzer {
     fn scan_inner(&mut self, node: &[u8]) -> ResultOf<Scan> {
         let ids = self.ids("w_1375_13", node)?;
         let op = match self.num("w_1293_23", node)? {
+            kind @ (113 | 222) => self.private_scan(node, kind)?,
             177 => {
                 let mut cols = self.expressions("w_1213_9", node)?;
                 cols.retain(|(id, _)| ids.contains(id));
@@ -1822,14 +1829,15 @@ fn catalog_inventory() -> ResultOf<(usize, Vec<(String, String)>)> {
 fn check_builtin_inventory(functions: usize, entries: Vec<(String, String)>, documentation: &str) {
     use std::collections::BTreeSet;
 
-    assert_eq!((functions, entries.len()), (596, 1167));
+    assert_eq!((functions, entries.len()), (626, 1221));
     let unique: BTreeSet<_> = entries.into_iter().collect();
-    assert_eq!(unique.len(), 1120, "distinct name and signature pairs");
+    assert_eq!(unique.len(), 1174, "distinct name and signature pairs");
     let guest: BTreeSet<_> = unique.iter().map(|(name, _)| name.as_str()).collect();
     let mut documented = BTreeSet::new();
     for (title, count) in [
         ("Native expression, aggregate and analytic dispatch", 450),
         ("Resolved by the guest or a dedicated plan node", 46),
+        ("Private aggregation and internal catalog entries", 30),
         (
             "Native geography and S2 dispatch with partial signature coverage",
             74,
@@ -1876,7 +1884,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for (name, signature) in &entries {
         println!("{name}\t{signature}");
     }
-    assert_eq!((functions, entries.len()), (596, 1167));
+    assert_eq!((functions, entries.len()), (626, 1221));
     Ok(())
 }
 

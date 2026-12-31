@@ -855,10 +855,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The configured catalog exposes 596
-function entries and 1,167 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 626
+function entries and 1,221 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 570 distinct names and 1,120 distinct name/signature
+yet run. There are 600 distinct names and 1,174 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -1012,6 +1012,74 @@ the generated Rust guest in 24.70 seconds after a 32.35-second incremental
 build. No group crate recompiled. The complete library suite and CLI were
 not rerun for this later revision; the earlier full-script result applies
 to `1b8ec12f`.
+
+Private aggregation has an explicit host-provider boundary. A caller may
+attach a trusted `PrivacyProvider` to analyze ANONYMIZATION and basic
+DIFFERENTIAL_PRIVACY statements. The provider receives one request with
+resolved aggregate names, types, groups, options, units and arguments,
+and may refuse the release. Without a provider, on refusal, or upon an
+invalid width, type or resource limit, the query fails; it never falls
+back to a normal exact aggregate. The provider itself is trusted host code,
+not subject to the guest's resource sandbox. The SQL engine does not
+provide a privacy, composition or release-policy guarantee by this API.
+Prepared plans retain the provider selected when they were analyzed;
+clearing or changing the provider affects only future plans, and callers
+requiring revocation must discard earlier prepared plans. Rewritten private
+aggregation, grouping sets, collated private grouping, unsupported aggregate
+modifiers, public groups, nested differential privacy, reports and
+per-aggregation budgets are not implemented by this boundary.
+
+A default-feature native host harness using the pinned official Wasm
+analyzer through V8 passed five focused tests: provider refusal, result
+width and type, prepared-plan authority, input/output quotas, existing UDA
+and deferred aggregation, and exact catalog reconciliation. The catalog
+contains 626 entries, 1,221 signatures, 600 names and 1,174 distinct
+name/signature pairs; registered report and rewrite-internal names are
+not ordinary native dispatch. This is reference-analyzer and host-side
+evidence. The four new private-aggregation exports still require actual
+generated-Rust verification.
+
+The optional `opendp` Cargo feature is disabled by default. The independent
+`OpenDpCount` adapter is experimental and limited to one ungrouped,
+non-DISTINCT differential-privacy COUNT(*) release with a caller-selected
+positive epsilon ceiling and bounded per-unit row contribution. It refuses
+unsupported modes, groups, result types, options, missing or invalid units,
+and subsequent releases. A request refused during validation does not
+consume the release. Once mechanism invocation is attempted, that
+provider instance cannot release again, even if invocation fails.
+It uses OpenDP's Laplace measurement and its local privacy-map check, not a
+proof or policy guarantee for the SQL engine, the source data, multiple
+providers or queries, or a production privacy budget. Prepared plans retain
+the same one-shot provider instance and therefore share that authority.
+
+Use `OPENSSL_NO_VENDOR=1 IGATA_SQL_OPENDP=1 bash scripts/googlesql.sh` to
+opt into the feature tests; this requires the system OpenSSL development
+library and pkg-config. The ordinary workload invocation leaves the feature
+off. Registry package versions and checksums are fixed in the seed lock;
+local generated guest packages are resolved separately, and changes to the
+registry package set are rejected before testing.
+
+The earlier default-only provider boundary passed five focused host and
+reference-analyzer tests at `d02fd327`. At `ad5d244f`, the optional seed
+lock resolved with `cargo fetch --locked` on Linux x86-64. All 233 registry
+source/version/checksum entries matched the seed (47 additions; the 186
+previous versions and checksums were unchanged). The default dependency
+graph contained no OpenDP packages; opting in included OpenDP 0.15.1 and
+its derive crate. With Rust 1.101.0 and system OpenSSL 3.5.10, the reference
+harness passed `cargo check --locked --offline --features opendp --tests`,
+built its test executable, and passed seven focused tests with zero failures.
+The tests exercised the actual optional OpenDP library, a prepared-plan
+one-shot release, rejection of unsupported requests, provider result and
+resource boundaries, UDA/deferred regression and catalog consistency.
+The SQL analyzer in this harness was the pinned official Wasm through V8,
+not Igata-generated Rust. The privacy-provider series' new guest exports,
+its full translated workload and CLI have not yet been verified. These
+results are not an independent differential-privacy proof. A subsequent
+same-manifest locked offline test with `--no-default-features` passed
+five focused V8/reference-host tests, zero failures, lock unchanged.
+The generated package manifest's local guest packages also resolved
+without changing any of the 233 fixed registry entries. These checks
+still do not establish execution of the new translated guest exports.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

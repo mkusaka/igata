@@ -74,6 +74,11 @@ tink-core = { version = "=0.3.0", features = ["insecure"] }
 tink-daead = "=0.3.0"
 prost-reflect = "=0.16.2"
 prost = "=0.14.1"
+opendp = { version = "=0.15.1", default-features = false, features = ["use-openssl", "contrib"], optional = true }
+
+[features]
+default = []
+opendp = ["dep:opendp"]
 
 [workspace]
 exclude = ["guest"]
@@ -89,8 +94,29 @@ export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 cp scripts/workloads/googlesql_deps.lock "$out/Cargo.lock"
 if [[ -z ${IGATA_WORKLOAD_DIR:-} ]]; then
     cargo "${flags[@]}" fetch --quiet --manifest-path "$out/Cargo.toml"
+else
+    cargo "${flags[@]}" metadata --offline --format-version 1 --manifest-path "$out/Cargo.toml" > /dev/null
 fi
-cargo_args=(--quiet --offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
+# Resolve the generated local guest crates, but never change a locked
+# registry package's name, version or checksum as a side effect.
+python3 - scripts/workloads/googlesql_deps.lock "$out/Cargo.lock" <<'PYLOCK'
+import sys, tomllib
+from pathlib import Path
+
+def registry(path):
+    entries = tomllib.loads(Path(path).read_text())["package"]
+    if any("source" in p and (not p["source"].startswith("registry+") or "checksum" not in p) for p in entries):
+        sys.exit("GoogleSQL lock contains an unexpected source or missing checksum")
+    return {(p["name"], p["version"], p["source"], p["checksum"]) for p in entries if "source" in p}
+
+expected, actual = map(registry, sys.argv[1:])
+if actual != expected:
+    sys.exit(f"GoogleSQL registry lock changed: added {sorted(actual-expected)}, removed {sorted(expected-actual)}")
+PYLOCK
+cargo_args=(--quiet --locked --offline -j"${IGATA_LARGE_JOBS:-1}" --manifest-path "$out/Cargo.toml" --target-dir "$out/target")
+if [[ ${IGATA_SQL_OPENDP:-0} == 1 ]]; then
+    cargo_args+=(--features opendp)
+fi
 cargo "${flags[@]}" test "${cargo_args[@]}" --lib -- --test-threads=2
 cargo "${flags[@]}" build "${cargo_args[@]}" --bin igata-googlesql
 printf 'item:STRING\tqty:INT64\napple\t3\nbread\t2\napple\t4\n' > "$work/sales.tsv"
