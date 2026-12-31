@@ -1,13 +1,17 @@
 {
-  "README.md": "e6b250c767059630e17975551f7a06148f326812865ee5473fd8d76320ec3fb3",
+  "README.md": "0da930925c3a63047ac1b8cb7bae1379c880324327da32d09e6eba721963ad02",
   "actual-diagnosis-stage-receipt.json": "5a4b8b7f43e760e76987203c10e0c0bab4dc138d05eee46a9e339744f160de2f",
+  "actual-first-residual-failure-receipt.json": "970c0be81f5674c0800e2d5855955b694579629f6d6f29df1e9f7df329b0f3e4",
   "actual-ghost-bridge-success-receipt.json": "cb980fb3fa47e806a78c755c4d9941c36d50a4a6b636a3160fdf4a7fd8231d4f",
   "actual-partial-stage-receipt.json": "b5db28610bf1958e2078aef8dfa4cc76fd0f7143ee28ced645544dbb6b131157",
   "candidate.patch.b64": "86304ae222e6665cc088b137f70221911e1613994f1d78a15a91dfb24a875ab2",
   "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
-  "run.py": "d176d7d25f315431918bf682f087fcd0b726808defeed3ea556e38deed4bb6e3",
+  "prefix_ledger.py": "fa47d3123416813716b55c516ade6408db866671c40f9ce746ca2758c6133428",
+  "run.py": "0d9ee058ff6c635bafed658a1a856c0a99756c72299f30378d8df626cce48904",
   "source-pins.json": "a234c4837dce372637f44716f7cce17cd4db3f54ae904d43e2a652d0958e28ba",
   "stage-plan.json": "17fd159b414182c589ef91fc357568dd26ec4977be057461cb498e334c7e057e",
-  "success-report.py": "809dee96b2ec81ce59c6beebddcf238f98e9161f9cdf1a4dec3d9dbd1347087a",
-  "workflow.yml": "c9041416049820948159871749f341ae04c48c297f2b6fbe1ddd9363cd74c0bb"
+  "success-report.py": "154f23f86eea66de086a177290ae111555a213dbd2b7eadacf2467f4940e16b0",
+  "synthetic-ledger-receipt.json": "5c75ec5b53553db42b3116dd9dccfbde98ab81af7afb11a8e69a3ed443fcd235",
+  "synthetic-ledger.py": "844072de19a727f0de9899b0133c0b6b61a4943d43ca30eadc6204ab983944da",
+  "workflow.yml": "1fd35213ed4c4cbf07fa3c5dd0b75e73c336befeb942ef5b2d5c7c76b9f8e102"
 }

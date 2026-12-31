@@ -1,0 +1,57 @@
+{
+  "status": "independent_material_review_and_synthetic_only_pass",
+  "prior_actual_run": 53028485676,
+  "prior_actual_job": 164198778957,
+  "prior_failure_receipt_sha256": "970c0be81f5674c0800e2d5855955b694579629f6d6f29df1e9f7df329b0f3e4",
+  "prior_child_build_countdown_proof_and_ordinary_exits": [
+    0,
+    0,
+    0
+  ],
+  "prior_whole_run_failed": true,
+  "next_actual_stages_unexecuted_in_prior_run": {
+    "proof": 7,
+    "ordinary": 5
+  },
+  "failure_cause": "unconfirmed; repeated exclusive shared prefix receipt write is a reproduced synthetic hypothesis only",
+  "material_manifest_sha256": "eaf9db3cf97d34244661f771e4c3f337144a942f61cab5e2f318529aab49ccaa",
+  "unchanged_materials": {
+    "candidate.patch.b64": "86304ae222e6665cc088b137f70221911e1613994f1d78a15a91dfb24a875ab2",
+    "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+    "source-pins.json": "a234c4837dce372637f44716f7cce17cd4db3f54ae904d43e2a652d0958e28ba",
+    "stage-plan.json": "17fd159b414182c589ef91fc357568dd26ec4977be057461cb498e334c7e057e",
+    "actual-partial-stage-receipt.json": "b5db28610bf1958e2078aef8dfa4cc76fd0f7143ee28ced645544dbb6b131157",
+    "actual-diagnosis-stage-receipt.json": "5a4b8b7f43e760e76987203c10e0c0bab4dc138d05eee46a9e339744f160de2f",
+    "actual-ghost-bridge-success-receipt.json": "cb980fb3fa47e806a78c755c4d9941c36d50a4a6b636a3160fdf4a7fd8231d4f"
+  },
+  "unchanged_strict_runner_functions": [
+    "apply_and_commit",
+    "acquire",
+    "tools",
+    "collect_proofs",
+    "compact",
+    "counts",
+    "strict_proof",
+    "strict_ordinary"
+  ],
+  "workflow_changes": "comment-only; identical workflow instructions and existing path trigger",
+  "independent_synthetic": {
+    "proof_steps": 8,
+    "ordinary_steps": 6,
+    "immutable_prefix_receipts": 14,
+    "success_report_lines": 9,
+    "negative_controls_rejected": [
+      "old_exclusive_write_collision",
+      "duplicate_stage",
+      "missing_receipt",
+      "unexpected_duplicate_file",
+      "wrong_snapshot",
+      "incorrect_final_row",
+      "wrong_ordinary_count",
+      "wrong_compiler_identity"
+    ],
+    "report_sha256": "05484645b145892b89926a6011304275b5edb9f078a6304f26b11b8f388617fd"
+  },
+  "actual_retry_executed": false,
+  "candidate_adopted": false
+}

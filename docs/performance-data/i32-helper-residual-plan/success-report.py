@@ -1,5 +1,6 @@
 import json,sys,hashlib
 from pathlib import Path
+from prefix_ledger import validate_prefixes
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def read(p):return json.loads(p.read_text())
 def emit(prefix,x):
@@ -10,6 +11,7 @@ assert c['identity_sha256']==sha(out/'identity.json') and i['candidate_tree']=='
 assert not r['failure'] and all(x['exit']==0 and x['guard'] is None for x in r['steps'])
 assert all(sha(out/f)==h for f,h in m['files'].items())
 assert tuple(x['stage'] for x in c['rows'])==('countdown','typed-control','countdown-failure','countdown-failure-frame','downstream-chain','memory','memory-helpers','typed-scalar')
+assert c['prefix_receipts']==validate_prefixes(out,c['rows'])
 raw=read(out/'proof-raw-identities.json')
 for x in c['rows']:
     proof=x['stage']+'/evidence.json';assert raw[proof]['original_sha256']==x['proof_evidence_sha256'] and raw[proof]['artifact_sha256']==sha(out/'proofs'/proof)

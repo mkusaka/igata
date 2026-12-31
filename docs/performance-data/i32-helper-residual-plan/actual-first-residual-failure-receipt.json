@@ -1,0 +1,55 @@
+{
+  "actual_child_exits": {
+    "candidate": {
+      "exit": 0,
+      "guard": false
+    },
+    "d-ordinary-countdown": {
+      "exit": 0,
+      "guard": false
+    },
+    "d-proof-countdown": {
+      "exit": 0,
+      "guard": false
+    }
+  },
+  "artifact": {
+    "digest": "sha256:dac4c02f3345dc7ab2e44b7285486c06e1d2674dd2e73e857cc13d2efcf3216d",
+    "id": 18356845604,
+    "raw_contents_read": false,
+    "size_bytes": 113649
+  },
+  "candidate_adopted": false,
+  "first_compact_failure": {
+    "candidate_adopted": false,
+    "classification": "unclassified_actual_failure_with_aggregate_observations",
+    "diagnostic_anchors": {},
+    "exit": 0,
+    "guard": false,
+    "observed_case_logs": [],
+    "partial_proof_evidence_sha256": "9404be2beef398328849b40d5bde031e11654de4c1127034f957aab94f14cd4f",
+    "phase": "ordinary",
+    "proof_stage_completed": false,
+    "raw_log_sha256": "2b34ea152fd37d853c829571d8bea519eaa04452d425645ba40350f6221ea3e6",
+    "solver_count_pairs": [],
+    "stage": "countdown",
+    "status": "unverified_first_failure"
+  },
+  "head_sha": "29b467de673af5c8c460c7e8aad8d273dbf8a4319ac866798cd8f52099e1f1d0",
+  "job_id": 164198778957,
+  "run_id": 53028485676,
+  "source_hypothesis": {
+    "guard_sha256": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
+    "observed_exception_class": null,
+    "old_driver_sha256": "d176d7d25f315431918bf682f087fcd0b726808defeed3ea556e38deed4bb6e3",
+    "reason": "guard.put opens x exclusively; proof and ordinary paths both target completed-prefix.json; second write would raise FileExistsError if previous strict ordinary receipt check returns successfully. Exact exception unobserved, not inferred proof/solver failure."
+  },
+  "status": "actual_residual_experiment_failed_process_level_countdown_success",
+  "timed": false,
+  "unexecuted": {
+    "remaining_ordinary": 5,
+    "remaining_proofs": 7
+  },
+  "url": "https://github.com/mkusaka/igata/actions/runs/53028485676",
+  "whole_success": false
+}

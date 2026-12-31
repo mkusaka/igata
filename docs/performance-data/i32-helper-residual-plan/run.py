@@ -2,10 +2,11 @@
 """One approved isolated residual helper experiment. No production or performance adoption."""
 import argparse,base64,hashlib,json,os,re,shutil,traceback
 from pathlib import Path
+from prefix_ledger import record_prefix,validate_prefixes
 from guard import Runner,sha,put,command,git,LOCK_SHA,MOLD_SHA,MOLD_VERSION,RUST,CARGO,MIN_FREE,MIN_RAM,MAX_FS_GROWTH,MAX_TARGET,MAX_ARTIFACT
 NAMES=('countdown','typed-control','countdown-failure','countdown-failure-frame','downstream-chain','memory','memory-helpers','typed-scalar')
 ORDINARY=('countdown','typed-control','downstream-chain','memory','memory-helpers','typed-scalar')
-MATERIALS={'candidate.patch.b64','source-pins.json','stage-plan.json','README.md','actual-ghost-bridge-success-receipt.json','actual-partial-stage-receipt.json','actual-diagnosis-stage-receipt.json','guard.py','run.py','workflow.yml','success-report.py'}
+MATERIALS={'candidate.patch.b64','source-pins.json','stage-plan.json','README.md','actual-ghost-bridge-success-receipt.json','actual-partial-stage-receipt.json','actual-diagnosis-stage-receipt.json','guard.py','run.py','workflow.yml','success-report.py','prefix_ledger.py','synthetic-ledger.py','synthetic-ledger-receipt.json','actual-first-residual-failure-receipt.json'}
 PRIOR_SHA='cb980fb3fa47e806a78c755c4d9941c36d50a4a6b636a3160fdf4a7fd8231d4f'
 def read(p):return json.loads(p.read_text())
 
@@ -110,7 +111,7 @@ def strict_ordinary(name,proofs,expected):
     assert total>0 and (total==expected if type(expected) is int else sum(e['cases'].values())==total)
     return {'ordinary_receipt_sha256':sha(path),'ordinary_cases':total,'original_ordinary_runner_exit':0}
 
-def failure_observation(stage,runner,scratch,out,phase,proofs):
+def failure_observation(stage,runner,scratch,out,phase,proofs,exc,rows):
     # Only a fixed stage/phase + numeric summary, allowlisted case/diagnostic/anchor names and hashes; no raw text.
     assert stage in NAMES or stage in ('setup','completion')
     assert phase in ('setup','proof','ordinary','completion')
@@ -140,6 +141,9 @@ def failure_observation(stage,runner,scratch,out,phase,proofs):
         case_rows.append({'case':candidate.stem,'counts':[int(x) for x in vals[0]],'raw_log_sha256':sha(candidate),'source_sha256':sha(source) if source.is_file() and not source.is_symlink() else None})
         if len(case_rows)>=8:break
     result['observed_case_logs']=case_rows
+    result['error_class']=type(exc).__name__ if type(exc).__name__ in ('FileExistsError','FileNotFoundError','AssertionError','RuntimeError','KeyError','StopIteration','JSONDecodeError','ValueError','TimeoutError') else 'other'
+    result['proof_stage_completed']=any(r.get('stage')==stage and r.get('original_stage_runner_exit')==0 for r in rows)
+    result['immutable_prefix_count']=len(list(out.glob('prefix-*.json')))
     evidence=proofs/stage/'evidence.json'
     if evidence.is_file() and not evidence.is_symlink() and evidence.stat().st_size<=MAX_ARTIFACT:
         result['partial_proof_evidence_sha256']=sha(evidence)
@@ -185,17 +189,18 @@ def main():
             stage=item['name'];phase='proof'
             runner.run('d-proof-'+stage,expand(item['argv']),env=venv,timeout=item['subprocess_timeout_seconds'])
             row=strict_proof(stage,proofs,identity,pins);rows.append(row)
-            put(out/'completed-prefix.json',rows)
+            record_prefix(out,stage,phase,rows)
             if item.get('ordinary'):
                 phase='ordinary';o=item['ordinary']
                 runner.run('d-ordinary-'+stage,expand(o['argv']),env={**env,'CARGO_NET_OFFLINE':'true'},timeout=o['subprocess_timeout_seconds'])
-                row.update(strict_ordinary(stage,proofs,o['expected_cases']));put(out/'completed-prefix.json',rows)
+                row.update(strict_ordinary(stage,proofs,o['expected_cases']));record_prefix(out,stage,phase,rows)
         stage='completion';phase='completion'
         assert not git(cand,'status','--porcelain') and sha(binary)==identity['candidate_sha256']
         assert tuple(r['stage'] for r in rows)==NAMES and tuple(r['stage'] for r in rows if 'ordinary_cases' in r)==ORDINARY
-        put(out/'experiment-completion.json',{'status':'actual_residual_proof_ordinary_complete_not_adopted','proof_stages':8,'ordinary_stages':6,'rows':rows,'candidate_adopted':False,'timed':False,'identity_sha256':sha(out/'identity.json')})
+        prefix_receipts=validate_prefixes(out,rows)
+        put(out/'experiment-completion.json',{'prefix_receipts':prefix_receipts,'status':'actual_residual_proof_ordinary_complete_not_adopted','proof_stages':8,'ordinary_stages':6,'rows':rows,'candidate_adopted':False,'timed':False,'identity_sha256':sha(out/'identity.json')})
     except Exception as exc:
-        failure=True;failure_observation(stage,runner,scratch,out,phase,proofs)
+        failure=True;failure_observation(stage,runner,scratch,out,phase,proofs,exc,rows)
         put(out/'failure.json',{'stage':stage,'phase':phase,'error_class':type(exc).__name__,'adopted':False,'completed_prefix':rows})
     try:
         collect_proofs(runner,proofs,out)
