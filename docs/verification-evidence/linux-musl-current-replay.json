@@ -1,0 +1,33 @@
+{
+  "schema": "igata.musl.native-current-replay.v1",
+  "status": "verified_selected_actual_native_musl",
+  "source_revision": "1448b09bd05529e532e3642e3890ebc2c6b449f83a0d8d07f68d634f6535afd5",
+  "run_id": 53017796412,
+  "job_id": 164163198124,
+  "decoded_log_bytes": 30876,
+  "decoded_log_sha256": "b7f06f88540557191f486917071ea4f84b40aceae288fc5e22e3c43902cf7899",
+  "actual_compact_lines": [
+    "IGATA_NATIVE_MUSL flex: 5 passed, 0 failed, 0 ignored, 0 filtered",
+    "IGATA_NATIVE_MUSL igata: 46 passed, 0 failed, 0 ignored, 0 filtered",
+    "IGATA_NATIVE_MUSL simd: 3 passed, 0 failed, 0 ignored, 0 filtered",
+    "IGATA_NATIVE_MUSL snapshot: 12 passed, 0 failed, 0 ignored, 0 filtered",
+    "IGATA_NATIVE_MUSL table_callbacks: 1 passed, 0 failed, 0 ignored, 0 filtered",
+    "IGATA_NATIVE_MUSL actual generated callback guest: exit 0, static ELF, graph five packages"
+  ],
+  "total_selected_native_tests": 67,
+  "generated_callback_guest": {
+    "exit": 0,
+    "static_elf": true,
+    "local_packages": 5
+  },
+  "artifacts": [
+    {
+      "id": 18351831657,
+      "name": "linux-musl-native",
+      "digest": "sha256:49c91a8fbff28ac0ddb431f1b8dbb3ef6b711ef5ec05609a5c6fb6512fb42aba",
+      "size_in_bytes": 20974
+    }
+  ],
+  "raw_artifact_not_materialized": true,
+  "scope": "Same pinned native musl gate actual re-execution after test-only Windows output construction correction. No broader workload, cross-architecture or full refinement claim."
+}

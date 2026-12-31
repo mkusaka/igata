@@ -1,0 +1,21 @@
+{
+  "scope": "Actual generated component from an existing compiler, with only the exact included Preview2 runtime template replaced by the candidate; not a freshly rebuilt candidate compiler. Actual test assertions are in tests/fixtures/preview2-seed.in.",
+  "ordinary_cargo_consumer_exit": 0,
+  "reason": null,
+  "stage_peak_physical_bytes": 7491584,
+  "initial_physical_bytes": 7376896,
+  "minimum_tmpfs_free_bytes": 4311101440,
+  "minimum_normalfs_free_bytes": 4510064640,
+  "minimum_ram_available_bytes": 8331116544,
+  "elapsed_seconds": 0.52,
+  "log_sha256": "f50676dddc8f5762bd804706b9327e3cda1f582b380c7fa5af2f09f3c39ced4d",
+  "projected_first_stage_receipt_sha256": "6659499c0b3b1d668434a4507c41c63aeb4484fe1ef515c46589201e1a84df7e",
+  "fixture_wat_sha256": "9c186bb01c08417da1fdcaeb6535f962c1e97c74fabeabafa66a63f33fe09284",
+  "fixture_driver_sha256": "a76e76f6ca31d1f9609441ad4ead7c59068096bbbbcfb886f9454f366159389f",
+  "cargo_lock_sha256": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+  "runtime_sha256": "16b704d14b6e0687c6789a992226fa33ac7cf8e4c6a60f673e012eb7dd747c3f",
+  "patch_sha256": "96e93123197c3eee7a63dca610366307105eeed22b3c498f9404dcdb13e49581",
+  "provider_configurations_completed": 5,
+  "assertions_completed": 50,
+  "binary_sha256": "295abe3de7f3adc4e04f8c5493f1571b3de04cee2cfa69b7c8cfa824d348552d"
+}

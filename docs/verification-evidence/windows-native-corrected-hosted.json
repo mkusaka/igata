@@ -1,0 +1,133 @@
+{
+  "schema": "igata.windows-native-corrected-hosted.v1",
+  "status": "verified_selected_actual_native_windows_x64_arm64",
+  "run_id": 53017796334,
+  "source_revision": "1448b09bd05529e532e3642e3890ebc2c6b449f83a0d8d07f68d634f6535afd5",
+  "source_tree": "39b729e436441bdc34406083246b3a356bc257d936807d7c18f878b6a3ff5d77",
+  "prior_failed_runs": [
+    53012827003,
+    53013389735,
+    53015466384
+  ],
+  "scope": "Exact selected native suites and repeated focused path shape check on both native Windows architectures; no wider profiles or full workload matrix. Actual no-capture root/path booleans establish test-construction cause, production path/rollback denial unchanged.",
+  "artifacts": [
+    {
+      "id": 18351861379,
+      "name": "windows-native-aarch64-pc-windows-msvc",
+      "digest": "sha256:e6f163843c1118340f2c00d0da433a9c8b2810c7dd7793e08a1e6c6960616300",
+      "size_in_bytes": 17176,
+      "expired": false
+    },
+    {
+      "id": 18351393756,
+      "name": "windows-native-x86_64-pc-windows-msvc",
+      "digest": "sha256:8af5e9e4941b5b6dda53075269223e424059ae7aec006e45a20b90a79607567d",
+      "size_in_bytes": 17194,
+      "expired": false
+    }
+  ],
+  "jobs": [
+    {
+      "job_id": 164163198132,
+      "target": "x86_64-pc-windows-msvc",
+      "final_conclusion": "success",
+      "decoded_log_bytes": 26489,
+      "decoded_log_sha256": "781a14179a4338b450ae8ff55ed434d1a8ad757827423c6366900ce5161efd05",
+      "shape": {
+        "root_verbatim": true,
+        "old_join_has_parent": false,
+        "raw_has_parent": true
+      },
+      "focused_path_test_pass_inferred_from_strict_gate_and_success": true,
+      "exact_native_suites": {
+        "flex": {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "igata": {
+          "passed": 46,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "simd": {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "snapshot": {
+          "passed": 12,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "table_callbacks": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        }
+      },
+      "suite_pass": 67,
+      "official_rustc": "1.101.0 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+      "official_node": "v22.23.5 win32 x64",
+      "native_machine_and_offline_lock_checks": "passed_by_exact_runner_gate",
+      "raw_artifact_not_materialized": true
+    },
+    {
+      "job_id": 164163198171,
+      "target": "aarch64-pc-windows-msvc",
+      "final_conclusion": "success",
+      "decoded_log_bytes": 26526,
+      "decoded_log_sha256": "49ba9aeeadea183f7e16d0e7f373b052017764293a9c2052a3d89aed869f5cb6",
+      "shape": {
+        "root_verbatim": true,
+        "old_join_has_parent": false,
+        "raw_has_parent": true
+      },
+      "focused_path_test_pass_inferred_from_strict_gate_and_success": true,
+      "exact_native_suites": {
+        "flex": {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "igata": {
+          "passed": 46,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "simd": {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "snapshot": {
+          "passed": 12,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        },
+        "table_callbacks": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0,
+          "filtered": 0
+        }
+      },
+      "suite_pass": 67,
+      "official_rustc": "1.101.0 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+      "official_node": "v22.23.5 win32 arm64",
+      "native_machine_and_offline_lock_checks": "passed_by_exact_runner_gate",
+      "raw_artifact_not_materialized": true
+    }
+  ],
+  "total_selected_suite_pass": 134,
+  "additional_focused_replays": 2
+}
