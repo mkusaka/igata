@@ -1,0 +1,199 @@
+diff --git a/src/lib.rs b/src/lib.rs
+index 660f0601bb496cd420da17d7c637d5e4a6e9d30b7bbcc07b25e2f5d8ce6d7f62..8b64154682a0ed067ebf6c55af665ebd9d7158f32d94c3466bfaffd07587b8b5 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -671,0 +672,32 @@ fn emit(input: &Path, out: &Path, o: &Options) -> Res<Vec<std::path::PathBuf>> {
++// A measured small-module retention optimization. Explicit concurrency and
++// filtered generation retain the original path without even summing bodies.
++fn compact_generation_enabled(
++    requested_jobs: usize,
++    has_entries: bool,
++    total_body_bytes: impl FnOnce() -> usize,
++) -> bool {
++    requested_jobs == 0 && !has_entries && (128 * 1024..=512 * 1024).contains(&total_body_bytes())
++}
++
++#[test]
++fn compact_generation_requires_auto_full_small_module() {
++    for (bytes, expected) in [
++        (0, false),
++        (128 * 1024 - 1, false),
++        (128 * 1024, true),
++        (128 * 1024 + 1, true),
++        (512 * 1024 - 1, true),
++        (512 * 1024, true),
++        (512 * 1024 + 1, false),
++        (usize::MAX, false),
++    ] {
++        assert_eq!(compact_generation_enabled(0, false, || bytes), expected);
++    }
++    assert!(!compact_generation_enabled(1, false, || panic!(
++        "explicit jobs"
++    )));
++    assert!(!compact_generation_enabled(0, true, || panic!(
++        "filtered entries"
++    )));
++}
++
+@@ -819,0 +852,5 @@ fn emit_inner(input: &Path, out: &Path, o: &Options, capi: bool) -> Res<Vec<std:
++    let compact_enabled = compact_generation_enabled(o.jobs, !o.entries.is_empty(), || {
++        bodies.iter().fold(0usize, |bytes, (_, body)| {
++            bytes.saturating_add(body.as_bytes().len())
++        })
++    });
+@@ -1379 +1416,5 @@ native-simd=[]
+-            lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)
++            let mut lowered = lower::lower(&m, f, b, &bytes, shards > 1, operator_capacity)?;
++            if compact_enabled {
++                lowered.compact_completed();
++            }
++            Ok(lowered)
+diff --git a/src/lower.rs b/src/lower.rs
+index b2ae6ba0b27846d5413e00540374622b89219103e3f9d356da50fffe461466ef..4fd8cf14c8baacc44717680785e12aff86d0a1546cbac29aee080b8a5a5024b9 100644
+--- a/src/lower.rs
++++ b/src/lower.rs
+@@ -125,0 +126,67 @@ pub(super) struct Lowered {
++// Compact only completed text whose slack is meaningful in both absolute
++// and relative terms. The allocator may retain space; the contents are fixed.
++fn should_compact(len: usize, capacity: usize) -> bool {
++    let slack = capacity.saturating_sub(len);
++    slack >= 4096 && slack >= len.div_ceil(4)
++}
++
++fn compact_text(text: &mut String) {
++    if should_compact(text.len(), text.capacity()) {
++        text.shrink_to_fit();
++    }
++}
++
++impl Lowered {
++    pub(super) fn compact_completed(&mut self) {
++        compact_text(&mut self.function);
++        if let Some(helper) = &mut self.shared_leaf {
++            compact_text(helper);
++        }
++        for group in &mut self.groups {
++            compact_text(group);
++        }
++    }
++}
++
++#[test]
++fn compact_completed_respects_slack_thresholds() {
++    assert!(!should_compact(1024, 5119));
++    assert!(should_compact(1024, 5120));
++    assert!(should_compact(16384, 20480));
++    assert!(!should_compact(16385, 20481));
++    assert!(should_compact(16385, 20482));
++    assert!(!should_compact(usize::MAX, usize::MAX));
++    assert!(!should_compact(usize::MAX, 0));
++    let mut small = String::from("small");
++    let capacity = small.capacity();
++    compact_text(&mut small);
++    assert_eq!((small.as_str(), small.capacity()), ("small", capacity));
++}
++
++#[test]
++fn compact_completed_preserves_all_text_and_metadata() {
++    fn expanded(text: &str) -> String {
++        let mut s = String::with_capacity(text.len() + 8192);
++        s.push_str(text);
++        assert!(should_compact(s.len(), s.capacity()));
++        s
++    }
++    let mut lowered = Lowered {
++        slots: 17,
++        function: expanded("fn 日本語() {}"),
++        shared_leaf: Some(expanded("fn helper() {}")),
++        groups: vec![expanded("fn group0() {}"), expanded("fn group1() {}")],
++    };
++    lowered.compact_completed();
++    assert_eq!(lowered.slots, 17);
++    assert_eq!(lowered.function, "fn 日本語() {}");
++    assert_eq!(lowered.shared_leaf.as_deref(), Some("fn helper() {}"));
++    assert_eq!(lowered.groups, ["fn group0() {}", "fn group1() {}"]);
++    for s in std::iter::once(&lowered.function)
++        .chain(lowered.shared_leaf.iter())
++        .chain(lowered.groups.iter())
++    {
++        assert!(s.capacity() >= s.len());
++    }
++}
++
+diff --git a/tests/output.rs b/tests/output.rs
+index 7985b5801575e0d54bc3ff7f846567581d9bf931444f672c2fdbebb8907e940d..3cfa9471255f7a8d703cc97d43d4b5ebd57c045f55b724c3eb560f175d4903ed 100644
+--- a/tests/output.rs
++++ b/tests/output.rs
+@@ -141,0 +142,72 @@ fn symlinks_in_destinations_and_marker_are_rejected() {
++
++#[test]
++fn compact_auto_full_generation_preserves_complete_explicit_output_tree() {
++    use std::fmt::Write;
++    use std::path::Path;
++    use wasmparser::{Parser, Payload};
++
++    fn files(root: &Path, directory: &Path, result: &mut Vec<PathBuf>) {
++        for entry in fs::read_dir(directory).unwrap() {
++            let entry = entry.unwrap();
++            let kind = entry.file_type().unwrap();
++            let path = entry.path();
++            if kind.is_dir() {
++                files(root, &path, result);
++            } else {
++                assert!(kind.is_file());
++                result.push(path.strip_prefix(root).unwrap().to_owned());
++            }
++        }
++    }
++    fn compare(a: &Path, b: &Path) {
++        let (mut a_files, mut b_files) = (vec![], vec![]);
++        files(a, a, &mut a_files);
++        files(b, b, &mut b_files);
++        a_files.sort();
++        b_files.sort();
++        assert!(!a_files.is_empty());
++        assert_eq!(a_files, b_files);
++        for path in a_files {
++            assert_eq!(
++                fs::read(a.join(&path)).unwrap(),
++                fs::read(b.join(&path)).unwrap(),
++                "{path:?}"
++            );
++        }
++    }
++
++    let f = Fixture::new("compacted-complete-tree");
++    let mut wat = String::from("(module ");
++    for index in 0..160 {
++        write!(wat, "(func (export \"f{index}\") (param i32) (result i32) local.get 0 i32.const {index} i32.add local.set 0 ").unwrap();
++        wat.push_str(&"local.get 0 i32.const 123 i32.add local.set 0 ".repeat(128));
++        wat.push_str("local.get 0) ");
++    }
++    wat.push(')');
++    let binary = wat::parse_str(&wat).unwrap();
++    let body_bytes: usize = Parser::new(0)
++        .parse_all(&binary)
++        .map(|payload| match payload.unwrap() {
++            Payload::CodeSectionEntry(body) => body.as_bytes().len(),
++            _ => 0,
++        })
++        .sum();
++    assert!((128 * 1024..=512 * 1024).contains(&body_bytes));
++    let input = f.0.join("input.wasm");
++    fs::write(&input, binary).unwrap();
++    let auto = f.out();
++    generate(&input, &auto, &Options::default()).unwrap();
++    for jobs in [1, 4] {
++        let explicit = f.0.join(format!("explicit-{jobs}"));
++        generate(
++            &input,
++            &explicit,
++            &Options {
++                jobs,
++                ..Default::default()
++            },
++        )
++        .unwrap();
++        compare(&auto, &explicit);
++    }
++}

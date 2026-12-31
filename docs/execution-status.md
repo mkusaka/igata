@@ -299,7 +299,16 @@ receipts](performance-data/b35701a0/README.md#actual-experimental-automatic-work
 That source candidate is not yet adopted by this integration; focused
 functional checks and the combined compiler comparison are separate
 acceptance requirements. Long-term generation 100 MB/s and5× RSS remain
-unmet. See
+unmet. Subsequent worker-cap and independent batch-cap comparisons were withheld
+after missed repeated RSS/paired-time gates; exact raw samples and rejected
+source patches are preserved in the benchmark receipt directory. The
+[normal finished-string compaction candidate](performance-data/b35701a0/compaction-normal/)
+was also rejected despite actual selected tests 33/0, 640 timed input/scope rows,
+320 paired comparisons and 32 complete matched output trees. Both prespecified
+same-source seeds missed Lua RSS: candidate full medians 22.074× and 22.287×
+and zero of eight within20× in each seed. The separate instrumented
+capacity reduction does not establish formal benchmark acceptance. No
+candidate production source was adopted. See
 [performance](performance.md#full-module-generation) and
 [output storage](output.md#peak-memory-on-the-pinned-lua-module).
 

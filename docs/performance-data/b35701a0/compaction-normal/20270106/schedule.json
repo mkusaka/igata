@@ -1,0 +1,1602 @@
+[
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 1,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 2,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 2,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 3,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 4,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 4,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 5,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 5,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 6,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 7,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "mpy"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "A1",
+      "A0"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A0",
+      "A1"
+    ],
+    "pair_kind": "A/A",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "graphviz"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "A",
+      "B"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "lua"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "qjs"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "entry-filtered",
+    "workload": "sqlite3"
+  },
+  {
+    "order": [
+      "B",
+      "A"
+    ],
+    "pair_kind": "A/B",
+    "round": 8,
+    "scope": "full-module",
+    "workload": "graphviz"
+  }
+]

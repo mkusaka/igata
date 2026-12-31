@@ -1,0 +1,69 @@
+{
+  "affinity_cpus": 9,
+  "arch": "x86_64",
+  "baseline_build_commit": "e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630",
+  "baseline_build_receipt_sha256": "42cdceb6309fe1d78edc0d0e0d3b65af49a1c3a667f85305f68d92e614d29306",
+  "baseline_build_tree": "5ba0b2166edcde9bd02e6372b1e1e9f0df3f20e052f3eba5c2b3edee23f74454",
+  "baseline_reuse_identity_diff_exit": 0,
+  "baseline_reuse_identity_paths": [
+    "src",
+    "Cargo.toml",
+    "Cargo.lock",
+    ".cargo",
+    "LICENSE",
+    "recipes/sqlite-memory",
+    "recipes/lua",
+    "recipes/zlib",
+    "scripts/workloads.sh",
+    "scripts/workloads/generation-pair.sh",
+    "scripts/workloads/generation-time.c",
+    "scripts/workloads/check-generation.cjs"
+  ],
+  "candidate_build_receipt_sha256": "a98fe16b9c68321fe93d1257138ca32bfbeeec14363a439afb011cc740b8547d",
+  "candidate_commit": "559e93dfa9b64eb09dd1145e07809a6de0cedd1c845955b1510957f38e98c51e",
+  "candidate_tree": "7ca7d554c7c0234b503a5a6911f1d7d125b98ee803f2b35c83a0d5764c6f0fae",
+  "comparison_base_commit": "b5ba8f37411d418045660ba651f78b7dc4b63ad58d0a239e74a4fd21591b3c05",
+  "comparison_base_tree": "679e3b00459a58b35a86fa9409362cd8b04413f48b8f4cdcef891dd08348fd7e",
+  "comparison_remote_at_pin": "8cc8965184307254d983faa7bd70a0c7a4aa6a9b6844c43ef9c9e83c618af544",
+  "compiler_sha256": {
+    "A": "fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202",
+    "B": "e2c14f42f16645cde4aae763688a2d2fa82c2729b17a1c340c8c95035032fbbf"
+  },
+  "cpu_stat_before": {},
+  "generator": "same C wait4 launcher; one fresh output per invocation",
+  "initial_free_bytes": 5066432512,
+  "input_receipt_sha256": "284f464ff0bac5a25fafce9026b710028749509be282d4830f76dc5925fd8983",
+  "no_sample_exclusions": true,
+  "os": "Linux",
+  "pair_order": "randomized block order within each round; balanced arm orientation 4/4 per workload/scope/type",
+  "predeclared_candidate_gate": {
+    "all_trials_reported": true,
+    "independent_repeat_seeds": [
+      20270106,
+      20270107
+    ],
+    "initial_full_median_generated_rust_wasm_ratio_lte": 30,
+    "initial_full_median_peak_rss_wasm_ratio_lte": 20,
+    "initial_full_median_speed_mb_per_s_gte": 10,
+    "long_term_rss_lte": 5,
+    "long_term_size_lte": 10,
+    "long_term_speed_gte": 100,
+    "paired_median_time_ratio_lte_lua_both_scopes": 1.1,
+    "paired_median_time_ratio_lte_non_lua_both_scopes": 1.05
+  },
+  "release": "6.18.64",
+  "release_build_flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "rounds": 8,
+  "seed": 20270106,
+  "timer_source_sha256": "20d8da546d2870ab6bd7198285700bb3b68dc7ab92db5a97e8a4bbdf962430f8",
+  "warmup": "one unmeasured generation for each binary/workload/scope; no OS-cache flushing; fresh output each, warm rather than cold"
+}

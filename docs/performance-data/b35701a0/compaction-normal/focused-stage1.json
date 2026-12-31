@@ -1,0 +1,82 @@
+{
+  "exact_production_compiler_sha256": "e2c14f42f16645cde4aae763688a2d2fa82c2729b17a1c340c8c95035032fbbf",
+  "final": {
+    "mem_available": 9401880576,
+    "tmp_free": 5051019264,
+    "tmp_used": 174682112,
+    "workspace_free": 4524675072
+  },
+  "initial": {
+    "mem_available": 9392209920,
+    "tmp_free": 5057859584,
+    "tmp_used": 167841792,
+    "workspace_free": 4524769280
+  },
+  "max_new_tmp_bytes": 181657600,
+  "observed_minimum": {
+    "mem_available": 8342138880,
+    "tmp_free": 5035892736,
+    "tmp_used": 167841792,
+    "workspace_free": 4524679168
+  },
+  "results": [
+    {
+      "actual_pass_fail_ignored_counts": [
+        [
+          3,
+          0,
+          0
+        ]
+      ],
+      "actual_root_compiled": true,
+      "boundary_failure": null,
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-j1",
+        "--lib",
+        "compact"
+      ],
+      "exit": 0,
+      "expected_counts_match": true,
+      "expected_pass_counts": [
+        3
+      ],
+      "raw_log_sha256": "7ebb5c72bbfd622543d388612ad59cae2ec3d94b4572a6ba60a60e4c36d4acc5"
+    },
+    {
+      "actual_pass_fail_ignored_counts": [
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "actual_root_compiled": false,
+      "boundary_failure": null,
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-j1",
+        "--lib",
+        "partition::"
+      ],
+      "exit": 0,
+      "expected_counts_match": true,
+      "expected_pass_counts": [
+        1
+      ],
+      "raw_log_sha256": "5a1992a24b04447f6eab4c77d225c035734edcfb7c9cceb93a8140bb01a3036c"
+    }
+  ],
+  "source_commit": "559e93dfa9b64eb09dd1145e07809a6de0cedd1c845955b1510957f38e98c51e",
+  "source_tree": "7ca7d554c7c0234b503a5a6911f1d7d125b98ee803f2b35c83a0d5764c6f0fae",
+  "stage": "stage1",
+  "success": true
+}

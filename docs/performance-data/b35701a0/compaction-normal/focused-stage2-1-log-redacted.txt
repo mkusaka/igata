@@ -1,0 +1,40 @@
+   Compiling igata v0.1.0 (<isolated-source>)
+    Finished `release` profile [optimized] target(s) in 53.74s
+     Running tests/output.rs (<isolated-tmpfs-target>/release/build/igata/2db32aa8374d8d37/out/output-2db32aa8374d8d37)
+
+running 5 tests
+test unrelated_marker_and_competing_writer_are_preserved ... ok
+test symlinks_in_destinations_and_marker_are_rejected ... ok
+test late_validation_failure_preserves_each_preexisting_file ... ok
+test regeneration_preserves_unchanged_files_and_unrelated_content ... ok
+test compact_auto_full_generation_preserves_complete_explicit_output_tree ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/runtime.rs (<isolated-tmpfs-target>/release/build/igata/56f1d0dfbfbe19d7/out/runtime-56f1d0dfbfbe19d7)
+
+running 22 tests
+test all_scalar_opcodes_accept_well_typed_inputs ... ok
+test budgets_trap_at_the_boundary ... ok
+test byte_access_checks_empty_memory_and_exact_end_once ... ok
+test cross_table_copy_is_checked_and_overlapping_copy_is_stable ... ok
+test copy_overlaps_and_dropped_segments ... ok
+test division_overflow_remainder_and_subword_operations ... ok
+test floating_point_min_max_and_nearest ... ok
+test loads_extend_to_destination_width ... ok
+test cancellation_before_notify_wins_and_releases_the_waiter ... ok
+test memory64_distinguishes_address_width_from_resource_quota ... ok
+test no_ambient_imports ... ok
+test rounding_quiets_signaling_nan_without_changing_bitwise_ops ... ok
+test multiple_tables_share_the_quota_but_keep_individual_maxima ... ok
+test passive_elements_keep_heap_references_alive_until_drop ... ok
+test multi_memory_shares_quota_and_checks_both_sides_before_copy ... ok
+test truncating_conversions_check_integral_part_and_nan ... ok
+test uninterrupted_fill_requires_exclusive_uncancelled_owner ... ok
+test quotas_apply_before_allocation_and_on_growth ... ok
+test snapshot_isolates_mutation_and_shares_cancellation ... ok
+test table_bulk_ops_are_atomic_on_error ... ok
+test unaligned_little_endian_round_trip ... ok
+test same_memory_copy_validates_index_and_both_intervals_before_writing ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -1,0 +1,33 @@
+{
+  "flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "initial": {
+    "mem_available": 9641222144,
+    "tmp_free": 5217550336,
+    "tmp_used": 8151040,
+    "workspace_free": 4534366208
+  },
+  "maximum_new_tmp_bytes": 209715200,
+  "minimum_mem_available": 4294967296,
+  "minimum_tmp_free": 4294967296,
+  "minimum_workspace_free": 4509715660,
+  "source_commit": "559e93dfa9b64eb09dd1145e07809a6de0cedd1c845955b1510957f38e98c51e",
+  "source_tree": "7ca7d554c7c0234b503a5a6911f1d7d125b98ee803f2b35c83a0d5764c6f0fae",
+  "tmp_device": 39,
+  "tmpfs_target_path": "<isolated-tmpfs-target>",
+  "tool_versions": {
+    "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "mold": "mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)",
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+  },
+  "unredacted_original_sha256": "6638dda5847a8fb40e7f72b953971ea1375db0f2cdf317e2b0bdc4cd576588a5",
+  "workspace_device": 65040
+}

@@ -1,0 +1,47 @@
+{
+  "candidate_build_receipt_sha256": "a98fe16b9c68321fe93d1257138ca32bfbeeec14363a439afb011cc740b8547d",
+  "driver_sha256": "e97e2fe46e726d459195ab2bcfa66e515f690ec302e4a67cb36ffed91240eccb",
+  "exact_baseline_binary_sha256": "fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202",
+  "exact_candidate_binary_sha256": "e2c14f42f16645cde4aae763688a2d2fa82c2729b17a1c340c8c95035032fbbf",
+  "final": {
+    "mem_available": 9259876352,
+    "tmp_free": 5066432512,
+    "tmp_used": 159268864,
+    "workspace_free": 4525019136
+  },
+  "guard_abort": false,
+  "independent_tmpfs_output": true,
+  "initial": {
+    "mem_available": 9485959168,
+    "tmp_free": 5066432512,
+    "tmp_used": 159268864,
+    "workspace_free": 4525764608
+  },
+  "max_new_tmp_bytes": 165908480,
+  "observed_minimum": {
+    "mem_available": 9225379840,
+    "tmp_free": 5051641856,
+    "tmp_used": 159268864,
+    "workspace_free": 4525084672
+  },
+  "outcomes": [
+    {
+      "boundary_failure": null,
+      "completed": true,
+      "exit": 0,
+      "raw_log_sha256": "e9e93e44931c0ab027ec50694fc5fec3061ff2eb45cf293acce773d0be814429",
+      "seed": 20270106
+    },
+    {
+      "boundary_failure": null,
+      "completed": true,
+      "exit": 0,
+      "raw_log_sha256": "e9e93e44931c0ab027ec50694fc5fec3061ff2eb45cf293acce773d0be814429",
+      "seed": 20270107
+    }
+  ],
+  "seeds": [
+    20270106,
+    20270107
+  ]
+}

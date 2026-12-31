@@ -1,0 +1,10 @@
+   Compiling igata v0.1.0 (<isolated-source>)
+    Finished `release` profile [optimized] target(s) in 54.16s
+     Running unittests src/lib.rs (<isolated-tmpfs-target>/release/build/igata/4fb87c3e19693adf/out/igata-4fb87c3e19693adf)
+
+running 3 tests
+test lower::compact_completed_respects_slack_thresholds ... ok
+test compact_generation_requires_auto_full_small_module ... ok
+test lower::compact_completed_preserves_all_text_and_metadata ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 44 filtered out; finished in 0.00s

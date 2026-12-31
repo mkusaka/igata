@@ -1,0 +1,88 @@
+{
+  "exact_production_compiler_sha256": "e2c14f42f16645cde4aae763688a2d2fa82c2729b17a1c340c8c95035032fbbf",
+  "final": {
+    "mem_available": 8760393728,
+    "tmp_free": 5034160128,
+    "tmp_used": 191541248,
+    "workspace_free": 4522594304
+  },
+  "initial": {
+    "mem_available": 9477132288,
+    "tmp_free": 5041836032,
+    "tmp_used": 183865344,
+    "workspace_free": 4522627072
+  },
+  "max_new_tmp_bytes": 198545408,
+  "observed_minimum": {
+    "mem_available": 8739528704,
+    "tmp_free": 5019004928,
+    "tmp_used": 183865344,
+    "workspace_free": 4522594304
+  },
+  "results": [
+    {
+      "actual_pass_fail_ignored_counts": [
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "actual_root_compiled": true,
+      "boundary_failure": null,
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-j1",
+        "--test",
+        "run",
+        "infinite_loop_hits_fuel_limit",
+        "--",
+        "--exact"
+      ],
+      "exit": 0,
+      "expected_counts_match": true,
+      "expected_pass_counts": [
+        1
+      ],
+      "raw_log_sha256": "48afbc2e5aa63dd86ebb359eec8c023592d0e2553a63bd690bc6a51ce6dc8564"
+    },
+    {
+      "actual_pass_fail_ignored_counts": [
+        [
+          1,
+          0,
+          0
+        ]
+      ],
+      "actual_root_compiled": false,
+      "boundary_failure": null,
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "--release",
+        "-j1",
+        "--test",
+        "run",
+        "zero_deadline_traps_before_guest_initialization",
+        "--",
+        "--exact"
+      ],
+      "exit": 0,
+      "expected_counts_match": true,
+      "expected_pass_counts": [
+        1
+      ],
+      "raw_log_sha256": "3652c4455b2822895f8a05c5a04d93fad7a2314757b11c2883c7b4ab1a13aee4"
+    }
+  ],
+  "source_commit": "559e93dfa9b64eb09dd1145e07809a6de0cedd1c845955b1510957f38e98c51e",
+  "source_tree": "7ca7d554c7c0234b503a5a6911f1d7d125b98ee803f2b35c83a0d5764c6f0fae",
+  "stage": "stage3",
+  "success": true
+}

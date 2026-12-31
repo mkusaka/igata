@@ -1,0 +1,75 @@
+{
+  "actual_root_compiled": true,
+  "baseline_build_commit": "e1beb99500c5e38a41998d540fe7c48b2c16fcb5913eb882bbbd6d56f7c82630",
+  "baseline_reuse_identity_diff_exit": 0,
+  "baseline_reuse_identity_paths": [
+    "src",
+    "Cargo.toml",
+    "Cargo.lock",
+    ".cargo",
+    "LICENSE",
+    "recipes/sqlite-memory",
+    "recipes/lua",
+    "recipes/zlib",
+    "scripts/workloads.sh",
+    "scripts/workloads/generation-pair.sh",
+    "scripts/workloads/generation-time.c",
+    "scripts/workloads/check-generation.cjs"
+  ],
+  "binary_sha256": "e2c14f42f16645cde4aae763688a2d2fa82c2729b17a1c340c8c95035032fbbf",
+  "boundary_failure": null,
+  "commit": "559e93dfa9b64eb09dd1145e07809a6de0cedd1c845955b1510957f38e98c51e",
+  "comparison_base_commit": "b5ba8f37411d418045660ba651f78b7dc4b63ad58d0a239e74a4fd21591b3c05",
+  "distinct_binary": true,
+  "durable_copy": true,
+  "exit": 0,
+  "flags": {
+    "cargo": "build --locked --offline --release --bin igata -j1",
+    "cargo_version": "1.101.0 (6b5fa4792 2026-12-16)",
+    "incremental": 0,
+    "mold": "3.1.0",
+    "profile_dev_debug": 0,
+    "release": "thin LTO, one codegen unit",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "rustflags": "-C link-arg=-fuse-ld=mold"
+  },
+  "max_new_tmp_bytes": 162746368,
+  "method": "fresh isolated ordinary Cargo release target on independent tmpfs; no fingerprint reuse",
+  "observation_after_build": {
+    "mem_available": 9440018432,
+    "tmp_free": 5066432512,
+    "tmp_used": 159268864,
+    "workspace_free": 4534255616
+  },
+  "observation_after_durable_copy": {
+    "mem_available": 9439989760,
+    "tmp_free": 5066432512,
+    "tmp_used": 159268864,
+    "workspace_free": 4526018560
+  },
+  "observed_minimum": {
+    "mem_available": 8169287680,
+    "tmp_free": 5054803968,
+    "tmp_used": 8151040,
+    "workspace_free": 4534255616
+  },
+  "prior_binary_sha256": {
+    "b1-bin": "161f27c9cbb5418bbbe5cba11caf0c1e055ac5e340e1cac50610c4285784ec03",
+    "b2-bin": "b8135b0975a66377d4c51a6be92362c297747e669abb4c2950d19d2c29b9c7fd",
+    "baseline-bin": "e45b409443d0c4d150e02f9b17e65707b74c0b07ea9f8c1a331e14df9fb491ba",
+    "compaction-phase-bin": "0b1be9700cb7b80818a22d86e8bc9fa16f0e5e0dcb0229b1a8600007974ef89a",
+    "phase-bin": "d3dfe8f68f2c8246d9bc6c2362153789e5d3bec694e97713c36b8a6f8b13756e",
+    "post-wasi-base-bin": "fbf8c91bd8411a6f17fbd01a7c8f981bcd9c328b06e40a573a6201edefdc6202"
+  },
+  "raw_build_log_sha256": "9555e560aa013bde663cf8d8a34d6a24cf2b078a058c7399519a26eea57b0cdc",
+  "source_clean_before_and_after": true,
+  "source_lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "start_receipt_sha256": "6638dda5847a8fb40e7f72b953971ea1375db0f2cdf317e2b0bdc4cd576588a5",
+  "status": "actual_build_pass",
+  "tool_versions": {
+    "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "mold": "mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)",
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+  },
+  "tree": "7ca7d554c7c0234b503a5a6911f1d7d125b98ee803f2b35c83a0d5764c6f0fae"
+}
