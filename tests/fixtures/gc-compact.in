@@ -10,6 +10,16 @@ impl Host for Echo {
     }
 }
 fn main() {
+    // Four packed fields plus one object header. The byte length of
+    // the source string may exceed the target heap's field limit.
+    for (text, width) in [("éÿéÿ", 8), ("東京𐀀", 16), ("🦀🦀", 16)] {
+        let mut probe = Instance::new(Echo, Limits::default()).unwrap();
+        probe.rt.heap.set_limit(5).unwrap();
+        let args = [V::String(text.into())];
+        assert_eq!(probe.invoke_component("width", &args), Ok(Some(V::Unsigned(width))));
+        let too_big = [V::String(format!("{text}x"))];
+        assert_eq!(probe.invoke_component("width", &too_big), Err(Trap::ResourceLimitExceeded));
+    }
     let mut vm = Instance::new(Echo, Limits::default()).unwrap();
     // Inspect cleanup and retry after intentional traps.
     vm.set_legacy_trap_recovery(true).unwrap();

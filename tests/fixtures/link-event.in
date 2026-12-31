@@ -1,0 +1,8 @@
+use igata_guest::{ComponentValue, Instance, Limits};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    for _ in 0..64 {
+        assert_eq!(vm.invoke_component("child#run", &[]), Ok(Some(ComponentValue::Unsigned(0))));
+    }
+    assert_eq!(vm.rt.resources.as_ref().unwrap().scheduler.count(), 0);
+}

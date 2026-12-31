@@ -1,0 +1,66 @@
+use igata_guest::{ComponentValue as V, Instance, Limits, Trap};
+fn main() {
+    let mut vm = Instance::new((), Limits::default()).unwrap();
+    let mixed = "abcé東京🦀".repeat(4096);
+    for text in ["", "A\0\u{7f}", "\u{80}\u{ff}", "\u{100}\u{7ff}", "\u{800}\u{d7ff}\u{e000}\u{ffff}", "\u{10000}\u{10ffff}", &mixed] {
+        for bits in [32, 64] {
+            for method in ["utf8", "utf16", "compact"] {
+                let latin = method == "compact" && text.chars().all(|c| u32::from(c) <= 255);
+                let (bytes, len) = if method == "utf8" {
+                    (text.as_bytes().to_vec(), text.len() as u64)
+                } else if latin {
+                    (text.chars().map(|c| c as u8).collect(), text.chars().count() as u64)
+                } else {
+                    let units = text.encode_utf16().count() as u64;
+                    let tag = if method == "compact" { 1u64 << (bits - 1) } else { 0 };
+                    (text.encode_utf16().flat_map(u16::to_le_bytes).collect(), units | tag)
+                };
+                let name = format!("{method}-m{bits}");
+                assert_eq!(vm.invoke_component(&name, &[V::String(text.into())]), Ok(Some(V::Unsigned(len))));
+                let memory = vm.rt.memory_at(usize::from(bits == 64)).unwrap();
+                assert_eq!(&memory[16..16 + bytes.len()], bytes);
+                if method != "utf8" {
+                    let args = [V::String(text.into())];
+                    assert_eq!(vm.invoke_component(&format!("echo-{name}"), &args), Ok(Some(args[0].clone())));
+                    assert_eq!(vm.invoke_component(&format!("get-{name}"), &[]), Ok(Some(args[0].clone())));
+                }
+            }
+        }
+    }
+    // Compare every Unicode scalar with the standard encoder. Chunk
+    // boundaries cross all eight positions of the word-counting loop.
+    for (first, last) in [(0, 127), (128, 2047), (2048, 65535), (65536, 0x10ffff)] {
+        for start in (first..=last).step_by(65533) {
+            let text: String = (start..(start + 65533).min(last + 1)).filter_map(char::from_u32).collect();
+            let bytes: Vec<_> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let n = (bytes.len() / 2) as u64;
+            assert_eq!(vm.invoke_component("utf16-m32", &[V::String(text)]), Ok(Some(V::Unsigned(n))));
+            assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+        }
+    }
+    for pad in 0..16 {
+        for scalar in ['ÿ', 'Ā', '⚙', '🦀'] {
+            let text = format!("{}{scalar}{}", "é".repeat(12), "a".repeat(pad));
+            let text = format!("{}{}", "x".repeat(pad), text);
+            let bytes: Vec<_> = if scalar == 'ÿ' {
+                text.chars().map(|c| c as u8).collect()
+            } else {
+                text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+            };
+            let len = if scalar == 'ÿ' { bytes.len() as u64 } else { (1 << 31) | (bytes.len() / 2) as u64 };
+            assert_eq!(vm.invoke_component("compact-m32", &[V::String(text)]), Ok(Some(V::Unsigned(len))));
+            assert_eq!(&vm.rt.memory[16..16 + bytes.len()], bytes);
+        }
+    }
+    // A non-ASCII code unit in any lane must take the validating path.
+    for n in 1..=12 {
+        for bad in [0xd800u16, 0xdc00u16] {
+            let mut probe = Instance::new((), Limits::default()).unwrap();
+            probe.invoke_component("echo-utf16-m32", &[V::String("A".repeat(n))]).unwrap();
+            probe.rt.memory[16 + (n - 1) * 2..16 + n * 2].copy_from_slice(&bad.to_le_bytes());
+            assert_eq!(probe.invoke_component("get-utf16-m32", &[]), Err(Trap::InvalidArguments));
+        }
+    }
+    let large = V::String("a".repeat((8 << 20) + 1));
+    assert_eq!(vm.invoke_component("utf16-m32", &[large]), Err(Trap::ResourceLimitExceeded));
+}

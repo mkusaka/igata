@@ -325,6 +325,15 @@ impl<H: Host> Instance<H> {
         }
     }
 
+    fn reserve_gc_fields(&mut self, slot: u32, fields: &mut Vec<u128>, n: usize) -> R<()> {
+        if GC_SHARED[slot as usize] {
+            self.rt.entities(true, |rt| rt.heap.check_object_size(n))?;
+        } else {
+            self.rt.heap.check_object_size(n)?;
+        }
+        fields.try_reserve_exact(n).map_err(|_| LIMIT)
+    }
+
     fn gc_lower(
         &mut self,
         sig: Sig,
@@ -393,7 +402,7 @@ impl<H: Host> Instance<H> {
             let (T::String, V::String(text), 2) = (ty, v, sig.encoding) else {
                 return Err(BAD);
             };
-            if text.chars().all(|c| c as u32 <= 255) {
+            if latin1_text(text) {
                 (GC_PACKED[0], sig)
             } else {
                 (GC_PACKED[1], Sig { encoding: 1, ..sig })
@@ -426,34 +435,29 @@ impl<H: Host> Instance<H> {
             (T::String, V::String(s)) => {
                 debit(budget, s.len())?;
                 if sig.encoding == 0 || s.is_ascii() {
-                    fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
+                    self.reserve_gc_fields(slot, &mut fields, s.len())?;
                     fields.extend(s.bytes().map(u128::from));
                 } else if sig.encoding == 1 {
-                    // A UTF-8 byte count bounds both the number of UTF-16
-                    // units and Latin-1 bytes. Encode once, then release the
-                    // unused capacity before transferring the allocation.
-                    fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
+                    self.reserve_gc_fields(slot, &mut fields, utf16_units(s))?;
                     fields.extend(s.encode_utf16().map(u128::from));
-                    fields.shrink_to_fit();
                 } else {
                     // A concrete i8 parameter cannot switch to the wide arm.
-                    fields.try_reserve_exact(s.len()).map_err(|_| LIMIT)?;
+                    self.reserve_gc_fields(slot, &mut fields, s.chars().count())?;
                     for c in s.chars() {
                         fields.push(u8::try_from(c).map_err(|_| BAD)? as u128);
                     }
-                    fields.shrink_to_fit();
                 }
             }
             (T::List(&T::U8), V::Bytes(bytes)) => {
                 debit(budget, bytes.len())?;
-                fields.try_reserve_exact(bytes.len()).map_err(|_| LIMIT)?;
+                self.reserve_gc_fields(slot, &mut fields, bytes.len())?;
                 fields.extend(bytes.iter().copied().map(u128::from));
             }
             (T::Product(ts), V::Product(vs)) if ts.len() == vs.len() => {
                 if vs.len() > *budget / std::mem::size_of::<V>() {
                     return Err(LIMIT);
                 }
-                fields.try_reserve_exact(vs.len()).map_err(|_| LIMIT)?;
+                self.reserve_gc_fields(slot, &mut fields, vs.len())?;
                 for (i, (&t, value)) in ts.iter().zip(vs).enumerate() {
                     let child = children[if array { 0 } else { i }];
                     let word = self.gc_lower(sig, t, child, value, budget, roots)?;
@@ -464,7 +468,7 @@ impl<H: Host> Instance<H> {
                 if vs.len() > *budget / std::mem::size_of::<V>() {
                     return Err(LIMIT);
                 }
-                fields.try_reserve_exact(vs.len()).map_err(|_| LIMIT)?;
+                self.reserve_gc_fields(slot, &mut fields, vs.len())?;
                 if numeric_width(*t) != 0 {
                     *budget -= vs.len() * std::mem::size_of::<V>();
                     for value in vs {

@@ -26,6 +26,7 @@ pub enum Trap {
     ComponentLocked,
     UnknownExport,
     UncaughtException(u32),
+    UnhandledSuspension(u32),
     InvalidException,
     HostException(u32),
 }

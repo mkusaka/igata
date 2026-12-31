@@ -1,5 +1,6 @@
 //! Bind root core module and component imports at their declaration sites.
-use super::{Res, features};
+use super::{Res, features, gc_wait, graph::Graph};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use wasm_encoder::{
     self as e, Encode,
@@ -20,12 +21,24 @@ pub fn bind_imports(
     bind(input, providers).map_err(|e| e.to_string())
 }
 
+fn parse(input: &[u8]) -> Res<Cow<'_, [u8]>> {
+    if input.starts_with(b"\0asm") {
+        return Ok(Cow::Borrowed(input));
+    }
+    let text = std::str::from_utf8(input)?;
+    let bytes = match wat::parse_str(text) {
+        Ok(bytes) => gc_wait::parsed_wat(text, bytes)?,
+        Err(original) => gc_wait::wat(text)?.ok_or(original)?,
+    };
+    Ok(Cow::Owned(bytes))
+}
+
 fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
-    let bytes = wat::parse_bytes(input)?;
+    let bytes = parse(input)?;
     if !Parser::is_component(&bytes) {
         return Err("expected component input".into());
     }
-    Validator::new_with_features(features()).validate_all(&bytes)?;
+    Graph::check_definitions(&bytes)?;
     let mut out = e::Component::new();
     let mut used = BTreeSet::new();
     let mut names = BTreeSet::new();
@@ -109,14 +122,20 @@ fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
                     };
                     if let Some(data) = providers.get(name.as_ref()) {
                         used.insert(name.into_owned());
-                        let data = wat::parse_bytes(data)?;
+                        let data = parse(data)?;
                         let module = matches!(import.ty, ComponentTypeRef::Module(_));
                         if module != Parser::is_core_wasm(&data) {
                             return Err("component import provider kind mismatch".into());
                         }
                         // Providers must be valid independently of the consumer's
                         // lexical environment, including any outer aliases.
-                        Validator::new_with_features(features()).validate_all(&data)?;
+                        if module {
+                            Validator::new_with_features(features()).validate_all(&data)?;
+                        } else if Parser::is_component(&data) {
+                            Graph::check_definitions(&data)?;
+                        } else {
+                            return Err("expected a component provider".into());
+                        }
                         let (section, kind) = if module {
                             (
                                 e::ComponentSectionId::CoreModule,
@@ -169,7 +188,7 @@ fn bind(input: &[u8], providers: &BTreeMap<String, Vec<u8>>) -> Res<Vec<u8>> {
         output.push(e::ComponentSectionId::Export.into());
         exports.encode(&mut output);
     }
-    Validator::new_with_features(features()).validate_all(&output)?;
+    Graph::check_definitions(&output)?;
     output.truncate(len);
     Ok(output)
 }

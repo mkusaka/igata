@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case ${1:-gc} in
-    gc|async|wait|channels|roots|endpoints|memory) workload="scripts/workloads/component_${1:-gc}" ;;
-    *) echo "expected gc, async, wait, channels, roots, endpoints or memory" >&2; exit 2 ;;
+    gc|async|wait|channels|roots|endpoints|memory|text|lift) workload="scripts/workloads/component_${1:-gc}" ;;
+    *) echo "expected gc, async, wait, channels, roots, endpoints, memory, text or lift" >&2; exit 2 ;;
 esac
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -13,7 +13,9 @@ if [[ -z ${CI:-} ]]; then
     cargo_cmd+=(+ohm -Zohm-defaults=no)
 fi
 source_file="$workload.wat"
-if [[ ${1:-gc} == channels ]]; then
+if [[ ${1:-gc} == lift ]]; then
+    source_file="scripts/workloads/component_text.wat"
+elif [[ ${1:-gc} == channels ]]; then
     source_file="$work/channels.wat"
     {
         echo '(component'

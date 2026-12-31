@@ -1,0 +1,212 @@
+# Acceptance and integration ledger
+
+The project is incomplete while any accepted requirement is unimplemented,
+unverified, or blocked. A successful CI run, a completed work package, or a
+successful example is not a project completion gate. Integrate independent
+working slices first and return to deferred detail before declaring completion.
+
+Status meanings: **READY**: next executable task; **IN_PROGRESS**: work or
+reconciliation underway; **LOCAL_PASS**: a local check passed;
+**INTEGRATED**: implementation on main with only partial acceptance evidence;
+**VERIFIED**: the stated acceptance condition has evidence; **DETAIL_DEFERRED**:
+a bounded missing detail to revisit; **BLOCKED**: a specific dependency prevents
+this row from advancing. Only VERIFIED counts as satisfied. Revalidate affected
+rows on the delivered revision; evidence of a different tree or a skipped check
+does not transfer automatically.
+
+## Existing-work reconciliation (phase 0)
+
+The baseline is [b0f955fe](https://github.com/mkusaka/igata/commit/b0f955fe8143e4810a2909e4304628ea95230e93212061ad3d9a67180b6d6052).
+Its [push CI](https://github.com/mkusaka/igata/actions/runs/52858362528) reported
+nine successful jobs. Paired generation measurements and their artifact upload
+were skipped. The prior closed PR's head is already an ancestor of this baseline.
+
+The initial repository inventory had 526 remote branches, 909 commits not
+reachable from main, and 524 commits changing only the old temporary
+integration workflow. Do not merge historical branch tips or temporary test
+workflows indiscriminately: many source changes were reapplied, consolidated,
+superseded, or tested with another runner. Review genuine outstanding changes,
+dependencies, and failures individually. Do not overwrite newer main changes.
+
+| Outstanding work | State | Evidence and next action |
+|---|---|---|
+| Dynamic linking and per-agent TLS | INTEGRATED | Reconciled 3b6b601 and 3cb0d17, local dylink tests (5 normal and 1 opt-in Clang test), fmt and Clippy passed. [f6849762](https://github.com/mkusaka/igata/commit/f6849762ef21840d58003e680eed50b039040f8bdf1a02b44119f381c070df8b) has the tested tree. See [dylink](dylink.md). |
+| Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. The fixed 317-script manifest is unchanged. Rerun all 13 additional upstream inputs with failure propagation before updating the inventory. |
+| GoogleSQL collation and grouped threshold | IN_PROGRESS | Reconcile 40a3128 and e97d983 with the current inventory and generated guest workflow; run the actual generated SQL suite. |
+| GoogleSQL deferred aggregate evaluation and opt-in private releases | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. Preserve the working API; fix and retest conditional aggregation, dependency locks, feature-off and feature-on results before adoption. |
+| Other historical candidate branches | DETAIL_DEFERRED | Review divergent source-only changes against current main and keep genuine gaps attached to their acceptance rows. Temporary CI-only branches are not product changes. |
+
+## Core compiler
+
+Default generated Rust is portable, checked, and engine-free. An optional
+native register-intrinsics feature has its own safety boundary. See
+[architecture](architecture.md), [output](output.md), [metadata](metadata.md),
+and the [proposal inventory](proposals.md).
+
+| ID | Priority | State | Acceptance evidence / next action |
+|---|---|---|---|
+| C01 | P0 | VERIFIED | Load pinned binary Wasm modules; baseline core and upstream CI executed binary guests. |
+| C02 | P0 | VERIFIED | WAT input and generated execution; baseline verify includes WAT recipe and integration fixtures. |
+| C03 | P0 | INTEGRATED | Validate all input, including eliminated instructions. Fixed 317-script [run](https://github.com/mkusaka/igata/actions/runs/52777552571) had 59,960 calls and 6,218 negative cases. Maintain exact proposal/profile inventory and reject unsupported encodings. |
+| C04 | P0 | VERIFIED | Emit executable Rust source rather than embedding an engine; baseline generated workload jobs pass. |
+| C05 | P0 | VERIFIED | Generate a usable Cargo project; baseline core/large jobs build and execute generated projects. |
+| C06 | P0 | VERIFIED | Typed Rust export surface on core fixtures; extend API coverage for additional proposal value types with C03. |
+| C07 | P0 | VERIFIED | Host import interface and typed signatures on core fixtures; extend cross-module combinations with C03. |
+| C08 | P0 | VERIFIED | Split large outputs and compile generated guests; baseline GoogleSQL and large guest jobs pass. |
+| C09 | P0 | INTEGRATED | Bounded parallel generation; [worker comparison](performance.md#parallel-generation). Re-run fixed whole-module matrix with serial and multiple workers. |
+| C10 | P0 | INTEGRATED | Stable generated file trees and deterministic failure order; repeat whole-module outputs across worker counts, cold/warm generation and supported hosts. |
+| C11 | P1 | INTEGRATED | Reachability from selected exports/start and indirect-call targets; measure retained size and preserve original identity on larger graphs. |
+| C12 | P1 | INTEGRATED | Byte-identical regenerated files retain mtimes. Incremental publication still validates/lowers/stages; measure real incremental build time and avoid claiming incremental lowering. |
+| C13 | P1 | DETAIL_DEFERRED | Inspect names, hints and Wasm offsets; full source-level debug mapping/reconstruction remains open. |
+| C14 | P1 | INTEGRATED | Multi-crate split, including 256-group GoogleSQL. Evaluate automatic sizing with root crate and rustc memory, and packaging of the same guest. |
+| C15 | P2 | INTEGRATED | Hot-function profiles and LLVM PGO have separate mechanisms; repeat performance and equivalence matrix with matched inputs. |
+
+## Guest isolation and capabilities
+
+| ID | Priority | State | Acceptance evidence / next action |
+|---|---|---|---|
+| S01 | P0 | INTEGRATED | Separate instance memory and globals; test private, deliberately shared, and host-imported memory identity across guests. |
+| S02 | P0 | INTEGRATED | Checked accesses and traps; preserve whole-state results across memory widths, bulk operations, shared memories, GC and optimized paths. |
+| S03 | P0 | INTEGRATED | Guest memory/table quotas and allocation checks; distinguish guest resource caps from whole-process RSS. A host process limit is separate. |
+| S04 | P0 | INTEGRATED | Fuel checkpoints and bounded execution; compare trap and remaining fuel across profiles. |
+| S05 | P0 | INTEGRATED | Explicit call depth, stack slots, suspended contexts and continuations; expand combined pressure tests. |
+| S06 | P0 | INTEGRATED | Typed Rust traps; verify cross-boundary trap values and permitted diagnostics under abort builds. |
+| S07 | P0 | INTEGRATED | Default host rejection and capability policy; verify allowed/denied combinations for each host adapter. |
+| S08 | P0 | INTEGRATED | External cancellation, calls and waits; check resumption and unchanged accounting after cancellation. |
+| S09 | P1 | INTEGRATED | Cooperative deadline and CLI parent watchdog; embedding must bound its own host calls and OS process. |
+| S10 | P1 | INTEGRATED | Virtual memory filesystem and trusted read-only snapshots; no live host directory capability or general concurrent-tree guarantee. |
+| S11 | P1 | DETAIL_DEFERRED | Socket denial is demonstrated in the built-in Preview 1 host; a broader explicit network capability policy requires separate acceptance tests. |
+| S12 | P1 | INTEGRATED | Bounded input and captured output, quotas and descriptor checks; broaden component combinations. |
+| S13 | P1 | INTEGRATED | Injectable clocks and entropy, hidden by default; verify reproducible policies. |
+| S14 | P1 | INTEGRATED | Snapshots at export boundaries, restore limits and branching; no rollback of host I/O or explicitly shared state. |
+| S15 | P2 | INTEGRATED | Copy-on-write private checkpoint and WASI buffers; measure clone plus first write, total retained memory and isolation, including large guests. |
+| W01 | P0 | INTEGRATED | Preview 1 virtual files, streams, arguments, environment and providers; distinguish supported calls from complete WASI conformance. |
+| W02 | P1 | INTEGRATED | Bounded read-only mounts and nonblocking poll; expand asynchronous I/O and explicit capability matrix. |
+| W03 | P2 | INTEGRATED | Preview 2 component execution, resources and async fixtures; finish independent host-interface and composition coverage. |
+
+Evidence and precise limitations: [runtime](runtime.md), [WASI](wasi.md),
+[components](components.md), [threads](threads.md), [differential](differential.md).
+No security guarantee or hard resource bound follows from a passing smoke test.
+
+## Source-to-crate and maintenance
+
+| ID | State | Acceptance evidence / next action |
+|---|---|---|
+| B01 | INTEGRATED | C scalar, pointer/opaque handles, strings, arrays and metadata, nullable/status mapping; exercise layout-aware aggregates, strings, and callbacks. |
+| B02 | INTEGRATED | Explicit ownership/destructor and error policy; general C++ constructors, RAII, callbacks, lifetimes and source layout are not inferred from Wasm. Keep shim requirements explicit. |
+| R01 | INTEGRATED | Locked zlib, Lua, SQLite source-to-crate round trips; each of single-file C/C++, Make, CMake, Autotools, Meson, Bazel, Ninja, Cargo and custom commands needs its own pinned reproduction. |
+| R02 | INTEGRATED | Source/tool identifiers, lock, digests, license notices, minimal CycloneDX inventory; full build image/toolchain and transitive inventory remain distinct from a lock. |
+| R03 | INTEGRATED | API diff, regeneration, source drift monitor, upstream test hooks, fixture attestation; verify update and release workflow end to end on actual pinned upstream changes. No crate publication is implied. |
+| O01 | INTEGRATED | Validated lowering, explicit control/value slots, local optimization and typed dispatch. Full optimizing SSA pipeline remains outside verified scope. |
+| O02 | READY | Measure comparable compiler performance, runtime and rustc cost; merge only repeatable improvements with correct observable behavior. |
+| T01 | INTEGRATED | Fixed official/extra suite and invalid inputs; differential tests compare state, traps, outputs, host calls, remaining fuel and allowed FP results. Preserve exact fixture counts, and reject false successes. |
+| T02 | INTEGRATED | Directed and generated boundary cases; maintain property, fuzz and golden evidence across debug/release, all profiles and native architectures. |
+
+See [build](build.md), [build monitor](build-monitor.md),
+[provenance](provenance.md), [optimization audit](optimization-audit.md), and
+[engineering record](progress.md). Generated package users should not need a
+C compiler, engine, JIT, external service or build-time SDK. Source-build
+tools and trusted recipe execution have a different trust boundary.
+
+## Feature coverage
+
+Use the pinned [proposal matrix](proposals.md) as the detailed inventory:
+record revision, positive and negative cases, generated Rust compilation
+and execution, differential evidence and supported combinations. No unassigned
+draft opcodes may be invented; unsupported features need explicit rejection.
+Maintain SIMD and relaxed SIMD, memory/table64, threads and atomics,
+exceptions and tail calls, typed references and GC, continuations,
+dynamic linking, component and async paths independently. The current
+baseline covers selected combinations, not all possible combinations.
+
+## Workloads
+
+Build and run generated Rust from pinned upstream artifacts; track separate
+upstream/engine results, exact selected test suite and deviations. The
+baseline CI ran the scripts below; older evidence in linked documents is
+not a new measurement.
+
+| ID | Workload | State | Existing evidence / outstanding acceptance |
+|---|---|---|---|
+| E01 | CoreMark | INTEGRATED | Minimal digest and full CRC checks; establish the target performance comparisons. |
+| E02 | zlib | INTEGRATED | Inflate and upstream build/recipe tests; pin upstream coverage and remaining exclusions. |
+| E03 | libpng | INTEGRATED | Pixel comparison on a pinned image, including filter and transparency cases; broaden upstream fixtures. |
+| E04 | Lua | INTEGRATED | Upstream selected suite and generated state; full coverage/exclusions and performance/peak memory remain open. |
+| E05 | SQLite | INTEGRATED | In-memory API, transaction/error recovery and relevant upstream/SQLLogicTest cases. Do not count SQLite as DuckDB. |
+| E06 | QuickJS | INTEGRATED | Scripted runtime and isolated closure snapshot branches; full upstream coverage and cold costs remain open. |
+| E07 | Graphviz | INTEGRATED | Selected layouts/SVG comparisons; broader upstream graph rendering and performance. |
+| E08 | CPython | INTEGRATED | Pinned interpreter and standard-library scenarios; expand upstream modules and capabilities. |
+| E09 | DuckDB | READY | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB. Run constructors, connection, SQL, response verification, release and disconnect in generated Rust. |
+| E10 | GoogleSQL | INTEGRATED | Baseline generated analyzer, library tests and CLI pass. Verify reconciled SQL changes and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
+| E11 | SpiderMonkey | INTEGRATED | Selected scripts on pinned embedding; no claim of full engine conformance. |
+| E12 | llama.cpp | INTEGRATED | Bounded pinned inference regression; no general performance or model claim. |
+| E13 | Linux | INTEGRATED | Bounded RV32 shell/boot experiment; not universal kernel or device compatibility. |
+
+See [workloads](workloads.md), [large guests](large.md), [DuckDB](duckdb.md),
+[SpiderMonkey](spidermonkey.md), [inference](llama.md), [Linux](linux.md).
+
+## Platform execution
+
+| Target | Priority | State | Acceptance |
+|---|---|---|---|
+| Linux x86_64 | P0 | VERIFIED | Baseline native CI and local generated execution. |
+| Linux aarch64 | P0 | READY | Native generated execution and profile comparisons; cross-check alone is insufficient. |
+| macOS aarch64 | P0 | INTEGRATED | [Selected native run](https://github.com/mkusaka/igata/actions/runs/52806158884/job/163455816666) at a0c0f809; rerun current feature combinations. |
+| Windows x86_64 | P1 | INTEGRATED | Cross-check is distinct from native execution; obtain runtime and library evidence. |
+| Linux musl | P1 | INTEGRATED | Cross-check is distinct from native execution; run target fixtures. |
+| Windows aarch64 | P1 | INTEGRATED | Cross-check is distinct from native execution; obtain runtime evidence. |
+| iOS aarch64 | P2 | INTEGRATED | Type checks do not establish device execution. |
+| Android aarch64 | P2 | INTEGRATED | Type checks do not establish device execution. |
+| no_std + alloc | P2 | DETAIL_DEFERRED | Selected GC/continuation storage is checked in isolation; whole generated guest currently uses std. |
+
+## Performance acceptance
+
+Measure equivalent work and equal safety settings with pinned inputs and
+toolchains, repeated interleaving, comparable hardware and exact tree,
+profile, worker count, and oracle. Record actual elapsed time, throughput,
+peak RSS, generated Rust bytes, cold/warm rustc time and peak RSS,
+LLVM pass time, final binary bytes, startup, instance latency, p50/p95/p99.
+Filtered and complete-module generation are separate. Report skips and noise.
+
+| ID | Metric | Initial | Long-term | Status |
+|---|---|---:|---:|---|
+| P01 | Runtime / native C | <= 3x | <= 1.5x | INTEGRATED: selected comparisons, workload acceptance open |
+| P02 | Runtime / Wasmtime | <= 1.5x | <= 1x | INTEGRATED: selected comparisons, workload acceptance open |
+| P03 | Small instance startup | <= 1 ms | <= 100 us | INTEGRATED: distributions exist; matched acceptance cohort open |
+| P04 | Fuel overhead | <= 20% | <= 5% | INTEGRATED: compare same operations and polling behavior |
+| P05 | Full-module generation throughput | >= 10 MB/s | >= 100 MB/s | READY: 1 of 5 historical single samples reached initial |
+| P06 | Generation peak RSS / Wasm | <= 20x | <= 5x | READY: Lua exceeded initial target |
+| P07 | Emitted Rust bytes / Wasm | <= 30x | <= 10x | INTEGRATED: historical samples below initial; long-term not established |
+
+At e9989aed, full-module single observations in MB/s were MicroPython 9.99,
+QuickJS 7.65, Graphviz 10.14, SQLite 8.36, Lua 8.88. Lua peak RSS was
+27.59x Wasm. All five generated Rust byte ratios were below 30x.
+These observations do not establish current performance or repeatability.
+The baseline paired measurement and upload steps were skipped. See
+[performance](performance.md#full-module-generation) and
+[output storage](output.md#peak-memory-on-the-pinned-lua-module).
+
+## Roadmap gates
+
+The [engineering roadmap](roadmap.md) contains phases 0-12. Baseline and
+native comparisons (0), control (1), state (2), sandbox (3), WASI (4),
+performance (5), scale (6), recipe (7), bindings (8), proposals (9), large
+guests (10), maintenance (11), high-end guests (12) must be supported
+by the rows above rather than inferred from a phase label or CI status.
+
+## Integration evidence
+
+| Revision | Requirements | Local / recorded checks | Hosted CI | Next |
+|---|---|---|---|---|
+| b0f955fe | Baseline | Prior fixed corpus, differential traces and workload examples | [9 jobs passed](https://github.com/mkusaka/igata/actions/runs/52858362528); paired measurements skipped | Compare exact current tree, phase 0 reconciliation |
+| f6849762 | C03, C06, S01, E09 | Tested identical local tree: fmt, clippy with components/all targets, 5 normal dylink + 1 Clang integration test passed | New run not yet confirmed | Complete DuckDB loader/SQL, shared feature combinations |
+| f02f40a (local tested source tree) | C03, S05-S06, W03 | fmt, Clippy with wit/all targets; generated component 3, continuations 2, core_link 4, spec harness 2 passed | Not a new hosted run | Execute 13 additional upstream spec inputs, retain original fixed manifest until verified |
+
+Before a row is VERIFIED, record revision, input, build/profile/environment,
+test command, expected and actual result, and independent hosted CI status
+when available. For a local-only verified slice, distinguish local tests
+from queued/skipped hosted jobs. Never treat an unrelated run or thread
+completion as acceptance. Final acceptance requires every original in-scope
+requirement, platform and workload check, and performance target on agreed
+evidence with no unresolved blocker or deferred detail; any revised target
+must be explicit.

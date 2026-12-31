@@ -78,6 +78,7 @@ fn expected(value: WastRet<'_>) -> Option<String> {
 
 fn link_script(name: &str) -> bool {
     name.starts_with("link-")
+        || matches!(name, "stack-cont" | "shared-i31")
         || matches!(
             name,
             "proposals/compact-import-section/imports-compact"
@@ -154,6 +155,8 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         // that both branch types belong to the same hierarchy.
         wasm_profile: if matches!(name, "br_on_cast" | "br_on_cast_fail" | "tag") {
             "core3".into()
+        } else if name.starts_with("shared-") {
+            "shared-draft".into()
         } else if name.contains("legacy/") {
             "legacy-eh".into()
         } else if name.starts_with("proposals/threads/") {
@@ -174,7 +177,8 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     #[cfg(feature = "components")]
     let staged = matches!(
         name,
-        "imports4"
+        "new-threaded"
+            | "imports4"
             | "table_grow"
             | "proposals/threads/exports"
             | "load1"
@@ -198,6 +202,7 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
     if matches!(
         name,
         "global"
+            | "stack-cont"
             | "proposals/threads/imports"
             | "proposals/threads/memory"
             | "linking"
@@ -248,6 +253,34 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
         #[cfg(feature = "components")]
         if staged {
             let module = match &mut directive {
+                Thread(t) => {
+                    let [
+                        Register {
+                            name: alias,
+                            module: Some(shared),
+                            ..
+                        },
+                        Module(module),
+                        Invoke(call),
+                    ] = t.directives.as_mut_slice()
+                    else {
+                        panic!("unexpected thread body at {name}:{line}");
+                    };
+                    assert_eq!(Some(*shared), t.shared_module);
+                    let origin: usize = ids[&Some(shared.name())];
+                    assert_eq!(providers[origin].0, *alias);
+                    assert!(call.module.is_none() && call.args.is_empty());
+                    let i = providers.len();
+                    events.push((lines.len(), i, None, "invoke".into(), line));
+                    providers.push(("", module.encode().unwrap()));
+                    writeln!(lines, "spawn\t{}\t{i}/{}", t.name.name(), call.name).unwrap();
+                    invoked += 1;
+                    continue;
+                }
+                Wait { thread, .. } => {
+                    writeln!(lines, "wait\t{}", thread.name()).unwrap();
+                    continue;
+                }
                 Module(module) => {
                     let id = module.name().map(|id| id.name());
                     Some((id, module.encode().unwrap(), "invoke"))
@@ -407,6 +440,17 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     lines.clear();
                 }
                 let bytes = module.encode().unwrap();
+                if matches!(
+                    name,
+                    "shared-types" | "shared-globals" | "shared-tables" | "shared-builtins"
+                ) {
+                    // Declaration-only scripts import even non-null references to
+                    // uninhabited bottom types. Validate and lower each definition.
+                    fs::write(&input, &bytes).unwrap();
+                    igata::generate(&input, &dir.join("definition"), &options)
+                        .unwrap_or_else(|e| panic!("{name}:{line}: {e}"));
+                    continue;
+                }
                 #[cfg(feature = "components")]
                 let bytes = if link_script(name) {
                     current = bytes;
@@ -482,6 +526,10 @@ fn script(dir: &Path, name: &str, source: &str) -> (usize, usize) {
                     .collect::<Option<Vec<_>>>();
                 values.map(|v| (call, v.join(" ")))
             }
+            AssertSuspension {
+                exec: WastExecute::Invoke(call),
+                ..
+            } => Some((call, "suspension".to_string())),
             AssertException {
                 exec: WastExecute::Invoke(call),
                 ..

@@ -1101,3 +1101,42 @@ fn stream_round_trip_between_memory32_and_memory64() {
         include_str!("fixtures/memory-stream.in"),
     );
 }
+
+#[test]
+fn canonical_strings_encode_directly_in_both_memory_widths() {
+    run_input(
+        "direct-strings",
+        std::path::Path::new("scripts/workloads/component_text.wat"),
+        include_str!("fixtures/direct-strings.in"),
+    );
+}
+
+#[test]
+fn static_bindings_preserve_draft_event_signatures() {
+    use igata::component::{bind_imports, read_component};
+    use std::{collections::BTreeMap, fs, path::Path};
+
+    let input = br#"(component
+        (type $child (component (export "run" (func (result u32)))))
+        (import "worker" (component $w (type $child)))
+        (core type $empty (module))
+        (import "late" (core module (type $empty)))
+        (instance $child (instantiate $w))
+        (export "child" (instance $child)))"#;
+    let provider = include_str!("fixtures/link-event.wat");
+    let binary = read_component(Path::new("tests/fixtures/link-event.wat")).unwrap();
+    let bind = |data| bind_imports(input, &BTreeMap::from([("worker".to_string(), data)]));
+    let partial = bind(provider.as_bytes().to_vec()).unwrap();
+    assert_eq!(bind(binary).unwrap(), partial);
+    let mismatch = provider.replace("(result u32)", "(result s32)");
+    assert!(bind(mismatch.into_bytes()).is_err());
+    let malformed = provider.replace("(result i32 i32 i32)", "(result i32 i32)");
+    assert!(bind(malformed.into_bytes()).is_err());
+
+    let providers = BTreeMap::from([("late".into(), b"(module)".to_vec())]);
+    let bound = bind_imports(&partial, &providers).unwrap();
+    let scratch = Scratch::new("linked-event");
+    let file = scratch.0.join("linked.wasm");
+    fs::write(&file, bound).unwrap();
+    run_input("event-guest", &file, include_str!("fixtures/link-event.in"));
+}

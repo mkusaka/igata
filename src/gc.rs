@@ -228,6 +228,16 @@ impl Heap {
         Ok(self.object(r)?.ty)
     }
 
+    /// Reject objects that could never fit, even after collection. The
+    /// actual allocation still accounts for all live objects at commit.
+    #[doc(hidden)]
+    pub fn check_object_size(&self, n: usize) -> Result<(), Trap> {
+        if n >= self.limit || n > u32::MAX as usize {
+            return Err(Trap::ResourceLimitExceeded);
+        }
+        Ok(())
+    }
+
     fn check_size(&self, n: usize) -> Result<(), Trap> {
         if n >= self.limit - self.used || n > u32::MAX as usize {
             return Err(Trap::ResourceLimitExceeded);
