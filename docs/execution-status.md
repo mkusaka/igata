@@ -478,6 +478,21 @@ unchanged. The ordinary actual consumer passed 36 return/state/trap/fuel
 cases. Native export/execute wiring and polling refinement, other
 artifacts and compiler-wide correctness remain unproved.
 
+The actual optimizer `safe_divisor` guard at 4cb2efb2 extracts the
+unchanged executable predicate from `src/lower/expressions.rs` into the
+Verus overlay. Source, body and independent model hashes are recorded in
+[the selector evidence](../verification/optimizer_selector_initial_evidence.json).
+For all eight literal i32/i64 division/remainder tags, a true guard
+entails every raw left operand has a source successful outcome, and a
+false guard entails a zero-divisor or signed-overflow witness. Under
+`--no-cheating`, the positive suite returned 105 verified, zero errors;
+five exact source-body mutations each rejected their intended
+postcondition (104 verified, one error). This proves the narrow actual
+literal guard rather than merely an independent reduction contract.
+Actual `reduce` rule selection, tag/operand extraction, slot-version
+identity, effect barriers, full constant folder and complete native
+lowering remain open. The compiler source and normal Cargo are unchanged.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

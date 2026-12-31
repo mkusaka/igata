@@ -1,0 +1,77 @@
+{
+  "source_pin": {
+    "commit": "a7f7fb9044fd8afdb6a75090006235093ad0c999619c9e64776b601e12410924",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "safe_divisor_body_sha256": "808daefaff3fbf3e48b25a323a5854250696e37cf57b011e6cad75c0d64ff953",
+  "semantics_pin": {
+    "commit": "dc9a02f04f7329923a68d669e92a55b64d94e494f420e0466651228ae1f0433c",
+    "path": "verification/wasm_semantics.rs"
+  },
+  "semantics_sha256": "5b00783f448ba670c951636b2a0452146cabbd8ae9e60c9105bb8c101e7b143c",
+  "template_sha256": "cccdc1ca0b955f47bfc223ae75935db0e65ee3f5751e375d45104ded9bd2acf2",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 105,
+        "errors": 0,
+        "exit": 0
+      },
+      "sha256": "f69f6a9335a7c8817d62e2ae5505e976c5beea5de6320d60fd1afa485ca79651",
+      "log_sha256": "02ed3187c0e033c8cac4a8b5a5229a68ea4f4a60344c4055523d6cd1d5000d1d",
+      "expected": "positive"
+    },
+    "wrong_i32_zero": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "ed20cbc852fb070f8fc4439d9bc399691f13931aa6dc6ea7b3e9952aebc6045d",
+      "log_sha256": "417ee41a0a78837273b47c0299677897248e1cd95f4aaa15df6497c26cf71c66",
+      "expected": "negative"
+    },
+    "wrong_i32_high_bits_only": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "7867f3384b668b29cea4842f1bba0914ed32c94579a3c3105fccf490e894a822",
+      "log_sha256": "7ae85494d52409c921972d672b21353a1ca5c766d314f0aad73bb57477dc9275",
+      "expected": "negative"
+    },
+    "wrong_i64_zero": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "713b173810968f575ca4fd5c93b420b85f0952659ac210572174c0836fc12853",
+      "log_sha256": "9c14c05b372969c1ed447f3c07902817a47bf4e0579b3339f82e48d3310dcbf0",
+      "expected": "negative"
+    },
+    "wrong_i32_signed_min": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "8b7dcc0a1e13475e20720f819dfd6ce1ee0779d9fa3c6ea24e8a048817d97f86",
+      "log_sha256": "9565876a334f9268cf3320a1a8aa66d1a911e208b9f7749bbbc4c3a360bb35fe",
+      "expected": "negative"
+    },
+    "wrong_i64_signed_min": {
+      "verification": {
+        "verified": 104,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "40f0623fbd419c46ae690a6a804d33d72497870429f70dd5eba9ea77b18f2165",
+      "log_sha256": "a9421839ba1accc49bf8801167d00ec34c35f4749e8a4c9b533366792b63a484",
+      "expected": "negative"
+    }
+  }
+}
