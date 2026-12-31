@@ -13,10 +13,6 @@ on:
         description: Benchmark profiled Lua release builds
         type: boolean
         default: false
-      sql_parser_timings:
-        description: Measure GoogleSQL initialization and parser latency
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -224,7 +220,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        guest: [cpython, googlesql, inference, engine, graphviz]
+        guest: [cpython, inference, graphviz]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -236,4 +232,3 @@ jobs:
       - run: IGATA_LARGE_JOBS=2 bash scripts/${{ matrix.guest }}.sh
         env:
           IGATA_SQL_TIMINGS: "1"
-          IGATA_SQL_PARSER_TIMINGS: ${{ github.event_name == 'workflow_dispatch' && inputs.sql_parser_timings && matrix.guest == 'googlesql' && '1' || '0' }}
