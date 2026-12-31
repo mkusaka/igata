@@ -237,9 +237,9 @@ establish equivalence of the generated artifact.
 |---|---|---|
 | F01 | PARTIAL | [Independent initial Wasm specification](../verification/wasm_semantics.md) defines typed stack/locals, control targets, store, return, trap and a separate checkpoint model. Verus proves the chain source theorem and initial branch/arithmetic/metering lemmas; loads/stores, mutable globals, full CFG construction and other Wasm operations remain. |
 | F02 | PARTIAL | Initial independent source-chain/identity and metering lemmas verified. The mapping from actual compiler rule selection, CFG extraction and optimized lowering to these lemmas is not yet proved. Include transitions, branches, traps and state; record theorem revision, exact assumptions and verifier result. |
-| F03 | IN_PROGRESS | Generate verification conditions (requires, ensures, loop invariants, lemmas) from Wasm operations, types and CFG. Verify the actual emitted Rust artifact against the corresponding original Wasm, not another manually translated function. Track this per generated artifact separately from compiler-wide proofs. |
-| F04 | READY | Users of generated crates can reuse verified Rust interfaces and contracts. Keep ordinary Cargo compilation separate from opt-in Verus verification, with no execution-time proof overhead; demonstrate that normal build/behavior and runtime cost are unaffected. |
-| F05 | PARTIAL | Initial independent chain proof and intentionally false result assertion have actual positive/negative verifier outcomes. The negative source-spec control is not yet a rejected transformation of the emitted Rust. Verify actual generated output, then expand to branches, memories and loops. Syntax/build error, timeout or unproved assumption is not a passing negative proof test. |
+| F03 | PARTIAL | The [chain proof runner](formal-verification.md#first-executable-cut-the-optimizer-chain) verifies the exact generated leaf body and dispatcher body bound by digests to the selected Wasm input. Dispatcher verification uses a separately proved no-interruption Runtime model, not the native Runtime implementation. General operation/CFG-derived annotation, loops and native refinement remain open. |
+| F04 | PARTIAL | The initial proof overlay is separate from the normal crate. Its actual ordinary stable Cargo consumer passed 30 result/fuel cases, with byte-identical emitted part and manifest before and after verification. General consumer proof reuse and expanded structural/performance evidence remain open. |
+| F05 | PARTIAL | Initial source-spec proof and actual emitted-body chain overlay both have positive verification. The overlay verified 18 obligations; changing only emitted value or fuel body in the proof copy produced one expected postcondition error each, not a build error. Extend from this narrow shape to branches, memories and loops; no timeout, unsupported construct or native runtime boundary is counted as proved. |
 | F06 | IN_PROGRESS | Inventory Verus features and use every applicable capability; inventory verus-tla and other extensions, Loom and Kani, then build missing Igata-specific verification extensions when needed. Record justified exclusions. Overlapping proof or bounded-check coverage is welcome; distinguish each model, its assumptions and its scope. |
 | F07 | READY | Maintain a proof coverage matrix and reusable theorem/artifact ledger alongside the test suite. A successful test, verifier invocation without proof, skipped proof or bounded check outside its established scope never satisfies an unproved equivalence obligation. |
 
@@ -275,6 +275,20 @@ postcondition. Only proof-only files changed. This initial TCB comprises
 the verifier, solver, Vstd and agreed semantics, with no new assume or
 external-body assertions. The result is a partial independent source
 proof, not actual emitted Rust equivalence or a proof of all transformations.
+
+The initial emitted-chain runner at c60543a bound the exact actual Wasm
+input, emitted part, function bodies, compiler and independent model SHA-256
+digests in [the evidence record](../verification/chain_initial_evidence.json).
+The actual generated leaf and dispatcher bodies are preserved byte for byte
+in the positive proof overlay. Verus reported 18 verified, 0 errors, exit 0.
+The wrong-value and wrong-fuel variants each reported 17 verified and
+one expected postcondition error, exit 1. The separate ordinary Cargo
+consumer using the real generated Runtime passed 30 result and fuel cases;
+the emitted part and manifest remained unchanged. The dispatcher proof is
+under its verified **no-interruption model**. Native Runtime::tick,
+host/cancel/deadline refinement, general compiler correctness and all
+other emitted artifacts are still unproved. Rerun this cut on changes to
+its independent semantics, executable body or verifier inputs.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

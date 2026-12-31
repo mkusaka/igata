@@ -1,0 +1,155 @@
+# Formal verification — scope and evidence
+
+Igata's generated Rust is a verification target, not its own specification.
+This page inventories tools and proof obligations. A discharged proof is
+different from a test, a supported syntax feature, an assumed contract, or a
+successful compile. A timeout, unproven obligation, unsupported construct,
+unverified runtime boundary, or vacuously strengthened precondition is not a
+pass. Run proofs alongside tests; keep separate results and treat regressions
+in proved properties as failures.
+
+## Two independent obligations
+
+1. **Compiler correctness:** define Wasm semantics independently of the
+   implementation, prove each lowering/optimization rule with its domain and
+   side conditions, and establish composition/refinement. Observables include
+   values, memory, globals, traps, ordering, and Igata's separate metering
+   contract (fuel and external interruption observations). Wasm core itself
+   does not define fuel. A theorem about selected rules is not a theorem of
+   the complete compiler.
+2. **Translation verification and reusable proof emission:** generate
+   contracts, invariants, and calls to verified lemmas from the input
+   instructions/types/control flow and the exact emitted Rust. Verify the
+   executable bodies, not an independent rewrite of those bodies. Bind the
+   input, compiler artifact, generated source, annotations, independent
+   semantics, and prover identity by digest. A proof-aware consumer should be
+   able to verify its own use of the generated API with exported contracts.
+   Ordinary Cargo retains the normal dependency-free generated crate.
+
+## First executable cut: the optimizer chain
+
+`verification/verify_chain.py` selects the canonical `chain` function in
+`tests/optimizer.rs`, regenerates it with the supplied compiler binary, and
+fails closed if the supported source shape or emitted signatures do not
+match. The generated leaf and dispatcher function **bodies are copied
+unchanged** into a separate Verus overlay. Only proof signatures, contracts,
+and a proof-only model are added. The independent operand-stack semantics and
+metering theorems are in `verification/wasm_semantics.rs`.
+
+The selected chain is an i32 identity across the complete 32-bit domain
+(after decoding the raw u64 slot). The source and generated leaf preserve
+the declared state. The emitted dispatcher verifies stack-size and entry-PC
+traps, the first fuel charge of nine and final charge of one, the successful
+result, partial scratch-slot changes on final fuel failure, and frame
+conditions for memory/globals and the high slots **under a verified
+no-interruption Runtime model**. The wrapper relates this result to the
+independent typed Wasm evaluators. In the real Runtime, cancellation and
+wall-clock sampling occur through host/library operations; the refinement of
+that native Runtime wrapper (including concurrency and scheduler assumptions)
+is not yet proved. This cut does not prove all Wasm operations, arbitrary
+CFGs, host behavior, the whole compiler, or a general downstream proof API.
+
+The negative verifier controls change only the proof copy of the emitted
+value expression or fuel count and must fail the intended postcondition.
+The normal emitted crate and manifest are checked unchanged. Ordinary
+consumer testing independently uses the real generated Runtime, not the
+model. That test is not a replacement for Runtime refinement.
+
+### Reproduce the cut
+
+Pin the [official Verus release and compatible Rust toolchain](https://github.com/verus-lang/verus/blob/main/INSTALL.md).
+The initial run used Verus `0.2026.12.27.fb52791` (release) and Rust
+`1.100.1-x86_64-unknown-linux-gnu`. Keep this toolchain and proof build output
+separate from the ordinary Rust installation and Cargo targets.
+
+```sh
+# Build the compiler with normal Cargo first, then:
+python3 verification/verify_chain.py --igata-bin /path/to/igata \
+  --verus /path/to/verus --output /path/to/new-proof-output
+# Switch back to the ordinary Cargo/toolchain environment:
+python3 verification/check_ordinary_chain.py /path/to/new-proof-output
+```
+
+This creates an isolated generated guest, proof sources, and evidence
+manifest. It never adds Verus to the compiler or generated guest manifest.
+The proof records two intentional failures separately from the positive
+run. For the first measured revision, see
+`verification/chain_initial_evidence.json`: 18 verified / 0 errors;
+each deliberately wrong variant 17 verified / 1 error; the ordinary stable
+Cargo consumer ran 30 result/fuel cases successfully. The source compiler
+used for that run was built at a different commit with identical compiler
+sources and dependency lock; the manifest records both revisions. No
+runtime proof checks or verifier dependency were present in the generated
+crate. A general automatically exported proof-aware library interface and
+cross-crate consumer proof remain open; the proof-model wrapper is an
+initial reusable contract, not a verified production API.
+
+## Verus capability inventory
+
+Primary reference: [Verus guide, full chapter inventory](https://raw.githubusercontent.com/verus-lang/verus/main/source/docs/guide/src/SUMMARY.md),
+[language support matrix](https://verus-lang.github.io/verus/guide/features.html),
+[Cargo verification](https://verus-lang.github.io/verus/guide/cargo_verus.html),
+[trusted components](https://verus-lang.github.io/verus/guide/tcb.html),
+[ghost erasure](https://verus-lang.github.io/verus/guide/erasure.html).
+Evaluate individual capabilities against real proof targets in the following
+groups. "Planned" means relevant but not yet discharged; "partial" does not
+mean all uses of a feature are verified.
+
+| Capability group | Igata application | Status / limitation |
+| --- | --- | --- |
+| Specification, proof, executable modes; ghost and tracked data; mathematical integers, booleans, datatypes and equality | Independent Wasm instruction semantics and observations; proof-only overlay without executable overhead | Used for the initial cut; extend tracked ownership to runtime state |
+| Function pre/postconditions, returns, recommendations, no-unwind, trait and closure contracts, signature inheritance | Typed function exports, imports, trap ordering, downstream API contracts | Initial entry/leaf/dispatcher conditions used; no-unwind and full dynamic-call/trait contracts planned |
+| Machine-word arithmetic/casts, bit operators, mathematical arithmetic; default SMT, bit-vector, nonlinear, ring, computation provers | Wrapping, comparison, shift masks, conversions, trap-on-divide, later SIMD lane semantics | Initial math and bit-vector lemmas used; other operations and provers applied where valid; floating-point support partial |
+| Sequence/set/map models, view/deep view, extensional equality, quantified invariants, triggers, witnesses, broadcast lemmas | Typed operand stack, memory bytes, globals, tables, structural equivalence, GC graphs | Initial sequences/store views used; map/set/quantifier scaling and GC planned |
+| Recursive specs, induction, lexicographic decreases, loops with break/continue, for/iterator invariants, termination and loop postconditions | Per-instruction and CFG refinement, loop induction, function calls, fuel-preserving batching | Initial bounded source evaluator/induction; general CFG extraction, termination and loop proof generation open |
+| Modular proofs, assertions-by, calculation, spec closures, opaque/reveal/hide, separate solvers, proof-performance and quantifier profiling | Composable lowering/optimizer lemmas; scalable per-module obligations; diagnostic and proof budgets | Use when obligations warrant; solver timeouts remain unresolved |
+| References/borrows, mutable data, generic functions/traits, executable and specification collection APIs, type invariants, Clone | Runtime slices, frames, snapshots, copy-on-write, logical resource ownership | Verified slice wrapper uses official vstd contracts; GC/snapshots/type invariants planned |
+| Logical atomicity, invariant permissions, tracked tokens, verified locks, vstd atomics, thread spawn/join and state machines | Shared memory/atomics, cancellation, component resources and scheduling, lock-free transitions | Planned/refinement required; standard Mutex/RwLock are not directly supported |
+| Spec-to-exec and exec-to-spec extensions, proof attributes, generated annotations | Reusable contracts/lemmas for actual emitted bodies; automatic annotation based on typed IR and CFG | Initial narrow proof overlay; generalized proof emission and exported proof metadata planned |
+| External specifications, abstract/opaque interfaces, trusted standard-library specs, unsupported Rust/library boundaries | Explicit host contracts, imported routines, runtime observations | Maintain auditable TCB; do not invent assumptions or count an assumed contract as proved |
+| Cargo verification, artifact metadata, ghost erasure, recording/resource diagnostics, documentation | CI proof-only jobs, proof reuse in downstream crates, exact evidence, normal Cargo isolation | Initial separate command and no normal dependency; cross-crate reuse and expanded CI still open |
+| Unsafe/pointers, cells/interior mutability and unions | Only for an actual relevant implementation boundary | Do not introduce unsafe code merely to use a verifier feature. Keep existing safe-Rust goal. |
+
+The support matrix does not currently cover every ordinary Rust expression
+or library. Among important limits, Rust async/await, function-pointer types,
+hardware intrinsics, general I/O, user-defined Drop, and standard Mutex/RwLock
+have gaps; floating point, dynamic traits, const generics, and some casts
+or iterator constructs are partial. Model/refinement proofs for such
+boundaries are useful but must not be reported as native implementation
+proofs. Keep a named TCB and unproved-boundary list. The pinned Verus
+standard library includes a contract for slice `copy_within` in
+[std_specs/slice.rs](https://raw.githubusercontent.com/verus-lang/verus/fb52791/source/vstd/std_specs/slice.rs).
+This is a standard-library specification in the TCB, not a claim that Igata
+verified Rust's standard library or the solver.
+
+### Complementary formal tools
+
+| Tool | Application | Current state / coverage |
+| --- | --- | --- |
+| [Verus-TLA](https://github.com/anvil-verifier/verus-tla) / `verus_temporal_logic` | Temporal safety, fairness-conditional progress for cancellation, async component resources, competing agents, and wait/notify protocols. Tie transitions back to the implementation | Planned; requires compatible Verus release/vstd pin. A liveness property is conditional on explicit fairness/host progress |
+| [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Planned; record input/loop bounds and model assumptions, unwinding assertions, coverage, and counterexamples. Bounded results are not unrestricted theorems |
+| [Loom](https://github.com/tokio-rs/loom) | Explore small concurrent executions of real synchronization wrappers under test-only mapped primitives; ownership, ordering, cancellation, wait/wake regressions | Planned. Loom does not explore every C11 execution; model search success is not a complete memory-model proof |
+| Other relevant proof or model-checking frameworks | Independent differential/formal cross-check for remaining unsupported features, e.g. temporal models and arithmetic | Evaluate against a named uncovered obligation before adding separate toolchains. Dynamic tests, fuzzing, and Miri provide further evidence but are not formal proofs |
+
+### Coverage expansion and acceptance
+
+- Prove original typed integer instruction semantics, including wrapping,
+  signed/unsigned traps, casts, rotates and shifts; connect each actual output.
+- Prove control-flow extraction, branching, local/global transitions, linear
+  memory bytes and bounds, partial effects on traps, and loop invariants with
+  original fuel observations.
+- Prove runtime transitions and abstraction relations (actual tick/cancel/
+  deadline, memory/table/GC, state snapshots, host capability boundaries).
+- Generalize proof annotations from source types and CFG, produce no
+  unsupported proof claims, test deliberately wrong code for each applicable
+  lowering rule, support an actual proof-aware downstream consumer, and track
+  proof coverage independently of ordinary tests.
+- Report each obligation as verified, unproved, unsupported, or blocked with
+  the exact tool/input/output identities, assumptions, and evidence. Gate
+  verified claims on real solver success. Manage proof jobs separately from
+  runtime builds so normal Cargo has no verifier and no runtime proof overhead.
+
+Do not start multiple memory-intensive verification/build workloads on a
+constrained machine. Install a pinned verifier/toolchain separately, record
+available capacity, and schedule solver jobs alongside tests rather than
+turning resource failures into coverage claims.

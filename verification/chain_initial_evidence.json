@@ -1,0 +1,57 @@
+{
+  "scope": "exact chain emitted bodies; dispatcher verified against no-interruption model, native Runtime refinement pending",
+  "input_wat_sha256": "78ddf229425ddd9df6880f257f8b55cc14848a09a05e2ffb9aa6abd5af1b9e0b",
+  "igata_binary_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+  "emitted_leaf_body_sha256": "df8f1911a43a778e2459f9efa79d9ba8320c68ec47d67db31281331fe9b6a28d",
+  "emitted_dispatch_body_sha256": "539cb95b482c71e669682d05dd1e15451cf3e79d93ffd11f11eed91b277014fb",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "independent_semantics_sha256": "323336e3047e8ec9a42e568ba79d49cdc281796bba9fef137395fa09fba4b399",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "chain_positive": {
+      "exit": 0,
+      "verified": 18,
+      "errors": 0,
+      "expected_bad_function": null,
+      "log_sha256": "4b388fe161f8b775271f1fee14452b66b968c0b7db56b9ca56f3356563120497"
+    },
+    "chain_wrong_value": {
+      "exit": 1,
+      "verified": 17,
+      "errors": 1,
+      "expected_bad_function": "fn leaf0",
+      "log_sha256": "cf7bd67e573f40cc96e1bcb663d024cecb49044914ef3d77f315a1c2d8aad192"
+    },
+    "chain_wrong_fuel": {
+      "exit": 1,
+      "verified": 17,
+      "errors": 1,
+      "expected_bad_function": "fn f0",
+      "log_sha256": "26df838de8fcaabddc542ce8c2dc24e825b3be6cbe165831e019e62288551ec3"
+    }
+  },
+  "fixture_source_revision": "ae1f51c027805a11e7b05116a86b32534fe3b19c76de04897d45be99cc722dcd",
+  "compiler_source_revision": "93bfdeb16647dfc93a1b0a26ac673e15a204ed31baf947585f7e33f5a8f4ec4b",
+  "compiler_source_equivalence": {
+    "paths": [
+      "src",
+      "Cargo.toml",
+      "Cargo.lock"
+    ],
+    "git_diff": "no differences",
+    "artifact_built_at_revision": "confirmed by build owner"
+  },
+  "independent_semantics_revision": "6b2e7c02593fae33c7eb2a8ed3845b9af931b122d74642ae0433211426b76dad",
+  "normal_cargo": {
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "exit": 0,
+    "result_and_fuel_cases": 30,
+    "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+  },
+  "trusted_boundary": [
+    "Pinned Verus and Rust toolchain, SMT solver, vstd standard-library contracts",
+    "Native Runtime::tick refinement and host interruption behavior remain unproved"
+  ]
+}
