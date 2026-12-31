@@ -1,0 +1,414 @@
+{
+  "schema": 1,
+  "scope": "Actual bounded Kani replay on the immutable experimental i32 helper candidate; no production adoption or performance/whole-compiler proof. No flush4/16 replay.",
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53034922495",
+  "run_id": 53034922495,
+  "job_id": 164220128288,
+  "terminal": "success",
+  "metadata_head": "e84d5fe0a569270f54f1bc7544458100bb02b08a266e15a320dfcb2970f2e59e",
+  "decoded_job_log_sha256": "0804362ececaa4944da2163180c93c9fb4c5437416a7cacdc67735935ca96178",
+  "artifact_metadata_only": [
+    {
+      "id": 18357659356,
+      "name": "i32-helper-kani-evidence",
+      "size_in_bytes": 224766,
+      "digest": "sha256:88d503a6181d972e536fda00b91e32d2b062d15dcdccb888662cf93d8050309d",
+      "expired": false
+    }
+  ],
+  "setup_identity": [
+    {
+      "line": "2026-12-31T20:40:09.4443257Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"profile\",\"label\":\"isolated-profile-before\",\"value\":\"default\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "profile",
+        "label": "isolated-profile-before",
+        "value": "default"
+      }
+    },
+    {
+      "line": "2026-12-31T20:40:09.8531468Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"profile\",\"label\":\"isolated-profile-confirmed\",\"value\":\"minimal\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "profile",
+        "label": "isolated-profile-confirmed",
+        "value": "minimal"
+      }
+    },
+    {
+      "line": "2026-12-31T20:40:17.8799017Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"rust-version\",\"label\":\"stable-rust-version\",\"value\":\"rustc 1.101.0 (4fe83d837 2026-12-22)\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "rust-version",
+        "label": "stable-rust-version",
+        "value": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+      }
+    },
+    {
+      "line": "2026-12-31T20:40:17.8899403Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"rust-version\",\"label\":\"stable-cargo-version\",\"value\":\"cargo 1.101.0 (6b5fa4792 2026-12-16)\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "rust-version",
+        "label": "stable-cargo-version",
+        "value": "cargo 1.101.0 (6b5fa4792 2026-12-16)"
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:12.2721608Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"rust-version\",\"label\":\"verify-beta-version\",\"value\":\"rustc 1.102.0-beta.1 (0330530c0 2026-12-21)\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "rust-version",
+        "label": "verify-beta-version",
+        "value": "rustc 1.102.0-beta.1 (0330530c0 2026-12-21)"
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:12.2774677Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"kani-version\",\"label\":\"verify-kani-version\",\"value\":\"Kani Rust Verifier 0.69.0 (standalone)\\nCBMC 6.11.0\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "kani-version",
+        "label": "verify-kani-version",
+        "value": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0"
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:12.3017499Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"components\",\"label\":\"verify-beta-components\",\"value\":{\"known\":[\"cargo-x86_64-unknown-linux-gnu\",\"rust-std-x86_64-unknown-linux-gnu\",\"rustc-x86_64-unknown-linux-gnu\"],\"unknown_count\":0}}",
+      "parsed": {
+        "exit": 0,
+        "kind": "components",
+        "label": "verify-beta-components",
+        "value": {
+          "known": [
+            "cargo-x86_64-unknown-linux-gnu",
+            "rust-std-x86_64-unknown-linux-gnu",
+            "rustc-x86_64-unknown-linux-gnu"
+          ],
+          "unknown_count": 0
+        }
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:12.3074401Z IGATA_HELPER_KANI_SETUP_IDENTITY {\"exit\":0,\"kind\":\"profile\",\"label\":\"verify-profile-after\",\"value\":\"minimal\"}",
+      "parsed": {
+        "exit": 0,
+        "kind": "profile",
+        "label": "verify-profile-after",
+        "value": "minimal"
+      }
+    }
+  ],
+  "stage_exits": [
+    "2026-12-31T20:40:08.5823152Z candidate-patch-check exit 0 guard False",
+    "2026-12-31T20:40:08.9846426Z candidate-patch-apply exit 0 guard False",
+    "2026-12-31T20:40:09.3996900Z candidate-local-commit exit 0 guard False",
+    "2026-12-31T20:40:09.8468247Z isolated-profile-minimal exit 0 guard False",
+    "2026-12-31T20:40:17.8673534Z install-pinned-rust exit 0 guard False",
+    "2026-12-31T20:40:18.3048321Z fetch-mold exit 0 guard False",
+    "2026-12-31T20:40:18.7133723Z extract-mold exit 0 guard False",
+    "2026-12-31T20:40:19.5335957Z fetch-locked-compiler exit 0 guard False",
+    "2026-12-31T20:41:57.3268005Z candidate exit 0 guard False",
+    "2026-12-31T20:42:01.3477600Z install-kani-cli exit 0 guard False",
+    "2026-12-31T20:42:02.1503300Z fetch-kani-bundle exit 0 guard False",
+    "2026-12-31T20:42:12.2654058Z setup-kani-local-bundle exit 0 guard False",
+    "2026-12-31T20:42:12.8123338Z original-result-tests exit 0 guard False",
+    "2026-12-31T20:42:13.2157656Z same-slot-prepare exit 0 guard False",
+    "2026-12-31T20:42:16.8220368Z same-slot-model exit 0 guard False",
+    "2026-12-31T20:42:17.6414395Z terminal32-prepare exit 0 guard False",
+    "2026-12-31T20:42:25.2533235Z terminal32-model exit 0 guard False",
+    "2026-12-31T20:42:26.0824379Z terminal64-prepare exit 0 guard False",
+    "2026-12-31T20:42:43.3092196Z terminal64-model exit 0 guard False",
+    "2026-12-31T20:42:43.7393230Z chain-prepare exit 0 guard False",
+    "2026-12-31T20:42:53.3562101Z chain-model exit 0 guard False"
+  ],
+  "stages": [
+    {
+      "line": "2026-12-31T20:42:16.8393156Z IGATA_HELPER_KANI_STAGE {\"aggregate_sha256\":\"48056b4c84eeda330f1539883ee9a28bb755062808eff4a38e94505fc5a84df6\",\"candidates\":{\"positive.rs\":\"52c96df1a4500be8332b229f3d7f1ac7e76981a446a77fea9bc48fbf8ab47e72\",\"wrong_index.rs\":\"54ad5b3864d71f3703fc90bf0b7c6944a0b0364c2562cdf20ff3dc95792c952e\",\"wrong_term_alias.rs\":\"a078ecf30beae3279245dc8037fbde7ce54302e382d5f7125841a49e148c420c\",\"wrong_word_alias.rs\":\"853fdb9e5792a6ce32164d00975fbaac2d8636304319438152ecedeb6703550e\"},\"cases\":{\"positive\":{\"covers_satisfied\":5,\"exit\":0,\"failures\":[],\"log_sha256\":\"7f486b0c27ea22414a6b4375fdd2ded8cd9e06aee1e0df11500addb55b6eb5cd\",\"properties\":154},\"wrong_index\":{\"covers_satisfied\":5,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_same_slot_predicate\\\"\"],\"log_sha256\":\"1664fde7a6fe06ada4de728814bf58112a4f16214750181403ce8c5ae9d53948\",\"properties\":154},\"wrong_term_alias\":{\"covers_satisfied\":5,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_same_slot_predicate\\\"\"],\"log_sha256\":\"b63a91e5b1bfb0d982b3bf1da84331f4a77f94ca4b7fe1bc8d0d7c0119748557\",\"properties\":166},\"wrong_word_alias\":{\"covers_satisfied\":5,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_same_slot_predicate\\\"\"],\"log_sha256\":\"b351446af669fcd97be84ede25f04a63a105d1b0cd22e663a19a7bd375111ead\",\"properties\":154}},\"name\":\"same-slot\",\"ordinary_cases\":1296,\"source_sha256\":\"a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720\",\"status\":\"actual_bounded_pass\"}",
+      "parsed": {
+        "aggregate_sha256": "48056b4c84eeda330f1539883ee9a28bb755062808eff4a38e94505fc5a84df6",
+        "candidates": {
+          "positive.rs": "52c96df1a4500be8332b229f3d7f1ac7e76981a446a77fea9bc48fbf8ab47e72",
+          "wrong_index.rs": "54ad5b3864d71f3703fc90bf0b7c6944a0b0364c2562cdf20ff3dc95792c952e",
+          "wrong_term_alias.rs": "a078ecf30beae3279245dc8037fbde7ce54302e382d5f7125841a49e148c420c",
+          "wrong_word_alias.rs": "853fdb9e5792a6ce32164d00975fbaac2d8636304319438152ecedeb6703550e"
+        },
+        "cases": {
+          "positive": {
+            "covers_satisfied": 5,
+            "exit": 0,
+            "failures": [],
+            "log_sha256": "7f486b0c27ea22414a6b4375fdd2ded8cd9e06aee1e0df11500addb55b6eb5cd",
+            "properties": 154
+          },
+          "wrong_index": {
+            "covers_satisfied": 5,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_same_slot_predicate\""
+            ],
+            "log_sha256": "1664fde7a6fe06ada4de728814bf58112a4f16214750181403ce8c5ae9d53948",
+            "properties": 154
+          },
+          "wrong_term_alias": {
+            "covers_satisfied": 5,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_same_slot_predicate\""
+            ],
+            "log_sha256": "b63a91e5b1bfb0d982b3bf1da84331f4a77f94ca4b7fe1bc8d0d7c0119748557",
+            "properties": 166
+          },
+          "wrong_word_alias": {
+            "covers_satisfied": 5,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_same_slot_predicate\""
+            ],
+            "log_sha256": "b351446af669fcd97be84ede25f04a63a105d1b0cd22e663a19a7bd375111ead",
+            "properties": 154
+          }
+        },
+        "name": "same-slot",
+        "ordinary_cases": 1296,
+        "source_sha256": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
+        "status": "actual_bounded_pass"
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:25.2803683Z IGATA_HELPER_KANI_STAGE {\"aggregate_sha256\":\"7def412622018e52ce59e09d3d73e170989d455cb6e94ed7249b356a28e6464f\",\"candidates\":{\"left_subzero.rs\":\"ee4ace4f870f094fabf2d67b22c8b5408459adce875982d6a6bd1cfa802c0636\",\"multiply_one_wrong_side.rs\":\"997ef1cb33aaa50b46f61605f1b023a792bd769e753bd84f53c779b0b8323996\",\"positive.rs\":\"a0ef83140482002034086a9db7c0ea9f7be1496ec4ff130edcc6012919f739f1\",\"signed_div_minus1.rs\":\"33eef86d2b020de04f93a61298603e322fb86cbb83220bed198bf59f7b46b55f\",\"unsigned_rem_mask.rs\":\"1afc7f8a7acc42d27bcf3d524a21eead2cdee2db9fa1d4d770b58d5ade1a321d\",\"wrong_shift_mask.rs\":\"75169c8c38270df1b70159f279a79ec88ceb4277c2b75cfdd2740aa92f8ac0a1\"},\"cases\":{\"left_subzero\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"ac7ebf8d3fcdf32da08ff94e5a58e853cddaad63352b232500c754607a32473f\",\"properties\":267},\"multiply_one_wrong_side\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"2255d948fde5154556512f8e56d820b32dcf659e14e54566068104cbc4a6add1\",\"properties\":267},\"positive\":{\"covers_satisfied\":12,\"exit\":0,\"failures\":[],\"log_sha256\":\"37cdcbbe8c03a29a84847b2514e12b0af18e595aa13974d39771876f21ad3e2a\",\"properties\":267},\"signed_div_minus1\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"0c84c92347a0b2d272b14c7dc7eb420c1e0c339223d688f7236233529234582d\",\"properties\":267},\"unsigned_rem_mask\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"e5f6f6797d14c17cbd99a283c31803cc9937c7672f538d41da7cf0856519ed02\",\"properties\":267},\"wrong_shift_mask\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"f1078254150b95d36ba1f34404f256001ab62ff3c9b85a07959e9a18826469b5\",\"properties\":267}},\"name\":\"terminal32\",\"ordinary_cases\":15360,\"source_sha256\":\"a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720\",\"status\":\"actual_bounded_pass\",\"width\":32}",
+      "parsed": {
+        "aggregate_sha256": "7def412622018e52ce59e09d3d73e170989d455cb6e94ed7249b356a28e6464f",
+        "candidates": {
+          "left_subzero.rs": "ee4ace4f870f094fabf2d67b22c8b5408459adce875982d6a6bd1cfa802c0636",
+          "multiply_one_wrong_side.rs": "997ef1cb33aaa50b46f61605f1b023a792bd769e753bd84f53c779b0b8323996",
+          "positive.rs": "a0ef83140482002034086a9db7c0ea9f7be1496ec4ff130edcc6012919f739f1",
+          "signed_div_minus1.rs": "33eef86d2b020de04f93a61298603e322fb86cbb83220bed198bf59f7b46b55f",
+          "unsigned_rem_mask.rs": "1afc7f8a7acc42d27bcf3d524a21eead2cdee2db9fa1d4d770b58d5ade1a321d",
+          "wrong_shift_mask.rs": "75169c8c38270df1b70159f279a79ec88ceb4277c2b75cfdd2740aa92f8ac0a1"
+        },
+        "cases": {
+          "left_subzero": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "ac7ebf8d3fcdf32da08ff94e5a58e853cddaad63352b232500c754607a32473f",
+            "properties": 267
+          },
+          "multiply_one_wrong_side": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "2255d948fde5154556512f8e56d820b32dcf659e14e54566068104cbc4a6add1",
+            "properties": 267
+          },
+          "positive": {
+            "covers_satisfied": 12,
+            "exit": 0,
+            "failures": [],
+            "log_sha256": "37cdcbbe8c03a29a84847b2514e12b0af18e595aa13974d39771876f21ad3e2a",
+            "properties": 267
+          },
+          "signed_div_minus1": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "0c84c92347a0b2d272b14c7dc7eb420c1e0c339223d688f7236233529234582d",
+            "properties": 267
+          },
+          "unsigned_rem_mask": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "e5f6f6797d14c17cbd99a283c31803cc9937c7672f538d41da7cf0856519ed02",
+            "properties": 267
+          },
+          "wrong_shift_mask": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "f1078254150b95d36ba1f34404f256001ab62ff3c9b85a07959e9a18826469b5",
+            "properties": 267
+          }
+        },
+        "name": "terminal32",
+        "ordinary_cases": 15360,
+        "source_sha256": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
+        "status": "actual_bounded_pass",
+        "width": 32
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:43.3376990Z IGATA_HELPER_KANI_STAGE {\"aggregate_sha256\":\"e3b5cf00068977f20990841d9579973d9e243397efe8069688ded82c427da116\",\"candidates\":{\"left_subzero.rs\":\"ee4ace4f870f094fabf2d67b22c8b5408459adce875982d6a6bd1cfa802c0636\",\"multiply_one_wrong_side.rs\":\"997ef1cb33aaa50b46f61605f1b023a792bd769e753bd84f53c779b0b8323996\",\"positive.rs\":\"a0ef83140482002034086a9db7c0ea9f7be1496ec4ff130edcc6012919f739f1\",\"signed_div_minus1.rs\":\"33eef86d2b020de04f93a61298603e322fb86cbb83220bed198bf59f7b46b55f\",\"unsigned_rem_mask.rs\":\"1afc7f8a7acc42d27bcf3d524a21eead2cdee2db9fa1d4d770b58d5ade1a321d\",\"wrong_shift_mask.rs\":\"75169c8c38270df1b70159f279a79ec88ceb4277c2b75cfdd2740aa92f8ac0a1\"},\"cases\":{\"left_subzero\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"57a15b4f4587418465d62fb24e9427e2eeec4b5b46ced137350d2b3eec6c9bc3\",\"properties\":267},\"multiply_one_wrong_side\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"ae0b8a022cd8cd4a8ed5f1c4179c46edfd155ba5ac5a0aa7ab07cc3f2992a11c\",\"properties\":267},\"positive\":{\"covers_satisfied\":12,\"exit\":0,\"failures\":[],\"log_sha256\":\"ed4ff529cb27838d4b88abfcf2b920fe47b6104f50acf264341c73c8acd2953a\",\"properties\":267},\"signed_div_minus1\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"1b5a0cb40c469b857fbc23ddf5cf9160e63e597ab0c4919d9d0013876ffce54f\",\"properties\":267},\"unsigned_rem_mask\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"47464dff7747984bafacee2ef6d3d8cd1051fce7f254f13a8a24a403e6c30e4d\",\"properties\":267},\"wrong_shift_mask\":{\"covers_satisfied\":12,\"exit\":1,\"failures\":[\"\\\"igata_optimizer_terminal_literal\\\"\"],\"log_sha256\":\"f64f6dd8e3787d924012300da3ded32ec33e3485a104204b1f63fd7d81ee2825\",\"properties\":267}},\"name\":\"terminal64\",\"ordinary_cases\":15360,\"source_sha256\":\"a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720\",\"status\":\"actual_bounded_pass\",\"width\":64}",
+      "parsed": {
+        "aggregate_sha256": "e3b5cf00068977f20990841d9579973d9e243397efe8069688ded82c427da116",
+        "candidates": {
+          "left_subzero.rs": "ee4ace4f870f094fabf2d67b22c8b5408459adce875982d6a6bd1cfa802c0636",
+          "multiply_one_wrong_side.rs": "997ef1cb33aaa50b46f61605f1b023a792bd769e753bd84f53c779b0b8323996",
+          "positive.rs": "a0ef83140482002034086a9db7c0ea9f7be1496ec4ff130edcc6012919f739f1",
+          "signed_div_minus1.rs": "33eef86d2b020de04f93a61298603e322fb86cbb83220bed198bf59f7b46b55f",
+          "unsigned_rem_mask.rs": "1afc7f8a7acc42d27bcf3d524a21eead2cdee2db9fa1d4d770b58d5ade1a321d",
+          "wrong_shift_mask.rs": "75169c8c38270df1b70159f279a79ec88ceb4277c2b75cfdd2740aa92f8ac0a1"
+        },
+        "cases": {
+          "left_subzero": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "57a15b4f4587418465d62fb24e9427e2eeec4b5b46ced137350d2b3eec6c9bc3",
+            "properties": 267
+          },
+          "multiply_one_wrong_side": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "ae0b8a022cd8cd4a8ed5f1c4179c46edfd155ba5ac5a0aa7ab07cc3f2992a11c",
+            "properties": 267
+          },
+          "positive": {
+            "covers_satisfied": 12,
+            "exit": 0,
+            "failures": [],
+            "log_sha256": "ed4ff529cb27838d4b88abfcf2b920fe47b6104f50acf264341c73c8acd2953a",
+            "properties": 267
+          },
+          "signed_div_minus1": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "1b5a0cb40c469b857fbc23ddf5cf9160e63e597ab0c4919d9d0013876ffce54f",
+            "properties": 267
+          },
+          "unsigned_rem_mask": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "47464dff7747984bafacee2ef6d3d8cd1051fce7f254f13a8a24a403e6c30e4d",
+            "properties": 267
+          },
+          "wrong_shift_mask": {
+            "covers_satisfied": 12,
+            "exit": 1,
+            "failures": [
+              "\"igata_optimizer_terminal_literal\""
+            ],
+            "log_sha256": "f64f6dd8e3787d924012300da3ded32ec33e3485a104204b1f63fd7d81ee2825",
+            "properties": 267
+          }
+        },
+        "name": "terminal64",
+        "ordinary_cases": 15360,
+        "source_sha256": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
+        "status": "actual_bounded_pass",
+        "width": 64
+      }
+    },
+    {
+      "line": "2026-12-31T20:42:53.3746890Z IGATA_HELPER_KANI_STAGE {\"aggregate_sha256\":\"b08f19ec6429be106514f42629aaaa62620f678834c765f1f68e7821977a594a\",\"candidates\":{\"positive.rs\":\"1ecad6bb17e656ff96e698571caf6934dcbcc015068a474d0ddf4b3a151b040b\",\"wrong_fuel.rs\":\"c4b85b26b5e0c93c08193da6a90f5c0dec265ef105bf776d5e709fa4c72f0539\",\"wrong_value.rs\":\"11e59d843d49d04e4043da43530c549e4f6cf14bc51afc25d1bfc5a58d9f84ea\"},\"cases\":{\"positive_prove_dispatch\":{\"covers_satisfied\":4,\"exit\":0,\"failures\":[],\"log_sha256\":\"233bc2d988c5f20cb0710a289d141714c05b84e8c3fc32d3f1d60a7ebde983c8\",\"properties\":223},\"positive_prove_leaf\":{\"covers_satisfied\":0,\"exit\":0,\"failures\":[],\"log_sha256\":\"d93e3c829a44d1b87fe6fca7c95b33491180773ea85050124c4ef6ff62672474\",\"properties\":99},\"wrong_fuel_prove_dispatch\":{\"covers_satisfied\":4,\"exit\":1,\"failures\":[\"\\\"igata_chain_dispatch_outcome\\\"\"],\"log_sha256\":\"5d31205fd11200b583912cdabf3b5ee0e851df3a2cf09316a137158eb8cabe6c\",\"properties\":223},\"wrong_value_prove_leaf\":{\"covers_satisfied\":0,\"exit\":1,\"failures\":[\"\\\"igata_chain_leaf_identity\\\"\"],\"log_sha256\":\"56a492afbe3e9ea2cdb7cd90f8ba8de1f3d2013b3c1d950118cb21b082122257\",\"properties\":99}},\"compiler_sha256\":\"601034d2d31b42bdf7b13c9a17bf27d14be3f7da9a21fee2442878085890265f\",\"emitted_sha256\":{\"actual_dispatch_sha256\":\"9fc81672c2c6e1d1d2ad00dc8decb2e223043daea37bf198e6033df3a2649a1a\",\"actual_leaf_sha256\":\"a79ff4124402541ca853c4ebb5692e8a3bbe01237c1b5d9cce22bd550cbda9a5\",\"actual_tick_sha256\":\"76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10\",\"emitted_part_sha256\":\"e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074\",\"emitted_runtime_sha256\":\"d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e\"},\"name\":\"chain\",\"status\":\"actual_bounded_pass\"}",
+      "parsed": {
+        "aggregate_sha256": "b08f19ec6429be106514f42629aaaa62620f678834c765f1f68e7821977a594a",
+        "candidates": {
+          "positive.rs": "1ecad6bb17e656ff96e698571caf6934dcbcc015068a474d0ddf4b3a151b040b",
+          "wrong_fuel.rs": "c4b85b26b5e0c93c08193da6a90f5c0dec265ef105bf776d5e709fa4c72f0539",
+          "wrong_value.rs": "11e59d843d49d04e4043da43530c549e4f6cf14bc51afc25d1bfc5a58d9f84ea"
+        },
+        "cases": {
+          "positive_prove_dispatch": {
+            "covers_satisfied": 4,
+            "exit": 0,
+            "failures": [],
+            "log_sha256": "233bc2d988c5f20cb0710a289d141714c05b84e8c3fc32d3f1d60a7ebde983c8",
+            "properties": 223
+          },
+          "positive_prove_leaf": {
+            "covers_satisfied": 0,
+            "exit": 0,
+            "failures": [],
+            "log_sha256": "d93e3c829a44d1b87fe6fca7c95b33491180773ea85050124c4ef6ff62672474",
+            "properties": 99
+          },
+          "wrong_fuel_prove_dispatch": {
+            "covers_satisfied": 4,
+            "exit": 1,
+            "failures": [
+              "\"igata_chain_dispatch_outcome\""
+            ],
+            "log_sha256": "5d31205fd11200b583912cdabf3b5ee0e851df3a2cf09316a137158eb8cabe6c",
+            "properties": 223
+          },
+          "wrong_value_prove_leaf": {
+            "covers_satisfied": 0,
+            "exit": 1,
+            "failures": [
+              "\"igata_chain_leaf_identity\""
+            ],
+            "log_sha256": "56a492afbe3e9ea2cdb7cd90f8ba8de1f3d2013b3c1d950118cb21b082122257",
+            "properties": 99
+          }
+        },
+        "compiler_sha256": "601034d2d31b42bdf7b13c9a17bf27d14be3f7da9a21fee2442878085890265f",
+        "emitted_sha256": {
+          "actual_dispatch_sha256": "9fc81672c2c6e1d1d2ad00dc8decb2e223043daea37bf198e6033df3a2649a1a",
+          "actual_leaf_sha256": "a79ff4124402541ca853c4ebb5692e8a3bbe01237c1b5d9cce22bd550cbda9a5",
+          "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+          "emitted_part_sha256": "e6e6d2d5a2b686ef036dc16255708e8a462e05216c5f73e1b261bbbe87aa5074",
+          "emitted_runtime_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e"
+        },
+        "name": "chain",
+        "status": "actual_bounded_pass"
+      }
+    }
+  ],
+  "complete": {
+    "line": "2026-12-31T20:42:53.4637852Z IGATA_HELPER_KANI_COMPLETE {\"candidate_adopted\":false,\"candidate_binary_sha256\":\"601034d2d31b42bdf7b13c9a17bf27d14be3f7da9a21fee2442878085890265f\",\"candidate_commit\":\"0f3ff799aab80c6b1a082e11e19420242eb1da796977f6a836f7f0358934796c\",\"candidate_tree\":\"fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0\",\"final_receipt_sha256\":\"78e33865a1bac4953ca3231c85fa39317b6cc6974701b58a5530509bfa0025c2\",\"results\":{\"chain\":\"b08f19ec6429be106514f42629aaaa62620f678834c765f1f68e7821977a594a\",\"same-slot\":\"48056b4c84eeda330f1539883ee9a28bb755062808eff4a38e94505fc5a84df6\",\"terminal32\":\"7def412622018e52ce59e09d3d73e170989d455cb6e94ed7249b356a28e6464f\",\"terminal64\":\"e3b5cf00068977f20990841d9579973d9e243397efe8069688ded82c427da116\"},\"status\":\"actual_exact_candidate_kani_replay_complete_not_adopted\"}",
+    "parsed": {
+      "candidate_adopted": false,
+      "candidate_binary_sha256": "601034d2d31b42bdf7b13c9a17bf27d14be3f7da9a21fee2442878085890265f",
+      "candidate_commit": "0f3ff799aab80c6b1a082e11e19420242eb1da796977f6a836f7f0358934796c",
+      "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+      "final_receipt_sha256": "78e33865a1bac4953ca3231c85fa39317b6cc6974701b58a5530509bfa0025c2",
+      "results": {
+        "chain": "b08f19ec6429be106514f42629aaaa62620f678834c765f1f68e7821977a594a",
+        "same-slot": "48056b4c84eeda330f1539883ee9a28bb755062808eff4a38e94505fc5a84df6",
+        "terminal32": "7def412622018e52ce59e09d3d73e170989d455cb6e94ed7249b356a28e6464f",
+        "terminal64": "e3b5cf00068977f20990841d9579973d9e243397efe8069688ded82c427da116"
+      },
+      "status": "actual_exact_candidate_kani_replay_complete_not_adopted"
+    }
+  },
+  "observed_totals": {
+    "positive_harnesses": 5,
+    "intended_mutation_harnesses": 15,
+    "ordinary_cases_enumerated_in_three_stage_markers": 32016,
+    "chain_ordinary_count_not_reported": true
+  },
+  "not_proved": [
+    "flush4/16",
+    "current main",
+    "native Instance refinement",
+    "whole compiler",
+    "performance/selection thresholds"
+  ],
+  "prior_attempts": [
+    53032099670,
+    53032445306,
+    53033886517,
+    53034496431
+  ]
+}

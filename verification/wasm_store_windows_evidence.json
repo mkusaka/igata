@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "classification": "Conditional transform theorem for two adjacent local-store windows using the independent source interpreter. Not a compiled guest or proof of actual visitor/metering.",
+  "source_sha256": {
+    "wasm_store_windows.rs": "a8c9db25e57792f52044a345319c573770f500af42240bf5f4808603d23a1173",
+    "wasm_store_windows_negative.rs": "671c484669b7c42b57e9841a49e9d0b8860793d1c6a44880203052ebceef46ff",
+    "wasm_copy_elision.rs": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "optimizer_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "optimizer_file": "src/fold.rs",
+  "source_anchor_sha256": {
+    "complete_optimizer": "4873a7190574a238b7251d3aafa8381e025957230f289c02f61ebe7770e6e864",
+    "live_or_barrier_and_branches_86_133": "f5a8a48df6e9748b430d30eb74655ab881154ebe8560450b02eb8b2d750659c7",
+    "dead_store_100_109": "887ae92d354606c520cf71b05b8347511c547035a6d6582857dc5523193c7a9e",
+    "set_get_126_133": "b22cc06977fca1ddc7977305f88e1bf1058927f1fc6874df2a8caab016a8e318"
+  },
+  "positive": {
+    "source": "wasm_store_windows.rs",
+    "source_sha256": "a8c9db25e57792f52044a345319c573770f500af42240bf5f4808603d23a1173",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_store_windows.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4313677824,
+    "min_ram_available": 7728214016,
+    "max_lane_bytes": 2375680,
+    "elapsed_s": 16.704,
+    "raw_sha256": "11ce37ab43c22575e99847c8d8f0cfaa7a81ef83d9adea21edf5dcdbb96e84d6",
+    "summary": [
+      "verification results:: 176 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 176 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_store_windows_negative.rs",
+    "source_sha256": "671c484669b7c42b57e9841a49e9d0b8860793d1c6a44880203052ebceef46ff",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_store_windows_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4313321472,
+    "min_ram_available": 7722033152,
+    "max_lane_bytes": 2387968,
+    "elapsed_s": 27.605,
+    "raw_sha256": "29629f9ece5d5e280faaea98da351077c4801d2989ccb09a70edc3de6e4c6445",
+    "summary": [
+      "verification results:: 176 verified, 6 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 6 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> wasm_store_windows_negative.rs:6:13\n  |\n5 | proof fn incorrect_get_index()\n  |       ------------------------ at the end of the function body\n6 |     ensures steps(copy::write(0,false),Instr::LocalGet(1))==steps(copy::write(0,true),copy::nop()),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n --> wasm_store_windows_negative.rs:9:13\n  |\n8 | proof fn incorrect_set_to_nop()\n  |       ------------------------- at the end of the function body\n9 |     ensures steps(copy::write(0,false),copy::write(0,false))==steps(copy::nop(),copy::write(0,false)),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_store_windows_negative.rs:12:13\n   |\n11 | proof fn incorrect_tee_to_drop()\n   |       -------------------------- at the end of the function body\n12 |     ensures steps(copy::write(0,true),copy::write(0,false))==steps(Instr::Drop,copy::write(0,false)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_store_windows_negative.rs:15:13\n   |\n14 | proof fn incorrect_other_destination_overwrites()\n   |       ------------------------------------------- at the end of the function body\n15 |     ensures steps(copy::write(0,false),copy::write(1,false))==steps(Instr::Drop,copy::write(1,false)),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_store_windows_negative.rs:18:13\n   |\n17 |   proof fn incorrect_side_entry_allowed()\n   |         --------------------------------- at the end of the function body\n18 |       ensures wasm_step(fixture(copy::write(0,false),Instr::LocalGet(0)),Frame{pc:1,..start()})==\n   |  _____________^\n19 | |         wasm_step(fixture(copy::write(0,true),copy::nop()),Frame{pc:1,..start()}),\n   | |_________________________________________________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_store_windows_negative.rs:22:13\n   |\n21 |   proof fn incorrect_intermediate_observation()\n   |         --------------------------------------- at the end of the function body\n22 |       ensures wasm_step(fixture(copy::write(0,false),copy::write(0,false)),start())==\n   |  _____________^\n23 | |         wasm_step(fixture(Instr::Drop,copy::write(0,false)),start()),\n   | |____________________________________________________________________^ failed this postcondition\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 176 verified, 6 errors\nerror: aborting due to 6 previous errors\n\n"
+  },
+  "strict_negative_names": [
+    "incorrect_get_index",
+    "incorrect_set_to_nop",
+    "incorrect_tee_to_drop",
+    "incorrect_other_destination_overwrites",
+    "incorrect_side_entry_allowed",
+    "incorrect_intermediate_observation"
+  ],
+  "strict_negative_postconditions": [
+    6,
+    9,
+    12,
+    15,
+    18,
+    22
+  ],
+  "prior_attempts": [
+    {
+      "run": {
+        "source": "wasm_store_windows.rs",
+        "source_sha256": "3a13b1c8655778f7318c01c5615b4a85a92688cca4027e9e2ae930ab465f9ee2",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "wasm_store_windows.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4313718784,
+        "min_ram_available": 7741386752,
+        "max_lane_bytes": 2355200,
+        "elapsed_s": 24.666,
+        "raw_sha256": "b772f930cddaf9c22f6e54f73e79060bd8b8afbde042073f5fb3c8ff704737b8",
+        "summary": [
+          "verification results:: 175 verified, 1 errors"
+        ],
+        "errors": [
+          "error: postcondition not satisfied",
+          "error: aborting due to 1 previous error"
+        ],
+        "expected_exit": 0,
+        "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n   --> wasm_store_windows.rs:111:1\n    |\n111 | pub proof fn witness()\n    | ^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 5 seconds\n   --> wasm_store_windows.rs:111:1\n    |\n111 | pub proof fn witness()\n    | ^^^^^^^^^^^^^^^^^^^^^^\n\nerror: postcondition not satisfied\n   --> wasm_store_windows.rs:115:7\n    |\n111 | pub proof fn witness()\n    | ---------------------- at the end of the function body\n...\n115 |       steps(copy::write(0,false),copy::write(1,false))!=steps(Instr::Drop,copy::write(1,false)),\n    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: function body check finished in 2 seconds\n   --> wasm_store_windows.rs:111:1\n    |\n111 | pub proof fn witness()\n    | ^^^^^^^^^^^^^^^^^^^^^^\n\nnote: recommendation not met\n   --> wasm_store_windows.rs:125:41\n    |\n125 |     let t=Frame{pc:2,stack:m.stack.push(m.locals[1]),..m};\n    |                                         ^^^^^^^^^^^\n    |\n   --> seq.rs:980:12\n    |\n    = note: recommendation not met\n\nnote: recommendation not met\n   --> wasm_store_windows.rs:127:12\n    |\n127 |     assert(t.stack[1]==Value::I32(1));assert(s.stack[1]==Value::I32(9));\n    |            ^^^^^^^^^^\n    |\n   --> seq.rs:980:12\n    |\n    = note: recommendation not met\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 175 verified, 1 errors\nerror: aborting due to 1 previous error\n\n"
+      },
+      "earlier_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -122,21 +122,12 @@\n     let wrong=fixture(copy::write(0,false),Instr::LocalGet(1));let m=mid(s,0,false,true);\n     let good=fixture(copy::write(0,true),copy::nop());fusion(valid,s,0);\n     assert(fuse(valid,0,0).code =~= good.code);\n-    assert(m.locals.len()==2 && m.stack.len()==1);\n     let t=Frame{pc:2,stack:m.stack.push(m.locals[1]),..m};\n-    assert(t.stack.len()==2);\n     one(wrong,s,0,false,true);assert(wasm_step(wrong,m)==Transition::Next(t));two(wrong,s,m,t);\n     assert(t.stack[1]==Value::I32(1));assert(s.stack[1]==Value::I32(9));\n     observe_two(0,0,false,false,true);observe_two(0,0,true,false,false);\n     observe_two(0,0,true,false,true);observe_two(0,0,false,false,false);\n     observe_two(0,1,false,false,true);observe_two(0,1,false,false,false);\n-    let preserved=mid(s,0,false,true);let omitted=mid(s,0,false,false);\n-    assert(preserved.locals.len()==2 && omitted.locals.len()==2);\n-    assert(preserved.locals[0]==Value::I32(9));assert(omitted.locals[0]==Value::I32(4));\n-    let kept=mid(preserved,1,false,true);let lost=mid(omitted,1,false,true);\n-    assert(kept.locals.len()==2 && lost.locals.len()==2);\n-    assert(kept.locals[0]==Value::I32(9));assert(lost.locals[0]==Value::I32(4));\n-    assert(kept!=lost);\n     let e=Frame{pc:1,..s};lemma_nop_transition(good,e);\n     assert(wasm_step(valid,e)==Transition::Next(Frame{pc:2,stack:s.stack.push(s.locals[0]),..e}));\n     let e1=fixture(copy::write(0,false),copy::write(0,false));\n",
+      "explanation": "One concrete other-destination distinction was not inferred; supplied explicit local values before/after and sequence lengths. No semantic/postcondition changes."
+    }
+  ],
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "scope": "All types/valid PCs/arbitrary initial Store and locals; set/get must start at first slot with matching index, erased store immediately overwritten and second operand must exist/be typed. Full store/final frame preserved; intermediate frame may differ. No general dead-store liveness/barriers/actual metering/native/compiled guest verification."
+}

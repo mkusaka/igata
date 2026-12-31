@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "classification": "Independent, conditional fuel/checkpoint schedule for previous source-level transformations. No native runtime or planner proof.",
+  "source_sha256": {
+    "wasm_meter_schedule.rs": "b5c9523f223f7a7adf2246175bafe865f102ba798b02f0523ff76346ab61453c",
+    "wasm_store_window_meter.rs": "670cc552f5bf47f307d20b8e8962ac7f618c9fe8866007845a8f64101dc5be0a",
+    "wasm_copy_sequence_meter.rs": "17512bc5fba07c84bd95aaa41abedcc79d02340ac7d1ca926d893d5d6627baac",
+    "wasm_meter_schedule_negative.rs": "a1a5f60da068b9231bee85845d58d40e049968f69f0db92ddd50acf60060d8e3",
+    "wasm_store_windows.rs": "a8c9db25e57792f52044a345319c573770f500af42240bf5f4808603d23a1173",
+    "wasm_copy_sequence.rs": "f7f319f7d56ec8f8e00f9a1d0cc07ab62fbc486fd1087529f024279b9937a26e",
+    "wasm_copy_versions.rs": "d12d927f1a7ddbd69ae66034677c459e54d09febe88c5a91a5e8cfb0aab87f34",
+    "wasm_copy_elision.rs": "9ec93703dc28ced49160239bc9b7699b5c0b57700b1420b37f9d48be978f23d4",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "source_anchor_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "source_anchor_sha256": {
+    "src/lower.rs": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "lower_504_522": "cd5d6587e0b06441ded4c45a26e17086f08de7579ecd40b66a277179bc888af8",
+    "lower_584_592": "ac9156eb67f9bd58a202e5976f6604368da0537341fcef809629a5aa9681885d",
+    "runtime_505_530": "ee3a9487f1ee50d07e3781539a5b33b7cc5118b309e09d07f3393766ec738b99"
+  },
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "positive": {
+    "source": "wasm_store_window_meter.rs",
+    "source_sha256": "670cc552f5bf47f307d20b8e8962ac7f618c9fe8866007845a8f64101dc5be0a",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_store_window_meter.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4313034752,
+    "min_ram_available": 7734104064,
+    "max_lane_bytes": 2445312,
+    "elapsed_s": 22.92,
+    "raw_sha256": "e3cabde2e07818ce1b249378f5186c87a3296aa840bbe30d37830f99df90d808",
+    "summary": [
+      "verification results:: 188 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n  --> wasm_store_window_meter.rs:70:1\n   |\n70 | pub proof fn wrong_examples()\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n  --> wasm_store_window_meter.rs:70:1\n   |\n70 | pub proof fn wrong_examples()\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:2114:1\n     |\n2114 | pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:2114:1\n     |\n2114 | pub proof fn lemma_i64_numeric_transition(op: Instr, left: u64, right: u64, store: Store)\n     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 188 verified, 0 errors\n"
+  },
+  "copy_positive": {
+    "source": "wasm_copy_sequence_meter.rs",
+    "source_sha256": "17512bc5fba07c84bd95aaa41abedcc79d02340ac7d1ca926d893d5d6627baac",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_copy_sequence_meter.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4312801280,
+    "min_ram_available": 7754022912,
+    "max_lane_bytes": 2453504,
+    "elapsed_s": 17.271,
+    "raw_sha256": "41260f2ca1ab055dbf7b772c9f79701a5a577d07a3cc7093a3dea10d57a7d9bf",
+    "summary": [
+      "verification results:: 197 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 197 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_meter_schedule_negative.rs",
+    "source_sha256": "a1a5f60da068b9231bee85845d58d40e049968f69f0db92ddd50acf60060d8e3",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_meter_schedule_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4312657920,
+    "min_ram_available": 7727792128,
+    "max_lane_bytes": 2465792,
+    "elapsed_s": 25.105,
+    "raw_sha256": "64a535b6dc1f7e3ed04fd02d23ecaf8e0d3f9c1e88e9e7e16688ed1c47ccfe0e",
+    "summary": [
+      "verification results:: 188 verified, 5 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 5 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> wasm_meter_schedule_negative.rs:6:13\n  |\n5 |   proof fn incorrect_discount_noop()\n  |         ---------------------------- at the end of the function body\n6 |       ensures metered(seq![fixed2(quiet(),true,false,false)],0,window::start(),1)==\n  |  _____________^\n7 | |         metered(seq![fixed2(quiet(),false,false,false)],0,window::start(),1),\n  | |____________________________________________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_meter_schedule_negative.rs:10:13\n   |\n 9 |   proof fn incorrect_charge_all_up_front()\n   |         ---------------------------------- at the end of the function body\n10 |       ensures metered(seq![fixed2(quiet(),true,false,false),fixed2(quiet(),true,false,false)],0,window::start(),2)==\n   |  _____________^\n11 | |         (Transition::Trap(TrapKind::FuelExhausted,window::start().store),2nat),\n   | |______________________________________________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_meter_schedule_negative.rs:14:13\n   |\n13 |   proof fn incorrect_delay_interrupt()\n   |         ------------------------------ at the end of the function body\n14 |       ensures metered(seq![fixed2(quiet(),true,true,false),fixed2(quiet(),true,false,false)],0,window::start(),6)==\n   |  _____________^\n15 | |         metered(seq![fixed2(quiet(),true,false,false),fixed2(quiet(),true,true,false)],0,window::start(),6),\n   | |___________________________________________________________________________________________________________^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_meter_schedule_negative.rs:18:13\n   |\n17 |   proof fn incorrect_mutate_global_before_cancel()\n   |         ------------------------------------------ at the end of the function body\n18 |       ensures metered(seq![fixed2(global_fn(),true,true,true)],0,global_frame(),4)==\n   |  _____________^\n19 | |         (Transition::Trap(TrapKind::Cancelled,advanced(global_frame()).store),4nat),\n   | |___________________________________________________________________________________^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n  --> wasm_meter_schedule_negative.rs:21:7\n   |\n21 | proof fn incorrect_deadline_before_cancel()\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n  --> wasm_meter_schedule_negative.rs:21:7\n   |\n21 | proof fn incorrect_deadline_before_cancel()\n   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: postcondition not satisfied\n  --> wasm_meter_schedule_negative.rs:22:13\n   |\n21 |   proof fn incorrect_deadline_before_cancel()\n   |         ------------------------------------- at the end of the function body\n22 |       ensures metered(seq![fixed2(global_fn(),true,true,true)],0,global_frame(),0)==\n   |  _____________^\n23 | |         (Transition::Trap(TrapKind::DeadlineExceeded,global_frame().store),0nat),\n   | |________________________________________________________________________________^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n  --> wasm_store_window_meter.rs:70:1\n   |\n70 | pub proof fn wrong_examples()\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n  --> wasm_store_window_meter.rs:70:1\n   |\n70 | pub proof fn wrong_examples()\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 188 verified, 5 errors\nerror: aborting due to 5 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    6,
+    10,
+    14,
+    18,
+    22
+  ],
+  "strict_negative_names": [
+    "incorrect_discount_noop",
+    "incorrect_charge_all_up_front",
+    "incorrect_delay_interrupt",
+    "incorrect_mutate_global_before_cancel",
+    "incorrect_deadline_before_cancel"
+  ],
+  "prior_attempts": [],
+  "scope": "Two typed local-window families; same original per-slot start and chargeability, equal sample trace at corresponding entries, no batching/splits/side entry. Source instruction execution and remaining fuel, first trap/reason/store, arbitrary valid initial state/fuel/interrupts. No actual layout discovery/native clock/atomics/re-entry/exception or full compiler claim."
+}

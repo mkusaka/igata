@@ -109,7 +109,7 @@ class Checks(unittest.TestCase):
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
                   'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34,
-                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168,'wasm_copy_versions_negative.rs':180,'wasm_copy_sequence_negative.rs':187}
+                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168,'wasm_copy_versions_negative.rs':180,'wasm_copy_sequence_negative.rs':187,'wasm_store_windows_negative.rs':176,'wasm_meter_schedule_negative.rs':188}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -124,6 +124,8 @@ class Checks(unittest.TestCase):
                 self.assertEqual(run_suite.sha(raw.encode()), run_records['negative']['raw_sha256'])
                 if filename in ('w03_number_callers_negative.rs','w03_number_tree_negative.rs','wasm_copy_elision_negative.rs','wasm_copy_versions_negative.rs','wasm_copy_sequence_negative.rs'):
                     self.assertEqual(doc['strict_negative_postconditions'], {f'{line}:{col}':name for name,line,col in spans})
+                elif filename in ('wasm_store_windows_negative.rs','wasm_meter_schedule_negative.rs'):
+                    self.assertEqual(list(zip(doc['strict_negative_names'],doc['strict_negative_postconditions'],[13]*6)),list(spans))
                 else:
                     self.assertEqual([(x['name'], x['line'], x.get('col',13)) for x in doc.get('strict_negative_postconditions',doc.get('strict_negative_spans'))], list(spans))
                 self.assertEqual(run_records['negative']['exit'], 1)
@@ -137,7 +139,14 @@ class Checks(unittest.TestCase):
                 # root, like Hosted's absolute source path. Do not alter the
                 # stored raw log, claim a new solver run or weaken resolution.
                 projected = raw.replace('--> '+filename+':', '--> '+str(path)+':')
-                self.assertEqual(projected.count('--> '+str(path)+':'), len(spans))
+                if filename=='wasm_meter_schedule_negative.rs':
+                    # Exact recorded source includes two timing-only notes at
+                    # the last function body; neither is a primary error.
+                    self.assertEqual(projected.count('--> '+str(path)+':'), len(spans)+2)
+                    self.assertEqual(projected.count('--> '+str(path)+':21:7'),2)
+                    self.assertIn('note: function body check finished in 2 seconds',projected)
+                else:
+                    self.assertEqual(projected.count('--> '+str(path)+':'), len(spans))
                 got = checked_summary(1, projected, path, source, True, minimum)
                 self.assertEqual(got['expected_rejections'], sorted(expected))
                 blocks = [f'error: postcondition not satisfied\n --> {path}:{line}:{col}\nfailed this postcondition\n'
