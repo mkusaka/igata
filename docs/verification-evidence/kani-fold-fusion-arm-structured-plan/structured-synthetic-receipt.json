@@ -1,0 +1,144 @@
+{
+  "status": "synthetic_structured_scope_only_no_actual_verifier",
+  "prior_original_wrapper_receipt_sha256": "c4dc234dee2f50173e69bfe411e1df9a7ef94593d05a25c9131bfc49668292f4",
+  "original_actual_failure_sha256": "ebaf03e5f51ddf9b9be6e88097bbd4e28a66f9bcb47d888217d35b7e55271aeb",
+  "files": {
+    "run.py": "205df88d18970e1971f67368d734190cf95f84478a2e659cc96f1ae4dfd2aa5b",
+    "guard.py": "93a353011784da86d321f7136f5d95168c3ae734b132e4eb4d4795f41ba0a677",
+    "structured35.py": "c714190abe1eaa111293f6460e05fad1f17eb13cb10d1eefc9abfe3cf1d7d181",
+    "test_structured35.py": "0341992e9119ec0fd77ca6b19edaf55d1f358cb2cfef37bdee8339d3afae2ff2",
+    "test_orchestration.py": "0eb83541eb1c8f5c54557559484f6e943d3d9bbedae7af8993d9cac182d24ca7",
+    "workflow.yml": "084d5e99b0ef1fd4d3be603183b5434e1f63cee97714346902e482927d84e267"
+  },
+  "parser": {
+    "observed": {
+      "cases": 8,
+      "rejected": [
+        "missing assertion",
+        "descriptive substring",
+        "suffix label",
+        "unreachable assertion",
+        "unexpected extra failure",
+        "wrong intended failure",
+        "duplicate named cover",
+        "unknown cover text",
+        "unsat cover",
+        "unknown property",
+        "malformed check",
+        "duplicate index",
+        "missing description",
+        "duplicate status",
+        "contradictory verdict",
+        "run tool error",
+        "unsupported",
+        "wrong exit",
+        "wrong test",
+        "wrong test count",
+        "ignored test",
+        "no panic",
+        "incorrect panic",
+        "extra panic",
+        "compile fail",
+        "source drift",
+        "wrong initial lock",
+        "wrong manifest",
+        "wrong cwd",
+        "wrong package",
+        "stale artifact",
+        "artifact missing",
+        "wrong harness",
+        "unbound target",
+        "missing one case",
+        "duplicate case",
+        "reused ordinary binary"
+      ],
+      "status": "synthetic_only_no_ordinary_or_kani_execution"
+    },
+    "stdout_sha256": "e27dd670f91684a57dbe2927cd660bd7a993653d2c769a6d8fb473991312ecb3",
+    "stdout_bytes": 796
+  },
+  "wrapper": {
+    "observed": {
+      "independent_wrapper_controls": 23,
+      "kani_actual": false,
+      "ordinary_model_actual": false,
+      "parser_synthetic_source": "test_strict35.py",
+      "public_path_positive_cases": 4,
+      "redacted_log_controls": 3,
+      "status": "synthetic_only_no_cargo_kani_execution"
+    },
+    "stdout_sha256": "1c52bf4d7e7b265e2142f0d578c2fb5a18477ce69c7a4f78b61fb707ab1d29c8",
+    "stdout_bytes": 251
+  },
+  "structured": {
+    "observed": {
+      "complete": 8,
+      "named_assertions": 3,
+      "named_covers": 9,
+      "path_withheld": true,
+      "refusals": [
+        "missing cover with withheld raw",
+        "unknown selector label",
+        "duplicate assertion",
+        "ambiguous failed result",
+        "secret marker",
+        "bad UTF8",
+        "unexpected identity key",
+        "missing structured case",
+        "mismatched raw hash",
+        "extra dynamic field",
+        "forged status map",
+        "ambiguous publication category"
+      ],
+      "status": "synthetic_structured_only_no_actual_verifier"
+    },
+    "stdout_sha256": "e90f711bf777cad568053e4e9ef353e511e3fc7703e2cce42580a3a43351f482",
+    "stdout_bytes": 448
+  },
+  "parent": {
+    "observed": {
+      "actual_compiler_runtime_or_kani": false,
+      "scenarios": [
+        {
+          "case_count": 8,
+          "expected_failure": false,
+          "mock_case": "complete",
+          "no_real_child": true
+        },
+        {
+          "case_count": 8,
+          "expected_failure": false,
+          "mock_case": "withheld-path",
+          "no_real_child": true
+        },
+        {
+          "case_count": 1,
+          "expected_failure": true,
+          "mock_case": "metadata-drift",
+          "no_real_child": true
+        },
+        {
+          "case_count": 0,
+          "expected_failure": true,
+          "mock_case": "foreign-package",
+          "no_real_child": true
+        },
+        {
+          "case_count": 1,
+          "expected_failure": true,
+          "mock_case": "missing-cover",
+          "no_real_child": true
+        },
+        {
+          "case_count": 1,
+          "expected_failure": true,
+          "mock_case": "withheld-missing-cover",
+          "no_real_child": true
+        }
+      ],
+      "status": "synthetic_full_parent_orchestration_only"
+    },
+    "stdout_sha256": "95759ce2986cae0e8efbed0fa48ce83131acb9eab123e9da23371db05d9fa8c4",
+    "stdout_bytes": 709
+  }
+}

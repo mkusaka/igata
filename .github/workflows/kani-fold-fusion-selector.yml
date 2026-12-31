@@ -1,5 +1,5 @@
-# Sole scoped bounded historical selector activation; this is not a production change.
-name: Bounded Kani fold selector
+# Sole approved structured-only evidence retry of the historical selector experiment.
+name: Bounded Kani fold selector structured evidence
 on:
   push:
     branches: [main]
@@ -33,16 +33,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE/control/docs/verification-evidence/kani-fold-fusion-arm-plan"
+          cd "$GITHUB_WORKSPACE/control/docs/verification-evidence/kani-fold-fusion-arm-structured-plan"
           sha256sum -c materials.sha256
           python3 -B test_strict35.py
           python3 -B test_runner.py
+          python3 -B test_structured35.py
           python3 -B test_orchestration.py --mock-base "$GITHUB_WORKSPACE/baseline" --mock-control "$GITHUB_WORKSPACE/control"
       - name: Execute sole exact bounded ordinary and symbolic selector experiment
         shell: bash
         run: |
           set -euo pipefail
-          material="$GITHUB_WORKSPACE/control/docs/verification-evidence/kani-fold-fusion-arm-plan"
+          material="$GITHUB_WORKSPACE/control/docs/verification-evidence/kani-fold-fusion-arm-structured-plan"
           python3 -B "$material/run.py" --materials "$material" --base "$GITHUB_WORKSPACE/baseline" --control "$GITHUB_WORKSPACE/control" --scratch "$RUNNER_TEMP/igata-fold-selector-scratch" --out "$RUNNER_TEMP/igata-fold-selector-evidence"
       - name: Check bounded evidence inventory
         if: ${{ always() }}
@@ -56,11 +57,11 @@ jobs:
           bytes="$(find "$d" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
           test "$bytes" -le 8388608
           printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
-      - name: Preserve bounded exact proof and ordinary receipts even on failure
+      - name: Preserve bounded structured proof and ordinary receipts even on failure
         if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: kani-fold-fusion-selector-evidence
+          name: kani-fold-fusion-selector-structured-evidence
           path: ${{ runner.temp }}/igata-fold-selector-evidence/
           if-no-files-found: error
           retention-days: 7

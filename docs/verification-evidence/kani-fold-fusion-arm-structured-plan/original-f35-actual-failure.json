@@ -1,0 +1,69 @@
+{
+  "status": "original_full_public_raw_evidence_gate_unaccepted",
+  "run": 53043059700,
+  "job": 164246935465,
+  "head": "8d0c1195f16fde79251c40416266f1361e44402ab94e041a34f5d0218b9e2e6e",
+  "actual": {
+    "setup": {
+      "actual_beta": "rustc 1.102.0-beta.1 (0330530c0 2026-12-21)",
+      "candidate_adopted": false,
+      "help_sha256": "c768a118b3855c272ad0acaf4e80e63808c59f910c523537e75618e80268174f",
+      "kani": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+      "lock_mode": "no_direct_locked_offline_flags_graph_and_lock_identity",
+      "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+      "profile": "minimal"
+    },
+    "ordinary_positive": {
+      "candidate_source_sha256": "37a73f6a7543f675ebed816595be0f93f0127621fafe7c80301e39cfe9c901d0",
+      "case": "positive",
+      "cases_completed": 270,
+      "exit": 0,
+      "failed_property": null,
+      "mode": "ordinary_finite_wiring",
+      "raw_sha256": "1c92b4e46dcbecc97b57624dccb8db8068cec26bf8aad7330e11c25774787953",
+      "test_artifact_sha256": "9e7fac67ab9a04450caf799a45298f33c0ac463c1de79e54470f9fc8b6240c61"
+    },
+    "failure": {
+      "completed": [
+        "ordinary/positive"
+      ],
+      "failure_class": "AssertionError",
+      "last_process": {
+        "exit": 0,
+        "guard": false,
+        "name": "positive-kani",
+        "raw_log_sha256": "fb9686bda79638846236b9e8af45fda2adf8cb259d420b29cd85919849356507"
+      },
+      "stage": "positive-kani"
+    }
+  },
+  "actual_compact_log_lines": [
+    "2026-12-31T21:44:08.2384566Z IGATA_F35_SETUP {\"actual_beta\":\"rustc 1.102.0-beta.1 (0330530c0 2026-12-21)\",\"candidate_adopted\":false,\"help_sha256\":\"c768a118b3855c272ad0acaf4e80e63808c59f910c523537e75618e80268174f\",\"kani\":\"Kani Rust Verifier 0.69.0 (standalone)\\nCBMC 6.11.0\",\"lock_mode\":\"no_direct_locked_offline_flags_graph_and_lock_identity\",\"lock_sha256\":\"43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737\",\"profile\":\"minimal\"}",
+    "2026-12-31T21:44:27.4870954Z IGATA_F35_CASE {\"candidate_source_sha256\":\"37a73f6a7543f675ebed816595be0f93f0127621fafe7c80301e39cfe9c901d0\",\"case\":\"positive\",\"cases_completed\":270,\"exit\":0,\"failed_property\":null,\"mode\":\"ordinary_finite_wiring\",\"raw_sha256\":\"1c92b4e46dcbecc97b57624dccb8db8068cec26bf8aad7330e11c25774787953\",\"test_artifact_sha256\":\"9e7fac67ab9a04450caf799a45298f33c0ac463c1de79e54470f9fc8b6240c61\"}",
+    "2026-12-31T21:46:53.7161331Z positive-kani exit 0 guard False",
+    "2026-12-31T21:46:53.7176494Z IGATA_F35_FAILURE {\"completed\":[\"ordinary/positive\"],\"failure_class\":\"AssertionError\",\"last_process\":{\"exit\":0,\"guard\":false,\"name\":\"positive-kani\",\"raw_log_sha256\":\"fb9686bda79638846236b9e8af45fda2adf8cb259d420b29cd85919849356507\"},\"stage\":\"positive-kani\"}",
+    "2026-12-31T21:46:55.1967656Z SHA256 digest of uploaded artifact is 6fbb1644d00f2a0d3cba6e67921a5a67c41269759a0a012b27581c9f082355b0",
+    "2026-12-31T21:46:55.7433024Z Artifact kani-fold-fusion-selector-evidence successfully finalized. Artifact ID 18361599636",
+    "2026-12-31T21:46:55.7433971Z Artifact kani-fold-fusion-selector-evidence has been successfully uploaded! Final size is 50863 bytes. Artifact ID is 18361599636"
+  ],
+  "raw_job_log_sha256": "4afe93e1d87bf24266f0a1b4299be1798d8c9be3725fa6bbc5b9355c4dbf95f7",
+  "failure_site": {
+    "file": "run.py",
+    "stack_lines": [
+      211,
+      96,
+      82
+    ],
+    "assertion": "all(path_allowed(...))",
+    "offending_token_known": false,
+    "strict_named_kani_gate_executed": false,
+    "remaining_mutant_cases_executed": 0
+  },
+  "artifact_metadata": {
+    "id": 18361599636,
+    "bytes": 50863,
+    "sha256": "6fbb1644d00f2a0d3cba6e67921a5a67c41269759a0a012b27581c9f082355b0",
+    "contents_accessed": false
+  },
+  "candidate_adopted": false
+}
