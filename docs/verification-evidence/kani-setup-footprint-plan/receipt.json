@@ -1,5 +1,5 @@
 {
-  "status": "source_only_standalone_setup_footprint_plan",
+  "status": "source_only_corrected_minimal_profile_standalone",
   "prior_actual_candidate_setup_failure_receipt_sha256": "4f2f6b7f5835e11a34a3d5eb5da072ed0bd4d9efb8c3d09aed3940e0799339bf",
   "prior_successful_setup_job_log_sha256": "6f4b01eb76c4968e525026c64fbca63d2b9288082b8ecee954fd61e8429e48c4",
   "compressed_asset_rounded_size_MB": 141,
@@ -22,11 +22,23 @@
     "native_setup_executed": false
   },
   "pinned_materials": {
-    "README.md": "3ffba37d563e0307775d69d11e1c73222a722555f2a8f89c1ad71d41a49e162e",
+    "README.md": "b0c27f70e85e93e760dfb17ed2ab78396acd62d819f2fa8c3c4e27c0d5042a64",
     "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
     "footprint.py": "38172662bc25f17726ce3bdf059fd31c2571fea74bc420da32cc5f4987c20c54",
-    "run.py": "66cbb341ab27c525c92ea2e4dbcdf84e771135b95dbdc21d04b750ac59577969",
+    "run.py": "c018e2941d0aef2d4fc1c481a1861845a68ed40d72a790faac3a84579bfbcdb0",
     "test_footprint.py": "15898a45242c5e3e6e7d83f606890672989def5fd086b6ffc3e9492753ff66aa",
-    "workflow.yml": "e76cd5ca7cc8fef10e87ee42a991999a7ddb3e3cdffe791555a2df26b3c14c5a"
-  }
+    "workflow.yml": "3c2be55b426f71ab9f6457d10f9ca6c4d621635a5afd482cb8813dd1a1bcd091",
+    "identity_observe.py": "68b6bf6719d9cb7559ee9cf8bd652452294d9c9c706d3b7be05a5083ed682547",
+    "test_identity_observe.py": "abaf4f05a5f825ad9f68223d0a4a39973497009f7baebcb3525cb6a35f680e15"
+  },
+  "prior_actual_standalone_footprint_sha256": "d83109bdc8b5c3e7e2ca3c0786fd9738bc14a622721b919c96d72f9baec49a2e",
+  "prior_actual_setup_exit": 0,
+  "prior_final_identity_accepted": false,
+  "official_installer_source_blob": "5f828cb6974acc002ecdfda69a01c84b21cb1140",
+  "new_synthetic_identity_observation_controls": {
+    "passed": 4,
+    "failed": 0,
+    "exit": 0
+  },
+  "original_cli_bundle_setup_command_bytes_unchanged": true
 }

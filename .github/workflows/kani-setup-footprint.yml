@@ -27,6 +27,7 @@ jobs:
           material=docs/verification-evidence/kani-setup-footprint-plan
           (cd "$material" && sha256sum -c materials.sha256)
           python3 -B "$material/test_footprint.py"
+          python3 -B "$material/test_identity_observe.py"
       - name: Guarded exact standalone stable CLI bundle beta setup only
         env:
           PYTHONDONTWRITEBYTECODE: '1'
