@@ -1076,9 +1076,8 @@ The tests exercised the actual optional OpenDP library, a prepared-plan
 one-shot release, rejection of unsupported requests, provider result and
 resource boundaries, UDA/deferred regression and catalog consistency.
 The SQL analyzer in this harness was the pinned official Wasm through V8,
-not Igata-generated Rust. The privacy-provider series' new guest exports,
-its full translated workload and CLI have not yet been verified. These
-results are not an independent differential-privacy proof.
+not Igata-generated Rust. These reference-host results are not an
+independent differential-privacy proof.
 
 Generation-only for the new private-provider binding inventory completed
 in 8.903 s, exit 0, with 651 bindings and 169,945,315 emitted bytes. The
@@ -1090,10 +1089,25 @@ used by the earlier actual tests. The new four exports, `w_1031_9`,
 `w_1031_13`, `w_873_9`, `w_873_13`, changed only the root `src/lib.rs`
 (SHA-256 `7c420421f51aef174a09a6f85332e8e6b3ba1f16ea64056bf192b58d7ea2eee9`).
 2,707 of 2,708 files were byte-identical, including all 256 group sources
-and support. Ordinary Cargo marked representative unchanged support and
-group dependencies Fresh with the proper relative package layout. This
-is generation and cache-eligibility evidence only: the new root/host link
-and actual focused execution are not yet confirmed.
+and support. The independent test workspace retained the original
+relative package paths and timestamps of the identical files. Ordinary
+Cargo freshness checks reused all group crates, and the locked Linux
+x86-64 dependency graph retained the 233 registry entries (actual lock
+SHA-256 `e3dff6cb8059cc81751ca0843dba89484d4ab287a2804a4519a9ea9845933a3a`).
+
+With `--no-default-features --features opendp`, the newly generated Rust
+root and host linked in 33.31 s with Rust 1.101.0 and system OpenSSL
+3.5.10, without recompiling any group crate. The actual native OpenDP
+0.15.1 test executable passed seven focused cases in 19.58 s, zero failures,
+zero ignored, 279 filtered, including the explicit private provider,
+one-shot COUNT(*) release, unsupported requests, output/resource policy,
+UDA/deferred regression and catalog reconciliation. The run log SHA-256
+is `0b5c6ac624056cec825bcedd22e2cd15da76867265b01cc448696a7132860887`.
+This is focused actual generated Rust execution (receipt at 3108cdff),
+not just V8 or source emission. Default-off generated execution, the
+whole updated translated library/CLI and combined main compiler remain
+unverified. The result is neither an independent DP proof nor general
+SQL or production privacy-budget guarantee.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input
