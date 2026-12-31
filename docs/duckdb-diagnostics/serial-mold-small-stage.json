@@ -1,0 +1,107 @@
+{
+  "scope": "actual small generated constructor-host fixture, three groups, explicit single linker thread; not the large DuckDB module",
+  "compiler_sha256": "70b8364f3819de6611e34ac66b44dfdf034522590c633b87429f0e4f06417e19",
+  "compiler_source": "317c3249231c524f42c21faf7ae8868b1892995ddf9efeeca56d10f81c9413af",
+  "input_wat_sha256": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31",
+  "generator_flags": [
+    "--jobs",
+    "1",
+    "--split-crates",
+    "3"
+  ],
+  "generated_sources": {
+    ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "Cargo.lock": "bbd5f5988d533516ee2deba15892494e16a83921a43baa069a25b917d512e57a",
+    "Cargo.toml": "21f463bec14d0f6e92a4b2adc078c9de924608d6e479d6c37fb385738f74ec23",
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/data.bin": "26461de90bccabfde78889464de27c40b1a962fdc312a7b6284dd21593ffcd83",
+    "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "src/group0/Cargo.toml": "7b9b68dd39d9d8334ede651e14a977b8df43367cb94b4143b05d961742e1d406",
+    "src/group0.rs": "9b2d0b528f1a5513b0cda187655a859f1908b807a6dc0a7a5e08f70450e89e39",
+    "src/group1/Cargo.toml": "2852bbc4e75d993cf53ebcb94fcf9d37b43be686f1723b9f0666c6488bfbea55",
+    "src/group1.rs": "f4ba14f7b58fb0b5f435f6f41200be44831a744f788e780834db738b7e190d66",
+    "src/lib.rs": "db013a4560051feafa1026554098196aecbd514e34e40fd0c64f9c8e38cb65ef",
+    "src/part0.rs": "46c949c831f809756a47579486a862eedfe6a00869366f3059a6cbb1f18f72ec",
+    "src/part1.rs": "a66b6683a3c9fc3bccf8418870838e3cf697999d8aa307cef6f6b82d45a1ad19",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/support/Cargo.toml": "0fdfc7ae7dfe4b90ae7961850da447a22d93c8ffda799899726319602305c5d3",
+    "src/support.rs": "74247e89be3d450b169ba1a30c10123555d0fd1fef08c1329905391a97a8265f",
+    "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+    "tests/duckdb-constructor-host-tests.rs": "17b7b3dcddd6e639bad8066ea100ed22c97e76ef4588e2b3761099ea010252c6",
+    "tests/duckdb-init-host.rs": "88836448ddecdabf8c37a7832414a5f9098f4e95ee9d568db4d435f7a16c8dff",
+    "tests/duckdb-loader-host.rs": "71ca0f3791fae61f3fb2648b1d7616e07463b41743d4c6f201e83caf28501d1e",
+    "tests/duckdb-table-fixture.rs": "c3c97a435e111ebbfa2bca61ae460d69d434749ccc30ad313597188d88125810"
+  },
+  "build": {
+    "exit": 0,
+    "elapsed_s": 2.572,
+    "max_child_rss_kib": 185020,
+    "disk_free_before": 4578242560,
+    "disk_free_after": 4568768512,
+    "memory_before": {
+      "host_kib": {
+        "MemTotal": 10206448,
+        "MemAvailable": 9424792
+      },
+      "cgroup": {}
+    },
+    "memory_after": {
+      "host_kib": {
+        "MemTotal": 10206448,
+        "MemAvailable": 8988584
+      },
+      "cgroup": {}
+    },
+    "compiler_error_count": 0,
+    "link": {
+      "mode": "explicit mold, single linker thread",
+      "rustflags": [
+        "-C",
+        "link-arg=-fuse-ld=mold",
+        "-C",
+        "link-arg=-Wl,--thread-count=1"
+      ],
+      "mold_version": "mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)"
+    },
+    "test_executable": "target/debug/build/igata-guest/199a54b879e1fb4f/out/duckdb_constructor_host_tests-199a54b879e1fb4f",
+    "test_binary_sha256": "b9c3e87f85198530335dcf7ec6a605c03c178b1492a92e18e0eafe91c65eaf63",
+    "linker_comment": "\nString dump of section '.comment':\n  [     0]  GCC: (Debian 14.2.0-19) 14.2.0\n  [    1f]  rustc version 1.101.0 (4fe83d837 2026-12-22)\n  [    4d]  mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)\n\n",
+    "mold_comment_observed": true
+  },
+  "execute": {
+    "exit": 0,
+    "elapsed_s": 0.004,
+    "max_child_rss_kib": 14848,
+    "disk_free_before": 4568760320,
+    "disk_free_after": 4568756224,
+    "memory_before": {
+      "host_kib": {
+        "MemTotal": 10206448,
+        "MemAvailable": 8987588
+      },
+      "cgroup": {}
+    },
+    "memory_after": {
+      "host_kib": {
+        "MemTotal": 10206448,
+        "MemAvailable": 8987588
+      },
+      "cgroup": {}
+    },
+    "test_binary_sha256": "b9c3e87f85198530335dcf7ec6a605c03c178b1492a92e18e0eafe91c65eaf63",
+    "required_case": "generated_guest_calls_only_known_constructor_hooks",
+    "required_case_passed": true
+  },
+  "test_count": 8,
+  "test_log_sha256": "ebcdc6f2936d189c5ace7b121e6fdd46bc04fcc192d1676d20ce4879f0d96bb6",
+  "build_log_sha256": "14f2e4b2dbb1006d235920eeb54d758405120df5b168d9107aae8846a509570d",
+  "stderr_log_sha256": "0f40ca82f4f2a17e17f6628550960649c9bf9508317291f53cb81dbffb62b62c",
+  "synthetic_parser_tests": {
+    "passed": 4,
+    "failed": 0,
+    "scope": "including long linker diagnostic tail and explicit flag collision; synthetic, not large linker diagnosis"
+  },
+  "limits": "Local mold3.1.0, previous Hosted apt mold2.30.0 installed; actual previous link driver not confirmed. Cgroup counters not readable locally. Final large constructor not yet executed."
+}

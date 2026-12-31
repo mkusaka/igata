@@ -64,9 +64,63 @@ def test_executable(messages: list[dict], target: Path, name: str) -> Path:
     return files.pop()
 
 
+def memory_status() -> dict:
+    """Read only available host/cgroup signals; they are not an OOM verdict."""
+    status = {}
+    try:
+        lines = Path('/proc/meminfo').read_text().splitlines()
+        status['host_kib'] = {name: int(value.split()[0]) for line in lines
+                              for name, sep, value in [line.partition(':')]
+                              if sep and name in ('MemTotal', 'MemAvailable')}
+    except (OSError, ValueError):
+        pass
+    try:
+        entry = next(line for line in Path('/proc/self/cgroup').read_text().splitlines()
+                     if line.startswith('0::'))[3:]
+        root = Path('/sys/fs/cgroup').resolve()
+        cgroup = (root / entry.lstrip('/')).resolve()
+        if cgroup.is_relative_to(root):
+            status['cgroup'] = {}
+            for name in ('memory.max', 'memory.current', 'memory.peak'):
+                try:
+                    raw = (cgroup / name).read_text().strip()
+                    status['cgroup'][name] = int(raw) if raw.isdecimal() else raw
+                except OSError:
+                    pass
+            try:
+                status['cgroup']['memory.events'] = {
+                    name: int(value) for name, value in
+                    (line.split() for line in (cgroup / 'memory.events').read_text().splitlines())
+                }
+            except (OSError, ValueError):
+                pass
+    except (OSError, StopIteration):
+        pass
+    return status
+
+
+def compact_diagnostic(message: str, head: int = 2400, tail: int = 13600) -> str:
+    # rustc's long linker command can hide the real ld stderr *after*
+    # thousands of rlib paths. Retain both ends of each diagnostic.
+    if len(message) <= head + tail:
+        return message
+    return message[:head] + '\n[... omitted middle of diagnostic ...]\n' + message[-tail:]
+
+
+def single_threaded_mold_flags(env: dict[str, str]) -> list[str]:
+    if env.get('RUSTFLAGS') or env.get('CARGO_ENCODED_RUSTFLAGS'):
+        raise ValueError('targeted mold retry requires no preexisting Rust flags')
+    # Retain the repository Linux GNU linker selection, adding only the
+    # documented mold thread-count bound for this isolated build.
+    flags = ['-C', 'link-arg=-fuse-ld=mold', '-C', 'link-arg=-Wl,--thread-count=1']
+    env['CARGO_ENCODED_RUSTFLAGS'] = '\x1f'.join(flags)
+    return flags
+
+
 def run(command: list[str], cwd: Path, env: dict[str, str], stdout: Path, stderr: Path | None, workspace: Path) -> dict:
     start = time.monotonic()
     before = shutil.disk_usage(workspace).free
+    before_memory = memory_status()
     with stdout.open('wb') as log:
         # Cargo JSON and its stderr are separate; the actual test stdout
         # and stderr are captured together to retain a useful panic trace.
@@ -87,7 +141,8 @@ def run(command: list[str], cwd: Path, env: dict[str, str], stdout: Path, stderr
     return {'exit': code, 'elapsed_s': round(time.monotonic()-start, 3),
             # Linux ru_maxrss is KiB for the largest child, not aggregate.
             'max_child_rss_kib': resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
-            'disk_free_before': before, 'disk_free_after': shutil.disk_usage(workspace).free}
+            'disk_free_before': before, 'disk_free_after': shutil.disk_usage(workspace).free,
+            'memory_before': before_memory, 'memory_after': memory_status()}
 
 
 def receipt(diagnostics: Path, name: str, data: dict) -> None:
@@ -104,6 +159,15 @@ def build(args: argparse.Namespace, work: Path, diagnostics: Path) -> int:
     target = work / 'target'
     env = dict(os.environ, CARGO_TARGET_DIR=str(target), CARGO_BUILD_JOBS='1',
                CARGO_INCREMENTAL='0', CARGO_PROFILE_DEV_DEBUG='0')
+    link = {'mode': 'normal Cargo config'}
+    if args.mold_single_thread:
+        link = {'mode': 'explicit mold, single linker thread',
+                'rustflags': single_threaded_mold_flags(env),
+                'mold_version': subprocess.check_output(['mold', '--version'], text=True).strip()}
+        help_text = subprocess.check_output(['mold', '--help'], text=True)
+        if '--thread-count' not in help_text:
+            raise ValueError('installed mold does not advertise --thread-count')
+    print(json.dumps({'link':link,'memory_before':memory_status()}, indent=2), flush=True)
     log = diagnostics / 'cargo-build.jsonl'
     stderr = diagnostics / 'cargo-build.stderr.log'
     data = run([os.environ.get('CARGO', 'cargo'), 'test', '--offline', '-j1',
@@ -114,21 +178,38 @@ def build(args: argparse.Namespace, work: Path, diagnostics: Path) -> int:
               for item in messages if item.get('reason') == 'compiler-message'
               and item.get('message', {}).get('level') == 'error']
     data['compiler_error_count'] = len(errors)
+    data['link'] = link
+    before_events = data['memory_before'].get('cgroup', {}).get('memory.events', {})
+    after_events = data['memory_after'].get('cgroup', {}).get('memory.events', {})
+    if before_events and before_events.keys() == after_events.keys():
+        data['cgroup_event_delta'] = {k:after_events[k]-before_events[k] for k in before_events}
     with stderr.open(errors='replace') as stream:
         tail = ''.join(deque(stream, maxlen=60))
     # Keep the original raw files for diagnosis, while the compact
     # artifact and step output are each bounded for reliable retrieval.
-    compact = '\n'.join(message[:8000] for message in errors[:16]) + '\n' + tail[-24000:]
+    excerpts = [compact_diagnostic(message) for message in errors[:16]]
+    compact = '\n'.join(excerpts) + '\n' + tail[-24000:]
     (diagnostics / 'build-errors.log').write_text(compact)
     if data['exit'] == 0:
         try:
             executable = test_executable(messages, target, args.test_name)
             data['test_executable'] = executable.relative_to(work).as_posix()
             data['test_binary_sha256'] = digest(executable)
+            try:
+                comment = subprocess.run(['readelf', '-p', '.comment', str(executable)],
+                                         text=True, capture_output=True, timeout=10, check=False)
+                data['linker_comment'] = compact_diagnostic(comment.stdout, 500, 1000)
+                data['mold_comment_observed'] = comment.returncode == 0 and 'mold ' in comment.stdout
+            except (OSError, subprocess.TimeoutExpired):
+                data['mold_comment_observed'] = None
         except ValueError as error:
             data.update(exit=1, error=str(error))
     if data['exit'] != 0:
-        print(compact[-20000:])
+        # For the primary failure, always print the selected real tail,
+        # not merely the last N bytes of concatenated Cargo stderr.
+        if excerpts:
+            print(excerpts[0], flush=True)
+        print(tail[-6000:], flush=True)
     receipt(diagnostics, 'build', data)
     return 0 if data['exit'] == 0 else 1
 
@@ -164,6 +245,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work', type=Path, required=True)
     parser.add_argument('--stage', choices=['build', 'execute'], required=True)
+    parser.add_argument('--mold-single-thread', action='store_true',
+                        help='isolated link-resource diagnostic; retain actual guest test requirements')
     parser.add_argument('--test-name', default='duckdb-constructors')
     parser.add_argument('--required-case', default='constructors_match_the_official_worker')
     parser.add_argument('--min-passed', type=int, default=7)

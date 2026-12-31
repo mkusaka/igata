@@ -24,6 +24,28 @@ class TestDiagnostic(unittest.TestCase):
             other = target / 'other'; other.touch()
             with self.assertRaises(ValueError): check.test_executable([artifact(binary), artifact(other)], target, 'duckdb-constructors')
 
+    def test_long_link_note_keeps_real_tail(self):
+        # Synthetic diagnostic only: proves the parser does not lose the
+        # trailing linker explanation after thousands of input paths.
+        head = 'error: linking failed\nnote: cc '
+        tail = '\nnote: synthetic linker-specific tail marker\n'
+        message = head + ('fake-archive-path.rlib ' * 3000) + tail
+        excerpt = check.compact_diagnostic(message)
+        self.assertTrue(excerpt.startswith(head))
+        self.assertTrue(excerpt.endswith(tail))
+        self.assertIn('omitted middle', excerpt)
+        self.assertLess(len(excerpt), len(message))
+        self.assertEqual(check.compact_diagnostic('small diagnostic'), 'small diagnostic')
+
+    def test_explicit_mold_flags_keep_the_linker_and_reject_conflicts(self):
+        env = {}
+        flags = check.single_threaded_mold_flags(env)
+        self.assertEqual(flags, ['-C', 'link-arg=-fuse-ld=mold', '-C', 'link-arg=-Wl,--thread-count=1'])
+        self.assertEqual(env['CARGO_ENCODED_RUSTFLAGS'].split('\x1f'), flags)
+        for conflict in ('RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS'):
+            with self.assertRaises(ValueError):
+                check.single_threaded_mold_flags({conflict: '-C something-else'})
+
     def test_required_constructor_case_cannot_be_skipped(self):
         name = 'constructors_match_the_official_worker'
         summary = 'test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.1s\n'

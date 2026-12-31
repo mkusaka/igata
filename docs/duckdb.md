@@ -316,7 +316,11 @@ eight actual tests passed (zero failures). See
 That is an independent orchestration regression, not a reproduction of
 the unknown large-guest failure. No constructor fixture, generated
 behavior or acceptance requirement was weakened to get a passing test.
-The new full diagnostic run is required to identify the failed stage and
+The [full diagnostic job](https://github.com/mkusaka/igata/actions/runs/52983607918/job/164048531772) subsequently failed specifically during compile/link. Reference capture and source emission succeeded; the actual constructor test was not executed. Cargo returned 101 after 2270.516 s with one error (`linking with cc failed: exit status: 1`) and maximum child RSS 15,014,748 KiB. The old compact error renderer truncated the long linker command before its diagnostic tail; the selected linker and exact linker reason are unconfirmed, and RSS is not proof of an OOM. See [large link failure evidence](duckdb-diagnostics/large-link-failure.json).
+
+The next isolated Hosted variant retains the same pinned input, balanced generated source, split count and constructor comparison. It explicitly selects the existing Linux mold linker with `--thread-count=1` as a resource-bounded diagnostic (not a claimed root-cause fix). The runner now preserves both head and tail of long structured error messages, optional readable host/cgroup memory evidence and the exact test binary digest, and reports the linker `.comment` section when available. On a distinct actual small three-group constructor-host fixture, the local new diagnostic compiled/linked in 2.572 s, confirmed mold 3.1.0 in the binary, and executed all eight tests successfully; four synthetic parser controls passed. The previous large Hosted runner installed a different mold version (2.30.0); this small test is not large-link proof. See [single-thread link small receipt](duckdb-diagnostics/serial-mold-small-stage.json). The large constructor execution and SQL stage remain pending.
+
+A new full diagnostic run is still required to identify the exact linker outcome and
 specific error before claiming a fix.
 
 ## Checking the query entry points

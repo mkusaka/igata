@@ -1,0 +1,39 @@
+{
+  "scope": "actual large generated DuckDB constructor diagnostic compile/link failed before constructor execution",
+  "hosted": {
+    "run": 52983607918,
+    "job": 164048531772,
+    "conclusion": "failure",
+    "inspect_job": 164048532384,
+    "inspect_conclusion": "success",
+    "evidence_source": "actual decoded GitHub Actions raw job log and artifact metadata"
+  },
+  "stages": {
+    "prepare_compiler_reference": "success",
+    "capture_and_emit": "success",
+    "compile_link": "failure",
+    "execute": "skipped"
+  },
+  "build_exit": 101,
+  "compiler_error_count": 1,
+  "elapsed_s": 2270.516,
+  "max_child_rss_kib": 15014748,
+  "diagnostic": "error: linking with cc failed: exit status: 1",
+  "linker_stderr": "Unknown: old compact renderer kept only first 8 KiB of long rustc linker note, cutting off before actual linker stderr. No proof of OOM or actual selected linker. The runner installed mold 2.30.0+dfsg-1build1.",
+  "artifacts": [
+    {
+      "id": 18340885043,
+      "name": "duckdb-constructor-diagnostics",
+      "bytes": 3764,
+      "sha256": "ddfcd254a80f4e2fd3fd8c083430a1b46501345a55fab1e3834fb3943220d469"
+    },
+    {
+      "id": 18340415871,
+      "name": "duckdb-constructor-build-raw",
+      "bytes": 20650220,
+      "sha256": "294324458e98202a0a27075366ab8e18b10bc605ab965aafd08fabadf17fc466"
+    }
+  ],
+  "artifact_content": "Metadata only; raw archive contents not inspected.",
+  "next": "same pinned constructor oracle and balanced source, explicit mold with thread-count=1 as resource-bound diagnostic variant; retain diagnostic head/tail and optional readable memory/cgroup evidence, actual execute gate unchanged"
+}

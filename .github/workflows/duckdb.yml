@@ -122,7 +122,7 @@ jobs:
           bash scripts/duckdb-wasm-abi.sh --prepare-constructors "$RUNNER_TEMP/duckdb-constructors" \
             "$RUNNER_TEMP/duckdb-wasm-1.32.0.tgz" | tee "$RUNNER_TEMP/duckdb-prepare.log"
       - name: Compile and link the generated constructor test
-        run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage build
+        run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage build --mold-single-thread
       - name: Execute the actual constructor test binary
         run: python3 scripts/workloads/duckdb-constructor-check.py --work "$RUNNER_TEMP/duckdb-constructors" --stage execute
       - name: Preserve constructor stage diagnostics
