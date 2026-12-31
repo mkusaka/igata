@@ -1,0 +1,151 @@
+{
+  "status": "verified_independent_simd_float_pseudo_minmax",
+  "scope": "Standard f32x4/f64x2 pmin/pmax: select second on matching strict less comparison, otherwise exact first bits, for ordered ties and unordered NaN cases. Every valid output has unique full byte witness; opposite signed-zero tied pair retains left sign, arbitrary left NaN payload bits retained. Distinct from standard min/max and relaxed min/max; no native/emitted SIMD, fuel/frame/general compiler refinement.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fpmin",
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-fpmax"
+    ],
+    "interpretation": "pmin selects second iff rhs<lhs; pmax selects second iff lhs<rhs; otherwise keep the first, not the standard min/max NaN/sign-zero result relation."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    },
+    "verification/wasm_simd_float_unique.rs": {
+      "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_unique_evidence.json",
+  "base_verified_obligations": 418,
+  "observed_additional_logical_obligations": 7,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_pseudo_minmax.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_pseudo_minmax.rs"
+    ],
+    "sha256": "9392fe38602333e9bb81d8e2cb8c0783f6a554d5122320347c05010012836a9a",
+    "verified": 425,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "171a8de0b1c2bfe7198059b57e239d8d3ea03c4122149bb18b151a446defc0bb"
+  },
+  "negative_acceptance": "exit1 exactly five intended false postconditions, exact spans; no other error/rlimit/timeout",
+  "negative_intended_rejections_total": 5,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_pseudo_minmax_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_pseudo_minmax_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_pseudo_minmax_negative.rs"
+      ],
+      "sha256": "44f9a659edf381687d4a7ae39d16220e4df53b8e30a9ffc0fd421e9381c8dff7",
+      "verified": 425,
+      "errors": 5,
+      "exit": 1,
+      "log_sha256": "1e1d2e219eef86ede4872b17af3f40a66541c209f2509a5d95b12faefa2b37ee",
+      "intended_postconditions_rejected": 5,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_pseudo_strict_rhs_not_selected",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_unordered_pseudo_lane_changes_left",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_pseudo_vector_can_differ",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_pseudo_opposite_zero_changes_left",
+          "line": 20,
+          "column": 13
+        },
+        {
+          "function": "incorrect_pseudo_left_nan_changes_payload",
+          "line": 24,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

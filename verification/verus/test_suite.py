@@ -107,7 +107,8 @@ class Checks(unittest.TestCase):
     def test_named_w03_obligations_exact_source_and_spans(self):
         minima = {'w03_seed_frame_negative.rs': 4, 'w03_string_frame_negative.rs': 9,
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
-                  'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42}
+                  'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
+                  'w03_utf16_scalar_negative.rs': 23}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -191,6 +192,24 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError): checked_summary(0,projected,path,source,True,3)
         self.assertEqual(run_suite.expected_negative_functions(SOURCE,TEXT),
                          {name for _,name in run_suite.source_functions(TEXT) if name.startswith('incorrect_')})
+
+    def test_recorded_historical_w03_sidecar_receipt_only(self):
+        path=VERIFICATION/'w03_discriminant_sidecar_evidence.json'
+        data=path.read_bytes()
+        self.assertEqual(run_suite.sha(data),run_suite.HISTORICAL_W03_SIDECAR_SHA)
+        doc=json.loads(data)
+        self.assertTrue(run_suite.check_recorded_w03_sidecar(doc))
+        for mutation in [lambda d:d['source_sha256'].update({'unexpected.rs':'0'*64}),
+                         lambda d:d.update(actual_generated_producer_source='other'),
+                         lambda d:d['package_manifest']['artifacts'].update({'source.rs':'0'*64}),
+                         lambda d:d['source_free_directory'].append('producer.rs'),
+                         lambda d:d['verification']['auto_producer'].update(exit=1),
+                         lambda d:d['verification']['false_client'].update(raw_sha256='0'*64),
+                         lambda d:d['negative_client'].update(line=8),
+                         lambda d:d['negative_controls'].remove('modified_vir'),
+                         lambda d:d['final_hardened_package_checks'].update(stale_digest='accepted')]:
+            bad=copy.deepcopy(doc);mutation(bad)
+            self.assertFalse(run_suite.check_recorded_w03_sidecar(bad))
 
     def test_actual_receipt_versions_distinguish_known_schema(self):
         pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'

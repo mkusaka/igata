@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "classification": "verified exact-profile automatic executable contract overlay, producer export and source-free client proof; not full compilation proof",
+  "scope": "One historical already-compiled W03 emitted helper and one recognized signature/CFG/cardinality shape. Input tree checked; contract independently specified; proof-only wrapper, no ordinary runtime dependencies.",
+  "original_origin_manifest_sha256": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f",
+  "source_sha256": {
+    "generate_w03_discriminant.py": "8ffef5550dd85d28343bd68244ce430ca3b6ed4032ba28b2aa2f7fd25dc0d00e",
+    "test_w03_discriminant_generator.py": "9c778a660580be4e3c2dfad1b8f2845dfacfc1c23dc1b94ccec491e52bd6b5cd",
+    "bundle_w03_discriminant.py": "c736921955c3a54d90d5da93042944c9f05e3860792f5048208728e73cdf2b87",
+    "w03_discriminant_sidecar_consumer.rs": "f0deb87d4aea552e1dc43c330e027c33d3d8253740ea89b4f1660fb45389bc83",
+    "w03_discriminant_sidecar_consumer_negative.rs": "4e23fd491ea20e9d31ac6aaf3c2ba165463231a8cf3ca6d8dfaeb662a52a4986"
+  },
+  "parsed_generation_plan": {
+    "function": "discriminant",
+    "argument": "n",
+    "argument_type": "usize",
+    "result_type": "usize",
+    "ordered_bounds": [
+      256,
+      65536
+    ],
+    "returns": [
+      1,
+      2,
+      4
+    ],
+    "requires": "true (total on all usize)",
+    "ensures": "independent capacity policy",
+    "erases_to_fragment_sha256": "6c4fc9ae6487d0f0b1fc9c2114ce3d54a204c8bb18ce8b6f83bff7af62efe22d",
+    "profile": "historical W03 only",
+    "crate": "igata_w03_tag_proof",
+    "wasm_text_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "compiler_sha256": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+    "emitted_lib_sha256": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+    "producer_sha256": "9566b267e1815a2e55499a89702de3eaf464ec1156db89f97929cfb053492d0f",
+    "ordinary_crate_modified": false
+  },
+  "actual_generated_producer_source": "use vstd::prelude::*;\nverus! {\npub open spec fn tag_capacity(w: usize) -> nat {\n    if w==1 {256} else if w==2 {65536} else if w==4 {4294967296} else {0}\n}\npub open spec fn permitted(n:usize,w:usize) -> bool {\n    (w==1 || w==2 || w==4)\n      && (n as nat<=4294967296 ==> n as nat<=tag_capacity(w))\n      && (n as nat>4294967296 ==> w==4)\n      && (w>=2 ==> n as nat>tag_capacity(1))\n      && (w==4 ==> n as nat>tag_capacity(2))\n      && (forall|j:usize| (j==1||j==2||j==4) && j<w ==> n as nat>tag_capacity(j))\n}\npub proof fn classify(n:usize,w:usize)\n    requires permitted(n,w),\n    ensures w==(if n<=256 {1usize} else if n<=65536 {2usize} else {4usize}),\n{}\nfn discriminant(n: usize) -> (w: usize)\n    requires true,\n    ensures permitted(n,w),\n {\n    if n <= 256 {\n        1\n    } else if n <= 65536 {\n        2\n    } else {\n        4\n    }\n}\npub fn verified_tag_width(n:usize) -> (w:usize)\n    requires true,\n    ensures permitted(n,w),\n{ discriminant(n) }\n}\n",
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "verification": {
+    "auto_producer": {
+      "source": "producer.rs",
+      "source_sha256": "9566b267e1815a2e55499a89702de3eaf464ec1156db89f97929cfb053492d0f",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "--crate-name",
+        "igata_w03_tag_proof",
+        "--export",
+        "igata_w03_tag_proof.vir",
+        "--compile",
+        "-C",
+        "debuginfo=0",
+        "-o",
+        "libigata_w03_tag_proof.rlib",
+        "producer.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4302454784,
+      "min_ram_available": 8086110208,
+      "max_lane_bytes": 438272,
+      "elapsed_s": 1.704,
+      "raw_sha256": "3c25f41d00f776556053537ef13d1ade995c7cac38eb514a16183d9e78df62f1",
+      "summary": [
+        "verification results:: 3 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 3 verified, 0 errors\n"
+    },
+    "sourcefree_client": {
+      "source": "w03_discriminant_sidecar_consumer.rs",
+      "source_sha256": "f0deb87d4aea552e1dc43c330e027c33d3d8253740ea89b4f1660fb45389bc83",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "-L",
+        "dependency=.",
+        "--import",
+        "igata_w03_tag_proof=igata_w03_tag_proof.vir",
+        "--extern",
+        "igata_w03_tag_proof=libigata_w03_tag_proof.rlib",
+        "w03_discriminant_sidecar_consumer.rs"
+      ],
+      "exit": 0,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4302319616,
+      "min_ram_available": 8086810624,
+      "max_lane_bytes": 573440,
+      "elapsed_s": 1.632,
+      "raw_sha256": "eb489a3cdf1ba4a03ff3bd67b4faa07cde1814bf7fffb2e7cca399985d2f8959",
+      "summary": [
+        "verification results:: 2 verified, 0 errors"
+      ],
+      "errors": [],
+      "expected_exit": 0,
+      "raw_output": "verification results:: 2 verified, 0 errors\n"
+    },
+    "false_client": {
+      "source": "w03_discriminant_sidecar_consumer_negative.rs",
+      "source_sha256": "4e23fd491ea20e9d31ac6aaf3c2ba165463231a8cf3ca6d8dfaeb662a52a4986",
+      "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+      "args": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "-L",
+        "dependency=.",
+        "--import",
+        "igata_w03_tag_proof=igata_w03_tag_proof.vir",
+        "--extern",
+        "igata_w03_tag_proof=libigata_w03_tag_proof.rlib",
+        "w03_discriminant_sidecar_consumer_negative.rs"
+      ],
+      "exit": 1,
+      "guard": null,
+      "min_normal_free": 4510064640,
+      "min_tmp_free": 4302311424,
+      "min_ram_available": 8063012864,
+      "max_lane_bytes": 581632,
+      "elapsed_s": 0.895,
+      "raw_sha256": "e5fd984a0ad5c5c886ab2d12d6ff8658e5fd045312454e0f9c5677e2f4f06fb0",
+      "summary": [
+        "verification results:: 0 verified, 1 errors"
+      ],
+      "errors": [
+        "error: postcondition not satisfied",
+        "error: aborting due to 1 previous error"
+      ],
+      "expected_exit": 1,
+      "raw_output": "error: postcondition not satisfied\n  --> w03_discriminant_sidecar_consumer_negative.rs:7:13\n   |\n 7 |     ensures w==2,\n   |             ^^^^ failed this postcondition\n...\n11 |     w\n   |     - at the end of the function body\n\nverification results:: 0 verified, 1 errors\nerror: aborting due to 1 previous error\n\n"
+    }
+  },
+  "package_manifest_sha256": "b2451692e50d158fec123581c77731424f2c58e17350704eb3651b681c15276b",
+  "package_manifest": {
+    "schema": 1,
+    "crate": "igata_w03_tag_proof",
+    "origin_sha256": "78cc69332219a52e561e3eb8e4fe74cc29798f3b30c0161145799deeb81ad40f",
+    "generated_lib_sha256": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+    "producer_sha256": "9566b267e1815a2e55499a89702de3eaf464ec1156db89f97929cfb053492d0f",
+    "wasm_text_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+    "artifacts": {
+      "igata_w03_tag_proof.vir": "a79b26791544b0158e7bb6ad6e4694eacaa615112067f3ffb50914388b120494",
+      "libigata_w03_tag_proof.rlib": "fdd5685745bc3a655eebedb42863e866e5cc616feb37356ecc2d426fd099782d"
+    }
+  },
+  "artifact_byte_sizes": {
+    "igata_w03_tag_proof.vir": 17333,
+    "libigata_w03_tag_proof.rlib": 28856
+  },
+  "source_free_directory": [
+    "igata_w03_tag_proof.vir",
+    "libigata_w03_tag_proof.rlib",
+    "w03_discriminant_sidecar_consumer.rs",
+    "w03_discriminant_sidecar_consumer_negative.rs"
+  ],
+  "consumer_input_unchanged_before_after": true,
+  "negative_controls": [
+    "stale_emitted_identity",
+    "changed_input_type",
+    "extra_body_statement",
+    "changed_threshold",
+    "extra_function",
+    "different_identifier_same_shape",
+    "stale_bundle_identity",
+    "modified_vir",
+    "extra_source",
+    "different_producer_with_own_digest"
+  ],
+  "final_hardened_package_checks": {
+    "exact_prior_manifest_and_all_four_client_files_unchanged": true,
+    "stale_digest": "stale proof identity",
+    "modified_vir": "modified proof artifact",
+    "extra_source": "unexpected bundle contents",
+    "different_producer_even_with_its_own_digest": "wrong producer profile"
+  },
+  "negative_client": {
+    "name": "incorrect_consumer_256_requires_two_bytes",
+    "line": 7,
+    "column": 13
+  },
+  "separate_ordinary_evidence": {
+    "historical_assertions": 26,
+    "executable_sha256": "a608e2b5a6a1da7c333a2f83a6d70c983169a8fe8fd19d8dc5095fc0a851ce41",
+    "ordinary_crate_mutated": false,
+    "new_ordinary_build": false
+  },
+  "guard_scope": "One verifier subprocess group at a time, read-only existing toolchain, finite 90s stage cap, sampled free workspace/tmpfs/RAM and test-directory allocated-byte cap. No new ordinary Cargo build."
+}

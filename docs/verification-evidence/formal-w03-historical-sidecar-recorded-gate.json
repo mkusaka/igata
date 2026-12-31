@@ -1,0 +1,19 @@
+{
+  "classification": "recorded_historical_source_free_sidecar_receipt_registry_not_fresh_solver",
+  "receipt_sha256": "bb64e86ccd97692a0375a753ff01191c38380ea3ee3aa324c32535d8222e9ef4",
+  "registry_scope": "Immutable exact historical source/producer/package/raw diagnostic receipt and explicit ten negative controls; no binary artifact supplied to this registry, no producer/export/client solver rerun or ordinary Cargo case. Actual historical proof counts remain separate.",
+  "actual_synthetic_parser_tests": {
+    "command": [
+      "python3",
+      "-B",
+      "verification/verus/test_suite.py"
+    ],
+    "passed": 20,
+    "failed": 0,
+    "elapsed_seconds": 0.03,
+    "exit": 0,
+    "registry_sha256": "3c833bf7fc398a395cdbaa47a4bb2137b242f4eb4903a122b2ab2005a75d60a1",
+    "test_suite_sha256": "3d4a891302bc050a77d7d57d7f7fb573eb488273875a86f451e9d63412f7b9e8",
+    "negative_controls": "Unknown source, changed producer, extra bundle artifact/source, failed producer, wrong negative raw digest/span, missing mutation and stale identity response reject."
+  }
+}

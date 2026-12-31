@@ -100,6 +100,12 @@ NAMED_NEGATIVE_SOURCES = {
         ('embedded_nul_terminates_the_text', 18, 13),
         ('empty_text_includes_a_nul_terminator', 32, 13),
     )),
+    'w03_utf16_scalar_negative.rs': ('afef36ee6e0fb73e992de8e90ae1f471681b0db60de8df6790c999bbcf885c7a', (
+        ('incorrect_supplementary_is_one_unit', 8, 13),
+        ('incorrect_reverse_order_decodes', 12, 13),
+        ('incorrect_lone_high_is_a_scalar', 16, 13),
+        ('incorrect_post_surrogate_bmp_is_two_units', 20, 13),
+    )),
     'w03_argument_list_negative.rs': ('0f5953e74dd50d86b7337fb40504a1a65be709384f63fbdabc1e9077d0d45292', (
         ('incorrect_outer_counts_utf8_bytes', 36, 13),
         ('incorrect_inner_counts_scalars', 42, 13),
@@ -676,6 +682,63 @@ def matching_temporal_receipt(prefix: str, data: dict) -> tuple[dict, str]:
     raise ValueError('no tracked temporal receipt matches exact source and proof hashes')
 
 
+# Recorded historic sidecar evidence is distinct from the live artifact and
+# ordinary Cargo registry: the historical generated guest is not supplied in
+# CI and is never silently replaced or regenerated here.
+HISTORICAL_W03_SIDECAR_SHA = 'bb64e86ccd97692a0375a753ff01191c38380ea3ee3aa324c32535d8222e9ef4'
+HISTORICAL_W03_SIDECAR_SOURCES = {'generate_w03_discriminant.py': '8ffef5550dd85d28343bd68244ce430ca3b6ed4032ba28b2aa2f7fd25dc0d00e', 'test_w03_discriminant_generator.py': '9c778a660580be4e3c2dfad1b8f2845dfacfc1c23dc1b94ccec491e52bd6b5cd', 'bundle_w03_discriminant.py': 'c736921955c3a54d90d5da93042944c9f05e3860792f5048208728e73cdf2b87', 'w03_discriminant_sidecar_consumer.rs': 'f0deb87d4aea552e1dc43c330e027c33d3d8253740ea89b4f1660fb45389bc83', 'w03_discriminant_sidecar_consumer_negative.rs': '4e23fd491ea20e9d31ac6aaf3c2ba165463231a8cf3ca6d8dfaeb662a52a4986'}
+
+
+def check_recorded_w03_sidecar(doc: dict) -> bool:
+    try:
+        if doc['source_sha256'] != HISTORICAL_W03_SIDECAR_SOURCES:
+            return False
+        if any(sha((VERIFICATION/name).read_bytes()) != digest for name,digest in HISTORICAL_W03_SIDECAR_SOURCES.items()):
+            return False
+        origin = sha((VERIFICATION/'w03_discriminant_origin.json').read_bytes())
+        manifest = doc['package_manifest']
+        if (doc['original_origin_manifest_sha256'] != origin or manifest['origin_sha256'] != origin
+                or manifest['crate'] != 'igata_w03_tag_proof'
+                or manifest['generated_lib_sha256'] != '943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84'
+                or sha(doc['actual_generated_producer_source'].encode()) != manifest['producer_sha256']
+                or manifest['producer_sha256'] != '9566b267e1815a2e55499a89702de3eaf464ec1156db89f97929cfb053492d0f'
+                or sha((json.dumps(manifest,indent=2)+'\n').encode()) != doc['package_manifest_sha256']
+                or doc['package_manifest_sha256'] != 'b2451692e50d158fec123581c77731424f2c58e17350704eb3651b681c15276b'
+                or set(manifest['artifacts']) != {'igata_w03_tag_proof.vir','libigata_w03_tag_proof.rlib'}
+                or set(doc['source_free_directory']) != set(manifest['artifacts']) | {'w03_discriminant_sidecar_consumer.rs','w03_discriminant_sidecar_consumer_negative.rs'}
+                or not doc['consumer_input_unchanged_before_after']):
+            return False
+        results=doc['verification']
+        if set(results) != {'auto_producer','sourcefree_client','false_client'}:
+            return False
+        specs=[('auto_producer',3,0,0,manifest['producer_sha256']),
+               ('sourcefree_client',2,0,0,HISTORICAL_W03_SIDECAR_SOURCES['w03_discriminant_sidecar_consumer.rs']),
+               ('false_client',0,1,1,HISTORICAL_W03_SIDECAR_SOURCES['w03_discriminant_sidecar_consumer_negative.rs'])]
+        for name,verified,errors,exit_code,digest in specs:
+            a=results[name];raw=a['raw_output']
+            if (a['source_sha256'] != digest or sha(raw.encode()) != a['raw_sha256']
+                    or SUMMARY.findall(raw) != [(str(verified),str(errors))] or a['exit'] != exit_code
+                    or a['guard'] is not None):
+                return False
+            categories=[e for e in ERROR.findall(raw) if not e.startswith('aborting due to ')]
+            if categories != (['postcondition not satisfied'] if errors else []):
+                return False
+            if errors and (LOCATION.findall(raw) != [('w03_discriminant_sidecar_consumer_negative.rs','7','13')]
+                           or 'failed this postcondition' not in raw):
+                return False
+        if doc['negative_client'] != {'name':'incorrect_consumer_256_requires_two_bytes','line':7,'column':13}:
+            return False
+        if set(doc['negative_controls']) != {'stale_emitted_identity','changed_input_type','extra_body_statement','changed_threshold','extra_function','different_identifier_same_shape','stale_bundle_identity','modified_vir','extra_source','different_producer_with_own_digest'}:
+            return False
+        hardened=doc['final_hardened_package_checks']
+        return (hardened['exact_prior_manifest_and_all_four_client_files_unchanged'] is True
+                and hardened['stale_digest']=='stale proof identity' and hardened['modified_vir']=='modified proof artifact'
+                and hardened['extra_source']=='unexpected bundle contents'
+                and hardened['different_producer_even_with_its_own_digest']=='wrong producer profile')
+    except (KeyError, ValueError, TypeError, OSError, AttributeError):
+        return False
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -740,6 +803,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_unique_ordinary.rs', 423, [(VERIFICATION / 'wasm_simd_float_unique_ordinary_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_misc_whole.rs', 430, [(VERIFICATION / 'wasm_simd_float_misc_whole_basic_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge.rs', 433, [(VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge_negative.rs', 1)]),
+        (VERIFICATION / 'wasm_simd_float_pseudo_minmax.rs', 425, [(VERIFICATION / 'wasm_simd_float_pseudo_minmax_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
@@ -753,6 +817,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_utf8_scalar.rs', 18, [(VERIFICATION / 'w03_utf8_scalar_negative.rs', 4)]),
         (VERIFICATION / 'w03_utf8_text.rs', 35, [(VERIFICATION / 'w03_utf8_text_negative.rs', 3)]),
         (VERIFICATION / 'w03_argument_list.rs', 42, [(VERIFICATION / 'w03_argument_list_negative.rs', 3)]),
+        (VERIFICATION / 'w03_utf16_scalar.rs', 23, [(VERIFICATION / 'w03_utf16_scalar_negative.rs', 4)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -776,7 +841,13 @@ def proof_suite(args: argparse.Namespace) -> int:
     total_negatives = sum(sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) for path in negatives)
     if len(negatives) < 12 or total_negatives < MIN_NEGATIVE_OBLIGATIONS:
         raise ValueError('missing registered negative source files or obligations')
-    success = True
+    sidecar_path = VERIFICATION/'w03_discriminant_sidecar_evidence.json'
+    sidecar_bytes = sidecar_path.read_bytes()
+    sidecar_ok = sha(sidecar_bytes) == HISTORICAL_W03_SIDECAR_SHA and check_recorded_w03_sidecar(json.loads(sidecar_bytes))
+    receipt['recorded_historical_sidecars'] = {'w03_discriminant': {
+        'scope':'historical producer/export and source-free consumer recorded receipt; artifacts not rebuilt, not a live solver/ordinary run',
+        'receipt_sha256':sha(sidecar_bytes), 'status':'recorded_receipt_pass' if sidecar_ok else 'fail'}}
+    success = sidecar_ok
     # Source files always run, including a failing positive model. Each
     # negative requires its corresponding independent model and exact location.
     pending_positive = VERIFICATION / 'optimizer_pending.rs'
