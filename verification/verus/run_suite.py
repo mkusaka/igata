@@ -100,7 +100,17 @@ NAMED_NEGATIVE_SOURCES = {
         ('embedded_nul_terminates_the_text', 18, 13),
         ('empty_text_includes_a_nul_terminator', 32, 13),
     )),
+    'w03_argument_list_negative.rs': ('0f5953e74dd50d86b7337fb40504a1a65be709384f63fbdabc1e9077d0d45292', (
+        ('incorrect_outer_counts_utf8_bytes', 36, 13),
+        ('incorrect_inner_counts_scalars', 42, 13),
+        ('incorrect_overlap_is_admissible', 51, 13),
+    )),
 }
+# Only this pinned source contains two true auxiliary witness proofs. Their
+# actual 44 verified obligations include both helpers, versus 42 positive
+# obligations in the independent model. Neither helper may be rejected.
+NAMED_NEGATIVE_WITNESSES = {'w03_argument_list_negative.rs': {'planned_one_is_valid', 'checked_element'}}
+NAMED_NEGATIVE_MINIMA = {'w03_argument_list_negative.rs': 44}
 
 
 def sha(data: bytes) -> str:
@@ -122,10 +132,12 @@ def expected_negative_functions(target: Path, source: str) -> set[str]:
         return {name for _, name in functions if name.startswith('incorrect_')}
     digest, spans = pinned
     expected = {name for name, _, _ in spans}
+    witnesses = NAMED_NEGATIVE_WITNESSES.get(target.name, set())
+    admitted = expected | witnesses
     actual = [name for _, name in functions]
     if (target.resolve() != (VERIFICATION / target.name).resolve()
-            or sha(source.encode()) != digest or len(actual) != len(expected)
-            or set(actual) != expected or len(spans) != len(expected)):
+            or sha(source.encode()) != digest or len(actual) != len(admitted)
+            or set(actual) != admitted or len(spans) != len(expected) or expected & witnesses):
         raise ValueError('exact named negative source identity or obligation mismatch: ' + target.name)
     return expected
 
@@ -144,7 +156,8 @@ def checked_summary(code: int, log: str, target: Path, source: str,
     functions = source_functions(source)
     expected = expected_negative_functions(target, source)
     named_spans = {name: (line, col) for name, line, col in NAMED_NEGATIVE_SOURCES.get(target.name, ('', ()))[1]}
-    if not expected or code != 1 or errors != len(expected) or verified < minimum:
+    negative_minimum = max(minimum, NAMED_NEGATIVE_MINIMA.get(target.name, minimum))
+    if not expected or code != 1 or errors != len(expected) or verified < negative_minimum:
         raise ValueError('expected exact negative proof count and source obligations')
     failed = []
     for i, error in enumerate(diagnostics):
@@ -707,6 +720,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_integral_whole.rs', 447, [(VERIFICATION / 'wasm_simd_float_integral_whole_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_int_convert.rs', 457, [(VERIFICATION / 'wasm_simd_float_int_convert_negative.rs', 6)]),
+        (VERIFICATION / 'wasm_simd_float_width.rs', 454, [(VERIFICATION / 'wasm_simd_float_width_negative.rs', 6)]),
         (VERIFICATION / 'wasm_simd_float_sqrt.rs', 409, [(VERIFICATION / 'wasm_simd_float_sqrt_basic_negative.rs', 4)]),
         (VERIFICATION / 'wasm_simd_float_sqrt_ordinary.rs', 414, [(VERIFICATION / 'wasm_simd_float_sqrt_ordinary_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_sqrt_whole.rs', 422, [(VERIFICATION / 'wasm_simd_float_sqrt_whole_negative.rs', 4)]),
@@ -715,6 +729,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'w03_child_memories.rs', 13, [(VERIFICATION / 'w03_child_memories_negative.rs', 3)]),
         (VERIFICATION / 'w03_utf8_scalar.rs', 18, [(VERIFICATION / 'w03_utf8_scalar_negative.rs', 4)]),
         (VERIFICATION / 'w03_utf8_text.rs', 35, [(VERIFICATION / 'w03_utf8_text_negative.rs', 3)]),
+        (VERIFICATION / 'w03_argument_list.rs', 42, [(VERIFICATION / 'w03_argument_list_negative.rs', 3)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),

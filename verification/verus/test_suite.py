@@ -107,7 +107,7 @@ class Checks(unittest.TestCase):
     def test_named_w03_obligations_exact_source_and_spans(self):
         minima = {'w03_seed_frame_negative.rs': 4, 'w03_string_frame_negative.rs': 9,
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
-                  'w03_utf8_text_negative.rs': 35}
+                  'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -136,7 +136,9 @@ class Checks(unittest.TestCase):
                 self.assertEqual(got['expected_rejections'], sorted(expected))
                 blocks = [f'error: postcondition not satisfied\n --> {path}:{line}:{col}\nfailed this postcondition\n'
                           for _, line, col in spans]
-                summary = f'verification results:: {minimum} verified, {len(spans)} errors\n'
+                negative_verified = run_suite.NAMED_NEGATIVE_MINIMA.get(filename, minimum)
+                self.assertEqual(got['verified'], negative_verified)
+                summary = f'verification results:: {negative_verified} verified, {len(spans)} errors\n'
                 good = ''.join(blocks) + summary
                 self.assertEqual(checked_summary(1, good, path, source, True, minimum)['expected_rejections'], sorted(expected))
                 # Corrupt source identity, source name, count, primary span,
@@ -153,9 +155,15 @@ class Checks(unittest.TestCase):
                             blocks[0]+''.join(blocks[:-1])+summary,
                             ''.join(blocks[:-1])+summary,
                             good.replace(f'{len(spans)} errors', f'{len(spans)-1} errors'),
-                            good.replace(f'{minimum} verified', f'{minimum-1} verified')]:
+                            good.replace(f'{negative_verified} verified', f'{negative_verified-1} verified')]:
                     with self.assertRaises(ValueError): checked_summary(1, bad, path, source, True, minimum)
                 with self.assertRaises(ValueError): checked_summary(0, good, path, source, True, minimum)
+                if filename == 'w03_argument_list_negative.rs':
+                    witnesses = run_suite.NAMED_NEGATIVE_WITNESSES[filename]
+                    self.assertEqual(witnesses, {'planned_one_is_valid', 'checked_element'})
+                    helper_line = next(i for i, name in run_suite.source_functions(source) if name == 'checked_element')
+                    bad_witness = good.replace(f':{line}:{col}\n', f':{helper_line+1}:{col}\n', 1)
+                    with self.assertRaises(ValueError): checked_summary(1, bad_witness, path, source, True, minimum)
         self.assertEqual(run_suite.expected_negative_functions(SOURCE, TEXT),
                          {name for _, name in run_suite.source_functions(TEXT) if name.startswith('incorrect_')})
 

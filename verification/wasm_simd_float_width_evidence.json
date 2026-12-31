@@ -1,0 +1,172 @@
+{
+  "status": "verified_independent_simd_float_width_conversion",
+  "scope": "Standard f64x2.promote_low_f32x4 and f32x4.demote_f64x2_zero. Admissible rounded lane relation, deterministic or non-NaN two low inputs unique whole 16-byte output, high ignored on promote and positive-zero upper words on demote, finite low promote-demote exact bits including signed zeros. Ordinary NaN relation admits multiple results; no native/emitted SIMD, frame, fuel, full compiler claim.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_conversion.rs": {
+      "sha256": "2ef3992ddca9091b16efe6b4a6b1345ce29497783e308ff2d6a4742a681aec9b"
+    },
+    "verification/wasm_float_integral.rs": {
+      "sha256": "a9d12efdbd3b055667fb9a04c92a5a731b2125cd3c19642a61a1a0d77042ee8a"
+    },
+    "verification/wasm_simd_float_integral.rs": {
+      "sha256": "bad3eabb471fa9237b1e08c7cc415ad1cef4eda03d00add293768ab4bc84c834"
+    },
+    "verification/wasm_simd_float_integral_whole.rs": {
+      "sha256": "64405ef9f87c762cc629fd940ae77df650751816d87586cf07862eea17d2f0f6"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_integral_whole_evidence.json",
+  "base_verified_obligations": 447,
+  "observed_additional_logical_obligations": 7,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "16f20e2d64d8c5968f90d131166163ac5812263fba89cc89194e4ec3af09b10c",
+      "log_sha256": "b3ee57760bac018210f1ceeea0c796fbaf82dad681d14ba64c6c1c308ddc8183",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_width.rs"
+      ],
+      "exit": 1,
+      "verified": null,
+      "error": "E0425 missing signed_infinity import; no solver verification",
+      "correction": "one exact import line added; mathematical definitions/contracts unchanged"
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_width.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_width.rs"
+    ],
+    "sha256": "22c2af2244b41ef9113e287c6abc81312658303c72b7bfc6ba697ea34ec20667",
+    "verified": 454,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "8c61afbdfaabfb794ac83b79d147f9353cd532b970b0206b5254f04bc3ef2137"
+  },
+  "negative_acceptance": "exit 1, exactly six intended postconditions at source spans, no unrelated errors, rlimit/timeout/unknown rejected",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_width_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_width_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_width_negative.rs"
+      ],
+      "sha256": "42544007e8ed9530a2a78e8893ec3a176891e058d1c1424ff3074c1bb74855a0",
+      "verified": 454,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "650d449d21067f22364fca87b40f21b0a5e3534700f01763b6291fe17d2902d1",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_width_nan_changes_format",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_demote_upper_nonzero",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_promote_low_reads_upper",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_deterministic_width_can_differ",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_ordinary_non_nan_width_can_differ",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "function": "incorrect_finite_width_roundtrip_changes_low_bits",
+          "line": 35,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

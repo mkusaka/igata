@@ -1,0 +1,45 @@
+{
+  "status": "named_w03_list_registry_parser_checked_not_solver_replayed",
+  "previous_correction": "formal-w03-negative-registry-correction.json",
+  "scope": "Only exact named mathematical negative-source acceptance registry and synthetic parser controls; actual independent proof source and prior failed negative preflight receipts preserved. No new native/runtime, aggregate solver, or ordinary execution.",
+  "exact_list_source_evidence_sha256": "86a9a93c83a1bdd7524eac9964620bb86ec7cf85ee61bf3e212414f92347b34f",
+  "previous_failed_controls_sha256": "0ef767fe1200b36c2f40e3f5bcf13d5bad6c9e37dcff025df989ffb99d95924c",
+  "negative_source_sha256": "0f5953e74dd50d86b7337fb40504a1a65be709384f63fbdabc1e9077d0d45292",
+  "positive_minimum": 42,
+  "negative_minimum": 44,
+  "only_expected_negative_spans": [
+    {
+      "name": "incorrect_outer_counts_utf8_bytes",
+      "line": 36,
+      "column": 13
+    },
+    {
+      "name": "incorrect_inner_counts_scalars",
+      "line": 42,
+      "column": 13
+    },
+    {
+      "name": "incorrect_overlap_is_admissible",
+      "line": 51,
+      "column": 13
+    }
+  ],
+  "only_true_witness_helpers": [
+    "planned_one_is_valid",
+    "checked_element"
+  ],
+  "parser_control": {
+    "command": [
+      "python3",
+      "-B",
+      "verification/verus/test_suite.py"
+    ],
+    "passed": 18,
+    "failed": 0,
+    "elapsed_seconds": 0.026,
+    "exit": 0,
+    "registry_sha256": "73e234255b7fe837160d2fc321504218e2738652a6a1d74d857186f575a4bac9",
+    "test_suite_sha256": "cc9bdd3787e6e4fe85460bb6fe2c083d7502702bacba76e7076eb77c61d1e4e8",
+    "note": "As before, all exact historical F raw/source digests checked, only primary path spelling projected for parser testing. New exact pinned source allows two specifically named true helpers; failures in either helper, missing/duplicate/wrong count/span or unrelated diagnostics fail closed."
+  }
+}

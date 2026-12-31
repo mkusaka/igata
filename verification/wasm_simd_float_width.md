@@ -1,0 +1,5 @@
+# Independent standard SIMD float-width conversion
+
+For f64x2 promote-low, only the first two input f32 lanes determine the output. For f32x4 demote-zero, the first two lanes satisfy the scalar width rounding relation and the upper two lanes are positive-zero encodings. A total witness is admissible for both profiles; byte extensionality gives whole-vector uniqueness in the deterministic profile or when both relevant input lanes are non-NaN. The finite low promote-demote roundtrip preserves exact low binary32 bits (including signed zero), and zeroes the upper two words. No uniqueness is asserted for ordinary NaN choices.
+
+Pinned Verus: 454/0 positive (447 base obligations rechecked, seven additional), 454/6 with exactly six intended false postconditions and zero unrelated errors. The initial missing-import compile failure is preserved by source/log digests, not counted as a solver result; only the exact import was corrected. No actual emitter/native/frame/fuel or general compiler-correctness claim.

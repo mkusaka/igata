@@ -1,0 +1,95 @@
+{
+  "status": "actual_post_seed_large_google_sql_and_engine_success",
+  "checkout_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "workflow_run_id": 53020648458,
+  "source_files": {
+    "scripts/googlesql.sh": {
+      "git_blob_sha256": "91387f885b473130203e0cd93ec58100504980cdcfbf7d690cbcced51537997a",
+      "content_sha256": "73ceb794a65f8364e19f56821954eddbb9ca1758b487967d6815830d4cd93265",
+      "utf8_bytes": 27781
+    },
+    "scripts/engine.sh": {
+      "git_blob_sha256": "26cb25d50994abdc33bdf0fb88ea02191a54083db52a3253ef6810cb4ea4dcf0",
+      "content_sha256": "2ff24373ac65a8f2b442e1f21f71e0b863e374dae8f5c2eb07147e044d237a95",
+      "utf8_bytes": 1597
+    },
+    "Cargo.lock": {
+      "git_blob_sha256": "672174c902e7f5b55fc512ac32907813ebe04a9acec500184e870ac4daaef37b",
+      "content_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+      "utf8_bytes": 9568
+    },
+    "scripts/workloads/googlesql_deps.lock": {
+      "git_blob_sha256": "4e6a78c0d5001e536c511bc13501ee211e2466d3e409ca27504dcef30e9113df",
+      "content_sha256": "da23858825601d62f7dcbd42515e2943bc15f8abefa3c2bfe4458a7cc379673f",
+      "utf8_bytes": 56137
+    },
+    "scripts/workloads/engine.rs": {
+      "git_blob_sha256": "9e92237343198ddef644a04f2410bacefb7aa796a963fac80ea1b9e6c9eda9d9",
+      "content_sha256": "39e72bdefc16271adb935c46a8c7da456e0bd07c95db0b92f13f21a07f80fc16",
+      "utf8_bytes": 1111
+    },
+    "scripts/workloads/engine.js": {
+      "git_blob_sha256": "5282235b3e15214c18d0d57afe8fda7815bc9d155c03c93f4920a8fd2b62262d",
+      "content_sha256": "06ac8cf6009ab06b3d8234aaea9282bc80939cea1b1cb9b56eb52622e00d0dda",
+      "utf8_bytes": 495
+    }
+  },
+  "source_file_crosscheck": "Exact tree ee53daaaab2d646d2a2c15270105c934fee05b2f6e16c748793f7ed492b5b9ef, script and lock digests match earlier separately recorded source pins.",
+  "runner": {
+    "image": "ubuntu-26.04",
+    "version": "20261220.41.1",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "host": "x86_64-unknown-linux-gnu",
+    "source": "actual decoded official job logs"
+  },
+  "googlesql": {
+    "job_id": 164172875323,
+    "conclusion": "success",
+    "command": "IGATA_LARGE_JOBS=2 bash scripts/googlesql.sh",
+    "decoded_job_log_sha256": "16bcc14734a56eba6c56c0dcfde3b60575d497e8409625d6d7abdb6360fa9cbd",
+    "test_results": {
+      "lib": {
+        "total": 284,
+        "passed": 280,
+        "failed": 0,
+        "ignored": 4,
+        "elapsed_seconds": 767.08
+      },
+      "same_generated_prepared_plan_timing": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 283,
+        "elapsed_seconds": 2.7
+      },
+      "same_generated_native_projection_timing": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "filtered": 283,
+        "elapsed_seconds": 3.19
+      }
+    },
+    "env_observed": {
+      "IGATA_SQL_TIMINGS": "1",
+      "IGATA_SQL_PARSER_TIMINGS": "0",
+      "IGATA_SQL_OPENDP": "not in logged environment; same script defaults to 0"
+    },
+    "scope": "Default script success; separately scoped prior opt-in OpenDP result is not current run. Four ignored tests not counted as passing. CLI gates reached in the fail-closed successful script; actual separate CLI stdout is not asserted."
+  },
+  "engine": {
+    "job_id": 164172874966,
+    "conclusion": "success",
+    "command": "IGATA_LARGE_JOBS=2 bash scripts/engine.sh",
+    "decoded_job_log_sha256": "44c9280c30619084a696a59b4d4ce1ea253114cbd735148570fc02d78633a4f8",
+    "test_name": "evaluates_source_during_initialization",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "elapsed_seconds": 1.47
+  },
+  "artifact_metadata": {
+    "returned_artifacts": 0
+  },
+  "scope": "Independent read-only official completed job statuses/log summaries and exact known adopted source tree identity. No new execution, no artifact content or CLI output inferred, no broader workload, performance or later-source acceptance."
+}
