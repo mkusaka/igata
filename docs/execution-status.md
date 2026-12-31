@@ -440,10 +440,22 @@ The upstream Verus-TLA library pin ff97d67 (0.1.2 source) independently
 verified 145 obligations with zero errors under the same pinned Verus
 and `--no-cheating`, preserving all eight exact upstream blob identities
 and source SHA-256s. See [the upstream receipt](../verification/tla/upstream_initial_evidence.json).
-This verifies the upstream logical library's own obligations only, not
-any Igata transition mapping or temporal safety/liveness property.
-Those protocol and implementation refinement proofs remain open; no
-ordinary Cargo dependency is added.
+The upstream result alone verifies the logical library's own obligations.
+The separate actual-mapped abstract worker protocol at dd89754a on the
+exact pinned `worker.in` and `runtime.rs` bytes then verified 153
+obligations (145 upstream plus 8 Igata) under the same Verus
+`--no-cheating`. Six false temporal properties each rejected their
+intended postcondition (153 verified, six errors, exit 1): cancellation
+priority, fuel on canceled tick, notification/publication order,
+duplicate publication, consuming before publication, and unconditional
+notification progress. See [the protocol receipt](../verification/tla/worker_initial_evidence.json).
+The conditional pending-notification progress theorem requires explicit
+weak fairness and enabled transition, while the negative control shows
+progress without fairness cannot be inferred. This is an abstract
+worker safety/liveness cut, not native lock/thread/waker scheduling,
+actual runtime refinement, host progress or shared atomic wait/notify.
+Those separate obligations remain open; no ordinary Cargo dependency
+is added.
 
 The exact emitted fuel-batched countdown at 9c0d0df inserts
 proof-only outer decreasing-state and inner iterator invariants that
@@ -600,6 +612,23 @@ countdown negative hides an already-defined expression to stay within
 the verifier resource limit without changing the false postcondition or
 assuming its result. Actual emitted bitcount/select, narrow/full memory
 width contracts and generic lowering remain open.
+
+A dedicated [formal-verus workflow](../.github/workflows/formal-verus.yml)
+now registers all current source proof/negative files, actual artifact
+and optimizer/helper proof cuts, the upstream temporal library and
+abstract worker proof. It uses the exact pinned official Verus zip and
+isolated Rust1.100.1 environment, a distinct workflow/ref group, and
+separate stable ordinary Cargo artifact-consumer checks. Negative
+source diagnostics must identify the exact intended postconditions;
+timeouts, missing or unregistered cases and failures are rejected while
+other independent checks continue. The strict parser passed three
+synthetic controls and an actual source negative (previous model101/1;
+not a proof of the current entire suite). The existing exact memory
+helper artifact also passed 21 ordinary byte/window/roundtrip cases with
+unchanged generated hashes; see the [ordinary receipt](../verification/memory_helpers_ordinary_initial_evidence.json).
+This adds a reproducible combined Hosted gate, not a new successful
+whole-suite run. The first exact Hosted solver and ordinary results at
+this revision must be recorded separately from local slice histories.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

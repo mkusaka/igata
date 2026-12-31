@@ -440,3 +440,49 @@ Do not start multiple memory-intensive verification/build workloads on a
 constrained machine. Install a pinned verifier/toolchain separately, record
 available capacity, and schedule solver jobs alongside tests rather than
 turning resource failures into coverage claims.
+
+## Registered Verus Hosted reruns
+
+The independent source model and current actual-artifact proof runners
+also have a dedicated `formal-verus` workflow. It builds the ordinary
+compiler with stable Rust, then downloads the official Verus release
+0.2026.12.27.fb52791 and checks its archive SHA-256
+`5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75`.
+The isolated proof compiler uses Rust 1.100.1 x86-64; the ordinary Cargo
+consumer step uses the standard stable toolchain, not the proof toolchain.
+The workflow has a distinct ref-level concurrency group and readonly
+repository permissions; its automatic runs do not supersede Kani or
+DuckDB, and manual runs are independent.
+
+`verification/verus/run_suite.py` enumerates all accepted source negative
+files and registered actual-artifact harnesses. A source negative must
+reject exactly its intended `incorrect_*` postcondition in the exact
+negative source file; missing, duplicate, unrelated, timed-out or
+unregistered cases fail the job. The positive source model and actual
+runners use `--no-cheating`. Actual artifacts, their proof generation
+and intended negative mutations have separate receipts. Ordinary Cargo
+consumers check the digest of each original emitted part and manifest
+and run separately without the verifier. Predicate-only proofs do not
+create an ordinary guest consumer. If an artifact did not verify, its
+normal fixture is recorded as blocked, not as accepted. The dedicated
+TLA upstream step also checks the tracked source SHA-256s and all 145
+upstream obligations and separately invokes the actual-mapped abstract
+worker temporal runner on that pinned library, including its intentional
+negative controls. Neither passing library nor abstract protocol is a
+native Runtime refinement proof. New verification runners must be explicitly registered instead of
+being silently skipped. The suite continues other cases after a failure
+and returns failure if any required case is not established. Run artifacts
+preserve source/solver receipts, generated proof bodies and ordinary logs.
+
+The new strict result parser passed three synthetic controls and one
+actual intended-failing original chain source proof (101 verified, one
+expected postcondition rejection at its exact source location using the
+previous source model). The actual native memory-helper proof guest's
+separate ordinary Cargo consumer also passed 21 finite memory byte,
+borrow-window/address and whole-store boundary checks (ordinary Rust
+1.101.0; [receipt](../verification/memory_helpers_ordinary_initial_evidence.json)).
+This ordinary result does not prove the unsupported native byte
+conversion helpers or whole emitted memory dispatcher. The complete
+registered Hosted Verus run against the combined current model has not
+yet executed; successful local fixtures and prior per-cut proofs do not
+imply its result, nor prove the general compiler or runtime.

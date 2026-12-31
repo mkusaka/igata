@@ -1,0 +1,100 @@
+name: Formal verification (Verus)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/formal-verus.yml'
+      - 'verification/*.rs'
+      - 'verification/*.py'
+      - 'verification/verus/**'
+      - 'verification/tla/**'
+      - 'tests/optimizer.rs'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+  pull_request:
+    paths:
+      - '.github/workflows/formal-verus.yml'
+      - 'verification/*.rs'
+      - 'verification/*.py'
+      - 'verification/verus/**'
+      - 'verification/tla/**'
+      - 'tests/optimizer.rs'
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verus-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+jobs:
+  proofs:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build ordinary compiler
+        id: compiler
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y mold unzip
+          rustup toolchain install stable --profile minimal
+          cargo build --locked --bin igata
+          python3 verification/verus/test_suite.py
+      - name: Install isolated pinned Verus toolchain
+        id: setup
+        env:
+          RUSTUP_HOME: ${{ runner.temp }}/verus-rustup
+          RUSTUP_TOOLCHAIN: 1.100.1-x86_64-unknown-linux-gnu
+        run: |
+          rustup toolchain install 1.100.1-x86_64-unknown-linux-gnu --profile minimal
+          bundle="$RUNNER_TEMP/verus-fb52791.zip"
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
+            'https://github.com/verus-lang/verus/releases/download/release/0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip' \
+            --output "$bundle"
+          printf '%s  %s\n' '5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75' "$bundle" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/verus-bundle"
+          unzip -q "$bundle" -d "$RUNNER_TEMP/verus-bundle"
+          "$RUNNER_TEMP/verus-bundle/verus-x86-linux/verus" --version
+      - name: Verify independent, actual artifact and temporal obligations
+        env:
+          RUSTUP_HOME: ${{ runner.temp }}/verus-rustup
+          RUSTUP_TOOLCHAIN: 1.100.1-x86_64-unknown-linux-gnu
+        run: |
+          python3 verification/verus/run_suite.py \
+            --igata-bin target/debug/igata \
+            --verus "$RUNNER_TEMP/verus-bundle/verus-x86-linux/verus" \
+            --output "$RUNNER_TEMP/igata-verus"
+      - name: Execute ordinary Cargo consumers of exact generated artifacts
+        if: ${{ always() && steps.compiler.outcome == 'success' && steps.setup.outcome == 'success' }}
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: python3 verification/verus/run_suite.py --ordinary --output "$RUNNER_TEMP/igata-verus"
+      - name: Preserve proof evidence and ordinary consumer receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verus-registered-evidence
+          path: |
+            ${{ runner.temp }}/igata-verus/**/*.json
+            ${{ runner.temp }}/igata-verus/**/*.log
+            ${{ runner.temp }}/igata-verus/**/*.wat
+            ${{ runner.temp }}/igata-verus/**/guest/src/part*.rs
+            ${{ runner.temp }}/igata-verus/**/guest/src/runtime.rs
+            ${{ runner.temp }}/igata-verus/**/proof/*.rs
+            ${{ runner.temp }}/igata-verus/selector/*.rs
+            ${{ runner.temp }}/igata-verus/comparison/*.rs
+          if-no-files-found: error
+          retention-days: 7

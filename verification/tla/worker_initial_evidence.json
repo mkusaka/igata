@@ -1,0 +1,98 @@
+{
+  "status": "verified_abstract_worker_protocol",
+  "igata_source_pin": {
+    "commit": "85044b62f06f3894508a491eeaf4e92100b045555d5fbd57aaee0adc7a36246d",
+    "files": {
+      "src/worker.in": {
+        "sha256": "8ad0adc62e9f02880500b5bbf9f2d5e7fb1c2751ab0f44ba83fd2fa3c5e1229e",
+        "bytes": 8138
+      },
+      "src/runtime.rs": {
+        "sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+        "bytes": 44940
+      }
+    }
+  },
+  "upstream": {
+    "status": "verified_upstream_library_only",
+    "upstream_commit": "ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8",
+    "upstream_package_version": "0.1.2",
+    "mode": "exact upstream source with installed pinned Verus/vstd, no ordinary Cargo dependency",
+    "sources": {
+      "Cargo.toml": {
+        "git_blob": "48ac00bf011e0d8873211f324f5f7644fc4b75af",
+        "sha256": "9665525c5a58b3e071bcc51056f4814a7db2c404b480323857d19553ed66119d",
+        "bytes": 675
+      },
+      "LICENSE": {
+        "git_blob": "0067ab9bfb6c7116f42cd087e84b6fc6ab342a55",
+        "sha256": "ab893036bd397ac5f2c8914766bb90735b113a1f603e52aee7c7cafddb7dde8f",
+        "bytes": 1071
+      },
+      "README.md": {
+        "git_blob": "de370168c10f68f165c37e0864bc09fd1b7c84dc",
+        "sha256": "a6299a58c57265cbf3cfac95f839a1738ac1c0c093d2bc57a5414f06888fbc4f",
+        "bytes": 2388
+      },
+      "src/action.rs": {
+        "git_blob": "73d40cd15b615ca9cfc2714cce8235515d3d801f",
+        "sha256": "354860507cea3339e1b1411a225065ebbb45b9ee3f1202623a1fd902ea32b164",
+        "bytes": 2197
+      },
+      "src/defs.rs": {
+        "git_blob": "cfc80f5a1e8aa10d62509d46d97eb925cca81577",
+        "sha256": "f38651f1bfa643cbd0a26a88b8c77bb058cdfed52791f80928f3bb767d18e874",
+        "bytes": 10226
+      },
+      "src/lib.rs": {
+        "git_blob": "df2fbdffa609b89854364e8b7e9c9a695c0b555f",
+        "sha256": "ed4787969ae22f38bb3574c521301f138d1fcf89843d17d4f0bdd4f400319763",
+        "bytes": 157
+      },
+      "src/rules.rs": {
+        "git_blob": "ee928b02a9a8625e7dbc31bcef840258482bcf76",
+        "sha256": "89233b0f855cce72f90ed9ea2f97a54220c155c9904ef838fc99d2e4a9e7217a",
+        "bytes": 145654
+      },
+      "src/state_machine.rs": {
+        "git_blob": "392ab20c8218872a738b9e63b3ad51f554e19572",
+        "sha256": "425082b856cfa164f8eb1206f97bddb779b17061c0cf8282bd70bf37e22fda83",
+        "bytes": 2488
+      }
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "exit": 0,
+    "verified": 145,
+    "errors": 0,
+    "log_sha256": "459cd62ae70ebc7d8eb8ac2a42f1e3f5fa0a3ffd905b898036045b7b320cf8b4",
+    "igata_temporal_model": "separate proof obligation"
+  },
+  "prepare_sha256": "46749ee02adc5b4ddc3662255ad641c46e234d181d94c8f37e0c4438ecceefed",
+  "worker_model_sha256": "e3a27793ea8dd084dda2a041073c28cb3b4458bdfb25d4d7efbed56d46e9c12d",
+  "negative_sha256": "2b6e5696ecd56dc3ce28f6479cac3b04632b7eea9b87fe898206d2f990683d15",
+  "cases": {
+    "positive": {
+      "exit": 0,
+      "verified": 153,
+      "errors": 0,
+      "wrapper_sha256": "de67cc08a1e9e48a1689139473d994fa9dfb8366782c1c7901411df04ffbb61e",
+      "log_sha256": "14069dc62ee348160d5c7a307666810adf4840a0032ab76188ee265b7b254518",
+      "negative_properties": []
+    },
+    "negative": {
+      "exit": 1,
+      "verified": 153,
+      "errors": 6,
+      "wrapper_sha256": "45c108a471952196b2afbe8f4b66ec1adb79393dc27c72f7747da2b8502102fc",
+      "log_sha256": "1e6e95c2fd1048f91cba0ce078ccc442777c33ca2db3912bed43863a4161b800",
+      "negative_properties": [
+        "incorrect_cancel_priority",
+        "incorrect_cancelled_tick_debits",
+        "incorrect_notify_before_publish",
+        "incorrect_duplicate_publication",
+        "incorrect_consume_before_publish",
+        "incorrect_unconditional_notification_progress"
+      ]
+    }
+  }
+}
