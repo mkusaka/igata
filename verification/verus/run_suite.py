@@ -128,6 +128,13 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_selected_arm_starts_on_tag',22,13),
         ('incorrect_second_product_field_skips_padding',25,13),
     )),
+    'wasm_contiguous_fill_wrap_negative.rs': ('44de857dbd125387b2feecb12adc14a27911dc29b1f7f0f38f6740a09f0fe933', (
+        ('incorrect_wrap_traps_after_last_address',6,13),
+        ('incorrect_wrap_omits_address_zero',9,13),
+        ('incorrect_wrap_overwrites_neighbor',12,13),
+        ('incorrect_zero_count_zero_iterations',15,13),
+        ('incorrect_outside_start_succeeds',18,13),
+    )),
     'wasm_contiguous_fill_negative.rs': ('5dc0c6a6400ad384bef2858eaf5615cdc5c7979189d26f43258d768e8bc186d4', (
         ('incorrect_zero_count_skips_first_store',6,13),
         ('incorrect_partial_effect_is_rolled_back',9,13),
@@ -1165,6 +1172,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge.rs', 433, [(VERIFICATION / 'wasm_simd_float_misc_whole_neg_bridge_negative.rs', 1)]),
         (VERIFICATION / 'wasm_simd_float_pseudo_minmax.rs', 425, [(VERIFICATION / 'wasm_simd_float_pseudo_minmax_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_minmax.rs', 438, [(VERIFICATION / 'wasm_simd_float_relaxed_minmax_negative.rs', 7)]),
+        (VERIFICATION / 'wasm_simd_float_misc_steps.rs',448,[(VERIFICATION / 'wasm_simd_float_misc_steps_negative.rs',9)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_finite.rs', 425, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_finite_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence.rs', 434, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),
@@ -1214,6 +1222,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_copy_sequence_meter.rs',197,[]),
         (VERIFICATION / 'wasm_countdown_derived.rs',168,[(VERIFICATION / 'wasm_countdown_derived_negative.rs',4)]),
         (VERIFICATION / 'wasm_contiguous_fill.rs',176,[(VERIFICATION / 'wasm_contiguous_fill_negative.rs',5)]),
+        (VERIFICATION / 'wasm_contiguous_fill_wrap.rs',185,[(VERIFICATION / 'wasm_contiguous_fill_wrap_negative.rs',5)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1376,6 +1385,10 @@ def proof_suite(args: argparse.Namespace) -> int:
     fill_ok=sha(fill_bytes)=='0bff5ccaef68fb96e81362f1397661113cb14bff96e1df3c42d8363207839cf5' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in fill_doc['source_sha256'].items()) and sha((ROOT/fill_doc['input']).read_bytes())==fill_doc['decoder_observation']['source'] and fill_code==0 and fill_mark==fill_doc['decoder_observation']
     receipt['historical_executable_fragments']['contiguous_fill_reference']={'scope':'exact WAT14 instruction source-derived independent reference model, bounded prefix and partial trap, no actual emitted/native/fuel or complete wrap','receipt_sha256':sha(fill_bytes),'origin_exit':fill_code,'origin_log_sha256':sha(fill_log.encode()),'status':'recorded_origin_pass' if fill_ok else 'fail'}
     success=success and fill_ok
+    wrap_bytes=(VERIFICATION/'wasm_contiguous_fill_wrap_evidence.json').read_bytes();wrap_doc=json.loads(wrap_bytes)
+    wrap_ok=fill_ok and sha(wrap_bytes)=='d7655bfc3833e8c614bdb6681e3ac0f6a134f5391980a794050e61c1b2de38b7' and sha(fill_bytes)==wrap_doc['dependency_receipt_sha256'] and fill_mark==wrap_doc['decoder_observation'] and all(sha((VERIFICATION/n).read_bytes())==h for n,h in wrap_doc['source_sha256'].items())
+    receipt['historical_executable_fragments']['contiguous_fill_wrap_reference']={'scope':'exact source-anchored independent symbolic memory32 all legal sizes/u32 inputs, wrap and first partial OOB; no actual 4GiB allocation/emitted/native/fuel','receipt_sha256':sha(wrap_bytes),'status':'recorded_origin_pass' if wrap_ok else 'fail'}
+    success=success and wrap_ok
     realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
     if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
     source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])
