@@ -355,6 +355,12 @@ class Checks(unittest.TestCase):
     def test_exact_generic_width_registry_receipt(self):
         self._check_exact_generic_source_registry_receipt('generic-width-registry-evidence.json','2db9edd5a40cf2804d81f7595180df4468b4da49bbd5c394483d6f079d4a5a5f')
 
+    def test_exact_generic_mixed_registry_receipt(self):
+        self._check_exact_generic_source_registry_receipt('generic-mixed-registry-evidence.json','24376759acd96eedd467360868775330ee2c3c9104a07fa984aaa8b5278a3fac')
+
+    def test_exact_generic_mixed_relation_registry_receipt(self):
+        self._check_exact_generic_source_registry_receipt('generic-mixed-relation-registry-evidence.json','427243ce2a108e4e2db5783af82249f0957870f37e5b94ee818cadf3544e9a84')
+
     def _check_exact_generic_source_registry_receipt(self,filename,expected_sha):
         import base64
         q=VERIFICATION/'verus'/filename
@@ -366,6 +372,12 @@ class Checks(unittest.TestCase):
             self.assertEqual(digest,run_suite.sha(source.encode()))
             self.assertEqual(list(spans),[tuple(y) for y in x['exact_spans']])
             self.assertEqual(x['generic_parameter'],'S')
+            if 'generic_functions' in x:
+                import re
+                decl=re.findall(r'(?m)^proof fn (incorrect_\w+)(<S>)?\(',source)
+                self.assertEqual([n for n,g in decl if g],x['generic_functions'])
+                self.assertEqual([n for n,g in decl if not g],x['plain_functions'])
+
             self.assertEqual(run_suite.sha((VERIFICATION/(name+'_evidence.json')).read_bytes()),x['evidence_sha256'])
             self.assertEqual(run_suite.expected_negative_functions(path,source),{n for n,_,_ in spans})
             for kind,run in x['recorded_raw_logs'].items():

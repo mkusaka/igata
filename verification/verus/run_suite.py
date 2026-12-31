@@ -269,6 +269,28 @@ F32_BATCH_ASSERTIONS = {
 # unchanged; declared names, generic parameter spelling and primary spans
 # are admitted only for these digest-pinned source paths.
 GENERIC_SOURCE_NEGATIVES = {
+    'wasm_simd_mixed_relation_steps_negative.rs': ('fcbc75cf29201f3aaf0a24f4f0a30f459788ca65021803a92ec4383c51137e3c', (
+        ('incorrect_mixed_relation_keeps_pc',12,13),
+        ('incorrect_mixed_relation_changes_store',16,13),
+        ('incorrect_mixed_relation_changes_scalar_prefix',20,13),
+        ('incorrect_mixed_relation_invalid_is_rejected',24,13),
+        ('incorrect_mixed_relation_outside_is_invalid',28,13),
+        ('incorrect_mixed_relation_rejected_is_outside',32,13),
+        ('incorrect_mixed_relation_distinct_collapses',36,13),
+        ('incorrect_splat_arithmetic_advances_only_one',40,13),
+        ('incorrect_splat_arithmetic_drops_result',44,13),
+    )),
+    'wasm_simd_float_scalar_steps_negative.rs': ('d04e3a59a0c125e02b535c978222993514a92202f692d449a8e9c0353ac95979', (
+        ('incorrect_splat_canonicalizes_nan_payload',10,13),
+        ('incorrect_replace_changes_selected_bits',14,13),
+        ('incorrect_replace_changes_other_lane',18,13),
+        ('incorrect_extract_produces_vector',22,13),
+        ('incorrect_mixed_float_changes_store',26,13),
+        ('incorrect_mixed_float_discards_prefix',30,13),
+        ('incorrect_splat_wrong_float_format_accepted',34,13),
+        ('incorrect_replace_integer_scalar_accepted',38,13),
+        ('incorrect_extract_invalid_lane_accepted',42,13),
+    )),
     'wasm_simd_float_width_steps_negative.rs': ('dcd8515751331cf33da6fcec40631519e023ce989c6af04b05766a903b33785f', (
         ('incorrect_width_projected_total_rejected',13,13),
         ('incorrect_width_projected_unique_changes_value',17,13),
@@ -468,6 +490,11 @@ def negative_source_functions(target: Path, source: str):
     if target.name in HISTORICAL_PUBLIC_CLIENT_NEGATIVES:
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in re.finditer(r'(?m)^pub fn\s+([A-Za-z_]\w*)\s*\(', source)]
+    if target.name == 'wasm_simd_float_scalar_steps_negative.rs':
+        # Only this exact digest-pinned family mixes three plain and six <S>
+        # declarations. The general fallback and other generic families remain unchanged.
+        return [(source.count('\n', 0, m.start()) + 1, m.group(1))
+                for m in re.finditer(r'(?m)^proof fn\s+([A-Za-z_]\w*)(?:<S>)?\s*\(', source)]
     if target.name in GENERIC_SOURCE_NEGATIVES:
         return [(source.count('\n', 0, m.start()) + 1, m.group(1))
                 for m in re.finditer(r'(?m)^proof fn\s+([A-Za-z_]\w*)<S>\s*\(', source)]
@@ -1309,6 +1336,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_float_pseudo_minmax_steps.rs',429,[(VERIFICATION / 'wasm_simd_float_pseudo_minmax_steps_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_minmax.rs', 438, [(VERIFICATION / 'wasm_simd_float_relaxed_minmax_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_misc_steps.rs',448,[(VERIFICATION / 'wasm_simd_float_misc_steps_negative.rs',9)]),
+        (VERIFICATION / 'wasm_simd_float_scalar_steps.rs',422,[(VERIFICATION / 'wasm_simd_float_scalar_steps_negative.rs',9)]),
+        (VERIFICATION / 'wasm_simd_mixed_relation_steps.rs',430,[(VERIFICATION / 'wasm_simd_mixed_relation_steps_negative.rs',9)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_finite.rs', 425, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_finite_negative.rs', 7)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence.rs', 434, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_divergence_negative.rs', 5)]),
         (VERIFICATION / 'wasm_simd_float_relaxed_fma_full.rs', 437, [(VERIFICATION / 'wasm_simd_float_relaxed_fma_full_negative.rs', 8)]),

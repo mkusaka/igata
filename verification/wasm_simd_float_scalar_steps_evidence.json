@@ -1,0 +1,188 @@
+{
+  "status": "verified_independent_simd_mixed_float_scalar_lane_steps",
+  "scope": "Independent projected MixedFloatFrame<S> with explicit integer, float scalar bits and vector value alternatives; f32/f64 splat preserves every lane exact bit pattern, extract valid vector lane yields exact FloatBits, replace checks format/index and writes selected lane raw bits while preserving all unrelated bytes and lanes. Typed scalar/vector transitions preserve mixed prefix, locals, arbitrary abstract Store S and pc increase exactly one. Invalid wrong operand, format or index distinct. Signaling/quiet NaN payload and signed zero raw bits unchanged by pure lane movement. No refs, full Wasm frame, actual emitted/native mixed frame/resource/fuel/trap, compiler correctness claim.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/instructions.html",
+      "https://webassembly.github.io/spec/core/exec/numerics.html"
+    ],
+    "interpretation": "Scalar-vector lane movement preserves float bit patterns rather than arithmetic canonicalization."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_float_evidence.json",
+  "base_verified_obligations": 410,
+  "observed_additional_logical_obligations": 12,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "ac9915c18ed9ad74fa82b0f26e7efad5f5c597e63281ad5503658796f2c3115d",
+      "log_sha256": "3931df15f5b5ff10dc49091cd2ed67818d6a4f0c8150b8ff27fc675a3bcbe416",
+      "exit": 1,
+      "verified": 420,
+      "errors": 2,
+      "error": "two NLA assertion failures on start+w=(i/j+1)*w",
+      "correction": "State already defined start==i/j*w as explicit local nonlinear_arith premise; math model/contract unchanged."
+    },
+    {
+      "source_sha256": "0575a6d1a4bef64730571d45d379ca1445e4dc70d9cfe1ccd6a2da9b9ae96105",
+      "log_sha256": "51b17bf17af4317fbd1fb68bfd3dac5d9b6769d050ac1009e21cafbc13391f35",
+      "exit": 1,
+      "verified": 422,
+      "errors": 9,
+      "error": "nine intended postcondition failures with extra recommendation not met on other-lane unwrap; strict negative unaccepted",
+      "correction": "Call exact existing Some/readback proof lemma before other-lane proof in negative body, unchanged false post and positive source."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_scalar_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_scalar_steps.rs"
+    ],
+    "sha256": "60b3144d5065fc9a07bf25473c1bf95df093183de66eaf4c5b731c7a88928ff4",
+    "verified": 422,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "0bb04781ef9a0d2c610b410cd7349215c974292962a90bf30b095dd7ed90b630"
+  },
+  "negative_acceptance": "exit1 exactly nine named incorrect postconditions; other errors/warnings/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 9,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_scalar_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_scalar_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_scalar_steps_negative.rs"
+      ],
+      "sha256": "d04e3a59a0c125e02b535c978222993514a92202f692d449a8e9c0353ac95979",
+      "verified": 422,
+      "errors": 9,
+      "exit": 1,
+      "log_sha256": "cb91404fd4d427b712f280a122624cc2a2de758fd3d1e9052e0e7fef88899e70",
+      "intended_postconditions_rejected": 9,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_splat_canonicalizes_nan_payload",
+          "line": 10,
+          "column": 13
+        },
+        {
+          "function": "incorrect_replace_changes_selected_bits",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_replace_changes_other_lane",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_extract_produces_vector",
+          "line": 22,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_float_changes_store",
+          "line": 26,
+          "column": 13
+        },
+        {
+          "function": "incorrect_mixed_float_discards_prefix",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_splat_wrong_float_format_accepted",
+          "line": 34,
+          "column": 13
+        },
+        {
+          "function": "incorrect_replace_integer_scalar_accepted",
+          "line": 38,
+          "column": 13
+        },
+        {
+          "function": "incorrect_extract_invalid_lane_accepted",
+          "line": 42,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

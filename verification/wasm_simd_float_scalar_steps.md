@@ -1,0 +1,5 @@
+# Independent mixed float scalar/vector lane steps
+
+Floating f32/f64 splat, extract and replace operate on exact input bit patterns, not arithmetic canonicalization. Splat reproduces all lanes, extract yields exactly the selected float bits, and replace checks type/index and preserves all other bytes/lanes. A projected mixed `MixedFloatFrame<S>` includes integer, float scalar and vector alternatives; valid step preserves prefix, locals and arbitrary abstract Store S, advances pc once, exact correct result type; wrong type, format, lane invalid. No refs or full Wasm state model, actual emitted/native mixed frame, runtime fuel/trap, or whole compiler proof.
+
+Pinned Verus 422/0 positive (410 prior obligations rechecked, 12 observed additions), 422/9 strict false postconditions. Initial 420/2 arithmetic assertion failures and 422/9 unaccepted negative recommendation-not-met are retained by exact hashes. Only proof hints changed; no warning or recommendation suppression, all final named postconditions only.
