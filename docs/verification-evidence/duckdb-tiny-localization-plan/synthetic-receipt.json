@@ -1,0 +1,37 @@
+{
+  "status": "source_only_inert_synthetic_gates_no_actual_new_rust_fixture",
+  "artifact_identity": {
+    "fixture.wat": "97040ead43b34dd2d5885066fdb0f90d508b6e5b718b749c5c7193674f0e8843",
+    "fixture-plain.rs": "94496f0526441ff7e7fbbeefd4f03072f08bfae14fdb1a1b6862aefd80ba955f",
+    "instrument.py": "b3934d84cce1eeeb40a75f683861edc19a2e28c38d6a0940d341b09d10bf2dd4",
+    "gate.py": "06694204ab8a290adbdfbc6cdae7fd2fc30a371afafe15802ae51a5e7249f090",
+    "source-pins.json": "adf7b74d4a76d6ee9547828316e06de25372499f621f6db76361e31f6b010304",
+    "run.py": "3aa191a644e6e9d051f399cfc207a43f1c0451bb6483c848dbd8c636d0533048",
+    "test_materials.py": "e24af1dffccaafb24fbd9f3f85155786fa82d1ab64b9930ad027f62475daca27",
+    "README.md": "51e958fc8474e02176d8520ab623149489d8a7a2aa159a2c0cf81885fba3611c",
+    "workflow.yml": "5afd1fd037daa071ab430312fa8406ef7750a4769dfdfa23f632f2407764e152"
+  },
+  "synthetic_stdout_sha256": "149cee77a38b9d9a79f84811ea1f8e7c973574ed294353d4b3531339069e3ab7",
+  "synthetic_results": {
+    "original_actual_historical_eight_case_receipt_used_as_identity": true,
+    "rejected": [
+      "wrong plain source pin",
+      "wrong selected inventory",
+      "wrong original eight gate",
+      "missing precise mutant",
+      "wrong exit",
+      "wrong selected row",
+      "filtered mismatch",
+      "wrong site line",
+      "wrong panic marker",
+      "arbitrary raw value",
+      "extra path field",
+      "missing failure marker",
+      "extra panic"
+    ],
+    "source_erasure_exact": true,
+    "status": "synthetic_only_no_rust_or_actual_child",
+    "synthetic_complete_four_cases": 4
+  },
+  "new_actual_rust_or_hosted_executed": false
+}

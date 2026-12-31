@@ -1,0 +1,112 @@
+# One approved tiny test-only localization qualification, no giant retry.
+name: DuckDB tiny constructor staged localization
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/duckdb-tiny-staged-localization.yml']
+permissions:
+  contents: read
+concurrency:
+  group: duckdb-tiny-staged-localization-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tiny:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout verification control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout exact historical compiler and original tiny oracle
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: source
+          ref: a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+      - name: Exact materials and unchanged original oracle synthetic gates
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          material=docs/verification-evidence/duckdb-tiny-localization-plan
+          python3 -B - "$material" <<'PY'
+          import hashlib,json,pathlib,sys
+          d=pathlib.Path(sys.argv[1]);j=json.loads((d/'materials-sha256.json').read_text())
+          assert len(j)==10 and all(hashlib.sha256((d/f).read_bytes()).hexdigest()==s for f,s in j.items())
+          PY
+          (cd docs/verification-evidence/duckdb-execute-observer-wiring && sha256sum -c materials.sha256)
+          python3 -B scripts/workloads/test-duckdb-constructors-opt-s.py
+          python3 -B docs/verification-evidence/duckdb-execute-observer-wiring/test_wiring.py "$GITHUB_WORKSPACE/source/scripts/workloads/duckdb-constructor-check.py" scripts/workloads/duckdb-constructors-opt-s.py
+          python3 -B "$material/test_materials.py" "$GITHUB_WORKSPACE/control"
+      - name: Exact pinned offline compiler inputs
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a8850b26626e5afe6c6f59e39415cdbf00628122fe256cd08068c9a2e955f7f5
+          sudo apt-get update -qq
+          sudo apt-get install -y mold binutils time
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
+          rustc -Vv | grep -F 'commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
+          rustc -Vv | grep -F 'host: x86_64-unknown-linux-gnu'
+          mold --version | grep -F 'mold 2.30.0'
+          test "$(node --version)" = v22.23.5
+          cargo fetch --locked
+      - name: One unchanged original tiny gate then fresh staged fixture
+        working-directory: control
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          export PUBLIC_OUT="$RUNNER_TEMP/duckdb-tiny-localization-public"
+          mkdir "$PUBLIC_OUT"
+          set +e
+          python3 -B docs/verification-evidence/duckdb-execute-observer-wiring/tiny_driver.py \
+            --source-root "$GITHUB_WORKSPACE/source" \
+            --igata-bin "$GITHUB_WORKSPACE/source/target/release/igata" \
+            --work "$RUNNER_TEMP/duckdb-tiny-original" \
+            > "$RUNNER_TEMP/duckdb-tiny-original.stdout" 2> "$RUNNER_TEMP/duckdb-tiny-original.stderr"
+          rc=$?
+          set -e
+          if test "$rc" != 0; then
+            python3 -B - "$rc" <<'PY'
+          import hashlib,json,os,pathlib,sys
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          d={'status':'original_tiny_unaccepted','exit':int(sys.argv[1]),'stdout_sha256':hashlib.sha256((root/'duckdb-tiny-original.stdout').read_bytes()).hexdigest(),'stderr_sha256':hashlib.sha256((root/'duckdb-tiny-original.stderr').read_bytes()).hexdigest()}
+          pathlib.Path(os.environ['PUBLIC_OUT'],'original-failure.json').write_text(json.dumps(d)+'\n')
+          print('IGATA_DUCKDB_TINY_LOCALIZATION_FAILURE '+json.dumps(d,separators=(',',':')))
+          PY
+            exit "$rc"
+          fi
+          python3 -B docs/verification-evidence/duckdb-tiny-localization-plan/run.py \
+            --source "$GITHUB_WORKSPACE/source" \
+            --original-work "$RUNNER_TEMP/duckdb-tiny-original" \
+            --stage-work "$RUNNER_TEMP/duckdb-tiny-staged" \
+            --out "$PUBLIC_OUT"
+      - name: Bounded structured evidence inventory
+        if: ${{ always() }}
+        id: artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/duckdb-tiny-localization-public"
+          test -d "$d"
+          test -z "$(find "$d" -type l -print -quit)"
+          test -z "$(find "$d" -type f ! -name '*.json' -print -quit)"
+          count="$(find "$d" -type f | wc -l)"
+          bytes="$(find "$d" -type f -printf '%s\n' | awk '{n+=$1} END {print n+0}')"
+          test "$count" -gt 0 && test "$count" -le 64 && test "$bytes" -le 8388608
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve structured receipts only
+        if: ${{ always() && steps.artifact.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: duckdb-tiny-staged-localization-receipts
+          path: ${{ runner.temp }}/duckdb-tiny-localization-public/*.json
+          if-no-files-found: error
+          retention-days: 7
