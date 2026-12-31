@@ -1,0 +1,1 @@
+One scoped public standard Ubuntu 24.04 experiment: fresh pinned mixed control producer and separate source-free proof consumers. No automatic adoption.

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "trial": "one isolated standard linux job, no automatic adoption",
+  "base": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+  "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8",
+  "mock": {
+    "actual_compiler_solver_or_CI": false,
+    "mock_only": true,
+    "receipt_refusals": 34,
+    "resource_refusals": 5,
+    "valid_resource_boundary": 1,
+    "whole_valid_cases": 1
+  },
+  "pending": "No native compiler build, Verus process, upload, or fresh ordinary consumer was executed by the mock. Current actual proof and fresh artifact identities remain unverified.",
+  "caps": {
+    "ubuntu": "24.04",
+    "minutes": 45,
+    "charged_scratch_bytes": 5368709120,
+    "disk_floor_bytes": 10737418240,
+    "ram_floor_bytes": 4294967296,
+    "publishable": "One UTF-8 receipt, <=64 KiB. No originals, private log paths, proof binaries, or generated tarballs."
+  }
+}

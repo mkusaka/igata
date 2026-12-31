@@ -1,0 +1,9 @@
+# Fresh mixed-control sidecar experiment
+
+This is a bounded experiment, not an adoption or proof claim. It freshly builds the immutable Igata source `92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31` (tree `711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8`). A read-only comparison against the pre-activation reviewed main found no production or Cargo changes, but the full verification trees differ; the source pin governs.
+
+The fixed original 109-byte mixed Wasm, independent semantics, fresh compiler and generated ordinary source inventory are bound to two per-export modeled APIs (`Pick` and `RepeatUntilZero`). The original typed-control producer and stronger countdown failure-frame are fresh prerequisites. Separate source-free clients use distinct nominal modeled Rust runtime types. Three named false value/fuel/frame claims per export and 26 exact pre-import refusal controls are required; the ordinary consumer must pass 55 + 273 = 328 cases. No proof of sequential execution on a single shared native runtime, full compiler refinement, native host semantics, or universal zero-cost artifact/timing comparison is claimed.
+
+The one standard Ubuntu 24.04 job is bounded to 45 minutes, 5 GiB charged scratch, 10 GiB free disk, 4 GiB available RAM, with exact tool/source identity, cgroup/system OOM counters, per-stage deadlines, and exact receipt gates. Ordinary compilation and proof binaries remain ephemeral. Only one bounded structured receipt (at most 64 KiB) may be retained. No production file is changed by this experiment.
+
+The original recorded synthetic mock and the strengthened source-only replay are separate from actual compiler, verifier and ordinary results. A failed or missing prerequisite is not a valid proof. See `mock-receipt.json` and `review-strengthening.json` for the actual mock and correction identities.

@@ -363,6 +363,13 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'generic_source_first_failure_negative.rs').resolve(): ('9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74', (
+        ('incorrect_generic_failure_index_is_local',8,13),
+        ('incorrect_generic_failure_rolls_back_state',11,13),
+        ('incorrect_generic_failure_changes_reason',14,13),
+        ('incorrect_generic_failed_left_runs_suffix',17,13),
+        ('incorrect_generic_completed_prefix_wrong_state',20,13),
+    )),
     (VERIFICATION/'arena-epoch-math'/'negative.rs').resolve(): ('8ca686304657ebc8797290cdb537b506eed5c10c0b078ee48d4ad271d0307189', (
         ('wrong_reset_with_lease',6,13),
         ('wrong_stale_epoch',9,13),
@@ -582,6 +589,8 @@ ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECOR
 }
 
 HOSTED_PURE_MATH_EXACT = {
+    (VERIFICATION/'generic_source_first_failure.rs').resolve(): ('571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1', 6, False, 0),
+    (VERIFICATION/'generic_source_first_failure_negative.rs').resolve(): ('9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74', 6, True, 5),
     (VERIFICATION/'arena-epoch-math'/'positive.rs').resolve(): ('137e2b12e9130d101908b9f1ab50de397865ce57f1632ace5480ddd57aacd93c', 10, False, 0),
     (VERIFICATION/'arena-epoch-math'/'negative.rs').resolve(): ('8ca686304657ebc8797290cdb537b506eed5c10c0b078ee48d4ad271d0307189', 10, True, 6),
     (VERIFICATION/'spool-descriptor-math'/'positive.rs').resolve(): ('4756af79b963d1f3f14d757cc45a29296b4c17bfedfd876876a5c06339409ab3', 13, False, 0),
@@ -1811,6 +1820,14 @@ def proof_suite(args: argparse.Namespace) -> int:
     if hosted_math_ok:
         source_cuts.extend([(VERIFICATION/'arena-epoch-math'/'positive.rs',False,10),(VERIFICATION/'arena-epoch-math'/'negative.rs',True,10)])
         source_cuts.extend([(VERIFICATION/'spool-descriptor-math'/'positive.rs',False,13),(VERIFICATION/'spool-descriptor-math'/'negative.rs',True,13)])
+    generic_hosted_bytes=(ROOT/'docs/verification-evidence/pure-math-remaining-actual-partial.json').read_bytes()
+    generic_hosted_doc=json.loads(generic_hosted_bytes)
+    generic_receipt_bytes=(VERIFICATION/'generic_source_first_failure_evidence.json').read_bytes();generic_receipt=json.loads(generic_receipt_bytes)
+    generic_pos=VERIFICATION/'generic_source_first_failure.rs';generic_neg=VERIFICATION/'generic_source_first_failure_negative.rs'
+    generic_hosted_ok=(sha(generic_hosted_bytes)=='9b30f7296624fa9ca1eb813a77616a86f13af0a3ca29185125a92a161b309f3b' and generic_hosted_doc['conclusion']=='failure' and generic_hosted_doc['accepted_individual_cases']==['generic-fold'] and generic_hosted_doc['unaccepted_cases']==['resolved-i31','prepaid-fill'] and generic_hosted_doc['artifact_metadata']['retrieved'] is False and sha(generic_receipt_bytes)=='1951545037a07bdeb1c218b76d56d70de207068413c158d04957d71a435ac04c' and generic_receipt['central_receipt_sha256']==sha(generic_hosted_bytes) and generic_receipt['raw_logs_independently_retrieved'] is False and sha(generic_pos.read_bytes())=='571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1' and sha(generic_neg.read_bytes())=='9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74' and [x['verified'] for x in generic_receipt['stages']]==[6,6] and [x['errors'] for x in generic_receipt['stages']]==[0,5] and all(x['accepted'] is True for x in generic_receipt['stages']))
+    receipt['historical_executable_fragments']['hosted_generic_first_failure_origin']={'scope':'actual strict individual generic source-only model pair; whole remaining batch failed; compact official log/raw digest, no independent raw replay','receipt_sha256':sha(generic_receipt_bytes),'status':'recorded_origin_pass' if generic_hosted_ok else 'fail'}
+    success=success and generic_hosted_ok
+    if generic_hosted_ok:source_cuts.extend([(generic_pos,False,6),(generic_neg,True,6)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

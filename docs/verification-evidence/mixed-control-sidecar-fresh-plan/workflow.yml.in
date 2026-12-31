@@ -1,0 +1,52 @@
+name: Mixed CFG proof sidecars (one scoped experiment)
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/verification-evidence/mixed-control-sidecar-fresh-plan/activate.txt'
+permissions:
+  contents: read
+concurrency:
+  group: mixed-control-source-free-experiment
+  cancel-in-progress: true
+jobs:
+  fresh-mixed-control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Check out experiment control
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: control
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Check out exact compiler and proof inputs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31
+          path: source
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Execute fresh isolated experiment
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          src="$GITHUB_WORKSPACE/source"
+          mat="$GITHUB_WORKSPACE/control/docs/verification-evidence/mixed-control-sidecar-fresh-plan"
+          test "$(git -C "$GITHUB_WORKSPACE/control" rev-parse HEAD)" = "$GITHUB_SHA"
+          cd "$mat"
+          sha256sum --strict --check materials.sha256
+          python3 -I -B "$mat/test-orchestration.py"
+          python3 -I -B "$mat/run.py" --source "$src" --materials "$mat" --scratch "$RUNNER_TEMP/mixed-cfg-work" --evidence "$RUNNER_TEMP/mixed-cfg-evidence"
+      - name: Preserve allowlisted structured receipt only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fresh-mixed-cfg-structured
+          path: ${{ runner.temp }}/mixed-cfg-evidence/receipt.json
+          if-no-files-found: error
+          retention-days: 7

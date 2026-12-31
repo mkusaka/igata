@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_accepted_individual_math_pair",
+  "run_id": 53056217973,
+  "job_id": 164290046674,
+  "overall_batch": "failed_partial_1_of_3",
+  "source": {
+    "positive": {
+      "sha256": "571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1",
+      "bytes": 5805
+    },
+    "negative": {
+      "sha256": "9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74",
+      "bytes": 1299
+    }
+  },
+  "stages": [
+    {
+      "accepted": true,
+      "errors": 0,
+      "exit": 0,
+      "id": "generic-fold",
+      "intended": [],
+      "mode": "positive",
+      "note_count": 0,
+      "raw_bytes": 44,
+      "raw_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701",
+      "verified": 6
+    },
+    {
+      "accepted": true,
+      "errors": 5,
+      "exit": 1,
+      "id": "generic-fold",
+      "intended": [
+        "incorrect_generic_completed_prefix_wrong_state",
+        "incorrect_generic_failed_left_runs_suffix",
+        "incorrect_generic_failure_changes_reason",
+        "incorrect_generic_failure_index_is_local",
+        "incorrect_generic_failure_rolls_back_state"
+      ],
+      "mode": "negative",
+      "note_count": 0,
+      "raw_bytes": 2808,
+      "raw_sha256": "9f67e1085fc7b342c1575d3f1d693725cecf5e2cc286743dc4200e1e0807ddc9",
+      "verified": 6
+    }
+  ],
+  "central_receipt_path": "docs/verification-evidence/pure-math-remaining-actual-partial.json",
+  "central_receipt_sha256": "9b30f7296624fa9ca1eb813a77616a86f13af0a3ca29185125a92a161b309f3b",
+  "raw_logs_independently_retrieved": false,
+  "scope": "Generic finite first-failure relation, toy witness, not Wasm/native"
+}

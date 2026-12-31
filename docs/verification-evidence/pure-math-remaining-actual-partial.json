@@ -1,0 +1,534 @@
+{
+  "schema": 1,
+  "status": "hosted_strict_generic_pair_accepted_remaining_batch_incomplete",
+  "run_id": 53056217973,
+  "job_id": 164290046674,
+  "head_sha": "d38426748a5aca9b803a33f67c43f4a69715475bc9bcc1f3e3b4de8ee2eeec47",
+  "conclusion": "failure",
+  "base": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+  "base_tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8",
+  "portable_exact_sources": [
+    {
+      "id": "resolved-i31",
+      "positive_sha256": "bc6ac15311642c4af7145631f102b10fe8986bb39ad9e69c1b43a4bca58881eb",
+      "negative_sha256": "3a1f00f339fda2bc558e70b63aee91c3684cda88b70c81d3fd3d801e2aa582ec",
+      "positive_bytes": 9506,
+      "negative_bytes": 3782,
+      "negative_expected": [
+        {
+          "function": "incorrect_i31_new_keeps_high_bit",
+          "line": 12,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_signed_is_unsigned",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_unsigned_sign_extends",
+          "line": 18,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_wrong_shared_succeeds",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_null_get_succeeds",
+          "line": 24,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_new_accepts_reference",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_get_changes_store",
+          "line": 30,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_loses_prefix_identity",
+          "line": 33,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_roundtrip_pc_once",
+          "line": 36,
+          "column": 13
+        },
+        {
+          "function": "incorrect_i31_accepts_unresolved_broad_declared_type",
+          "line": 41,
+          "column": 13
+        }
+      ],
+      "scope": "Resolved i31 independent model, exact typed/raw frame/heap/source only; no native mapping"
+    },
+    {
+      "id": "generic-fold",
+      "positive_sha256": "571b66a78483091bd04550a74ab45475e520eeffea58b47ffc434276dca7aed1",
+      "negative_sha256": "9fd9976c2451fcd57d63c4268945f4d4760e956f6991923ad05c59961668ed74",
+      "positive_bytes": 5805,
+      "negative_bytes": 1299,
+      "negative_expected": [
+        {
+          "function": "incorrect_generic_failure_index_is_local",
+          "line": 8,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_failure_rolls_back_state",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_failure_changes_reason",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_failed_left_runs_suffix",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_generic_completed_prefix_wrong_state",
+          "line": 20,
+          "column": 13
+        }
+      ],
+      "scope": "Generic finite first-failure relation, toy witness, not Wasm/native"
+    },
+    {
+      "id": "prepaid-fill",
+      "positive_sha256": "d7e4fd2f3979f286069013a5ec46ae8499ce53664ff43be0b92d4bbe0431186a",
+      "negative_sha256": "2ae232b05d5130924d6167f9f7b2435b2237f0746fa6302c3925ee533bf52444",
+      "positive_bytes": 7791,
+      "negative_bytes": 766,
+      "negative_expected": [
+        {
+          "function": "incorrect_zero_count_has_no_prepaid_iteration",
+          "line": 5,
+          "column": 13
+        },
+        {
+          "function": "incorrect_round_above_chunk",
+          "line": 8,
+          "column": 13
+        },
+        {
+          "function": "incorrect_first_iteration_charged_twice",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_denied_poll_commits_next_chunk",
+          "line": 14,
+          "column": 13
+        },
+        {
+          "function": "incorrect_intermediate_destination_already_agrees",
+          "line": 17,
+          "column": 13
+        }
+      ],
+      "scope": "Pure closed-form prepaid symbolic fill; conditional sampled schedule, actual interruption/poll/clock unproved"
+    }
+  ],
+  "accepted_individual_cases": [
+    "generic-fold"
+  ],
+  "unaccepted_cases": [
+    "resolved-i31",
+    "prepaid-fill"
+  ],
+  "raw_decoded_public_job_sha256": "127939f3ef4a87adec728c8cd0884639136238df5748b8a5fad7d154df970044",
+  "raw_decoded_public_job_bytes": 40286,
+  "compact_transcript_sha256": "153025bf9bc31987579025aadaaa061fc8e5eb13b52b1e6f9d16b8974640c55d",
+  "compact_transcript_bytes": 7411,
+  "compact_transcript": "2026-12-31T23:34:58.0155602Z IGATA_PURE_MATH_PREFLIGHT {\"baseline\":\"92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31\",\"candidate_ids\":[\"resolved-i31\",\"generic-fold\",\"prepaid-fill\"],\"material_manifest_sha256\":\"1dba1288c75a611242f3085bdbd346e7207ad987fa26177bf46b69766f22b7e0\",\"synthetic\":{\"accepted_proof_results\":0,\"accepted_synthetic_cases\":11,\"diagnostic_controls\":14,\"guard_accepts\":1,\"guard_refusals\":12,\"ordinary_invocations\":0,\"rejected_adverse_controls\":83,\"solver_invocations\":0,\"version_exact_accepts\":1,\"version_exact_refusals\":8},\"tree\":\"711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8\"}\n2026-12-31T23:35:06.5815934Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":325,\"raw_sha256\":\"fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844\",\"stage\":\"rustup\"}\n2026-12-31T23:35:07.0847283Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"download\"}\n2026-12-31T23:35:08.1161287Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"extract\"}\n2026-12-31T23:35:08.4498576Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":183,\"raw_sha256\":\"924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0\",\"stage\":\"version\"}\n2026-12-31T23:35:36.7940958Z IGATA_PURE_MATH_STAGE {\"accepted\":false,\"exit\":1,\"id\":\"resolved-i31\",\"mode\":\"positive\",\"raw_bytes\":3955,\"raw_sha256\":\"30b8e7cbbccb30eda5bc55be04812d2de8599a79af657f289830046d64279e2c\",\"reason\":\"warning_limit_or_recommendation\"}\n2026-12-31T23:35:36.7946323Z IGATA_PURE_MATH_DIAGNOSTIC {\"bytes\":3955,\"category_counts\":{\"automatic_trigger_note\":2,\"other_note\":5,\"postcondition\":2},\"id\":\"resolved-i31\",\"location_rows_omitted\":0,\"locations\":[{\"category\":\"automatic_trigger_note\",\"column\":5,\"count\":1,\"line\":2688,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"automatic_trigger_note\",\"column\":5,\"count\":1,\"line\":2778,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_note\",\"column\":1,\"count\":2,\"line\":2114,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_note\",\"column\":17,\"count\":1,\"line\":2689,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_note\",\"column\":5,\"count\":1,\"line\":2778,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_note\",\"column\":17,\"count\":1,\"line\":2779,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"postcondition\",\"column\":9,\"count\":1,\"line\":99,\"source_id\":\"candidate/resolved-i31/wasm_simd_resolved_i31.rs\"},{\"category\":\"postcondition\",\"column\":9,\"count\":1,\"line\":100,\"source_id\":\"candidate/resolved-i31/wasm_simd_resolved_i31.rs\"}],\"long_lines_skipped\":0,\"mode\":\"positive\",\"parse_state\":\"parsed_diagnostic_only\",\"reported_summary\":[433,1],\"secondary_or_unattributed_locations\":0,\"sha256\":\"30b8e7cbbccb30eda5bc55be04812d2de8599a79af657f289830046d64279e2c\",\"status\":\"failed_strict_gate_diagnostic_only\",\"terminal_error_count\":2,\"unlocated_counts\":{}}\n2026-12-31T23:35:37.7122622Z IGATA_PURE_MATH_STAGE {\"accepted\":true,\"errors\":0,\"exit\":0,\"id\":\"generic-fold\",\"intended\":[],\"mode\":\"positive\",\"note_count\":0,\"raw_bytes\":44,\"raw_sha256\":\"378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701\",\"verified\":6}\n2026-12-31T23:35:38.8813260Z IGATA_PURE_MATH_STAGE {\"accepted\":true,\"errors\":5,\"exit\":1,\"id\":\"generic-fold\",\"intended\":[\"incorrect_generic_completed_prefix_wrong_state\",\"incorrect_generic_failed_left_runs_suffix\",\"incorrect_generic_failure_changes_reason\",\"incorrect_generic_failure_index_is_local\",\"incorrect_generic_failure_rolls_back_state\"],\"mode\":\"negative\",\"note_count\":0,\"raw_bytes\":2808,\"raw_sha256\":\"9f67e1085fc7b342c1575d3f1d693725cecf5e2cc286743dc4200e1e0807ddc9\",\"verified\":6}\n2026-12-31T23:35:56.6163645Z IGATA_PURE_MATH_STAGE {\"accepted\":false,\"exit\":1,\"id\":\"prepaid-fill\",\"mode\":\"positive\",\"raw_bytes\":3874,\"raw_sha256\":\"ea1936dad8d6a717c4fb7d6fe0d9a9f47058114f04118a94e40675994ee03f80\",\"reason\":\"exit_error_count\"}\n2026-12-31T23:35:56.6167978Z IGATA_PURE_MATH_DIAGNOSTIC {\"bytes\":3874,\"category_counts\":{\"automatic_trigger_note\":2,\"other_error\":1,\"other_note\":3,\"postcondition\":4},\"id\":\"prepaid-fill\",\"location_rows_omitted\":0,\"locations\":[{\"category\":\"automatic_trigger_note\",\"column\":5,\"count\":1,\"line\":2688,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"automatic_trigger_note\",\"column\":5,\"count\":1,\"line\":2778,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_error\",\"column\":11,\"count\":1,\"line\":35,\"source_id\":\"candidate/prepaid-fill/wasm_fill_prepaid_batch.rs\"},{\"category\":\"other_note\",\"column\":17,\"count\":1,\"line\":2689,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_note\",\"column\":5,\"count\":1,\"line\":2778,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"other_note\",\"column\":17,\"count\":1,\"line\":2779,\"source_id\":\"verification/wasm_semantics.rs\"},{\"category\":\"postcondition\",\"column\":9,\"count\":1,\"line\":107,\"source_id\":\"candidate/prepaid-fill/wasm_fill_prepaid_batch.rs\"},{\"category\":\"postcondition\",\"column\":9,\"count\":1,\"line\":111,\"source_id\":\"candidate/prepaid-fill/wasm_fill_prepaid_batch.rs\"},{\"category\":\"postcondition\",\"column\":9,\"count\":1,\"line\":113,\"source_id\":\"candidate/prepaid-fill/wasm_fill_prepaid_batch.rs\"},{\"category\":\"postcondition\",\"column\":9,\"count\":1,\"line\":150,\"source_id\":\"candidate/prepaid-fill/wasm_fill_prepaid_batch.rs\"}],\"long_lines_skipped\":0,\"mode\":\"positive\",\"parse_state\":\"parsed_diagnostic_only\",\"reported_summary\":[195,3],\"secondary_or_unattributed_locations\":0,\"sha256\":\"ea1936dad8d6a717c4fb7d6fe0d9a9f47058114f04118a94e40675994ee03f80\",\"status\":\"failed_strict_gate_diagnostic_only\",\"terminal_error_count\":5,\"unlocated_counts\":{}}\n2026-12-31T23:35:56.7681838Z IGATA_PURE_MATH_COMPLETE {\"accepted_cases\":{\"generic-fold\":true,\"prepaid-fill\":false,\"resolved-i31\":false},\"baseline\":\"92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31\",\"candidate_adopted\":false,\"complete\":false,\"guard\":{\"minimum_free\":93645320192,\"minimum_ram\":14821859328,\"oom_final\":{\"cgroup_oom\":0,\"cgroup_oom_kill\":0,\"oom_cgroup_dev\":32,\"oom_cgroup_inode\":6661,\"system_oom_kill\":0},\"oom_initial\":{\"cgroup_oom\":0,\"cgroup_oom_kill\":0,\"oom_cgroup_dev\":32,\"oom_cgroup_inode\":6661,\"system_oom_kill\":0},\"peak_growth\":827375616},\"setup\":[{\"exit\":0,\"raw_bytes\":325,\"raw_sha256\":\"fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844\",\"stage\":\"rustup\"},{\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"download\"},{\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"extract\"},{\"exit\":0,\"raw_bytes\":183,\"raw_sha256\":\"924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0\",\"stage\":\"version\"}],\"status\":\"pure_math_batch_incomplete\",\"tools\":{\"libvstd.rlib\":\"3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461\",\"rust_verify\":\"94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21\",\"version.json\":\"e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea\",\"verus\":\"e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8\",\"vstd.vir\":\"b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0\",\"z3\":\"e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765\"},\"tree\":\"711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8\"}\n",
+  "observations": [
+    {
+      "kind": "PREFLIGHT",
+      "data": {
+        "baseline": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+        "candidate_ids": [
+          "resolved-i31",
+          "generic-fold",
+          "prepaid-fill"
+        ],
+        "material_manifest_sha256": "1dba1288c75a611242f3085bdbd346e7207ad987fa26177bf46b69766f22b7e0",
+        "synthetic": {
+          "accepted_proof_results": 0,
+          "accepted_synthetic_cases": 11,
+          "diagnostic_controls": 14,
+          "guard_accepts": 1,
+          "guard_refusals": 12,
+          "ordinary_invocations": 0,
+          "rejected_adverse_controls": 83,
+          "solver_invocations": 0,
+          "version_exact_accepts": 1,
+          "version_exact_refusals": 8
+        },
+        "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 325,
+        "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+        "stage": "rustup"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "download"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 0,
+        "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stage": "extract"
+      }
+    },
+    {
+      "kind": "SETUP_STEP",
+      "data": {
+        "exit": 0,
+        "raw_bytes": 183,
+        "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+        "stage": "version"
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 1,
+        "id": "resolved-i31",
+        "mode": "positive",
+        "raw_bytes": 3955,
+        "raw_sha256": "30b8e7cbbccb30eda5bc55be04812d2de8599a79af657f289830046d64279e2c",
+        "reason": "warning_limit_or_recommendation"
+      }
+    },
+    {
+      "kind": "DIAGNOSTIC",
+      "data": {
+        "bytes": 3955,
+        "category_counts": {
+          "automatic_trigger_note": 2,
+          "other_note": 5,
+          "postcondition": 2
+        },
+        "id": "resolved-i31",
+        "location_rows_omitted": 0,
+        "locations": [
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2688,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 1,
+            "count": 2,
+            "line": 2114,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2689,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2779,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "postcondition",
+            "column": 9,
+            "count": 1,
+            "line": 99,
+            "source_id": "candidate/resolved-i31/wasm_simd_resolved_i31.rs"
+          },
+          {
+            "category": "postcondition",
+            "column": 9,
+            "count": 1,
+            "line": 100,
+            "source_id": "candidate/resolved-i31/wasm_simd_resolved_i31.rs"
+          }
+        ],
+        "long_lines_skipped": 0,
+        "mode": "positive",
+        "parse_state": "parsed_diagnostic_only",
+        "reported_summary": [
+          433,
+          1
+        ],
+        "secondary_or_unattributed_locations": 0,
+        "sha256": "30b8e7cbbccb30eda5bc55be04812d2de8599a79af657f289830046d64279e2c",
+        "status": "failed_strict_gate_diagnostic_only",
+        "terminal_error_count": 2,
+        "unlocated_counts": {}
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 0,
+        "exit": 0,
+        "id": "generic-fold",
+        "intended": [],
+        "mode": "positive",
+        "note_count": 0,
+        "raw_bytes": 44,
+        "raw_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701",
+        "verified": 6
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": true,
+        "errors": 5,
+        "exit": 1,
+        "id": "generic-fold",
+        "intended": [
+          "incorrect_generic_completed_prefix_wrong_state",
+          "incorrect_generic_failed_left_runs_suffix",
+          "incorrect_generic_failure_changes_reason",
+          "incorrect_generic_failure_index_is_local",
+          "incorrect_generic_failure_rolls_back_state"
+        ],
+        "mode": "negative",
+        "note_count": 0,
+        "raw_bytes": 2808,
+        "raw_sha256": "9f67e1085fc7b342c1575d3f1d693725cecf5e2cc286743dc4200e1e0807ddc9",
+        "verified": 6
+      }
+    },
+    {
+      "kind": "STAGE",
+      "data": {
+        "accepted": false,
+        "exit": 1,
+        "id": "prepaid-fill",
+        "mode": "positive",
+        "raw_bytes": 3874,
+        "raw_sha256": "ea1936dad8d6a717c4fb7d6fe0d9a9f47058114f04118a94e40675994ee03f80",
+        "reason": "exit_error_count"
+      }
+    },
+    {
+      "kind": "DIAGNOSTIC",
+      "data": {
+        "bytes": 3874,
+        "category_counts": {
+          "automatic_trigger_note": 2,
+          "other_error": 1,
+          "other_note": 3,
+          "postcondition": 4
+        },
+        "id": "prepaid-fill",
+        "location_rows_omitted": 0,
+        "locations": [
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2688,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "automatic_trigger_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_error",
+            "column": 11,
+            "count": 1,
+            "line": 35,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2689,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 5,
+            "count": 1,
+            "line": 2778,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "other_note",
+            "column": 17,
+            "count": 1,
+            "line": 2779,
+            "source_id": "verification/wasm_semantics.rs"
+          },
+          {
+            "category": "postcondition",
+            "column": 9,
+            "count": 1,
+            "line": 107,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          },
+          {
+            "category": "postcondition",
+            "column": 9,
+            "count": 1,
+            "line": 111,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          },
+          {
+            "category": "postcondition",
+            "column": 9,
+            "count": 1,
+            "line": 113,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          },
+          {
+            "category": "postcondition",
+            "column": 9,
+            "count": 1,
+            "line": 150,
+            "source_id": "candidate/prepaid-fill/wasm_fill_prepaid_batch.rs"
+          }
+        ],
+        "long_lines_skipped": 0,
+        "mode": "positive",
+        "parse_state": "parsed_diagnostic_only",
+        "reported_summary": [
+          195,
+          3
+        ],
+        "secondary_or_unattributed_locations": 0,
+        "sha256": "ea1936dad8d6a717c4fb7d6fe0d9a9f47058114f04118a94e40675994ee03f80",
+        "status": "failed_strict_gate_diagnostic_only",
+        "terminal_error_count": 5,
+        "unlocated_counts": {}
+      }
+    },
+    {
+      "kind": "COMPLETE",
+      "data": {
+        "accepted_cases": {
+          "generic-fold": true,
+          "prepaid-fill": false,
+          "resolved-i31": false
+        },
+        "baseline": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+        "candidate_adopted": false,
+        "complete": false,
+        "guard": {
+          "minimum_free": 93645320192,
+          "minimum_ram": 14821859328,
+          "oom_final": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 32,
+            "oom_cgroup_inode": 6661,
+            "system_oom_kill": 0
+          },
+          "oom_initial": {
+            "cgroup_oom": 0,
+            "cgroup_oom_kill": 0,
+            "oom_cgroup_dev": 32,
+            "oom_cgroup_inode": 6661,
+            "system_oom_kill": 0
+          },
+          "peak_growth": 827375616
+        },
+        "setup": [
+          {
+            "exit": 0,
+            "raw_bytes": 325,
+            "raw_sha256": "fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844",
+            "stage": "rustup"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "download"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 0,
+            "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stage": "extract"
+          },
+          {
+            "exit": 0,
+            "raw_bytes": 183,
+            "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+            "stage": "version"
+          }
+        ],
+        "status": "pure_math_batch_incomplete",
+        "tools": {
+          "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+          "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+          "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea",
+          "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+          "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+          "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765"
+        },
+        "tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8"
+      }
+    }
+  ],
+  "artifact_metadata": {
+    "id": 18366548379,
+    "bytes": 4963,
+    "sha256": "e320f7f02e84282d2404d2ce919917f774516351f43176d8af408974d8880675",
+    "retrieved": false
+  },
+  "scope": "One actual individually accepted exact independent generic source proof pair; two positive candidate failures with bounded diagnostics and no negatives run. Source proof-only; not native, compiler, runtime, or production adoption. Raw result digest recorded by official compact logs; raw logs not independently retrieved. The whole batch failed.",
+  "prior_generic_44_raw_digest_confirmed_by_new_actual": true
+}
