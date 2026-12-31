@@ -1063,10 +1063,14 @@ The earlier default-only provider boundary passed five focused host and
 reference-analyzer tests at `d02fd327`. At `ad5d244f`, the optional seed
 lock resolved with `cargo fetch --locked` on Linux x86-64. All 233 registry
 source/version/checksum entries matched the seed (47 additions; the 186
-previous versions and checksums were unchanged). The default dependency
-graph contained no OpenDP packages; opting in included OpenDP 0.15.1 and
-its derive crate. With Rust 1.101.0 and system OpenSSL 3.5.10, the reference
-harness passed `cargo check --locked --offline --features opendp --tests`,
+previous versions and checksums were unchanged). A separate metadata-only
+resolution using the generated-package layout added 259 local packages,
+preserved the entire registry set and passed locked, offline metadata
+resolution. The default dependency graph contained no OpenDP packages;
+with the same optional-feature manifest and `--no-default-features`, the
+five focused provider, quota, catalog and UDA/deferred reference tests
+passed again. Opting in included OpenDP 0.15.1 and its derive crate. With
+Rust 1.101.0 and system OpenSSL 3.5.10, the reference harness passed `cargo check --locked --offline --features opendp --tests`,
 built its test executable, and passed seven focused tests with zero failures.
 The tests exercised the actual optional OpenDP library, a prepared-plan
 one-shot release, rejection of unsupported requests, provider result and
@@ -1074,12 +1078,22 @@ resource boundaries, UDA/deferred regression and catalog consistency.
 The SQL analyzer in this harness was the pinned official Wasm through V8,
 not Igata-generated Rust. The privacy-provider series' new guest exports,
 its full translated workload and CLI have not yet been verified. These
-results are not an independent differential-privacy proof. A subsequent
-same-manifest locked offline test with `--no-default-features` passed
-five focused V8/reference-host tests, zero failures, lock unchanged.
-The generated package manifest's local guest packages also resolved
-without changing any of the 233 fixed registry entries. These checks
-still do not establish execution of the new translated guest exports.
+results are not an independent differential-privacy proof.
+
+Generation-only for the new private-provider binding inventory completed
+in 8.903 s, exit 0, with 651 bindings and 169,945,315 emitted bytes. The
+compiler, from `1b8ec12`, had SHA-256
+`8962ffb6bd65d1839691667d969890087b391f4407a8d61860117eb4c5978632`,
+and the same pinned Wasm SHA-256
+`f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c`
+used by the earlier actual tests. The new four exports, `w_1031_9`,
+`w_1031_13`, `w_873_9`, `w_873_13`, changed only the root `src/lib.rs`
+(SHA-256 `7c420421f51aef174a09a6f85332e8e6b3ba1f16ea64056bf192b58d7ea2eee9`).
+2,707 of 2,708 files were byte-identical, including all 256 group sources
+and support. Ordinary Cargo marked representative unchanged support and
+group dependencies Fresh with the proper relative package layout. This
+is generation and cache-eligibility evidence only: the new root/host link
+and actual focused execution are not yet confirmed.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

@@ -114,3 +114,62 @@ establish their host implementation or the complete indirect call
 inventory. In particular, no direct invoke wrapper used an appended
 guest-export slot, but other guest indirect-call paths were not traced.
 Their initial and appended identities still must be respected.
+
+## Normal-path typed host and original table types
+
+The small independent generated host probe admits the two observed GOT
+callbacks and the six additional direct imports for ordinary in-memory
+SQL. Run it with `IGATA_BIN` selecting a built compiler:
+
+```sh
+bash scripts/workloads/test-duckdb-sql-host.sh
+node --test scripts/workloads/test-duckdb-sql-fixture.cjs scripts/workloads/test-duckdb-table-signatures.cjs
+```
+
+The adapter follows the pinned browser worker's normal path: default data
+protocol 2, feature 1 available, reference heap ceiling 4,294,901,760
+bytes (independent of the guest's stricter configured resource limits),
+monotonic-clock flag 1, bounded overlap-safe memory copy, explicit random
+and date-clock capabilities, and zero current exceptions on the normal
+path. Unimplemented throws, rethrows, filesystem and other imports
+remain explicit failures; this is not Emscripten exception support. The
+small generated test injects deterministic clock and random inputs only
+for that test. It verifies typed forwarding and direct indirect calls,
+wrong signatures/slots, output values, copied memory, unknown import and
+bounds rejection. The ordinary Rust 1.101.0 execution passed eight tests,
+zero failures. The callback fixture checks exact observed slot IDs and
+wrapper signatures, rejects unknown or aliased slots, and has independent
+negative controls.
+
+Use the checked fixture from the combined constructor/link capture to
+compare every original table target's Wasm type without compiling a
+second native module:
+
+```sh
+node scripts/workloads/duckdb-sql-fixture.cjs CAPTURE_DIR
+node scripts/workloads/duckdb-table-signatures.cjs duckdb-wasm-1.32.0.tgz CAPTURE_DIR
+```
+
+The pinned input has 662 Wasm function signatures, 62,675 function IDs,
+and 42,170 initial active table entries starting at imported table base
+1. The original types matched every observed direct initial-table wrapper
+in the implicit-connect reference (including 9,659 connection and 886
+query calls with i64 legalized signatures): zero mismatches. The only
+appended call sites used the two validated GOT callback signatures. This
+checks the original type relation, not the internal legalized `dynCall`
+reconstruction or actual executed generated Rust.
+
+A separate local reference observer also completed an explicit
+in-memory OPEN before CONNECT (4.779 s, 534,640 KiB maximum child RSS,
+exit 0). The constructor snapshots and bindings matched the previous
+capture, and the 482-byte official Arrow output was unchanged and
+validated as one signed Int32 `total=42`. The explicit OPEN phase had
+838,677 scalar initial-slot calls, 19,315 legalized initial-slot calls,
+and three appended callback invocations (default protocol once, platform
+feature twice); its CONNECT phase had 158 scalar and 7 legalized calls.
+All original initial target types again matched exactly, and the same
+six direct non-invoke import names covered the normal route. Support for
+invoking this explicit reference observer and the full generated SQL
+lifecycle is still being integrated; this is not evidence of an actual
+translated DuckDB SQL execution. The current hosted constructor probe
+remains independently in progress.
