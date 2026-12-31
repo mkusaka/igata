@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "status": "fresh_current_two_child_gates_passed_at_isolated_test_tree",
+  "run_id": 53021027631,
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53021027631",
+  "job_id": 164174052901,
+  "job_url": "https://github.com/mkusaka/igata/actions/runs/53021027631/job/164174052901",
+  "registration_head": "9dc887d5043106f186ac72c3df3ebc8351b38a9f1e398757cdb40fd195d6057a",
+  "run_conclusion": "success",
+  "job_conclusion": "success",
+  "baseline_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "baseline_tree": "ee53daaaab2d646d2a2c15270105c934fee05b2f6e16c748793f7ed492b5b9ef",
+  "candidate_tree": "d371190b805b748c2e6d82ef95b78b8c07dd8bc673b50de968330dd068c19e12",
+  "test_only_patch_sha256": "0f19cc358f738bcddca2bb6c68202fb68d54c29a904a728d0389ad437a491eb4",
+  "control_inventory_sha256": "301f1cedaf7ce2fe19625133628069d30d9990976674e4316cfacb5dd5d1f9b2",
+  "workflow_sha256": "fb1f5435b00fc94ea03a0075db54a806f6de7c89eefd88123b48d9fd98009e37",
+  "wat_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+  "driver_sha256": "11779802976bd1140526036e421abd0a9d5e468aacad417b167637b86e637333",
+  "rustc_commit": "4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+  "runner": "ubuntu-24.04",
+  "started_at": "2026-12-31T18:56:56Z",
+  "completed_at": "2026-12-31T18:58:32Z",
+  "stages": [
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "patch-check"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "patch-apply"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "toolchain"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "rustc"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "cargo"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "fetch-locked"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "build-fresh-compiler"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "test-inherited_preview2_arguments_are_captured_in_separate_child_memories"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "test-nested_components_share_bindings_and_isolate_state"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "generate-original"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "lock-original"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "graph-original"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "build-original"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "actual-original"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "generate-mutant"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "lock-mutant"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "graph-mutant"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "build-mutant"
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "actual-mutant-expect-assertion"
+    }
+  ],
+  "final": {
+    "exact_tests": [
+      {
+        "filtered": 64,
+        "name": "inherited_preview2_arguments_are_captured_in_separate_child_memories",
+        "passed": 1
+      },
+      {
+        "filtered": 64,
+        "name": "nested_components_share_bindings_and_isolate_state",
+        "passed": 1
+      }
+    ],
+    "fresh_compiler_sha256": "d366401ff8f29f674ca7572ced845deb349b6b03c57564e064bdc486d57fc359",
+    "mutant": {
+      "bytes": 279,
+      "exact_saved_list_assertion": true,
+      "exit": 101,
+      "raw_sha256": "5d7ef7368c303de4dbbb8e305ad0ecea2a623d61870ea311f9c370a7df86f381"
+    },
+    "original": {
+      "assertions": 26,
+      "binary_sha256": "3b689fc97a588a1b4b0caada57b80881b2993f12c05469fc3896595c5eec6e27",
+      "child_memories": 2,
+      "ordinary_graph": [
+        "igata-guest"
+      ],
+      "runtime_templates": {
+        "src/component/bridge.in": "03a481efc798512464a46a78b0ec0b2de2a8e2059b7d5d0cdb7a79023ee9802b",
+        "src/component/preview.in": "16b704d14b6e0687c6789a992226fa33ac7cf8e4c6a60f673e012eb7dd747c3f",
+        "src/component/runtime.in": "f0f09a50b0c641ae29c75279754a230590bf24ade8934a907beeeb9990a3ed24"
+      },
+      "versioned_host_calls": 4
+    },
+    "status": "fresh_two_child_isolation_passed"
+  },
+  "synthetic_controls": 4,
+  "artifact": {
+    "id": 18351938542,
+    "name": "w03-env-children-experimental-evidence",
+    "size_bytes": 8495,
+    "provider_digest": "sha256:b00d26a2ba1a7ca8875fad3eeb02dbc2e4ce70b92312b6cfb362f823ad60c37e",
+    "uploaded_file_count": 20
+  },
+  "scope": "Fresh compiler at the exact baseline plus three test files, no production edits. Both specific integration tests passed, each filtering out 64 others. The separate split-0 unchanged generated library and ordinary isolated consumer exercised 26 assertions and four original versioned host calls across two private child memories. The intentionally aliased WAT was accepted and compiled; the very same consumer then failed precisely at the saved-list assertion. This is a negative behavioral test, not a formal proof of compiler correctness or a claim about all 65 tests, platforms or host interfaces.",
+  "evidence_kind": "Live GitHub run and job conclusions, decoded exact guarded stage log and final summary, and artifact metadata. Artifact payload was not separately downloaded."
+}

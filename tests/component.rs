@@ -163,6 +163,14 @@ fn nested_components_share_bindings_and_isolate_state() {
 }
 
 #[test]
+fn inherited_preview2_arguments_are_captured_in_separate_child_memories() {
+    run_fixture(
+        "preview2-env-children",
+        include_str!("fixtures/preview2-env-children.in"),
+    );
+}
+
+#[test]
 fn resource_ownership_across_components() {
     run_fixture("ownership", include_str!("fixtures/ownership.in"));
 }

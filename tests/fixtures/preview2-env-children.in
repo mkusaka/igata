@@ -1,0 +1,78 @@
+use igata_guest::{ComponentValue as V, Host, Instance, Limits, Trap, component::Preview2};
+
+#[derive(Default)]
+struct Traced {
+    wasi: Preview2,
+    calls: Vec<(String, String, usize)>,
+}
+impl Host for Traced {
+    fn call(&mut self, _: &str, _: &str, _: &[u64], _: &mut [u8]) -> Result<Vec<u64>, Trap> {
+        Err(Trap::UnknownImport)
+    }
+    fn canonical(&mut self, iface: &str, method: &str, args: &[V]) -> Result<Option<V>, Trap> {
+        self.calls.push((iface.into(), method.into(), args.len()));
+        self.wasi.canonical(iface, method, args)
+    }
+}
+
+fn strings(args: &[&str]) -> Vec<String> {
+    args.iter().map(|s| String::from(*s)).collect()
+}
+
+fn check(vm: &mut Instance<Traced>, side: &str, args: &[&str]) {
+    let expected = V::List(strings(args).into_iter().map(V::String).collect());
+    assert_eq!(
+        vm.invoke_component(&format!("{side}#saved"), &[]),
+        Ok(Some(expected))
+    );
+    assert_eq!(
+        vm.invoke_component(&format!("{side}#guards"), &[]),
+        Ok(Some(V::Bool(true)))
+    );
+}
+
+fn main() {
+    let mut vm = Instance::new(Traced::default(), Limits::default()).unwrap();
+    check(&mut vm, "left", &[]);
+    check(&mut vm, "right", &[]);
+    assert!(vm.host.calls.is_empty());
+    assert_eq!(vm.invoke_component("left#capture", &[]), Ok(None));
+    check(&mut vm, "left", &[]);
+
+    let a = ["before", "λ🍉", "", "a\0b"];
+    let b = ["世界", "after"];
+    vm.host.wasi.args = strings(&a);
+    assert_eq!(vm.invoke_component("left#capture", &[]), Ok(None));
+    check(&mut vm, "left", &a);
+    check(&mut vm, "right", &[]);
+    assert!(
+        matches!(vm.invoke_component("left#heap-top", &[]), Ok(Some(V::Unsigned(x))) if x > 256)
+    );
+    assert_eq!(
+        vm.invoke_component("right#heap-top", &[]),
+        Ok(Some(V::Unsigned(256)))
+    );
+
+    vm.host.wasi.args = strings(&b);
+    assert_eq!(vm.invoke_component("right#capture", &[]), Ok(None));
+    check(&mut vm, "left", &a);
+    check(&mut vm, "right", &b);
+    vm.host.wasi.args.clear();
+    assert_eq!(vm.invoke_component("left#capture", &[]), Ok(None));
+    check(&mut vm, "left", &[]);
+    check(&mut vm, "right", &b);
+
+    // Binding, lifting the saved lists, and reading local state must not call the host.
+    // All actual calls use the original versioned interface, never the child's local alias.
+    assert_eq!(
+        vm.host.calls,
+        vec![
+            (
+                "wasi:cli/environment@0.2.3".to_owned(),
+                "get-arguments".to_owned(),
+                0
+            );
+            4
+        ]
+    );
+}

@@ -1,0 +1,147 @@
+{
+  "status": "verified_independent_simd_float_whole_vector_uniqueness_with_basic_strict_controls",
+  "scope": "Little-endian lane extraction preserves each source byte; equal all f32/f64 lane bits imply equal whole 16-byte vectors. Full result unique from scalar-lane arithmetic relation for deterministic profile or ordinary entirely non-NaN case. Actual emitted/native SIMD still not proved. Strict basic controls cover byte recovery, lane extensionality and deterministic result; ordinary all-non-NaN additional negative unknown due rlimit, not counted pending separate opaque equivalence proof.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_rounding.rs": {
+      "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2"
+    },
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_float_rounding_total.rs": {
+      "sha256": "165b3a18791e6fb5f8bbedfc6cfaa50861de0753c84ccbed62ef5a8907d97296"
+    },
+    "verification/wasm_float_arithmetic_total.rs": {
+      "sha256": "678456f5255746b82a7e214f72fc0ec3d4db18958c490ec1ca534731d36036d2"
+    },
+    "verification/wasm_simd_float.rs": {
+      "sha256": "075a19011c2ba3545e8e082fdaed3d89b78f17654a8cc73a893649e596e18664"
+    }
+  },
+  "base_verified_obligations": 410,
+  "base_historical_receipt": "verification/wasm_simd_float_evidence.json",
+  "new_verified_obligations": 8,
+  "initial_positive_failed_attempt": {
+    "source_sha256": "caf5c38a1fb76390c5fc4e39839e8fb88599e7c7b8560f3348db8b29c682a0c0",
+    "verified": 415,
+    "errors": 2,
+    "exit": 1,
+    "assertion_diagnostics": 3,
+    "log_sha256": "f86ab7abaa9162243d7e4652be2219d23960b8b5ba20e6372ed409000b0babc0",
+    "resolution": "Explicit offset multiplication identity and le_byte relation proof hints, no contracts changed."
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_float_unique.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_float_unique.rs"
+    ],
+    "sha256": "5bdaf2fe5ca25552d6d1a5d0c52b6e01d85872663531745cf7301afa5ebdfdd9",
+    "verified": 418,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "ff963feadadd8faaaae682c50db83278f59152ca3a3fd9fa9418137c0ba7ead3"
+  },
+  "additional_ordinary_negative_attempts": [
+    {
+      "source_sha256": "89ac8f6408160741d768c3d2fed03fe5b046b5d1033897695089f38c55789fe3",
+      "verified": 418,
+      "errors": 4,
+      "solver_exit": 1,
+      "intended_count": 3,
+      "other_errors": 1,
+      "accepted": false,
+      "reason": "Ordinary quantified negative rlimit, not an intended rejection",
+      "log_sha256": "3dba24fa2c8e5b6ee1614c87675ef1168e7e452b1b1a9a48d84efc70574b8cf5"
+    },
+    {
+      "source_sha256": "77d7c9344d4372d85ab399903f58b07ddb6fb74d07b0f88fb6c9278da03d9cb5",
+      "verified": 419,
+      "errors": 4,
+      "solver_exit": 1,
+      "intended_count": 3,
+      "other_errors": 1,
+      "accepted": false,
+      "reason": "Ordinary concrete witness SAT check rlimit; not an intended rejection",
+      "log_sha256": "f9d21d2cda85b60f5528de6d34cce46288fdccda397e331eb4f6359dc433ac28"
+    }
+  ],
+  "negative_acceptance": "exit1 exact three intended basic postconditions and no unrelated errors; ordinary rlimit not admitted",
+  "negative_intended_rejections_total": 3,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_float_unique_basic_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_float_unique_basic_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_float_unique_basic_negative.rs"
+      ],
+      "sha256": "7390991ee24034c94f5aa1f5174672d8b5bdb6bb5587287fa72f4473405f7984",
+      "verified": 418,
+      "errors": 3,
+      "exit": 1,
+      "log_sha256": "b85063d6ba85c8030f3db81bc2d179a9ff92006b204b300cdbbd59399ae8cf11",
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 3,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

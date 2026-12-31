@@ -1,0 +1,98 @@
+{
+  "schema": "igata.platform-current-runtime-replay.v1",
+  "status": "verified_selected_native_platform_regression_after_explicit_seed_adoption",
+  "source_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "source_tree": "ee53daaaab2d646d2a2c15270105c934fee05b2f6e16c748793f7ed492b5b9ef",
+  "scope": "Exact selected native Windows x64/ARM64 and Linux musl jobs from source after approved Preview2 seed change. No full profile/workload matrix; generated callback guest only on musl. Complete source tree newer docs-only main does not change compiler inputs.",
+  "checks": [
+    {
+      "run_id": 53020648434,
+      "artifacts": [
+        {
+          "id": 18352936470,
+          "name": "linux-musl-native",
+          "digest": "sha256:6d3b649b9d0ad7d883ac86c1efe14f4e1c5214ca6a9014420c39af4ee95fa62e",
+          "size_in_bytes": 20973
+        }
+      ],
+      "jobs": [
+        {
+          "job_id": 164172757674,
+          "status": "success",
+          "decoded_log_bytes": 30869,
+          "decoded_log_sha256": "2c2d58d3edd00f2935c29fdc8ec3d942953268438e1ed97ffe89c63c4f1d8306",
+          "actual_compact_lines": [
+            "IGATA_NATIVE_MUSL flex: 5 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_MUSL igata: 46 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_MUSL simd: 3 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_MUSL snapshot: 12 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_MUSL table_callbacks: 1 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_MUSL actual generated callback guest: exit 0, static ELF, graph five packages"
+          ],
+          "selected_tests_passed": 67,
+          "focused_windows_path_shape": null,
+          "raw_artifact_not_materialized": true
+        }
+      ]
+    },
+    {
+      "run_id": 53020648445,
+      "artifacts": [
+        {
+          "id": 18351144524,
+          "name": "windows-native-aarch64-pc-windows-msvc",
+          "digest": "sha256:4e60f566a7b078add4bad0ffeafb374671909e451ce6d71fcb6ec84e85394f9c",
+          "size_in_bytes": 17178
+        },
+        {
+          "id": 18351144480,
+          "name": "windows-native-x86_64-pc-windows-msvc",
+          "digest": "sha256:1e1234672680406d0449d6d3f0fb819c2b490c07ab23039c5fb0dc12fecc54d5",
+          "size_in_bytes": 17193
+        }
+      ],
+      "jobs": [
+        {
+          "job_id": 164172757787,
+          "status": "success",
+          "decoded_log_bytes": 26486,
+          "decoded_log_sha256": "b8d0dbcb94c510627a5ef21ef05dc98871adbdfbc784672fc59a6aa2886d9fa3",
+          "actual_compact_lines": [
+            "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc flex: 5 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc igata: 46 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc simd: 3 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc snapshot: 12 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc table_callbacks: 1 passed, 0 failed, 0 ignored, 0 filtered"
+          ],
+          "selected_tests_passed": 67,
+          "focused_windows_path_shape": {
+            "root_verbatim": true,
+            "old_join_has_parent": false,
+            "raw_has_parent": true
+          },
+          "raw_artifact_not_materialized": true
+        },
+        {
+          "job_id": 164172758287,
+          "status": "success",
+          "decoded_log_bytes": 26533,
+          "decoded_log_sha256": "4608ac8d5670c698d3f2a330d5e23b90165d8d69e878a7457fcd0d771443c6b4",
+          "actual_compact_lines": [
+            "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc flex: 5 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc igata: 46 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc simd: 3 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc snapshot: 12 passed, 0 failed, 0 ignored, 0 filtered",
+            "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc table_callbacks: 1 passed, 0 failed, 0 ignored, 0 filtered"
+          ],
+          "selected_tests_passed": 67,
+          "focused_windows_path_shape": {
+            "root_verbatim": true,
+            "old_join_has_parent": false,
+            "raw_has_parent": true
+          },
+          "raw_artifact_not_materialized": true
+        }
+      ]
+    }
+  ]
+}

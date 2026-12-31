@@ -651,6 +651,8 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_memory.rs', 191, [(VERIFICATION / 'wasm_simd_memory_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_extended_load.rs', 202, [(VERIFICATION / 'wasm_simd_extended_load_negative.rs', 10)]),
         (VERIFICATION / 'wasm_simd_float.rs', 410, [(VERIFICATION / 'wasm_simd_float_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_simd_float_unique.rs', 418, [(VERIFICATION / 'wasm_simd_float_unique_basic_negative.rs', 3)]),
+        (VERIFICATION / 'wasm_simd_float_integral.rs', 434, [(VERIFICATION / 'wasm_simd_float_integral_negative.rs', 5)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),

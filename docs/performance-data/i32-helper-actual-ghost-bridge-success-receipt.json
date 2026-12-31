@@ -1,0 +1,281 @@
+{
+  "status": "actual_ghost_i32_proof_scope_complete_not_adopted",
+  "run_id": 53021027649,
+  "job_id": 164174055596,
+  "head_sha": "9dc887d5043106f186ac72c3df3ebc8351b38a9f1e398757cdb40fd195d6057a",
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53021027649",
+  "prior_failed_runs": [
+    53015466308,
+    53018371164
+  ],
+  "stages": [
+    {
+      "time_utc": "2026-12-31T18:56:58.9543665Z",
+      "stage": "candidate-worktree",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:56:59.3572981Z",
+      "stage": "candidate-patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:56:59.7589206Z",
+      "stage": "candidate-patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:00.1698536Z",
+      "stage": "candidate-local-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:07.3891227Z",
+      "stage": "install-compiler-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:07.8132112Z",
+      "stage": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:08.2206633Z",
+      "stage": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:15.4439099Z",
+      "stage": "install-verus-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:15.8453508Z",
+      "stage": "fetch-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:17.1045158Z",
+      "stage": "extract-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:57:17.5640557Z",
+      "stage": "cargo-fetch",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:58:48.3084251Z",
+      "stage": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T19:01:12.8675299Z",
+      "stage": "d-proof-i32",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T19:01:16.8744982Z",
+      "stage": "d-ordinary-i32",
+      "exit": 0,
+      "guard": false
+    }
+  ],
+  "identity": {
+    "baseline_commit": "11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba",
+    "baseline_tree": "1a4798b173deae22f18b75a0be664a68ca6e2f4f5fdc9222df0b7f71d6683010",
+    "candidate_commit": "426660b5d9c7860aea8dec7466bed7b98445d6a48c05fb6dffa6e5a143a34e54",
+    "candidate_sha256": "92230045d4f92afa165159d5e46d3abeb008e1a26973e2a17e275d454d2cdcda",
+    "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+    "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "prior_diagnosis_job": 164165111581,
+    "prior_diagnosis_run": 53018371164,
+    "prior_job": 164155432078,
+    "prior_run": 53015466308
+  },
+  "actual_erasure": {
+    "erased_projection_sha256": "c3ba5b0551ef72cac32ff2321688856e6f098c3ff6cbaaed68c898f65fee9218",
+    "erasure_matches_prior_observed_digest": true,
+    "exact_ghost_prefix_count": 1,
+    "fresh_actual_overlay_sha256": "fd0775dd608ff5930edef4cefa03a0f74c714633140e26fbed1683630e12df69",
+    "old_artifact_read": false,
+    "old_projection_bytes_saved": false,
+    "prior_observed_actual_overlay_sha256": "c3ba5b0551ef72cac32ff2321688856e6f098c3ff6cbaaed68c898f65fee9218"
+  },
+  "actual_operator_receipts": [
+    {
+      "emitted_part_sha256": "294f91bf767600ad2dbbdab701f0e86c7e75b9d28e1fd952c9e62142700d9286",
+      "helper_body_sha256": "a030ed2a11f16f8a42157e71b726ac65f03e6ce00818c88509dfa3f93353d983",
+      "native_runtime_source_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
+      "op": "add",
+      "ordinary_cases": 252,
+      "proof_counts": [
+        [
+          "positive",
+          166,
+          0,
+          0,
+          "fd0775dd608ff5930edef4cefa03a0f74c714633140e26fbed1683630e12df69",
+          "679a65175c3675ca418d13885ef4002514abbc4fbc8b783c322677151f9a6119"
+        ],
+        [
+          "wrong_value",
+          165,
+          1,
+          1,
+          "df6aa737452c6934ddcc8eac320b2bfd669dcaef0ef3e2440c502713489cfd09",
+          "4fcc8935be508c0b811c2b461eef0ff40b3bdd1fe12b654d057bcaa4b378f697"
+        ],
+        [
+          "wrong_fuel",
+          165,
+          1,
+          1,
+          "cc105327499c510ad71b7d54816da4e05090ed915ea284bcf6f3702fa3e22b7d",
+          "55bfcce5ab34a1008a0dc6c818bf8f1f9defa1a60e4f99c2b5e80048588a2aef"
+        ],
+        [
+          "wrong_helper_width",
+          165,
+          1,
+          1,
+          "7e2d42012ce39392372954bb913d2ee767b1f3912942c290cf9759a229eb77df",
+          "5d2b675f57e5f7997fdee13cb25c15883744b6119a4a59d5abbe96f82248a7d1"
+        ]
+      ]
+    },
+    {
+      "emitted_part_sha256": "a667e0bee2252fb8de317921e369e75b300fe076a2d0dad4697d2e2426f9165c",
+      "helper_body_sha256": null,
+      "native_runtime_source_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
+      "op": "mul",
+      "ordinary_cases": 252,
+      "proof_counts": [
+        [
+          "positive",
+          165,
+          0,
+          0,
+          "4a3cd648193aea25c5e6d321add29ab07797ae71c0192853b8267bdb4cfcb655",
+          "6a9c04c0071c6a0fb632856d4d9c3eff39b504719d1431c4066945d75d045259"
+        ],
+        [
+          "wrong_value",
+          164,
+          1,
+          1,
+          "54ac5d230a80ec3e6f2791da7062ce1d92ae399b540524ae2e08126a41af90d5",
+          "49339f6679ff07c8fc36a2c5043544fc42c0ded8a0d18dc33df8a3d1d115d746"
+        ],
+        [
+          "wrong_fuel",
+          164,
+          1,
+          1,
+          "6406d2015beb8119789cbd1e02b566ea92ef5a87f3930f3630f3aab299a2fd35",
+          "ce569ee6367317eb2432772b5bf4e8d5acaedf350d98e630f3b9ff541c1ac0a1"
+        ]
+      ]
+    },
+    {
+      "emitted_part_sha256": "54303d91da54390f0249bf066624a1c2c6feae7418f052ef3e75e071baa01af9",
+      "helper_body_sha256": null,
+      "native_runtime_source_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
+      "op": "and",
+      "ordinary_cases": 252,
+      "proof_counts": [
+        [
+          "positive",
+          166,
+          0,
+          0,
+          "f1de6cc108dfe3f82f5b7b75c60d7ba0839757a99cbd023788a590ac5f6ea49a",
+          "a249fc7b9cda653358eee3994c24f7a0d3ddc3897ab3b7e73dfde243ba101336"
+        ],
+        [
+          "wrong_value",
+          165,
+          1,
+          1,
+          "99c6c25f15a2f52f26ac70100cb6cef9722348be361211acfd1e82d4045fa4a9",
+          "c83f7fc51f6d0d28ad825134debd2a6ec7de316a717d3a91c2b3a36ae77c801b"
+        ],
+        [
+          "wrong_fuel",
+          165,
+          1,
+          1,
+          "9f39efe79287658a5f1e3c8fcaefb0ada25c82bf177ed154ea61af6907c0b121",
+          "dd0b1abfd4486eb0d272fe82490dda5c5b16f63a0e9c073e9aac1821cdf7d653"
+        ]
+      ]
+    },
+    {
+      "emitted_part_sha256": "cbeebca4fc5d83e312dc6c06b799747460f206b6e94a108cff0f769211233dce",
+      "helper_body_sha256": null,
+      "native_runtime_source_sha256": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e",
+      "op": "rotl",
+      "ordinary_cases": 252,
+      "proof_counts": [
+        [
+          "positive",
+          166,
+          0,
+          0,
+          "b1116edb023092e9a2748b092758a30de1e58da901914713677ecf3a64cc8cb8",
+          "a249fc7b9cda653358eee3994c24f7a0d3ddc3897ab3b7e73dfde243ba101336"
+        ],
+        [
+          "wrong_value",
+          165,
+          1,
+          1,
+          "f91631371338c0cc7b6c03d0ec9c21c50bb21ea7f778df93b1a6c22e679536b6",
+          "0f45afc3da3d213752a661f59cb90bf11785cf3b298eba09d82832495f1284da"
+        ],
+        [
+          "wrong_fuel",
+          165,
+          1,
+          1,
+          "3790d2b71f3f0949c7165682dcc9583f4a33f746b8f12d6254fc784dbd8533e0",
+          "f970f52f7a5ada06582003db4fc332670bf5efa49fcf4d6af6a06dd48efc7468"
+        ]
+      ]
+    }
+  ],
+  "actual_completion": {
+    "artifact_manifest_sha256": "133817b93544c21f3b63b5573abf3aaa2b0aeff1f72b0ca3079ec1a6f4ab347c",
+    "candidate_adopted": false,
+    "completion_sha256": "c5f4ba28c253c0fdb15fda3bec514030ca08823faeb9d70d7c2322d2b235d4eb",
+    "ordinary_cases": 1008,
+    "ordinary_evidence_sha256": "1f0e774513bab0e6a582950eba83e3d48c0185d220314d89da30aedd2634701d",
+    "prior_original_experiment_failed": true,
+    "proof_evidence_sha256": "11dfd5518a2c6c77cc992cb11fa2df338fa37a3ed4867626caab36517936c752",
+    "proof_ops": 4,
+    "status": "actual_i32_stage_complete_not_adopted",
+    "timed": false
+  },
+  "artifact": {
+    "id": 18352983244,
+    "bytes": 374578,
+    "sha256": "19425507ec5483273e12aef662390890d6e2999210db99e7a9fd97e15db96612",
+    "raw_contents_examined": false
+  },
+  "scope_limit": "Actual emitted i32 add/mul/and/rotl proof (all 9 expected negatives) and ordinary 1008 only. Other eight D proof stages/six ordinary, aggregate/native runtime refinement/whole candidate performance and production integration remain unverified.",
+  "performance_measured": false,
+  "candidate_adopted": false
+}
