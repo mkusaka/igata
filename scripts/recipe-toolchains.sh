@@ -47,7 +47,7 @@ else
         'ac6249d1192aea9feaf49dfee2ab50c38cee2454b00cf29bbec985a11795c025' "$work/prefix/bin/bazel.download"
     mv "$work/prefix/bin/bazel.download" "$work/prefix/bin/bazel"
     chmod 0755 "$work/prefix/bin/bazel"
-    bazel --ignore_all_rc_files --version >"$evidence/tools.log"
+    bazel --version >"$evidence/tools.log"
 fi
 { rustc --version; cargo --version; "$WASI_SDK_PATH/bin/clang" --version; } >>"$evidence/tools.log"
 cat "$evidence/tools.log"

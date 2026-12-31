@@ -1,0 +1,24 @@
+{
+  "scope": "official pinned Bazel7.6.1 startup version probe, before any actual source-to-crate build/test/package",
+  "hosted": {
+    "run": 52989426222,
+    "job": 164067998957,
+    "conclusion": "failure",
+    "artifact": {
+      "id": 18340072317,
+      "name": "pinned-recipe-bazel",
+      "digest": "sha256:ccf6a9594f7afd07f0b427f5e3ec91a826ad6e6b64f5986d68e6ea04fe48f1be",
+      "size_in_bytes": 134,
+      "expired": false
+    },
+    "evidence_source": "actual GitHub Actions raw log and artifact metadata"
+  },
+  "revision": "c238dfae8d7ae90774e2d5453cd959224b7fc66c7467c46c13e43bd7da0a05a1",
+  "sdk_archive_sha256_verified": true,
+  "bazel_binary_sha256_verified": true,
+  "failed_command": "bazel --ignore_all_rc_files --version",
+  "diagnostic": "Unknown startup option: '--version'.",
+  "exit": 2,
+  "actual_fixture_build_test_package": "not_executed",
+  "next": "Use the supported direct bazel --version client probe; keep actual build rc disabled and repository downloads disabled."
+}

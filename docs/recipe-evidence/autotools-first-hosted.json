@@ -1,0 +1,76 @@
+{
+  "scope": "actual small source fixture, not all versions/platforms",
+  "revision": "c238dfae8d7ae90774e2d5453cd959224b7fc66c7467c46c13e43bd7da0a05a1",
+  "recipe": "autotools",
+  "lock_origin": "generated_for_this_run",
+  "source_sha256": {
+    "Makefile.am": "6426b89c87797035152de02b22138851ae4bfe7579f1cadbb66813ce8088d92d",
+    "build.sh": "4175c7b7ab4983edf3151df057849d2d3afde5168856c3fdc4b9d4e50aed2d99",
+    "check-toolchain.sh": "48e3a4dd78f120bc892203cb13558f04b68319c29598bf0d304e91ab5aaf7ed2",
+    "configure.ac": "b8f411b9d0767d1822b5fabf8fbf050bca01b459444501b42dd87cb5edafc2f4",
+    "guest.c": "3aeac20ce3a02c9dfcfa08df4aacf5b9808df3470f4140005089e7251831fc65",
+    "smoke.rs": "a17d98dedd21b964f1fc214ab22a35c60754c84a77245737ab556d331d923305"
+  },
+  "compiler_sha256": "38de21174c7c124b0d469f733529101a166decca52df5d641e9835676220add3",
+  "manifest_sha256": "ed526a2ae3aff98a6d0296b402c62b29c3a260668c9aa9a5cafd00d7b6bf8145",
+  "lock_sha256": "990885812a9f98608f9ff1d46f38d589800c525ed6d695c05c99430876faf679",
+  "igata_lock_content": "{\n  \"api_sha256\": \"ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356\",\n  \"format\": 2,\n  \"git\": null,\n  \"igata\": \"0.1.0\",\n  \"inputs\": {\n    \"recipe/smoke.rs\": \"a17d98dedd21b964f1fc214ab22a35c60754c84a77245737ab556d331d923305\"\n  },\n  \"recipe_sha256\": \"ed526a2ae3aff98a6d0296b402c62b29c3a260668c9aa9a5cafd00d7b6bf8145\",\n  \"revision\": null,\n  \"tool\": \"autotools\",\n  \"wasm_sha256\": \"ec779138091c06088f19ee868ccbcdf3328b4d8ee62414ea1730567b9ff33922\"\n}\n",
+  "wasm_sha256": "ec779138091c06088f19ee868ccbcdf3328b4d8ee62414ea1730567b9ff33922",
+  "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+  "sbom_sha256": "f3eaec49be56a3e4e7aab13ad006e412a9d6ffe18a6c4ec96b02c0bd107dc869",
+  "cargo_lock_sha256": "75d7e00ce6625f5f1d2363f4e42894f1f7d3e148c888d04aca72c0553eaf2a4a",
+  "package_sha256": "d097dd678d95d5e8b9cc08203b927d2b38c00f08a0b63a8e37b1f8fdbb07dfb1",
+  "package_members": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "Cargo.toml.orig",
+    "LICENSE-IGATA",
+    "api.json",
+    "bom.cdx.json",
+    "igata.lock",
+    "src/component_state.rs",
+    "src/fibers.rs",
+    "src/gc.rs",
+    "src/lib.rs",
+    "src/part0.rs",
+    "src/runtime.rs",
+    "src/threads.rs",
+    "src/wasi.rs",
+    "tests/recipe_0.rs"
+  ],
+  "commands": {
+    "build": {
+      "exit": 0,
+      "log_sha256": "2c0e32096d52c6c1b5d4bb4c417ce83fb290aa31b85928e97bca498a5bb392c0"
+    },
+    "test": {
+      "exit": 0,
+      "log_sha256": "e5f9b4c23be7f5bb659174f1b3e6e619ba52f5b01c6bef3571e231154eb72736"
+    },
+    "package": {
+      "exit": 0,
+      "log_sha256": "1ea7da08ab228be499c41840206d5caaa64b66ddd24cd320294ce3421f6a5dda"
+    }
+  },
+  "actual_integration_test": {
+    "passed": 1,
+    "failed": 0,
+    "export_invocations": 12
+  },
+  "tool_log_sha256": "7d2f2bac2288fc14f2030d2360911bf6c3ae7c7e1a1a51493cac566425c95a47",
+  "compiler_log_sha256": "dfb004ffbbf6cc70e5fb0b7f6a961c38f1f29a0a1df35f6ea26ab9f38ab6b550",
+  "hosted": {
+    "run": 52989426222,
+    "job": 164067999401,
+    "conclusion": "success",
+    "artifact": {
+      "id": 18338893449,
+      "name": "pinned-recipe-autotools",
+      "digest": "sha256:d0004c071886b65fa11805c07a3799e466f7dc6f3074a9dbd643443e21e61ab5",
+      "size_in_bytes": 22682,
+      "expired": false
+    },
+    "evidence_source": "actual GitHub Actions compact raw log and artifact metadata (archive itself not downloaded)"
+  },
+  "committed_lock_reproduction": "pending_fresh_runner"
+}

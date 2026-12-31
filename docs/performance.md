@@ -732,6 +732,19 @@ with identical small-batch caps can test concurrency separately;
 it must pass the original objectives and controlled performance,
 correctness and proof gates before adoption.
 
+Separately, the exact B1 candidate passed all 32 selected ordinary
+release tests: three partition tests (window boundaries, explicit
+limits, oversized singleton and contiguous batch checks), five
+output tests, 22 runtime tests and two exact generated CLI tests
+for FuelExhausted and DeadlineExceeded. The new output test actually
+constructs a module in the automatic size window with invalid bodies
+after the first capped batch, and checks that default and explicit
+worker choices produce the same first error while preserving existing
+output and removing the staging marker. This subset passed but does
+not change the B1 performance rejection, substitute for the full
+suite, or establish general compiler proof. See the
+[exact B1 focused receipt](performance-data/b35701a0/README.md#b1-selected-release-tests).
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

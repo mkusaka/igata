@@ -266,3 +266,30 @@ within 20×; paired time medians 1.150 full and 1.230 filtered.
 57/80 identical binary A/A pair ratios fall outside ±5%.
 The result does not establish causality or a general optimal
 threshold; all observations remain part of the evidence.
+
+### B1 selected release tests
+
+On exact eval `9a912b8356d77b23dd768962c0675b50cf69e19fc9bedf4947c4566d074e9476`
+(tree `cbbe7a1aa799737005d11c85db6996f54c075c3970625cc59f08c22fa2ee02ee`),
+ordinary locked offline release Cargo completed the selected subset
+with 32 passed, 0 failed and exit zero.
+
+```sh
+cargo test --locked --offline --release -j1 --lib partition:: -- --test-threads=1
+cargo test --locked --offline --release -j1 --test output --test runtime -- --test-threads=1
+cargo test --locked --offline --release -j1 --test run infinite_loop_hits_fuel_limit -- --exact --test-threads=1
+cargo test --locked --offline --release -j1 --test run zero_deadline_traps_before_guest_initialization -- --exact --test-threads=1
+```
+
+Partition 3: the new threshold/explicit-limits and contiguous/oversized
+batch unit tests, and package placement. Output 5: the new actual
+small-window module with invalid bodies after the first batch compares
+first errors and output preservation across jobs 0, 1, 4 and 64.
+Runtime 22, including budget trap boundaries. CLI exact 2: actual
+default-generated and built tiny guests verify FuelExhausted and
+DeadlineExceeded. Raw local log SHA-256
+`5aa1f2ab2ce3829e20f1fa915076e140b140cd087c0c36d7719f9fe1013a444d`.
+The B1 release compiler SHA-256
+`161f27c9cbb5418bbbe5cba11caf0c1e055ac5e340e1cac50610c4285784ec03`
+remained unchanged. These passes are separate from the failed
+performance-adoption gate and the remaining full-suite/formal obligations.

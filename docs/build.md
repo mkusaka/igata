@@ -193,8 +193,7 @@ The two remaining independent examples use actual build-system source:
 working tree; `recipes/bazel` has a fixed local `genrule`, checked SDK
 compiler, disabled ambient rc files, no declared external repositories,
 and repository downloads disabled. The source and reviewed build scripts
-are hashed at the recipe boundary. Neither fixture has a pre-computed
-lock: the first actual Hosted build must create it. `igata test --locked`
+are hashed at the recipe boundary. Neither fixture had a pre-computed lock: the first actual Hosted build must create it. Autotools now has the exact lock returned by the successful first run, and a fresh locked reproduction is pending; Bazel still has no generated lock. `igata test --locked`
 and `igata package --locked` must then succeed on that very lock before a
 receipt is accepted. Preserve the exact emitted lock and re-run from a
 committed lock on a fresh runner; do not claim a generated lock is already
@@ -212,9 +211,7 @@ explicit version pins and avoids global installs of these tools. The host
 runner and compiler prerequisites are still a separate build-environment
 boundary, not a fully pinned build image.
 
-Actual tool, source build, generated Rust integration test, offline crate
-verification, and exact digest receipts remain pending for these two
-fixtures. The receipt parser checks the actual package files and specifically
+The first [Autotools Hosted job](https://github.com/mkusaka/igata/actions/runs/52989426222/job/164067999401) actually built the source, then passed the locked generated Rust test (one integration test, 12 export calls) and offline crate package verification (16 exact archive members). Its [first-run receipt](recipe-evidence/autotools-first-hosted.json) was retrieved directly from the successful job log, the artifact metadata was independently checked, and the returned exact lock bytes committed; fresh committed-lock reproduction remains pending. The first [Bazel job](https://github.com/mkusaka/igata/actions/runs/52989426222/job/164067998957) verified official SDK and Bazel binary digests, but the version probe failed before fixture build (`--version` cannot follow startup options in that invocation). The [failure receipt](recipe-evidence/bazel-first-hosted-failure.json) retains exit 2; the direct client version probe is corrected without changing the reviewed rc-disabled/no-download build. Actual Bazel build/test/package remains pending. The receipt parser checks the actual package files and specifically
 named integration test; a lock or artifact alone is not test success. Local
 parser controls on the known CMake result checked a real positive and rejected
 wrong-test and altered-lock copies. They are not Autotools/Bazel execution
