@@ -336,8 +336,7 @@ closure postcondition. Each negative rejected exactly one obligation.
 The generated source and normal Cargo manifest stayed unchanged.
 See `verification/memory_helpers_initial_evidence.json`.
 
-The full native `load_from` and `store_to` bodies and the emitted
-memory dispatcher are **not yet proved**. A separate feature-support
+The generic native `load_from` and `store_to` bodies are **not yet proved** by Verus. The original emitted memory dispatcher using them was not proved at this first helper cut. A separate feature-support
 probe of these exact bodies failed with seven unsupported-library
 diagnostics (including `first_chunk`, `first_chunk_mut` and integer
 byte conversions) under the pinned Verus release. No new unchecked
@@ -350,6 +349,68 @@ bodies is a complementary obligation.
 ```sh
 python3 verification/verify_memory_helpers.py --igata-bin target/debug/igata --verus /path/to/verus --output /tmp/igata-memory-verus
 # To reproduce the separate feature-support probe, add --probe-unproved-native.
+```
+
+### Actual fused i32 memory artifact and verified native word operations
+
+The actual runtime now supplies proof-compatible safe-Rust u32 word
+primitives, used only by the emitted fused-window i32 load/store path.
+The generic native `load_from` and `store_to` match arms remain unchanged.
+The specialized implementation performs checked address plus range
+calculation, little-endian byte shifts, and an exact checked slice copy.
+There is no alternate executable proof shadow and no unchecked new
+library specification. The proof runner extracts the exact emitted
+dispatcher and all six real native helper bodies (effective address,
+checked mutable window, load/store at position, and address wrappers),
+automatically attaching contracts, loop invariants and ghost proofs.
+Annotation erasure recovers the original helper/dispatcher bodies.
+
+For a canonical typed i32 address, arbitrary raw value slot, arbitrary
+valid memory no larger than 2^32 bytes/usize capacity, and no external
+interruption, the proof establishes the independent source
+`wasm_memory_roundtrip` result/store relation. Fuel below five leaves
+memory unchanged; a successful first tick followed by an out-of-bounds
+window traps without storing and charges five; fuel exactly five
+commits the store and then traps at the return tick; fuel at least six
+returns the correct low-32-bit value and exact remaining fuel.
+All bytes outside the selected window, globals and high scratch slots
+are preserved. The native polling prefix, actual export-execute/link
+refinement, other generic helper widths and whole compiler remain
+separate unproved obligations.
+
+The pinned proof run recorded 117 verified, zero errors. Deliberately
+wrong store value fails the exact byte-state assertion; wrong initial
+fuel charge fails the dispatcher outcome/invariant only (one failed
+proof function with the expected two diagnostics). Ordinary typed
+consumer 384 cases passed against the same emitted artifact, plus
+41 ordinary tests (runtime, optimizer, private spans, relocations,
+V8 differential) and locked Clippy. See
+`verification/memory_initial_evidence.json`.
+
+Performance is a separate acceptance condition. A broader candidate
+that also replaced generic load/store match arms was rejected after
+the existing release `plainstore` path slowed by 21.7% in paired
+measurements; its evidence remains in
+`verification/memory_perf_rejected_candidate.json`. Restoring the
+generic arms and keeping only the actual fused i32 path gave candidate/
+baseline median ratios between 0.9852 and 0.9998 across all six original
+private-spans workloads in four alternating process rounds (each
+original driver reports eleven samples per workload). The old/new
+generated WAT, test driver and manifest were identical. Under the
+same Rust 1.101.0 optimization/codegen flags, the actual generated
+assembly of all six measured dispatchers and the standalone i32
+memory roundtrip dispatcher was byte-for-byte identical. This is
+measured regression evidence for these named paths, not a general
+performance guarantee. See `verification/memory_perf_final_evidence.json`.
+The Kani bounded memory model independently supports old generic
+and specialized actual emitted bodies; verify its Hosted result
+separately rather than treating ordinary wiring as a model-checker pass.
+
+```sh
+python3 verification/verify_memory.py --igata-bin target/debug/igata --verus /path/to/verus --output /tmp/igata-memory-proof
+python3 verification/check_ordinary_memory.py /tmp/igata-memory-proof
+python3 verification/compare_private_span_perf.py --before /path/to/old/igata --after target/debug/igata --output /tmp/igata-memory-perf --rounds 4
+python3 verification/compare_generated_asm.py --before-guest /tmp/igata-memory-perf/before/out --after-guest /tmp/igata-memory-perf/after/out --output /tmp/igata-memory-asm --exports plain fast plainmixed fastmixed plainstore faststore
 ```
 
 ### Initial Kani bounded proof (verified for the named model)

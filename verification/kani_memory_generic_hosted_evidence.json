@@ -1,0 +1,63 @@
+{
+  "status": "bounded_model_check_passed",
+  "native_variant": "generic_word",
+  "checkout_revision": "817fa31e9b397bd441f63fc52b14bcca9bbc61ecfd52de1f8fd605efc6125eb4",
+  "compiler_sha256": "f3e0e8c64f90d7f091d63b02f5e2aaa4316114013e6c95b2d02c1ba476759b0e",
+  "wat_sha256": "9bfd033f922ca8ca0cc008dadeddc4a9b76f23acdb2a0d93137f7f395e089ee6",
+  "emitted_part_sha256": "f7a52b5302b47bce0c46b775003165c553c58087bee73a00dbd16df962d9bc41",
+  "emitted_runtime_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "emitted_lib_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+  "emitted_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "actual_address_sha256": "3345e8107777f210618d96a1e14865aac066b4ccfdaeb12808e423cc07dc0d6a",
+  "actual_dispatch_sha256": "fe166d916457030a3d2f6988797a7b713a38186154f8838132305b6c139566b0",
+  "actual_native_methods_sha256": [
+    "027d32ad558bad2174a7391b03c592f94b5b049dfa7af3ba92e09aaea72dd21e",
+    "4125e280fa62103e46f7b090411198ada7223363b169da482c95be115d8bd29e",
+    "cca5dc579a7dfb1499beec7c36777ec28b9e376bfbbc5632febd1c304e5f8230"
+  ],
+  "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "copied_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "scope": "8 byte memory, typed i32 address/value, u64 fuel, four low/high slots, two globals; no native polling/link/execute",
+  "unwind_bound": 64,
+  "candidates": {
+    "positive.rs": "8719c2aa204a5dd79a405143cd5e41aa488f1505a0451ad7dee30eb68333d24b",
+    "wrong_store.rs": "27a3852d9cd001fb74d97886d54aed58ad8859658a1c426b85aa1feec9171aae",
+    "wrong_fuel.rs": "f818ac866c5a5a6e23eeecd41808b6794d8e9298ba70a678c8d4ef7a856d3908"
+  },
+  "kani_version": "Kani Rust Verifier 0.69.0 (standalone)\nCBMC 6.11.0",
+  "runs": {
+    "positive": {
+      "exit": 0,
+      "properties": 509,
+      "failures": [],
+      "covers_satisfied": 4,
+      "log_sha256": "10c5a2a66ad3c5a6dddae7562befca10093b924880a3b78c9aafef00855244b4"
+    },
+    "wrong_store": {
+      "exit": 1,
+      "properties": 509,
+      "failures": [
+        "\"igata_memory_dispatch_outcome\""
+      ],
+      "covers_satisfied": 4,
+      "log_sha256": "00f6ae047f9f2a39f748f74b257710e9e00c0498e938f211309f0c4704897af7"
+    },
+    "wrong_fuel": {
+      "exit": 1,
+      "properties": 509,
+      "failures": [
+        "\"igata_memory_dispatch_outcome\""
+      ],
+      "covers_satisfied": 4,
+      "log_sha256": "5f29d201d4b0005553467625b7d6f81aaa990b667102cd245178bae6cacdba33"
+    }
+  },
+  "hosted": {
+    "run_id": 52984024281,
+    "job_id": 164049933180,
+    "artifact_id": 18336798443,
+    "artifact_digest": "sha256:6b66149ba9838384b73c5774302845d74701b1bd40776e69e9901b6bb8469ec8",
+    "workflow_conclusion": "success",
+    "evidence_source": "actual GitHub Actions job output and artifact metadata"
+  }
+}

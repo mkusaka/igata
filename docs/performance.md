@@ -389,6 +389,79 @@ comparison must retain those tails and measure the actual adaptive
 policy before adoption. This simulation is not a measured compiler patch
 and does not establish a general speedup or the long-term targets.
 
+### Actual experimental automatic worker cap
+
+An isolated compiler candidate (`e73cb8dd87b5f1154188300eb1b4e7c97c90874eca8e9321fecf5a121b54626a`)
+caps the automatically selected lowering worker count at
+`min(clamp(available, 1, 64), max(1, ceil(body_bytes / 131072)))`.
+The total body-byte count uses saturating addition. Explicit worker
+arguments keep their previous clamp to 1–64. The candidate was based on
+the same compiler sources, Cargo manifest and lock as the baseline
+release; only the worker-selection code and an error-order test differ.
+This is an experiment and is not evidence that the candidate has been
+adopted in the main compiler.
+
+Both compiler binaries were built with the locked offline release
+profile, Rust/Cargo 1.101, mold 3.1, thin LTO, one codegen unit and
+one Cargo build job. Candidate build time was 2m 03s and its SHA-256 is
+`5793532e2dd27aab519a1e0684806f0fa35a6ff92d324d2b97fe5f323b6e7d88`.
+The baseline is the earlier `b35701a0` binary
+`29c4a15e3e859e97bb3759c79521a2731047438281e2670a9c423bbd89d7dcc1`.
+A nine-CPU Linux x86-64 host (kernel 6.18.64) ran five rounds with both
+compilers using the same five pinned Wasm inputs and exact generation
+arguments. Compiler order and scope order alternated across rounds.
+No other local compiler build or proof solver ran during the timing
+window. Each of ten ten-row batches passed the existing strict
+generation report validator, for 100 observations. Output
+sizing and separate tree comparisons were outside the timer. The
+[raw paired and output receipts](performance-data/b35701a0/README.md#actual-experimental-automatic-worker-cap)
+include the harness, metadata and summary distributions. The previous
+baseline's single-compiler rounds are not substituted for the fresh
+paired baseline measurements below.
+
+Full-module generation:
+
+| Input | Baseline median MB/s | Candidate MB/s median [min, max] | Baseline median RSS/Wasm | Candidate RSS/Wasm median [min, max] | Paired time ratio | Paired peak ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| MicroPython | 16.90 | 17.75 [16.75, 18.69] | 13.073 | 12.695 [12.629, 13.065] | 0.929 | 0.977 |
+| QuickJS | 16.79 | 15.96 [11.23, 19.12] | 15.201 | 13.441 [13.210, 13.658] | 0.897 | 0.878 |
+| Graphviz | 14.88 | 16.43 [13.75, 19.28] | 10.014 | 10.006 [9.894, 10.166] | 0.772 | 1.005 |
+| SQLite | 11.84 | 12.28 [10.52, 12.89] | 14.606 | 13.687 [13.606, 14.124] | 0.918 | 0.940 |
+| Lua | 13.16 | 11.42 [9.92, 13.05] | 23.031 | 18.951 [18.809, 19.494] | 1.136 | 0.825 |
+
+Entry-filtered generation:
+
+| Input | Baseline median MB/s | Candidate MB/s median [min, max] | Baseline median RSS/Wasm | Candidate RSS/Wasm median [min, max] | Paired time ratio | Paired peak ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| MicroPython | 50.95 | 63.62 [17.61, 66.70] | 6.155 | 6.291 [6.082, 6.423] | 0.942 | 1.010 |
+| QuickJS | 62.39 | 58.39 [28.37, 63.39] | 6.130 | 6.148 [5.906, 6.368] | 1.144 | 1.007 |
+| Graphviz | 63.95 | 58.08 [42.86, 68.79] | 5.704 | 5.650 [5.628, 5.853] | 1.021 | 1.005 |
+| SQLite | 49.38 | 47.27 [33.38, 53.23] | 7.755 | 7.652 [7.481, 7.873] | 1.012 | 1.005 |
+| Lua | 50.88 | 47.59 [46.39, 50.93] | 11.311 | 11.350 [11.098, 11.579] | 1.069 | 1.003 |
+
+All five candidate full-module medians meet the initial 10 MB/s,
+20× RSS and 30× Rust source-size objectives, with unchanged source
+sizes. All 25 candidate full-module RSS observations meet 20×; Lua
+has median 18.951 and maximum 19.494. However its minimum speed is
+9.924 MB/s, so the initial objectives are not met on every trial.
+Lua pays a 1.136 paired median time ratio for a 0.825 paired peak RSS
+ratio. QuickJS filtered generation has a 1.144 paired median time
+ratio; the other filtered ratios range from 0.942 to 1.069. These
+are real tradeoffs in the tested runs, with substantial timing
+variation across pairs. The long-term 100 MB/s and 5× RSS goals
+remain unmet by all five full workloads; unchanged full source-size
+ratios meet 10× only on Graphviz and Lua.
+
+Outside timing, the complete generated trees (sorted relative paths
+and file contents, including non-Rust files) agreed across both
+compilers for all ten default scope/workload combinations and six
+additional explicit-worker combinations (Lua, both scopes, workers
+1, 4 and 9). All sixteen comparisons passed. This is deterministic
+output evidence for the selected inputs, not a proof for every input
+or the completion of guest runtime or compiler semantic verification.
+Focused runtime, fuel and error-order regressions are separate
+acceptance gates, as is the decision whether to adopt this policy.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

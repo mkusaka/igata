@@ -1,0 +1,173 @@
+{
+  "scope": "actual fused i32 memory dispatcher and six actual native address/window/word helpers; typed ABI address, arbitrary store memory <= 2^32 and usize max, no external polling",
+  "native_polling_link_execute_refinement": "unproved",
+  "other_generic_load_store_widths": "unproved",
+  "igata_binary_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+  "wat_sha256": "9bfd033f922ca8ca0cc008dadeddc4a9b76f23acdb2a0d93137f7f395e089ee6",
+  "emitted_part_sha256": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+  "native_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+  "ordinary_library_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "native_body_sha256": {
+    "effective_address": "31c2c197f08096e8ed6cb1f48df51907bb1f47030f20f2d4e258f542607f28a8",
+    "checked_window": "6046c73a86f3f5adabc8cbe92f4346191845ca8cd58720ecc9f7bc4503048b32",
+    "load_u32_at": "d1ff89596dfe5f824ecc8e224086073b468266ccfb04537da8599a73ad532472",
+    "store_u32_at": "e9e2e1270237b5d91f008f0c0bd30aa650493cc5bc7a2a68a068c21aadb1ac35",
+    "load_u32_from": "b180ae08bc1f2d4a35357db5e921554575d9f716f8fab054f8aad822a7def547",
+    "store_u32_to": "aade578edfada4dcda6bd513191e3f4826d7961f60f67b0315dc4103fc73a258"
+  },
+  "native_tick_body_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "native_export_wrapper_sha256": "f124bca2e4ccdc1d6f55dedf39fcec4dbc52a2c5e17c2b6c1e685beef743c5c9",
+  "independent_semantics_sha256": "5b00783f448ba670c951636b2a0452146cabbd8ae9e60c9105bb8c101e7b143c",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "positive": {
+      "exit": 0,
+      "verified": 117,
+      "errors": 0,
+      "expected_diagnostic": null,
+      "diagnostic_headings": [],
+      "log_sha256": "9ab694000ca397a86299156f6cd621badac4590adf4a86969e6d748353f486fa"
+    },
+    "wrong_store": {
+      "exit": 1,
+      "verified": 116,
+      "errors": 1,
+      "expected_diagnostic": "assert(span2@ == store_le_i32(before_span, 0nat, raw_slot_i32(entry[1])).unwrap());",
+      "diagnostic_headings": [
+        "assertion failed"
+      ],
+      "log_sha256": "1ed020edeccfcc3c741465e4c848169389714e6ab63595d4e2ccdc5a5997f63f"
+    },
+    "wrong_fuel": {
+      "exit": 1,
+      "verified": 116,
+      "errors": 1,
+      "expected_diagnostic": "actual dispatcher metering invariant or outcome postcondition",
+      "diagnostic_headings": [
+        "postcondition not satisfied",
+        "invariant not satisfied at end of loop body"
+      ],
+      "log_sha256": "c306ff25658a916e0b03d061d7dba96a023bbbcf8fdd5a728b48b98774ebbf37"
+    }
+  },
+  "independent_semantics_revision": "dc9a02f04f7329923a68d669e92a55b64d94e494f420e0466651228ae1f0433c",
+  "candidate_source_sha256": {
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/lower.rs": "5d6bf05acdf86b44b096ed18ee79017678923c0b4fc9615f4dfe2fc9e76c87b0"
+  },
+  "ordinary_cargo": {
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "exit": 0,
+    "cases": 384,
+    "emitted_part_sha256": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+    "native_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "ordinary_library_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+    "log_sha256": "6d300928cc7803c6d6656f5bde492a2affc0cbb18252df5a361ba41fcce4c132"
+  },
+  "actual_regression_tests": {
+    "cargo_fmt": "pass",
+    "cargo_clippy_locked_offline_all_targets": "pass",
+    "generated_v8_differential": 1,
+    "optimizer": 14,
+    "private_spans": 1,
+    "relocations": 3,
+    "runtime": 22,
+    "total_passed": 41,
+    "failed": 0,
+    "ignored": 1,
+    "ignored_reason": "private_spans release measurement performed separately"
+  },
+  "actual_memory_dispatcher_assembly": {
+    "toolchain": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "flags": [
+      "--crate-name",
+      "igata_guest",
+      "--edition=2024",
+      "--crate-type",
+      "lib",
+      "-C",
+      "opt-level=3",
+      "-C",
+      "codegen-units=1",
+      "--emit",
+      "asm"
+    ],
+    "guests": {
+      "before": {
+        "lib_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "runtime_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+        "assembly_sha256": "2e387e2bae3afc9bbcb2d10c5049771596aecaa0bd0ad2ee13ddf29d459b3cb8"
+      },
+      "after": {
+        "lib_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+        "manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "assembly_sha256": "0805d4ca69061a7d7800d36659e054877a2f1c0236d3667f79dcd3d7765cca0d"
+      }
+    },
+    "exports": {
+      "memory_roundtrip": {
+        "before_body_sha256": "509ef9c5aa564451851d130f4291371347cc485140675700d753cb2ecc83c899",
+        "after_body_sha256": "509ef9c5aa564451851d130f4291371347cc485140675700d753cb2ecc83c899",
+        "raw_byte_identical": true,
+        "local_labels_normalized_byte_identical": true,
+        "before_lines": 226,
+        "after_lines": 226,
+        "normalized_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "performance_gate": "passed named private-spans paired release measurements and exact dispatcher assembly comparison; not a whole-workload guarantee",
+  "performance_evidence": "memory_perf_final_evidence.json",
+  "specialized_kani_preparation": {
+    "status": "prepared_not_verified",
+    "native_variant": "specialized_u32",
+    "checkout_revision": "087830406a47324b14bd99a991dd22e14a3c3f59716d69d3802097d62888320c",
+    "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "wat_sha256": "9bfd033f922ca8ca0cc008dadeddc4a9b76f23acdb2a0d93137f7f395e089ee6",
+    "emitted_part_sha256": "28638d4cae7cb467cdb419167f7d652a6e713e2f55b075031101a033485351a6",
+    "emitted_runtime_sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "emitted_lib_sha256": "dcb57533c285201830fe74d16e46e60c8a4f09f0e05653a13f8181b9fa7a23bb",
+    "emitted_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+    "actual_address_sha256": "3345e8107777f210618d96a1e14865aac066b4ccfdaeb12808e423cc07dc0d6a",
+    "actual_dispatch_sha256": "4e0fd982a96c1bdb8339cdca04835ed695af0dce7a6ef13ef62a4790d6aae023",
+    "actual_native_methods_sha256": [
+      "027d32ad558bad2174a7391b03c592f94b5b049dfa7af3ba92e09aaea72dd21e",
+      "43459fd36ed96fb6bdead25ec8a1704f9156b724f50d04ee2c9bb2f11e2dad54",
+      "8e6381cb3ea465ba907d1a90c40e88f58a168d64e1980dd884e3c2d959939736",
+      "1ddef20b6d589a1a003712f1876e4e29d2968867f361f248e405b0f2703a3690",
+      "1a8eadf464c8a91c06bb0f89e9c7078357bfae4e62e07aee5ad55d46a61e30fe"
+    ],
+    "actual_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+    "copied_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+    "scope": "8 byte memory, typed i32 address/value, u64 fuel, four low/high slots, two globals; no native polling/link/execute",
+    "unwind_bound": 64,
+    "candidates": {
+      "positive.rs": "46ffb1a24010223b473191916c0dcd9f78cbc744221f9891ee1d16f154379cfe",
+      "wrong_store.rs": "b1e714c603b6d57c52045c1c99a9c8f3c6663758888a83f646ce6f805f8029e4",
+      "wrong_fuel.rs": "b26bfde5cdf86388a46c435004a1845187e9bed7f6ad205dfcee77bf72d70b5b"
+    },
+    "ordinary_smoke": {
+      "positive": {
+        "exit": 0,
+        "cases": 160,
+        "log_sha256": "f3ec9a28f015256407466360c23a10d91f34ef677e2d52feb083202b5d45ae79"
+      },
+      "wrong_store": {
+        "exit": 101,
+        "expected_assertion": "igata_memory_dispatch_outcome",
+        "log_sha256": "4835df71c25b847efc985d7eda9c7c08f2f401b64506c87b8946081492ea3337"
+      },
+      "wrong_fuel": {
+        "exit": 101,
+        "expected_assertion": "igata_memory_dispatch_outcome",
+        "log_sha256": "b52e10b55e44f4e04cfd46e670f489b7b5b693ecf6e5c939293de80e82244210"
+      }
+    },
+    "actual_kani_run": "separate Hosted obligation; not claimed here"
+  }
+}

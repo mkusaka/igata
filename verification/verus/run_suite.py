@@ -32,6 +32,7 @@ ARTIFACTS = {
     'verify_optimizer_selector.py': ('selector', 'predicate', None, []),
     'verify_optimizer_comparison.py': ('comparison', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
+    'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
 }
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
@@ -123,6 +124,44 @@ def execute(command: list[str], log: Path, timeout: int) -> tuple[int | None, st
     return code, text
 
 
+def artifact_version_matches(document: dict, implementation: str) -> bool:
+    # The actual source-predicate runners record the tool as verus_version;
+    # emitted-guest runners use verifier_version. Both require the same pin.
+    key = 'verus_version' if implementation == 'predicate' else 'verifier_version'
+    value = document.get(key, '')
+    return isinstance(value, str) and f'Version: {VERSION}' in value and 'Toolchain: 1.100.1-x86_64-unknown-linux-gnu' in value
+
+
+def matching_temporal_receipt(prefix: str, data: dict) -> tuple[dict, str]:
+    """Select a receipt for the exact full source pin and proof artifact.
+
+    A committed local proof receipt's Git commit can differ from the main
+    integration commit, but every admitted source/model/fragment/overlay
+    hash must match. Preserve historical receipts instead of replacing them.
+    """
+    fields = ('source_pin', 'worker_model_sha256', 'negative_sha256', 'template_sha256',
+              'publish_sha256', 'consume_sha256', 'prepare_sha256')
+    for path in sorted((VERIFICATION / 'tla').glob(prefix + '_*_evidence.json')):
+        expected = json.loads(path.read_text())
+        if expected.get('status') != data.get('status'):
+            continue
+        p1, p2 = expected.get('igata_source_pin', {}), data.get('igata_source_pin', {})
+        if {k:v for k,v in p1.items() if k != 'commit'} != {k:v for k,v in p2.items() if k != 'commit'}:
+            continue
+        if data.get('upstream', {}).get('sources') != expected.get('upstream', {}).get('sources'):
+            continue
+        if any(data.get(k) != expected.get(k) for k in fields):
+            continue
+        cases, wanted = data.get('cases', {}), expected.get('cases', {})
+        if set(cases) != set(wanted):
+            continue
+        if any({k:v for k,v in cases[name].items() if k != 'log_sha256'}
+                != {k:v for k,v in wanted[name].items() if k != 'log_sha256'} for name in wanted):
+            continue
+        return expected, path.relative_to(ROOT).as_posix()
+    raise ValueError('no tracked temporal receipt matches exact source and proof hashes')
+
+
 def proof_suite(args: argparse.Namespace) -> int:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -174,14 +213,22 @@ def proof_suite(args: argparse.Namespace) -> int:
         code, text = execute(command, out / (case + '.log'), args.artifact_timeout)
         evidence = target / 'evidence.json'
         ok = code == 0 and evidence.is_file()
+        reason = None
         if ok:
             try:
                 doc = json.loads(evidence.read_text())
-                ok = f'Version: {VERSION}' in doc.get('verifier_version', '')
+                ok = artifact_version_matches(doc, implementation)
+                if not ok:
+                    reason = 'artifact receipt missing expected pinned verifier or proof toolchain'
             except (ValueError, TypeError, AttributeError):
                 ok = False
+                reason = 'artifact receipt is invalid JSON or schema'
+        else:
+            reason = 'runner failed or produced no exact receipt'
         record = {'status': 'pass' if ok else 'fail', 'exit': code,
                   'log_sha256': sha(text.encode())}
+        if reason:
+            record['reason'] = reason
         if evidence.is_file():
             record['evidence_sha256'] = sha(evidence.read_bytes())
         receipt['artifacts'][case] = record
@@ -190,7 +237,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
     tla_scripts = {path.name for path in (VERIFICATION / 'tla').glob('*.py')}
-    if tla_scripts != {'prepare.py', 'verify_worker.py'}:
+    if tla_scripts != {'prepare.py', 'verify_worker.py', 'verify_worker_reply.py'}:
         receipt['temporal_registration_error'] = {'scripts': sorted(tla_scripts)}
         success = False
     tla = out / 'tla-upstream'
@@ -229,14 +276,9 @@ def proof_suite(args: argparse.Namespace) -> int:
         if code == 0 and worker_evidence.is_file():
             try:
                 doc = json.loads(worker_evidence.read_text())
-                tracked = json.loads((VERIFICATION / 'tla/worker_initial_evidence.json').read_text())
+                tracked, matched_receipt = matching_temporal_receipt('worker', doc)
                 pos, neg = doc['cases']['positive'], doc['cases']['negative']
                 worker_ok = (doc.get('status') == 'verified_abstract_worker_protocol'
-                    and doc['upstream']['sources'] == tracked['upstream']['sources']
-                    and doc['igata_source_pin']['files'] == tracked['igata_source_pin']['files']
-                    and doc['worker_model_sha256'] == tracked['worker_model_sha256']
-                    and all(pos[k] == tracked['cases']['positive'][k] for k in ('exit','verified','errors','negative_properties'))
-                    and all(neg[k] == tracked['cases']['negative'][k] for k in ('exit','verified','errors','negative_properties'))
                     and pos['exit'] == 0 and pos['errors'] == 0 and neg['exit'] == 1 and neg['errors'] > 0)
             except (ValueError, TypeError, AttributeError, KeyError):
                 worker_ok = False
@@ -245,12 +287,54 @@ def proof_suite(args: argparse.Namespace) -> int:
                                       'scope': 'abstract one-pending worker protocol, not native refinement'}
         if worker_evidence.is_file():
             receipt['temporal_worker']['evidence_sha256'] = sha(worker_evidence.read_bytes())
+        if worker_ok:
+            receipt['temporal_worker']['matched_receipt'] = matched_receipt
         success &= worker_ok
     else:
         receipt['temporal_worker'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
         success = False
+    # The Reply fragments are another independent actual-mapped cut.
+    # Verify even if worker receipt comparison failed, when upstream passed.
+    reply = out / 'tla-worker-reply'
+    if ok:
+        code, text = execute([sys.executable, str(VERIFICATION / 'tla/verify_worker_reply.py'),
+                              '--verus', str(args.verus), '--upstream-source', str(tla),
+                              '--out', str(reply)], out / 'tla-worker-reply.log', args.artifact_timeout)
+        reply_evidence = reply / 'worker_reply_evidence.json'
+        reply_ok = False
+        if code == 0 and reply_evidence.is_file():
+            try:
+                doc = json.loads(reply_evidence.read_text())
+                tracked, reply_receipt = matching_temporal_receipt('worker_reply', doc)
+                cases = doc['cases']
+                reply_ok = (doc.get('status') == 'verified_projected_reply_fragments'
+                    and cases['positive']['exit'] == 0 and cases['positive']['errors'] == 0
+                    and all(cases[k]['exit'] == 1 and cases[k]['errors'] == 1
+                            for k in ('wrong_publication', 'wrong_capture', 'wrong_consume')))
+            except (ValueError, TypeError, AttributeError, KeyError):
+                reply_ok = False
+        receipt['temporal_worker_reply'] = {'status': 'pass' if reply_ok else 'fail', 'exit': code,
+                                            'log_sha256': sha(text.encode()),
+                                            'scope': 'projected executable reply fragments, not native lock/waker proof'}
+        if reply_evidence.is_file():
+            receipt['temporal_worker_reply']['evidence_sha256'] = sha(reply_evidence.read_bytes())
+        if reply_ok:
+            receipt['temporal_worker_reply']['matched_receipt'] = reply_receipt
+        success &= reply_ok
+    else:
+        receipt['temporal_worker_reply'] = {'status': 'blocked', 'reason': 'upstream library proof not established'}
+        success = False
     receipt['registered_suite_passed'] = success
     write_json(out / 'proof-suite.json', receipt)
+    for scope in ('source', 'artifacts'):
+        for name, result in receipt[scope].items():
+            if result.get('status') == 'fail':
+                print(f"{scope}/{name}: {result.get('reason', 'receipt did not pass')}", flush=True)
+    for name in ('temporal_upstream', 'temporal_worker', 'temporal_worker_reply'):
+        if receipt[name]['status'] != 'pass':
+            print(f"{name}: {receipt[name]['status']}, check case log and receipt", flush=True)
+    if 'artifact_registration_error' in receipt or 'temporal_registration_error' in receipt:
+        print('Unregistered or missing proof runner(s); see proof-suite.json', flush=True)
     return 0 if success else 1
 
 

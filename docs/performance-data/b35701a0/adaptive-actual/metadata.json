@@ -1,0 +1,17 @@
+{
+  "affinity_cpu_count": 9,
+  "arch": "x86_64",
+  "baseline_input_receipt_sha256": "284f464ff0bac5a25fafce9026b710028749509be282d4830f76dc5925fd8983",
+  "candidate_commit": "e73cb8dd87b5f1154188300eb1b4e7c97c90874eca8e9321fecf5a121b54626a",
+  "compiler_sha256": {
+    "adaptive": "5793532e2dd27aab519a1e0684806f0fa35a6ff92d324d2b97fe5f323b6e7d88",
+    "baseline": "29c4a15e3e859e97bb3759c79521a2731047438281e2670a9c423bbd89d7dcc1"
+  },
+  "cpu_count_api": 9,
+  "disk_free_at_start": 5606834176,
+  "measurement": "generation only, fresh output, same pinned compiler args",
+  "os": "Linux",
+  "release": "6.18.64",
+  "release_profile": "locked offline, thin LTO, codegen-units=1",
+  "scope_and_compiler_orders": "alternating; round 1 baseline then adaptive, filtered first"
+}

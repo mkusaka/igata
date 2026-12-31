@@ -56,3 +56,38 @@ workload's tree hash.
 | graphviz | 9 | `e973441dfe3a34c88575e43f9eb4bf439f036ae4f79aa1efbab8635e55189771` |
 | sqlite3 | 7 | `982e27d6b13fd0abc8a1b7bd71f5a6cd742160294de041cb25bb36d88249648e` |
 | lua | 4 | `4a04a988acba9693e2516b2c3354b2d04826dece4685f7f5e3512544deeed428` |
+
+## Actual experimental automatic-worker cap
+
+The actual candidate compiler `e73cb8dd87b5f1154188300eb1b4e7c97c90874eca8e9321fecf5a121b54626a`
+was separately built from unchanged baseline compiler sources except
+for the experimental worker-cap patch. These measurements compare its
+actual automatic choice against the original release default. Neither
+the explicit simulation nor these generation measurements imply
+runtime conformance, general compiler proof, or adoption of the patch.
+
+- [metadata](adaptive-actual/metadata.json): compiler binary SHA-256s,
+  input receipt, host CPU and measurement order.
+- [100 raw rows](adaptive-actual/all.jsonl): five paired rounds, two
+  compilers, five pinned workloads and two scopes. SHA-256
+  `885f4752dea853db80603548a3a205c2415bf3a5fea6e3f8e1d6ce44a3efbb8e`.
+- [16 complete output comparisons](adaptive-actual/tree-receipts.jsonl):
+  ten default comparisons and Lua's explicit 1/4/9 workers in both
+  scopes. SHA-256
+  `7b51bc27ea4180bc0c5644504b20a7a5b9fc7c4195e42875e4d4332a61048fc3`.
+- [summary distributions](adaptive-actual/summary.json): min, median,
+  max, paired time and peak RSS ratios. SHA-256
+  `809efa62988af1713d4efc6730c9b07f340810d46e3d3628e0807c8e0077be17`.
+- [driver](adaptive-actual/driver.py): orchestrates the existing
+  paired benchmark and report validator. SHA-256
+  `8ae8e22ed880e5be67cb1e2653ae20e3367fcc7c4ef439acaf35d200b4ecff12`.
+  It opens a fresh output directory, alternates compiler and scope
+  order, checks exact fixture hashes and argument lists and does
+  complete output-tree comparisons outside the measurement.
+
+Candidate full-module medians pass the initial generation objectives on
+all five fixtures, but Lua's 9.924 MB/s minimum is below 10 MB/s. Every
+candidate full-module peak RSS observation is below 20×. Lua's
+paired median time ratio is 1.136 and peak ratio is 0.825; the filtered
+QuickJS paired median time ratio is 1.144. The tradeoff is not a general
+speedup, and the long-term objectives remain open.

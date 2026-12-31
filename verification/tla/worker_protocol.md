@@ -47,9 +47,15 @@ python3 verification/tla/verify_worker.py --verus /path/to/verus --out /fresh/pa
 
 The runner calls the existing upstream pin verifier, writes separate wrapper modules without altering the upstream files, checks the pinned actual mapping source hashes, verifies positive and negative model, and emits `worker_evidence.json`. `worker_initial_evidence.json` is the measured receipt for the initial verified slice; future changes need rerun and source mapping review.
 
+## Revalidation for accepted fused-word helper source
+
+The accepted compiler source revision `b4c91aa3ed5167098ca30b1dc0b893f48421bb6cd5e5d0f8f12b20b82b41048d` adds exactly 39 lines of dedicated fused-memory word helper definitions in runtime.rs (outside the mapped worker protocol). Comparison to the original source pin finds no other worker/runtime changes. The entire worker.in file is byte-identical; `Runtime::tick` (752 bytes, SHA-256 `3b3897c04cf066c15272cf05a58b91aa0ba76fbfdaed9d6579476ac1cbab56b4`) and `set_request_cancel` (170 bytes, SHA-256 `594e1362dd5e40a42987c303b3a986cdea4c358d8844cf9c8277ea27d0ba799e`) are exactly unchanged. The whole new runtime file SHA-256 is `0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40`.
+
+The runner accepts only the reviewed original and new full-file hashes and additionally checks both exact mapped runtime fragment hashes. Rerunning on the committed accepted checkout with the official upstream pin returned 145 upstream + 8 Igata worker proof obligations (153/0, exit 0) and six targeted negative postcondition rejections (153/6, exit 1), preserving the original model and negative hashes. The current receipt for that runtime mapping is `worker_runtime_b4c91aa_evidence.json`; the initial receipt remains historical. This is source-mapping revalidation, not proof that the new memory helper or entire actual Runtime refines the worker model.
+
 ## Follow-up proof obligations, not completion claims
 
-1. Mechanically extract and verify the critical-section publication/take/replace of response and waker state, then refine those operations to the abstract phase/notification relation; separately prove actual lock, waker ownership, and request-answer version invariants.
+1. Partial follow-up verified in [worker_reply.md](worker_reply.md): exact critical-section publication and result-take fragments refine the abstract projected token state. Poll waker replacement, actual lock/waker ownership, request-answer invariant, and native implementation refinement remain open.
 2. Connect actual `Runtime::tick` sampled branches to the model's pure observations and debit, without treating atomics and wall clock as proven. Existing generated deterministic fuel-tail proofs do not cover the sampled native prefix.
 3. Model atomic wait registration, notify count/FIFO removal, cancellation/deadline precedence, lock identity, and conditional wake progress as a separate protocol. Multi-request queues, worker shutdown, and host arbitrary blocking remain open.
 4. Independent integer bitcount/select/source comparison work is separate; narrow/full memory source transition width/sign-extension/OOB-preservation obligations are queued, along with actual optimizer slot-version/effect state-machine refinement.

@@ -279,7 +279,23 @@ and time ratio 1.285; worst Lua throughput 6.293 MB/s and RSS 20.014×,
 so this simulation does not establish all-trial initial acceptance or
 a general speedup. The Graphviz default-equivalent count also varied.
 The simulation is evidence for selecting an experimental default policy,
-not evidence that a changed compiler has been measured or accepted. See
+not evidence that a changed compiler has been measured or accepted.
+
+A separate actual experimental worker-cap compiler e73cb8d then ran
+100 paired full/filtered observations (ten report-validator passes) and
+sixteen exact complete tree comparisons. All five candidate full-module
+medians met the initial throughput/RSS/source-size levels and every
+candidate full RSS observation was within20×. Lua median RSS improved
+23.031→18.951 and paired peak ratio0.825, with paired time ratio1.136
+and median speed13.159→11.423 MB/s; the minimum 9.924 still misses
+initial throughput. QuickJS filtered paired time ratio1.144 and noisy
+other tails are retained. Full tree identity held across all10 default
+and six explicit-worker combinations. See [the isolated actual candidate
+receipts](performance-data/b35701a0/README.md#actual-experimental-automatic-worker-cap).
+That source candidate is not yet adopted by this integration; focused
+functional checks and the combined compiler comparison are separate
+acceptance requirements. Long-term generation 100 MB/s and5× RSS remain
+unmet. See
 [performance](performance.md#full-module-generation) and
 [output storage](output.md#peak-memory-on-the-pinned-lua-module).
 
@@ -478,7 +494,22 @@ progress without fairness cannot be inferred. This is an abstract
 worker safety/liveness cut, not native lock/thread/waker scheduling,
 actual runtime refinement, host progress or shared atomic wait/notify.
 Those separate obligations remain open; no ordinary Cargo dependency
-is added.
+is added. The source-exact `Reply` projected fragments at 7351d129 add
+two executable publication/consumption refinement proofs conditionally
+on the abstract phase/token correspondence: exact `state.result =
+Some(value); state.waker.take()` and wait/poll `state.result.take()`.
+Verus returned 155 verified, zero errors (145 upstream, 8 worker, 2
+projected fragments); three actual fragment mutations each rejected the
+intended projection postcondition (154 verified, one error). `Option::replace`,
+native mutex/Arc/waker ownership, caller state, and temporal native
+refinement remain unproved. The fused i32 runtime source revision
+b4c91aa was reviewed and revalidated under both temporal runners:
+worker 153/0 plus six exact rejections, Reply 155/0 plus three exact
+rejections; the worker source, actual mapped tick/cancel fragments and
+model/overlay identities are unchanged. Preserve the historical receipts
+and separately select the new exact runtime-source receipts
+[worker](../verification/tla/worker_runtime_b4c91aa_evidence.json) and
+[Reply](../verification/tla/worker_reply_runtime_b4c91aa_evidence.json).
 
 The exact emitted fuel-batched countdown at 9c0d0df inserts
 proof-only outer decreasing-state and inner iterator invariants that
@@ -672,9 +703,58 @@ failed to compile because the standalone older-edition harness lacked
 Artifact 18336069296 records this compile failure, not a memory proof.
 The f6d6dfc harness-only import preserves exact native bodies and now
 passes ordinary Rust2015 and 2024 finite wiring for both variants (four
-160-case successes and eight expected negative exits101). New actual
-bounded model check is required; record the solver result against its
-exact selected generated variant before expanding coverage.
+160-case successes and eight expected negative exits101). The corrected actual
+[generic-word memory Kani job](https://github.com/mkusaka/igata/actions/runs/52984024281/job/164049933180)
+subsequently discharged the 509 positive properties and all four covers;
+wrong-store and wrong-fuel variants each rejected exactly the intended
+outcome assertion with exit 1 and the four covers. This bounded model
+check used the *previous generic* emitted part/runtime, not the new
+specialized fused path. See [the actual generic receipt](../verification/kani_memory_generic_hosted_evidence.json).
+Artifact 18336798443 preserves the checked logs. The new specialized
+candidate requires its own actual Kani discharge.
+
+The narrow fused i32 native memory source at b4c91aa changes only
+fused-window i32.load/i32.store lowering to checked u32 helpers; generic
+load/store arms and other widths remain unchanged. For the actual
+specialized emitted roundtrip dispatcher, exact six native helper
+bodies and deterministic tick tail, Verus returned 117 verified, zero
+errors and two intended actual store/fuel mutations rejected (116
+verified, one error each). The proof establishes the modeled typed ABI,
+whole memory/global observations, bounds, trap and fuel for this cut,
+not native polling/link/execute or all lowering/widths. Its source,
+compiler, exact f0 and helper identities are recorded in
+[the memory proof receipt](../verification/memory_initial_evidence.json).
+The ordinary actual generated consumer passed 384 typed state/value/trap/
+fuel cases, and the selected existing regressions (41) and Clippy passed.
+The broadened generic candidate was rejected after a 1.217 plain-store
+paired time ratio; its evidence is kept. The accepted narrowed slice
+has all six measured dispatchers and the memory roundtrip f0 raw
+optimized assembly byte-identical to the baseline, with four alternating
+release-process rounds all six paired median ratios between 0.985 and
+0.9998. See [accepted performance evidence](../verification/memory_perf_final_evidence.json)
+and [rejected candidate evidence](../verification/memory_perf_rejected_candidate.json).
+The specialized ordinary Kani wiring passed, while the actual specialized
+solver remains a distinct next run. This source change updates the current
+compiler; older successful proof, CI and measurement revisions are not
+current combined evidence. The latest registered Verus suite includes the
+new exact memory dispatcher and ordinary consumer and both worker/Reply
+cuts, selects temporal receipts by exact source, mapped fragments and
+model/overlay hashes, and fails if no tracked receipt matches. The first
+[Dedicated Hosted Verus job](https://github.com/mkusaka/igata/actions/runs/52982032045/job/164043331795)
+completed with a failing aggregate proof-suite step. Raw job logs showed
+expected process exits for the independent model, ten negative commands,
+each then-registered artifact/temporal runner and six ordinary consumer
+commands, but the aggregate failure must not be counted as a suite pass.
+Artifact 18337263460 was listed; the exact aggregate JSON was not available
+for local inspection. The source review found a deterministic receipt
+schema mismatch: the two actual optimizer predicate runners report the
+pinned version under `verus_version`, while emitted-guest runners use
+`verifier_version`. The updated gate requires the correct field for each
+known runner and matches the same pinned version and proof Rust toolchain;
+it also reports per-case rejection reasons. This fixes the identified
+schema defect, not proven to be the only cause of the previous aggregate
+failure. The latest registered combined run with the new source is required;
+no proof is accepted merely from a successful process or compiler exit.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

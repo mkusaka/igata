@@ -1,0 +1,114 @@
+{
+  "status": "verified_projected_reply_fragments",
+  "igata_source_pin": {
+    "commit": "f6d6dfcae251b43681054f413b2794f09548b1e734823d174cb9912ac7f7b62f",
+    "files": {
+      "src/worker.in": {
+        "sha256": "8ad0adc62e9f02880500b5bbf9f2d5e7fb1c2751ab0f44ba83fd2fa3c5e1229e",
+        "bytes": 8138
+      },
+      "src/runtime.rs": {
+        "sha256": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "bytes": 46459
+      }
+    },
+    "mapped_runtime_fragments": {
+      "tick": {
+        "sha256": "3b3897c04cf066c15272cf05a58b91aa0ba76fbfdaed9d6579476ac1cbab56b4",
+        "bytes": 752
+      },
+      "set_request_cancel": {
+        "sha256": "594e1362dd5e40a42987c303b3a986cdea4c358d8844cf9c8277ea27d0ba799e",
+        "bytes": 170
+      }
+    }
+  },
+  "upstream": {
+    "status": "verified_upstream_library_only",
+    "upstream_commit": "ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8",
+    "upstream_package_version": "0.1.2",
+    "mode": "exact upstream source with installed pinned Verus/vstd, no ordinary Cargo dependency",
+    "sources": {
+      "Cargo.toml": {
+        "git_blob": "48ac00bf011e0d8873211f324f5f7644fc4b75af",
+        "sha256": "9665525c5a58b3e071bcc51056f4814a7db2c404b480323857d19553ed66119d",
+        "bytes": 675
+      },
+      "LICENSE": {
+        "git_blob": "0067ab9bfb6c7116f42cd087e84b6fc6ab342a55",
+        "sha256": "ab893036bd397ac5f2c8914766bb90735b113a1f603e52aee7c7cafddb7dde8f",
+        "bytes": 1071
+      },
+      "README.md": {
+        "git_blob": "de370168c10f68f165c37e0864bc09fd1b7c84dc",
+        "sha256": "a6299a58c57265cbf3cfac95f839a1738ac1c0c093d2bc57a5414f06888fbc4f",
+        "bytes": 2388
+      },
+      "src/action.rs": {
+        "git_blob": "73d40cd15b615ca9cfc2714cce8235515d3d801f",
+        "sha256": "354860507cea3339e1b1411a225065ebbb45b9ee3f1202623a1fd902ea32b164",
+        "bytes": 2197
+      },
+      "src/defs.rs": {
+        "git_blob": "cfc80f5a1e8aa10d62509d46d97eb925cca81577",
+        "sha256": "f38651f1bfa643cbd0a26a88b8c77bb058cdfed52791f80928f3bb767d18e874",
+        "bytes": 10226
+      },
+      "src/lib.rs": {
+        "git_blob": "df2fbdffa609b89854364e8b7e9c9a695c0b555f",
+        "sha256": "ed4787969ae22f38bb3574c521301f138d1fcf89843d17d4f0bdd4f400319763",
+        "bytes": 157
+      },
+      "src/rules.rs": {
+        "git_blob": "ee928b02a9a8625e7dbc31bcef840258482bcf76",
+        "sha256": "89233b0f855cce72f90ed9ea2f97a54220c155c9904ef838fc99d2e4a9e7217a",
+        "bytes": 145654
+      },
+      "src/state_machine.rs": {
+        "git_blob": "392ab20c8218872a738b9e63b3ad51f554e19572",
+        "sha256": "425082b856cfa164f8eb1206f97bddb779b17061c0cf8282bd70bf37e22fda83",
+        "bytes": 2488
+      }
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "exit": 0,
+    "verified": 145,
+    "errors": 0,
+    "log_sha256": "459cd62ae70ebc7d8eb8ac2a42f1e3f5fa0a3ffd905b898036045b7b320cf8b4",
+    "igata_temporal_model": "separate proof obligation"
+  },
+  "worker_model_sha256": "e3a27793ea8dd084dda2a041073c28cb3b4458bdfb25d4d7efbed56d46e9c12d",
+  "template_sha256": "9a5ab4812d64946ed63205c50f60dafd36ee8c0080e495fe1f9afa48c57cd06b",
+  "publish_sha256": "1b08f0d3cb3086c71700b03876a5d0ab7f69639b5793b15d227568d23ebaccca",
+  "consume_sha256": "37222a350c66c07fadf92593ba2567e753a71686e75804ed8dee75321726284e",
+  "cases": {
+    "positive": {
+      "exit": 0,
+      "verified": 155,
+      "errors": 0,
+      "overlay_sha256": "84991e3926c020df808e8898037e940392e261d723614ef248bf17ac0d9e1145",
+      "log_sha256": "2f9e6d67c02fb89b8c1d23bbabd7505881d776a87ab4982539c1c68673bda5a5"
+    },
+    "wrong_publication": {
+      "exit": 1,
+      "verified": 154,
+      "errors": 1,
+      "overlay_sha256": "d8013ae12c9c221f3efe713249460039703e2ac8c412ad391d133969da296e9e",
+      "log_sha256": "ae3614d9e280150c6d9f08fe880b5de8bca3e9dfae94f29d57fe44435dfe9e7c"
+    },
+    "wrong_capture": {
+      "exit": 1,
+      "verified": 154,
+      "errors": 1,
+      "overlay_sha256": "0584f6fa7875015ae9d53a9dd52c8a1d9646e6f684b7bdbb7241a8d6a6a86487",
+      "log_sha256": "c2f89c306b945a147ceb01e99ca8294d14f49a39792e427ab473c9e8ae03cf99"
+    },
+    "wrong_consume": {
+      "exit": 1,
+      "verified": 154,
+      "errors": 1,
+      "overlay_sha256": "b2be0c95ba81086c2f93e151576a7f6e3b5df71a0770252b0c654561d59d813b",
+      "log_sha256": "5dae2e81cd6af00da38daf19c98f8bb2d59ebb74732e842d71b4e8bf465feb54"
+    }
+  }
+}

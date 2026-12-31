@@ -1025,6 +1025,45 @@ impl Runtime {
             .ok_or(Trap::MemoryOutOfBounds)
     }
 
+    // Dedicated fused-window word primitives keep checked address/range and
+    // little-endian semantics while exposing verifiable operations. Preserve
+    // the generic load/store path independently; its performance is sensitive
+    // to changes in its bounds checks and dispatch.
+    #[inline]
+    fn load_u32_at(memory: &[u8], pos: usize) -> Result<u64, Trap> {
+        let end = pos.checked_add(4).ok_or(Trap::MemoryOutOfBounds)?;
+        let bytes = memory.get(pos..end).ok_or(Trap::MemoryOutOfBounds)?;
+        Ok((bytes[0] as u64)
+            | ((bytes[1] as u64) << 8)
+            | ((bytes[2] as u64) << 16)
+            | ((bytes[3] as u64) << 24))
+    }
+
+    #[inline]
+    fn store_u32_at(memory: &mut [u8], pos: usize, value: u64) -> Result<(), Trap> {
+        let end = pos.checked_add(4).ok_or(Trap::MemoryOutOfBounds)?;
+        let bytes = memory.get_mut(pos..end).ok_or(Trap::MemoryOutOfBounds)?;
+        bytes.copy_from_slice(&[
+            value as u8,
+            (value >> 8) as u8,
+            (value >> 16) as u8,
+            (value >> 24) as u8,
+        ]);
+        Ok(())
+    }
+
+    #[inline]
+    #[doc(hidden)]
+    pub fn load_u32_from(memory: &[u8], addr: u64, offset: u64) -> Result<u64, Trap> {
+        Self::load_u32_at(memory, effective_address(addr, offset)?)
+    }
+
+    #[inline]
+    #[doc(hidden)]
+    pub fn store_u32_to(memory: &mut [u8], addr: u64, offset: u64, value: u64) -> Result<(), Trap> {
+        Self::store_u32_at(memory, effective_address(addr, offset)?, value)
+    }
+
     #[inline]
     #[doc(hidden)]
     pub fn load_from(memory: &[u8], op: u8, addr: u64, offset: u64) -> Result<u64, Trap> {

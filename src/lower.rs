@@ -1175,7 +1175,14 @@ pub(super) fn lower(
                         )?;
                     }
                     let delta = offset - window.low;
-                    if tag < 0x36 {
+                    if tag == 0x28 {
+                        writeln!(
+                            out,
+                            "x[{a}]=Runtime::load_u32_from(span{first},0,{delta})?;"
+                        )?;
+                    } else if tag == 0x36 {
+                        writeln!(out, "Runtime::store_u32_to(span{first},0,{delta},x[{a}])?;")?;
+                    } else if tag < 0x36 {
                         writeln!(
                             out,
                             "x[{a}]=Runtime::load_from(span{first},{tag},0,{delta})?;"

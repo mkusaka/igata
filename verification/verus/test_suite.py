@@ -2,9 +2,14 @@
 """Synthetic result-parser controls; no solver/ordinary success implied."""
 import sys
 import unittest
+from unittest.mock import patch
+import copy
+import json
+import tempfile
 from pathlib import Path
 sys.dont_write_bytecode = True
-from run_suite import MIN_SOURCE_OBLIGATIONS, VERIFICATION, checked_summary
+import run_suite
+from run_suite import MIN_SOURCE_OBLIGATIONS, VERIFICATION, checked_summary, matching_temporal_receipt
 
 SOURCE = VERIFICATION / 'wasm_semantics_negative.rs'
 TEXT = SOURCE.read_text()
@@ -44,6 +49,36 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError): checked_summary(1, duplicated, SOURCE, source, True)
         distinct = log + log.replace(':2:1', ':5:1') + f'verification results:: {MIN_SOURCE_OBLIGATIONS} verified, 2 errors\n'
         self.assertEqual(checked_summary(1, distinct, SOURCE, source, True)['expected_rejections'], ['incorrect_a', 'incorrect_b'])
+
+    def test_actual_receipt_versions_distinguish_known_schema(self):
+        pin = f'Verus\n  Version: {run_suite.VERSION}\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu'
+        self.assertTrue(run_suite.artifact_version_matches({'verus_version':pin}, 'predicate'))
+        self.assertTrue(run_suite.artifact_version_matches({'verifier_version':pin}, 'compiler'))
+        self.assertFalse(run_suite.artifact_version_matches({'verifier_version':pin}, 'predicate'))
+        self.assertFalse(run_suite.artifact_version_matches({'verus_version':pin.replace('1.100.1','1.101.0')}, 'predicate'))
+        self.assertFalse(run_suite.artifact_version_matches({}, 'compiler'))
+
+    def test_temporal_receipt_must_match_current_source_and_overlay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            v = root / 'verification'
+            tla = v / 'tla'
+            tla.mkdir(parents=True)
+            old = {'status':'verified_projected_reply_fragments',
+                   'igata_source_pin':{'commit':'old','files':{'runtime':{'sha256':'old'}}},
+                   'upstream':{'sources':{'source':'same'}}, 'worker_model_sha256':'model',
+                   'template_sha256':'template', 'cases': {'positive': {'exit':0,'errors':0,'verified':155,'overlay_sha256':'exact','log_sha256':'log'}}}
+            current = copy.deepcopy(old)
+            current['igata_source_pin'] = {'commit':'new-local','files':{'runtime':{'sha256':'new'}}}
+            (tla/'worker_reply_initial_evidence.json').write_text(json.dumps(old))
+            (tla/'worker_reply_runtime_new_evidence.json').write_text(json.dumps(current))
+            located = copy.deepcopy(current)
+            located['igata_source_pin']['commit'] = 'integrated'
+            with patch.object(run_suite,'ROOT',root), patch.object(run_suite,'VERIFICATION',v):
+                _, path = matching_temporal_receipt('worker_reply',located)
+                self.assertEqual(path, 'verification/tla/worker_reply_runtime_new_evidence.json')
+                located['cases']['positive']['overlay_sha256'] = 'different'
+                with self.assertRaises(ValueError): matching_temporal_receipt('worker_reply',located)
 
 
 if __name__ == '__main__':

@@ -15,9 +15,27 @@ import re
 import subprocess
 
 HERE = Path(__file__).resolve().parent
+# Both runtime file revisions below are independently reviewed exact
+# pins. b4c91aa adds only four fused-memory word helpers, outside the
+# mapped worker/tick/cancel code. Worker source bytes are unchanged.
 SOURCE_HASHES = {
-    "src/worker.in": "8ad0adc62e9f02880500b5bbf9f2d5e7fb1c2751ab0f44ba83fd2fa3c5e1229e",
-    "src/runtime.rs": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+    "src/worker.in": (
+        "8ad0adc62e9f02880500b5bbf9f2d5e7fb1c2751ab0f44ba83fd2fa3c5e1229e",
+    ),
+    "src/runtime.rs": (
+        "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+        "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    ),
+}
+RUNTIME_FRAGMENTS = {
+    "tick": (
+        rb"    pub fn tick\(&mut self, cost: u64\) -> Result<\(\), Trap> \{[\s\S]*?^    \}",
+        "3b3897c04cf066c15272cf05a58b91aa0ba76fbfdaed9d6579476ac1cbab56b4",
+    ),
+    "set_request_cancel": (
+        rb"    pub fn set_request_cancel\([\s\S]*?^    \}",
+        "594e1362dd5e40a42987c303b3a986cdea4c358d8844cf9c8277ea27d0ba799e",
+    ),
 }
 WRAPPER_MODULES = "\npub mod worker_protocol;\n"
 NEGATIVE_MODULE = "mod worker_protocol_negative;\n"
@@ -38,12 +56,20 @@ def source_pin(root: Path) -> dict:
         return subprocess.check_output(["git", "-C", str(root), *args])
     revision = git("rev-parse", "HEAD").decode().strip()
     hashes = {}
-    for path, expected in SOURCE_HASHES.items():
+    for path, accepted in SOURCE_HASHES.items():
         data = (root / path).read_bytes()
-        if git("show", f"{revision}:{path}") != data or digest(data) != expected:
+        actual = digest(data)
+        if git("show", f"{revision}:{path}") != data or actual not in accepted:
             raise RuntimeError(f"model mapping source changed: {path}; inspect and revalidate")
-        hashes[path] = {"sha256": expected, "bytes": len(data)}
-    return {"commit": revision, "files": hashes}
+        hashes[path] = {"sha256": actual, "bytes": len(data)}
+    runtime = (root / "src/runtime.rs").read_bytes()
+    fragments = {}
+    for name, (pattern, expected) in RUNTIME_FRAGMENTS.items():
+        matches = re.findall(pattern, runtime, re.M)
+        if len(matches) != 1 or digest(matches[0]) != expected:
+            raise RuntimeError(f"mapped runtime fragment changed: {name}")
+        fragments[name] = {"sha256": expected, "bytes": len(matches[0])}
+    return {"commit": revision, "files": hashes, "mapped_runtime_fragments": fragments}
 
 def verify(verus: Path, source: Path, output: Path, negative: bool, timeout: int) -> dict:
     proc = subprocess.run([str(verus), "--crate-type", "lib", "--num-threads", "1",
