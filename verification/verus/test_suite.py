@@ -103,6 +103,24 @@ class Checks(unittest.TestCase):
         bad['results']['wrong_remaining']['verified'] += 1
         self.assertFalse(run_suite.check_countdown_failure_receipt(bad,parent))
 
+    def test_countdown_failure_frame_requires_exact_predecessor_and_controls(self):
+        doc = json.loads((VERIFICATION/'countdown_failure_frame_evidence.json').read_text())['actual']
+        prior = json.loads((VERIFICATION/'countdown_failure_initial_evidence.json').read_text())['actual']
+        parent = json.loads((VERIFICATION/'typed_control_initial_evidence.json').read_text())['actual']
+        self.assertTrue(run_suite.check_countdown_failure_frame_receipt(doc, parent, prior))
+        bad = copy.deepcopy(doc)
+        bad['prior_failure_overlay_sha256'] = 'different'
+        self.assertFalse(run_suite.check_countdown_failure_frame_receipt(bad, parent, prior))
+        bad = copy.deepcopy(doc)
+        bad['results']['wrong_raw_argument']['diagnostics'] = ['timeout']
+        self.assertFalse(run_suite.check_countdown_failure_frame_receipt(bad, parent, prior))
+        bad = copy.deepcopy(doc)
+        bad['results']['wrong_exit_temporary']['marker'] = 'unrelated'
+        self.assertFalse(run_suite.check_countdown_failure_frame_receipt(bad, parent, prior))
+        bad = copy.deepcopy(prior)
+        bad['status'] = 'unverified'
+        self.assertFalse(run_suite.check_countdown_failure_frame_receipt(doc, parent, bad))
+
     def test_temporal_receipt_must_match_current_source_and_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

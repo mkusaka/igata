@@ -1,0 +1,116 @@
+{
+  "status": "verified_independent_float_bits_projection",
+  "scope": "pure f32/f64 bit sign/payload ops, ordered comparisons and signed zeros, ordinary/deterministic NaN-minmax result relation, typed bit reinterpret/select/LE memory load-store and roundtrip. Exact mathematical finite dyadic bridge, rounded arithmetic/general numeric conversions, full activation, actual compiler/native FP and profile behavior not asserted",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 275,
+  "base_historical_receipt": "verification/wasm_atomic_semantics_evidence.json",
+  "new_verified_obligations": 32,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_float_bits.rs"
+    ],
+    "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a",
+    "verified": 307,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated errors excluding aggregate abort, no timeout/unknown",
+  "negative_intended_rejections_total": 25,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_float_bits_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_bits_negative.rs"
+      ],
+      "sha256": "a730e071ca3f765852de9540716dde1b1c6321d0c250e6c267ae661d58828b0f",
+      "verified": 312,
+      "extra_fixture_or_witness_checks": 5,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_float_nan_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_nan_negative.rs"
+      ],
+      "sha256": "5e34a06ecdaf49a9005dbdcea1ca2331b02e5a961c93f0831b15a2386c75e8f9",
+      "verified": 309,
+      "extra_fixture_or_witness_checks": 2,
+      "errors": 7,
+      "exit": 1,
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0
+    },
+    "wasm_float_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_state_negative.rs"
+      ],
+      "sha256": "d3da81513294c404f838d1af0b529a658d76a0f928156bec6797679c670cb60b",
+      "verified": 309,
+      "extra_fixture_or_witness_checks": 2,
+      "errors": 8,
+      "exit": 1,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "specification_references": [
+    "https://webassembly.github.io/spec/core/exec/numerics.html",
+    "https://webassembly.github.io/spec/core/exec/numerics.html#nan-propagation",
+    "https://webassembly.github.io/spec/core/exec/instructions.html"
+  ]
+}

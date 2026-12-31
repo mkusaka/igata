@@ -1,0 +1,34 @@
+{
+  "scope": "re-execute existing locally verified Loom binary and validate exact extraction/parser; no fresh local build; Hosted fresh run pending",
+  "existing_binary_sha256": "792241ffb5e009eaf825733d9fc44f7e13ed429ccd7883c8b427ec31623f0ab6",
+  "actual_method_sha256": "b564f177a0efe93a6d196f0f937bd811635ed1473f10efa4b906c1ce2647db1a",
+  "actual_threads_sha256": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
+  "actual_extraction_sha256": "b4611435379ed8483327cc0023d92b7f058ebf936f44800cac50cb7b45fb6059",
+  "stdout_sha256": "3294023d66ef25c80fccd68bea256ac6769b9ee20ec96aecd4659c53c2691cfc",
+  "results": {
+    "positive_passed": 2,
+    "negative_expected_rejection": 1,
+    "tests": [
+      "deliberate_wrong_count_rejected",
+      "notification_selects_requested_count_and_address",
+      "registered_waiter_not_lost_between_check_and_wait"
+    ],
+    "cargo_exit": 0
+  },
+  "lock_identity": {
+    "loom_version": "0.7.3",
+    "loom_registry_checksum": "f1611ddbf89dc6ae42cfbd51fc207836140130257646eab8d6d2fb16577db2d2",
+    "locked_registry_packages": 26,
+    "lock_sha256": "2c096f6551ced63ef96eaa54dba7fb2a2c58dc0852aa0ce1de5273d2e91172e8",
+    "manifest_sha256": "f35e59c6fa024d825c6aec215c357e71a2ef1c74364757b1aace6eaa56c0d0f8"
+  },
+  "strict_parser_tests": {
+    "exit": 0,
+    "methods": 3
+  },
+  "workflow_static_checks": {
+    "jactionlint": "pass (shellcheck unavailable)",
+    "ghalint": "pass"
+  },
+  "workflow_sha256": "b649ffb757c7d4ae175490b64e8a79d272e1310590279c29feacc99331ddf5f3"
+}

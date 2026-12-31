@@ -949,10 +949,11 @@ The previously executed 273 ordinary countdown cases are bound to
 the same unchanged input/generated part/runtime/lib/manifest. No
 proof-only dependencies or runtime instructions are added.
 
-The stronger model does not yet determine every intermediate scratch
-slot (notably the condition/result temporary), arbitrary external
-interruption checkpoints or prove actual host polling and
-`Instance::invoke` refinement. It is not a general proof of all loop
+This cut initially did not determine every intermediate scratch slot
+(notably the condition/result temporary); the complete raw scratch
+failure-state strengthening below closes that obligation for the same
+actual dispatcher. Arbitrary external interruption checkpoints and
+actual host polling and `Instance::invoke` refinement remain unproved. It is not a general proof of all loop
 lowering and optimized batching for arbitrary source programs beyond
 this independently admitted countdown shape.
 
@@ -960,6 +961,77 @@ this independently admitted countdown shape.
 python3 verification/verify_countdown_failure.py \
     --artifact /tmp/igata-typed-control-demo --export-name RepeatUntilZero \
     --verus /path/to/verus --output /tmp/igata-countdown-failure
+```
+
+### Exact raw scratch at actual countdown failure
+
+`verification/verify_countdown_failure_frame.py` extends the same
+actual countdown proof without touching executable Rust. With
+`done = available_iterations(n, fuel)` and
+`rest = fuel - 4 - 12*done` when the initial checkpoint succeeds,
+the strengthened failure-state invariant proves all four raw scratch
+slots, not just their type projection or returned result:
+
+- Slot 0 retains the entire original raw input when no iteration
+  completed; after one or more iterations it is the canonical
+  zero-extended remaining i32 input.
+- Slot 1 is the completed iteration count.
+- Slot 2 retains its initial raw value at an early failed loop-entry
+  tick before any iteration, and otherwise records the condition
+  result or final result temporary exactly: zero during incomplete
+  iteration work, one at the failed exit transfer checkpoint, or
+  the completed count at the final failed return checkpoint.
+- Slot 3 is unchanged, as are modeled memory, globals and high ABI
+  slots. A failed initial tick preserves all four scratch slots.
+
+These assertions are established at the existing actual dispatcher
+loop and batched iteration invariants. The exact failure fuel and
+successful full raw frame contract already proved remain intact.
+Erasing the new ghost-only text recovers the previous verified
+overlay, whose own proof-only erasure recovers the ordinary emitted
+body. The fresh actual selected-artifact proof has seven verified
+functions and zero errors (strengthened obligations on those same
+proof functions, not seven additional generated functions).
+The independently false exit temporary and falsely truncated raw input
+claims were each rejected in exactly one proof function for their
+expected assertion. Exact receipt and artifact identities are in
+`verification/countdown_failure_frame_evidence.json`; the earlier
+273 ordinary tests are on the same unchanged artifact. Native
+external cancellation/deadline/host execution refinement and
+general compiler correctness remain separate.
+
+```sh
+python3 verification/verify_countdown_failure_frame.py \
+    --artifact /tmp/igata-typed-control-demo \
+    --failure-proof /tmp/igata-countdown-failure --export-name RepeatUntilZero \
+    --verus /path/to/verus --output /tmp/igata-countdown-frame
+```
+
+### Dedicated bounded Loom gate
+
+The existing isolated Loom model has a dedicated Hosted workflow with
+path-scoped push/PR triggers, independent manual runs, and pinned
+ordinary Rust 1.101.0, mold 3.1.0 and locked Loom 0.7.3 dependencies.
+The runner verifies the registry lock and re-extracts the exact actual
+`Shared::notify` source and intentional incorrect count variant. It
+requires two named positive tests and the named negative test with the
+specific count-mismatch panic (left 0, right 1), not just a successful
+Cargo exit. It retains actual extraction, raw schedule log, source,
+lock, tool and result digests. The dedicated job is independent of
+ordinary Cargo consumers and other formal workflows; it does not
+claim native concurrency or all C11 executions.
+
+The strict parser unit controls and re-execution of the already built
+local bounded Loom model passed, with exact source extraction checked
+against the existing actual generated model. See
+`verification/loom/runner_local_evidence.json`. The new fresh Hosted
+gate's result remains pending until that actual run completes.
+
+```sh
+# Fetch the locked isolated proof dependencies when needed.
+cargo fetch --manifest-path verification/loom/Cargo.toml --locked
+python3 verification/loom/run.py --target /tmp/igata-loom-target \
+    --output /tmp/igata-loom-evidence
 ```
 
 ### Coverage expansion and acceptance

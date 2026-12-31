@@ -1,0 +1,81 @@
+name: Formal verification (Loom)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/formal-loom.yml'
+      - 'verification/loom/**'
+      - 'src/threads.rs'
+      - 'src/threads.in'
+      - 'src/runtime.rs'
+      - 'src/lib.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain'
+      - 'rust-toolchain.toml'
+  pull_request:
+    paths:
+      - '.github/workflows/formal-loom.yml'
+      - 'verification/loom/**'
+      - 'src/threads.rs'
+      - 'src/threads.in'
+      - 'src/runtime.rs'
+      - 'src/lib.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'rust-toolchain'
+      - 'rust-toolchain.toml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: loom-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+jobs:
+  notify-model:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      RUSTUP_TOOLCHAIN: 1.101.0-x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned isolated ordinary Rust and linker
+        run: |
+          export RUSTUP_HOME="$RUNNER_TEMP/igata-loom-rustup"
+          export CARGO_HOME="$RUNNER_TEMP/igata-loom-cargo"
+          printf 'RUSTUP_HOME=%s\nCARGO_HOME=%s\n' "$RUSTUP_HOME" "$CARGO_HOME" >> "$GITHUB_ENV"
+          rustup toolchain install 1.101.0-x86_64-unknown-linux-gnu --profile minimal
+          bundle="$RUNNER_TEMP/igata-loom-mold.tar.gz"
+          curl --fail --show-error --silent --location --proto '=https' --tlsv1.2 \
+            'https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz' \
+            --output "$bundle"
+          printf '%s  %s\n' '9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d' "$bundle" | sha256sum --check
+          tar -xzf "$bundle" -C "$RUNNER_TEMP"
+          printf '%s  %s\n' '552ce17739dc46c89f092a37b61bd38caa98305d80b3abdd8a0fde6aef58b5cc' "$RUNNER_TEMP/mold-3.1.0-x86_64-linux/bin/mold" | sha256sum --check
+          echo "$RUNNER_TEMP/mold-3.1.0-x86_64-linux/bin" >> "$GITHUB_PATH"
+          rustc -Vv
+          cargo --version
+      - name: Check runner and fetch only locked Loom dependencies
+        run: |
+          python3 verification/loom/test_run.py
+          cargo fetch --manifest-path verification/loom/Cargo.toml --locked
+      - name: Explore actual bounded notification and intentional failure
+        run: |
+          python3 verification/loom/run.py \
+            --target "$RUNNER_TEMP/igata-loom-target" \
+            --output "$RUNNER_TEMP/igata-loom-evidence"
+      - name: Preserve raw schedule logs, exact extraction and receipt
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loom-notify-evidence
+          path: ${{ runner.temp }}/igata-loom-evidence/**
+          if-no-files-found: error
+          retention-days: 7

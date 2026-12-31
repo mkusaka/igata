@@ -1,0 +1,116 @@
+{
+  "status": "verified_independent_exact_finite_dyadic_and_float_to_integer_semantics",
+  "scope": "pure f32/f64 normal/subnormal mathematical scaled magnitude and finite comparison bridge; signed/unsigned i32/i64 trunc toward zero, saturating clamp, NaN/infinity/zero and trap distinctions, exact power-of-two boundaries and typed source stack/store. Rounded arithmetic, int-to-float, native operations/profile and compiler refinement remain unverified.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 307,
+  "base_historical_receipt": "verification/wasm_float_bits_evidence.json",
+  "new_verified_obligations": 39,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_float_numeric.rs"
+    ],
+    "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef",
+    "verified": 346,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated errors excluding aggregate abort, no timeout/unknown",
+  "negative_intended_rejections_total": 26,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_float_numeric_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_numeric_negative.rs"
+      ],
+      "sha256": "748f70eac7779024f95948b908f620f52321bd8b776945b6f7b20a42aadcaee7",
+      "verified": 346,
+      "extra_fixture_or_witness_checks": 0,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_float_numeric_special_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_numeric_special_negative.rs"
+      ],
+      "sha256": "7534d983e0b9ef460997e9ba5949530419fcba59ca4a541c1bd33e63ab6fb913",
+      "verified": 350,
+      "extra_fixture_or_witness_checks": 4,
+      "errors": 10,
+      "exit": 1,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    },
+    "wasm_float_numeric_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_numeric_state_negative.rs"
+      ],
+      "sha256": "00e63d27830be2b842944b9731804e30580966f6deb3bb43d22d72d3b6320f49",
+      "verified": 349,
+      "extra_fixture_or_witness_checks": 3,
+      "errors": 6,
+      "exit": 1,
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0
+    }
+  },
+  "trusted_boundaries": "Verus mathematical int/nat, bitvector and bundled Vstd div_mod/slice/Seq contracts; no new assume, axiom or external-body assertion.",
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -1,0 +1,79 @@
+{
+  "status": "verified_independent_rational_round_ties_even_projection",
+  "scope": "mathematical nearest-even relation over rational finite magnitude, exact representable result/uniqueness, signed zero, subnormal midpoint parity, finite MAX and half-ulp overflow threshold. Global arbitrary rational totality/uniqueness, rounded source arithmetic and native/actual compiler remain unverified.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_float_numeric.rs": {
+      "sha256": "4ffe091728b2aef3d39fd71d3b4e39739447d1c30a2a9d97a63d026cf816aaef"
+    },
+    "verification/wasm_float_bits.rs": {
+      "sha256": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "verification/wasm_atomic_semantics.rs": {
+      "sha256": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81"
+    },
+    "verification/wasm_table_state.rs": {
+      "sha256": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925"
+    },
+    "verification/wasm_indirect_calls.rs": {
+      "sha256": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2"
+    },
+    "verification/wasm_call_semantics.rs": {
+      "sha256": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7"
+    },
+    "verification/wasm_memory_state.rs": {
+      "sha256": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 346,
+  "base_historical_receipt": "verification/wasm_float_numeric_evidence.json",
+  "new_verified_obligations": 24,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_float_rounding.rs"
+    ],
+    "sha256": "9a303e5d61f489a1a4d31a939f4775c6aaa1c6ebbb0b3c5b2c34b48dc08de3b2",
+    "verified": 370,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated errors excluding aggregate abort, no timeout/unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_float_rounding_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_float_rounding_negative.rs"
+      ],
+      "sha256": "509ec191b0e5de4111c8bdb0a880daf08d1374c1fe004d4f0a9abb568f712bec",
+      "verified": 370,
+      "extra_fixture_or_witness_checks": 0,
+      "errors": 8,
+      "exit": 1,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "trusted_boundaries": "Pinned Verus mathematical int/nat, bitvector, bundled Vstd; no new unchecked assumption, axiom or external-body assertion.",
+  "ordinary_cargo_or_runtime_changes": false
+}
