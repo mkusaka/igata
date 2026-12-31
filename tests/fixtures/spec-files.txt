@@ -315,3 +315,13 @@ proposals/threads/imports
 proposals/threads/memory
 proposals/wide-arithmetic/legacy/no_wide_arithmetic
 utf8-invalid-encoding
+stack-cont
+new-threaded
+shared-arrays
+shared-funcs
+shared-gc-unreachable
+shared-polymorphism
+shared-ref-equivalence
+shared-structs
+shared-tables
+shared-types
