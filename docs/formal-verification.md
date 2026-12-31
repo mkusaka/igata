@@ -229,7 +229,7 @@ verified Rust's standard library or the solver.
 
 | Tool | Application | Current state / coverage |
 | --- | --- | --- |
-| [Verus-TLA](https://github.com/anvil-verifier/verus-tla) / `verus_temporal_logic` | Temporal safety, fairness-conditional progress for cancellation, async component resources, competing agents, and wait/notify protocols. Tie transitions back to the implementation | Planned; requires compatible Verus release/vstd pin. A liveness property is conditional on explicit fairness/host progress |
+| [Verus-TLA](https://github.com/anvil-verifier/verus-tla) / `verus_temporal_logic` | Temporal safety, fairness-conditional progress for cancellation, async component resources, competing agents, and wait/notify protocols. Tie transitions back to the implementation | Pinned official source verified (145/0) with existing verifier; Igata temporal transition model/refinement is a separate obligation. Liveness conditional on explicit fairness/host progress |
 | [Kani](https://model-checking.github.io/kani/) | Model checking of the *actual* ordinary generated Rust and runtime helpers: arithmetic, bounds, traps, metering, state updates | Initial exact-body chain positive/negative Hosted model checks passed at e50aa9eb; bounded results are not unrestricted theorems |
 | [Loom](https://github.com/tokio-rs/loom) | Explore small concurrent executions of real synchronization wrappers under test-only mapped primitives; ownership, ordering, cancellation, wait/wake regressions | Initial notify model run: two positive models and one deliberately wrong count rejected. Loom does not explore every C11 execution; model search success is not a complete memory-model proof |
 | Other relevant proof or model-checking frameworks | Independent differential/formal cross-check for remaining unsupported features, e.g. temporal models and arithmetic | Evaluate against a named uncovered obligation before adding separate toolchains. Dynamic tests, fuzzing, and Miri provide further evidence but are not formal proofs |
@@ -288,6 +288,31 @@ hashes stayed fixed; proof files and runtime executable files are separate.
 python3 verification/verify_global.py --igata-bin target/debug/igata --verus /path/to/verus --output /tmp/igata-global-proof
 python3 verification/check_ordinary_control.py /tmp/igata-global-proof --case global
 ```
+
+### Verus-TLA proof-only library preparation
+
+The exact upstream [Verus-TLA commit
+`ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8`](https://github.com/anvil-verifier/verus-tla/tree/ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8)
+was fetched by pinned source blob identities and independently run through
+our existing Verus 0.2026.12.27.fb52791 toolchain with `--no-cheating`:
+145 verified, zero errors. Upstream package 0.1.2 tracks Verus main;
+the registry versions checked (0.1.0/0.1.1) instead pin a different
+vstd. Directly verifying the fixed source using the already installed
+bundled vstd avoids a second toolchain or altering ordinary Cargo
+dependencies. The source identities, tool versions, result count, and
+log hash are in `verification/tla/upstream_initial_evidence.json`.
+
+```sh
+python3 verification/tla/prepare.py --verus /path/to/verus --output /tmp/igata-verus-tla
+```
+
+This verifies the temporal logic library itself, not Igata. Its
+`init_invariant` rule can connect an initial-state invariant and
+transition preservation to the temporal always property;
+fairness-conditional progress requires explicitly stated scheduling/
+environment predicates. Worker requests, fuel/cancellation polling,
+and wait/notify protocols are separate Igata model and native refinement
+obligations. No assumption of unconditional host progress is permitted.
 
 ### Native address and mutable window helpers
 

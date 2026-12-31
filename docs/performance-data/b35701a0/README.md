@@ -1,0 +1,21 @@
+# Repeated paired generation baseline, 2026-12-31 UTC
+
+- Main revision: `b35701a0d02afd86d2b7deff472b821049e27b3adb5b5fdab64a7cceb08cb5a2`
+- Source tree: `c00a04f297033a3a22124e90ff6176486b50b4b4b0509ca77d5c02e1c5c55740`
+- Cargo.lock SHA-256: `43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737`
+- Release compiler SHA-256: `29c4a15e3e859e97bb3759c79521a2731047438281e2670a9c423bbd89d7dcc1`
+- Linux x86-64, kernel 6.18.64; nine available logical workers; default compiler worker selection; workspace-filesystem temporary outputs.
+- Rust 1.101.0, Cargo 1.101.0, mold 3.1.0; normal release profile, thin LTO and one codegen unit.
+- All five pinned Wasm lengths and SHA-256 digests are in the raw rows. The release compiler was built separately; input fetching and generated Cargo builds were not timed. This is a generation-only baseline, not an execution benchmark.
+
+Each file is the unmodified ten-row stdout from one invocation of the paired workload with the stated order; all five files passed the generation report checker. Commands use a prebuilt release `IGATA_BIN` and the pinned `IGATA_WORKLOAD_DIR`.
+
+| Round | Order | SHA-256 |
+|---:|---|---|
+| 1 | filtered-first | `284f464ff0bac5a25fafce9026b710028749509be282d4830f76dc5925fd8983` |
+| 2 | full-first | `07f2f6811cde84f5c65d484a45e4681283da6d221a74e1066d9244b3273ab70a` |
+| 3 | filtered-first | `02698c43cc90bd028404f8c38690585ade46faeebafb33b579798abe83174db9` |
+| 4 | full-first | `deda43ca1f85e64168086de0253686e0f2b58c328562b0ea625d99bf1700eb31` |
+| 5 | filtered-first | `96bd059e657e9a4c4eea7576731ece1134d877de7c800fa80403b4732f68123e` |
+
+See [the performance results](../../performance.md#local-repeated-paired-generation-baseline-on-2026-12-31-utc) for medians and ranges.

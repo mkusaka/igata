@@ -34,8 +34,19 @@ dependencies, and failures individually. Do not overwrite newer main changes.
 | Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. A subsequent independent prefix run passed 10 of the 13 additional inputs (135 invocations, 151 negative cases, zero unsupported on those ten). The shared-i31 assertion was subsequently fixed and its 65 invocations passed, with no unsupported directives. The shared-global initializer fix then passed all 26 negative cases in that declaration/validation fixture, with zero unsupported. The historical shared-builtins fixture then passed after profile-specific projection and strict negative checks. All 13 added fixtures individually passed (200 invocations, 179 negative, zero unsupported in total). The passing manifest is now 330 scripts; the expanded whole-cohort run remains open. |
 | GoogleSQL collation and grouped threshold | INTEGRATED | Reconciled 40a3128 and e97d983 in e3e44d6 and 1b8ec12. Actual generated 256-shard Rust library: 277 passed, zero failed, four ignored (854.14 seconds); CLI built and every assertion in the script passed. See [workload evidence](large.md). The integrated SQL files match the tested local source, while the newer combined compiler tree and full CI still need verification. |
 | GoogleSQL deferred aggregate evaluation | INTEGRATED | The repair at 8fb1a9a restored the failing aggregate-routine case. Six focused reference checks passed, then the actual generated Rust guest with four new exports passed the same six focused cases (0 failed, 276 filtered) after regenerating the root; all 256 existing group sources were identical and normal Cargo reused their artifacts. Full updated library and CLI runs not done; the previous 277-case and CLI pass belongs to 1b8ec12. |
-| GoogleSQL opt-in private-release provider | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. The conditional aggregate failure now has a scoped repair, but optional provider behavior, dependencies, dependency lock and feature-off/feature-on actual tests remain a separate obligation. |
+| GoogleSQL opt-in private-release provider | INTEGRATED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. The recovered trusted provider/optional OpenDP code, fixed dependency lock, and same-root actual generated feature-off (5 focused passed) / opt-in (7 focused passed) now hold. Full updated generated library/CLI, combined compiler and privacy assurance remain open. |
 | Other historical candidate branches | DETAIL_DEFERRED | Source commits were compared through patch identity, new paths, and added declarations. Earlier named core linking, direct GC waits, numeric stream copies, bounds reuse, tag identity and provider binding have newer implementations. Do not reapply obsolete versions; evaluate any remaining behavioral gaps with their acceptance rows. Temporary CI-only branches are not product changes. |
+
+All identified genuine historical feature series in this inventory are now
+reconciled in bounded working slices. Historical duplicate/obsolete source
+commits and temporary branch-only workflows were deliberately not merged;
+this does not claim that every possible historical branch behavior or
+unknown unpublished local change is accepted. Continue the actual DuckDB
+loader and SQL lifecycle, repeated performance measurement and improvement,
+independent source/compiler and actual generated formal proofs, and native
+runtime/tooling refinement; return to WASI, bindings, reproducible recipes,
+platform execution and all remaining acceptance rows. No local smoke,
+completed historical branch, or queued/canceled CI constitutes completion.
 
 ### Remaining SQL reconciliation
 
@@ -150,7 +161,7 @@ No security guarantee or hard resource bound follows from a passing smoke test.
 | R02 | INTEGRATED | Source/tool identifiers, lock, digests, license notices, minimal CycloneDX inventory; full build image/toolchain and transitive inventory remain distinct from a lock. |
 | R03 | INTEGRATED | API diff, regeneration, source drift monitor, upstream test hooks, fixture attestation; verify update and release workflow end to end on actual pinned upstream changes. No crate publication is implied. |
 | O01 | INTEGRATED | Validated lowering, explicit control/value slots, local optimization and typed dispatch. Full optimizing SSA pipeline remains outside verified scope. |
-| O02 | READY | Measure comparable compiler performance, runtime and rustc cost; merge only repeatable improvements with correct observable behavior. |
+| O02 | IN_PROGRESS | Repeated current full/filtered release generation baseline collected (50 rows); Lua memory and remaining targets require improvements, comparable runtime and rustc measurements still open. |
 | T01 | INTEGRATED | Fixed official/extra suite and invalid inputs; differential tests compare state, traps, outputs, host calls, remaining fuel and allowed FP results. Preserve exact fixture counts, and reject false successes. |
 | T02 | INTEGRATED | Directed and generated boundary cases; maintain property, fuzz and golden evidence across debug/release, all profiles and native architectures. |
 
@@ -226,15 +237,26 @@ Filtered and complete-module generation are separate. Report skips and noise.
 | P02 | Runtime / Wasmtime | <= 1.5x | <= 1x | INTEGRATED: selected comparisons, workload acceptance open |
 | P03 | Small instance startup | <= 1 ms | <= 100 us | INTEGRATED: distributions exist; matched acceptance cohort open |
 | P04 | Fuel overhead | <= 20% | <= 5% | INTEGRATED: compare same operations and polling behavior |
-| P05 | Full-module generation throughput | >= 10 MB/s | >= 100 MB/s | READY: 1 of 5 historical single samples reached initial |
-| P06 | Generation peak RSS / Wasm | <= 20x | <= 5x | READY: Lua exceeded initial target |
-| P07 | Emitted Rust bytes / Wasm | <= 30x | <= 10x | INTEGRATED: historical samples below initial; long-term not established |
+| P05 | Full-module generation throughput | >= 10 MB/s | >= 100 MB/s | IN_PROGRESS: repeated release full medians 5/5 initial, MicroPython minimum 8.69; long-term 0/5 |
+| P06 | Generation peak RSS / Wasm | <= 20x | <= 5x | IN_PROGRESS: four of five initial, Lua median 22.86×, long-term 0/5 |
+| P07 | Emitted Rust bytes / Wasm | <= 30x | <= 10x | IN_PROGRESS: all five repeated initial; long-term Graphviz/Lua only (2/5) |
 
 At e9989aed, full-module single observations in MB/s were MicroPython 9.99,
 QuickJS 7.65, Graphviz 10.14, SQLite 8.36, Lua 8.88. Lua peak RSS was
 27.59x Wasm. All five generated Rust byte ratios were below 30x.
-These observations do not establish current performance or repeatability.
-The baseline paired measurement and upload steps were skipped. See
+These historical observations do not establish current performance or
+repeatability. The older CI paired steps were skipped. A new local pinned
+release baseline at b35701a0, in five rounds with alternating filtered/full
+order, records 50 validated actual observations. Full-module throughput
+medians are 12.99/13.31/15.84/12.48/13.61 MB/s (MicroPython, QuickJS,
+Graphviz, SQLite, Lua). Peak RSS ratios 13.58/15.14/10.21/14.84/22.86 and
+Rust byte ratios 11.15/10.81/9.51/11.46/9.49. The fixed input and binary
+hashes, exact source tree and raw report checksums are in
+[the benchmark receipt](performance-data/b35701a0/README.md). Only initial
+throughput medians, not every trial, reach the initial goal; Lua peak
+memory and long-term throughput/RSS fail. No cross-environment causal
+comparison, runtime, startup, fuel overhead or generated-Cargo execution
+claim follows from this generation-only baseline. See
 [performance](performance.md#full-module-generation) and
 [output storage](output.md#peak-memory-on-the-pinned-lua-module).
 
@@ -414,6 +436,14 @@ preemption cutoff. This is a modeled synchronization result, not a
 proof of the full native wait registration/timer/cancellation or C11
 behavior. The separate proof package is not a root Cargo dependency.
 Kani and temporal-logic tooling/application remain separate gates.
+The upstream Verus-TLA library pin ff97d67 (0.1.2 source) independently
+verified 145 obligations with zero errors under the same pinned Verus
+and `--no-cheating`, preserving all eight exact upstream blob identities
+and source SHA-256s. See [the upstream receipt](../verification/tla/upstream_initial_evidence.json).
+This verifies the upstream logical library's own obligations only, not
+any Igata transition mapping or temporal safety/liveness property.
+Those protocol and implementation refinement proofs remain open; no
+ordinary Cargo dependency is added.
 
 The exact emitted fuel-batched countdown at 9c0d0df inserts
 proof-only outer decreasing-state and inner iterator invariants that
@@ -559,6 +589,17 @@ justify the native `load_from`/`store_to` byte conversion and first-chunk
 operations; seven unsupported diagnostics are not proof. The actual
 emitted whole-memory dispatcher, native load/store and complete runtime
 refinement remain open.
+
+The tenth independent source slice at 0cc325c9 adds i32/i64 `clz`,
+`ctz` and `popcnt` by bounded recursively scanned bits, their zero cases
+and typed unary raw transition, plus scalar i32/i64 `select` for all
+condition words, equal value types and arbitrary preserved store.
+Verus `--no-cheating` returned 116 verified, zero errors; all forty-four
+source negative postconditions (five new) rejected as intended. The old
+countdown negative hides an already-defined expression to stay within
+the verifier resource limit without changing the false postcondition or
+assuming its result. Actual emitted bitcount/select, narrow/full memory
+width contracts and generic lowering remain open.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

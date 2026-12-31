@@ -9,6 +9,9 @@ verus! {
 proof fn incorrect_countdown_off_by_one()
     ensures wasm_countdown(3u32) == Some(4u32),
 {
+    hide(wasm_countdown);
+    hide(eval_steps);
+    hide(wasm_step);
     lemma_wasm_countdown(3u32);
 }
 

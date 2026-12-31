@@ -266,6 +266,56 @@ harnesses and toolchains. The loop timings reflect successive runs under
 different engine optimization and metering policies, plus one binding
 call per Wasmtime sample.
 
+## Local repeated paired generation baseline on 2026-12-31 UTC
+
+At main revision `b35701a0`, the standard release compiler (thin LTO, one
+codegen unit) built with Rust 1.101.0 and mold 3.1.0 on Linux x86-64.
+The run used default generator workers (nine available logical workers),
+temporary outputs on the workspace filesystem, and the five pinned Wasm
+inputs. Five sequential rounds alternated filtered-first and full-first
+(three filtered-first, two full-first). All 50 rows passed the paired
+report checker, and each workload's input digest, argument list, platform
+and generated Rust byte count agreed between repetitions. Byte counts
+alone do not establish file-content equality. These measurements are
+for generation only; neither generated guest execution nor Cargo build
+performance was measured here. See the [raw reports, input digests and
+compiler/lock hashes](performance-data/b35701a0/README.md).
+
+Full-module observations, as median [minimum, maximum]:
+
+| Input | Wasm MB/s | Peak RSS / Wasm | Rust bytes / Wasm |
+|---|---:|---:|---:|
+| MicroPython | 12.99 [8.69, 14.52] | 13.58 [13.01, 13.98] | 11.15 |
+| QuickJS | 13.31 [10.79, 16.25] | 15.14 [14.97, 15.74] | 10.81 |
+| Graphviz | 15.84 [14.11, 18.04] | 10.21 [9.89, 10.31] | 9.51 |
+| SQLite | 12.48 [11.10, 14.66] | 14.84 [14.68, 15.30] | 11.46 |
+| Lua | 13.61 [13.48, 14.49] | 22.86 [22.48, 23.16] | 9.49 |
+
+All five full-module medians exceed the initial 10 MB/s objective, but
+one MicroPython observation was 8.69 MB/s. All five source-size medians
+are below the initial 30× objective. Four inputs meet the initial 20×
+peak-RSS objective; Lua remains over it in every trial (median 22.86×).
+No input meets the long-term 100 MB/s or 5× peak-RSS objectives. Graphviz
+and Lua alone meet the long-term 10× source-size objective. The earlier
+`e9989aed` five-workload observations were single measurements in a
+different environment; the numerical differences with this baseline do
+not isolate a code-caused speedup. Timing varies with scheduler load and
+measurement order, so preserve the distributions for later comparisons.
+
+Entry-filtered observations (separate from full-module target evaluation):
+
+| Input | Wasm MB/s, median [min, max] | Peak RSS / Wasm, median | Rust bytes / Wasm |
+|---|---:|---:|---:|
+| MicroPython | 51.16 [12.03, 67.37] | 6.23 | 0.20 |
+| QuickJS | 67.24 [47.72, 72.59] | 6.16 | 0.19 |
+| Graphviz | 54.17 [46.45, 58.40] | 5.75 | 0.21 |
+| SQLite | 44.22 [34.65, 46.86] | 7.79 | 0.28 |
+| Lua | 46.10 [40.15, 52.44] | 11.34 | 0.43 |
+
+The filtered measurements are not substitutes for full-module throughput
+or memory objectives. Runtime, startup, fuel overhead and final guest
+correctness require independent measurements.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

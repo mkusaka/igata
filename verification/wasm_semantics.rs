@@ -111,6 +111,13 @@ pub ghost enum Instr {
     I64Extend16S,
     I64Extend32S,
     I64Const(u64),
+    I32Clz,
+    I32Ctz,
+    I32Popcnt,
+    I64Clz,
+    I64Ctz,
+    I64Popcnt,
+    Select,
     I32Load(MemArg),
     I32Store(MemArg),
     GlobalGet(nat),
@@ -400,7 +407,9 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             Instr::I32Const(value) => advance(frame, frame.stack.push(Value::I32(value))),
             Instr::I64Const(value) => advance(frame, frame.stack.push(Value::I64(value))),
             Instr::I32Eqz | Instr::I64Eqz | Instr::I32WrapI64 | Instr::I64ExtendI32S | Instr::I64ExtendI32U
-            | Instr::I32Extend8S | Instr::I32Extend16S | Instr::I64Extend8S | Instr::I64Extend16S | Instr::I64Extend32S =>
+            | Instr::I32Extend8S | Instr::I32Extend16S | Instr::I64Extend8S | Instr::I64Extend16S | Instr::I64Extend32S
+            | Instr::I32Clz | Instr::I32Ctz | Instr::I32Popcnt
+            | Instr::I64Clz | Instr::I64Ctz | Instr::I64Popcnt =>
                 integer_unary(frame, function.code[frame.pc as int]),
             Instr::I32Eq | Instr::I32Ne | Instr::I32LtS | Instr::I32LtU | Instr::I32GtS
             | Instr::I32GtU | Instr::I32LeS | Instr::I32LeU | Instr::I32GeS | Instr::I32GeU
@@ -418,6 +427,7 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             Instr::I32Store(arg) => execute_store(frame, arg),
             Instr::GlobalGet(index) => execute_global_get(frame, index),
             Instr::GlobalSet(index) => execute_global_set(frame, index),
+            Instr::Select => execute_select(frame),
             Instr::Drop => if frame.stack.len() == 0 {
                 Transition::Invalid
             } else {
@@ -2328,6 +2338,12 @@ pub open spec fn signed_low(value: int, modulus: int) -> int {
 
 pub open spec fn integer_unary_result(op: Instr, input: Value) -> Option<Value> {
     match (op, input) {
+        (Instr::I32Clz, Value::I32(value)) => Some(Value::I32(count_leading_zero(value as u64, 32) as u32)),
+        (Instr::I32Ctz, Value::I32(value)) => Some(Value::I32(count_trailing_zero(value as u64, 32) as u32)),
+        (Instr::I32Popcnt, Value::I32(value)) => Some(Value::I32(count_set_bits(value as u64, 32) as u32)),
+        (Instr::I64Clz, Value::I64(value)) => Some(Value::I64(count_leading_zero(value, 64) as u64)),
+        (Instr::I64Ctz, Value::I64(value)) => Some(Value::I64(count_trailing_zero(value, 64) as u64)),
+        (Instr::I64Popcnt, Value::I64(value)) => Some(Value::I64(count_set_bits(value, 64) as u64)),
         (Instr::I32Eqz, Value::I32(value)) => Some(Value::I32(bool_i32(value == 0u32))),
         (Instr::I64Eqz, Value::I64(value)) => Some(Value::I32(bool_i32(value == 0u64))),
         (Instr::I32WrapI64, Value::I64(value)) => Some(Value::I32(raw_slot_i32(value))),
@@ -2351,9 +2367,11 @@ pub open spec fn integer_unary_result(op: Instr, input: Value) -> Option<Value> 
 pub open spec fn integer_unary_result_type(op: Instr) -> Option<ValueType> {
     match op {
         Instr::I32Eqz | Instr::I64Eqz | Instr::I32WrapI64
-        | Instr::I32Extend8S | Instr::I32Extend16S => Some(ValueType::I32),
+        | Instr::I32Extend8S | Instr::I32Extend16S
+        | Instr::I32Clz | Instr::I32Ctz | Instr::I32Popcnt => Some(ValueType::I32),
         Instr::I64ExtendI32S | Instr::I64ExtendI32U | Instr::I64Extend8S
-        | Instr::I64Extend16S | Instr::I64Extend32S => Some(ValueType::I64),
+        | Instr::I64Extend16S | Instr::I64Extend32S
+        | Instr::I64Clz | Instr::I64Ctz | Instr::I64Popcnt => Some(ValueType::I64),
         _ => None,
     }
 }
@@ -2676,6 +2694,163 @@ pub proof fn lemma_global_roundtrip_preserves_unrelated_state(value: u32, store:
         implies globals[i] == store.globals[i] by {
         assert(i != 0);
     }
+}
+
+// Independent bit scans over the source width, not host intrinsics.
+pub open spec fn count_set_bits(value: u64, width: nat) -> nat
+    decreases width,
+{
+    if width == 0 { 0 } else {
+        ((value & 1u64) as nat) + count_set_bits(value >> 1u64, (width - 1) as nat)
+    }
+}
+
+pub open spec fn count_trailing_zero(value: u64, width: nat) -> nat
+    decreases width,
+{
+    if width == 0 || (value & 1u64) != 0u64 { 0 } else {
+        1 + count_trailing_zero(value >> 1u64, (width - 1) as nat)
+    }
+}
+
+pub open spec fn count_leading_zero(value: u64, width: nat) -> nat
+    decreases width,
+{
+    if width == 0 || ((value >> ((width - 1) as u64)) & 1u64) != 0u64 { 0 } else {
+        1 + count_leading_zero(value, (width - 1) as nat)
+    }
+}
+
+pub proof fn lemma_bit_counts_bound(value: u64, width: nat)
+    requires width <= 64,
+    ensures count_set_bits(value, width) <= width,
+        count_trailing_zero(value, width) <= width,
+        count_leading_zero(value, width) <= width,
+    decreases width,
+{
+    if width > 0 {
+        lemma_bit_counts_bound(value >> 1u64, (width - 1) as nat);
+        lemma_bit_counts_bound(value, (width - 1) as nat);
+        assert(value & 1u64 <= 1u64) by (bit_vector);
+    }
+}
+
+pub proof fn lemma_bit_counts_zero(width: nat)
+    requires width <= 64,
+    ensures count_set_bits(0u64, width) == 0,
+        count_trailing_zero(0u64, width) == width,
+        count_leading_zero(0u64, width) == width,
+    decreases width,
+{
+    if width > 0 {
+        lemma_bit_counts_zero((width - 1) as nat);
+        let shift = (width - 1) as u64;
+        assert(0u64 >> shift == 0u64) by (bit_vector);
+        assert(0u64 >> 1u64 == 0u64) by (bit_vector);
+        assert(0u64 & 1u64 == 0u64) by (bit_vector);
+    }
+}
+
+pub proof fn lemma_bit_counts_examples()
+    ensures count_leading_zero(0x8000_0000_0000_0000u64, 64) == 0,
+        count_leading_zero(0x8000_0000u64, 32) == 0,
+        count_trailing_zero(1u64, 64) == 0,
+        count_set_bits(1u64, 32) == 1,
+{
+    assert(0x8000_0000_0000_0000u64 >> 63u64 == 1u64) by (bit_vector);
+    assert(0x8000_0000u64 >> 31u64 == 1u64) by (bit_vector);
+    assert(1u64 & 1u64 == 1u64 && 1u64 >> 1u64 == 0u64) by (bit_vector);
+    lemma_bit_counts_zero(31);
+}
+
+pub proof fn lemma_bit_count_width_result()
+    ensures integer_unary_result(Instr::I32Clz, Value::I32(0u32)) == Some(Value::I32(32u32)),
+        integer_unary_result(Instr::I32Ctz, Value::I32(0u32)) == Some(Value::I32(32u32)),
+        integer_unary_result(Instr::I64Clz, Value::I64(0u64)) == Some(Value::I64(64u64)),
+        integer_unary_result(Instr::I64Ctz, Value::I64(0u64)) == Some(Value::I64(64u64)),
+        integer_unary_result(Instr::I64Popcnt, Value::I64(0u64)) == Some(Value::I64(0u64)),
+{
+    lemma_bit_counts_zero(32);
+    lemma_bit_counts_zero(64);
+}
+
+// select consumes two already-evaluated, identically typed values and
+// an i32 condition. Nonzero is true, including the unsigned high bit.
+// Preservation of earlier effects is a separate optimizer obligation.
+pub open spec fn select_value(then_value: Value, otherwise: Value, condition: u32) -> Option<Value> {
+    if value_type(then_value) != value_type(otherwise) { None }
+    else { Some(if condition != 0u32 { then_value } else { otherwise }) }
+}
+
+pub open spec fn execute_select(frame: Frame) -> Transition {
+    let len = frame.stack.len();
+    if len < 3 { Transition::Invalid } else {
+        match frame.stack[(len - 1) as int] {
+            Value::I32(condition) => match select_value(
+                frame.stack[(len - 3) as int], frame.stack[(len - 2) as int], condition
+            ) {
+                Some(value) => advance(frame, frame.stack.subrange(0, (len - 3) as int).push(value)),
+                None => Transition::Invalid,
+            },
+            _ => Transition::Invalid,
+        }
+    }
+}
+
+pub open spec fn select_function(ty: ValueType) -> Function {
+    Function {
+        local_types: seq![ty, ty, ValueType::I32],
+        results: seq![ty],
+        code: seq![Instr::LocalGet(0), Instr::LocalGet(1), Instr::LocalGet(2), Instr::Select, Instr::End],
+    }
+}
+
+pub open spec fn wasm_select(then_value: Value, otherwise: Value, condition: u32, store: Store) -> Transition {
+    eval_steps(
+        select_function(value_type(then_value)),
+        Frame { pc: 0, locals: seq![then_value, otherwise, Value::I32(condition)],
+            stack: Seq::empty(), store },
+        5,
+    )
+}
+
+pub proof fn lemma_wasm_select(then_value: Value, otherwise: Value, condition: u32, store: Store)
+    ensures match select_value(then_value, otherwise, condition) {
+        Some(value) => wasm_select(then_value, otherwise, condition, store)
+            == Transition::Return(seq![value], store),
+        None => wasm_select(then_value, otherwise, condition, store) == Transition::Invalid,
+    },
+{
+    let f = select_function(value_type(then_value));
+    let c = Value::I32(condition);
+    let s0 = Frame { pc: 0, locals: seq![then_value, otherwise, c], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![then_value], ..s0 };
+    assert(s0.locals[0] == then_value && s0.locals[1] == otherwise && s0.locals[2] == c);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    if value_type(then_value) != value_type(otherwise) {
+        assert(wasm_step(f, s1) == Transition::Invalid);
+        assert(eval_steps(f, s1, 4) == Transition::Invalid);
+    } else {
+        let s2 = Frame { pc: 2, stack: seq![then_value, otherwise], ..s1 };
+        let s3 = Frame { pc: 3, stack: seq![then_value, otherwise, c], ..s2 };
+        let selected = if condition != 0u32 { then_value } else { otherwise };
+        let s4 = Frame { pc: 4, stack: seq![selected], ..s3 };
+        assert(s1.stack.push(otherwise) =~= s2.stack);
+        assert(wasm_step(f, s1) == Transition::Next(s2));
+        assert(s2.stack.push(c) =~= s3.stack);
+        assert(wasm_step(f, s2) == Transition::Next(s3));
+        assert(s3.stack[0] == then_value && s3.stack[1] == otherwise && s3.stack[2] == c);
+        assert(s3.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+        assert(wasm_step(f, s3) == Transition::Next(s4));
+        assert(value_type(selected) == value_type(then_value));
+        assert(typed_values(s4.stack, f.results));
+        assert(wasm_step(f, s4) == Transition::Return(seq![selected], store));
+        assert(eval_steps(f, s4, 1) == Transition::Return(seq![selected], store));
+        assert(eval_steps(f, s3, 2) == eval_steps(f, s4, 1));
+        assert(eval_steps(f, s2, 3) == eval_steps(f, s3, 2));
+        assert(eval_steps(f, s1, 4) == eval_steps(f, s2, 3));
+    }
+    assert(eval_steps(f, s0, 5) == eval_steps(f, s1, 4));
 }
 
 }
