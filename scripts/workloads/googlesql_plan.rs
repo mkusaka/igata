@@ -95,6 +95,23 @@ fn register(vm: &mut Vm, method: &str, request: &[u8]) -> ResultOf<Handle> {
     Ok(r)
 }
 
+// Wasmify uses a one-based binding for FEATURE_ENFORCE_CONDITIONAL_EVALUATION
+// (upstream enum 14054). Leave the feature off outside these narrow scopes.
+const CONDITIONAL_EVALUATION: u64 = 14055;
+
+fn with_conditional_evaluation<T>(
+    vm: &mut Vm,
+    language: &[u8],
+    run: impl FnOnce(&mut Vm) -> ResultOf<T>,
+) -> ResultOf<ResultOf<T>> {
+    let request = argument(language.to_vec(), CONDITIONAL_EVALUATION);
+    register(vm, "w_742_6", &request)?;
+    let result = run(vm);
+    // Distinguish failure to restore the analyzer state from a SQL failure.
+    register(vm, "w_742_4", &request)?;
+    Ok(result)
+}
+
 fn catalog_type(
     vm: &mut Vm,
     factory: &Handle,
@@ -309,7 +326,9 @@ impl Analyzer {
         // The default catalog omits signatures enabled by the language.
         let mut builtin_options = encode(10, &catalog);
         builtin_options.extend(encode(18, &language));
-        register(&mut vm, "w_1482_20", &builtin_options)?;
+        with_conditional_evaluation(&mut vm, &language, |vm| {
+            register(vm, "w_1482_20", &builtin_options)
+        })??;
         let (descriptors, mut messages) =
             dynamic::install_files(&mut vm, &catalog, &factory, files)?;
         // VECTOR is an extended type. GetSimpleType(38) is invalid. Obtain
@@ -849,6 +868,7 @@ impl Analyzer {
                         | "new_uuid"
                         | "parse_numeric"
                         | "parse_bignumeric"
+                        | "$with_side_effects"
                         | "if"
                         | "nullif"
                         | "ifnull"
@@ -1163,6 +1183,7 @@ impl Analyzer {
             calls.push((
                 id,
                 Aggregate {
+                    deferred: None,
                     collated: self.collated_call(&expr)?,
                     group_rows: None,
                     safe,
@@ -1202,9 +1223,24 @@ impl Analyzer {
         node: &[u8],
         depth: u8,
     ) -> ResultOf<Vec<(Column, Aggregate)>> {
-        self.computed(method, node)?
-            .into_iter()
-            .map(|(id, expr)| Ok((id, self.aggregate(&expr, depth)?)))
+        self.list(method, node)?
+            .iter()
+            .map(|column| {
+                let (key, value, side) = match self.num("w_1293_23", column)? {
+                    33 => ("w_929_8", "w_929_10", None),
+                    256 => (
+                        "w_1017_8",
+                        "w_1017_10",
+                        Some(self.column("w_1017_18", column)?),
+                    ),
+                    _ => return Err("unsupported computed aggregate".into()),
+                };
+                let id = self.column(key, column)?;
+                let call = self.read(value, column)?;
+                let mut agg = self.aggregate(&call, depth)?;
+                agg.deferred = side;
+                Ok((id, agg))
+            })
             .collect()
     }
     fn aggregate(&mut self, agg: &[u8], depth: u8) -> ResultOf<Aggregate> {
@@ -1214,6 +1250,7 @@ impl Analyzer {
         match self.num("w_1293_23", agg)? {
             18 => {
                 return Ok(Aggregate {
+                    deferred: None,
                     collated: false,
                     group_rows: Some(Box::new(self.expr(agg)?)),
                     safe: false,
@@ -1283,6 +1320,7 @@ impl Analyzer {
         };
 
         Ok(Aggregate {
+            deferred: None,
             collated: self.collated_call(agg)?,
             group_rows: None,
             safe,
@@ -1602,6 +1640,15 @@ impl Analyzer {
     }
 
     fn analyze(&mut self, method: &str, sql: &str, parameters: &[Parameter]) -> ResultOf<Handle> {
+        self.analyze_inner(method, sql, parameters, false)
+    }
+    fn analyze_inner(
+        &mut self,
+        method: &str,
+        sql: &str,
+        parameters: &[Parameter],
+        conditional: bool,
+    ) -> ResultOf<Handle> {
         if sql.len() > 1 << 20 {
             return Err("SQL text exceeds 1 MiB".into());
         }
@@ -1678,7 +1725,35 @@ impl Analyzer {
         request.extend(encode(18, &self.options));
         request.extend(encode(26, &self.catalog));
         request.extend(encode(34, &self.factory));
-        let response = register(&mut self.vm, method, &request)?;
+        let response = if conditional {
+            let language = self.read("w_611_47", &encode(10, &self.options))?;
+            let result = with_conditional_evaluation(&mut self.vm, &language, |vm| {
+                register(vm, method, &request)
+            })?;
+            // A pinned upstream limitation rejects deferred analytical calls.
+            // Ordinary analytical queries retain their previous eager error
+            // behavior; this is not support for deferred window errors.
+            match result {
+                Err(message)
+                    if message.starts_with(
+                        "Analytic functions in side effect scopes are not yet implemented",
+                    ) =>
+                {
+                    register(&mut self.vm, method, &request)?
+                }
+                other => other?,
+            }
+        } else {
+            // Force the ordinary mode even if a previous query failed to
+            // restore its language options. Refuse analysis if this reset fails.
+            let language = self.read("w_611_47", &encode(10, &self.options))?;
+            register(
+                &mut self.vm,
+                "w_742_4",
+                &argument(language, CONDITIONAL_EVALUATION),
+            )?;
+            register(&mut self.vm, method, &request)?
+        };
         Ok(encode(10, take_field(18, &response)?.0))
     }
 
@@ -1707,7 +1782,7 @@ impl Analyzer {
         parameters: &[Parameter],
         mut fields: Option<&mut Vec<(String, Type)>>,
     ) -> ResultOf<Query> {
-        let owner = self.analyze("w_0_2", sql, parameters)?;
+        let owner = self.analyze_inner("w_0_2", sql, parameters, true)?;
         let query = (|| {
             let stmt = self.read("w_615_9", &owner)?;
             let (input, output) = self.pipeline_statement(&stmt, fields.as_deref_mut())?;
@@ -1747,13 +1822,13 @@ fn catalog_inventory() -> ResultOf<(usize, Vec<(String, String)>)> {
 fn check_builtin_inventory(functions: usize, entries: Vec<(String, String)>, documentation: &str) {
     use std::collections::BTreeSet;
 
-    assert_eq!((functions, entries.len()), (595, 1166));
+    assert_eq!((functions, entries.len()), (596, 1167));
     let unique: BTreeSet<_> = entries.into_iter().collect();
-    assert_eq!(unique.len(), 1119, "distinct name and signature pairs");
+    assert_eq!(unique.len(), 1120, "distinct name and signature pairs");
     let guest: BTreeSet<_> = unique.iter().map(|(name, _)| name.as_str()).collect();
     let mut documented = BTreeSet::new();
     for (title, count) in [
-        ("Native expression, aggregate and analytic dispatch", 449),
+        ("Native expression, aggregate and analytic dispatch", 450),
         ("Resolved by the guest or a dedicated plan node", 46),
         (
             "Native geography and S2 dispatch with partial signature coverage",
@@ -1801,7 +1876,7 @@ fn builtin_inventory() -> ResultOf<()> {
     for (name, signature) in &entries {
         println!("{name}\t{signature}");
     }
-    assert_eq!((functions, entries.len()), (595, 1166));
+    assert_eq!((functions, entries.len()), (596, 1167));
     Ok(())
 }
 

@@ -1171,6 +1171,10 @@ impl Expr {
         Ok(match (name, args.as_slice()) {
             ("$is_not_distinct_from", [a, b]) => Bool(a == b),
             ("$is_distinct_from", [a, b]) => Bool(a != b),
+            ("$with_side_effects", [v, Null]) => v.clone(),
+            ("$with_side_effects", [_, Bytes(message)]) => {
+                return Err(String::from_utf8_lossy(message).into_owned());
+            }
             ("$is_null", [v]) => Bool(*v == Null),
             ("$is_true", [v]) => Bool(*v == Bool(true)),
             ("$is_false", [v]) => Bool(*v == Bool(false)),
@@ -1439,6 +1443,7 @@ struct UserAggregate {
     depth: usize,
 }
 struct Aggregate {
+    deferred: Option<Column>,
     collated: bool,
     group_rows: Option<Box<Expr>>,
     safe: bool,
@@ -1463,7 +1468,23 @@ mod distribution;
 mod printer;
 #[path = "googlesql_statistics.rs"]
 mod statistics;
+// The public SQL API currently carries errors as strings. Only these exact
+// value failures can become a deferred aggregate token. Unknown failures,
+// host resource limits and unsupported operations are never deferred.
+fn deferred_value_error(message: &str) -> bool {
+    matches!(
+        message,
+        "division by zero"
+            | "INT64 arithmetic error"
+            | "INT64 overflow"
+            | "UINT64 overflow"
+            | "interval out of range"
+            | "decimal out of range"
+            | "non-finite DOUBLE"
+    )
+}
 struct Accumulator {
+    deferred_error: Option<Box<str>>,
     inner: Vec<Accumulator>,
     groups: Option<BTreeMap<Row, Vec<Accumulator>>>,
     best: Option<Box<Value>>,
@@ -1482,6 +1503,7 @@ struct Accumulator {
 impl Accumulator {
     fn new() -> Self {
         Self {
+            deferred_error: None,
             inner: vec![],
             groups: None,
             best: None,
@@ -1501,6 +1523,25 @@ impl Accumulator {
     // Ordered aggregates and GROUP ROWS buffer input. Other aggregates keep
     // the streaming path, counting rows after DISTINCT and NULL handling.
     fn push_group(
+        &mut self,
+        func: &Aggregate,
+        row: &Row,
+        tables: &Execution<'_>,
+        limit: usize,
+    ) -> ResultOf<()> {
+        if self.deferred_error.is_some() {
+            return Ok(());
+        }
+        match self.push_active(func, row, tables, limit) {
+            Err(message) if func.deferred.is_some() && deferred_value_error(&message) => {
+                tables.bytes(message.len())?;
+                self.deferred_error = Some(message.into_boxed_str());
+                Ok(())
+            }
+            other => other,
+        }
+    }
+    fn push_active(
         &mut self,
         func: &Aggregate,
         row: &Row,
@@ -1607,6 +1648,41 @@ impl Accumulator {
         self.pending.push(row.clone());
         Ok(())
     }
+    // Deferred aggregates materialize an error token beside the value.
+    // Only evaluation of its selected branch observes the error.
+    fn finish_into(
+        mut self,
+        id: Column,
+        func: &Aggregate,
+        tables: &Execution<'_>,
+        limit: usize,
+        scope: &mut Row,
+    ) -> ResultOf<()> {
+        let already_charged = self.deferred_error.is_some();
+        let result = match self.deferred_error.take() {
+            Some(message) => Err(message.into_string()),
+            None => self.finish_group(func, tables, limit, scope),
+        };
+        if let Some(column) = func.deferred {
+            match result {
+                Ok(v) => {
+                    scope.insert(id, v);
+                    scope.insert(column, Null)
+                }
+                Err(message) if deferred_value_error(&message) => {
+                    if !already_charged {
+                        tables.bytes(message.len())?;
+                    }
+                    scope.insert(id, Null);
+                    scope.insert(column, Bytes(message.into_bytes()))
+                }
+                Err(message) => return Err(message),
+            }
+        } else {
+            scope.insert(id, result?)
+        }
+        Ok(())
+    }
     fn finish_group(
         mut self,
         func: &Aggregate,
@@ -1624,8 +1700,7 @@ impl Accumulator {
             let level = func.level.as_ref().ok_or("missing grouping level")?;
             for (mut key, states) in groups {
                 for ((id, agg), state) in level.inner.iter().zip(states) {
-                    let value = state.finish_group(agg, tables, agg.limit(&key, tables)?, &key)?;
-                    key.insert(*id, value);
+                    state.finish_into(*id, agg, tables, agg.limit(&key, tables)?, &mut key)?;
                 }
                 self.push_selected(func, &key, tables, limit)?;
             }
@@ -1653,8 +1728,7 @@ impl Accumulator {
                     Some(state) => state,
                     None => agg.accumulator(&scope, tables)?,
                 };
-                let result = state.finish_group(agg, tables, agg.limit(&scope, tables)?, &scope)?;
-                scope.insert(*id, result);
+                state.finish_into(*id, agg, tables, agg.limit(&scope, tables)?, &mut scope)?;
             }
             return user.expression.eval(&scope, tables);
         }
@@ -3387,7 +3461,7 @@ impl Scan {
                         for (((id, agg), state), &limit) in
                             aggregates.iter().zip(states).zip(&limits)
                         {
-                            key.insert(*id, state.finish_group(agg, tables, limit, &key)?);
+                            state.finish_into(*id, agg, tables, limit, &mut key)?;
                         }
                         out.push(key);
                     }
@@ -4560,5 +4634,42 @@ fn group_rows_scoped_subqueries() -> ResultOf<()> {
     let r=db.query("SELECT (WITH g() AS GROUP ROWS SELECT SUM(a.x*b.x) FROM g() a CROSS JOIN g() b) FROM (SELECT x, x+1 AS y FROM UNNEST([1,2,3]) x)")?;
     assert_eq!(r.rows, [vec![Int(36)]]);
     assert!(db.query("SELECT x FROM GROUP ROWS").is_err());
+    Ok(())
+}
+
+#[test]
+fn deferred_group_errors() -> ResultOf<()> {
+    let mut db = Database::new(vec![])?;
+    let r=db.query("SELECT IF(FALSE,SUM(1/x),2.0), CASE WHEN COUNT(*)>0 THEN 9 ELSE MAX(1/x) END,COALESCE(7,SUM(1/x)) FROM UNNEST([0,1]) x")?;
+    assert_eq!(r.rows, [vec![number(2.0)?, number(9.0)?, number(7.0)?]]);
+    let r = db.query("SELECT IF(FALSE,SUM(x),0) FROM UNNEST([9223372036854775807,1]) x")?;
+    assert_eq!(r.rows, [vec![Int(0)]]);
+    assert!(
+        db.query("SELECT IF(TRUE,SUM(1/x),0) FROM UNNEST([0]) x")
+            .is_err()
+    );
+    let r = db.query("SELECT IF(TRUE,SUM(x) OVER(),0) FROM UNNEST([2]) x")?;
+    assert_eq!(r.rows, [vec![Int(2)]]);
+    let r = db.query("SELECT IF(x=0,0,SUM(10/x)) FROM UNNEST([0,1,2]) x GROUP BY x ORDER BY x")?;
+    assert_eq!(
+        r.rows,
+        [vec![number(0.0)?], vec![number(10.0)?], vec![number(5.0)?]]
+    );
+    // An unused conditional arm cannot suppress unclassified resource errors.
+    assert!(
+        db.query(
+            "SELECT IF(FALSE,SUM(ARRAY_LENGTH(GENERATE_ARRAY(1,x))),0) FROM UNNEST([1000001]) x"
+        )
+        .is_err()
+    );
+    assert!(!deferred_value_error("native query limit exceeded"));
+    assert!(!deferred_value_error("unsupported aggregate"));
+    // Query-local enabling must leave the analyzer usable for UDA registration.
+    db.execute("CREATE AGGREGATE FUNCTION deferred_scale(x INT64,k INT64 NOT AGGREGATE) AS (COALESCE(SUM(x),0)*k)")?;
+    assert_eq!(
+        db.query("SELECT deferred_scale(x,3) FROM UNNEST([1,2]) x")?
+            .rows,
+        [vec![Int(9)]]
+    );
     Ok(())
 }

@@ -33,7 +33,8 @@ dependencies, and failures individually. Do not overwrite newer main changes.
 | Dynamic linking and per-agent TLS | INTEGRATED | Reconciled 3b6b601 and 3cb0d17, local dylink tests (5 normal and 1 opt-in Clang test), fmt and Clippy passed. [f6849762](https://github.com/mkusaka/igata/commit/f6849762ef21840d58003e680eed50b039040f8bdf1a02b44119f381c070df8b) has the tested tree. See [dylink](dylink.md). |
 | Shared proposal syntax, suspension, GC text and static providers | INTEGRATED | Reconciled 6709ced, 4ccd576, 36f8176 and 65c5966. The combined tree at f02f40a passed fmt, Clippy with wit/all targets, 3 generated component tests, 2 continuation tests, 4 core linking tests and 2 spec harness tests. A subsequent independent prefix run passed 10 of the 13 additional inputs (135 invocations, 151 negative cases, zero unsupported on those ten). The shared-i31 assertion was subsequently fixed and its 65 invocations passed, with no unsupported directives. The shared-global initializer fix then passed all 26 negative cases in that declaration/validation fixture, with zero unsupported. The historical shared-builtins fixture then passed after profile-specific projection and strict negative checks. All 13 added fixtures individually passed (200 invocations, 179 negative, zero unsupported in total). The passing manifest is now 330 scripts; the expanded whole-cohort run remains open. |
 | GoogleSQL collation and grouped threshold | INTEGRATED | Reconciled 40a3128 and e97d983 in e3e44d6 and 1b8ec12. Actual generated 256-shard Rust library: 277 passed, zero failed, four ignored (854.14 seconds); CLI built and every assertion in the script passed. See [workload evidence](large.md). The integrated SQL files match the tested local source, while the newer combined compiler tree and full CI still need verification. |
-| GoogleSQL deferred aggregate evaluation and opt-in private releases | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. A repair candidate 8fb1a9a passed six focused reference-V8/host-evaluator cases, including the old UDA regression and resource rejection. Four additional guest exports have not yet been compiled or executed as generated Rust. Preserve the verified generated cache, compare regenerated group trees and rebuild the changed groups under the same locked input; do not conflate this reference check with an emitted-guest pass. Private-release feature remains separate. |
+| GoogleSQL deferred aggregate evaluation | INTEGRATED | The repair at 8fb1a9a restored the failing aggregate-routine case. Six focused reference checks passed, then the actual generated Rust guest with four new exports passed the same six focused cases (0 failed, 276 filtered) after regenerating the root; all 256 existing group sources were identical and normal Cargo reused their artifacts. Full updated library and CLI runs not done; the previous 277-case and CLI pass belongs to 1b8ec12. |
+| GoogleSQL opt-in private-release provider | BLOCKED | [Historical generated SQL job](https://github.com/mkusaka/igata/actions/runs/52783738782/job/163379002705) failed an aggregate-routine case. The conditional aggregate failure now has a scoped repair, but optional provider behavior, dependencies, dependency lock and feature-off/feature-on actual tests remain a separate obligation. |
 | Other historical candidate branches | DETAIL_DEFERRED | Source commits were compared through patch identity, new paths, and added declarations. Earlier named core linking, direct GC waits, numeric stream copies, bounds reuse, tag identity and provider binding have newer implementations. Do not reapply obsolete versions; evaluate any remaining behavioral gaps with their acceptance rows. Temporary CI-only branches are not product changes. |
 
 ### Remaining SQL reconciliation
@@ -58,12 +59,16 @@ dependencies, and failures individually. Do not overwrite newer main changes.
   and unselected failing branches, group independence, analytic cases,
   existing UDA results, and subsequent valid queries in the same session.
   Run the complete generated library and CLI suite and inventory.
-  The current repair candidate passed six focused V8-bridge/evaluator
-  cases, including the pre-existing UDA and resource-error cases. This is
-  reference-side evidence only. Four new exports need to be regenerated
-  and verified in the actual compiled guest. Keep the previous successful
-  generated cache and compare the new group-tree digests before rebuilding;
-  resource pressure is not evidence of generated execution.
+  The scoped repair passed six focused V8-bridge/evaluator cases and
+  then six focused actual generated Rust cases, including the pre-existing
+  UDA and resource-error cases. Four new exports changed one root source
+  file; 2,707 of 2,708 generated files were identical, and normal Cargo
+  reused all 256 group builds. Only the changed root and host were compiled
+  (32.35 seconds); the focused actual tests finished in 24.70 seconds.
+  Full updated generated library and CLI verification has not run.
+  The narrow explicit value-error classification in this repair is not a
+  general typed error model; preserve the resource/unsupported propagation
+  regressions and extend the error categories independently.
 - **Explicit private-release provider:** 3311802 adds an optional OpenDP
   dependency and provider boundary, but its historical integration job
   obtained a dependency lock during CI rather than committing the updated
@@ -176,7 +181,7 @@ not a new measurement.
 | E07 | Graphviz | INTEGRATED | Selected layouts/SVG comparisons; broader upstream graph rendering and performance. |
 | E08 | CPython | INTEGRATED | Pinned interpreter and standard-library scenarios; expand upstream modules and capabilities. |
 | E09 | DuckDB | IN_PROGRESS | Official worker produces signed Int32 total=42; generated relocation matches 16 MiB on recorded revision. Combined linked-table reference capture passed: 27,184 guest-index and 277 GOT-labelled appended entries, direct invoke counts validated, official Arrow decoder 3 tests passed. Restore typed table identities and host callbacks in the generated guest; run constructors, connection, SQL, response verification, release and disconnect. |
-| E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Conditional aggregate and private-release branches remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
+| E10 | GoogleSQL | INTEGRATED | Baseline and reconciled collation/threshold actual generated analyzer, library (277 pass, 4 ignored), and CLI tests pass on their recorded revisions. Six focused actual cases also pass after the conditional-aggregate repair; its full updated suite and the private-release branch remain open. Verify the combined current compiler and measure rustc peak; extend evaluator semantics against the same upstream analyzer. |
 | E11 | SpiderMonkey | INTEGRATED | Selected scripts on pinned embedding; no claim of full engine conformance. |
 | E12 | llama.cpp | INTEGRATED | Bounded pinned inference regression; no general performance or model claim. |
 | E13 | Linux | INTEGRATED | Bounded RV32 shell/boot experiment; not universal kernel or device compatibility. |
@@ -333,6 +338,7 @@ by the rows above rather than inferred from a phase label or CI status.
 | 93bfdeb (local tested source) | C03, S06, W03, T01 | Remaining shared-builtins historical profile fixture passed (2 negative cases); modern bounded component agents, fmt, Clippy wit all-targets and full C/C++ standalone archive with typed trap names passed | Expanded full run not yet confirmed | New manifest 330, >=60,160 calls and >=6,397 negative cases; run full expanded cohort |
 | 1b8ec12 (local tested SQL source) | E10, O01, T01 | Rust 1.101.0 Linux x86-64; generated 256 shards, root compiler and library, 277 passed, 0 failed, 4 ignored, full CLI assertions passed, script exit 0 | Integrated SQL files identical; combined compiler full run not yet confirmed | Conditional/deferred aggregation and opt-in provider remain separate |
 | c1f32cd (actual reference source) | E09, C07 | Pinned DuckDB official combined capture exit 0; table 42,171 to 69,632; 27,184 guest identities, 277 GOT-labelled, zero ambiguous/unknown; 5 small Node tests, standalone Arrow decoder 3 tests passed | Generated Rust constructor and SQL still not verified | Restore the actual table, then run initializer and bounded SQL/lifecycle |
+| 8fb1a9a (actual focused SQL source) | E10, O01, T01 | Same pinned input and compiler from earlier SQL run; regenerated four export roots, 256 group sources unchanged and Fresh; new root + host compiled 32.35 s, 6 focused generated Rust cases passed, 0 failed, 276 filtered (24.70 s) | Updated full generated library/CLI and combined compiler suite not run | Keep complete-suite acceptance open; private provider separate |
 
 Before a row is VERIFIED, record revision, input, build/profile/environment,
 test command, expected and actual result, and independent hosted CI status

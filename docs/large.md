@@ -855,10 +855,10 @@ reads values by resolved column ID. Prepared queries check table order,
 names, types and row shape on reuse. The executor never parses SQL.
 
 The [builtin inventory](googlesql-functions.md) separates dispatch entries,
-guest rewrites and graph-specific lowering. The configured catalog exposes 595
-function entries and 1,166 signatures,
+guest rewrites and graph-specific lowering. The configured catalog exposes 596
+function entries and 1,167 signatures,
 including internal operations, aliases and types that the executor cannot
-yet run. There are 569 distinct names and 1,119 distinct name/signature
+yet run. There are 570 distinct names and 1,120 distinct name/signature
 pairs. Inspect the actual guest declarations in sorted order with
 
 ```sh
@@ -982,6 +982,36 @@ built and
 the script's query and error assertions passed. Optional timing tests
 were not run. This is local generated-Rust execution evidence, not a
 claim of differential privacy or a new performance measurement.
+
+Ordinary query preparation can preserve deferred aggregate side effects in
+conditional branches. Only recognized value-domain errors are materialized
+as deferred tokens; resource-limit and unknown failures are propagated.
+The guest's conditional-evaluation option is scoped to registered catalog
+signatures and query analysis and is restored before UDA definition analysis.
+Window aggregates retain the pinned guest's ordinary analytical lowering
+when it rejects deferred analytic calls, and do not implement deferred
+window errors.
+
+At `8fb1a9a8`, the host evaluator compiled in an isolated native Rust
+harness using the pinned official Wasm analyzer through V8 instead of a
+translated guest. Six focused tests passed, including deferred errors,
+existing aggregate routines, the catalog inventory, collation, threshold
+contributions and VECTOR behavior. The configured guest inventory reported
+596 function entries, 1,167 signatures and 1,120 distinct name/signature
+pairs. This is reference-analyzer and host-evaluator evidence only.
+
+The subsequent generated-guest check at `f76b9e9` selected the four
+additional Wasm methods. Of 2,708 generated files, 2,707 were identical
+to the earlier verified guest; only the root `src/lib.rs` changed. All
+256 group crates and their included parts were byte-identical. A separate
+copy preserving the original relative source layout and timestamps allowed
+Cargo to reuse those crates through its ordinary freshness checks. Rust
+1.101.0 built the changed root guest and an independent host test package
+from the exact workload sources. The same six focused tests passed against
+the generated Rust guest in 24.70 seconds after a 32.35-second incremental
+build. No group crate recompiled. The complete library suite and CLI were
+not rerun for this later revision; the earlier full-script result applies
+to `1b8ec12f`.
 
 GROUP ROWS exposes the current group to scalar, ARRAY and EXISTS
 subqueries. A WITH alias() AS GROUP ROWS clause can read the same input

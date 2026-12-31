@@ -1,13 +1,14 @@
 # GoogleSQL builtin inventory
 
 The pinned v0.5.0 guest with the executor's language features declares
-595 function entries and 1,166 signatures. The default catalog provides
+596 function entries and 1,167 signatures. The default catalog provides
 577 entries and 1,118 signatures. Registering the configured catalog
 enables ARRAY_REDUCE, RADIANS, DEGREES, BYTES edit distance and a
 predicate overload of NULLIF. VECTOR enables four more functions and
 nine additional metric overloads. VARIANT adds six names and two subscript
-overloads. COLLATE adds one signature. Deduplication yields 569 names
-and 1,119 distinct name and signature pairs. The regular workload tests
+overloads. COLLATE adds one signature and conditional evaluation adds the
+internal `$with_side_effects` function. Deduplication yields 570 names and
+1,120 distinct name and signature pairs. The regular workload tests
 compare these counts and the listed names against the configured guest
 catalog. This verifies registration. Function behavior is checked by
 separate workload tests. Reproduce the raw list from the guest after
@@ -28,7 +29,7 @@ Deterministic encryption uses Tink for serialized keysets. Wrapped keysets
 and FPE require a caller-supplied provider. See [the workload guide](large.md)
 for limits on these operations and registered protocol messages.
 
-## Native expression, aggregate and analytic dispatch (449)
+## Native expression, aggregate and analytic dispatch (450)
 
 `$add`, `$and`, `$array_at_offset`, `$array_at_ordinal`, `$between`,
 `$bitwise_and`, `$bitwise_left_shift`, `$bitwise_not`, `$bitwise_or`,
@@ -40,7 +41,7 @@ for limits on these operations and registered protocol messages.
 `$like`, `$make_array`, `$multiply`, `$not`, `$not_equal`, `$or`,
 `$proto_map_at_key`, `$safe_array_at_offset`, `$safe_array_at_ordinal`,
 `$safe_proto_map_at_key`, `$safe_subscript_with_key`, `$subscript`,
-`$subscript_with_key`, `$subtract`, `$unary_minus`, `abs`, `acos`, `acosh`,
+`$subscript_with_key`, `$subtract`, `$unary_minus`, `$with_side_effects`, `abs`, `acos`, `acosh`,
 `add_months`, `all_different`, `any_value`, `apply`, `approx_cosine_distance`,
 `approx_count_distinct`, `approx_dot_product`, `approx_euclidean_distance`,
 `approx_quantiles`, `approx_top_count`, `approx_top_sum`, `array_agg`,
