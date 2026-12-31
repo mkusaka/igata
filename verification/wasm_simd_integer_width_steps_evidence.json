@@ -1,0 +1,136 @@
+{
+  "status": "verified_independent_simd_integer_width_typed_steps",
+  "scope": "Standard SIMD extend/extmul/pairwise add/narrow already verified mathematical source values linked to independent projected typed SimdFrame. Unary top vector, binary ordered top pair, width/shape admission enforced by value functions, exact single result vector, pc+1, stack prefix/length, locals and Store preserved; absent/wrong-typed/malformed or unsupported width invalid. No actual emitted/native frame, runtime trap/fuel or generalized compiler correctness.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html"
+    ],
+    "interpretation": "Widen operations use source signedness and increasing source half/pair; narrow concatenates vectors, treating source as signed even for unsigned result saturation."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_relaxed_q15.rs": {
+      "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616"
+    },
+    "verification/wasm_simd_relaxed_dot_pair.rs": {
+      "sha256": "3965a5a428427122be24429924d927b64f50d1f5ccdff23035d9def2152abc8d"
+    },
+    "verification/wasm_simd_integer_width_ops.rs": {
+      "sha256": "9aa7ead9e270445ebee12c25a36d7d5ea047615bf4c5bfe8d6d9be8a613f06cd"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_integer_width_ops_evidence.json",
+  "base_verified_obligations": 246,
+  "observed_additional_logical_obligations": 7,
+  "historical_failed_attempts": [],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_integer_width_steps.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_integer_width_steps.rs"
+    ],
+    "sha256": "19654da92e878d144cf0e9736e016e0dc3bf03b10938adbc4485c2068f5b0a0c",
+    "verified": 253,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "192868a4f061c4cf94dc2d0dd8eb3d8880ef239014ceff8ab6e940185948ade8"
+  },
+  "negative_acceptance": "exit1 exactly six named incorrect postconditions; other errors/recommendation-not-met absent.",
+  "negative_intended_rejections_total": 6,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_integer_width_steps_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_integer_width_steps_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_integer_width_steps_negative.rs"
+      ],
+      "sha256": "b8ffaf398c291f64e0715c54b614595c3fbbd9399b2a7bc87e8724663d3476b0",
+      "verified": 253,
+      "errors": 6,
+      "exit": 1,
+      "log_sha256": "1748412e3c7b278aef9b5a1afed1ce5679292297f9a1ff2bea98f93ddfb87218",
+      "intended_postconditions_rejected": 6,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_width_step_keeps_pc",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_step_changes_store",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_step_changes_locals",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_step_discards_prefix",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_step_result_scalar",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "function": "incorrect_width_step_accepts_invalid",
+          "line": 29,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

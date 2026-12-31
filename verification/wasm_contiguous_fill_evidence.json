@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "classification": "Independent source-interpreter semantics of the actual post-tested memory32 fill fixture; not native generated code or a proof of production bulk batching.",
+  "source_sha256": {
+    "check_wasm_contiguous_fill.py": "d4de75d7fe204f09a671aa7bef3dcee54dee84c894c3a084ab4e45ef20ae2439",
+    "wasm_contiguous_fill.rs": "92e62cb8402b99222cff0c8f9ba8348f1bcdcd1817535357726787cdaf5d8323",
+    "wasm_contiguous_fill_negative.rs": "5dc0c6a6400ad384bef2858eaf5615cdc5c7979189d26f43258d768e8bc186d4",
+    "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+  },
+  "input": "tests/fixtures/contiguous.wat",
+  "source_anchor_revision": "3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff",
+  "decoder_observation": {
+    "source": "f46f0a45f2ee3967e194b7131fd398635529e789b3f82c0cad756f1035416a2b",
+    "fill_span": [
+      399,
+      700
+    ],
+    "fill_sha256": "757f01e7f7e1d8d39c2da11fc1c373605034c0aaddc994ceb1ff409e797ec689",
+    "decoded_instructions": 14,
+    "branch_target": 0,
+    "exit": 12,
+    "rejected_controls": [
+      "wrong-width",
+      "swapped-index",
+      "wrong-stride",
+      "wrong-branch",
+      "pretested",
+      "wrong-branch-condition"
+    ]
+  },
+  "positive": {
+    "source": "wasm_contiguous_fill.rs",
+    "source_sha256": "92e62cb8402b99222cff0c8f9ba8348f1bcdcd1817535357726787cdaf5d8323",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_contiguous_fill.rs"
+    ],
+    "exit": 0,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4312489984,
+    "min_ram_available": 7754481664,
+    "max_lane_bytes": 2605056,
+    "elapsed_s": 19.526,
+    "raw_sha256": "11ce37ab43c22575e99847c8d8f0cfaa7a81ef83d9adea21edf5dcdbb96e84d6",
+    "summary": [
+      "verification results:: 176 verified, 0 errors"
+    ],
+    "errors": [],
+    "expected_exit": 0,
+    "raw_output": "note: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 176 verified, 0 errors\n"
+  },
+  "negative": {
+    "source": "wasm_contiguous_fill_negative.rs",
+    "source_sha256": "5dc0c6a6400ad384bef2858eaf5615cdc5c7979189d26f43258d768e8bc186d4",
+    "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "args": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_contiguous_fill_negative.rs"
+    ],
+    "exit": 1,
+    "guard": null,
+    "min_normal_free": 4510064640,
+    "min_tmp_free": 4312342528,
+    "min_ram_available": 7761104896,
+    "max_lane_bytes": 2617344,
+    "elapsed_s": 22.578,
+    "raw_sha256": "bcf3b1428b762514d388c90eb1a1e8edba707b4214149b67d30cf5897afc2b3a",
+    "summary": [
+      "verification results:: 176 verified, 5 errors"
+    ],
+    "errors": [
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: postcondition not satisfied",
+      "error: aborting due to 5 previous errors"
+    ],
+    "expected_exit": 1,
+    "raw_output": "error: postcondition not satisfied\n --> wasm_contiguous_fill_negative.rs:6:13\n  |\n5 | proof fn incorrect_zero_count_skips_first_store()\n  |       ------------------------------------------- at the end of the function body\n6 |     ensures eval_steps(f(),fr(0,1,0x1234,0,73,sample()),12)==Transition::Next(fr(12,1,0x1234,0,73,sample())),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n --> wasm_contiguous_fill_negative.rs:9:13\n  |\n8 | proof fn incorrect_partial_effect_is_rolled_back()\n  |       -------------------------------------------- at the end of the function body\n9 |     ensures eval_steps(f(),fr(0,1,0x1234,0,73,sample()),15)==Transition::Trap(TrapKind::MemoryOutOfBounds,sample()),\n  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_contiguous_fill_negative.rs:12:13\n   |\n11 | proof fn incorrect_high_byte_is_written()\n   |       ----------------------------------- at the end of the function body\n12 |     ensures filled(sample(),1,1,0x1234).memories[0][1]==0x12u8,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_contiguous_fill_negative.rs:15:13\n   |\n14 | proof fn incorrect_neighbor_is_overwritten()\n   |       -------------------------------------- at the end of the function body\n15 |     ensures filled(sample(),1,1,0x1234).memories[0][0]==0x34u8,\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nerror: postcondition not satisfied\n  --> wasm_contiguous_fill_negative.rs:18:13\n   |\n17 | proof fn incorrect_one_iteration_takes_backedge()\n   |       ------------------------------------------- at the end of the function body\n18 |     ensures eval_steps(f(),fr(0,1,0x1234,1,73,sample()),12)==Transition::Next(fr(0,2,0x1234,0,73,filled(sample(),1,1,0x1234))),\n   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ failed this postcondition\n\nnote: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n    --> wasm_semantics.rs:1391:7\n     |\n1391 | proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)\n     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 176 verified, 5 errors\nerror: aborting due to 5 previous errors\n\n"
+  },
+  "strict_negative_postconditions": [
+    6,
+    9,
+    12,
+    15,
+    18
+  ],
+  "prior_attempts": [
+    {
+      "run": {
+        "source": "wasm_contiguous_fill.rs",
+        "source_sha256": "9164b47cfb75784087a4175f7c221cc16f59092c636ac189d76035ceb97fdce8",
+        "verifier_sha256": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+        "args": [
+          "--crate-type",
+          "lib",
+          "--num-threads",
+          "1",
+          "--no-cheating",
+          "--multiple-errors",
+          "10",
+          "wasm_contiguous_fill.rs"
+        ],
+        "exit": 1,
+        "guard": null,
+        "min_normal_free": 4510064640,
+        "min_tmp_free": 4312899584,
+        "min_ram_available": 7754391552,
+        "max_lane_bytes": 2584576,
+        "elapsed_s": 19.841,
+        "raw_sha256": "88be440b353a121fc8a52030943bdfeecc72c8746f9cafeef25f8ff526292087",
+        "summary": [
+          "verification results:: 175 verified, 1 errors"
+        ],
+        "errors": [
+          "error: assertion failed",
+          "error: aborting due to 1 previous error"
+        ],
+        "expected_exit": 0,
+        "raw_output": "note: function body check has been running for 2 seconds\n      reporting errors as they are discovered (they may not be in source order)\n  --> wasm_contiguous_fill.rs:60:1\n   |\n60 | pub proof fn tail(d:u32,v:u32,n:u32,u:u32,st:Store)\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nnote: function body check finished in 2 seconds\n  --> wasm_contiguous_fill.rs:60:1\n   |\n60 | pub proof fn tail(d:u32,v:u32,n:u32,u:u32,st:Store)\n   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\nerror: assertion failed\n  --> wasm_contiguous_fill.rs:71:12\n   |\n71 |     assert(wasm_step(f(),x)==Transition::Next(end));assert(eval_steps(f(),end,0)==Transition::Next(end));\n   |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ assertion failed\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2688:5\n     |\n2688 |     assert forall |i: int| 0 < i < store.memories.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2689:17\n     |\n2689 |         implies memories[i] == store.memories[i] by {\n     |                 ^^^^^^^^^^^\n\nnote: automatically chose triggers for this expression:\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nnote:   trigger 1 of 1:\n    --> wasm_semantics.rs:2779:17\n     |\n2779 |         implies globals[i] == store.globals[i] by {\n     |                 ^^^^^^^^^^\n\nnote: Verus printed one or more automatically chosen quantifier triggers\n      because it had low confidence in the chosen triggers.\n      To suppress these messages, do one of the following:\n        (1) manually annotate a single desired trigger using `#[trigger]`\n            (example: `forall|i: int, j: int| f(i) && #[trigger] g(i) && #[trigger] h(j)`),\n        (2) manually annotate multiple desired triggers using `#![trigger ...]`\n            (example: `forall|i: int| #![trigger f(i)] #![trigger g(i)] f(i) && g(i)`),\n        (3) accept the automatically chosen trigger using `#![auto]`\n            (example: `forall|i: int, j: int| #![auto] f(i) && g(i) && h(j)`)\n        (4) use the `--triggers-mode silent` command-line option to suppress all printing of triggers.\n      (Note: triggers are used by the underlying SMT theorem prover to instantiate quantifiers;\n      the theorem prover instantiates a quantifier whenever some expression matches the\n      pattern specified by one of the quantifier's triggers.)\n    --> wasm_semantics.rs:2778:5\n     |\n2778 |     assert forall |i: int| 0 < i < store.globals.len()\n     |     ^^^^^^\n\nverification results:: 175 verified, 1 errors\nerror: aborting due to 1 previous error\n\n"
+      },
+      "earlier_source_delta": "--- accepted.rs\n+++ earlier.rs\n@@ -67,13 +67,7 @@\n     assert(b.stack.subrange(0,0).push(Value::I32(k)) =~= c.stack);assert(c.locals.update(2,Value::I32(k)) =~= x.locals);\n     lemma_local_tee_transition(f(),c,2);lemma_br_if_control(f(),x,lab(),k);\n     assert(x.stack.subrange(0,0) =~= end.stack);\n-    if k!=0 {\n-        let pop=Frame{stack:Seq::empty(),..x};assert(x.stack.subrange(0,0) =~= pop.stack);\n-        assert(pop.stack.subrange(0,0) =~= pop.stack);assert(typed_values(pop.stack,lab().types));\n-        lemma_branch_transfer(pop,lab(),f().code.len());\n-        assert(pop.stack.subrange(0,0)+pop.stack.subrange(0,0) =~= end.stack);\n-        assert(branch(pop,lab(),f().code.len())==Transition::Next(end));\n-    }\n+    if k!=0 {assert(typed_values(Seq::empty(),Seq::empty()));assert(end.stack+end.stack =~= end.stack);}\n     assert(wasm_step(f(),x)==Transition::Next(end));assert(eval_steps(f(),end,0)==Transition::Next(end));\n     before(x,end,0,Transition::Next(end));before(c,x,1,Transition::Next(end));before(b,c,2,Transition::Next(end));before(a,b,3,Transition::Next(end));before(s,a,4,Transition::Next(end));\n }\n",
+      "explanation": "Branch operand was popped correctly in the model but solver did not infer empty label/stack transfer. Added the existing proved branch-transfer lemma and extensional empty-stack equalities. No weakening or contract change."
+    }
+  ],
+  "tool": {
+    "profile": "release",
+    "version": "0.2026.12.27.fb52791",
+    "platform": {
+      "os": "linux",
+      "arch": "x86_64"
+    },
+    "toolchain": "1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+    "commit": "fb5279106582f89d3b3124a4650f55c31780443c"
+  },
+  "tool_files_sha256": {
+    "verus": "e3ae645e2621ca57ad29425dbd440fde8ea6e9616b051daf8d08951849530cb8",
+    "rust_verify": "94945514e48928efc2c1e3589d65debd7be7f51a7d8ef238ffa4988f4d534a21",
+    "z3": "e583c4186a45e72411fa2cb2048401eed03f0f8e5f24694676a8f6271a50b765",
+    "vstd.vir": "b9d17932cd505ad723e48c6afc95bd29845fa182aac294cd8c1bbadc092d73a0",
+    "libvstd.rlib": "3f868322834bdfcb9989b329582d594a5fe608da26848717d1103e4ff571c461",
+    "version.json": "e6714fd6284a22ba57280591473f072058c2a5ea2292566078622ed74caac5ea"
+  },
+  "scope": "Single store or completed iteration uses full u32 wrapping semantics. General prefix/first OOB requires nonwrapping next destination before reaching the end; typed memory len<=2^32. n=0 is post-tested. Other memories/globals and every outside byte preserved. No native compiler/fuel claims."
+}

@@ -1123,3 +1123,13 @@ The exact scoped G/R benchmark's prior [partial failure](verification-evidence/i
 [Abstract sufficient global load and rounding bounds](../verification/load-bound-math/receipt.json): actual31/0 (14 prior LPT obligations rechecked,17 new) and31/5 exact mathematical refutations, conditional total/sum/weight and rounding bounds only. Actual u64/u128 arithmetic, host allocations, producer and performance unproved.
 
 [Typed standard v128 bitwise result projection](../verification/wasm_simd_bitwise_steps_evidence.json): actual195/0+195/6 strict, exact ordered one/two top vector operands and unique result; pc/prefix/local/store preservation and invalid shape separation. No native/emitted/fuel/resource refinement claim.
+
+[Conditional deterministic weight-descending/ordinal-ascending sort specification](../verification/sort-order-math/receipt.json): actual7/0+7/5 strict mathematical refutations, unique ordered result from exact membership/validity premises; no standard Rust sorting algorithm, producer extraction, runtime or performance claim.
+
+Formal aggregate scheduling remains a separate acceptance condition. The existing workflow supersedes earlier push/pull-request runs for the same ref; canceled jobs or a partial aggregate stage do not establish a pass. No independent manual dispatch was completed. Keep the original concurrency cancellation policy and require a terminal exact-source aggregate proof plus ordinary-consumer receipt; local source cuts and scoped hosted proof successes are separately recorded evidence, not a substitute.
+
+[Typed SIMD integer width-change result projection](../verification/wasm_simd_integer_width_steps_evidence.json): actual253/0+253/6 strict; extend/pairadd ordered unary, extmul/narrow ordered binary, valid result one vector and exact pc/prefix/locals/store, distinct invalid shape/type/width. No actual emitted/runtime/fuel/native or whole-compiler refinement.
+
+[Exact source-anchored contiguous fill reference model](../verification/wasm_contiguous_fill_evidence.json): actual176/0+176/5 strict and six rejected decoder shape controls on pinned WAT14 instructions. Single iteration/all u32, nonwrapping prefix interval and partial OOB trap/store/frame; zero-count do-while still attempts first store. Initial175/1 retained. Actual emitted body/native/fuel/full wrap remain unproved.
+
+[Abstract direct and buffered emission events](../verification/emit-events-math/receipt.json): actual16/0+16/5 strict, direct overtaking pending intentionally modeled, cold/hot boundary order, multiplicity and final flush invariant. No actual String, threshold/source correspondence, IO, cancellation, emission/throughput or production claim.

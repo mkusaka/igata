@@ -7,6 +7,7 @@ compile error or absent ordinary consumer is never accepted as success.
 """
 from __future__ import annotations
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -126,6 +127,13 @@ NAMED_NEGATIVE_SOURCES = {
         ('incorrect_tail_starts_at_zero',19,13),
         ('incorrect_selected_arm_starts_on_tag',22,13),
         ('incorrect_second_product_field_skips_padding',25,13),
+    )),
+    'wasm_contiguous_fill_negative.rs': ('5dc0c6a6400ad384bef2858eaf5615cdc5c7979189d26f43258d768e8bc186d4', (
+        ('incorrect_zero_count_skips_first_store',6,13),
+        ('incorrect_partial_effect_is_rolled_back',9,13),
+        ('incorrect_high_byte_is_written',12,13),
+        ('incorrect_neighbor_is_overwritten',15,13),
+        ('incorrect_one_iteration_takes_backedge',18,13),
     )),
     'wasm_countdown_derived_negative.rs': ('f8ec8a8f7b8c9ae31ced5da8b5124be67dc7dce8e469f011645a9d5e86f84e56', (
         ('incorrect_invariant_ignores_increment',6,13),
@@ -251,6 +259,20 @@ SPOOL_NEGATIVE_RECORD = ('669e7070fd0b76dfe6434242721a1bbc3916191ec16010eba26060
 
 
 ABSTRACT_NEGATIVE_RECORDS = {SPOOL_NEGATIVE_PATH.resolve(): SPOOL_NEGATIVE_RECORD,
+    (VERIFICATION/'emit-events-math'/'negative.rs').resolve(): ('5645867908b9d82c5c1313ac6a704b185c83053d418616a73f281c483cb26c75', (
+        ('wrong_direct_never_overtakes_pending',10,13),
+        ('wrong_hot_flush_before_cold',15,13),
+        ('wrong_duplicate_token_removed',20,13),
+        ('wrong_empty_file_emitted',25,13),
+        ('wrong_final_boundary_leaves_pending',29,13),
+    )),
+    (VERIFICATION/'sort-order-math'/'negative.rs').resolve(): ('fbb7ddabd2ec1270c77d42960c86e50e2625661158a229eda2b64b6565c1d9a3', (
+        ('wrong_weight_direction',6,13),
+        ('wrong_equal_weight_ordinal_tie',12,13),
+        ('wrong_duplicate_ordinal',18,13),
+        ('wrong_missing_member',24,13),
+        ('wrong_invalid_weight',36,13),
+    )),
     (VERIFICATION/'load-bound-math'/'negative.rs').resolve(): ('8788fc1ce4eba41058431e3001bcd34633f47d2c4279799c930f3740ee9ce2ec', (
         ('wrong_total_sum_omits_weight',6,13),
         ('wrong_individual_bound_is_global',11,13),
@@ -1150,6 +1172,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_simd_integer_reductions.rs',209,[(VERIFICATION / 'wasm_simd_integer_reductions_negative.rs',7)]),
         (VERIFICATION / 'wasm_simd_integer_reduction_steps.rs',212,[(VERIFICATION / 'wasm_simd_integer_reduction_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_integer_width_ops.rs',246,[(VERIFICATION / 'wasm_simd_integer_width_ops_negative.rs',8)]),
+        (VERIFICATION / 'wasm_simd_integer_width_steps.rs',253,[(VERIFICATION / 'wasm_simd_integer_width_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_bitwise.rs',190,[(VERIFICATION / 'wasm_simd_bitwise_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_bitwise_steps.rs',195,[(VERIFICATION / 'wasm_simd_bitwise_steps_negative.rs',6)]),
         (VERIFICATION / 'wasm_simd_relaxed_int_steps.rs',265,[(VERIFICATION / 'wasm_simd_relaxed_int_steps_negative.rs',8)]),
@@ -1181,6 +1204,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_store_window_meter.rs',188,[(VERIFICATION / 'wasm_meter_schedule_negative.rs',5)]),
         (VERIFICATION / 'wasm_copy_sequence_meter.rs',197,[]),
         (VERIFICATION / 'wasm_countdown_derived.rs',168,[(VERIFICATION / 'wasm_countdown_derived_negative.rs',4)]),
+        (VERIFICATION / 'wasm_contiguous_fill.rs',176,[(VERIFICATION / 'wasm_contiguous_fill_negative.rs',5)]),
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
@@ -1336,6 +1360,13 @@ def proof_suite(args: argparse.Namespace) -> int:
     derived_ok=sha(derived_bytes)=='1996b91c0975159d9615498fce6ca0dc4a01bebd2fd013139785f5144c642c52' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in derived_doc['source_sha256'].items()) and all(sha((ROOT/derived_doc[k]['path']).read_bytes())==derived_doc[k]['sha256'] for k in ('fixture_host','older_fixed_emitted_proof')) and derived_code==0 and derived_mark=={'plan':derived_doc['inferred_plan'],'rejections':derived_doc['generator_rejects'],'overlay_sha256':derived_doc['source_sha256']['wasm_countdown_derived.rs']}
     receipt['historical_executable_fragments']['countdown_derived_reference']={'scope':'exact original WAT affine CFG reference invariant/rank and executable reference loop only; no new emitted-body reconstruction, production generator, native or fuel proof','receipt_sha256':sha(derived_bytes),'origin_exit':derived_code,'origin_log_sha256':sha(derived_log.encode()),'status':'recorded_origin_pass' if derived_ok else 'fail'}
     success=success and derived_ok
+    fill_bytes=(VERIFICATION/'wasm_contiguous_fill_evidence.json').read_bytes();fill_doc=json.loads(fill_bytes)
+    fill_code,fill_log=execute([sys.executable,'-B',str(VERIFICATION/'check_wasm_contiguous_fill.py')],out/'contiguous-fill-origin.log',args.case_timeout)
+    try:fill_mark=ast.literal_eval(fill_log) if len(fill_log)<4096 else {}
+    except (ValueError,SyntaxError):fill_mark={}
+    fill_ok=sha(fill_bytes)=='0bff5ccaef68fb96e81362f1397661113cb14bff96e1df3c42d8363207839cf5' and all(sha((VERIFICATION/n).read_bytes())==h for n,h in fill_doc['source_sha256'].items()) and sha((ROOT/fill_doc['input']).read_bytes())==fill_doc['decoder_observation']['source'] and fill_code==0 and fill_mark==fill_doc['decoder_observation']
+    receipt['historical_executable_fragments']['contiguous_fill_reference']={'scope':'exact WAT14 instruction source-derived independent reference model, bounded prefix and partial trap, no actual emitted/native/fuel or complete wrap','receipt_sha256':sha(fill_bytes),'origin_exit':fill_code,'origin_log_sha256':sha(fill_log.encode()),'status':'recorded_origin_pass' if fill_ok else 'fail'}
+    success=success and fill_ok
     realloc_pos=VERIFICATION/'w03_realloc_slots.rs';realloc_witness=VERIFICATION/'w03_realloc_slots_witness.rs';realloc_neg=VERIFICATION/'w03_realloc_slots_negative.rs'
     if len(expected_negative_functions(realloc_neg,realloc_neg.read_text()))!=3:raise ValueError('historical realloc slice mutation count mismatch')
     source_cuts.extend([(realloc_pos,False,182),(realloc_witness,False,187),(realloc_neg,True,187)])
@@ -1370,6 +1401,8 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['historical_executable_fragments']['abstract_load_import']={'scope':'exact abstract LPT import and sufficient mathematical sum/load/rounding bounds; actual Rust arithmetic/host allocation not established','receipt_sha256':sha(load_bytes),'status':'recorded_origin_pass' if load_ok else 'fail'}
     success=success and load_ok
     source_cuts.extend([(VERIFICATION/'load-bound-math'/'positive.rs',False,31),(VERIFICATION/'load-bound-math'/'negative.rs',True,31)])
+    source_cuts.extend([(VERIFICATION/'sort-order-math'/'positive.rs',False,7),(VERIFICATION/'sort-order-math'/'negative.rs',True,7)])
+    source_cuts.extend([(VERIFICATION/'emit-events-math'/'positive.rs',False,16),(VERIFICATION/'emit-events-math'/'negative.rs',True,16)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

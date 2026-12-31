@@ -109,7 +109,7 @@ class Checks(unittest.TestCase):
                   'w03_child_memories_negative.rs': 13, 'w03_utf8_scalar_negative.rs': 18,
                   'w03_utf8_text_negative.rs': 35, 'w03_argument_list_negative.rs': 42,
                   'w03_utf16_scalar_negative.rs': 23, 'w03_utf16le_stream_negative.rs': 34,
-                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168,'wasm_copy_versions_negative.rs':180,'wasm_copy_sequence_negative.rs':187,'wasm_store_windows_negative.rs':176,'wasm_meter_schedule_negative.rs':188,'wasm_countdown_derived_negative.rs':168}
+                  'w03_string_lift_negative.rs':45,'w03_utf16_ascii_negative.rs':42,'w03_latin1_negative.rs':43,'w03_number_callers_negative.rs':22,'w03_number_tree_negative.rs':30,'wasm_copy_elision_negative.rs':168,'wasm_copy_versions_negative.rs':180,'wasm_copy_sequence_negative.rs':187,'wasm_store_windows_negative.rs':176,'wasm_meter_schedule_negative.rs':188,'wasm_countdown_derived_negative.rs':168,'wasm_contiguous_fill_negative.rs':176}
         self.assertEqual(set(minima), set(run_suite.NAMED_NEGATIVE_SOURCES))
         for filename, (digest, spans) in run_suite.NAMED_NEGATIVE_SOURCES.items():
             with self.subTest(filename=filename):
@@ -124,7 +124,7 @@ class Checks(unittest.TestCase):
                 self.assertEqual(run_suite.sha(raw.encode()), run_records['negative']['raw_sha256'])
                 if filename in ('w03_number_callers_negative.rs','w03_number_tree_negative.rs','wasm_copy_elision_negative.rs','wasm_copy_versions_negative.rs','wasm_copy_sequence_negative.rs'):
                     self.assertEqual(doc['strict_negative_postconditions'], {f'{line}:{col}':name for name,line,col in spans})
-                elif filename=='wasm_countdown_derived_negative.rs':
+                elif filename in ('wasm_countdown_derived_negative.rs','wasm_contiguous_fill_negative.rs'):
                     self.assertEqual(doc['strict_negative_postconditions'],[line for _,line,_ in spans])
                 elif filename in ('wasm_store_windows_negative.rs','wasm_meter_schedule_negative.rs'):
                     self.assertEqual(list(zip(doc['strict_negative_names'],doc['strict_negative_postconditions'],[13]*6)),list(spans))
@@ -268,12 +268,12 @@ class Checks(unittest.TestCase):
 
     def test_additional_abstract_source_spans(self):
         import base64
-        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31)]:
+        for folder,num in [('spool-range',19),('reachability-math',9),('stable-filter-math',6),('earliest-error-math',13),('output-rollback-math',12),('parent-chain-math',9),('parent-bucket-math',33),('greedy-batch-math',9),('minload-math',14),('hot-cold-math',28),('load-bound-math',31),('sort-order-math',7),('emit-events-math',16)]:
             path=VERIFICATION/folder/'negative.rs'; x=json.loads(path.with_name('receipt.json').read_text());digest,spans=run_suite.ABSTRACT_NEGATIVE_RECORDS[path.resolve()]
             self.assertEqual(run_suite.sha(path.read_bytes()),digest)
             self.assertEqual([(i['name'],i['line'],i['column']) for i in x['actual']['negative']['intended']],list(spans))
-            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math') else raw_record['content'],validate=True)
-            if folder in ('minload-math','hot-cold-math','load-bound-math'):
+            raw_record=x['raw_logs']['negative.log']; raw_bytes=base64.b64decode(raw_record['base64'] if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math') else raw_record['content'],validate=True)
+            if folder in ('minload-math','hot-cold-math','load-bound-math','sort-order-math','emit-events-math'):
                 self.assertEqual(len(raw_bytes),raw_record['bytes']);self.assertEqual(run_suite.sha(raw_bytes),raw_record['sha256'])
             raw=raw_bytes.decode(); projected=raw.replace('--> negative.rs:', '--> '+str(path)+':')
             self.assertEqual(checked_summary(1,projected,path,path.read_text(),True,num)['expected_rejections'],sorted(n for n,_,_ in spans))

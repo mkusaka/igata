@@ -1,0 +1,110 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 10,
+          "name": "wrong_direct_never_overtakes_pending"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 15,
+          "name": "wrong_hot_flush_before_cold"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 20,
+          "name": "wrong_duplicate_token_removed"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 25,
+          "name": "wrong_empty_file_emitted"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 29,
+          "name": "wrong_final_boundary_leaves_pending"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 16
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 16
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1278,
+      "sha256": "5645867908b9d82c5c1313ac6a704b185c83053d418616a73f281c483cb26c75"
+    },
+    "positive.rs": {
+      "bytes": 8023,
+      "sha256": "d1f0196c163d41d34c7d56afd08b5e240ae976bc006a408ece7a810bd47c1889"
+    }
+  },
+  "limits": [
+    "Inputs are abstract tokens, explicit event choice, boundary and per-class flush flags. Actual String/encoded byte lengths, threshold computation, actual source extraction, error and cancellation, writer/OS/atomicity and output tree are not proven.",
+    "No equivalence to actual generated code or runtime/performance claim."
+  ],
+  "properties": [
+    "Valid event has either direct nonempty fragment groups or buffered tokens, not both with nonempty content.",
+    "Direct emits contiguous group parts in original group order, maintaining the previously emitted part prefix. Buffered events append to the class-specific pending sequence.",
+    "When both classes flush, cold is appended before hot, and a flushing empty pending class does not emit an empty file.",
+    "Every token multiplicity across emitted parts plus pending cold/hot sequences equals event-prefix input multiplicity, including repeated tokens. All emitted parts are nonempty.",
+    "A final explicit boundary empties both pending classes. Direct parts can intentionally overtake earlier pending same-class content, so no universal input flatten-order assertion."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxMDoxMwogICB8CiA5IHwgcHViIHByb29mIGZuIHdyb25nX2RpcmVjdF9uZXZlcl9vdmVydGFrZXNfcGVuZGluZygpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTAgfCAgICAgZW5zdXJlcyBzdGVwKGVhcmxpZXJfcGVuZGluZygpLGxhdGVyX2RpcmVjdCgpKS4wPT1zZXEhWyhmYWxzZSxzZXEhWzEwaW50XSksKGZhbHNlLHNlcSFbMjBpbnRdKV0KICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxNToxMwogICB8CjE0IHwgcHViIHByb29mIGZuIHdyb25nX2hvdF9mbHVzaF9iZWZvcmVfY29sZCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKMTUgfCAgICAgZW5zdXJlcyBzdGVwKGJvdGhfcGVuZGluZygpLGJvdW5kYXJ5KCkpLjA9PXNlcSFbKHRydWUsc2VxIVsyaW50XSksKGZhbHNlLHNlcSFbMWludF0pXQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MjA6MTMKICAgfAoxOSB8IHB1YiBwcm9vZiBmbiB3cm9uZ19kdXBsaWNhdGVfdG9rZW5fcmVtb3ZlZCgpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyMCB8ICAgICBlbnN1cmVzIHN0YXRlX2NvdW50KHN0ZXAoaW5pdGlhbCgpLChmYWxzZSxzZXEhWzdpbnQsN2ludF0sU2VxOjplbXB0eSgpLHRydWUsZmFsc2UsZmFsc2UpKSw3KT09MQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXiBmYWlsZWQgdGhpcyBwb3N0Y29uZGl0aW9uCgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjI1OjEzCiAgIHwKMjQgfCBwdWIgcHJvb2YgZm4gd3JvbmdfZW1wdHlfZmlsZV9lbWl0dGVkKCkKICAgfCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyNSB8ICAgICBlbnN1cmVzIHN0ZXAoaW5pdGlhbCgpLGJvdW5kYXJ5KCkpLjAubGVuKCk9PTEKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6Mjk6MTMKICAgfAoyOCB8IHB1YiBwcm9vZiBmbiB3cm9uZ19maW5hbF9ib3VuZGFyeV9sZWF2ZXNfcGVuZGluZygpCiAgIHwgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoyOSB8ICAgICBlbnN1cmVzIHN0ZXAoZWFybGllcl9wZW5kaW5nKCksYm91bmRhcnkoKSkuMS5sZW4oKT4wCiAgIHwgICAgICAgICAgICAgXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgoKdmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxNiB2ZXJpZmllZCwgNSBlcnJvcnMKZXJyb3I6IGFib3J0aW5nIGR1ZSB0byA1IHByZXZpb3VzIGVycm9ycwoK",
+      "bytes": 2058,
+      "sha256": "f01fc6858f29583ce7d234dd342b1dd31db75547f9899d714b4da1b36cbdc94a"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiAxNiB2ZXJpZmllZCwgMCBlcnJvcnMK",
+      "bytes": 45,
+      "sha256": "d163cb26ec303e893b58c3a9e881d0c8c2ba7ebeba830395e486e3c9e3aea407"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7914664,
+    "mem_available_kib_before": 8034728,
+    "scratch_after_bytes": 11404,
+    "tmp_free_after": 4312150016,
+    "tmp_free_before": 4312158208,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Independent abstract emission event token multiplicity and exact direct/cold/hot flush ordering; actual code I/O ordering and byte/source mapping not claimed.",
+  "source_design_reference": {
+    "observed_sha256": "1948fd234966163050e169bd7aba2681be2c38cac5d2467c162c2ebf5803f9b9",
+    "repo_relative_path": "src/lib.rs",
+    "source_linked_proof": false
+  },
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}

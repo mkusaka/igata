@@ -1,0 +1,108 @@
+{
+  "actual": {
+    "negative": {
+      "errors": 5,
+      "exit": 1,
+      "intended": [
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 6,
+          "name": "wrong_weight_direction"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 12,
+          "name": "wrong_equal_weight_ordinal_tie"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 18,
+          "name": "wrong_duplicate_ordinal"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 24,
+          "name": "wrong_missing_member"
+        },
+        {
+          "column": 13,
+          "kind": "postcondition not satisfied",
+          "line": 36,
+          "name": "wrong_invalid_weight"
+        }
+      ],
+      "unrelated": 0,
+      "verified": 7
+    },
+    "positive": {
+      "errors": 0,
+      "exit": 0,
+      "verified": 7
+    }
+  },
+  "files": {
+    "negative.rs": {
+      "bytes": 1206,
+      "sha256": "fbb7ddabd2ec1270c77d42960c86e50e2625661158a229eda2b64b6565c1d9a3"
+    },
+    "positive.rs": {
+      "bytes": 3986,
+      "sha256": "1dd1fef396254a0875d9b2b3c16e70aba8fd2547c8d01e8611a6fbdbb4cf9cb8"
+    }
+  },
+  "limits": [
+    "Existence or actual std sort execution is not proved; equal membership/length/valid size mapping are explicit premises, not derived from production partition source.",
+    "No actual parser, Rust index/size arithmetic, I/O, scheduling or performance claim."
+  ],
+  "properties": [
+    "Strict comparator is irreflexive and transitive; for distinct job tuples exactly one comparison direction holds.",
+    "When each job ordinal is in range and weight equals the original size vector at that ordinal, a strictly sorted sequence has no duplicate ordinal.",
+    "Given equal lengths, exact same membership, valid source-index/weight relation and strict sorting, two output sequences are exactly equal; proof by prefix induction and contradiction of both order directions."
+  ],
+  "raw_logs": {
+    "negative.log": {
+      "base64": "ZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogLS0+IG5lZ2F0aXZlLnJzOjY6MTMKICB8CjYgfCAgICAgZW5zdXJlcyBzb3J0ZWQoc2VxIVsoMWludCwxbmF0KSwoMGludCwybmF0KV0pCiAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjkgfCAgICAgaWYgc29ydGVkKHMpIHsgYXNzZXJ0KG9yZGVyZWRfcGFpcihzLDAsMSkpOyB9CiAgfCAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MTI6MTMKICAgfAoxMiB8ICAgICBlbnN1cmVzIHNvcnRlZChzZXEhWygyaW50LDduYXQpLCgxaW50LDduYXQpXSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjE1IHwgICAgIGlmIHNvcnRlZChzKSB7IGFzc2VydChvcmRlcmVkX3BhaXIocywwLDEpKTsgfQogICB8ICAgICAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gYXQgdGhlIGVuZCBvZiB0aGUgZnVuY3Rpb24gYm9keQoKZXJyb3I6IHBvc3Rjb25kaXRpb24gbm90IHNhdGlzZmllZAogIC0tPiBuZWdhdGl2ZS5yczoxODoxMwogICB8CjE4IHwgICAgIGVuc3VyZXMgc29ydGVkKHNlcSFbKDBpbnQsNG5hdCksKDBpbnQsNG5hdCldKQogICB8ICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgouLi4KMjEgfCAgICAgaWYgc29ydGVkKHMpIHsgYXNzZXJ0KG9yZGVyZWRfcGFpcihzLDAsMSkpOyB9CiAgIHwgICAgIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5CgplcnJvcjogcG9zdGNvbmRpdGlvbiBub3Qgc2F0aXNmaWVkCiAgLS0+IG5lZ2F0aXZlLnJzOjI0OjEzCiAgIHwKMjQgfCAgICAgICBlbnN1cmVzIHNhbWVfbWVtYmVycyhzZXEhWygwaW50LDRuYXQpLCgxaW50LDNuYXQpXSxzZXEhWygwaW50LDRuYXQpLCgyaW50LDNuYXQpXSkKICAgfCAgICAgICAgICAgICAgIF5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl4gZmFpbGVkIHRoaXMgcG9zdGNvbmRpdGlvbgouLi4KMjkgfCAvICAgICBpZiBzYW1lX21lbWJlcnMoYSxiKSB7CjMwIHwgfCAgICAgICAgIGFzc2VydChtZW1iZXIoYixhWzFdKSk7CjMxIHwgfCAgICAgICAgIGxldCBqPWNob29zZXxqOmludHwgMDw9ajxiLmxlbigpICYmIGJbal09PWFbMV07CjMyIHwgfCAgICAgICAgIGFzc2VydChqPT0wIHx8IGo9PTEpOwozMyB8IHwgICAgIH0KICAgfCB8X19fX18tIGF0IHRoZSBlbmQgb2YgdGhlIGZ1bmN0aW9uIGJvZHkKCmVycm9yOiBwb3N0Y29uZGl0aW9uIG5vdCBzYXRpc2ZpZWQKICAtLT4gbmVnYXRpdmUucnM6MzY6MTMKICAgfAozNiB8ICAgICBlbnN1cmVzIHZhbGlkX2pvYnMoc2VxIVsoMGludCw4bmF0KV0sc2VxIVs3bmF0XSkKICAgfCAgICAgICAgICAgICBeXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eXl5eIGZhaWxlZCB0aGlzIHBvc3Rjb25kaXRpb24KLi4uCjM5IHwgICAgIGlmIHZhbGlkX2pvYnMocyx3KSB7IGFzc2VydCh2YWxpZF9qb2Ioc1swXSx3KSk7IH0KICAgfCAgICAgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLSBhdCB0aGUgZW5kIG9mIHRoZSBmdW5jdGlvbiBib2R5Cgp2ZXJpZmljYXRpb24gcmVzdWx0czo6IDcgdmVyaWZpZWQsIDUgZXJyb3JzCmVycm9yOiBhYm9ydGluZyBkdWUgdG8gNSBwcmV2aW91cyBlcnJvcnMKCg==",
+      "bytes": 1993,
+      "sha256": "ad9fadd6939cd1a75270b0567f2f705f729b9d32cb558ecc11b0f4bc38a7e3b4"
+    },
+    "positive.log": {
+      "base64": "dmVyaWZpY2F0aW9uIHJlc3VsdHM6OiA3IHZlcmlmaWVkLCAwIGVycm9ycwo=",
+      "bytes": 44,
+      "sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+    }
+  },
+  "resource": {
+    "guards_pass": true,
+    "max_scratch_bytes": 1048576,
+    "mem_available_kib_after": 7925796,
+    "mem_available_kib_before": 8045764,
+    "scratch_after_bytes": 7229,
+    "tmp_free_after": 4312678400,
+    "tmp_free_before": 4312686592,
+    "workspace_free_after": 4510064640,
+    "workspace_free_before": 4510064640
+  },
+  "scope": "Abstract deterministic weight-descending/ordinal-ascending comparison and conditional sorted-permutation uniqueness; not source-linked proof of actual Rust std sorting.",
+  "source_design_reference": {
+    "observed_sha256": "681c21a7ee37c4ab9a00c6a4e273f09adec4ea1dd6133d772f566ec6c9ce32f8",
+    "repo_relative_path": "src/partition.rs",
+    "source_linked_proof": false
+  },
+  "toolchain": {
+    "flags": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10"
+    ],
+    "rust": "1.100.1-x86_64-unknown-linux-gnu",
+    "verus": "0.2026.12.27.fb52791"
+  }
+}
