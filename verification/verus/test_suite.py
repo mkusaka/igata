@@ -156,6 +156,26 @@ class Checks(unittest.TestCase):
         mutant['source_sha256'] = 'different'
         self.assertFalse(run_suite.check_optimizer_resolve_receipt(mutant))
 
+    def test_actual_float_reinterpret_receipt(self):
+        doc = json.loads((VERIFICATION/'float_reinterpret_initial_evidence.json').read_text())['proof']
+        self.assertTrue(run_suite.check_float_reinterpret_receipt(doc))
+        bad = copy.deepcopy(doc)
+        bad['operators']['i64_to_f64']['results']['wrong_value']['diagnostics']=['timeout']
+        self.assertFalse(run_suite.check_float_reinterpret_receipt(bad))
+        bad = copy.deepcopy(doc)
+        bad['source_hashes']['wasm_float_bits.rs']='different'
+        self.assertFalse(run_suite.check_float_reinterpret_receipt(bad))
+
+    def test_optimizer_terminal_actual_vs_independent_gate(self):
+        d = json.loads((VERIFICATION/'optimizer_terminal_initial_evidence.json').read_text())
+        self.assertTrue(run_suite.check_optimizer_terminal_receipt(d))
+        bad = copy.deepcopy(d)
+        bad['actual_literal_verus_status'] = 'verified'
+        self.assertFalse(run_suite.check_optimizer_terminal_receipt(bad))
+        bad = copy.deepcopy(d)
+        bad['cases']['literal_models_negative']['intended_postconditions'].pop()
+        self.assertFalse(run_suite.check_optimizer_terminal_receipt(bad))
+
     def test_temporal_receipt_must_match_current_source_and_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -1,0 +1,29 @@
+{
+  "actual_build": false,
+  "actual_performance": false,
+  "actual_tests": false,
+  "adopted": false,
+  "base_tree": "a311fe5bbc5e1b36d193b66b143c723c5f97cd2113c4bd104936f210b5771a75",
+  "candidate_files": [
+    "src/lower.rs",
+    "tests/run.rs",
+    "tests/output.rs",
+    "tests/guests/entry-local-init.wat"
+  ],
+  "candidate_patch_sha256": "41f0447485e2e513dcfa9c137022bb8bc19a8fb995d4fe863d8c041c74544be7",
+  "candidate_tree": "377a429381769c6ef4d20d1fc102403f803b0998d9ab45da798be81e25fcc62d",
+  "diff_check": true,
+  "expected_positive_tests": [
+    "entry_local_defaults_and_traps_survive_early_validator_release",
+    "early_validator_release_preserves_first_error_and_prior_output_across_jobs"
+  ],
+  "local_base": "49fd0cd141a5afc87cd748b3a30f9e303e4df50ae040596209b46d3ca6629d79",
+  "lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "negative_control": "sentinel initialization changed only u64::MAX to zero; nullable_default is expected to fail exact actual return oracle (unverified)",
+  "negative_patch_sha256": "cf6f6b83b646961b66d3e5eabaa65f828f011a3cd5c6d1192bc6f0037ec930af",
+  "negative_tree": "11784e4154013a59f87085840b0f945dfe159ea766c067d303a7fef301b70d29",
+  "patch_tree_reconstruction": true,
+  "remote_base": "d1f1104fff65997aa7ef7fed8799047348bc1a77d364d6557d4e675a8d42c4ad",
+  "rustfmt": true,
+  "state": "source_only_prepared_not_compiled_or_executed"
+}

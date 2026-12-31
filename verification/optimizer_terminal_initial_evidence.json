@@ -1,0 +1,124 @@
+{
+  "status": "verified_exact_equal_source_match_and_independent_literal_rule_model",
+  "source_pin": {
+    "commit": "2c88c3b6a384f1910af82817aaf2f6bf70b8589b4a64ee299c23a5ce148c2f26",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "semantics_pin": {
+    "commit": "06f64944f2118c132f72609f64c860146c3e065e0a245412f9b55c39fe3f00ea",
+    "path": "verification/wasm_semantics.rs"
+  },
+  "semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+  "same_match_sha256": "b82ce6f17187938e246bba5b43ea5646e93f9f2d342cf25fadd36a242ab1466c",
+  "pass_closure_sha256": "dc665dcb317b273208545329aea7badb2ce1eb170a374064b3183832bc198e3c",
+  "actual_literal_match_sha256": "1f9be24a7975671d27045da4da0e77985d5705eb54369f6d677100560b981e80",
+  "actual_literal_verus_status": "unsupported_or_pattern_with_match_guard_not_verified",
+  "template_sha256": "2a3ce3b30169f7a83bf4eb8d9052ecc3e04f4715757889c64feb9eba1c21dcd2",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 178,
+        "errors": 0,
+        "exit": 0
+      },
+      "generated_sha256": "d5cdfb588ec71b2e26766cd5d0b6160443f8db456e3c5d15e3a9135542599af0",
+      "log_sha256": "6db132bd0f042923f9f5432478dcca05f65b6218900d0e506e7dc8de790e997c",
+      "intended_postconditions": [],
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    },
+    "same_wrong_zero": {
+      "verification": {
+        "verified": 177,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "7dc28aeb039c14f648309737b8037871d98cbb72d3381415aa77cd6c2793f2d7",
+      "log_sha256": "b9ac029ce82b32f7ef6bd99000ced005f56b51fee8b4ce42cfacc5ba7e0ca035",
+      "intended_postconditions": [
+        "ensures match out{Some(r)=>source_value(word,op,v,v)==Some(apply(r,v,v)),None=>true}"
+      ],
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    },
+    "same_wrong_pass": {
+      "verification": {
+        "verified": 177,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "9406b178adef832ff8a26ad9dde3f0a53fca5881c76558e7c8a98a36f7dcd3a6",
+      "log_sha256": "9d9bb0ff4b078d68b4f5376ad7b48249f13efac55b7d9d660c9ab80da62d5071",
+      "intended_postconditions": [
+        "ensures match out{Some(r)=>source_value(word,op,v,v)==Some(apply(r,v,v)),None=>true}"
+      ],
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    },
+    "literal_models_negative": {
+      "verification": {
+        "verified": 186,
+        "errors": 8,
+        "exit": 1
+      },
+      "generated_sha256": "18f44bb07892392174b4d35ff4d9269029e066ef3ccdb107aeb7bfd403af1335",
+      "log_sha256": "be5d25d2cabdf9c47910391d7b41656b3ddc455e46e10ae5004fa930da544ac3",
+      "intended_postconditions": [
+        "literal_model_left_sub_zero",
+        "literal_model_signed_div_minus1",
+        "literal_model_unsigned_rem_mask",
+        "literal_model_wrong_shift_mask",
+        "literal_model_and_mask_zero",
+        "literal_model_or_mask_zero",
+        "literal_model_mul_one_wrong_side",
+        "literal_model_zero_shift_wrong_result"
+      ],
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    }
+  },
+  "positive_verified": 178,
+  "negative_exact_same_cases": 2,
+  "negative_independent_literal_cases": 8,
+  "ordinary_cargo_or_runtime_changes": false,
+  "equivalent_integrated_semantics_pin": {
+    "commit": "2c88c3b6a384f1910af82817aaf2f6bf70b8589b4a64ee299c23a5ce148c2f26",
+    "path": "verification/wasm_semantics.rs",
+    "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "comparison": "checked exact git blob bytes against the input SHA-256; initial run used the separately recorded C worktree commit"
+  }
+}

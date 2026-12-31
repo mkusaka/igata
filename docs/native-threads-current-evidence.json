@@ -1,0 +1,117 @@
+{
+  "status": "verified_actual_native_shared_threads_fixture",
+  "scope": "fixed actual generated native shared-memory mixed-width tests; no general native wait/scheduler/refinement or host-import alias proof",
+  "compiler_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+  "compiler_source_inputs_sha256": "82c7bb3a4ab95688b3b12bbff05f87a79f441ed43680bf94e3ee80004df50108",
+  "source_revision": "82e2476458182901899d80eb97061894236cea7b249d119f5f7b76362181d275",
+  "local_tree": "a7e57090cde7386e9d780f659726acdcd7f448111d3db21f0b92e8e4813ae20f",
+  "wat_sha256": "c66c6987e64954b26631ea6133c335e4e71b69bba21d0e90438d2c58efa8c758",
+  "fixture_sha256": "705a931abd0568c4431de57a227533779a3d6edbc4572a419c528114ffa7e507",
+  "commands": {
+    "generate": {
+      "args": [
+        "compile",
+        "tests/guests/threads.wat",
+        "-o",
+        "guest",
+        "--split-crates",
+        "3",
+        "--jobs",
+        "1"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "lock": {
+      "args": [
+        "cargo",
+        "generate-lockfile",
+        "--offline"
+      ],
+      "exit": 0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "tree": {
+      "args": [
+        "cargo",
+        "tree",
+        "--locked",
+        "--offline",
+        "--prefix",
+        "none"
+      ],
+      "exit": 0,
+      "log_sha256": "35d2150f08a9aff984ad247a614ebd1743f031385540c8cdc0ec6f3b2584365f"
+    },
+    "test": {
+      "args": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "-j1",
+        "--test",
+        "shared",
+        "--",
+        "--nocapture"
+      ],
+      "exit": 0,
+      "log_sha256": "f53534e575607fa5cacaff1970c1d9fdb5e169b7ce9cc1977da2bdf09d474e9f"
+    }
+  },
+  "generated_files_sha256": {
+    ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "Cargo.toml": "d95841f8c734aad84629a14c778434929f2d56558b10132d8081fec86aa3850a",
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/data.bin": "7c31f03618576f2fb8cc489694934f444e70d320ffc6cfd5124f206058c97a85",
+    "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "src/group0/Cargo.toml": "7b9b68dd39d9d8334ede651e14a977b8df43367cb94b4143b05d961742e1d406",
+    "src/group0.rs": "9b2d0b528f1a5513b0cda187655a859f1908b807a6dc0a7a5e08f70450e89e39",
+    "src/group1/Cargo.toml": "2852bbc4e75d993cf53ebcb94fcf9d37b43be686f1723b9f0666c6488bfbea55",
+    "src/group1.rs": "f4ba14f7b58fb0b5f435f6f41200be44831a744f788e780834db738b7e190d66",
+    "src/group2/Cargo.toml": "4740c5d0ebc36696a16017471b24215c9e6c07327f1b7b9d1c21a65858e0c6a1",
+    "src/group2.rs": "e230e8ddbf5e72ac143d541d7e66353dac81f556e9abe8995929f75358e31092",
+    "src/lib.rs": "89cfbe2ff7acc70e4ff43458696facbf4603709f8e14d92a504dbfda97c520a4",
+    "src/part0.rs": "c2d7aeabaafb09a4e06d06b39629fb1ca9a9d2fe973e2a195d86906823ee5d1f",
+    "src/part1.rs": "a29058b8d6af523acbf992204ae4c3c5d519d0f23b6daf55afc9f28874947ae2",
+    "src/part2.rs": "f20653a850727f69e2fa1d6b6e91b8cad51dfbd7cc6ae8d108b7d71b1ea98669",
+    "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "src/simd.rs": "4c9eed42323dadfb0f0174001657d8930d0125ddabba712e933c04cf6bc0334c",
+    "src/support/Cargo.toml": "0fdfc7ae7dfe4b90ae7961850da447a22d93c8ffda799899726319602305c5d3",
+    "src/support.rs": "4c4eabd40ca00b1a0015a4d42b9905634817aa065aca9d2228d14261f05734cf",
+    "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823"
+  },
+  "generated_lock_sha256": "999c30733cfcde03d9b7044845202340296e332667e4364df049860071e509dc",
+  "ordinary_tree_packages": [
+    "igata-group0",
+    "igata-group1",
+    "igata-group2",
+    "igata-guest",
+    "igata-support"
+  ],
+  "cases": [
+    "atomic_fanout_and_private_state",
+    "selective_wake_mismatch_timeout_and_cancellation",
+    "mixed_memory_widths_bulk_copy_and_group_growth",
+    "wasi_spawn_is_explicit_bounded_and_transitive"
+  ],
+  "passed": 4,
+  "failed": 0,
+  "ignored": 0,
+  "original_generated_files_unchanged": true,
+  "resource_guard": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 3.0252230240002973,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4689530880,
+    "min_ram_available": 8615329792,
+    "max_scratch_bytes": 10027008
+  },
+  "raw_receipt_sha256": "cf4fe5766155f850ce095e9f4c2833d5f92a6969ba66308ebd2c3935b24889f3",
+  "actual_harness_sha256": "6267e5d0a9dbe374583906a079f183f40b24283ace517cf55ab0a73506b05140"
+}

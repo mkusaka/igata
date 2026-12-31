@@ -1,0 +1,222 @@
+{
+  "status": "verified_exact_filtered_generation_body_offsets",
+  "source_revision": "82e2476458182901899d80eb97061894236cea7b249d119f5f7b76362181d275",
+  "tested_local_tree": "a7e57090cde7386e9d780f659726acdcd7f448111d3db21f0b92e8e4813ae20f",
+  "compiler_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+  "compiler_input_blob_sha256": "82c7bb3a4ab95688b3b12bbff05f87a79f441ed43680bf94e3ee80004df50108",
+  "prior_full_receipt_sha256": "b6922172fc7f27ce964284308adefda7b20b0bc1648a32241bdfc2b4fd05b4f5",
+  "pinned_historical_entry_arguments_sha256": "284f464ff0bac5a25fafce9026b710028749509be282d4830f76dc5925fd8983",
+  "scope": "fixed five binary Wasm selected-export generation and exact original code-body byte-offset map; no source-level DWARF/debug reconstruction, complete reachability proof, generated guest execution or performance measurement",
+  "fixtures": {
+    "mpy.wasm": {
+      "wasm_sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4",
+      "selected_exports_original_indices": {
+        "mp_sched_keyboard_interrupt": 427,
+        "mp_hal_get_interrupt_char": 1282,
+        "emscripten_stack_init": 1495,
+        "emscripten_stack_get_current": 1501,
+        "_emscripten_stack_alloc": 1500,
+        "_emscripten_stack_restore": 1499
+      },
+      "full_function_exports": 58,
+      "excluded_function_exports": 52,
+      "import_function_count": 62,
+      "code_body_count": 1465,
+      "retained_body_count": 6,
+      "omitted_body_count": 1459,
+      "dedup_alias_count": 0,
+      "alias_source_body_bytes_identical": true,
+      "all_debug_body_ranges_exact": true,
+      "functions_json_sha256": "fe115394d969cd909ae4caa78d877d1197e5842da648968592872eed805f6120",
+      "filtered_tree_sha256": "1ca87629520c049e73d0fe388ed37a7b6da6e13807a3c374949567b8c79b1c63",
+      "filtered_rust_bytes": 223673,
+      "full_rust_bytes": 12464156,
+      "selected_tree_identical_on_repeat": true,
+      "repeat_mtimes_identical": true,
+      "actual_log_sha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "qjs.wasm": {
+      "wasm_sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2",
+      "selected_exports_original_indices": {
+        "JS_NewNull": 37,
+        "JS_NewUndefined": 38,
+        "QJS_IsUndefined": 51,
+        "QJS_IsNull": 66,
+        "QJS_IsNumber": 63,
+        "QJS_IsBool": 65,
+        "QJS_NewInt32": 79,
+        "QJS_NewFloat64": 82,
+        "QJS_NewBool": 88
+      },
+      "full_function_exports": 109,
+      "excluded_function_exports": 100,
+      "import_function_count": 27,
+      "code_body_count": 1288,
+      "retained_body_count": 9,
+      "omitted_body_count": 1279,
+      "dedup_alias_count": 0,
+      "alias_source_body_bytes_identical": true,
+      "all_debug_body_ranges_exact": true,
+      "functions_json_sha256": "be978e574e6959024deee7182cc5521a6c0e84f3395e433683111ba8d1345749",
+      "filtered_tree_sha256": "2ae1ddac62bf1aa724de684709c6f662dff19fc62c4e452a1d4540923ea63018",
+      "filtered_rust_bytes": 220754,
+      "full_rust_bytes": 12453150,
+      "selected_tree_identical_on_repeat": true,
+      "repeat_mtimes_identical": true,
+      "actual_log_sha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "graphviz.wasm": {
+      "wasm_sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e",
+      "selected_exports_original_indices": {
+        "line_intersect": 557,
+        "color_rgb_init": 1047,
+        "RGB2XYZ": 1048
+      },
+      "full_function_exports": 2594,
+      "excluded_function_exports": 2591,
+      "import_function_count": 111,
+      "code_body_count": 3300,
+      "retained_body_count": 9,
+      "omitted_body_count": 3291,
+      "dedup_alias_count": 0,
+      "alias_source_body_bytes_identical": true,
+      "all_debug_body_ranges_exact": true,
+      "functions_json_sha256": "13d071b9c44b8ef629039fee143c51e3033c5e35c1cd23afe2c22d0119db3ddf",
+      "filtered_tree_sha256": "87b7f6236640e8ce53416c84429537b77e43d8f19ed7ba6517c92105e7a4b2c3",
+      "filtered_rust_bytes": 311986,
+      "full_rust_bytes": 14345149,
+      "selected_tree_identical_on_repeat": true,
+      "repeat_mtimes_identical": true,
+      "actual_log_sha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "sqlite3.wasm": {
+      "wasm_sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5",
+      "selected_exports_original_indices": {
+        "sqlite3_libversion_number": 491,
+        "sqlite3_stricmp": 116,
+        "sqlite3_keyword_check": 486
+      },
+      "full_function_exports": 268,
+      "excluded_function_exports": 265,
+      "import_function_count": 36,
+      "code_body_count": 2742,
+      "retained_body_count": 7,
+      "omitted_body_count": 2735,
+      "dedup_alias_count": 0,
+      "alias_source_body_bytes_identical": true,
+      "all_debug_body_ranges_exact": true,
+      "functions_json_sha256": "1565454bac73083e922e105f8a80e726c808d06b993e25488be5b0b1d175304b",
+      "filtered_tree_sha256": "747c10385618853348d50fc418cfd94c8eef3c51d3a12abebec02eb63fe79458",
+      "filtered_rust_bytes": 257709,
+      "full_rust_bytes": 10423373,
+      "selected_tree_identical_on_repeat": true,
+      "repeat_mtimes_identical": true,
+      "actual_log_sha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    },
+    "lua.wasm": {
+      "wasm_sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8",
+      "selected_exports_original_indices": {
+        "_llvm_bswap_i32": 787,
+        "_memcpy": 791,
+        "_memset": 792
+      },
+      "full_function_exports": 28,
+      "excluded_function_exports": 25,
+      "import_function_count": 51,
+      "code_body_count": 755,
+      "retained_body_count": 3,
+      "omitted_body_count": 752,
+      "dedup_alias_count": 0,
+      "alias_source_body_bytes_identical": true,
+      "all_debug_body_ranges_exact": true,
+      "functions_json_sha256": "631030c93544bc4069a7cb63b816df4441188579dfaf0722a9ac78f9ecb4a579",
+      "filtered_tree_sha256": "a46d093f4774bac01312b4a0535d423c6bfb9fdd9219a77671b7e40b8f9abef7",
+      "filtered_rust_bytes": 225314,
+      "full_rust_bytes": 4939563,
+      "selected_tree_identical_on_repeat": true,
+      "repeat_mtimes_identical": true,
+      "actual_log_sha256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ]
+    }
+  },
+  "negative_control": {
+    "exit": 1,
+    "missing_export": "__igata_nonexistent_test_export__",
+    "prior_tree_unchanged": true,
+    "prior_mtimes_unchanged": true,
+    "log_sha256": "8483f7edbd67442385d650d21265ea2fd148e3af595d69d02e75d05ff73eff88"
+  },
+  "actual_filtered_runs": 10,
+  "corrected_raw_receipt_sha256": "53900a665f87f1d412a097d99c2df10a17fa99d1880a38879249878ffe7edd5e",
+  "corrected_checker_sha256": "c8a9a2a66051a052f8f6e6ffe58249443e0345cedf293c958779a25ff31d213c",
+  "alias_checker_sha256": "f7fd21aa1f74505eb1445aa473c42bf6eefe14878ba3f55c15578a8fb8f2bb76",
+  "alias_fixture": {
+    "status": "verified_actual_distinct_export_indices_shared_body_alias",
+    "input_wasm_sha256": "8ba3b8261aa56b37ecd4fa401360ce3af1fe10e3c77c2f008e28b395d1d73ec7",
+    "debug_map_sha256": "748b6e128c457adaf3bb58c5a7cd99c1e2c30e88fe0c25e629cc72b6713f454a",
+    "compiler_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+    "export_indices": {
+      "CmpAlpha": 0,
+      "CmpBeta": 2
+    },
+    "canonical_emitted_index": 0,
+    "source_body_ranges": {
+      "0": [
+        87,
+        94
+      ],
+      "2": [
+        101,
+        108
+      ]
+    },
+    "body_sha256": "5dd790b7cc65da72d1e148e24ddc555df6672e59b1ac33b9f95cbcf57cb8c585",
+    "other_bodies_omitted": 2,
+    "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "exit": 0
+  },
+  "execution_resource": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 0.50598112499938,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4678012928,
+    "min_ram_available": 8695607296,
+    "max_scratch_bytes": 3010560
+  },
+  "alias_execution_resource": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 0.5066909939996549,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4677783552,
+    "min_ram_available": 8729018368,
+    "max_scratch_bytes": 3239936
+  },
+  "initial_harness_failure": {
+    "exit": 1,
+    "reason": "manual entry spelling JS_NewInt32 did not match pinned original QJS_NewInt32. No QJS compiler invoked. MPY independent offset and repeated tree checks actually passed. Corrected harness reads all entry sets from the original pinned machine-readable historical receipt.",
+    "initial_partial_receipt_sha256": "45bc91b6d53956bebc11ae2b664d66a7d57f444b4d7f6655af0459a24cdf481b",
+    "initial_log_sha256": "2bd2db6c4232a16c326becde4ad93b0f8dbb7f9fbac0f9b92670ded027dbc849",
+    "initial_checker_sha256": "9c8bdf0125da302d899bacd3eb7b2bdfcb4278f6805111a25d1a12e2d9e038ec"
+  },
+  "unknown_entry_actual_error": "igata: unknown entry \"__igata_nonexistent_test_export__\""
+}

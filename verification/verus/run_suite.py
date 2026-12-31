@@ -29,6 +29,7 @@ ARTIFACTS = {
     'verify_chain.py': ('chain', 'compiler', 'check_ordinary_chain.py', []),
     'verify_i32.py': ('i32', 'compiler', 'check_ordinary_i32.py', []),
     'verify_i64.py': ('i64', 'compiler', 'check_ordinary_i64.py', []),
+    'verify_float_reinterpret.py': ('float-reinterpret', 'compiler', 'check_ordinary_float_reinterpret.py', []),
     'verify_division.py': ('integer-division', 'compiler', 'check_ordinary_division.py', []),
     'verify_compare_convert.py': ('compare-convert', 'compiler', 'check_ordinary_compare_convert.py', []),
     'verify_typed_scalar_demo.py': ('typed-scalar', 'compiler', 'check_ordinary_typed_scalar.py', []),
@@ -42,6 +43,7 @@ ARTIFACTS = {
     'verify_optimizer_take_bridge.py': ('optimizer-take-bridge', 'predicate', None, []),
     'verify_optimizer_emit_push.py': ('optimizer-emit-push', 'predicate', None, []),
     'verify_optimizer_resolve.py': ('optimizer-resolve', 'predicate', None, []),
+    'verify_optimizer_terminal.py': ('optimizer-terminal', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
@@ -192,6 +194,37 @@ def check_typed_scalar_sidecar_receipt(doc: dict, source_receipt_sha: str) -> bo
         return False
 
 
+def check_float_reinterpret_receipt(doc: dict) -> bool:
+    try:
+        names = ('f32_to_i32','i32_to_f32','f64_to_i64','i64_to_f64')
+        if not (doc['status'] == 'verified_actual_float_reinterpret'
+                and doc['source_export']['exit'] == 0 and doc['source_export']['verified'] == 307
+                and doc['source_export']['errors'] == 0
+                and set(doc['source_hashes']) == {'wasm_semantics.rs','wasm_memory_state.rs','wasm_call_semantics.rs',
+                    'wasm_indirect_calls.rs','wasm_table_state.rs','wasm_atomic_semantics.rs','wasm_float_bits.rs'}
+                and all(sha((VERIFICATION/n).read_bytes()) == h for n,h in doc['source_hashes'].items())
+                and set(doc['binding_negative_controls']) == {'extra_dispatcher','wrong_export','wrong_target','wrong_typed_wrapper'}
+                and set(doc['operators']) == set(names)):
+            return False
+        for index,name in enumerate(names):
+            op = doc['operators'][name]
+            results = op['results']
+            p = results['positive']
+            if not (op['index'] == index and set(results) == {'positive','wrong_value','wrong_fuel'}
+                    and set(op['candidates']) == set(results) and len(set(op['candidates'].values())) == 3
+                    and p['exit'] == 0 and p['errors'] == 0 and p['verified'] >= 7 and not p['diagnostics']):
+                return False
+            for case,marker in [('wrong_value','partial_slots(entry,x@)'),('wrong_fuel','rt.limits.fuel==entry_fuel-2')]:
+                x = results[case]
+                if not (x['exit'] == 1 and x['errors'] == 1 and x['verified'] == p['verified'] - 1
+                        and x['diagnostics'] == ['invariant not satisfied at end of loop body']
+                        and x['expected_diagnostic'] == ['invariant not satisfied at end of loop body',marker,1]):
+                    return False
+        return True
+    except (KeyError,ValueError,TypeError,AttributeError,OSError):
+        return False
+
+
 def check_i32_extra_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
     try:
         names = ('sub','or','xor','rotr','shl','shr_u','shr_s')
@@ -226,6 +259,25 @@ def check_i32_extra_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
                     return False
         return True
     except (KeyError,ValueError,TypeError,AttributeError,IndexError):
+        return False
+
+
+def check_optimizer_terminal_receipt(doc: dict) -> bool:
+    try:
+        cases = doc['cases']
+        counts = {'positive':(178,0,0),'same_wrong_zero':(177,1,1),
+                  'same_wrong_pass':(177,1,1),'literal_models_negative':(186,8,8)}
+        return (doc['status']=='verified_exact_equal_source_match_and_independent_literal_rule_model'
+                and doc['source_sha256']==sha((ROOT/'src/lower/expressions.rs').read_bytes())
+                and doc['semantics_sha256']==sha((VERIFICATION/'wasm_semantics.rs').read_bytes())
+                and doc['actual_literal_verus_status']=='unsupported_or_pattern_with_match_guard_not_verified'
+                and set(cases)==set(counts)
+                and doc['positive_verified']==178 and doc['negative_exact_same_cases']==2
+                and doc['negative_independent_literal_cases']==8
+                and all(cases[k]['verification']=={'verified':n,'errors':errors,'exit':int(errors!=0)}
+                        and len(cases[k]['intended_postconditions'])==intended
+                        and not cases[k]['other_errors'] for k,(n,errors,intended) in counts.items()))
+    except (KeyError,ValueError,TypeError,AttributeError,OSError):
         return False
 
 
@@ -507,6 +559,14 @@ def proof_suite(args: argparse.Namespace) -> int:
                 ok = artifact_version_matches(doc, implementation)
                 if not ok:
                     reason = 'artifact receipt missing expected pinned verifier or proof toolchain'
+                elif case == 'float-reinterpret':
+                    ok = check_float_reinterpret_receipt(doc)
+                    if not ok:
+                        reason = 'exact independent float source or actual reinterpret controls mismatch'
+                elif case == 'optimizer-terminal':
+                    ok = check_optimizer_terminal_receipt(doc)
+                    if not ok:
+                        reason = 'exact terminal equal-source match or conditional independent literal rule receipt mismatch'
                 elif case == 'optimizer-resolve':
                     ok = check_optimizer_resolve_receipt(doc)
                     if not ok:
@@ -864,6 +924,17 @@ def ordinary_suite(args: argparse.Namespace) -> int:
                                  out / (case + '.ordinary.log'), args.artifact_timeout)
             evidence = directory / 'ordinary-evidence.json'
             ok = code == 0 and evidence.is_file()
+            if ok and case == 'float-reinterpret':
+                try:
+                    doc = json.loads(evidence.read_text())
+                    proof = json.loads((directory/'evidence.json').read_text())
+                    ok = (doc['exit']==0 and doc['total_cases']==864
+                          and doc['cases']=={name:216 for name in proof['operators']}
+                          and doc['ordinary_tree_packages']==['float-reinterpret-consumer','igata-guest']
+                          and doc['ordinary_generated_hashes']==proof['ordinary_generated_hashes']
+                          and doc['raw_and_typed_native_apis'] is True and doc['nan_payload_and_signed_zero'] is True)
+                except (ValueError,TypeError,KeyError,OSError):
+                    ok=False
             receipt['cases'][case] = {'status': 'pass' if ok else 'fail', 'exit': code,
                                      'log_sha256': sha(text.encode())}
             if evidence.is_file():

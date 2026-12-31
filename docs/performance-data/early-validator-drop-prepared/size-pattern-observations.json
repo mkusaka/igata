@@ -1,0 +1,366 @@
+{
+  "compiler_binary_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+  "compiler_build_revision": "611ac5bbb2ac7c6eb39e382db68a9971f06a4a8f87f0b3bbab6f88d885fa7d56",
+  "fixtures": {
+    "graphviz": {
+      "adjacent_pc_then_tick": {
+        "count": 0,
+        "matched_bytes": 0
+      },
+      "adjacent_tick_then_pc": {
+        "count": 9030,
+        "matched_bytes": 171246
+      },
+      "input_bytes": 1507296,
+      "input_sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e",
+      "long_term_source_reduction_bytes": 0,
+      "other_rs_bytes": 921187,
+      "part_count": 26,
+      "part_rs_bytes": 13423962,
+      "patterns": {
+        "constant_slots_metadata": {
+          "count": 3300,
+          "matched_bytes": 66344
+        },
+        "dispatch_arm_numeric_prefix": {
+          "count": 63269,
+          "matched_bytes": 361941
+        },
+        "dispatch_numeric_arm_with_tick": {
+          "count": 60368,
+          "matched_bytes": 1086320
+        },
+        "dispatch_tail_literal": {
+          "count": 3123,
+          "matched_bytes": 109305
+        },
+        "fragment_function_prefix": {
+          "count": 604,
+          "matched_bytes": 9671
+        },
+        "pc_match_prefix": {
+          "count": 3727,
+          "matched_bytes": 52178
+        },
+        "pc_numeric_assignment": {
+          "count": 61712,
+          "matched_bytes": 430352
+        },
+        "ref_null_init_literal": {
+          "count": 0,
+          "matched_bytes": 0
+        },
+        "stack_length_check": {
+          "count": 3300,
+          "matched_bytes": 153033
+        },
+        "tick_numeric": {
+          "count": 74629,
+          "matched_bytes": 910235
+        },
+        "trap_return_literal": {
+          "count": 8890,
+          "matched_bytes": 264410
+        },
+        "u64_index": {
+          "count": 595053,
+          "matched_bytes": 2710763
+        },
+        "wide_index": {
+          "count": 1021,
+          "matched_bytes": 5550
+        }
+      },
+      "rs_total_bytes": 14345149
+    },
+    "lua": {
+      "adjacent_pc_then_tick": {
+        "count": 0,
+        "matched_bytes": 0
+      },
+      "adjacent_tick_then_pc": {
+        "count": 4379,
+        "matched_bytes": 83857
+      },
+      "input_bytes": 520025,
+      "input_sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8",
+      "long_term_source_reduction_bytes": 0,
+      "other_rs_bytes": 233571,
+      "part_count": 6,
+      "part_rs_bytes": 4705992,
+      "patterns": {
+        "constant_slots_metadata": {
+          "count": 749,
+          "matched_bytes": 14887
+        },
+        "dispatch_arm_numeric_prefix": {
+          "count": 24929,
+          "matched_bytes": 149716
+        },
+        "dispatch_numeric_arm_with_tick": {
+          "count": 23685,
+          "matched_bytes": 435118
+        },
+        "dispatch_tail_literal": {
+          "count": 690,
+          "matched_bytes": 24150
+        },
+        "fragment_function_prefix": {
+          "count": 343,
+          "matched_bytes": 5564
+        },
+        "pc_match_prefix": {
+          "count": 1033,
+          "matched_bytes": 14462
+        },
+        "pc_numeric_assignment": {
+          "count": 23929,
+          "matched_bytes": 173574
+        },
+        "ref_null_init_literal": {
+          "count": 0,
+          "matched_bytes": 0
+        },
+        "stack_length_check": {
+          "count": 749,
+          "matched_bytes": 35159
+        },
+        "tick_numeric": {
+          "count": 26543,
+          "matched_bytes": 326101
+        },
+        "trap_return_literal": {
+          "count": 3210,
+          "matched_bytes": 94588
+        },
+        "u64_index": {
+          "count": 209585,
+          "matched_bytes": 1136263
+        },
+        "wide_index": {
+          "count": 1480,
+          "matched_bytes": 8868
+        }
+      },
+      "rs_total_bytes": 4939563
+    },
+    "mpy": {
+      "adjacent_pc_then_tick": {
+        "count": 0,
+        "matched_bytes": 0
+      },
+      "adjacent_tick_then_pc": {
+        "count": 9495,
+        "matched_bytes": 182732
+      },
+      "input_bytes": 1117330,
+      "input_sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4",
+      "long_term_source_reduction_bytes": 1290856,
+      "other_rs_bytes": 264466,
+      "part_count": 12,
+      "part_rs_bytes": 12199690,
+      "patterns": {
+        "constant_slots_metadata": {
+          "count": 1447,
+          "matched_bytes": 29246
+        },
+        "dispatch_arm_numeric_prefix": {
+          "count": 50934,
+          "matched_bytes": 305825
+        },
+        "dispatch_numeric_arm_with_tick": {
+          "count": 49963,
+          "matched_bytes": 912645
+        },
+        "dispatch_tail_literal": {
+          "count": 1292,
+          "matched_bytes": 45220
+        },
+        "fragment_function_prefix": {
+          "count": 713,
+          "matched_bytes": 11377
+        },
+        "pc_match_prefix": {
+          "count": 2005,
+          "matched_bytes": 28070
+        },
+        "pc_numeric_assignment": {
+          "count": 65505,
+          "matched_bytes": 465648
+        },
+        "ref_null_init_literal": {
+          "count": 0,
+          "matched_bytes": 0
+        },
+        "stack_length_check": {
+          "count": 1447,
+          "matched_bytes": 67843
+        },
+        "tick_numeric": {
+          "count": 63297,
+          "matched_bytes": 775222
+        },
+        "trap_return_literal": {
+          "count": 6799,
+          "matched_bytes": 200065
+        },
+        "u64_index": {
+          "count": 532639,
+          "matched_bytes": 2752015
+        },
+        "wide_index": {
+          "count": 30789,
+          "matched_bytes": 192636
+        }
+      },
+      "rs_total_bytes": 12464156
+    },
+    "qjs": {
+      "adjacent_pc_then_tick": {
+        "count": 0,
+        "matched_bytes": 0
+      },
+      "adjacent_tick_then_pc": {
+        "count": 7366,
+        "matched_bytes": 141818
+      },
+      "input_bytes": 1151919,
+      "input_sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2",
+      "long_term_source_reduction_bytes": 933960,
+      "other_rs_bytes": 262990,
+      "part_count": 13,
+      "part_rs_bytes": 12190160,
+      "patterns": {
+        "constant_slots_metadata": {
+          "count": 1288,
+          "matched_bytes": 25572
+        },
+        "dispatch_arm_numeric_prefix": {
+          "count": 55900,
+          "matched_bytes": 341485
+        },
+        "dispatch_numeric_arm_with_tick": {
+          "count": 52522,
+          "matched_bytes": 970174
+        },
+        "dispatch_tail_literal": {
+          "count": 1165,
+          "matched_bytes": 40775
+        },
+        "fragment_function_prefix": {
+          "count": 734,
+          "matched_bytes": 11964
+        },
+        "pc_match_prefix": {
+          "count": 1899,
+          "matched_bytes": 26586
+        },
+        "pc_numeric_assignment": {
+          "count": 68867,
+          "matched_bytes": 503330
+        },
+        "ref_null_init_literal": {
+          "count": 0,
+          "matched_bytes": 0
+        },
+        "stack_length_check": {
+          "count": 1288,
+          "matched_bytes": 60106
+        },
+        "tick_numeric": {
+          "count": 65179,
+          "matched_bytes": 798136
+        },
+        "trap_return_literal": {
+          "count": 3501,
+          "matched_bytes": 104105
+        },
+        "u64_index": {
+          "count": 513821,
+          "matched_bytes": 2325951
+        },
+        "wide_index": {
+          "count": 575,
+          "matched_bytes": 3192
+        }
+      },
+      "rs_total_bytes": 12453150
+    },
+    "sqlite3": {
+      "adjacent_pc_then_tick": {
+        "count": 0,
+        "matched_bytes": 0
+      },
+      "adjacent_tick_then_pc": {
+        "count": 5814,
+        "matched_bytes": 110012
+      },
+      "input_bytes": 909466,
+      "input_sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5",
+      "long_term_source_reduction_bytes": 1328713,
+      "other_rs_bytes": 372342,
+      "part_count": 22,
+      "part_rs_bytes": 10051031,
+      "patterns": {
+        "constant_slots_metadata": {
+          "count": 2686,
+          "matched_bytes": 53786
+        },
+        "dispatch_arm_numeric_prefix": {
+          "count": 49588,
+          "matched_bytes": 286294
+        },
+        "dispatch_numeric_arm_with_tick": {
+          "count": 47686,
+          "matched_bytes": 857816
+        },
+        "dispatch_tail_literal": {
+          "count": 2593,
+          "matched_bytes": 90755
+        },
+        "fragment_function_prefix": {
+          "count": 435,
+          "matched_bytes": 7073
+        },
+        "pc_match_prefix": {
+          "count": 3028,
+          "matched_bytes": 42392
+        },
+        "pc_numeric_assignment": {
+          "count": 52089,
+          "matched_bytes": 365244
+        },
+        "ref_null_init_literal": {
+          "count": 0,
+          "matched_bytes": 0
+        },
+        "stack_length_check": {
+          "count": 2686,
+          "matched_bytes": 124633
+        },
+        "tick_numeric": {
+          "count": 60262,
+          "matched_bytes": 733453
+        },
+        "trap_return_literal": {
+          "count": 5865,
+          "matched_bytes": 175457
+        },
+        "u64_index": {
+          "count": 429432,
+          "matched_bytes": 1911345
+        },
+        "wide_index": {
+          "count": 762,
+          "matched_bytes": 4085
+        }
+      },
+      "rs_total_bytes": 10423373
+    }
+  },
+  "kind": "read-only aggregate of actual already-existing C09 full-module deterministic generated Rust source; NOT timed benchmark, no regeneration",
+  "limitations": "literal syntactic regex matches in part*.rs only; patterns can overlap; byte lengths neither actually removable nor semantic categories; do not add overlapping counts or remove mandatory checks/fuel/trap",
+  "remote_revision": "e95cd273f833615012e6ba032828c0862a316118bcbeb837a4a10adcdfaa4194",
+  "root_receipt_sha256": "b6922172fc7f27ce964284308adefda7b20b0bc1648a32241bdfc2b4fd05b4f5",
+  "verified_local_tree": "795d4a459025ba3a28a8171efd0c3914dfcad3914e831de59ac46dea2c6fc557"
+}

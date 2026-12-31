@@ -1,3 +1,4 @@
+# Guard-only retry of run 53002826714: transient live du ENOENT resampling, fail-closed cleanup and stable final sample; unchanged diagnostic.
 # Observation-only retry of run 53000644351: compact child assertion receipt; same pins, seed, checks and bounds.
 # INERT TEMPLATE: only the integrator may register this as
 # .github/workflows/performance-reservation.yml and request one run.
@@ -82,3 +83,10 @@ jobs:
           path: ${{ runner.temp }}/igata-reservation-evidence/
           if-no-files-found: warn
           retention-days: 7
+      - name: Print compact numeric diagnostic receipt after complete uploaded evidence
+        if: ${{ success() && steps.artifact.outputs.allowed == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/experiment/docs/performance-data/b35701a0/reservation-hosted-plan"
+          PYTHONDONTWRITEBYTECODE=1 python3 "$material/success-report.py" "$RUNNER_TEMP/igata-reservation-evidence"

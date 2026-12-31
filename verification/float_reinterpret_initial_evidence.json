@@ -1,0 +1,323 @@
+{
+  "status": "verified_actual_float_reinterpret_and_ordinary",
+  "proof": {
+    "status": "verified_actual_float_reinterpret",
+    "scope": "actual four reinterpret dispatchers with typed source FloatBits transition and wrong-width rejection, exact raw result/frame/fuel and core store; native linked execution refinement not asserted",
+    "input_wat_sha256": "3b3a8e519e304597b42d6caa688f2d0531f0a017e4a5cd7f20225d95771e287b",
+    "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "source_hashes": {
+      "wasm_atomic_semantics.rs": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81",
+      "wasm_table_state.rs": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925",
+      "wasm_indirect_calls.rs": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2",
+      "wasm_call_semantics.rs": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7",
+      "wasm_memory_state.rs": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1",
+      "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+      "wasm_float_bits.rs": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "source_receipt_sha256": "8d119a2708413abf0fecf1ce66ebc94390bb96ac7b75ac38074582f587175a71",
+    "source_export": {
+      "exit": 0,
+      "verified": 307,
+      "errors": 0,
+      "log_sha256": "882324e6e7663fb65c881b4da560aff8d402da4873650cdc355c5f8f4a323b4d"
+    },
+    "source_artifacts": {
+      "float_bits_spec.vir": "5f633cd6f5f1ce3f541147634673cc77b8a6da923f225471cfe2a9cc5994ff47",
+      "libfloat_bits_spec.rlib": "6b8be20ffd75dff2409dd851e6f6a070289bd5d12e01224f3e9e2abf0abcdf74"
+    },
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "55a16dc69eaa8127de6ca5e4e122a5294de41763f5b41e35d6a86bf67e287a54",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "7e5affb42f3e3963f0bd4b54ff10ca5a0fbbfdaf3ca46a4c4e3df7f86ffb6b45",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+    "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+    "binding_negative_controls": [
+      "extra_dispatcher",
+      "wrong_export",
+      "wrong_target",
+      "wrong_typed_wrapper"
+    ],
+    "operators": {
+      "f32_to_i32": {
+        "index": 0,
+        "func": "Func::scalar(1,1,2,Some(f0)),",
+        "typed_wrapper_sha256": "f9b229a48201ac22253d15f5039de5caa7e873f55455aad8e3b635c4ab10f9d6",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85",
+        "candidates": {
+          "positive": "626ea61b9fc49b13689e92a6d5b552b4ad66be35e24a3123155988ba50d3fbb4",
+          "wrong_value": "1edf60b8d31b18c47897e9e096508ff916977fee4d44156ececa61603e70fe0f",
+          "wrong_fuel": "1009a6b0c1d2415a26baf4fb2e38c2e85c8ca8f08190e4acfdcca933b79e4af0"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "bf5ede456b690e4a38ead5b2a74b524dd08d11bc85ac16ae4af588cbdf1460ad"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "d98aafe51827118248ea6ac9fde13dac61871b88611a2280d501de6d6e6a5d6b"
+          }
+        }
+      },
+      "i32_to_f32": {
+        "index": 1,
+        "func": "Func::scalar(1,1,2,Some(f1)),",
+        "typed_wrapper_sha256": "be2f6a008dfa8e331393d8a663c390a2f24caea0da29ff7a06793068781ea1da",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85",
+        "candidates": {
+          "positive": "9fcac8ca63ccbb82b161ac539eb0ff0d8633fa890b956980d913d8dd016313ce",
+          "wrong_value": "39e7511108abb0826b6decf3794b071dbf5257a0aa2b1caa84e6c09a12c545cc",
+          "wrong_fuel": "4c2657132395c3b16702f086ace6e986a5477ff729b38534455bb313c07a5895"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "bf5ede456b690e4a38ead5b2a74b524dd08d11bc85ac16ae4af588cbdf1460ad"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "d98aafe51827118248ea6ac9fde13dac61871b88611a2280d501de6d6e6a5d6b"
+          }
+        }
+      },
+      "f64_to_i64": {
+        "index": 2,
+        "func": "Func::scalar(1,1,2,Some(f2)),",
+        "typed_wrapper_sha256": "615528256a7f4db5f3f69a596447dd0727b0fe83b6853ece4257eadc20415233",
+        "actual_dispatch_sha256": "1ae1b178ca51a4f7f894823f141d2a528288e5b6d48b61895961e52591656112",
+        "candidates": {
+          "positive": "27365ab67be6a8ee915f92d9c2d8bd5152cbadafd4810d531a94597ab6eca064",
+          "wrong_value": "4382855bcf1171096430e3265e37dbd0290fb34db16009c9ffb61c163287908e",
+          "wrong_fuel": "e9e3451ed0dc40d56703183a4b4cc48c240c917f094d33bf04275920b67d14bc"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "60ba15f296fb394d40477effccdb19e14a9a5b8844cb215cc16e23bc4e7e7487"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "952c14056f1217253cc49ff68e86ba1f774696e88d3625e5cc37892d6e68ba84"
+          }
+        }
+      },
+      "i64_to_f64": {
+        "index": 3,
+        "func": "Func::scalar(1,1,2,Some(f3)),",
+        "typed_wrapper_sha256": "b65f5d65a93c1db10bae409f7b8ef06ab572ed599cb21f59b0265e5fa21fe5c8",
+        "actual_dispatch_sha256": "1ae1b178ca51a4f7f894823f141d2a528288e5b6d48b61895961e52591656112",
+        "candidates": {
+          "positive": "eac34cb61c4058a3d41456d12f0d7ad18225b60c31c645ba6123be4d646c7d56",
+          "wrong_value": "f70df87398dd4a7fc46b5892e7b48fb89ceaf472ccc58b79161523b7fa3fc6ff",
+          "wrong_fuel": "f448a675d593c6b3c7cb9f04f3de056e52c2974dd77b9d8c8142f4548fc661a6"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "60ba15f296fb394d40477effccdb19e14a9a5b8844cb215cc16e23bc4e7e7487"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "952c14056f1217253cc49ff68e86ba1f774696e88d3625e5cc37892d6e68ba84"
+          }
+        }
+      }
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+  },
+  "ordinary": {
+    "exit": 0,
+    "cases": {
+      "f32_to_i32": 216,
+      "i32_to_f32": 216,
+      "f64_to_i64": 216,
+      "i64_to_f64": 216
+    },
+    "total_cases": 864,
+    "ordinary_tree_packages": [
+      "float-reinterpret-consumer",
+      "igata-guest"
+    ],
+    "raw_and_typed_native_apis": true,
+    "nan_payload_and_signed_zero": true,
+    "ordinary_log_sha256": "b5626f985feda6a4788e949606b8c613857d8c8cbe6d2dab9d3219564e4ef668",
+    "ordinary_tree_sha256": "ff7ca54c1524b85ec4a2f472b6899151261ddf9cba0b7c2a9f03c18dcb676c67",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "55a16dc69eaa8127de6ca5e4e122a5294de41763f5b41e35d6a86bf67e287a54",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "7e5affb42f3e3963f0bd4b54ff10ca5a0fbbfdaf3ca46a4c4e3df7f86ffb6b45",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "consumer_manifest_sha256": "b56875a058a9c8d8e2de7f14327d8d9f925c9acb5d0bb644ac79fd3b7e9b5db6",
+    "consumer_lock_sha256": "b26434f1f20be99bfb90c6b2c1b2b176ff9119c5663a7b14bd8588d77fc08ffd",
+    "consumer_source_sha256": "51c0ffc278771fbadeb82e1ddcfb214248fb03a4dda0c05278dc50ee3f4a564c"
+  },
+  "independent_export": {
+    "exit": 0,
+    "verified": 307,
+    "errors": 0,
+    "log_sha256": "882324e6e7663fb65c881b4da560aff8d402da4873650cdc355c5f8f4a323b4d",
+    "artifacts": {
+      "float_bits_spec.vir": "5f633cd6f5f1ce3f541147634673cc77b8a6da923f225471cfe2a9cc5994ff47",
+      "libfloat_bits_spec.rlib": "6b8be20ffd75dff2409dd851e6f6a070289bd5d12e01224f3e9e2abf0abcdf74"
+    },
+    "resource_sample_sha256": "bc3902735cc121fd169765e5fbf21e3f6ff10a0785765f64666c7da340c2cc8f"
+  },
+  "receipt_hashes": {
+    "proof": "c96d760b537d1a258b1d0138dfff226f98306d409b8b1fecc6ffb5e5d26a3e4d",
+    "ordinary": "e5022e0dbb09476fd2035c0676803806b0b819f987340ba9e535d8e37f9ef277",
+    "source_export": "044c74ad5a5182023c2aa8030283f941d66139b97c8fee1f9ffd797b3094b6ee"
+  },
+  "scripts": {
+    "verify_float_reinterpret.py": "3da2bbd68a4d7f859adcf029115602b1b19793fd7de362f1473b4ee2e9a190c6",
+    "check_ordinary_float_reinterpret.py": "42d0c1a88c34aebba37fb281a996b54b58cef50876349a1465be6da818440ff4"
+  },
+  "resource_guards": {
+    "source_export": {
+      "sample_log_sha256": "bc3902735cc121fd169765e5fbf21e3f6ff10a0785765f64666c7da340c2cc8f",
+      "samples": 59,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4702064640,
+      "min_ram_avail": 8227495936,
+      "max_observed_scratch_bytes": 11764462
+    },
+    "actual_proof": {
+      "sample_log_sha256": "af094f376b3a9559c8c7054d0d3e180adc0ade6ff8fda03379933617e97cd3b3",
+      "samples": 38,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4699590656,
+      "min_ram_avail": 8314040320,
+      "max_observed_scratch_bytes": 13569861
+    },
+    "ordinary": {
+      "sample_log_sha256": "5a5adc3872209090db4d791bae61fca897264778dc531bbb2809722088a88573",
+      "samples": 5,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4683395072,
+      "min_ram_avail": 8631549952,
+      "max_observed_scratch_bytes": 19574889
+    }
+  },
+  "wrong_source_type_theorems": 4,
+  "negative_binding_rejections": 4,
+  "intended_negative_verifier_rejections": 8,
+  "scope_exclusions": [
+    "per-artifact reinterpret proof only; exact host polling/link/Instance and full compiler refinement open",
+    "native arithmetic, abs, neg, copysign and NaN result rules beyond reinterpret are distinct unproved actual-artifact obligations"
+  ]
+}
