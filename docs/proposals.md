@@ -45,6 +45,16 @@ remain eligible for deduplication and ordinary constant folding.
 
 ## Core module linking
 
+Use [link-dylink](dylink.md) for a closed group of position-independent
+C libraries carrying dylink.0 metadata. The linker resolves the dependency
+graph and emits a core module for the ordinary Rust backend.
+
+`link_core_store` defers starts and segment application when a host needs
+to interleave execution with instantiation. The host calls returned
+initializers exactly once in order. Runtime size guards precede writes.
+The [growth and trapping start tests](../tests/core_link.rs) exercise
+partial initialization and import identity.
+
 Enable `components` and call `igata::component::link_core(&[("source", &bytes)], &consumer)`.
 Providers can import earlier providers. The result exposes the final
 module's exports and retains the identity of re-exported memories, tables,

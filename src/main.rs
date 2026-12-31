@@ -40,9 +40,54 @@ fn link_component(args: &[String]) -> Result<(), String> {
     fs::write(output, bound).map_err(|e| e.to_string())
 }
 
+#[cfg(feature = "components")]
+fn link_dylink(args: &[String]) -> Result<(), String> {
+    let mut layout = igata::dylink::Layout::default();
+    let mut output = None;
+    let mut libraries = vec![args.first().ok_or("expected ROOT=FILE")?];
+    let mut args = args[1..].iter();
+    while let Some(key) = args.next() {
+        let value = args
+            .next()
+            .ok_or_else(|| format!("missing value for {key}"))?;
+        let count = || value.parse().map_err(|_| format!("invalid size for {key}"));
+        match key.as_str() {
+            "-o" | "--output" if output.is_none() => output = Some(value),
+            "--library" => libraries.push(value),
+            "--stack-bytes" => layout.stack_bytes = count()?,
+            "--heap-bytes" => layout.heap_bytes = count()?,
+            "--spare-table-entries" => layout.spare_table_entries = count()?,
+            _ => return Err(format!("unexpected link-dylink option {key}")),
+        }
+    }
+    let output = output.ok_or("expected -o OUTPUT")?;
+    let mut inputs = Vec::new();
+    for library in libraries {
+        let (name, file) = library
+            .split_once('=')
+            .filter(|(name, path)| !name.is_empty() && !path.is_empty())
+            .ok_or("expected NAME=FILE")?;
+        let data = std::fs::read(file).map_err(|e| e.to_string())?;
+        inputs.push((
+            name,
+            wat::parse_bytes(&data)
+                .map_err(|e| e.to_string())?
+                .into_owned(),
+        ));
+    }
+    let modules = inputs
+        .iter()
+        .map(|(name, bytes)| (*name, bytes.as_slice()))
+        .collect::<Vec<_>>();
+    let image = igata::dylink::link(modules[0].0, &modules, layout)?;
+    std::fs::write(output, image.wasm).map_err(|e| e.to_string())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        #[cfg(feature = "components")]
+        Some("link-dylink") => link_dylink(&args[1..]),
         Some("capi") => {
             let input = Path::new(args.get(1).ok_or("expected module")?);
             let dir = match &args[2..] {
@@ -157,6 +202,7 @@ fn run() -> Result<(), String> {
         None | Some("help" | "--help" | "-h") => {
             println!("igata compile INPUT [-o DIR] [--extract-core INDEX] [--entry EXPORT] [--forward-invoke NAME] [--jobs N] [--split N] [--split-crates N] [--profile balanced|speed|size|fast-build] [--debug-map] [--binary-draft flexible-vectors|stringref|type-imports|jit-interface] [--type-provider NAME=PROVIDER] [--wasm-profile full|core3|legacy-eh|threads-v1|scalar|deterministic] [--relaxed-dead-code] [--profile-funcs] [--hot-funcs FILE]
 igata capi INPUT [-o DIR]
+igata link-dylink ROOT=FILE [--library NAME=FILE] -o OUTPUT [--stack-bytes N] [--heap-bytes N] [--spare-table-entries N] (requires components)
 igata inspect INPUT
 igata reflect INPUT [--esm]
 igata wit INPUT (requires wit)

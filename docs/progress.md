@@ -469,3 +469,21 @@ from `unsigned short` to `unsigned long long` in fields, parameters and
 direct alias returns. A later alias in a C++ namespace did not change the
 earlier function's recorded return type. The compiler library and recipe
 suites passed 44 and 10 tests respectively.
+
+### Integrating the outstanding position-independent library changes
+
+The previously isolated changes `3b6b601` (closed-set library linking) and
+`3cb0d17` (per-agent TLS and stacks) were reconciled with `b0f955fe`
+without the old temporary runner workflows. On Linux x86-64 with Rust
+1.101.0, the combined source passed `cargo fmt --all --check`,
+`cargo clippy --locked --features components --all-targets -- -D warnings`,
+and `cargo test --locked --features components --test dylink -- --test-threads=1`
+(5 passed, 1 opt-in test). The opt-in `clang_position` test also passed
+with the WASI SDK 35 Clang. These are local checks, separate from the older
+isolated branch CI runs.
+
+See [the dynamic-linking limits](dylink.md), particularly raw agent forks,
+per-agent allocation lifetime and the supported closed set of modules.
+This is not a reproduction of the complete DuckDB/Emscripten host loader;
+executing its constructors, SQL and response cleanup in generated Rust
+remains open.
