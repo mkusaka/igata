@@ -1,0 +1,22 @@
+{
+  "status": "independent_exact_material_and_synthetic_validation_only_before_actual_G_R",
+  "manifest_sha256": "967c4c963c0834cf7f368ae62c3963dd47906010df5707658678fdd87beaf806",
+  "actual_synthetic_recheck": {
+    "generation_rows": 640,
+    "generation_pairs": 320,
+    "structural_cells": 32,
+    "standard_validator_sets": 64,
+    "runtime_pairs": 32,
+    "guest_builds": 12,
+    "filtered_workloads": 5,
+    "two_external_and_startup_windows": true,
+    "intended_reject_controls": 15,
+    "compact_lines": 57,
+    "synthetic_summary_sha256": "b4191d3d67d8ce6f5f9f164b39129d2c70f9ff2ec58364e3be67237069969956"
+  },
+  "candidate_actual_complete_residual_receipt_sha256": "5aa4c84c7d40aea5708086012550388bb7d86a68a045ab45fb561b55c8e59ad6",
+  "unchanged_guard_manifest_patch_and_prior_receipt": true,
+  "actual_perf_executed": false,
+  "candidate_adopted": false,
+  "scope": "exact normal benchmark G/R only; no Kani or new production source; P04 isolated polling not measured; completeness separate from threshold acceptance; A/A noise reported"
+}

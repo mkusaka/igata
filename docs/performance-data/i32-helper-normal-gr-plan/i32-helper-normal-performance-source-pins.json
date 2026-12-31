@@ -1,0 +1,146 @@
+{
+  "acceptance": {
+    "P01": [
+      3,
+      1.5
+    ],
+    "P02": [
+      1.5,
+      1
+    ],
+    "P03_us": [
+      1000,
+      100
+    ],
+    "P04_percent": [
+      20,
+      5
+    ],
+    "P05_MB_s": [
+      10,
+      100
+    ],
+    "P06_RSS_Wasm": [
+      20,
+      5
+    ],
+    "P07_raw_Rust_Wasm": [
+      30,
+      10
+    ],
+    "generator_paired_time_Lua_max": 1.1,
+    "generator_paired_time_nonLua_max": 1.05
+  },
+  "actual_helper_body_sha256": "a030ed2a11f16f8a42157e71b726ac65f03e6ce00818c88509dfa3f93353d983",
+  "baseline_commit": "11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba",
+  "baseline_tree": "1a4798b173deae22f18b75a0be664a68ca6e2f4f5fdc9222df0b7f71d6683010",
+  "candidate_decoded_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
+  "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "generation_rows": 640,
+  "ghost_delta_only": "verification/verify_i32.py",
+  "harness_blob_pins_from_pre_ghost_tree": "4206359a96229e9d4030841fdf1d257fde90447028eb1c24f6ac67e84d81726f",
+  "harness_sha256_unchanged_by_ghost_delta": {
+    "scripts/compare.c": "312e90e1bb987b951203baaba0b204a6171a9c0d5fa27cb3916f504c56b2c97a",
+    "scripts/compare.cjs": "590e9b4a01f25dee28f22c79b2ce1c63a763a37504ad660cdac8332f6085a5c1",
+    "scripts/compare.py": "d549b4630b1eb47a9ec59c39b79f40ceb89b8208bd266088a836948252f7fdb2",
+    "scripts/perf.sh": "84639b7d8f83cf258ee0c950549cdc26c30612535fe2b9a8759bec2c1a09e320",
+    "scripts/wasm2c_bench.py": "52d0b617ec9b33c56a4c0c6a940bc39d9d49ff5bddb2d91c9fb77ed0a15a3129",
+    "scripts/wasmtime-linux-x64.txt": "56e1b74be0650d3f9bfac53632537e347100508c144a56cced9a6e882d7d1cf2",
+    "scripts/workloads.sh": "f0bc24eeb7861f96838a1175002de7e05ecbb07108589c1512329ef4871cf515",
+    "scripts/workloads/check-generation.cjs": "f02e38def03bfc247379d684d97eebce8c5082ced3e3eef855a484434ff5c99b",
+    "scripts/workloads/generation-pair.sh": "b4f447ffbfe1e6de1bdee061300aabd2073564dbdd08aae7c52abd944fcab878",
+    "scripts/workloads/generation-time.c": "20d8da546d2870ab6bd7198285700bb3b68dc7ab92db5a97e8a4bbdf962430f8",
+    "scripts/workloads/graphviz.rs": "81c666b554e4db6a3ab259d259c65fa1837ec28cdd2557b1253faba7cedad02a",
+    "scripts/workloads/lua.rs": "7763b63a2668ee0332bca12fd858b8eb2e01c8ba6f9dafcd61e7fd63de3e000b",
+    "scripts/workloads/mpy.rs": "c56b8114245c70c74ac01eb1425ffb0948e08e723c1f56a8a614c3063e3f06fb",
+    "scripts/workloads/qjs.rs": "1f71175e83de788b2a7b2aea60bd581fe7f3a59a58739fed74caa8e2c3489dcb",
+    "scripts/workloads/sqlite.rs": "f9d6145fc6a81e5bd8f9597e7177f7947eebe708cdf63a11f73f6ce8f64a0544",
+    "tests/fixtures/i32_add_helper.in": "43ba963f5a371eae9bdce771740f4ec1dc7471c9d4ce52cc885f6816766897c7",
+    "tests/fixtures/i32_add_helper.wat": "c6b5723c42139c6ac42c2e206eae45f0c047c2e3f170d4982d42d4511b136d9b",
+    "tests/fixtures/i32_add_helper_direct.in": "c3202a72d3255c95a988e072f173bbbb356ee40d9111381ca41c32120e16ae25",
+    "tests/fixtures/mix.wat": "9524beaa0e3887174ade563d3ee73fe9c2e728b75e838dc95d745f7080c60098",
+    "verification/kani/harness.rs.in": "03e82b4834f8f8e60d567c89c5bf7088493d07fc1878972e6e9527c01ec84e9d",
+    "verification/kani/optimizer_flush.py": "016f8b55f3e56c69ab76f1de689bdfece0b36abeac0401543bce3a80c677b845",
+    "verification/kani/optimizer_flush.rs.in": "900b76470a9766a70b7dac5330db36eeaab71ac6fbe7e64730417918512ea482",
+    "verification/kani/optimizer_same_slot.py": "9d635a158185974ab35321e7c58015365f117fea193e8e12bf6cae6f02c5ebb0",
+    "verification/kani/optimizer_same_slot.rs.in": "a06a1d22818445c77fdd01e737000835f64b917d4fdecaf81c269263b397d15c",
+    "verification/kani/optimizer_terminal_literal.py": "4902ec73197a7e8acfd5457baeeb5f280fec8f425a4364c77f1723e3a541c137",
+    "verification/kani/optimizer_terminal_literal.rs.in": "a71e096ef5caf1c52949ccd730dc9d2eecba6153d1b42b7f028e20dcea77f34f",
+    "verification/kani/prepare.py": "0a21c55bde0270584f80376798cc6d2e7034981906a6d94a108d437089cd89fe",
+    "verification/kani/run.py": "7aa1b59258059f1e8f9f1d0171c5a1da190460a35c48325706f8844f5d90f3a4",
+    "verification/kani/test_results.py": "3358b813c216c1d5d6c77da553cb7f7513782349fa809d003fa940c62167fbeb"
+  },
+  "input_pins_sha256": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "limits_proposal": {
+    "artifact_max": 26214400,
+    "internal_minutes": 68,
+    "max_compilers": 2,
+    "max_fs_growth": 3221225472,
+    "minimum_free": 10737418240,
+    "minimum_ram": 4294967296,
+    "minutes": 75,
+    "no_retry": true,
+    "runner_type": "standard public Ubuntu24.04 x86_64",
+    "single_compiler_target_max": 268435456
+  },
+  "normalization_material_sha256": {
+    "input-pins.jsonl": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+    "normalize-workloads.py": "749cc44d0ba709604004ae31160079f8557a28bd62daef802e4cfc86693a6be0",
+    "normalize.py": "172433e2d468a7c65f9875b862ac863a711b0df563dfe46195ebfe09592ca4b7",
+    "ordinary-oracle.py": "9485a6259b227e8f55d71aa3a9c7922d7af80d5349fc615d57f8cf7f1a73fe7e"
+  },
+  "past_receipts": {
+    "i32_actual": "53021027649",
+    "residual_actual": "53029556330",
+    "residual_sha256": "5aa4c84c7d40aea5708086012550388bb7d86a68a045ab45fb561b55c8e59ad6",
+    "structural": "53015466308"
+  },
+  "pins": {
+    "Cargo.lock": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "Cargo.toml": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+    "src/lower/expressions.rs": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
+    "src/runtime.rs": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e"
+  },
+  "planned_seeds": [
+    20270108,
+    20270109
+  ],
+  "planned_tree_structural_cells_per_seed": 16,
+  "same_exact_inputs": {
+    "graphviz": {
+      "bytes": 1507296,
+      "path": "goccy/go-graphviz/76e04975df88d41930377420c9a3170ef0031379/internal/wasm/graphviz.wasm",
+      "sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e"
+    },
+    "lua": {
+      "bytes": 520025,
+      "path": "wapm-packages/lua/15bb0e8eff2f598cc2e066e9ea71ee1fcba7d1ca/lua.wasm",
+      "sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+    },
+    "mpy": {
+      "bytes": 1117330,
+      "path": "hd3a/micropython-wasm/1e8d43d77f0e1d87c55d3866ddebaa7dab5eec0a/micropython.wasm",
+      "sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4"
+    },
+    "qjs": {
+      "bytes": 1151919,
+      "path": "fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm",
+      "sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2"
+    },
+    "sqlite3": {
+      "bytes": 909466,
+      "path": "sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm",
+      "sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5"
+    }
+  },
+  "status": "SOURCE_ONLY_PROPOSAL_NO_EXECUTION_NO_ACTIVATION",
+  "tools": {
+    "compiler_rust": "1.101.0",
+    "kani": "0.69.0",
+    "kani_bundle_sha256": "1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35",
+    "mold_archive_sha256": "9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d",
+    "mold_binary_sha256": "552ce17739dc46c89f092a37b61bd38caa98305d80b3abdd8a0fde6aef58b5cc",
+    "wasmtime": "51.0.0",
+    "wasmtime_wheel_sha256": "cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c"
+  }
+}
