@@ -57,6 +57,15 @@ pub ghost enum Instr {
     I32Mul,
     I32Rotl,
     I32DivU,
+    I32DivS,
+    I32RemU,
+    I32RemS,
+    I32Or,
+    I32Xor,
+    I32Shl,
+    I32ShrU,
+    I32ShrS,
+    I32Rotr,
     I32Load(MemArg),
     I32Store(MemArg),
     GlobalGet(nat),
@@ -76,6 +85,7 @@ pub ghost struct Function {
 
 pub ghost enum TrapKind {
     IntegerDivisionByZero,
+    IntegerOverflow,
     MemoryOutOfBounds,
     FuelExhausted,
     DeadlineExceeded,
@@ -163,18 +173,10 @@ pub open spec fn binary(frame: Frame, op: Instr) -> Transition {
         match (frame.stack[(len - 2) as int], frame.stack[(len - 1) as int]) {
             (Value::I32(left), Value::I32(right)) => {
                 let prefix = frame.stack.subrange(0, (len - 2) as int);
-                match op {
-                    Instr::I32Add => advance(frame, prefix.push(Value::I32(i32_add(left, right)))),
-                    Instr::I32Sub => advance(frame, prefix.push(Value::I32(i32_sub(left, right)))),
-                    Instr::I32And => advance(frame, prefix.push(Value::I32(i32_and(left, right)))),
-                    Instr::I32Mul => advance(frame, prefix.push(Value::I32(i32_mul(left, right)))),
-                    Instr::I32Rotl => advance(frame, prefix.push(Value::I32(i32_rotl(left, right)))),
-                    Instr::I32DivU => if right == 0u32 {
-                        Transition::Trap(TrapKind::IntegerDivisionByZero, frame.store)
-                    } else {
-                        advance(frame, prefix.push(Value::I32(((left as int) / (right as int)) as u32)))
-                    },
-                    _ => Transition::Invalid,
+                match i32_numeric_result(op, left, right) {
+                    I32NumericResult::Value(value) => advance(frame, prefix.push(Value::I32(value))),
+                    I32NumericResult::Trap(kind) => Transition::Trap(kind, frame.store),
+                    I32NumericResult::Invalid => Transition::Invalid,
                 }
             },
             _ => Transition::Invalid,
@@ -354,7 +356,9 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
                     _ => Transition::Invalid,
                 }
             },
-            Instr::I32Add | Instr::I32Sub | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU =>
+            Instr::I32Add | Instr::I32Sub | Instr::I32And | Instr::I32Mul | Instr::I32Rotl | Instr::I32DivU
+            | Instr::I32DivS | Instr::I32RemU | Instr::I32RemS | Instr::I32Or | Instr::I32Xor
+            | Instr::I32Shl | Instr::I32ShrU | Instr::I32ShrS | Instr::I32Rotr =>
                 binary(frame, function.code[frame.pc as int]),
             Instr::I32Load(arg) => execute_load(frame, arg),
             Instr::I32Store(arg) => execute_store(frame, arg),
@@ -1517,6 +1521,253 @@ pub proof fn lemma_i32_literal_reduction_metered(
     ),
 {
     lemma_i32_literal_reduction_sound(op, literal, other, literal_left);
+}
+
+pub ghost enum I32NumericResult {
+    Value(u32),
+    Trap(TrapKind),
+    Invalid,
+}
+
+pub open spec fn signed_i32(value: u32) -> int {
+    if value < 0x8000_0000u32 { value as int } else { (value as int) - 4294967296 }
+}
+
+pub open spec fn trunc_quotient(left: int, right: int) -> Option<int> {
+    if right == 0 {
+        None
+    } else {
+        let a = if left < 0 { -left } else { left };
+        let b = if right < 0 { -right } else { right };
+        let q = a / b;
+        Some(if (left < 0) != (right < 0) { -q } else { q })
+    }
+}
+
+pub open spec fn i32_signed_div(left: u32, right: u32) -> I32NumericResult {
+    if left == 0x8000_0000u32 && right == 0xffff_ffffu32 {
+        I32NumericResult::Trap(TrapKind::IntegerOverflow)
+    } else {
+        match trunc_quotient(signed_i32(left), signed_i32(right)) {
+            None => I32NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+            Some(q) => I32NumericResult::Value((q % 4294967296) as u32),
+        }
+    }
+}
+
+pub open spec fn i32_signed_rem(left: u32, right: u32) -> I32NumericResult {
+    let a = signed_i32(left);
+    let b = signed_i32(right);
+    match trunc_quotient(a, b) {
+        None => I32NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        Some(q) => I32NumericResult::Value(((a - q * b) % 4294967296) as u32),
+    }
+}
+
+pub open spec fn i32_unsigned_rem(left: u32, right: u32) -> I32NumericResult {
+    if right == 0u32 {
+        I32NumericResult::Trap(TrapKind::IntegerDivisionByZero)
+    } else {
+        I32NumericResult::Value(((left as int) % (right as int)) as u32)
+    }
+}
+
+pub open spec fn i32_shl(left: u32, right: u32) -> u32 {
+    left << (right & 31u32)
+}
+pub open spec fn i32_shr_u(left: u32, right: u32) -> u32 {
+    left >> (right & 31u32)
+}
+pub open spec fn i32_shr_s(left: u32, right: u32) -> u32 {
+    let n = right & 31u32;
+    if n == 0u32 || left < 0x8000_0000u32 {
+        left >> n
+    } else {
+        (left >> n) | (0xffff_ffffu32 << ((32 - n as int) as u32))
+    }
+}
+pub open spec fn i32_rotr(left: u32, right: u32) -> u32 {
+    let n = right & 31u32;
+    if n == 0u32 {
+        left
+    } else {
+        (left >> n) | (left << ((32 - n as int) as u32))
+    }
+}
+
+pub open spec fn admitted_i32_numeric(op: Instr) -> bool {
+    admitted_i32_binary(op) || match op {
+        Instr::I32DivS | Instr::I32RemU | Instr::I32RemS | Instr::I32Or | Instr::I32Xor
+        | Instr::I32Shl | Instr::I32ShrU | Instr::I32ShrS | Instr::I32Rotr => true,
+        _ => false,
+    }
+}
+
+// Total semantic classification, including distinct signed overflow and
+// divide-by-zero results. The earlier Option API retains its old admitted
+// subset; new proofs use this richer result rather than conflating traps.
+pub open spec fn i32_numeric_result(op: Instr, left: u32, right: u32) -> I32NumericResult {
+    if admitted_i32_binary(op) {
+        match i32_binary_value(op, left, right) {
+            Some(value) => I32NumericResult::Value(value),
+            None => I32NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        }
+    } else {
+        match op {
+            Instr::I32DivS => i32_signed_div(left, right),
+            Instr::I32RemS => i32_signed_rem(left, right),
+            Instr::I32RemU => i32_unsigned_rem(left, right),
+            Instr::I32Or => I32NumericResult::Value(left | right),
+            Instr::I32Xor => I32NumericResult::Value(left ^ right),
+            Instr::I32Shl => I32NumericResult::Value(i32_shl(left, right)),
+            Instr::I32ShrU => I32NumericResult::Value(i32_shr_u(left, right)),
+            Instr::I32ShrS => I32NumericResult::Value(i32_shr_s(left, right)),
+            Instr::I32Rotr => I32NumericResult::Value(i32_rotr(left, right)),
+            _ => I32NumericResult::Invalid,
+        }
+    }
+}
+
+pub open spec fn i32_numeric_transition(op: Instr, left: u32, right: u32, store: Store) -> Transition {
+    if !admitted_i32_numeric(op) {
+        Transition::Invalid
+    } else {
+        eval_steps(
+            i32_binary_function(op),
+            Frame {
+                pc: 0,
+                locals: seq![Value::I32(left), Value::I32(right)],
+                stack: Seq::empty(),
+                store,
+            },
+            4,
+        )
+    }
+}
+
+pub open spec fn wasm_i32_numeric(op: Instr, left: u32, right: u32) -> I32NumericResult {
+    match i32_numeric_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() }) {
+        Transition::Return(values, _) => if values.len() == 1 {
+            match values[0] {
+                Value::I32(v) => I32NumericResult::Value(v),
+                _ => I32NumericResult::Invalid,
+            }
+        } else { I32NumericResult::Invalid },
+        Transition::Trap(kind, _) => I32NumericResult::Trap(kind),
+        _ => I32NumericResult::Invalid,
+    }
+}
+
+pub proof fn lemma_i32_numeric_transition(op: Instr, left: u32, right: u32, store: Store)
+    requires admitted_i32_numeric(op),
+    ensures match i32_numeric_result(op, left, right) {
+        I32NumericResult::Value(value) => i32_numeric_transition(op, left, right, store)
+            == Transition::Return(seq![Value::I32(value)], store),
+        I32NumericResult::Trap(kind) => i32_numeric_transition(op, left, right, store)
+            == Transition::Trap(kind, store),
+        I32NumericResult::Invalid => i32_numeric_transition(op, left, right, store) == Transition::Invalid,
+    },
+{
+    let f = i32_binary_function(op);
+    let l = Value::I32(left);
+    let r = Value::I32(right);
+    let s0 = Frame { pc: 0, locals: seq![l, r], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![l], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![l, r], ..s1 };
+    assert(f.code.len() == 4);
+    assert(s0.locals[0] == l && s0.locals[1] == r);
+    assert(f.local_types[0] == ValueType::I32 && f.local_types[1] == ValueType::I32);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(r) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack[0] == l && s2.stack[1] == r);
+    assert(s2.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    match i32_numeric_result(op, left, right) {
+        I32NumericResult::Value(value) => {
+            let result = seq![Value::I32(value)];
+            let s3 = Frame { pc: 3, stack: result, ..s2 };
+            assert(wasm_step(f, s2) == Transition::Next(s3));
+            assert(typed_values(s3.stack, f.results));
+            assert(wasm_step(f, s3) == Transition::Return(result, store));
+            assert(eval_steps(f, s3, 1) == Transition::Return(result, store));
+            assert(eval_steps(f, s2, 2) == eval_steps(f, s3, 1));
+        },
+        I32NumericResult::Trap(kind) => {
+            assert(wasm_step(f, s2) == Transition::Trap(kind, store));
+            assert(eval_steps(f, s2, 2) == Transition::Trap(kind, store));
+        },
+        I32NumericResult::Invalid => {
+            assert(wasm_step(f, s2) == Transition::Invalid);
+            assert(eval_steps(f, s2, 2) == Transition::Invalid);
+        },
+    }
+    assert(eval_steps(f, s1, 3) == eval_steps(f, s2, 2));
+    assert(eval_steps(f, s0, 4) == eval_steps(f, s1, 3));
+}
+
+pub proof fn lemma_wasm_i32_numeric(op: Instr, left: u32, right: u32)
+    requires admitted_i32_numeric(op),
+    ensures wasm_i32_numeric(op, left, right) == i32_numeric_result(op, left, right),
+{
+    lemma_i32_numeric_transition(op, left, right, Store { memories: Seq::empty(), globals: Seq::empty() });
+}
+
+pub proof fn lemma_i32_div_rem_traps(left: u32)
+    ensures
+        i32_signed_div(left, 0u32) == I32NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        i32_signed_rem(left, 0u32) == I32NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        i32_unsigned_rem(left, 0u32) == I32NumericResult::Trap(TrapKind::IntegerDivisionByZero),
+        i32_signed_div(0x8000_0000u32, 0xffff_ffffu32)
+            == I32NumericResult::Trap(TrapKind::IntegerOverflow),
+        i32_signed_rem(0x8000_0000u32, 0xffff_ffffu32)
+            == I32NumericResult::Value(0u32),
+{
+    assert(signed_i32(0x8000_0000u32) == -2147483648);
+    assert(signed_i32(0xffff_ffffu32) == -1);
+    assert(trunc_quotient(-2147483648, -1) == Some(2147483648));
+}
+
+pub proof fn lemma_i32_signed_examples()
+    ensures
+        i32_signed_div(0xffff_fff9u32, 3u32) == I32NumericResult::Value(0xffff_fffeu32),
+        i32_signed_rem(0xffff_fff9u32, 3u32) == I32NumericResult::Value(0xffff_ffffu32),
+        i32_signed_div(7u32, 0xffff_fffdu32) == I32NumericResult::Value(0xffff_fffeu32),
+        i32_signed_rem(7u32, 0xffff_fffdu32) == I32NumericResult::Value(1u32),
+{
+    assert(signed_i32(0xffff_fff9u32) == -7);
+    assert(signed_i32(0xffff_fffdu32) == -3);
+    assert(trunc_quotient(-7, 3) == Some(-2));
+    assert(trunc_quotient(7, -3) == Some(-2));
+}
+
+pub proof fn lemma_i32_shift_count_mask(left: u32, right: u32)
+    ensures
+        i32_shl(left, right) == i32_shl(left, right & 31u32),
+        i32_shr_u(left, right) == i32_shr_u(left, right & 31u32),
+        i32_shr_s(left, right) == i32_shr_s(left, right & 31u32),
+        i32_rotl(left, right) == i32_rotl(left, right & 31u32),
+        i32_rotr(left, right) == i32_rotr(left, right & 31u32),
+{
+    assert((right & 31u32) & 31u32 == right & 31u32) by (bit_vector);
+}
+
+pub proof fn lemma_i32_shift_examples()
+    ensures
+        i32_shr_u(0x8000_0000u32, 1u32) == 0x4000_0000u32,
+        i32_shr_s(0x8000_0000u32, 1u32) == 0xc000_0000u32,
+        i32_rotr(1u32, 1u32) == 0x8000_0000u32,
+        i32_shl(1u32, 32u32) == 1u32,
+{
+    assert(1u32 & 31u32 == 1u32) by (bit_vector);
+    assert(32u32 & 31u32 == 0u32) by (bit_vector);
+    assert(0x8000_0000u32 >> 1u32 == 0x4000_0000u32) by (bit_vector);
+    assert(0xffff_ffffu32 << 31u32 == 0x8000_0000u32) by (bit_vector);
+    assert(0x4000_0000u32 | 0x8000_0000u32 == 0xc000_0000u32) by (bit_vector);
+    assert(1u32 >> 1u32 == 0u32 && 1u32 << 31u32 == 0x8000_0000u32) by (bit_vector);
+    assert(0u32 | 0x8000_0000u32 == 0x8000_0000u32) by (bit_vector);
+    assert(1u32 << 0u32 == 1u32) by (bit_vector);
+    assert(i32_rotr(1u32, 1u32) == (1u32 >> 1u32) | (1u32 << 31u32));
+    assert(i32_shl(1u32, 32u32) == 1u32 << 0u32);
 }
 
 }

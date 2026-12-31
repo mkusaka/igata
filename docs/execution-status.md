@@ -375,6 +375,16 @@ effect boundaries remain distinct F02 proof obligations. Verus
 files rejected thirteen intended false postconditions. The older actual
 artifacts were not rerun with this fifth model in this revision.
 
+The sixth independent slice at fe8d4465 expands source numeric i32
+semantics with signed/unsigned division and remainder, separate
+zero-denominator and signed MIN/-1 overflow traps (signed remainder in
+that case is zero), truncation toward zero, bitwise operations, masked
+shifts and rotates. Verus `--no-cheating` returned 69 verified, zero
+errors; the six new false contracts and thirteen earlier negative
+contracts all rejected their intended postconditions. Normal Cargo and
+existing independent API are unchanged. Actual lowering and emitted
+artifact obligations for these additional operations remain open.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision
