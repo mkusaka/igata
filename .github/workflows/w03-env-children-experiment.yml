@@ -1,0 +1,63 @@
+name: Preview 2 two-child environment experimental actual gate
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/w03-env-children-experiment.yml']
+permissions:
+  contents: read
+concurrency:
+  group: w03-env-children-experiment-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  exact:
+    if: ${{ contains(github.event.head_commit.message, '[run:w03-children]') }}
+    name: Fresh compiler and two independent child memories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Checkout experiment controls
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: control
+      - name: Checkout immutable build baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: '3b629a51d28477dbfa3c4271938eed2bd402962073dbb15bdff1e180e750c6ff'
+          path: source
+      - name: Check actual experiment and regression gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          material="$GITHUB_WORKSPACE/control/docs/verification-evidence/w03-env-children-experiment"
+          printf '%s  %s\n' '301f1cedaf7ce2fe19625133628069d30d9990976674e4316cfacb5dd5d1f9b2' "$material/materials-sha256.json" | sha256sum --check
+          python3 -B "$material/test-run.py"
+          python3 -B "$material/run.py" --source "$GITHUB_WORKSPACE/source" \
+            --materials "$material" --scratch "$RUNNER_TEMP/igata-w03-child-scratch" \
+            --out "$RUNNER_TEMP/igata-w03-child-evidence"
+      - name: Validate retained evidence boundary
+        if: ${{ always() }}
+        id: evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/igata-w03-child-evidence"
+          test -f "$dir/receipt.json"
+          test -z "$(find "$dir" -type l -print -quit)"
+          test -z "$(find "$dir" -type f ! -name '*.log' ! -name 'receipt.json' -print -quit)"
+          bytes="$(find "$dir" -type f -printf '%s\n' | awk '{s+=$1} END {print s+0}')"
+          test "$bytes" -le 8388608
+          printf 'allowed=true\n' >> "$GITHUB_OUTPUT"
+      - name: Preserve checked receipt and diagnostic tails
+        if: ${{ always() && steps.evidence.outputs.allowed == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: w03-env-children-experimental-evidence
+          path: ${{ runner.temp }}/igata-w03-child-evidence/
+          if-no-files-found: error
+          retention-days: 7

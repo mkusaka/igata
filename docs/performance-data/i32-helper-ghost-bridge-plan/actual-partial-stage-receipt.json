@@ -1,0 +1,269 @@
+{
+  "status": "actual_partial_success_terminal_failure_not_adopted",
+  "run_id": 53015466308,
+  "job_id": 164155432078,
+  "head_sha": "a7c46defdd635f064b11e07aab6c333452667b81bc2f36441b1aeccb059028fe",
+  "run_link": "https://github.com/mkusaka/igata/actions/runs/53015466308",
+  "stages": [
+    {
+      "time_utc": "2026-12-31T18:17:15.9790956Z",
+      "stage": "candidate-worktree",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:16.3819476Z",
+      "stage": "candidate-patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:16.7833651Z",
+      "stage": "candidate-patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:17.1938792Z",
+      "stage": "candidate-local-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:17.6059299Z",
+      "stage": "negative-worktree",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:18.0085180Z",
+      "stage": "negative-patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:18.4097922Z",
+      "stage": "negative-patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:18.8162150Z",
+      "stage": "negative-local-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:26.4350596Z",
+      "stage": "install-compiler-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:26.8587707Z",
+      "stage": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:27.2659148Z",
+      "stage": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:34.4893993Z",
+      "stage": "install-verus-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:34.8908723Z",
+      "stage": "fetch-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:36.1199834Z",
+      "stage": "extract-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:36.5795943Z",
+      "stage": "c-source-prepare",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:17:49.7937908Z",
+      "stage": "c-source-positive",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:18:05.4113774Z",
+      "stage": "c-source-negative",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:19:16.2843210Z",
+      "stage": "c-optimizer-selector",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:19:59.9305733Z",
+      "stage": "c-optimizer-comparison",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:20:02.7345948Z",
+      "stage": "c-optimizer-take",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:20:07.1396533Z",
+      "stage": "c-optimizer-take_bridge",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:20:11.9455105Z",
+      "stage": "c-optimizer-emit_push",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:20:17.1521228Z",
+      "stage": "c-optimizer-resolve",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:21:05.6003203Z",
+      "stage": "c-optimizer-terminal",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:21:13.6094965Z",
+      "stage": "c-tla-upstream",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:21:34.0320374Z",
+      "stage": "c-tla-worker",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:08.0683725Z",
+      "stage": "c-tla-worker_reply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:35.2980185Z",
+      "stage": "c-tla-wait_protocol",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:35.6996032Z",
+      "stage": "fetch-graphviz",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:36.1021346Z",
+      "stage": "fetch-lua",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:36.5040640Z",
+      "stage": "fetch-mpy",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:36.9061693Z",
+      "stage": "fetch-qjs",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:37.3083692Z",
+      "stage": "fetch-sqlite3",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:22:37.7102975Z",
+      "stage": "cargo-fetch",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:24:10.9102611Z",
+      "stage": "reference",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:25:44.4815769Z",
+      "stage": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:27:16.4439474Z",
+      "stage": "negative",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:27:44.5167677Z",
+      "stage": "normalized-workloads",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:27:50.9236457Z",
+      "stage": "ordinary-fixture",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:28:04.9390423Z",
+      "stage": "d-proof-i32",
+      "exit": 1,
+      "guard": false
+    }
+  ],
+  "first_failed_stage": "d-proof-i32",
+  "first_failed_exit": 1,
+  "guard_triggered": false,
+  "exact_inner_cause": "unavailable_in_job_log",
+  "bounded_artifact": {
+    "id": 18351216237,
+    "bytes": 513376,
+    "files": 248,
+    "sha256": "a30c09854433c86d3dd349c0c4df9cff13147a3894a8af701dbf645d3a2462c1",
+    "raw_contents_examined": false,
+    "upload": true
+  },
+  "success_report": "skipped",
+  "not_executed": [
+    "d-ordinary-i32",
+    "eight later D proof stages and six later D ordinary stages",
+    "full performance measurement",
+    "production source adoption"
+  ],
+  "limits": "Exact stage exits, not complete numeric success report; no actual compiler SHA or source byte magnitudes inferred."
+}

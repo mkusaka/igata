@@ -1,0 +1,33 @@
+{
+  "actual_candidate_compiler_or_solver_executed": false,
+  "actual_runtime_and_compiler_source_unchanged": true,
+  "ast_only_annotate_leaf_changes": true,
+  "base_tree": "1a4798b173deae22f18b75a0be664a68ca6e2f4f5fdc9222df0b7f71d6683010",
+  "candidate_adopted": false,
+  "combined_bridge_candidate_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
+  "exact_patch_tree_reconstructed_twice": true,
+  "ghost_source_exact_recovery": true,
+  "leaf_bridge_patch_sha256": "bd9fdee9dffc1efa8ff12a5db4b19aa38ed61279c300c3d272305332f973180f",
+  "new_candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "new_verify_i32_sha256": "254322fd094093971255a32747d3fcc50b3006025ec44696ad22338f7323e6da",
+  "non_add_annotation_unchanged_three_ops": true,
+  "old_candidate_tree": "4206359a96229e9d4030841fdf1d257fde90447028eb1c24f6ac67e84d81726f",
+  "old_verify_i32_sha256": "8fed53fc1e49954a462b96237ff5ff88f5cc6d6265113fd7072de812999525ed",
+  "prior_actual_add_positive_failure": {
+    "actual_failed_log_sha256": "a680770841efbc97007be2faf9caa20a727bbdf3ebc021446e3f30249a0dc443",
+    "actual_overlay_bytes_accessed": false,
+    "anchors": [
+      "binary_slots",
+      "leaf0"
+    ],
+    "errors": 1,
+    "proof_source_sha256": "c3ba5b0551ef72cac32ff2321688856e6f098c3ff6cbaaed68c898f65fee9218",
+    "verified": 165
+  },
+  "proof_pass": false,
+  "requires_ensures_and_all_other_functions_unchanged": true,
+  "single_changed_file": "verification/verify_i32.py",
+  "state": "prepared_not_verified_ghost_only_experimental",
+  "synthetic_positive_wrong_value_body_erasure_exact": true,
+  "wrong_value_mutator_unchanged": true
+}

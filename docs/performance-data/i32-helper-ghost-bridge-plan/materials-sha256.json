@@ -1,0 +1,22 @@
+{
+  "README.md": "76b9a5e67aabe15fe7f2df7d6f4fed35c6674f79e3717c495f8045986b15afe4",
+  "actual-diagnosis-stage-receipt.json": "5a4b8b7f43e760e76987203c10e0c0bab4dc138d05eee46a9e339744f160de2f",
+  "actual-partial-stage-receipt.json": "b5db28610bf1958e2078aef8dfa4cc76fd0f7143ee28ced645544dbb6b131157",
+  "candidate.patch.b64": "148027a2a91a11a6d875266024fde585cc07284c5e12a2194a0cb1c693405cbd",
+  "failure-observer-synthetic-receipt.json": "eadb94e5e40100a5cdfdddb5a19b74c80c8bdf7b9fe335fb0df0d6fcd7596cb4",
+  "failure-receipt.py": "f1dab409a55dc629c8fe1352dcad83ca30b77d79486d127eae1e2e8867ffbe4d",
+  "ghost-source-prep-receipt.json": "a1224241031297acee76892e043f43896aef1221ccb8d4993b3146c8c85a1016",
+  "guard.py": "f7c556e6429c736afa7487ee3fe3c4da682e3ed8ef45e83738f88cbc3de02aff",
+  "independent-c-bridge-evidence.json": "e21d868eb47f15d919850d9d701d5ece729dfc862496dbde1c01578a94b2c3b9",
+  "leaf-bridge.patch": "bd9fdee9dffc1efa8ff12a5db4b19aa38ed61279c300c3d272305332f973180f",
+  "overlay-erasure-synthetic-receipt.json": "fecfbc61b8187f6e2c450dddf4cfaad7f646918a1375ec9b10c5ec81f990a40b",
+  "overlay-erasure.py": "40903904a5fc13d4c10a61b22a640c649efa089d8317304178533e0383b09f65",
+  "run.py": "af5f8f3315d375264f942be9d90d12ec9d8d575cde97fe10918f687826d33ef3",
+  "source-pins.json": "a234c4837dce372637f44716f7cce17cd4db3f54ae904d43e2a652d0958e28ba",
+  "success-report.py": "c9022fbe5756a1ae7f40b261b7bbb94d760e6d1fade2772cf16af2e38f5b51db",
+  "synthetic-receipt.json": "8e00eb8606c94026311ca4829e3d791e7afc3a805d01405268ed48c0c1f0ae0c",
+  "synthetic.py": "5703b60e2e2bc5e57e727b9811219450cf1673f0a329b326a94977a1d824d730",
+  "test-failure-receipt.py": "a10ff5135affedd4571d64d60f562e4eccb10d0ad16e7ce1bad9e058993a3b2f",
+  "test-overlay-erasure.py": "25626e8a153560f65aa5e824a4405b83bdc4326433a7a5bae242dd77b62ecc8d",
+  "workflow.yml": "864d9166c4feacc8962acc06bb3b4bdd070cd7e8053b9d39f1ad2d6a8f12d817"
+}

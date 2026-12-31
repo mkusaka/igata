@@ -1,0 +1,83 @@
+{
+  "status": "verified_independent_experimental_i32_helper_direct_cast_and_slots_bridge",
+  "scope": "Independent source/model theorem and call of exact previously verified experimental helper body, not actual emitted leaf, dispatcher or native artifact proof. Arbitrary raw u64 operands: helper i32_add(raw_slot_i32(a),raw_slot_i32(b)) exactly equals caller direct casts i32_add(a as u32,b as u32); low32 zero extension. Assumed exact mapped result and unchanged x1/x3 imply caller direct slots. Ghost raw-slot capture valid under existing x.len==4 if before writes; real argument provenance/fuel/trap/frame/store still require separate emitted proof.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "prior_helper_generated_source_positive.rs": {
+      "sha256": "0d1e7f818eba2c7f2378bf3406fcf5dffe4e8f1bd63c118a04dc1a76ceae607d"
+    },
+    "wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "optimizer_pending.rs": {
+      "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+    }
+  },
+  "base_historical_receipt_sha256": "5fc19cddd40663547e57768328ce850f01231d8928ed5392888cbaae688f23ed",
+  "base_verified_obligations": 182,
+  "new_verified_obligations": 3,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "caller_bridge.rs"
+    ],
+    "sha256": "732961e7a8a51f80819d91be39a2ac8474a5adfca0e13e6896199c7e1746fdd6",
+    "verified": 185,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "d5bc28bc30322321ed9711fc4ff9ece01e092728722b5f86fc9d419907fb9180"
+  },
+  "initial_negative_attempt": {
+    "source_sha256": "6dc9fcc538078444e44490265d9efcb986bce50cc5c2e55d17e491d6f7bafd84",
+    "verified": 185,
+    "errors": 3,
+    "solver_exit": 1,
+    "intended_postconditions": 2,
+    "other_errors": 1,
+    "accepted": false,
+    "reason": "generic full-width wrong expectation rlimit; no intended rejection claim",
+    "log_sha256": "12eadf1e9fb027fecfbc00ebd9b2693ebd519a0ddbe8ef2136d2aef3f9e4cfbd"
+  },
+  "corrected_negative": {
+    "status": "exact_named_bridge_negative_rejections",
+    "command_options": [
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "caller_bridge_negative.rs"
+    ],
+    "solver_exit": 1,
+    "verified": 187,
+    "extra_fixture_checks": 2,
+    "errors": 3,
+    "verification_mode": "strict_reparse_actual_observed_solver_exit",
+    "intended_names": [
+      "incorrect_raw_slots_fail_direct_contract",
+      "wrong_operand",
+      "wrong_width"
+    ],
+    "other_errors": 0,
+    "source_sha256": "bf400a4199249e1da9b51eb359668a499d0e78205025a18850cb64c26e3b5ec2",
+    "log_sha256": "70dff6525ea1083fbe1d33fbb89e005b902275b6f895073dff6da8b969be3ba9"
+  },
+  "initial_corrected_gate_failure": "Solver actual187/3 exit1 all three named, other0. Parser expected185 rather than 185+2 explicit bit-vector fixture obligations; exact same actual log strictly revalidated with correct187 expected, no rerun.",
+  "negative_runner_sha256": "6bdde05bb78a1f6a326d8fd95b4cfca9455d368891361d5b4dd7379061b507aa",
+  "ghost_only_proposal_review": {
+    "patch_sha256": "bd9fdee9dffc1efa8ff12a5db4b19aa38ed61279c300c3d272305332f973180f",
+    "scope": "read-only add-only 8 line ghost prefix review; no actual raw emitted artifact proof by C"
+  },
+  "not_actual_emitted_artifact": true,
+  "ordinary_cargo_or_runtime_changes": false
+}

@@ -1,0 +1,96 @@
+{
+  "baseline_tree": "1a4798b173deae22f18b75a0be664a68ca6e2f4f5fdc9222df0b7f71d6683010",
+  "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
+  "fixtures": {
+    "graphviz": {
+      "bytes": 1507296,
+      "path": "goccy/go-graphviz/76e04975df88d41930377420c9a3170ef0031379/internal/wasm/graphviz.wasm",
+      "sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e"
+    },
+    "lua": {
+      "bytes": 520025,
+      "path": "wapm-packages/lua/15bb0e8eff2f598cc2e066e9ea71ee1fcba7d1ca/lua.wasm",
+      "sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8"
+    },
+    "mpy": {
+      "bytes": 1117330,
+      "path": "hd3a/micropython-wasm/1e8d43d77f0e1d87c55d3866ddebaa7dab5eec0a/micropython.wasm",
+      "sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4"
+    },
+    "qjs": {
+      "bytes": 1151919,
+      "path": "fastschema/qjs/ca64ad916d18f9733fb692e6b1b068749617ecf1/qjs.wasm",
+      "sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2"
+    },
+    "sqlite3": {
+      "bytes": 909466,
+      "path": "sqlite/sqlite-wasm/9b0bc77e6f9f8bc432a44967cfad72c1a9ffe064/src/bin/sqlite3.wasm",
+      "sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5"
+    }
+  },
+  "ghost_delta_patch_sha256": "bd9fdee9dffc1efa8ff12a5db4b19aa38ed61279c300c3d272305332f973180f",
+  "ghost_source_prep_receipt_sha256": "a1224241031297acee76892e043f43896aef1221ccb8d4993b3146c8c85a1016",
+  "helper_body_sha256": "a030ed2a11f16f8a42157e71b726ac65f03e6ce00818c88509dfa3f93353d983",
+  "independent_c_bridge_evidence_sha256": "e21d868eb47f15d919850d9d701d5ece729dfc862496dbde1c01578a94b2c3b9",
+  "input_pins_sha256": "c16dd1da49dc6bb474b3b55cf6ea9a4298ee71d048c3b2feb27b3199a1801ccb",
+  "mold_asset_sha256": "9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d",
+  "mold_asset_url": "https://github.com/rui314/mold/releases/download/v3.1.0/mold-3.1.0-x86_64-linux.tar.gz",
+  "negative_delta": [
+    "src/runtime.rs"
+  ],
+  "negative_tree": "4d4166f2f9685f6aca0cad850c41e721964a9e1385b37bf6ad87c9460de5c787",
+  "normal_delta": [
+    "src/lower/expressions.rs",
+    "src/runtime.rs",
+    "tests/compiler.rs",
+    "tests/fixtures/i32_add_helper.in",
+    "tests/fixtures/i32_add_helper.wat",
+    "tests/fixtures/i32_add_helper_direct.in",
+    "verification/check_ordinary_chain.py",
+    "verification/check_ordinary_control.py",
+    "verification/check_ordinary_i32.py",
+    "verification/experiments/i32_add_source/README.md",
+    "verification/experiments/i32_add_source/check_optimizer_fragments.py",
+    "verification/experiments/i32_add_source/helper_source_template.rs.in",
+    "verification/experiments/i32_add_source/negative_named_result.json",
+    "verification/experiments/i32_add_source/optimizer_static.json",
+    "verification/experiments/i32_add_source/preparation.json",
+    "verification/experiments/i32_add_source/prepare.py",
+    "verification/experiments/i32_add_source/source_evidence.json",
+    "verification/experiments/i32_add_source/tla_static.json",
+    "verification/experiments/i32_add_source/verify_prepared_negative.py",
+    "verification/i32_add_helper.py",
+    "verification/kani/optimizer_terminal_literal.py",
+    "verification/test_i32_add_helper.py",
+    "verification/tla/verify_wait_protocol.py",
+    "verification/tla/verify_worker.py",
+    "verification/verify_chain.py",
+    "verification/verify_countdown.py",
+    "verification/verify_countdown_failure.py",
+    "verification/verify_countdown_failure_frame.py",
+    "verification/verify_downstream_chain.py",
+    "verification/verify_i32.py",
+    "verification/verify_optimizer_resolve.py",
+    "verification/verify_optimizer_terminal.py",
+    "verification/verify_typed_control.py"
+  ],
+  "patch_sha256": {
+    "candidate.patch": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
+    "negative.patch": "09bf45236a98ecd40a2046ba263d2dbe9593732271752d096c083d799071a4d3"
+  },
+  "prior_actual_add_positive_overlay_sha256": "c3ba5b0551ef72cac32ff2321688856e6f098c3ff6cbaaed68c898f65fee9218",
+  "prior_candidate_patch_sha256": "35c0a44fef8805cdad75579adbeeabd7390107421511113ceab8dc5616d2138b",
+  "prior_candidate_tree": "4206359a96229e9d4030841fdf1d257fde90447028eb1c24f6ac67e84d81726f",
+  "prior_diagnosis_receipt_sha256": "5a4b8b7f43e760e76987203c10e0c0bab4dc138d05eee46a9e339744f160de2f",
+  "remote_baseline": "11a0dc7f72857f52fcef4956f937b55cbff9bb74cfd7cadb103689e26cebccba",
+  "source_hashes": {
+    "Cargo.lock": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+    "Cargo.toml": "ba5855cfa8cf6123d48b44b48df071677ab874238307a7f7fbabdee85f90abce",
+    "src/lower/expressions.rs": "a22e54cc0bcf65bb2d0d661719534a9c668d86b2be9723baef53c2644cb27720",
+    "src/runtime.rs": "d2a2d825634125e69ac557e1634fecc75bb623e581a6d59b8a2049c094788d2e"
+  },
+  "tla_upstream_revision": "ff97d67bd2dd1e3f277dbf182d4c907aa7b0eee8",
+  "verus_asset_sha256": "5ba9497f2f90cf652b3aced4b5cb259cac6345b69f47c4c704c6a8702e78ac75",
+  "verus_asset_url": "https://github.com/verus-lang/verus/releases/download/release/0.2026.12.27.fb52791/verus-0.2026.12.27.fb52791-x86-linux.zip",
+  "verus_version": "0.2026.12.27.fb52791"
+}

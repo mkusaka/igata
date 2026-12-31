@@ -1,0 +1,63 @@
+{
+  "assertions": 26,
+  "candidate_patch_sha256": "0f19cc358f738bcddca2bb6c68202fb68d54c29a904a728d0389ad437a491eb4",
+  "cargo_lock_sha256": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+  "children": 2,
+  "compiler_binary_sha256": "857ebf38f57307fec4c620a89bb443563279f35fe747cfd1309aaed11078fded",
+  "downstream_driver_sha256": "11779802976bd1140526036e421abd0a9d5e468aacad417b167637b86e637333",
+  "generated_unchanged": true,
+  "guest_sha256": "a608e2b5a6a1da7c333a2f83a6d70c983169a8fe8fd19d8dc5095fc0a851ce41",
+  "included_existing_preview_sha256": "7f9cc824d868865dcf90cadce77097b3acd57c192404de7c23474db61e602c4c",
+  "input_sha256": "f9f4b3b2f8b907be157cdce6dad90c9bb83621ba1b7ac789b070a45cec9e61da",
+  "minimum_normal_fs_free": 4510064640,
+  "minimum_ram": 8039104512,
+  "minimum_tmpfs_free": 4307828736,
+  "original_generated_files": {
+    ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+    "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "src/data.bin": "aa15b088c470f50a1536739ea28d2a5df383b8fa2aeb3ddb9cf6dfc1c75ff60f",
+    "src/fibers.rs": "efcef6deb9bc0395a8744e1400eff434008c08f53c502f0b44d4461262b9504b",
+    "src/gc.rs": "58d34cb0f4ca3b0dbd9e17b4a3fe252967c885e332d8cef1c3a0c277e89d5445",
+    "src/lib.rs": "943253157cbff5f8e8e0bf84568079f8132f766413b5d19105ec4afe0e3d7e84",
+    "src/part0.rs": "ea6c80c41129a7ee749ba25d982a0610bbbb69cb040a713614a00d24790f2414",
+    "src/runtime.rs": "943d3aac91933ad911dfb4ee7c06e1fb5e0ca7a1a9dccadb66223fb8895e90cc",
+    "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "src/wasi.rs": "36ab7883c23d6fa94aebee51b7cd1daa0d23f2bdf2fa31eb9bab40f7fcb0a4f7"
+  },
+  "physical_stage_peak_bytes": 8339456,
+  "recorded_host_calls": 4,
+  "scope": "Existing pinned component compiler, genuine emitted split-0 crate, no template replacement or production modification. No current compiler rebuild or split-3 claim.",
+  "status": "actual_existing_compiler_passed",
+  "steps": [
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "generate",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.03
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "lock",
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "seconds": 0.06
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "graph",
+      "raw_sha256": "a86ff3b2d0270d8d571808e09630e6430ad3f73d867444fd88d49741bcec39e7",
+      "seconds": 0.16
+    },
+    {
+      "exit": 0,
+      "guard": null,
+      "name": "ordinary-cargo",
+      "raw_sha256": "7136488e9a0d73e1c3cd6a4f7a031d1a3b68f9c1bffc8b1b629493e8360410a0",
+      "seconds": 12.41
+    }
+  ],
+  "toolchain": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+}

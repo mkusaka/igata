@@ -1,0 +1,163 @@
+{
+  "status": "actual_narrow_diagnosis_terminal_failure_not_adopted",
+  "run_id": 53018371164,
+  "job_id": 164165111581,
+  "head_sha": "2333e64d52b7b320ab8302f4d0ae4653b1b85ac44a2e8f8f48226d35620e9ceb",
+  "run_url": "https://github.com/mkusaka/igata/actions/runs/53018371164",
+  "prior_run": 53015466308,
+  "stages": [
+    {
+      "time_utc": "2026-12-31T18:41:53.2883874Z",
+      "stage": "candidate-worktree",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:41:53.6907119Z",
+      "stage": "candidate-patch-check",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:41:54.0922177Z",
+      "stage": "candidate-patch-apply",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:41:54.5021194Z",
+      "stage": "candidate-local-commit",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:01.7181511Z",
+      "stage": "install-compiler-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:02.1421192Z",
+      "stage": "fetch-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:02.5491675Z",
+      "stage": "extract-mold",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:09.7720842Z",
+      "stage": "install-verus-rustup",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:10.1731869Z",
+      "stage": "fetch-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:11.4012609Z",
+      "stage": "extract-verus",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:42:11.8588774Z",
+      "stage": "cargo-fetch",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:43:39.7756252Z",
+      "stage": "candidate",
+      "exit": 0,
+      "guard": false
+    },
+    {
+      "time_utc": "2026-12-31T18:43:53.4043112Z",
+      "stage": "d-proof-i32",
+      "exit": 1,
+      "guard": false
+    }
+  ],
+  "exact_observer": {
+    "candidate_adopted": false,
+    "case_receipts": [
+      {
+        "case": "positive",
+        "helper_contract_marker": false,
+        "log_sha256": "a680770841efbc97007be2faf9caa20a727bbdf3ebc021446e3f30249a0dc443",
+        "op": "add",
+        "other_error_count": 0,
+        "postcondition_diagnostics": 1,
+        "solver_report_counts": [
+          [
+            165,
+            1
+          ]
+        ],
+        "source_sha256": "c3ba5b0551ef72cac32ff2321688856e6f098c3ff6cbaaed68c898f65fee9218"
+      }
+    ],
+    "classification": "unknown",
+    "exit": 1,
+    "frames": [],
+    "last_observed_case_diagnostic_summary": {
+      "allowlisted_diagnostic_anchors": [
+        "binary_slots",
+        "leaf0"
+      ],
+      "case": "positive",
+      "diagnostic_class_counts": {
+        "assertion": 0,
+        "missing_symbol": 0,
+        "other": 0,
+        "postcondition": 1,
+        "precondition": 0,
+        "type_mismatch": 0
+      },
+      "observed_case_log": true,
+      "op": "add"
+    },
+    "proof_stage_completed": false,
+    "raw_diagnostic_summary": {
+      "allowlisted_diagnostic_anchors": [
+        "binary_slots",
+        "leaf0"
+      ],
+      "diagnostic_class_counts": {
+        "assertion": 0,
+        "missing_symbol": 0,
+        "other": 0,
+        "postcondition": 1,
+        "precondition": 0,
+        "type_mismatch": 0
+      }
+    },
+    "raw_log_sha256": "789647c48f0bf00c6ed6892a5d1cdc7899eba833b03a3e2fa920d7a47f1c9ecd",
+    "raw_solver_report_counts": [
+      [
+        165,
+        1
+      ]
+    ],
+    "stage": "d-proof-i32"
+  },
+  "artifact": {
+    "id": 18352715430,
+    "bytes": 98848,
+    "sha256": "08a4724b4e26ced81224aa66607a7ce6f21ea58608deeb87a06671e9586c3c46",
+    "raw_contents_examined": false
+  },
+  "known_failure_boundary": "actual i32.add positive, leaf0 binary_slots postcondition, 165 verified / 1 error, no other diagnostic",
+  "cause_beyond_boundary": "not established; static raw_slot_i32/direct cast caller bridge hypothesis only",
+  "ordinary1008_executed": false,
+  "remaining_ops_or_mutants_executed": false,
+  "production_source_adopted": false,
+  "timed": false
+}

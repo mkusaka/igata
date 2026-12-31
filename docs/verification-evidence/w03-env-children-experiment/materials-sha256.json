@@ -1,0 +1,7 @@
+{
+  "README.md": "e281d92de1ef253bceb333ab25110ec0a45ef91c9e0ea21f151e8b84bd0368fd",
+  "candidate.patch.b64": "d17bcd0abd8f1eb9a96296170fbb68af541ba5a9058eab77ae0844ded87f6d09",
+  "existing-compiler-receipt.json": "eea5dc6a56a99b4553143ea739f4e3caac021f22397115a043d8d618aa0850d2",
+  "run.py": "183cf2eed4e2321716b724bb1df91ff0994d15314561f1588d0c8854cd1e2500",
+  "test-run.py": "57574cfb07910c9469942952df609954a3f3db8b65f624327996c1ad86ec8ccd"
+}

@@ -1,0 +1,19 @@
+diff --git a/verification/verify_i32.py b/verification/verify_i32.py
+index a9ef8bb46e49ce6b740524d7d7d7ce46eb99ea019757769ece878ff090100987..ab527992b8a9433645f2a9cb7096cc07ac791d7fdb2705cd56ed6e31ad7ae93d 100644
+--- a/verification/verify_i32.py
++++ b/verification/verify_i32.py
+@@ -132,6 +132,14 @@ def annotate_leaf(op: str, body: str) -> tuple[str, str]:
+     # Insert only erased proof statements; stripping the inserted prefix
+     # must recover the exact generated executable body.
+     prefix = ""
++    if op == "add":
++        prefix = """let ghost left = x@[0];
++let ghost right = x@[1];
++proof {
++    lemma_raw_slot_i32(left);
++    lemma_raw_slot_i32(right);
++}
++"""
+     if op == "and":
+         prefix = """let ghost left = x@[0];
+ let ghost right = x@[1];
