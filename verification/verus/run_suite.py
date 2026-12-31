@@ -485,6 +485,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         ]),
         (VERIFICATION / 'wasm_float_arithmetic.rs', 381, [(VERIFICATION / 'wasm_float_arithmetic_negative.rs', 10)]),
         (VERIFICATION / 'wasm_float_rounding_total.rs', 383, [(VERIFICATION / 'wasm_float_rounding_total_negative.rs', 9)]),
+        (VERIFICATION / 'wasm_float_conversion.rs', 413, [(VERIFICATION / 'wasm_float_conversion_negative.rs', 10)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -518,6 +519,11 @@ def proof_suite(args: argparse.Namespace) -> int:
     if sum(name.startswith('incorrect_') for _, name in source_functions(state_negative.read_text())) < 8:
         raise ValueError('missing abstract optimizer state negative obligations')
     source_cuts.extend([(state_positive, False, 25), (state_negative, True, 25)])
+    reduction_positive = VERIFICATION / 'optimizer_reduction_state.rs'
+    reduction_negative = VERIFICATION / 'optimizer_reduction_state_negative.rs'
+    if sum(name.startswith('incorrect_') for _, name in source_functions(reduction_negative.read_text())) < 7:
+        raise ValueError('missing independent reduction-state negative obligations')
+    source_cuts.extend([(reduction_positive, False, 28), (reduction_negative, True, 28)])
     for path, is_negative, minimum in source_cuts:
         data = path.read_bytes()
         source = data.decode()

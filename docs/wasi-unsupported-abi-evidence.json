@@ -1,0 +1,284 @@
+{
+  "status": "verified_canonical_unsupported_wasi_imports",
+  "scope": "exact six official modern Preview 1 unsupported signatures; correct calls still ENOSYS, no new capability/ambient process/socket/memory mutation, wrong result pre-start rejection. Complete execution/host/native ABI not claimed.",
+  "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+  "compiler_source_revision": "074f26c4c60d3417d502a96dc2abee67a41b585118917f475de26727f06acb29",
+  "compiler_source_tree": "ad5789fa31927eac993daf4916ae4e3baac06a2f7ac1aec33c87b9f73094780a",
+  "runtime_source_sha256": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653",
+  "cargo_lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "candidate_direct_test_log_sha256": "00375625a630105272d822c80e604eaa3682adc1288069eedabbcfc4897c40be",
+  "actual_cases": {
+    "valid-six": {
+      "source_sha256": "8e26fde64e16e3a22f7c74dae8bff8597f6f45124c8f2eb64e030dba6a6bf6e8",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/data.bin": "eb08be618b5273eb8fbdb966983439d8d34a8fd0a3c5dae4c4a0df808ba59ab4",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "20b280ef7933806a937f6c4af7be9a10301fbc9fac544595330532c071976ce1",
+        "src/part0.rs": "350e5c901591459a1caabc88960519ba8a91b92237ffcd0875ee05f6c1de620e",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "valid_calls_memory_oracle_passed": true,
+      "generated_artifact_unchanged": true
+    },
+    "fd_renumber": {
+      "source_sha256": "dcbb9851e76789ce08d8c63955ca0bacd5fa06d48c9806088de2ef0d4e5af289",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "3990f971a9f8a510deb4615a4f083074a6bbe91b02146030c4f8332b29a26159",
+        "src/part0.rs": "6f254d60a87f4651d8a193af099eccf80678b8fd5748b9387f872a99111a65f2",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e62f05ff428ee402edf8014ab4c765a7147c2e6a50de7c274e43d690dbc878a1"
+      },
+      "pre_start_wrong_abi_rejected": true,
+      "generated_artifact_unchanged": true
+    },
+    "fd_filestat_set_times": {
+      "source_sha256": "6b085c595d8299f6e929cf5461e6dd4ed17e12ec7b69c3c630e51cde692b5894",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "af27a4ad10d0a8d69996ac7d9bb67711c5a8015890494943657fa74e96ecad01",
+        "src/part0.rs": "6f254d60a87f4651d8a193af099eccf80678b8fd5748b9387f872a99111a65f2",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e62f05ff428ee402edf8014ab4c765a7147c2e6a50de7c274e43d690dbc878a1"
+      },
+      "pre_start_wrong_abi_rejected": true,
+      "generated_artifact_unchanged": true
+    },
+    "path_filestat_set_times": {
+      "source_sha256": "afbe2d3783b4ea0b5433605ebd8e25f381bfe28b83356c28976448c0b914f0e3",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "b956489a26762ac9b2b52b3bf7c97ca0396ade4c68f631a8924602e5168db71b",
+        "src/part0.rs": "6f254d60a87f4651d8a193af099eccf80678b8fd5748b9387f872a99111a65f2",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e62f05ff428ee402edf8014ab4c765a7147c2e6a50de7c274e43d690dbc878a1"
+      },
+      "pre_start_wrong_abi_rejected": true,
+      "generated_artifact_unchanged": true
+    },
+    "path_link": {
+      "source_sha256": "c3269571a10912a03801761e00a974dafedd5cf15d8af2d670c9f6ec43b8bcf1",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "21f1b3755877489a1d1a08317469887c01c10ce1155f001388d30699638efbb1",
+        "src/part0.rs": "6f254d60a87f4651d8a193af099eccf80678b8fd5748b9387f872a99111a65f2",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e62f05ff428ee402edf8014ab4c765a7147c2e6a50de7c274e43d690dbc878a1"
+      },
+      "pre_start_wrong_abi_rejected": true,
+      "generated_artifact_unchanged": true
+    },
+    "path_readlink": {
+      "source_sha256": "0f00262f24bd592a6c50147d33ce9e4c734da6c9882abc9aad0de1be5354c96d",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "77b8316e63c16e717c364e1d4477b57771b5d7fb3a9b027f190dbaf3812c44fc",
+        "src/part0.rs": "6f254d60a87f4651d8a193af099eccf80678b8fd5748b9387f872a99111a65f2",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e62f05ff428ee402edf8014ab4c765a7147c2e6a50de7c274e43d690dbc878a1"
+      },
+      "pre_start_wrong_abi_rejected": true,
+      "generated_artifact_unchanged": true
+    },
+    "path_symlink": {
+      "source_sha256": "5802d0ec4e1f7f14503d5df766620e9957762120218b78be09d74a25999c6fbf",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "6fc7d04332149b1d682ff0ec2c3c0fc2ae08c7be7390da955539f7eae21c3bd7",
+        "src/part0.rs": "6f254d60a87f4651d8a193af099eccf80678b8fd5748b9387f872a99111a65f2",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 1,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e62f05ff428ee402edf8014ab4c765a7147c2e6a50de7c274e43d690dbc878a1"
+      },
+      "pre_start_wrong_abi_rejected": true,
+      "generated_artifact_unchanged": true
+    },
+    "socket-denial-regression": {
+      "source_sha256": "deaa02f189027b464d71bed77e9b618309aa9aa252ce9b5a7cf465ce30dc19b4",
+      "generation": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "generated_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "5d7cfa4662c6a73de5c484329cd22fdca134034051367831c4f9f5633ac01a6e",
+        "src/part0.rs": "4265c51e973e9c7fcd5f70a6c2a264547c211a04e118acfe6c78265fd550a90d",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "execution": {
+        "exit": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "valid_calls_memory_oracle_passed": true,
+      "generated_artifact_unchanged": true
+    }
+  },
+  "compiler_build_log_sha256": "346e79d55b38addf8ab427df9b76cd8a41d4cf11b566fcf8d0ee828c8feb5d87",
+  "ordinary_package_graph": {
+    "names": [
+      "igata-guest"
+    ],
+    "receipt": {
+      "exit": 0,
+      "stdout_sha256": "5c2b6e6dde7ac075cf8298b76e1e18ff9bec5ec8e316f0cdc31d01adcfe7ed97",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "lock_sha256": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578"
+  },
+  "valid_actual": 2,
+  "negative_actual": 6,
+  "direct_host_tests": {
+    "passed": 19,
+    "failed": 0,
+    "ignored": 1
+  },
+  "compiler_resource": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 117.28292516500005,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4483432448,
+    "min_ram_available": 7655284736,
+    "max_scratch_bytes": 185675776
+  },
+  "actual_resource": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 12.657610977999866,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4486467584,
+    "min_ram_available": 8224440320,
+    "max_scratch_bytes": 181669888
+  },
+  "direct_resource": {
+    "exit": 0,
+    "expected_exit": 0,
+    "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+    "guard_reason": null,
+    "elapsed_seconds": 0.5104495049999969,
+    "min_workspace_free": 4510064640,
+    "min_tmp_free": 4645969920,
+    "min_ram_available": 8642674688,
+    "max_scratch_bytes": 23175168
+  },
+  "raw_receipt_sha256": "1b7a6ab6911ec097eea4edec8e4505185d339da4a918453dac3a8ad6baba99bb",
+  "actual_harness_sha256": "1e6c0a1a9df17e74e0bd65904b8e9e5230ac3507dc6f6b7ab4bb17b1cba612a7",
+  "canonical_abi_source": "https://github.com/WebAssembly/wasi-libc/blob/main/libc-bottom-half/sources/__wasilibc_real.c"
+}

@@ -1,0 +1,1498 @@
+{
+  "status": "bounded_model_check_passed_all_memory_widths",
+  "workflow_run_id": 53003706469,
+  "checkout_revision": "82e2476458182901899d80eb97061894236cea7b249d119f5f7b76362181d275",
+  "toolchain": {
+    "kani": "0.69.0 (standalone)",
+    "cbmc": "6.11.0",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "kani_archive_pinned_sha256": "1e1085ea784c153027bc0160b37fc530efbebad31751158f2a8063684de23e35"
+  },
+  "scope": "actual generated constant-op memory roundtrip dispatch and exact extracted complete native address/window/load/store/tick-tail methods; fixed 16-byte memory projection, arbitrary normalized u32 address, raw u64 value/fuel and low/high slots/two globals; no unbounded memory/whole native linking or polling refinement",
+  "positives": 11,
+  "reported_positive_properties_total": 6292,
+  "positive_reachability_covers_total": 66,
+  "intentional_negative_executions": 44,
+  "negative_all_sole_intended_assertion": true,
+  "hosted_ordinary_actual_cases_total": 14784,
+  "exact_local_candidate_hash_matches": 55,
+  "local_preparation_receipt_sha256": "32e6db9bd4fdd2272c19ee1a7cebdfc775acb453b8b2011b84c202ccae9118e9",
+  "local_ordinary_actual_receipt_sha256": "3a3ba648b3f1141144df6f88027e0b91b7d9436301533ff3421c1b1173a73e87",
+  "cases": {
+    "i64_16s": {
+      "job_id": 164116002351,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "1ee53e09128f46979c8d1b031c723fbd8e87db9dbf7a569b951d08cbcee72fbb",
+      "decoded_job_log_utf8_bytes": 37204,
+      "artifact": {
+        "id": 18345757939,
+        "name": "kani-memory-width-i64_16s",
+        "digest": "sha256:ee8cb9cc90ce1f1bdb8f0949fa7ddc8bf99c6acd63800692f90cc6146189c8c1",
+        "size_bytes": 83378
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_16s",
+          "variant": "positive",
+          "candidate_sha256": "221b930e10e4dc3e4a81661ae1a74fd460512af84bb513cb74dade076c9a97be",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "fd9c7233c11a6892de75cb6d21a0a7c6ceed72eaabcce063e2836a4c5a7b1f05",
+          "raw_log_bytes": 195907,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "fd9c7233c11a6892de75cb6d21a0a7c6ceed72eaabcce063e2836a4c5a7b1f05"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_16s",
+          "variant": "wrong_store",
+          "candidate_sha256": "f9f09f66d2e1d4566f6068b50e0207ef38b049db809662af9ad839a8b4f3e085",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "004f64cb939c7f8d83cc03e63ea54dea1b47647196a737cd71b97281f012c2eb",
+          "raw_log_bytes": 197288,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "004f64cb939c7f8d83cc03e63ea54dea1b47647196a737cd71b97281f012c2eb"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_16s",
+          "variant": "wrong_load",
+          "candidate_sha256": "86d58a90f137b8e5f48c592f46779a753a5beef488ffb9d0287679b66853f76e",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "936b834c8def6215e59a121092e92b597fefaccb6f3763feabb502a73d11a113",
+          "raw_log_bytes": 197074,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "936b834c8def6215e59a121092e92b597fefaccb6f3763feabb502a73d11a113"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_16s",
+          "variant": "wrong_window",
+          "candidate_sha256": "4743262f23dca83da9f6b21772b8af97cb495c0e4cee4e28e5d96c46424e3268",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "7dc00f7c5e3b0f8f3da8feb79bf134e6a3e369ef8e2834400649138fb24e6482",
+          "raw_log_bytes": 197714,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "7dc00f7c5e3b0f8f3da8feb79bf134e6a3e369ef8e2834400649138fb24e6482"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_16s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "e33966688ee14521211e2ffed085a7af746dd07fbf0daf52f2f7597be0c0a32a",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "eef2e69d24db0f0a8fa7bd9e43775cdca9cc89e3a38db59b2bd0b09693b0ff7e",
+          "raw_log_bytes": 197077,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "eef2e69d24db0f0a8fa7bd9e43775cdca9cc89e3a38db59b2bd0b09693b0ff7e"
+          }
+        }
+      }
+    },
+    "i64_16u": {
+      "job_id": 164116002586,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "ac2cd90a7d4da742404c22605bb3486bdc977605176dced46e71f444d75bd46a",
+      "decoded_job_log_utf8_bytes": 37213,
+      "artifact": {
+        "id": 18346326012,
+        "name": "kani-memory-width-i64_16u",
+        "digest": "sha256:a0323f418973c46d6e8989058b268ac55cbbedd962652542f34915c2bfa27a3b",
+        "size_bytes": 83528
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_16u",
+          "variant": "positive",
+          "candidate_sha256": "e5cb8392be8d3d713ea61ec1ae2541483f433d323f3a3df1542abce7e861efa0",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "d13b303f4abea82f8b06d7108f4570f638d09e675e44a02e62fd655b5701c720",
+          "raw_log_bytes": 195909,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "d13b303f4abea82f8b06d7108f4570f638d09e675e44a02e62fd655b5701c720"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_16u",
+          "variant": "wrong_store",
+          "candidate_sha256": "d149957ffbf591be9ef3bfd8976734d0a86091df587c76acd6f14e50be845932",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "e5d889c1a912bb64419230c2613257ace0e3a83f02edae98519e99726f90eee8",
+          "raw_log_bytes": 197285,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "e5d889c1a912bb64419230c2613257ace0e3a83f02edae98519e99726f90eee8"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_16u",
+          "variant": "wrong_load",
+          "candidate_sha256": "cae45a0115a9601319d5b5d3b053f81bbb45a9e78621b508f263f385264e576d",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "1f4583ff1171e6580065f42a5e29954d864c82f2e1a0d45c74fe31c45be90e9a",
+          "raw_log_bytes": 197072,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "1f4583ff1171e6580065f42a5e29954d864c82f2e1a0d45c74fe31c45be90e9a"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_16u",
+          "variant": "wrong_window",
+          "candidate_sha256": "e18d6a2fb7938a02409f2a8effcf701021e05517cda1702fca7dacba64bca595",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "0391cebb02cd2305680915539819db0ed8fc5d889908a7559cfe0a8752deafbf",
+          "raw_log_bytes": 197714,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "0391cebb02cd2305680915539819db0ed8fc5d889908a7559cfe0a8752deafbf"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_16u",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "d0322b0a7920d64ac7dc000d2615ddeaded521904b667929eb08e79515f800f0",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "44641e6f61f84574e0a201f5cb75a187162cdf8c07b7e16c221146b37ae84e0e",
+          "raw_log_bytes": 197075,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "44641e6f61f84574e0a201f5cb75a187162cdf8c07b7e16c221146b37ae84e0e"
+          }
+        }
+      }
+    },
+    "i64_8u": {
+      "job_id": 164116002652,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "ea754f3a000b1e2fa5338e519804614be6906ac3131e1ad76c7ca458a74859e9",
+      "decoded_job_log_utf8_bytes": 37181,
+      "artifact": {
+        "id": 18346740645,
+        "name": "kani-memory-width-i64_8u",
+        "digest": "sha256:8a9c216cf86a7263cfe4649b5e65edec94b8e3391b3ca2ad640d5f37abd83eef",
+        "size_bytes": 83000
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_8u",
+          "variant": "positive",
+          "candidate_sha256": "28b24b6b88f356ed77af4e5b725e428d4952c2e5287936014fcc6e0fd048f2c9",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "2b4a9a947e3b39f9aaa4c2bf0c3b8409e422f2cd1b628b8a76a28175e97961bf",
+          "raw_log_bytes": 195161,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "2b4a9a947e3b39f9aaa4c2bf0c3b8409e422f2cd1b628b8a76a28175e97961bf"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_8u",
+          "variant": "wrong_store",
+          "candidate_sha256": "5ffa8a3547793218c80c10ad775b05a04f52e9aa0856537696dc29bb33292c7a",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "9623d0c9779bd0abd5c36e1ede2cebd4e4d935dd05cba7142baf4111318188e4",
+          "raw_log_bytes": 196536,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "9623d0c9779bd0abd5c36e1ede2cebd4e4d935dd05cba7142baf4111318188e4"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_8u",
+          "variant": "wrong_load",
+          "candidate_sha256": "1e7eb3df3536d249183e6ad0ab4071d53eab49cbced6c3e638aa6fdd7e0b717c",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "ab935e03b386d0ae2cdea29c742baec25815239568eee7b6b074bb23c17df5cb",
+          "raw_log_bytes": 196127,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "ab935e03b386d0ae2cdea29c742baec25815239568eee7b6b074bb23c17df5cb"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_8u",
+          "variant": "wrong_window",
+          "candidate_sha256": "ddc40fc20f474a1135c9024e5106bf9b2ba4a736bc99ceccdec936961522e99f",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "34683ba0171ba0debf4bc227f7a91ccfdbce3edce00d561c573e16121bc7de0a",
+          "raw_log_bytes": 196952,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "34683ba0171ba0debf4bc227f7a91ccfdbce3edce00d561c573e16121bc7de0a"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_8u",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "67783aa43ed2fc7eea133aa2388175f398d85e77ccf1826882ed65c67b997daf",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "625d163a7db9274aef5fe875a1a055e325af82166f8af50e602779149c2ffcb9",
+          "raw_log_bytes": 196131,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "625d163a7db9274aef5fe875a1a055e325af82166f8af50e602779149c2ffcb9"
+          }
+        }
+      }
+    },
+    "i64_32u": {
+      "job_id": 164116002660,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "0ab028f2a563f9774880e2bcf26041ad9f94c588061fd816994054ce1ccb7b14",
+      "decoded_job_log_utf8_bytes": 37205,
+      "artifact": {
+        "id": 18346580789,
+        "name": "kani-memory-width-i64_32u",
+        "digest": "sha256:bf14923e5ce151cd4ed518ec9705a8913f817e54488b980c999ac5120fce397e",
+        "size_bytes": 83736
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_32u",
+          "variant": "positive",
+          "candidate_sha256": "5e877e2824a289691471037ec222dc89bbafc41f93c74171e52d8d4be327595a",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "3937837a00f1d72839709b0f53a2fe402c70529e4636f1ee40fcd246a92ef9a6",
+          "raw_log_bytes": 196175,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "3937837a00f1d72839709b0f53a2fe402c70529e4636f1ee40fcd246a92ef9a6"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_32u",
+          "variant": "wrong_store",
+          "candidate_sha256": "44f128c09085580dbb47c5ce9bf836b966aa30c17c74715231c7038818823b13",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "dbfe28cd7276bad41cc5d8b26173e47badcf526b3b221fdb428b5ce1cbde9858",
+          "raw_log_bytes": 197575,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "dbfe28cd7276bad41cc5d8b26173e47badcf526b3b221fdb428b5ce1cbde9858"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_32u",
+          "variant": "wrong_load",
+          "candidate_sha256": "75704976be3088450257b7fcf2fd837d4f523b36448c9bfb62803ee3d116dc9e",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "c722b13bf17e103157df0b0fea3d74535e28216f9d38a16fe1c8be1f40eb013d",
+          "raw_log_bytes": 197356,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "c722b13bf17e103157df0b0fea3d74535e28216f9d38a16fe1c8be1f40eb013d"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_32u",
+          "variant": "wrong_window",
+          "candidate_sha256": "edf8018fb65ea06b26887247c1d483b31d5b5f8adfd9abb93005042ff4bea4d1",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "200a379e9ba2d59cf0aaf3fafe94c404e6ae0d88995d7f481826a97e5c72f4d7",
+          "raw_log_bytes": 198000,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "200a379e9ba2d59cf0aaf3fafe94c404e6ae0d88995d7f481826a97e5c72f4d7"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_32u",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "e8ccef544f033549a745a5ab8db4c6169c0a7447683b81fee89cbf1a8e0ec01e",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "4e299a350927d9538c39e724aee70c0cceb10d8f439baf05f924b48d6b45401a",
+          "raw_log_bytes": 197361,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "4e299a350927d9538c39e724aee70c0cceb10d8f439baf05f924b48d6b45401a"
+          }
+        }
+      }
+    },
+    "i64_full": {
+      "job_id": 164116002688,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "894d8a8b90b473d1782adbf92b5549063474d12ba2a1ca4495fcc87788561dd8",
+      "decoded_job_log_utf8_bytes": 37231,
+      "artifact": {
+        "id": 18346098528,
+        "name": "kani-memory-width-i64_full",
+        "digest": "sha256:c07e68cf2a85c904246e1b8695d932fed145023b4619e87613318c3104757121",
+        "size_bytes": 83534
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_full",
+          "variant": "positive",
+          "candidate_sha256": "8f652f007271c70973ad61e32df1781cf6d567f11c6077cdaec9f77e9669664c",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "5bc2e6e78bd1dbbc61c989f870ef1b0e56cb54d886ffb76bfb0f162c59a78db4",
+          "raw_log_bytes": 196871,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "5bc2e6e78bd1dbbc61c989f870ef1b0e56cb54d886ffb76bfb0f162c59a78db4"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_full",
+          "variant": "wrong_store",
+          "candidate_sha256": "6049d675fe3c9c4d123679d31ae1c90c7769a053e41829c2d4a361c995d9d7c3",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "2e73d3b25bc97c730ada933a8a9c7334300629f591a0deca7e0246d563f8e1ee",
+          "raw_log_bytes": 198295,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "2e73d3b25bc97c730ada933a8a9c7334300629f591a0deca7e0246d563f8e1ee"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_full",
+          "variant": "wrong_load",
+          "candidate_sha256": "7d5f79d6f0fe2abf96557fadd808252ee93e4a5d4c4567ee72b0423531397de2",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "f061df0015d7effd0654a9542a8efb6118990fb318b73b518ea113a7deea12fb",
+          "raw_log_bytes": 197877,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "f061df0015d7effd0654a9542a8efb6118990fb318b73b518ea113a7deea12fb"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_full",
+          "variant": "wrong_window",
+          "candidate_sha256": "ee6fc7b408b54251dddc6d66a6443e53b93cc8663677751e10c52616d1073e69",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "0f3136f6957fa3641e98b7ad52f71eef56e045fa9e96378330b11bf2ea394e12",
+          "raw_log_bytes": 198727,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "0f3136f6957fa3641e98b7ad52f71eef56e045fa9e96378330b11bf2ea394e12"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_full",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "65df64737199575f0906bf9939ba7816a8934515e44081d25834aeff80e00ce7",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "9a548e74ff2a4e08cc682ba9a315b3b0b00d5fe3c2f04ae8d52a5f90bb51933b",
+          "raw_log_bytes": 198066,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "9a548e74ff2a4e08cc682ba9a315b3b0b00d5fe3c2f04ae8d52a5f90bb51933b"
+          }
+        }
+      }
+    },
+    "i32_8s": {
+      "job_id": 164116002693,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "f04dfd6e9acd05d05bfa0d28c606910e8eb5552aeef7763d8e72bbfbaf1fe8cc",
+      "decoded_job_log_utf8_bytes": 37178,
+      "artifact": {
+        "id": 18346480279,
+        "name": "kani-memory-width-i32_8s",
+        "digest": "sha256:1ca1e9b292b9a40b21c23fe2caad4ff46dbe7d9b482932d20fb45e8e2720ebf9",
+        "size_bytes": 83050
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i32_8s",
+          "variant": "positive",
+          "candidate_sha256": "074fe200e9011342ff518767399abef60dddd5c38515b8e043869f9051b5f13e",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "f8c99ed3a08f543c22769cefc2ccaa66532a55e6d08647b0c250938c83925721",
+          "raw_log_bytes": 195165,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "f8c99ed3a08f543c22769cefc2ccaa66532a55e6d08647b0c250938c83925721"
+          }
+        },
+        "wrong_store": {
+          "operator": "i32_8s",
+          "variant": "wrong_store",
+          "candidate_sha256": "1c93cd1b19c6329b19b4963ae7a51df9ae4f272442ca3ef410ff01a7c0190130",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "94821a7db5040537c878d1bebea8c4c2a88163137b3b1d608d90707096c8f34c",
+          "raw_log_bytes": 196532,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "94821a7db5040537c878d1bebea8c4c2a88163137b3b1d608d90707096c8f34c"
+          }
+        },
+        "wrong_load": {
+          "operator": "i32_8s",
+          "variant": "wrong_load",
+          "candidate_sha256": "94ddac768584f55c4bbbd58cfec685022cc82407f36eeb819d01a58655598a98",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "ece31715b63f016422f8ba1d92d92374b75233e18011655998cfe6b0f729e935",
+          "raw_log_bytes": 196322,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "ece31715b63f016422f8ba1d92d92374b75233e18011655998cfe6b0f729e935"
+          }
+        },
+        "wrong_window": {
+          "operator": "i32_8s",
+          "variant": "wrong_window",
+          "candidate_sha256": "699eae08beaac3358c78caf512e484958b6a32445940a1f97c0e2e45913dd3a8",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "1e00a71e248d7e6bc5bf0be585615704b5da28611fa7adeea358b1ad82bb891c",
+          "raw_log_bytes": 196949,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "1e00a71e248d7e6bc5bf0be585615704b5da28611fa7adeea358b1ad82bb891c"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i32_8s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "72ba6f26fdab373166b575d94391783d2bb893d911c17c918ac118fbf28e6c2f",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "f5d60d88b42aa7a745216c416f8af98fb6c44c48639f5096feab6bfd5e0d9b86",
+          "raw_log_bytes": 196131,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "f5d60d88b42aa7a745216c416f8af98fb6c44c48639f5096feab6bfd5e0d9b86"
+          }
+        }
+      }
+    },
+    "i64_8s": {
+      "job_id": 164116002720,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "5905e1a72eea36f3845037326079169d90dae6e7d16c3cda492658aa96c71072",
+      "decoded_job_log_utf8_bytes": 37181,
+      "artifact": {
+        "id": 18346845006,
+        "name": "kani-memory-width-i64_8s",
+        "digest": "sha256:8142f28ff8464d9b44dc1ba6dd4469cbfddc7a296d253b8f0dcb50593d1f2aba",
+        "size_bytes": 82952
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_8s",
+          "variant": "positive",
+          "candidate_sha256": "12525b65a2df6394e8862e211d36816e48a1e24cd6ab6b1df4da72d67d89bc7d",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "07306b14ee03faa6e1507e7b65d14bf4c5eda02146321fc98fac6760fe36baaf",
+          "raw_log_bytes": 195166,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "07306b14ee03faa6e1507e7b65d14bf4c5eda02146321fc98fac6760fe36baaf"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_8s",
+          "variant": "wrong_store",
+          "candidate_sha256": "666bda5694639739a96c4d224081bd30ff3f5968e38c89acd447647b2825b2c7",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "d7dcc671ee31828db4b98c3e8437551b5adcf07e75419ec32d65d9efb04ebea2",
+          "raw_log_bytes": 196530,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "d7dcc671ee31828db4b98c3e8437551b5adcf07e75419ec32d65d9efb04ebea2"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_8s",
+          "variant": "wrong_load",
+          "candidate_sha256": "1c3ab59308958f4d604739f0151a6cb6f0d00ad9219bcee06703dc808c078bf9",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "b304bbd0cc5310939f1bdb614f45b685bcba1f15edb10de788b3e6da83acecf2",
+          "raw_log_bytes": 196322,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "b304bbd0cc5310939f1bdb614f45b685bcba1f15edb10de788b3e6da83acecf2"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_8s",
+          "variant": "wrong_window",
+          "candidate_sha256": "91e38cb07337b0ee0c4316ef39f3f02b1d3a7ce28d59b71752db6b39e2244449",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "ddcd89f786cb22222a3a52890bcefdad947f4818cdf3731bfb39db93bc2ff13f",
+          "raw_log_bytes": 196950,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "ddcd89f786cb22222a3a52890bcefdad947f4818cdf3731bfb39db93bc2ff13f"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_8s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "d3c399b340d2b859adcd140e8086dd97a18fc2e88477c4b74505c455f0a38773",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "4b17655372779c390f243e9b4fa8746ad8a9399c3025f74641867d531a536ec9",
+          "raw_log_bytes": 196127,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "4b17655372779c390f243e9b4fa8746ad8a9399c3025f74641867d531a536ec9"
+          }
+        }
+      }
+    },
+    "i32_8u": {
+      "job_id": 164116002739,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "e20ed827303b3a021d4dfe70f2561428fe61f063cd4ec01e3ddfc0f8d8a2840a",
+      "decoded_job_log_utf8_bytes": 37179,
+      "artifact": {
+        "id": 18344758816,
+        "name": "kani-memory-width-i32_8u",
+        "digest": "sha256:5a793b1d295a4e2e80457ad8b51353a24b6430f56a0b99581d6f81be4ba0c61a",
+        "size_bytes": 82851
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i32_8u",
+          "variant": "positive",
+          "candidate_sha256": "c085c22b41fc4d47087f16fd9487177306cc450f9b9367bbd75b402341c04252",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "d0110ca2f1c50f4efb880b68caaab98258afd5846430b36a7a912bf4a69ee9ff",
+          "raw_log_bytes": 195165,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "d0110ca2f1c50f4efb880b68caaab98258afd5846430b36a7a912bf4a69ee9ff"
+          }
+        },
+        "wrong_store": {
+          "operator": "i32_8u",
+          "variant": "wrong_store",
+          "candidate_sha256": "98d5157df2dded141e2f48a3554e91433e60d5f7b4aa2ceb03a7b6a8739c470b",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "8c8176089e92854d0bc0e0a7aa3405ce695409f7f11c600918dda00a1b33585f",
+          "raw_log_bytes": 196531,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "8c8176089e92854d0bc0e0a7aa3405ce695409f7f11c600918dda00a1b33585f"
+          }
+        },
+        "wrong_load": {
+          "operator": "i32_8u",
+          "variant": "wrong_load",
+          "candidate_sha256": "165fa4a6f40ce9ad4eccc18a7ff09c903b91f6d3de29b43c78c9278d67b3b320",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "883c03207d61a6c75117b419f145d3e0ec7c6a4ac05afac1be4c8c7760ac07d0",
+          "raw_log_bytes": 196123,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "883c03207d61a6c75117b419f145d3e0ec7c6a4ac05afac1be4c8c7760ac07d0"
+          }
+        },
+        "wrong_window": {
+          "operator": "i32_8u",
+          "variant": "wrong_window",
+          "candidate_sha256": "1c72513361a931bcd7f554130653a05439d900b0096b46facd894721e22acdd7",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "098f9bbe1a73d6bb9238a752a367ccfa6c52bce66b709f819415dc6f827238d0",
+          "raw_log_bytes": 196954,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "098f9bbe1a73d6bb9238a752a367ccfa6c52bce66b709f819415dc6f827238d0"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i32_8u",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "1b33d822bd06936359f96348d652c3389d8e9800a05f59d0c5de83a6551c1efb",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "088e1edbc57c8f47a840b057b81b767b36bf94705412d5212bcfdcbdaf8ff4c3",
+          "raw_log_bytes": 196129,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "088e1edbc57c8f47a840b057b81b767b36bf94705412d5212bcfdcbdaf8ff4c3"
+          }
+        }
+      }
+    },
+    "i32_16u": {
+      "job_id": 164116002761,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "beed0b917de46a54bf3da15361f5daae75131f59791f7ce47ff1f2d4688ef2e4",
+      "decoded_job_log_utf8_bytes": 37213,
+      "artifact": {
+        "id": 18346152080,
+        "name": "kani-memory-width-i32_16u",
+        "digest": "sha256:2d6bd35698793e99f246e9c3e96d6dbf52778333473930da3c7126889dc0f30e",
+        "size_bytes": 83316
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i32_16u",
+          "variant": "positive",
+          "candidate_sha256": "1a64add41305c1c2f6b5ae7fddde8d603672ace3be2da211a60ae9b16a1bada5",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "f4e9fe99811080f26c3b89a1a50b89ec47db3564f14a5ea314d65d08bc2437de",
+          "raw_log_bytes": 195908,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "f4e9fe99811080f26c3b89a1a50b89ec47db3564f14a5ea314d65d08bc2437de"
+          }
+        },
+        "wrong_store": {
+          "operator": "i32_16u",
+          "variant": "wrong_store",
+          "candidate_sha256": "f33b897ecf94b3eebd30c8b016986e95c4312fe8684c9138612f5bd6b0d6e20c",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "491d8b5d2f42e4b7930c54c9609b1d7765f9574bf4dfe573df3cca0044eddbd5",
+          "raw_log_bytes": 197285,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "491d8b5d2f42e4b7930c54c9609b1d7765f9574bf4dfe573df3cca0044eddbd5"
+          }
+        },
+        "wrong_load": {
+          "operator": "i32_16u",
+          "variant": "wrong_load",
+          "candidate_sha256": "9eb436c0bf0f782ebddb0d7ec52f83d82c53210de9bf0eef42381b0fd7d99ea2",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "7572ccfade2e8013c209c16c154f294f5351117f9200a8a9888e0a8f26d3e2d6",
+          "raw_log_bytes": 197078,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "7572ccfade2e8013c209c16c154f294f5351117f9200a8a9888e0a8f26d3e2d6"
+          }
+        },
+        "wrong_window": {
+          "operator": "i32_16u",
+          "variant": "wrong_window",
+          "candidate_sha256": "b6a52d551ba78ea2eb754dcc63fac95d1fecbf8a48b655e8817b01d848605c61",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "6d249f37791caa44cc4f5a7ebc115310093af724731a7e0d72375e8631366dd1",
+          "raw_log_bytes": 197716,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "6d249f37791caa44cc4f5a7ebc115310093af724731a7e0d72375e8631366dd1"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i32_16u",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "444d4180b10ff25fe05672b8e02963f215aca854d19ff41d44ad87ad5cf7d79b",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "861a58e7719abcc1d2132d983ee3c60604687e28a5b41f070942aed6aae6f1a8",
+          "raw_log_bytes": 197078,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "861a58e7719abcc1d2132d983ee3c60604687e28a5b41f070942aed6aae6f1a8"
+          }
+        }
+      }
+    },
+    "i64_32s": {
+      "job_id": 164116002873,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "6fc3e824f5f6aab8d72f7ecaf37e26bd042b019fc15d765815308f8f1d1279ad",
+      "decoded_job_log_utf8_bytes": 37205,
+      "artifact": {
+        "id": 18346905923,
+        "name": "kani-memory-width-i64_32s",
+        "digest": "sha256:d96a964e0cd7bc1f460849b2cc574de1184c39e3c2aeee1a30d68324ac5577a0",
+        "size_bytes": 83286
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i64_32s",
+          "variant": "positive",
+          "candidate_sha256": "a40490e47c325955b9fdec80098fad60786c2f9e4b06b86e22741150f35220ab",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "ed9fd53ba25d0b8dd1827c52143cce732bae621516307bce75882cf1761b5e79",
+          "raw_log_bytes": 196174,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "ed9fd53ba25d0b8dd1827c52143cce732bae621516307bce75882cf1761b5e79"
+          }
+        },
+        "wrong_store": {
+          "operator": "i64_32s",
+          "variant": "wrong_store",
+          "candidate_sha256": "ae472a2033629c59fd6a094b8a606c85cdf18183ff08c71a03784ed0d866e841",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "7074efb72b356831109b2889c9e0b5eeca50b770e4e7ea1f6c93086f216b16f9",
+          "raw_log_bytes": 197574,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "7074efb72b356831109b2889c9e0b5eeca50b770e4e7ea1f6c93086f216b16f9"
+          }
+        },
+        "wrong_load": {
+          "operator": "i64_32s",
+          "variant": "wrong_load",
+          "candidate_sha256": "c40a715313124fdfa6fcfe3fbddeaa0319103d64b859d5dc866b05fa3af94119",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "d0be97b7441ddf3a9d6749044e18ff2bc613e2a3dc3fc09b56a8b90cf71f568c",
+          "raw_log_bytes": 197352,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "d0be97b7441ddf3a9d6749044e18ff2bc613e2a3dc3fc09b56a8b90cf71f568c"
+          }
+        },
+        "wrong_window": {
+          "operator": "i64_32s",
+          "variant": "wrong_window",
+          "candidate_sha256": "0c09e116d2621512374164fb2cb79995a98ed1939dc1e3836195259bef197b93",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "4b13f272469537cb0ddd676f9abd96ba3d9e628042eecfbad1c9310c334d4a85",
+          "raw_log_bytes": 197998,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "4b13f272469537cb0ddd676f9abd96ba3d9e628042eecfbad1c9310c334d4a85"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i64_32s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "53134198a32dd1036640bcd2d2e22188c45364d3e8858bc1f7301126f9fc8159",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "659f80d730c2ce1d9f4ffc5fa6b99cad55690f410aa2f20e223c707a63e055cd",
+          "raw_log_bytes": 197358,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "659f80d730c2ce1d9f4ffc5fa6b99cad55690f410aa2f20e223c707a63e055cd"
+          }
+        }
+      }
+    },
+    "i32_16s": {
+      "job_id": 164116002887,
+      "conclusion": "success",
+      "decoded_job_log_sha256": "e2a626436be76e3b9a868d447773bb5aa184a315f7ec5841d92e85098584f708",
+      "decoded_job_log_utf8_bytes": 37207,
+      "artifact": {
+        "id": 18345257904,
+        "name": "kani-memory-width-i32_16s",
+        "digest": "sha256:5dd868dd926a05ee60c8176a888095af4fa5bef90faf64264a5c0ef06d5958e8",
+        "size_bytes": 83761
+      },
+      "ordinary_actual_cases": 1344,
+      "all_candidates_match_local": true,
+      "variants": {
+        "positive": {
+          "operator": "i32_16s",
+          "variant": "positive",
+          "candidate_sha256": "556f146b28181946ca506f590e989fb511eb11239b3080bc195a6a456f62e632",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 0,
+          "raw_log_sha256": "a7f51bcb821fcbd41b012b7183e4e563d4420bcbf572dd43fcde90871b3a3327",
+          "raw_log_bytes": 195907,
+          "result": {
+            "exit": 0,
+            "properties": 572,
+            "failures": [],
+            "covers_satisfied": 6,
+            "log_sha256": "a7f51bcb821fcbd41b012b7183e4e563d4420bcbf572dd43fcde90871b3a3327"
+          }
+        },
+        "wrong_store": {
+          "operator": "i32_16s",
+          "variant": "wrong_store",
+          "candidate_sha256": "54c795723bd843cf85131ce3d06801b57650f82dc50a6fbc41e413232764d805",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "03c38e81c621f66eddb6b0b5901241d330d7fea24bf5f6633403988664fb2a47",
+          "raw_log_bytes": 197286,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "03c38e81c621f66eddb6b0b5901241d330d7fea24bf5f6633403988664fb2a47"
+          }
+        },
+        "wrong_load": {
+          "operator": "i32_16s",
+          "variant": "wrong_load",
+          "candidate_sha256": "883c6ae169badd10ec0e1663c54f529680707be6e12afba46b58ef67cf06ab22",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "cc9f184fb895be5f4b62dc9efd907411f2fbbab992d6e2f5327c052b15ea88a6",
+          "raw_log_bytes": 197075,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "cc9f184fb895be5f4b62dc9efd907411f2fbbab992d6e2f5327c052b15ea88a6"
+          }
+        },
+        "wrong_window": {
+          "operator": "i32_16s",
+          "variant": "wrong_window",
+          "candidate_sha256": "ca4de9800ec09d6c6126b0e263b329ebfc931e93d1398fd9ed19244169939a5a",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "d6e6d977b132ccb6f5a44afc0b726cadcb2a6a63bd0b9430cf15ef42593947b8",
+          "raw_log_bytes": 197717,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "d6e6d977b132ccb6f5a44afc0b726cadcb2a6a63bd0b9430cf15ef42593947b8"
+          }
+        },
+        "wrong_fuel": {
+          "operator": "i32_16s",
+          "variant": "wrong_fuel",
+          "candidate_sha256": "0b2864daa0131df423eec38f67cce3ec08e74d330277cbbafba46bd96dffdcc1",
+          "status": "accepted",
+          "expected_covers": 6,
+          "required_labels": [
+            "igata_width_memory_outcome",
+            "igata_width_memory_unrelated"
+          ],
+          "timeout_seconds": 180,
+          "exit": 1,
+          "raw_log_sha256": "015cf01c25f80718baebbbe57128aff611e934db5d214f03452cac93d093efbe",
+          "raw_log_bytes": 197073,
+          "result": {
+            "exit": 1,
+            "properties": 572,
+            "failures": [
+              "\"igata_width_memory_outcome\""
+            ],
+            "covers_satisfied": 6,
+            "log_sha256": "015cf01c25f80718baebbbe57128aff611e934db5d214f03452cac93d093efbe"
+          }
+        }
+      }
+    }
+  },
+  "evidence_source": "actual GitHub Connector decoded per-job output compact solver receipts, exact candidate SHA matched local preparation, job states and 11 matching artifact metadata. Raw artifact ZIP not materialized; no claims about unreported files."
+}

@@ -33,7 +33,7 @@ fn neither_process_nor_ambient_capabilities_are_inherited() {
         ("sock_send", &[0, 0, 0, 0, 0], 76),
         ("fd_prestat_get", &[3, 0], 8),
         ("environ_sizes_get", &[0, 4], 0),
-        ("path_symlink", &[3, 0, 0], 52),
+        ("path_symlink", &[3, 0, 0, 0, 0], 52),
     ] {
         assert_eq!(call(&mut w, name, args, &mut m), code);
     }
@@ -47,6 +47,61 @@ fn neither_process_nor_ambient_capabilities_are_inherited() {
         w.call("custom", "proc_exit", &[0], &mut m),
         Err(Trap::UnknownImport)
     );
+}
+
+#[test]
+fn standard_unsupported_imports_validate_abi_without_host_effects() {
+    let mut w = Wasi::default()
+        .stdin(vec![17, 29])
+        .output_limit(8)
+        .mount_readonly("fixture", vec![11, 22])
+        .unwrap();
+    let mut memory = [0x5a; 64];
+    for (name, params) in [
+        ("fd_renumber", &["i32", "i32"][..]),
+        ("fd_filestat_set_times", &["i32", "i64", "i64", "i32"][..]),
+        (
+            "path_filestat_set_times",
+            &["i32", "i32", "i32", "i32", "i64", "i64", "i32"][..],
+        ),
+        (
+            "path_link",
+            &["i32", "i32", "i32", "i32", "i32", "i32", "i32"][..],
+        ),
+        (
+            "path_readlink",
+            &["i32", "i32", "i32", "i32", "i32", "i32"][..],
+        ),
+        ("path_symlink", &["i32", "i32", "i32", "i32", "i32"][..]),
+    ] {
+        assert_eq!(w.validate_import(P1, name, params, &["i32"]), Ok(()));
+        assert_eq!(
+            w.validate_import(P1, name, &params[..params.len() - 1], &["i32"]),
+            Err(Trap::InvalidArguments)
+        );
+        let mut wrong = params.to_vec();
+        wrong[0] = "i64";
+        assert_eq!(
+            w.validate_import(P1, name, &wrong, &["i32"]),
+            Err(Trap::InvalidArguments)
+        );
+        assert_eq!(
+            w.validate_import(P1, name, params, &["i64"]),
+            Err(Trap::InvalidArguments)
+        );
+        let args = vec![u64::MAX; params.len()];
+        assert_eq!(call(&mut w, name, &args, &mut memory), 52);
+        assert_eq!(
+            w.call(P1, name, &args[..args.len() - 1], &mut memory),
+            Err(Trap::InvalidArguments)
+        );
+        assert_eq!(memory, [0x5a; 64]);
+        assert_eq!(w.file("fixture"), Some(&[11, 22][..]));
+        assert!(w.stdout().is_empty() && w.stderr().is_empty());
+    }
+    iov(&mut memory, 0, 32, 2);
+    assert_eq!(call(&mut w, "fd_read", &[0, 0, 1, 16], &mut memory), 0);
+    assert_eq!(&memory[32..34], &[17, 29]);
 }
 
 #[test]

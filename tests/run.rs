@@ -369,6 +369,46 @@ fn wasi_socket_imports_reject_wrong_result_before_start() {
 }
 
 #[test]
+fn wasi_standard_unsupported_imports_return_enosys_without_memory_effect() {
+    let out = igata(&["run", "tests/guests/wasi-unsupported-typed.wat"], true);
+    assert!(out.stdout.is_empty());
+}
+
+#[test]
+fn wasi_standard_unsupported_imports_reject_wrong_result_before_start() {
+    let dir = std::env::temp_dir().join(format!("igata-unsupported-abi-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    for (name, params) in [
+        ("fd_renumber", "i32 i32"),
+        ("fd_filestat_set_times", "i32 i64 i64 i32"),
+        ("path_filestat_set_times", "i32 i32 i32 i32 i64 i64 i32"),
+        ("path_link", "i32 i32 i32 i32 i32 i32 i32"),
+        ("path_readlink", "i32 i32 i32 i32 i32 i32"),
+        ("path_symlink", "i32 i32 i32 i32 i32"),
+    ] {
+        let path = dir.join(format!("{name}.wat"));
+        std::fs::write(
+            &path,
+            format!(
+                r#"(module
+          (import "wasi_snapshot_preview1" "{name}" (func (param {params}) (result i64)))
+          (import "wasi_snapshot_preview1" "proc_exit" (func $exit (param i32)))
+          (start $init)
+          (func $init i32.const 7 call $exit)
+          (func (export "_start")))"#
+            ),
+        )
+        .unwrap();
+        let out = igata(&["run", path.to_str().unwrap()], false);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("InvalidArguments"), "{name}: {stderr}");
+        assert!(!stderr.contains("Exit(7)"), "{name}: {stderr}");
+        assert!(out.stdout.is_empty());
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn malformed_wasi_import_is_rejected_before_start_side_effects() {
     let dir = std::env::temp_dir().join(format!("igata-abi-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();

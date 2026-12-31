@@ -1,0 +1,124 @@
+{
+  "status": "actual_large_google_sql_and_engine_success",
+  "checkout_revision": "6a62d2e5930edeb3379a4a268ddf350576d9af718444e7a1e9a020caa42cc413",
+  "workflow_run_id": 53001448802,
+  "source_files": {
+    "scripts/googlesql.sh": {
+      "git_blob_sha256": "91387f885b473130203e0cd93ec58100504980cdcfbf7d690cbcced51537997a",
+      "content_sha256": "73ceb794a65f8364e19f56821954eddbb9ca1758b487967d6815830d4cd93265",
+      "utf8_bytes": 27781
+    },
+    "scripts/engine.sh": {
+      "git_blob_sha256": "26cb25d50994abdc33bdf0fb88ea02191a54083db52a3253ef6810cb4ea4dcf0",
+      "content_sha256": "2ff24373ac65a8f2b442e1f21f71e0b863e374dae8f5c2eb07147e044d237a95",
+      "utf8_bytes": 1597
+    },
+    "Cargo.lock": {
+      "git_blob_sha256": "672174c902e7f5b55fc512ac32907813ebe04a9acec500184e870ac4daaef37b",
+      "content_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+      "utf8_bytes": 9568
+    },
+    "scripts/workloads/googlesql_deps.lock": {
+      "git_blob_sha256": "4e6a78c0d5001e536c511bc13501ee211e2466d3e409ca27504dcef30e9113df",
+      "content_sha256": "da23858825601d62f7dcbd42515e2943bc15f8abefa3c2bfe4458a7cc379673f",
+      "utf8_bytes": 56137
+    },
+    "scripts/workloads/engine.rs": {
+      "git_blob_sha256": "9e92237343198ddef644a04f2410bacefb7aa796a963fac80ea1b9e6c9eda9d9",
+      "content_sha256": "39e72bdefc16271adb935c46a8c7da456e0bd07c95db0b92f13f21a07f80fc16",
+      "utf8_bytes": 1111
+    },
+    "scripts/workloads/engine.js": {
+      "git_blob_sha256": "5282235b3e15214c18d0d57afe8fda7815bc9d155c03c93f4920a8fd2b62262d",
+      "content_sha256": "06ac8cf6009ab06b3d8234aaea9282bc80939cea1b1cb9b56eb52622e00d0dda",
+      "utf8_bytes": 495
+    }
+  },
+  "runner": {
+    "image": "ubuntu-26.04",
+    "version": "20261214.36.1",
+    "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+    "host": "x86_64-unknown-linux-gnu",
+    "source": "actual decoded job log"
+  },
+  "googlesql": {
+    "job_id": 164108417098,
+    "job_name": "large (googlesql)",
+    "conclusion": "success",
+    "command": "IGATA_LARGE_JOBS=2 bash scripts/googlesql.sh",
+    "decoded_job_log_sha256": "b131ef7573463340fd1ac6bb662946ac6b68cf355a8d736cc3065301a14649ab",
+    "decoded_job_log_utf8_bytes": 46541,
+    "fixture_pins": {
+      "googlesql_wasm_sha256": "f2a0035e6937f7553ebc5924827272b54eb054d923f75ffb6099965ba9ac307c",
+      "tzdata_wheel_sha256": "1a403fada01ff9221ca8044d701868fa132215d84beb92242d9acd2147f667a8",
+      "Los_Angeles_zoneinfo_sha256": "200d05754f6d83a371cf408d7085125797657b3b0bebeba1e508cffe86a3e5c8",
+      "source": "pinned script at exact checkout; checksum/registry drift commands fail-closed and script job succeeded; generated final lock binary digest not printed"
+    },
+    "test_results": {
+      "lib": {
+        "total": 284,
+        "passed": 280,
+        "failed": 0,
+        "ignored": 4,
+        "elapsed_seconds": 603.14
+      },
+      "time_prepared_plans": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 283,
+        "elapsed_seconds": 2.1
+      },
+      "time_native_projections": {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "filtered_out": 283,
+        "elapsed_seconds": 2.52
+      }
+    },
+    "env_observed": {
+      "IGATA_SQL_TIMINGS": "1",
+      "IGATA_SQL_PARSER_TIMINGS": "0",
+      "IGATA_SQL_OPENDP": "not present in logged step env; script defaults to 0"
+    },
+    "cli_checks": {
+      "status": "completed by fail-closed script reaching timing tests and successful job",
+      "examples": [
+        "numeric precision ALTER TABLE expected 1.24 and 2.48",
+        "STRING(2) invalid input expected rejection",
+        "geography closest point and expected distance",
+        "cosine distance range",
+        "x86_64 VARIANT path last/missing key 8/true"
+      ],
+      "source": "script order, expected cmp/exit checks and subsequent actual timing logs; no fabricated per-CLI stdout"
+    },
+    "limitations": [
+      "full opt-in OpenDP suite not established; existing focused tests separate",
+      "four ignored cases; two explicitly selected timing tests passed",
+      "raw parser timings disabled"
+    ]
+  },
+  "engine": {
+    "job_id": 164108416535,
+    "job_name": "large (engine)",
+    "conclusion": "success",
+    "command": "IGATA_LARGE_JOBS=2 bash scripts/engine.sh",
+    "decoded_job_log_sha256": "46ba2dbdcf6a255763e08abeba2c761823337c45d93bec903087f01a28f82ee9",
+    "decoded_job_log_utf8_bytes": 68306,
+    "fixture_pins": {
+      "embedding_tgz_sha256": "9244bb5adce96093a622a2fd3c2040a6eeedf2596240f912041876914aa0eb49",
+      "starlingmonkey_wasm_sha256": "241ba628850a3885b10996b359b454cbda580346a896086f53420b6b69069d66",
+      "source": "exact checked script and successful job"
+    },
+    "test": {
+      "name": "evaluates_source_during_initialization",
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "elapsed_seconds": 0.99,
+      "compile_seconds": 236
+    }
+  },
+  "evidence_source": "GitHub Connector decoded actual job logs and exact checkout source files; log SHA256 over exact UTF-8 decoded text, not downloaded raw ZIP; no artifact reported"
+}

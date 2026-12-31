@@ -1,0 +1,9 @@
+# Independent pure reduction observational refinement
+
+This proof composes the general pending-expression state simulation with the scalar Constant/Pass reduction choice. A constant is an admitted pure literal with an empty read set; Pass retains precisely the selected term's dependencies and either its full raw value or its low i32 word. The theorem establishes term soundness and exact read/evaluation correspondence over arbitrary compatible slot snapshots.
+
+For arbitrary sound pending state with two stack operands, the projected reduced operation pops both operands and pushes the chosen pure term, preserving the observed prefix of locals and lower stack. If the selected value is proved equal to the source total binary operation on those actual observed operands, the reduced state and unreduced state are both sound and have identical observation. This composes the abstract source-result/selector cuts with the general state theorem, rather than merely proving selected numerical identities.
+
+Pinned Verus 0.2026.12.27.fb52791 / Rust 1.100.1; `--crate-type lib --num-threads 1 --no-cheating --multiple-errors 10`: **28 verified/0 errors, exit 0** (25 prior +3 new), and **30 verified/7 errors, exit 1** for seven precisely rejected false postconditions (two extra witness checks). The wrong operand, missing low-word truncation, invalid read-set retention/loss, local mutation, stack-height error and claimed mismatch of an equivalent reduction are rejected. The actual tmpfs source and two base hashes were checked; exact commands and counts are in `optimizer_reduction_state_evidence.json`.
+
+The actual selector decision, actual term-to-source purity/read/snapshot mapping, native text/assignment implementation, real effect and trap barriers, actual original fuel accounting and whole-compiler simulation remain separate. No new proof assumption or normal Cargo/compiler/runtime modification is introduced.

@@ -154,13 +154,13 @@ def main():
     for scope in SCOPES:
         for i in range(1,rounds+1):
             rows={r['policy']:r for r in results if r['scope']==scope and r['round']==i};assert set(rows)==set(POLICIES)
-            a,b=(rows[x] for x in POLICIES)
-            assert [x['count'] for x in a['batches']]==[x['count'] for x in b['batches']]
-            assert all(a['append'][k]==b['append'][k] for k in ('calls','header_len','code_len','final_len'))
-            assert a['retained_code_len_peak']==b['retained_code_len_peak']
-            pairs.append({'scope':scope,'round':i,'append_capacity_saved_bytes':a['append']['final_capacity']-b['append']['final_capacity'],
-                'retained_peak_capacity_saved_bytes':a['retained_code_capacity_peak']-b['retained_code_capacity_peak'],
-                'rss_ratio':b['diagnostic_wait4_peak_kib']/a['diagnostic_wait4_peak_kib'],'time_ratio':b['diagnostic_wait4_elapsed_ns']/a['diagnostic_wait4_elapsed_ns']})
+            base_row,reserve_row=(rows[x] for x in POLICIES)
+            assert [x['count'] for x in base_row['batches']]==[x['count'] for x in reserve_row['batches']]
+            assert all(base_row['append'][k]==reserve_row['append'][k] for k in ('calls','header_len','code_len','final_len'))
+            assert base_row['retained_code_len_peak']==reserve_row['retained_code_len_peak']
+            pairs.append({'scope':scope,'round':i,'append_capacity_saved_bytes':base_row['append']['final_capacity']-reserve_row['append']['final_capacity'],
+                'retained_peak_capacity_saved_bytes':base_row['retained_code_capacity_peak']-reserve_row['retained_code_capacity_peak'],
+                'rss_ratio':reserve_row['diagnostic_wait4_peak_kib']/base_row['diagnostic_wait4_peak_kib'],'time_ratio':reserve_row['diagnostic_wait4_elapsed_ns']/base_row['diagnostic_wait4_elapsed_ns']})
         for policy in POLICIES:
             rows=[r for r in results if r['scope']==scope and r['policy']==policy];assert len(rows)==rounds
             summary.append({'scope':scope,'policy':policy,

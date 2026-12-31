@@ -1,0 +1,81 @@
+//! Selected actual native float sign arm and complete emitted dispatch.
+#![allow(unused_variables, unused_mut, dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trap { StackOverflow, Unreachable, FuelExhausted }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step { Return }
+pub const WIDE: bool = false;
+const MASK: u64 = @MASK@;
+const SIGN: u64 = @SIGN@;
+const INF: u64 = @INF@;
+const KIND: u8 = @KIND@;
+const COST: u64 = @COST@;
+const SLOTS: usize = @SLOTS@;
+pub struct Limits { fuel: u64 }
+pub struct Runtime { limits: Limits, memory: [u8;4], globals: [u64;2] }
+impl Runtime {
+    pub fn tick(&mut self, cost: u64) -> Result<(),Trap> {
+        // @TICK_TAIL@
+}
+// @NATIVE@
+// @DISPATCH@
+
+fn expected_bits(a:u64,b:u64)->u64 {
+    let word=a&MASK;
+    match KIND {
+        0=>word&!SIGN,
+        1=>word^SIGN,
+        2=>(word&!SIGN)|(b&SIGN),
+        _=>unreachable!(),
+    }
+}
+fn same<const N:usize,T:Copy+PartialEq>(a:[T;N],b:[T;N])->bool {
+    (0..N).all(|i| a[i]==b[i])
+}
+fn holds(a:u64,b:u64,fuel:u64,scratch:[u64;2],memory:[u8;4],globals:[u64;2],
+          mut hi:[u64;SLOTS],base:usize)->(bool,bool) {
+    let mut x=@INPUT@;
+    let before=x;let hi_before=hi;
+    let mut rt=Runtime{limits:Limits{fuel},memory,globals};
+    let actual=@FNAME@(&mut rt,&mut x,&mut hi,0,base);
+    let word=expected_bits(a,b);
+    let expected=if fuel<COST {
+        (Err(Trap::FuelExhausted),fuel,before)
+    } else if fuel==COST {
+        (Err(Trap::FuelExhausted),0,@PARTIAL@)
+    } else {
+        (Ok(Step::Return),fuel-COST-1,@FINAL@)
+    };
+    (actual==expected.0 && rt.limits.fuel==expected.1 && same(x,expected.2),
+     same(hi,hi_before) && same(rt.memory,memory) && same(rt.globals,globals))
+}
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(32)]
+fn prove_float_sign() {
+    let a:u64=kani::any();
+    let b:u64=kani::any();
+    let fuel:u64=kani::any();
+    kani::cover!(fuel<COST);
+    kani::cover!(fuel==COST);
+    kani::cover!(fuel>COST);
+    kani::cover!(fuel>COST && a&SIGN!=0);
+    kani::cover!(fuel>COST && a&SIGN==0);
+    kani::cover!(fuel>COST && (a&MASK&!SIGN)>INF);
+    @EXTRA_COVER@
+    let (outcome,unrelated)=holds(a,b,fuel,kani::any(),kani::any(),kani::any(),kani::any(),kani::any());
+    kani::assert(outcome,"igata_float_sign_outcome");
+    kani::assert(unrelated,"igata_float_sign_unrelated");
+}
+#[cfg(test)]
+#[test]
+fn ordinary_wiring() {
+    let values:@VALUES_TYPE@=@VALUES@;
+    let mut cases=0;
+    for a in values {for b in @VALUES_B@ {for fuel in [0u64,1,2,3,4,100] {
+        let (outcome,unrelated)=holds(a,b,fuel,[11,13],[1,2,3,4],[7,9],[17u64;SLOTS],0);
+        assert!(outcome,"igata_float_sign_outcome");assert!(unrelated,"igata_float_sign_unrelated");
+        cases+=1;
+    }}}
+    assert_eq!(cases,@FINITE_CASES@);println!("float sign ordinary wiring: {cases} cases pass");
+}

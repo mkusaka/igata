@@ -1,0 +1,189 @@
+{
+  "status": "actual_giant_constructor_link_failed",
+  "checkout_revision": "ae308a930fd3414b1b1d3dc503611c1dd9ff8e343ff0a913bdd4b9b933e2608f",
+  "run_id": 52998958051,
+  "job_id": 164100040020,
+  "job_conclusion": "failure",
+  "actual_stages": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Prepare compiler and pinned reference",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Check actual small generated ELF large-model link and eight tests",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Capture official fixture and emit constructor guest",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Compile and link the generated constructor test",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "name": "Execute the actual constructor test binary",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "Preserve constructor stage diagnostics",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Preserve raw Cargo compiler diagnostics",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "decoded_job_log_sha256": "3a20d4220a99814e62b453f36347a1b6464585d99dd887689797455a999e0d26",
+  "decoded_job_log_utf8_bytes": 99800,
+  "preflight": {
+    "status": "verified_small_actual_generated_large_code_model",
+    "scope": "tiny emitted split generated constructor-host fixture, not real giant DuckDB constructor or SQL",
+    "compiler_sha256": "22011e6145a70be8dd257bd0db332337d861a94e0e829dcb73af6333d6395db6",
+    "input_wat_sha256": "c2bb94c6bdc2cb96f0d7c5af6afa9639ed1b385bfed8abf07a0f6d424c308e31",
+    "ordinary_build_exit": 0,
+    "ordinary_execute_exit": 0,
+    "large_model_build_exit": 0,
+    "large_model_execute_exit": 0,
+    "normal_relocations": {
+      "R_X86_64_GOTPCREL": 86
+    },
+    "large_relocations": {
+      "R_X86_64_GOT64": 86
+    },
+    "large_model_test_binary_sha256": "dab157996a97c91953aa9c4892ad52fabe0913ba352595399d2439856a1c9293",
+    "required_case": "generated_guest_calls_only_known_constructor_hooks",
+    "required_case_passed": true
+  },
+  "giant_build": {
+    "exit": 101,
+    "elapsed_s": 2689.502,
+    "max_child_rss_kib": 15410796,
+    "disk_free_before": 90377224192,
+    "disk_free_after": 80616574976,
+    "memory_before": {
+      "host_kib": {
+        "MemTotal": 16367504,
+        "MemAvailable": 14969240
+      },
+      "cgroup": {
+        "memory.max": "max",
+        "memory.current": 1882816512,
+        "memory.peak": 2243149824,
+        "memory.events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 0
+        }
+      }
+    },
+    "memory_after": {
+      "host_kib": {
+        "MemTotal": 16367504,
+        "MemAvailable": 15403484
+      },
+      "cgroup": {
+        "memory.max": "max",
+        "memory.current": 5601513472,
+        "memory.peak": 16218062848,
+        "memory.events": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0,
+          "sock_throttled": 3
+        }
+      }
+    },
+    "compiler_error_count": 1,
+    "link": {
+      "mode": "explicit mold, single linker thread",
+      "rustflags": [
+        "-C",
+        "link-arg=-fuse-ld=mold",
+        "-C",
+        "link-arg=-Wl,--thread-count=1",
+        "-C",
+        "code-model=large"
+      ],
+      "mold_version": "mold 2.30.0 (compatible with GNU ld)",
+      "code_model": "large",
+      "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: x86_64-unknown-linux-gnu\nrelease: 1.100.1\nLLVM version: 23.1.5\n"
+    },
+    "cgroup_event_delta": {
+      "low": 0,
+      "high": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0,
+      "sock_throttled": 3
+    }
+  },
+  "link_diagnostics": {
+    "observed_pc32_out_of_range_lines": 34,
+    "observed_offset_range": [
+      -2510754205,
+      -2510689365
+    ],
+    "relocation": "R_X86_64_PC32",
+    "precompiled_sysroot_objects": [
+      "libcore-66dcf66899dde14b.rlib",
+      "libcompiler_builtins-71eea97a2e2810b5.rlib"
+    ],
+    "example_core_source_symbol": "core formatting Octal/LowerHex",
+    "example_core_offset": -2510753410,
+    "example_compiler_builtins_symbol": "rintf / ceil / floor",
+    "example_compiler_builtins_offset": -2510692556,
+    "allowed_signed_32_range": "[-2147483648,2147483648)",
+    "diagnostic_scope": "decoded job error tail, not complete raw artifact list; no OOM delta, giant executable not built or executed"
+  },
+  "artifacts": [
+    {
+      "id": 18346526526,
+      "name": "duckdb-constructor-diagnostics",
+      "digest": "sha256:be50f60b7fd66bbc1e3a2a1260e8d944e802613bfcbc53b1c0f58d2da20f32ae",
+      "size_bytes": 12623
+    },
+    {
+      "id": 18346386815,
+      "name": "duckdb-constructor-build-raw",
+      "digest": "sha256:5604f09d596cbae5ab6426c2b0250be2dca30ba5b5bc9825783cf8efc88a0472",
+      "size_bytes": 126987
+    }
+  ],
+  "evidence_source": "actual Github Connector decoded logs and matching artifact metadata; raw ZIP not materialized"
+}

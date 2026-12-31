@@ -1,0 +1,83 @@
+{
+  "status": "verified_independent_pure_reduction_observational_refinement",
+  "scope": "arbitrary sound projected pending state; pure Constant/Pass low-word reduction yields correct selected value/read set and preserves observation; refines arbitrary total binary operation if semantic equality of admitted operands is established. Actual selector/term/native/effect/trap/fuel correspondence remains separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/optimizer_state.rs": {
+      "sha256": "dc293166aad4c907f1097354f81c9e42ca4e121e0d69f018bfd8d1e1fb89e49f"
+    },
+    "verification/optimizer_pending.rs": {
+      "sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9"
+    }
+  },
+  "base_verified_obligations": 25,
+  "base_historical_receipt": "verification/optimizer_state_evidence.json",
+  "new_verified_obligations": 3,
+  "execution_note": "actual tmpfs-only source with two exact SHA-checked base sources; canonical command and path-relative actual command recorded",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/optimizer_reduction_state.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "optimizer_reduction_state.rs"
+    ],
+    "sha256": "0a027029143063eb497a880e97fa04efaa6c1062b8b06e68ad04234ce26c9a74",
+    "verified": 28,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1, exact intended false postconditions, zero unrelated diagnostics excluding abort, no timeout/unknown",
+  "negative_intended_rejections_total": 7,
+  "negative_files_failed": 0,
+  "negative": {
+    "optimizer_reduction_state_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/optimizer_reduction_state_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "optimizer_reduction_state_negative.rs"
+      ],
+      "sha256": "525a506618b55fc29e6272c54a54d5010012ef91c9a8f25ec6330e7c4b4431dd",
+      "verified": 30,
+      "extra_fixture_or_witness_checks": 2,
+      "errors": 7,
+      "exit": 1,
+      "intended_postconditions_rejected": 7,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

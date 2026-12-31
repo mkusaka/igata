@@ -1,3 +1,4 @@
+# One terminal-metadata rename retry of run 53004943083 after complete synthetic phase/mapping postprocessing; unchanged measurement.
 # Guard-only retry of run 53002826714: transient live du ENOENT resampling, fail-closed cleanup and stable final sample; unchanged diagnostic.
 # Observation-only retry of run 53000644351: compact child assertion receipt; same pins, seed, checks and bounds.
 # INERT TEMPLATE: only the integrator may register this as

@@ -966,6 +966,15 @@ fn parameters(name: &str) -> Option<&'static [&'static str]> {
         "path_filestat_get" => &[I, I, I, I, I],
         "path_rename" => &[I, I, I, I, I, I],
         "path_open" => &[I, I, I, I, I, L, L, I, I],
+        // Validate standard but unimplemented Preview 1 imports too.
+        // Valid calls still fall through to ENOSYS; no host operation is added.
+        // Canonical flattened ABI from wasi-libc's Preview 1 declarations.
+        "fd_renumber" => &[I, I],
+        "fd_filestat_set_times" => &[I, L, L, I],
+        "path_filestat_set_times" => &[I, I, I, I, L, L, I],
+        "path_link" => &[I, I, I, I, I, I, I],
+        "path_readlink" => &[I, I, I, I, I, I],
+        "path_symlink" => &[I, I, I, I, I],
         // Validate even capability-denied Preview 1 imports. These
         // calls never acquire an ambient socket or touch guest memory.
         "sock_accept" => &[I, I, I],
