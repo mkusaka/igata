@@ -1,0 +1,55 @@
+{
+  "status": "verified_bounded_loom_notify",
+  "source_revision": "d1f1104fff65997aa7ef7fed8799047348bc1a77d364d6557d4e675a8d42c4ad",
+  "actual_threads_sha256": "99f6f2b07d192dcbf51263a7563ce438908009b570381f80c03357466867ba0e",
+  "actual_notify_method_sha256": "b564f177a0efe93a6d196f0f937bd811635ed1473f10efa4b906c1ce2647db1a",
+  "build_script_sha256": "a9fb74e84b95ceece6fc1174772a84daeaa07f75b20c9669067b3d13e5e4079d",
+  "model_source_sha256": "b7309a69932d5a17d8c94efd986df537c103c59cd5e80eda3d726697795a202c",
+  "loom_version": "0.7.3",
+  "loom_registry_checksum": "f1611ddbf89dc6ae42cfbd51fc207836140130257646eab8d6d2fb16577db2d2",
+  "locked_registry_packages": 26,
+  "lock_sha256": "2c096f6551ced63ef96eaa54dba7fb2a2c58dc0852aa0ce1de5273d2e91172e8",
+  "manifest_sha256": "f35e59c6fa024d825c6aec215c357e71a2ef1c74364757b1aace6eaa56c0d0f8",
+  "tool_versions": {
+    "cargo": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)\nbinary: rustc\ncommit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25\ncommit-date: 2026-12-22\nhost: x86_64-unknown-linux-gnu\nrelease: 1.101.0\nLLVM version: 23.1.8",
+    "mold": "mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)"
+  },
+  "bounds": {
+    "max_threads": 3,
+    "max_branches_per_permutation": 1000,
+    "max_permutations": null,
+    "preemption_bound": null,
+    "max_duration": null,
+    "checkpoint_file": null,
+    "expect_explicit_explore": false
+  },
+  "scope": "real extracted notify method; bounded three-thread Loom synchronization projection with pre-registered waiter; no native registration/cancellation/deadline or all-C11 refinement",
+  "raw_log_sha256": "4af7c4bbd8b08e708bb6bd7191cda066263edf5c661aa048e0ec506027bad698",
+  "observed_cargo_exit": 0,
+  "exact_extraction_sha256": "b4611435379ed8483327cc0023d92b7f058ebf936f44800cac50cb7b45fb6059",
+  "results": {
+    "positive_passed": 2,
+    "negative_expected_rejection": 1,
+    "tests": [
+      "deliberate_wrong_count_rejected",
+      "notification_selects_requested_count_and_address",
+      "registered_waiter_not_lost_between_check_and_wait"
+    ],
+    "cargo_exit": 0
+  },
+  "hosted": {
+    "run_id": 53000936806,
+    "job_id": 164106667716,
+    "workflow_job_name": "notify-model",
+    "job_status": "completed",
+    "conclusion": "success",
+    "artifact_id": 18344119620,
+    "artifact_name": "loom-notify-evidence",
+    "artifact_size_bytes": 2592,
+    "artifact_digest": "sha256:50eca40ef6f060e273d3828363d39d2e5505f03e769410ae9b55336c11c230f1",
+    "mold_archive_sha256": "9254744b9abdc64614d3a1fdd9b651344f5e41d2519e1a17dc41ff65a37bd76d",
+    "mold_binary_sha256": "552ce17739dc46c89f092a37b61bd38caa98305d80b3abdd8a0fde6aef58b5cc",
+    "evidence_source": "actual GitHub Actions decoded job output and matching artifact metadata; raw ZIP not materialized"
+  }
+}

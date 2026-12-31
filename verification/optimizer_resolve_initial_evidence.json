@@ -1,0 +1,184 @@
+{
+  "status": "verified_actual_resolve_projected_values_and_read_dependencies",
+  "source_pin": {
+    "commit": "2c88c3b6a384f1910af82817aaf2f6bf70b8589b4a64ee299c23a5ce148c2f26",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "body_sha256": "2c70f09a12f5ce806523c52a67392705add8b156cae50a4bc610146f4440cbb7",
+  "template_sha256": "e76d99488a9728551d3f873076153dd3e8af12ffd60aeaa6e4f705c5bcfa524f",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 3,
+        "errors": 0,
+        "exit": 0
+      },
+      "generated_sha256": "a2e038f753c495e9f2f9a322bf99ca301a083137f8fd1a80b30a787b9ffc2378",
+      "log_sha256": "3c25f41d00f776556053537ef13d1ade995c7cac38eb514a16183d9e78df62f1",
+      "expected_postconditions": [],
+      "intended_rejections": 0,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "2c70f09a12f5ce806523c52a67392705add8b156cae50a4bc610146f4440cbb7"
+    },
+    "wrong_side": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "c2724d2924b97c11f51cc25051aaa82f29517fd27231d00c9331a665380c6ed9",
+      "log_sha256": "de1fa62f294bd682e60825a756f13395bd8a101e7f0710f238342da66cc60f9d",
+      "expected_postconditions": [
+        "value_eval(out,slots,token)==resolve_eval(self,lhs,rhs,slots,token)",
+        "value_reads(out,reads)==resolve_reads(self,lhs,rhs,reads)"
+      ],
+      "intended_rejections": 2,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "048c4f6962422fbba7ca540d05f7bdf2f06aaaa294d8011caf76d1a96217e895"
+    },
+    "slot_loses_word": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "b3cbe31327af3bd86d4c99b62a96b7a7bc5b05e4444aa25fb6c28e9e2a9b4620",
+      "log_sha256": "58fca7620d83d4c48d8a559505737acc4fedbe1aee5a611099b630e3890b901e",
+      "expected_postconditions": [
+        "value_eval(out,slots,token)==resolve_eval(self,lhs,rhs,slots,token)"
+      ],
+      "intended_rejections": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "eccdf95284798e511d21a15b0d34f023612e6b06223a9e5b9118bc7cb5709e5a"
+    },
+    "choice_loses_word": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "7b1f8b93adb61831d92c2674ff28abe93ae82184c75f830c8815dacd30b34b96",
+      "log_sha256": "f5b5f72adc289a17c275405b908881bdae64470c31147fe18b6a5f202ea34334",
+      "expected_postconditions": [
+        "value_eval(out,slots,token)==resolve_eval(self,lhs,rhs,slots,token)"
+      ],
+      "intended_rejections": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "b7cee6f0fade8ac35eee7400e390b3ad89d5c5abf4ca52067c6057a406d8c426"
+    },
+    "bits_loses_word": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "fb5217ef7af13cf86caa6d3e638bddb4603e0f2459f281969843ee6f14c238d4",
+      "log_sha256": "03d78d33638e2ccf5419997d51c6711005b82831c587adaee306f81422f22d33",
+      "expected_postconditions": [
+        "value_eval(out,slots,token)==resolve_eval(self,lhs,rhs,slots,token)"
+      ],
+      "intended_rejections": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "66c26e61294df7b7e679dd8a4d5ebd63625556d8a148cf036239dc48e440824f"
+    },
+    "constant_corrupted": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "87f2717926dc9142129e8b43223b73e39e404221274d8e07b0839248913b37f7",
+      "log_sha256": "b602770697509e649a1f5b93df848fc95206d3a30bf0134eda0fa677567a39cb",
+      "expected_postconditions": [
+        "value_eval(out,slots,token)==resolve_eval(self,lhs,rhs,slots,token)"
+      ],
+      "intended_rejections": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "60d6a6b049567020a156af3fcc53e8040a3b374ab211a104eb3b5faa2123a199"
+    },
+    "i64_slot_truncated": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "generated_sha256": "b53a2619cf0c5a1d0875aeafc56e96b23a3f84be8981ad6e39ef08e43e8d4eab",
+      "log_sha256": "be6856312aaf222178d6332901a79d655aadd5636f7b25a8ab08b7343c879693",
+      "expected_postconditions": [
+        "value_eval(out,slots,token)==resolve_eval(self,lhs,rhs,slots,token)"
+      ],
+      "intended_rejections": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ],
+      "body_sha256": "d18e0512de47d7c5128b8c535d08ff8f4f80ff679ad999d9c367a04931b8575a"
+    }
+  },
+  "positive_verified": 3,
+  "negative_cases": 6,
+  "intended_negative_postconditions": 7,
+  "ordinary_cargo_or_runtime_changes": false
+}

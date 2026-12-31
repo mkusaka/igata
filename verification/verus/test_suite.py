@@ -136,6 +136,26 @@ class Checks(unittest.TestCase):
             bad['functions'][0]['dispatcher_index'] = 5
             self.assertFalse(run_suite.check_typed_store_receipt(bad,parent,digest,kind))
 
+    def test_i32_extra_actual_source_and_diagnostic_gate(self):
+        doc = json.loads((VERIFICATION/'i32-extra-evidence.json').read_text())['proof']
+        parent = json.loads((VERIFICATION/'typed_control_initial_evidence.json').read_text())['actual']
+        digest = doc['reused_source_receipt_sha256']
+        self.assertTrue(run_suite.check_i32_extra_receipt(doc,parent,digest))
+        self.assertFalse(run_suite.check_i32_extra_receipt(doc,parent,'different'))
+        mutant = copy.deepcopy(doc)
+        mutant['operators']['shr_s']['results']['wrong_fuel']['diagnostics'] = ['timeout']
+        self.assertFalse(run_suite.check_i32_extra_receipt(mutant,parent,digest))
+
+    def test_optimizer_resolve_gate_rejects_wrong_or_missing_obligations(self):
+        doc = json.loads((VERIFICATION/'optimizer_resolve_initial_evidence.json').read_text())
+        self.assertTrue(run_suite.check_optimizer_resolve_receipt(doc))
+        mutant = copy.deepcopy(doc)
+        mutant['cases']['wrong_side']['intended_rejections'] = 1
+        self.assertFalse(run_suite.check_optimizer_resolve_receipt(mutant))
+        mutant = copy.deepcopy(doc)
+        mutant['source_sha256'] = 'different'
+        self.assertFalse(run_suite.check_optimizer_resolve_receipt(mutant))
+
     def test_temporal_receipt_must_match_current_source_and_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

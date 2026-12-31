@@ -1176,3 +1176,5 @@ conversion helpers or whole emitted memory dispatcher. The complete
 registered Hosted Verus run against the combined current model has not
 yet executed; successful local fixtures and prior per-cut proofs do not
 imply its result, nor prove the general compiler or runtime.
+
+The first dedicated [actual Hosted Loom run](https://github.com/mkusaka/igata/actions/runs/53000936806) completed successfully at d1f1104 (job 164106667716): three Cargo tests passed, including the intended mutant failure assertion checked by the harness. Its [compact exact receipt](../verification/loom_notify_hosted_evidence.json) binds the extracted notify method, source, lock, model, toolchain and artifact. This repeats the bounded three-thread preregistered-wait model; it does not establish the complete native wait protocol, arbitrary thread counts, scheduler fairness or C11 refinement.

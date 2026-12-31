@@ -1,0 +1,467 @@
+{
+  "status": "verified_actual_remaining_i32_and_ordinary",
+  "proof": {
+    "status": "verified_remaining_i32_nontrapping",
+    "scope": "actual seven remaining i32 nontrapping arithmetic dispatchers; exact body ghost erasure, typed ABI and deterministic fuel tail; native runtime/link/polling refinement open",
+    "input_wat_sha256": "0fb57d59cebb19f6df32abd2256720a833f2f4fe4387df9179f788cdbe53a0e6",
+    "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "independent_semantics_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+    "source_export": {
+      "exit": 0,
+      "verified": 164,
+      "errors": 0,
+      "diagnostics": [],
+      "expected_diagnostic": null,
+      "log_sha256": "5b519f4fddb175dd97e5f05b77f09e728c97058af91bfabe15b84892aaf92da0"
+    },
+    "source_artifacts": {
+      "typed_control_spec.vir": "1180e6023bf9638b22da872939d3db711986a65ad62be57e5e10bf6032fa080f",
+      "libtyped_control_spec.rlib": "74bbbb0f5b450aa83fc64c8b3406d2bcd03470570c3148449c6d185f3b04f63b"
+    },
+    "reused_source_receipt_sha256": "bb92825551007f9b19eac83d8944fe1d6ffbf22e723f7fc89239fbbaaff09c4f",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "544b1c47a63398d7c8902bad69784417670a3ff63bc3842ff5c65de165521fdf",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "6980e844e61c25428d1a9c20a6db6fd13349d686f4ab19ba6fd279851c0fab54",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+    "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+    "operators": {
+      "sub": {
+        "index": 0,
+        "shape": "leaf",
+        "export": "\"sub\"=>Some(0),",
+        "func": "Func::scalar(2,1,4,Some(f0)),",
+        "typed_wrapper_sha256": "582239375a72408793a5a396571fb30d2b3781d31d5d91335b91d5e8030f2bc2",
+        "actual_dispatch_sha256": "1c51b75bf57e93c681ba0a1465663b27dfa053845fbba54c36df1fd5ea5201e0",
+        "actual_leaf_sha256": "2c38e7c4b70c161909f723406d234cbef33923801fd73336ce6b583ce83da9c1",
+        "candidates": {
+          "positive": "33251c170b98d7ffa3792d4d4b31b06fc07b6d105334dc3dbed29c3f85416e96",
+          "wrong_value": "1406f41eefb06faaa08df86e74bc81cf91c5c1eecba027fb3128c7a652cab530",
+          "wrong_fuel": "56dcacf3108ae4480840be3823c608c036d8170de552dd309c86deb5f82d5fee"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 5,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "7b5e4fff93ae53089ff1e2be33e185bf9a66d29ecafabd0b6f458d69d7ab3e26"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 4,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "ensures final_slots(old(x)@,final(x)@)",
+              1
+            ],
+            "log_sha256": "b8ca25fc4f8d76c5b4db25c83973cc15b0cc754a586652936bc037035926a1b9"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 4,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied",
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "final(rt).limits.fuel==old(rt).limits.fuel-4",
+              2
+            ],
+            "log_sha256": "6db26ea132d1ede41bea6ccef86bdee05b0740051a0b179b1de46a55793e5d73"
+          }
+        }
+      },
+      "or": {
+        "index": 1,
+        "shape": "leaf",
+        "export": "\"or\"=>Some(1),",
+        "func": "Func::scalar(2,1,4,Some(f1)),",
+        "typed_wrapper_sha256": "30193e3c7fcc7221d92702f1d02d8e1c08c22289175dc044f10d14aaf9389275",
+        "actual_dispatch_sha256": "0c3853fa0ece0b8cd90c6355fbca926bfa0d5cfc5bf47d590eb7327a77ff53b0",
+        "actual_leaf_sha256": "695e6244d1502e50684a95b62e86d04b173a6baa8eb3adb4f7b611a386e92b43",
+        "candidates": {
+          "positive": "2168e14cacf915dc9f6d337ec1e83128b2e4679235d8aefbc40083ea626ee1db",
+          "wrong_value": "102a29e649beeac0cdf5657382c00fd54d47a8c2dbc1d9ba0e052f968055c91b",
+          "wrong_fuel": "1b4b7517e714618ca8b5a53452a43120df7699dfc339deeb9795c6f88e372841"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 6,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "ensures final_slots(old(x)@,final(x)@)",
+              1
+            ],
+            "log_sha256": "ce39878227f223e5752057b3af2e281f4f94b620b5998c46f44b2b7cfa3d0d7f"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied",
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "final(rt).limits.fuel==old(rt).limits.fuel-4",
+              2
+            ],
+            "log_sha256": "f3b544d94f560cb5d131e08cdb7d2a72d56042bcc4348565f21e631ee32410cf"
+          }
+        }
+      },
+      "xor": {
+        "index": 2,
+        "shape": "leaf",
+        "export": "\"xor\"=>Some(2),",
+        "func": "Func::scalar(2,1,4,Some(f2)),",
+        "typed_wrapper_sha256": "c78dce58f9f52eb9356c949da2197c23fcf41a4ad03bb31cd95dcb520f64b82a",
+        "actual_dispatch_sha256": "8fb5c0e68b3b25f64277a7bad5ac7c13ab4461bfc1c0657107787e92d7c014f1",
+        "actual_leaf_sha256": "16cb3ad5096dd7538e8471647bf2b31999d80526bf9602eee70266f621145e1e",
+        "candidates": {
+          "positive": "bb2190085b8c8960e74ee179d19a1e60117b85b0f8a7d22cda6a942e6bbd6834",
+          "wrong_value": "690d32f19cb4391dbaa1f3867813f61e17476de6a55d5089cd45b7c07b1bacb0",
+          "wrong_fuel": "46d1e43789d8bcc1e7cd60d067de2c7d373eb8c0e106e7a6c18a0ee73afa7956"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 6,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "ensures final_slots(old(x)@,final(x)@)",
+              1
+            ],
+            "log_sha256": "fd4b5ac6cea00709e6ec14e401fe2e60e88b327e511da2e6d5f37042f8fce36a"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied",
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "final(rt).limits.fuel==old(rt).limits.fuel-4",
+              2
+            ],
+            "log_sha256": "96a2336cd7b5fe5f63a60a40701306c3668ff3badbb4025f429043a24535a782"
+          }
+        }
+      },
+      "rotr": {
+        "index": 3,
+        "shape": "leaf",
+        "export": "\"rotr\"=>Some(3),",
+        "func": "Func::scalar(2,1,4,Some(f3)),",
+        "typed_wrapper_sha256": "d089a6cf30e3a7329a8377858801921ece38d33da6cbfffd1a49721eccecc680",
+        "actual_dispatch_sha256": "231d85a9e90e42c955bd9278a9a2b618112714a8039e79082af484817127641d",
+        "actual_leaf_sha256": "3541f636b8fa1d6eb5cf83f00cf40a8a57c11a52ede038acbbf531161757489b",
+        "candidates": {
+          "positive": "290552b7e7c1eae71a781cc35aa7cc0fd5d84efa51da433085c86e9e5d9e1cdb",
+          "wrong_value": "cecb2c67050a3cdf2d951aebe6721064a1e2239afffc8f27ca8b1b184c204def",
+          "wrong_fuel": "2adb0bfd0039c9e3196799bb9628bcf7f9a26eec952f093b148cdc2316e9b200"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 6,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "ensures final_slots(old(x)@,final(x)@)",
+              1
+            ],
+            "log_sha256": "92243440e6a31f06d0c5562aa6186ffc183116f6a36c3a9c6c3978253a93986a"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "postcondition not satisfied",
+              "postcondition not satisfied"
+            ],
+            "expected_diagnostic": [
+              "postcondition not satisfied",
+              "final(rt).limits.fuel==old(rt).limits.fuel-4",
+              2
+            ],
+            "log_sha256": "58f7e43cbf3935585e995e65e7f27e6fc85c1baa46d66e67ac167ede06e05337"
+          }
+        }
+      },
+      "shl": {
+        "index": 4,
+        "shape": "loop",
+        "export": "\"shl\"=>Some(4),",
+        "func": "Func::scalar(2,1,4,Some(f4)),",
+        "typed_wrapper_sha256": "df60b316be0b46bbb0fbde9e7f79d7ae4a3b1b6d54b55aedafe778763d314bdd",
+        "actual_dispatch_sha256": "4aa3f8d359b7f02d998580c739b930ff07abe746198d8891b1ac95700fd80556",
+        "actual_leaf_sha256": null,
+        "candidates": {
+          "positive": "e1592c3a31192423bfc2bcfb5c81c6c5b8799e390b7367e72450291918f3c626",
+          "wrong_value": "d69c2fac425fdada3f3fde4e92d4169ac37a8b3a3c2eae472e9efe1cb2ed2e68",
+          "wrong_fuel": "c90b93e0569c7451f6f2765105de0dc3e0eff3b18c31f94cb837c0a31ee5f393"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 6,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "19bdfb45e522d85c0076e164ab8fd515455a96a32918eccfad468e0d93dd8170"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-3",
+              1
+            ],
+            "log_sha256": "063ab33cf8bde96d59764f51cfbb2240c05e2542689e3e63c561164a917bb3af"
+          }
+        }
+      },
+      "shr_u": {
+        "index": 5,
+        "shape": "loop",
+        "export": "\"shr_u\"=>Some(5),",
+        "func": "Func::scalar(2,1,4,Some(f5)),",
+        "typed_wrapper_sha256": "10010fdb8e6622d4f4d408fea1368c055caeaacecefd623fd2c4496120b807af",
+        "actual_dispatch_sha256": "6ba2bcbd8ef12b862b1cc3fa9d7476a4d3fb9eda44781abfc7c989ee88b85d2b",
+        "actual_leaf_sha256": null,
+        "candidates": {
+          "positive": "82df43bda1ef11859c86f0c53258ae9e24c9c23755058fd9454b0f8a0abd7510",
+          "wrong_value": "0e7fea281aa6828f71652f5cd1b420d1ed54e5f99d22c67eaef863286de5bb95",
+          "wrong_fuel": "a6b7bf0b13777aaa39e7c70eea742f7931b0d0c489867bebf1db760be21bf8d4"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 6,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "19bdfb45e522d85c0076e164ab8fd515455a96a32918eccfad468e0d93dd8170"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 5,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-3",
+              1
+            ],
+            "log_sha256": "063ab33cf8bde96d59764f51cfbb2240c05e2542689e3e63c561164a917bb3af"
+          }
+        }
+      },
+      "shr_s": {
+        "index": 6,
+        "shape": "loop",
+        "export": "\"shr_s\"=>Some(6),",
+        "func": "Func::scalar(2,1,4,Some(f6)),",
+        "typed_wrapper_sha256": "0bd85ae4e5add4460e4a9c2fd65e5480ec56b35529a267f34d6ad97a6b32559e",
+        "actual_dispatch_sha256": "fabc62be170041bc263d9fc5d36c0814969c2ce0cbd331c2145238662c7bfb2d",
+        "actual_leaf_sha256": null,
+        "candidates": {
+          "positive": "f76ed91c087a65d3e1bcf474ca575ee66863c5f79c5307743146ab976ddd9371",
+          "wrong_value": "e861531b1feb0dac2e5785b09490f6b3db412e3d8645234586fdca72a38c9f61",
+          "wrong_fuel": "2109dfe7142d7ca187add6fbf32246d66cf50c49b18e8eff358e5d21d18d84f2"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 9,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "2a0f6846037ca4f9165112eb0a780e6020b80681cf1e3e21dfcb8fa889dc6521"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 8,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "d95bd823e365c1bd8bc15324a65476e77462fb59b54aec036348abb00904d0c6"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 8,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-3",
+              1
+            ],
+            "log_sha256": "d73d6ce4a3fe4cda35837c2de44d771bb3cdc0089260af82608aa19e02eb03a5"
+          }
+        }
+      }
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+  },
+  "ordinary": {
+    "exit": 0,
+    "cases": {
+      "sub": 3072,
+      "or": 3072,
+      "xor": 3072,
+      "rotr": 3072,
+      "shl": 3072,
+      "shr_u": 3072,
+      "shr_s": 3072
+    },
+    "total_cases": 21504,
+    "ordinary_tree_packages": [
+      "i32-extra-consumer",
+      "igata-guest"
+    ],
+    "ordinary_log_sha256": "4f0220d4d54e5fa0498b12c97bcd1509103faee677ca6e3a6c065f3ee139d63e",
+    "ordinary_tree_sha256": "c9f219ea0a81b1b22aafd03325b95b5e8134d6dbae4303a3cc77a9a6859f3df5",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "544b1c47a63398d7c8902bad69784417670a3ff63bc3842ff5c65de165521fdf",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "6980e844e61c25428d1a9c20a6db6fd13349d686f4ab19ba6fd279851c0fab54",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "raw_and_typed_native_apis": true,
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "consumer_manifest_sha256": "0bd7223d30bbfc1c4178e7c659843240969d6ba91b236ebfd2eaad9c54dd317b",
+    "consumer_lock_sha256": "82a9e6dcf1d45e26fd2ecdbec94945f21ac67cda3431c484270bdb1ec7aad672",
+    "consumer_source_sha256": "8bb439ad47085f49a79774d82d510581937e884167a826193e1276c5cd153b9d"
+  },
+  "script_hashes": {
+    "verify_i32_extra.py": "0bc007b5169c5bc0d6603c198c0d809bca6b97518aa3abce5bc18f33842c6915",
+    "check_ordinary_i32_extra.py": "edce01784ed0e5d7aa6d375ac6e215b4a248d9ee5ab2fa42a136b199d0eea04d"
+  },
+  "proof_and_ordinary_receipt_sha256": {
+    "proof": "aee0e63e491f91ea2e8e5c42f6f4e12802a51d239cd69d0bdf8c8e1a002330a6",
+    "ordinary": "d9d951fed78da5c273175d6b4b6ceb4eb45e5aade80419ad6d2dcb3ee6e5c9bb"
+  },
+  "resource_guard": {
+    "proof": {
+      "sample_log_sha256": "840efdc08ff2437841ed4e1d1e8e579f105f8cfb799e74bf1dec2c29e43357b1",
+      "samples": 71,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4787773440,
+      "min_mem_avail": 7714889728,
+      "max_observed_scratch_bytes": 327304
+    },
+    "ordinary": {
+      "sample_log_sha256": "a6aa79c2f022d6f821346684504abbbe773c4e43b9316b07a242642cbce00c92",
+      "samples": 5,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4783407104,
+      "min_mem_avail": 7971622912,
+      "max_observed_scratch_bytes": 4601984
+    }
+  },
+  "initial_nonaccepting_runs": {
+    "strict_diagnostic_shape_mismatch": "6a34b795dbdbeaa48d3bbf37d681e35d7aace4f04010aeca6a0e07e4c51fbd61",
+    "unsupported_ghost_seq_index_in_bitvector": "5399efb0237287b88b514263512188982754ec683cc9823b11fe897383cc93a4"
+  },
+  "normal_build_dependency_count": 2,
+  "scope_exclusions": [
+    "native Runtime polling/cancellation/deadline and linker/Instance refinement; exact typed wrapper shape and ordinary finite invocations only",
+    "separate compiler-wide optimizer and all-Wasm semantic-preservation proof; these are per-artifact nontrapping i32 operators"
+  ]
+}

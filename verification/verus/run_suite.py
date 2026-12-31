@@ -41,6 +41,7 @@ ARTIFACTS = {
     'verify_optimizer_take.py': ('optimizer-take', 'predicate', None, []),
     'verify_optimizer_take_bridge.py': ('optimizer-take-bridge', 'predicate', None, []),
     'verify_optimizer_emit_push.py': ('optimizer-emit-push', 'predicate', None, []),
+    'verify_optimizer_resolve.py': ('optimizer-resolve', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
@@ -54,7 +55,7 @@ ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_control.py': 'verify_typed_control_demo.py',
     'verify_typed_store.py': 'verify_typed_store_demo.py',
 }
-DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py'}
+DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -188,6 +189,65 @@ def check_typed_scalar_sidecar_receipt(doc: dict, source_receipt_sha: str) -> bo
                         and results[k]['diagnostics'] == ['postcondition not satisfied']
                         for k in ('wrong_value', 'wrong_fuel', 'wrong_frame')))
     except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+
+
+def check_i32_extra_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
+    try:
+        names = ('sub','or','xor','rotr','shl','shr_u','shr_s')
+        if not (doc['status'] == 'verified_remaining_i32_nontrapping'
+                and parent['status'] == 'verified_named_typed_control_artifact'
+                and doc['reused_source_receipt_sha256'] == parent_sha
+                and all(doc[k] == parent[k] for k in ('compiler_sha256','source_export',
+                    'source_artifacts','independent_semantics_sha256'))
+                and artifact_version_matches(doc,'compiler')
+                and set(doc['operators']) == set(names)):
+            return False
+        for index, name in enumerate(names):
+            operator = doc['operators'][name]
+            results = operator['results']
+            positive = results['positive']
+            if not (operator['index'] == index and set(results) == {'positive','wrong_value','wrong_fuel'}
+                    and set(operator['candidates']) == set(results)
+                    and len(set(operator['candidates'].values())) == 3
+                    and positive['exit'] == 0 and positive['errors'] == 0
+                    and positive['verified'] >= (9 if name=='shr_s' else 5) and not positive['diagnostics']):
+                return False
+            marker = ('ensures final_slots(old(x)@,final(x)@)' if index<4 else 'partial_slots(entry,x@)')
+            fuel = ('final(rt).limits.fuel==old(rt).limits.fuel-4' if index<4 else 'rt.limits.fuel==entry_fuel-3')
+            for mut, required in [('wrong_value',marker),('wrong_fuel',fuel)]:
+                result = results[mut]
+                heading = 'postcondition not satisfied' if index<4 else 'invariant not satisfied at end of loop body'
+                diag_count = 2 if mut=='wrong_fuel' and index<4 else 1
+                if not (result['exit'] == 1 and result['errors'] == 1
+                        and result['verified'] == positive['verified']-1
+                        and result['expected_diagnostic'] == [heading,required,diag_count]
+                        and result['diagnostics'] == [heading]*diag_count):
+                    return False
+        return True
+    except (KeyError,ValueError,TypeError,AttributeError,IndexError):
+        return False
+
+
+def check_optimizer_resolve_receipt(doc: dict) -> bool:
+    try:
+        cases = doc['cases']
+        counts = {'wrong_side':2,'slot_loses_word':1,'choice_loses_word':1,
+                  'bits_loses_word':1,'constant_corrupted':1,'i64_slot_truncated':1}
+        return (doc['status'] == 'verified_actual_resolve_projected_values_and_read_dependencies'
+                and doc['source_sha256'] == sha((ROOT/'src/lower/expressions.rs').read_bytes())
+                and doc['template_sha256'] == sha((VERIFICATION/'optimizer_resolve_template.rs').read_bytes())
+                and set(cases) == {'positive',*counts}
+                and len({x['body_sha256'] for x in cases.values()}) == 7
+                and cases['positive']['body_sha256'] == doc['body_sha256']
+                and cases['positive']['verification'] == {'verified':3,'errors':0,'exit':0}
+                and cases['positive']['intended_rejections'] == 0 and cases['positive']['other_errors'] == 0
+                and doc['positive_verified'] == 3 and doc['negative_cases'] == 6
+                and doc['intended_negative_postconditions'] == 7
+                and all(cases[k]['verification'] == {'verified':2,'errors':1,'exit':1}
+                        and cases[k]['other_errors'] == 0 and cases[k]['intended_rejections'] == n
+                        and len(cases[k]['expected_postconditions']) == n for k,n in counts.items()))
+    except (KeyError,ValueError,TypeError,AttributeError,OSError):
         return False
 
 
@@ -372,6 +432,7 @@ def proof_suite(args: argparse.Namespace) -> int:
             (VERIFICATION / 'wasm_float_rounding_negative.rs', 8),
         ]),
         (VERIFICATION / 'wasm_float_arithmetic.rs', 381, [(VERIFICATION / 'wasm_float_arithmetic_negative.rs', 10)]),
+        (VERIFICATION / 'wasm_float_rounding_total.rs', 383, [(VERIFICATION / 'wasm_float_rounding_total_negative.rs', 9)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -446,6 +507,10 @@ def proof_suite(args: argparse.Namespace) -> int:
                 ok = artifact_version_matches(doc, implementation)
                 if not ok:
                     reason = 'artifact receipt missing expected pinned verifier or proof toolchain'
+                elif case == 'optimizer-resolve':
+                    ok = check_optimizer_resolve_receipt(doc)
+                    if not ok:
+                        reason = 'exact actual reduction resolver projection/negative receipt mismatch'
             except (ValueError, TypeError, AttributeError):
                 ok = False
                 reason = 'artifact receipt is invalid JSON or schema'
@@ -588,6 +653,32 @@ def proof_suite(args: argparse.Namespace) -> int:
         record = {'status':'blocked','reason':'verified typed-control source export missing'}
     receipt['artifacts'][case] = record
     success &= store_ok
+    write_json(out/'proof-suite.json',receipt)
+    case = 'i32-extra'
+    origin = out/'typed-control'
+    target = out/case
+    extra_ok = False
+    if receipt['artifacts'].get('typed-control',{}).get('status') == 'pass':
+        code, log = execute([sys.executable,str(VERIFICATION/'verify_i32_extra.py'),
+                             '--source-proof',str(origin),'--igata-bin',str(args.igata_bin),
+                             '--verus',str(args.verus),'--output',str(target)],
+                            out/(case+'.log'),args.artifact_timeout)
+        path = target/'evidence.json'
+        record = {'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code == 0 and path.is_file():
+            try:
+                parent = origin/'evidence.json'
+                extra_ok = check_i32_extra_receipt(json.loads(path.read_text()),json.loads(parent.read_text()),sha(parent.read_bytes()))
+            except (OSError,TypeError,ValueError):
+                extra_ok = False
+            record['evidence_sha256'] = sha(path.read_bytes())
+        record['status'] = 'pass' if extra_ok else 'fail'
+        if not extra_ok:
+            record['reason'] = 'exact additional i32 artifact or reused-source/negative receipt mismatch'
+    else:
+        record = {'status':'blocked','reason':'typed-control source proof missing'}
+    receipt['artifacts'][case] = record
+    success &= extra_ok
     write_json(out/'proof-suite.json',receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
@@ -853,6 +944,31 @@ def ordinary_suite(args: argparse.Namespace) -> int:
             record = {'status':'blocked','reason':'actual stateful proof missing'}
         receipt['cases'][case] = record
         success &= ok
+    case = 'i32-extra'
+    path = out/case
+    ok = False
+    if previous['artifacts'].get(case,{}).get('status') == 'pass':
+        code, log = execute([sys.executable,str(VERIFICATION/'check_ordinary_i32_extra.py'),str(path)],
+                            out/(case+'-ordinary.log'),args.artifact_timeout)
+        evidence = path/'ordinary-evidence.json'
+        record = {'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code == 0 and evidence.is_file():
+            try:
+                doc = json.loads(evidence.read_text())
+                proof = json.loads((path/'evidence.json').read_text())
+                ok = (doc['exit'] == 0 and doc['total_cases'] == 21504
+                      and doc['cases'] == {k:3072 for k in proof['operators']}
+                      and doc['ordinary_tree_packages'] == ['i32-extra-consumer','igata-guest']
+                      and doc['ordinary_generated_hashes'] == proof['ordinary_generated_hashes']
+                      and doc['raw_and_typed_native_apis'] is True)
+            except (ValueError,TypeError,OSError,KeyError):
+                ok = False
+            record['evidence_sha256'] = sha(evidence.read_bytes())
+        record['status'] = 'pass' if ok else 'fail'
+    else:
+        record = {'status':'blocked','reason':'additional i32 actual proof missing'}
+    receipt['cases'][case] = record
+    success &= ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)
     return 0 if success else 1
