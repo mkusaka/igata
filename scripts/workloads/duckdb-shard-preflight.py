@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bounded actual DuckDB emitted shard opt0/1/s size and tiny oracle preflight."""
 from __future__ import annotations
-import argparse,collections,hashlib,json,os,pathlib,platform,re,shutil,signal,subprocess,sys,time
+import argparse,collections,hashlib,json,mmap,os,pathlib,platform,re,shutil,signal,struct,subprocess,sys,time
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 PROFILES=("0","1","s")
 FLAGS=["-C","link-arg=-fuse-ld=mold","-C","link-arg=-Wl,--thread-count=1","-C","code-model=large"]
@@ -213,6 +213,164 @@ def parse_sections(path):
             else:total[k]+=v
     require(total["executable_text"]>0 and total["allocated_filebacked"]>0,"no allocated actual object code")
     return {"members":{k:dict(v) for k,v in members.items()},"metadata_members":meta,"totals":dict(total)}
+# Read ELF64 section headers directly rather than treating GNU readelf's
+# human-oriented columns as the measurement format. Readelf observations
+# are retained and independently cross-checked below.
+ELF_HEADER=struct.Struct("<16sHHIQQQIHHHHHH")
+SECTION_HEADER=struct.Struct("<IIQQQQIIQQ")
+
+def archive_members(data):
+    require(data[:8]==b"!<arch>\n","expected regular GNU ar archive (not thin)")
+    pos=8;longnames=None;special=set();members={}
+    while pos<len(data):
+        require(pos+60<=len(data),"truncated ar member header")
+        header=data[pos:pos+60]
+        require(header[-2:]==b"`\n","invalid ar member header")
+        token=header[:16].rstrip(b" ");size=header[48:58].strip()
+        require(re.fullmatch(rb"[0-9]+",size) is not None,"invalid ar member size")
+        start=pos+60;end=start+int(size)
+        require(end<=len(data),"ar member exceeds archive bounds")
+        if token in (b"/",b"/SYM64/",b"//"):
+            require(token not in special,"duplicate special ar member")
+            special.add(token)
+            if token==b"//":
+                require(end-start<=16*1024*1024,"oversized GNU ar name table")
+                table=data[start:end];longnames={};i=0
+                while i<len(table):
+                    if i+1==len(table) and table[i:i+1]==b"\n":break # GNU table alignment fill
+                    j=table.find(b"/\n",i)
+                    require(j>i,"invalid GNU ar name table entry")
+                    longnames[i]=table[i:j];i=j+2
+        else:
+            if re.fullmatch(rb"/[0-9]+",token):
+                offset=int(token[1:]);require(longnames is not None and offset in longnames,"ambiguous GNU ar long-name offset")
+                rawname=longnames[offset]
+            else:
+                require(token.endswith(b"/") and not token.startswith(b"/"),"unsupported ar name encoding")
+                rawname=token[:-1]
+            name=rawname.decode("ascii","strict")
+            require(re.fullmatch(r"[A-Za-z0-9_.+-]+",name) is not None and name not in members,"invalid or duplicate archive member name")
+            require(name in ("lib.rmeta","lib.rmeta-link") or name.endswith(".o"),"unexpected archive member type")
+            require(end>start,"empty archive member")
+            members[name]=(start,end)
+        if end%2:
+            require(end<len(data) and data[end:end+1]==b"\n","invalid ar member alignment padding")
+        pos=end+(end%2)
+    require(pos==len(data) and any(n.endswith(".o") for n in members) and "lib.rmeta" in members,"incomplete Rust rlib archive")
+    return members
+
+def elf_sections(data,start,end):
+    size=end-start;require(size>=ELF_HEADER.size,"truncated ELF header")
+    ident,kind,machine,version,entry,phoff,shoff,flags,ehsize,phentsize,phnum,shentsize,shnum,shstrndx=ELF_HEADER.unpack_from(data,start)
+    require(ident[:7]==b"\x7fELF\x02\x01\x01" and kind==1 and machine==62 and version==1,"expected ELF64 little-endian x86_64 relocatable object")
+    require(ehsize==ELF_HEADER.size and phnum==0 and phoff==0 and shentsize==SECTION_HEADER.size,"invalid ELF relocatable header dimensions")
+    require(shoff>=ehsize and shoff<=size-SECTION_HEADER.size and shoff%8==0,"invalid ELF section-header offset")
+    def row(index):return SECTION_HEADER.unpack_from(data,start+shoff+index*SECTION_HEADER.size)
+    zero=row(0)
+    require(zero[0]==0 and zero[1]==0 and zero[2]==0 and zero[3]==0 and zero[4]==0 and zero[8]==0 and zero[9]==0,"invalid ELF null section")
+    if shnum==0:
+        count=zero[5];require(count>=0xff00,"invalid extended ELF section count")
+    else:
+        count=shnum;require(shnum<0xff00 and zero[5]==0,"ambiguous ELF section count")
+    if shstrndx==0xffff:
+        names_index=zero[6];require(names_index>=0xff00,"invalid extended ELF string-table index")
+    else:
+        names_index=shstrndx;require(shstrndx<0xff00 and zero[6]==0,"ambiguous ELF string-table index")
+    require(0<count<=(size-shoff)//SECTION_HEADER.size and count<=1_000_000 and 0<names_index<count and zero[7]==0,"ELF section table bounds or indexes invalid")
+    name_row=row(names_index);require(name_row[1]==3,"ELF section-name table is not STRTAB")
+    table_off,table_size=name_row[4:6]
+    require(table_off<=size and 0<table_size<=size-table_off and table_size<=64*1024*1024,"ELF section-name table exceeds object bounds")
+    table_start=start+table_off;table_end=table_start+table_size
+    require(data[table_start:table_start+1]==b"\0" and data[table_end-1:table_end]==b"\0","malformed ELF section-name table")
+    sections=[];totals=collections.Counter()
+    for index in range(count):
+        name_index,typ,flg,addr,off,n,link,info,align,entsize=row(index)
+        if index==0:
+            sections.append(("",0,0,0,0));continue
+        require(typ!=0 and name_index<table_size,"invalid ELF section type/name index")
+        finish=data.find(b"\0",table_start+name_index,table_end)
+        require(finish>=0,"unterminated ELF section name")
+        name=data[table_start+name_index:finish].decode("ascii","strict")
+        require(all(32<=ord(c)<127 for c in name),"invalid ELF section-name characters")
+        require(link<count and (not(flg & 0x40) or info<count),"invalid ELF section link/info index")
+        require(align==0 or align&(align-1)==0,"invalid ELF section alignment")
+        require(entsize==0 or n%entsize==0,"invalid ELF section entry size")
+        if typ!=8: # NOBITS occupies no bytes in the file
+            require(off<=size and n<=size-off,"ELF section contents exceed member bounds")
+        if typ in (4,9): # RELA / REL target section and symbol table
+            require(0<link<count and 0<info<count,"invalid ELF relocation section indexes")
+        sections.append((name,typ,flg,n,align))
+        if not(flg&2):continue
+        totals["alloc_sections"]+=1;totals["max_alignment"]=max(totals["max_alignment"],align)
+        if typ==8:
+            totals["allocated_nobits"]+=n;continue
+        totals["allocated_filebacked"]+=n
+        if flg&4:totals["executable_text"]+=n
+        elif flg&1:totals["allocated_writable"]+=n
+        else:
+            totals["allocated_readonly"]+=n
+            if name.startswith((".rodata",".lrodata")):totals["rodata"]+=n
+    return sections,totals
+
+def crosscheck_readelf(path,inventory):
+    # Every archive member and every ELF section index must occur exactly
+    # once in the independent readelf observation. For rows whose legacy
+    # textual grammar parses, also compare the name, size, alignment and
+    # SHF_ALLOC/WRITE/EXECINSTR. Unknown textual formats are recorded by index
+    # and row digest, not dropped from binary measurement or deemed zero.
+    seen=set();active=None;indexes=set();count=None;checked=0;unparsed_count=0;unparsed=[];truncated_names=0
+    def finish():
+        if active is None:return
+        rows=inventory[active]
+        if rows is not None:
+            require(count==len(rows) and indexes==set(range(len(rows))),"readelf object section count/index mismatch")
+    with path.open(errors="strict") as stream:
+        for line in stream:
+            if line.startswith("File:"):
+                finish();m=re.search(r"\(([^()]+)\)\s*$",line)
+                require(m is not None and m.group(1) in inventory and m.group(1) not in seen,"readelf archive member identity mismatch")
+                active=m.group(1);seen.add(active);indexes=set();count=None;continue
+            if active is None or inventory[active] is None:continue
+            header=re.search(r"^There are (\d+) section headers, starting at offset ",line)
+            if header:
+                require(count is None,"duplicate readelf section count");count=int(header.group(1));continue
+            match=re.match(r"^\s*\[\s*(\d+)\]",line)
+            if not match:continue
+            index=int(match.group(1));rows=inventory[active]
+            require(index<len(rows) and index not in indexes,"duplicate/out-of-range readelf section index")
+            indexes.add(index)
+            if index==0:continue
+            parsed=SEC.fullmatch(line)
+            if parsed is None:
+                unparsed_count+=1
+                if len(unparsed)<8:unparsed.append({"member":active,"index":index,"row_sha256":hashlib.sha256(line.encode()).hexdigest()})
+                continue
+            _,name,kind,hex_size,flags,alignment=parsed.groups();flags=flags or ""
+            binary_name,typ,flg,n,align=rows[index]
+            if name!=binary_name:
+                require(len(name)==256 and len(binary_name)>256 and binary_name.startswith(name),"readelf section name contradicts binary ELF section")
+                truncated_names+=1
+            require((int(hex_size,16),int(alignment),"A" in flags,"W" in flags,"X" in flags,kind=="NOBITS")==
+                (n,align,bool(flg&2),bool(flg&1),bool(flg&4),typ==8),"readelf textual row contradicts binary ELF section")
+            checked+=1
+        finish()
+    require(seen==set(inventory),"readelf archive inventory incomplete")
+    return {"members":len(seen),"checked_text_rows":checked,"truncated_text_names":truncated_names,"unparsed_text_rows":unparsed_count,"unparsed_examples":unparsed,"binary_section_indexes_crosschecked":sum(len(x) for x in inventory.values() if x is not None)}
+
+def parse_archive_sections(archive,readelf_log):
+    inventory={};members={};meta=0;total=collections.Counter()
+    with archive.open("rb") as f,mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as data:
+        for name,(start,end) in archive_members(data).items():
+            if name in ("lib.rmeta","lib.rmeta-link"):
+                inventory[name]=None;meta+=1;continue
+            rows,stats=elf_sections(data,start,end);inventory[name]=rows;members[name]=dict(stats)
+            for key,value in stats.items():
+                if key=="max_alignment":total[key]=max(total[key],value)
+                else:total[key]+=value
+    require(total["executable_text"]>0 and total["allocated_filebacked"]>0,"no allocated actual ELF code")
+    cross=crosscheck_readelf(readelf_log,inventory)
+    return {"members":members,"metadata_members":meta,"totals":dict(total),"measurement":"ELF64 binary section headers","readelf_crosscheck":cross}
+
 def archive_evidence(archive,logs,name):
     sec=logs/(name+".sections.log");rel=logs/(name+".relocations.log")
     for arg,path in (("-SW",sec),("-rW",rel)):
@@ -227,7 +385,7 @@ def archive_evidence(archive,logs,name):
     require(bool(counts),"no actual x86_64 relocations observed")
     return {"archive":archive.name,"archive_sha256":digest(archive),"archive_bytes":archive.stat().st_size,
         "sections_log_sha256":digest(sec),"relocations_log_sha256":digest(rel),
-        "sections":parse_sections(sec),"relocations":dict(counts)}
+        "sections":parse_archive_sections(archive,sec),"relocations":dict(counts)}
 def accepted(result,phase):
     require(result["status"]=="accepted",phase+" not completed")
 def main():

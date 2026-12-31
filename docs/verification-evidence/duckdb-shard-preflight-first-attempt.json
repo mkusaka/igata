@@ -1,0 +1,32 @@
+{
+  "workflow_run_id": 53008124024,
+  "job_id": 164130849981,
+  "checkout_sha": "8281061bcc06ffb8efa8d1adf154098d5a2d5cc352f5220e54974f939e5bd17e",
+  "observed_status": "completed",
+  "conclusion": "failure",
+  "decoded_job_log_sha256": "bb2457861bc634e13e1d116db8549e02736c0e665ff8c43b9413bd166461110b",
+  "selected_generated_groups": [0, 240, 23],
+  "selected_support": true,
+  "opt0_actual_compile": {
+    "exit": 0,
+    "status": "accepted",
+    "elapsed_s": 31.421,
+    "max_child_rss_kib": 1167336
+  },
+  "opt0_archive_measurement": "not accepted; original parser rejected an ELF section row",
+  "failure_category": "RuntimeError",
+  "failure_reason": "unparsed ELF section in actual object",
+  "failure_phase": "after opt0 actual compiler artifact gate, before any accepted archive measurements",
+  "opt1": "not executed",
+  "opts": "not executed",
+  "tiny_native_oracles": "not executed",
+  "compact_failure_receipt_sha256": "74a94d2649f8784cb112945fdae7536c466cb61d151081ac5f1ff24ff34e164f",
+  "hosted_artifact": {
+    "artifact_id": 18348620189,
+    "bytes": 3763955,
+    "sha256": "a986c64b67fff3a21283ff53c083ea12b7c9af46504bf783ead9be7511a9d826",
+    "raw_artifact_uploaded": true,
+    "downloaded": false
+  },
+  "limits": "Compact hosted log does not expose the rejected row; exact failure format is unknown. No inferred optimization ratio, giant root link success, or tiny semantic result. No artifact scope bypass."
+}

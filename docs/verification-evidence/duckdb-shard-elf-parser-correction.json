@@ -1,0 +1,143 @@
+{
+  "actual_existing_rlibs_only": true,
+  "compiler_or_link_invoked": false,
+  "readelf_version": "GNU readelf (GNU Binutils for Debian) 2.44",
+  "cases": {
+    "small-group0": {
+      "archive_basename": "libigata_group0-fe40a4004e7bf242.rlib",
+      "archive_sha256": "94b5a79d689a317ed1be0b88a1a408447b06fbbdecb0f31ff3f14c859c12e2ea",
+      "archive_bytes": 22726,
+      "readelf_log_sha256": "c717f7d5dfebe8f69847d617985f9ac45e770ea67acf18f5d74a0d596f0f2ca6",
+      "readelf_log_bytes": 10881,
+      "totals": {
+        "alloc_sections": 31,
+        "max_alignment": 16,
+        "allocated_filebacked": 3120,
+        "executable_text": 2323,
+        "allocated_readonly": 293,
+        "rodata": 141,
+        "allocated_writable": 504
+      },
+      "crosscheck": {
+        "members": 3,
+        "checked_text_rows": 62,
+        "truncated_text_names": 0,
+        "unparsed_text_rows": 0,
+        "unparsed_examples": [],
+        "binary_section_indexes_crosschecked": 63
+      },
+      "comparison": {
+        "old_parser": "accepted",
+        "exact_totals_and_members_equal": true
+      }
+    },
+    "small-support": {
+      "archive_basename": "libigata_support-9a48d6debfee7a08.rlib",
+      "archive_sha256": "5d351bc8c0ede90f5926ce9342cead1a0e8c77e2db5e91d40e91338ab6e9c472",
+      "archive_bytes": 3791242,
+      "readelf_log_sha256": "9b60f743027ba9c4d2dfc5bfaf643fd77900b257627b1a4508e14ba5b76a5c69",
+      "readelf_log_bytes": 1587419,
+      "totals": {
+        "alloc_sections": 3949,
+        "max_alignment": 16,
+        "allocated_filebacked": 716712,
+        "executable_text": 601782,
+        "allocated_readonly": 103114,
+        "rodata": 14658,
+        "allocated_writable": 11816,
+        "allocated_nobits": 8
+      },
+      "crosscheck": {
+        "members": 18,
+        "checked_text_rows": 6959,
+        "truncated_text_names": 876,
+        "unparsed_text_rows": 0,
+        "unparsed_examples": [],
+        "binary_section_indexes_crosschecked": 6975
+      },
+      "comparison": {
+        "old_parser": "accepted",
+        "exact_totals_and_members_equal": true
+      }
+    },
+    "large-group0": {
+      "archive_basename": "libigata_group0-7762607c5b0583df.rlib",
+      "archive_sha256": "04cb3e83c797b8d1f2c390f57eb9938c2069b19dc864429263368bae33a2a60a",
+      "archive_bytes": 23838,
+      "readelf_log_sha256": "f5201a4c12e6b1e6af0fba8e480c5bbcee469349791690d62b593e9afac6512d",
+      "readelf_log_bytes": 10926,
+      "totals": {
+        "alloc_sections": 31,
+        "max_alignment": 16,
+        "allocated_filebacked": 4210,
+        "executable_text": 3289,
+        "allocated_readonly": 417,
+        "rodata": 217,
+        "allocated_writable": 504
+      },
+      "crosscheck": {
+        "members": 3,
+        "checked_text_rows": 62,
+        "truncated_text_names": 0,
+        "unparsed_text_rows": 0,
+        "unparsed_examples": [],
+        "binary_section_indexes_crosschecked": 63
+      },
+      "comparison": {
+        "old_parser": "accepted",
+        "exact_totals_and_members_equal": true
+      }
+    },
+    "large-support": {
+      "archive_basename": "libigata_support-31ead4d40b35699d.rlib",
+      "archive_sha256": "141cf25dc469b19083a2d9616f691dc42f884fc2976b58424c51c5be1b326341",
+      "archive_bytes": 4076002,
+      "readelf_log_sha256": "d96297364fbf6a48f31975669ad35e3c17b2839db4e32c8ae4cfe9b30ae9cac0",
+      "readelf_log_bytes": 1579632,
+      "totals": {
+        "alloc_sections": 3949,
+        "max_alignment": 16,
+        "allocated_filebacked": 962475,
+        "executable_text": 815025,
+        "allocated_readonly": 135634,
+        "rodata": 15842,
+        "allocated_writable": 11816,
+        "allocated_nobits": 8
+      },
+      "crosscheck": {
+        "members": 18,
+        "checked_text_rows": 6913,
+        "truncated_text_names": 881,
+        "unparsed_text_rows": 0,
+        "unparsed_examples": [],
+        "binary_section_indexes_crosschecked": 6929
+      },
+      "comparison": {
+        "old_parser": "accepted",
+        "exact_totals_and_members_equal": true
+      }
+    }
+  },
+  "exit": 0,
+  "synthetic_tests": {
+    "passed": 11,
+    "failed": 0,
+    "raw_log_sha256": "3c4546d50591d7d5a1cbab25e6594ac67d09d6805af2912fa404d95a69217349",
+    "cases_include": [
+      "unusual textual format rejected by old parser but binary section measured",
+      "exact 256-byte name-prefix truncation and wrong-prefix rejection",
+      "wrong textual size/member/count/index and missing row rejection",
+      "corrupt ELF class/machine/offset/size/alignment/name table/index and ambiguous archive long-name/duplicate/truncation/thin archive rejection"
+    ]
+  },
+  "first_corrective_local_attempt": "strict full readelf section-name equality rejected existing support object. Independent read-only comparison identified exactly 876 256-byte truncated names with all numeric/flag fields equal; corrected to accept only exact 256-byte prefix of longer binary name, retaining all numeric checks. This is NOT established as the initial Hosted unparsed-row cause.",
+  "actual_archive_section_indexes_crosschecked": 14030,
+  "actual_archive_truncated_text_names": 1757,
+  "raw_existing_rlib_observation_sha256": "784d05909516bdde423ba933a658df46ad08f60eb5bd766dd60ba4f0582aa231",
+  "source_hashes": {
+    "scripts/workloads/test-duckdb-shard-preflight.py": "8eaaec0281b0498c82108f9e28af7ac289d67a69d956728498c868a8b3982c64",
+    "scripts/workloads/duckdb-shard-preflight.py": "d2923b76a5c85cd09c7b6e94fe1a48c49127863fdc5403401c15f69586c3b390"
+  },
+  "initial_hosted_failure_receipt_sha256": "d050a7438fc765b5025437c5e68894b776161527f0f56879817fb966cb049fa5",
+  "retry_scope": "same bounded representative workflow, compiler/linker pins, groups, three profiles, guards, tiny actual oracle unchanged; no giant root linking/execution; corrected parser local tests only, retry not yet executed"
+}
