@@ -1,0 +1,96 @@
+{
+  "status": "verified_independent_gc_array_bulk_heap_well_formedness_composition",
+  "scope": "Compose validated exact-layout GC heap typed/shape invariant and identical projected storage-kind bulk array fill/copy. Both valid operations preserve full heap well-formedness, including same-array overlap reading old source snapshot. Ref storage compatibility limited to identical resolved kind; no recursive nominal layout validation, covariant-copy derivation, actual runtime/GC/shared refinement.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_gc_heap.rs": {
+      "sha256": "37fb526f381cf8ffaacbea3279bb0b74945c63ece28a42df94db7ab581ea027b"
+    },
+    "verification/wasm_gc_array_bulk.rs": {
+      "sha256": "c46e1ec177dcc0deaac0423744ed0520c635cc624ad9f0ca0ab1ead92be47e60"
+    }
+  },
+  "base_verified_obligations": 192,
+  "base_historical_receipt": "verification/wasm_gc_array_bulk_evidence.json",
+  "new_verified_obligations": 2,
+  "composition": {
+    "recomposed_source": "verification/wasm_gc_heap_preservation.rs",
+    "sha256": "aa91f7785b4006d7392d5fb956ba8861ceaf6c20bfc7142e5c95efd2002a1f94",
+    "erasure_check": "PASS: removing exact appended new extension and reversing only shared module import header recovers prior source byte-for-byte",
+    "array_bulk_base_checks": 187,
+    "prior_heap_invariant_checks_reverified": 5,
+    "prior_heap_invariant_receipt": "verification/wasm_gc_heap_preservation_evidence.json"
+  },
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_gc_array_preservation.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_gc_array_preservation.rs"
+    ],
+    "sha256": "72a6472b734b50c2c6d82d510253d06b28f185328cdd9d2a3bb04763764184b4",
+    "verified": 194,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 exact three postconditions not satisfied, zero unrelated error; no timeout/unknown",
+  "negative_intended_rejections_total": 3,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_gc_array_preservation_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_gc_array_preservation_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_gc_array_preservation_negative.rs"
+      ],
+      "sha256": "9d231f0a91987484b8b1cd4c613382d8de8478c685fbdd2ab7baf1fea86ee871",
+      "verified": 194,
+      "errors": 3,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 3,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

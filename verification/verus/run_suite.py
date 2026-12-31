@@ -46,6 +46,7 @@ ARTIFACTS = {
     'verify_optimizer_emit_push.py': ('optimizer-emit-push', 'predicate', None, []),
     'verify_optimizer_resolve.py': ('optimizer-resolve', 'predicate', None, []),
     'verify_optimizer_terminal.py': ('optimizer-terminal', 'predicate', None, []),
+    'verify_optimizer_emit_threshold.py': ('optimizer-emit-threshold', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),
@@ -60,8 +61,9 @@ ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_store.py': 'verify_typed_store_demo.py',
     'verify_typed_float.py': 'verify_typed_float_demo.py',
     'verify_typed_bitcount.py': 'verify_typed_bitcount_demo.py',
+    'verify_typed_division.py': 'verify_typed_division_demo.py',
 }
-DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py', 'verify_bitcounts.py', 'verify_typed_bitcount_demo.py', 'verify_typed_store_sidecar_demo.py'}
+DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py', 'verify_bitcounts.py', 'verify_typed_bitcount_demo.py', 'verify_typed_store_sidecar_demo.py', 'verify_typed_division_demo.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
 ERROR = re.compile(r'(?m)^error: ([^\n]+)')
 PROOF_FN = re.compile(r'\bproof fn\s+([A-Za-z_]\w*)\s*\(')
@@ -384,6 +386,79 @@ def check_optimizer_resolve_receipt(doc: dict) -> bool:
         return False
 
 
+def check_optimizer_emit_threshold_receipt(doc: dict) -> bool:
+    try:
+        from verify_optimizer_emit_threshold import extract, generated, FLUSH, EXPECTED_COUNTER_SITES, DEFAULT
+        raw=(ROOT/'src/lower/expressions.rs').read_bytes()
+        template=(VERIFICATION/'optimizer_emit_threshold.rs.in').read_text()
+        prefix,fallback=extract(raw)
+        variants={'positive':(prefix,fallback,None,0),'wrong_threshold':(prefix.replace('== 16','== 15',1),fallback,'emit_prologue',2),
+                  'wrong_increment':(prefix.replace('+= 1','+= 2',1),fallback,'emit_prologue',1),
+                  'wrong_barrier_result':(prefix,fallback.replace('Ok(false)','Ok(true)',1),'emit_fallback',1)}
+        cases=doc['cases']
+        return (doc['status']=='verified_actual_projected_emit_counter_and_fallback'
+                and doc['source_sha256']==sha(raw) and doc['template_sha256']==sha(template.encode())
+                and doc['prologue_sha256']==sha(prefix.encode()) and doc['fallback_sha256']==sha(fallback.encode())
+                and doc['flush_source_body_sha256']==sha(FLUSH.encode())
+                and doc['default_shape_sha256']==sha(DEFAULT.encode()) and doc['counter_source_sites']==EXPECTED_COUNTER_SITES
+                and doc['positive_verified']==3 and doc['negative_cases']==3 and doc['intended_negative_postconditions']==4
+                and doc['ordinary_cargo_or_runtime_changes'] is False and set(cases)==set(variants)
+                and all(cases[k]['candidate_sha256']==sha(generated(template,x,y).encode())
+                        and cases[k]['verification']=={'verified':3 if not n else 2,'errors':int(bool(n)),'exit':int(bool(n))}
+                        and cases[k]['intended_function']==fn and cases[k]['intended_diagnostic_count']==n
+                        and cases[k]['other_errors']==0 for k,(x,y,fn,n) in variants.items()))
+    except (KeyError,ValueError,TypeError,AttributeError,OSError):
+        return False
+
+
+def check_typed_division_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
+    try:
+        return (artifact_version_matches(doc,'compiler') and artifact_version_matches(parent,'compiler')
+                and doc['status']=='verified_named_typed_division_artifact'
+                and parent['status']=='verified_named_typed_control_artifact'
+                and doc['reused_source_receipt_sha256']==parent_sha
+                and all(doc[k]==parent[k] for k in ('compiler_sha256','source_export','source_artifacts','independent_semantics_sha256'))
+                and doc['independent_semantics_sha256']==sha((VERIFICATION/'wasm_semantics.rs').read_bytes())
+                and doc['input_sha256']==sha(bytes.fromhex((VERIFICATION/'typed_division_demo.wasm.hex').read_text()))
+                and [(f['export'],f['canonical_op'],f['dispatcher_index']) for f in doc['functions']]==[
+                    ('NarrowQuot','i32_div_u',0),('NarrowRem','i32_rem_u',1),('SignedNarrow','i32_div_s',2),
+                    ('WideQuot','i64_div_u',3),('WideRem','i64_rem_u',4),('SignedWide','i64_div_s',5),('AgainNarrow','i32_div_u',0)]
+                and len(doc['binding_negative_controls'])==7)
+    except (KeyError,ValueError,TypeError,AttributeError,OSError):
+        return False
+
+
+def check_typed_division_sidecar_receipt(doc: dict, parent: dict, parent_sha: str) -> bool:
+    try:
+        i=doc['identity']; c=doc['consumer']; p=doc['producer_reproof']
+        f=parent['functions'][5]; d=parent['dispatchers']['5']; rs=c['results']
+        names={'positive','wrong_zero','wrong_overflow','wrong_value','wrong_fuel','wrong_frame'}
+        files={'igata_division_proof.vir','libigata_division_proof.rlib','typed_control_spec.vir','libtyped_control_spec.rlib'}
+        return (doc['status']=='verified_reusable_named_signed_division_sidecar'
+                and doc['ordinary_guest_untouched'] is True and doc['consumer_producer_source_present'] is False
+                and doc['native_Instance_invoke_refinement']=='unproved'
+                and i['schema']=='igata.typed_division.sidecar.v1' and i['original_verified_receipt_sha256']==parent_sha
+                and i['function']['export']=='SignedWide' and i['function']['canonical_op']=='i64_div_s'
+                and all(i['function'][k]==f[k] for k in ('index','export','canonical_op','opcode','input_bits','result_bits','arity','body_sha256'))
+                and i['dispatcher_index']==5 and all(i[k]==f[k] for k in ('dispatcher_index','func_entry','typed_export_wrapper_sha256','actual_dispatch_sha256'))
+                and all(i[k]==d[k] for k in ('actual_native_binary_body_sha256','selected_native_projection_sha256'))
+                and i['proof_overlay_sha256']==d['candidates']['positive']
+                and all(i[k]==parent[k] for k in ('input_sha256','decoded_sha256','compiler_sha256','independent_semantics_sha256','ordinary_generated_hashes'))
+                and set(i['proof_artifacts'])==files and set(c['imported_proof_artifacts'])==files
+                and c['identity_sha256']==doc['identity_sha256'] and c['selected_function']==i['function']
+                and c['dispatcher_index']==5 and c['native_Instance_invoke_refinement']=='unproved'
+                and c['status']=='verified_source_free_named_signed_division_consumer' and artifact_version_matches(c,'compiler')
+                and p['exit']==0 and p['verified']==16 and p['errors']==0
+                and set(doc['identity_negative_controls'])=={'manifest_pin','forged_dispatcher_identity_even_with_rehashed_manifest','input_bytes','ordinary_generated_bytes','proof_artifact_bytes'}
+                and len(doc['identity_negative_controls'])==5
+                and set(rs)==names and set(c['consumer_sources'])==names
+                and rs['positive']['exit']==0 and rs['positive']['verified']==1 and rs['positive']['errors']==0 and rs['positive']['diagnostics']==[]
+                and all(rs[k]['exit']==1 and rs[k]['verified']==0 and rs[k]['errors']==1
+                        and rs[k]['diagnostics']==['postcondition not satisfied'] for k in names-{'positive'}))
+    except (KeyError,ValueError,TypeError,AttributeError,OSError,IndexError):
+        return False
+
+
 def check_typed_store_receipt(doc: dict, parent: dict, parent_sha: str, kind: str) -> bool:
     '''Require exact source export and each admitted real dispatcher and mutant.'''
     try:
@@ -577,6 +652,10 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_exception_semantics.rs', 169, [(VERIFICATION / 'wasm_exception_semantics_negative.rs', 10)]),
         (VERIFICATION / 'wasm_gc_refs.rs', 12, [(VERIFICATION / 'wasm_gc_refs_negative.rs', 9)]),
         (VERIFICATION / 'wasm_gc_ref_control.rs', 18, [(VERIFICATION / 'wasm_gc_ref_control_negative.rs', 7)]),
+        (VERIFICATION / 'wasm_gc_heap.rs', 180, [(VERIFICATION / 'wasm_gc_heap_negative.rs', 10)]),
+        (VERIFICATION / 'wasm_gc_heap_preservation.rs', 185, [(VERIFICATION / 'wasm_gc_heap_preservation_negative.rs', 5)]),
+        (VERIFICATION / 'wasm_gc_array_bulk.rs', 187, [(VERIFICATION / 'wasm_gc_array_bulk_negative.rs', 8)]),
+        (VERIFICATION / 'wasm_gc_array_preservation.rs', 194, [(VERIFICATION / 'wasm_gc_array_preservation_negative.rs', 3)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -672,6 +751,10 @@ def proof_suite(args: argparse.Namespace) -> int:
                     ok = check_optimizer_terminal_receipt(doc)
                     if not ok:
                         reason = 'exact terminal equal-source match or conditional independent literal rule receipt mismatch'
+                elif case == 'optimizer-emit-threshold':
+                    ok = check_optimizer_emit_threshold_receipt(doc)
+                    if not ok:
+                        reason = 'exact emit counter/fallback fragment or projected flush contract receipt mismatch'
                 elif case == 'optimizer-resolve':
                     ok = check_optimizer_resolve_receipt(doc)
                     if not ok:
@@ -973,6 +1056,43 @@ def proof_suite(args: argparse.Namespace) -> int:
     receipt['artifacts'][case]=record
     success &= sidecar_ok
     write_json(out/'proof-suite.json',receipt)
+    # Dependent named division proof and source-free sidecar use the verified
+    # typed-control source export, never an unrelated or prepared artifact.
+    for case,origin_case,script,extras in (
+        ('typed-division','typed-control','verify_typed_division_demo.py',[]),
+        ('typed-division-sidecar','typed-division','export_typed_division_sidecar.py',['--artifact',str(out/'typed-division'),'--export-name','SignedWide']),
+    ):
+        origin=out/origin_case;target=out/case;ok=False
+        if (receipt['artifacts'].get(origin_case,{}).get('status')=='pass'
+                and receipt['artifacts'].get('typed-control',{}).get('status')=='pass'):
+            code,log=execute([sys.executable,str(VERIFICATION/script),
+                              '--source-proof',str(out/'typed-control'),'--igata-bin',str(args.igata_bin),
+                              '--verus',str(args.verus),'--output',str(target),*extras],
+                             out/(case+'.log'),args.artifact_timeout)
+            path=target/'evidence.json';record={'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+            if code==0 and path.is_file():
+                try:
+                    doc=json.loads(path.read_text());parent_path=origin/'evidence.json'
+                    parent=json.loads(parent_path.read_text());parent_sha=sha(parent_path.read_bytes())
+                    if case=='typed-division':
+                        from verify_typed_division_demo import validate
+                        ok=(validate(json.loads((target/'preparation-control.json').read_text()),doc,
+                                     json.loads((target/'unsupported-control.json').read_text()))
+                            and check_typed_division_receipt(doc,parent,parent_sha))
+                    else:
+                        ok=(check_typed_division_sidecar_receipt(doc,parent,parent_sha)
+                            and sha((target/'sidecar/identity.json').read_bytes())==doc['identity_sha256']
+                            and all(sha((target/'sidecar'/n).read_bytes())==h for n,h in doc['identity']['proof_artifacts'].items()))
+                except (OSError,ValueError,TypeError,KeyError,AttributeError,RuntimeError,StopIteration):
+                    ok=False
+                record['evidence_sha256']=sha(path.read_bytes())
+            record['status']='pass' if ok else 'fail'
+            if not ok:record['reason']='exact named division or source-free signed division receipt/identity gate failed'
+        else:
+            record={'status':'blocked','reason':'verified parent/source proof missing'}
+        receipt['artifacts'][case]=record
+        success &= ok
+        write_json(out/'proof-suite.json',receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
     tla_scripts = {path.name for path in (VERIFICATION / 'tla').glob('*.py')}
@@ -1369,6 +1489,40 @@ def ordinary_suite(args: argparse.Namespace) -> int:
     except (OSError,ValueError,TypeError,KeyError,AttributeError,StopIteration):
         ok=False
     receipt['cases'][case]={'status':'pass' if ok else 'blocked','scope':'same exact two ordinary stateful artifacts; zero additional native cases'}
+    success &= ok
+    case='typed-division'
+    path=out/case;ok=False
+    if previous['artifacts'].get(case,{}).get('status')=='pass':
+        code,log=execute([sys.executable,str(VERIFICATION/'check_ordinary_typed_division.py'),str(path)],
+                         out/(case+'-ordinary.log'),args.artifact_timeout)
+        evidence=path/'ordinary-evidence.json';record={'status':'fail','exit':code,'log_sha256':sha(log.encode())}
+        if code==0 and evidence.is_file():
+            try:
+                doc=json.loads(evidence.read_text());proof=json.loads((path/'evidence.json').read_text())
+                ok=(doc['exit']==0 and doc['total_cases']==12096 and doc['cases']=={f['export']:1728 for f in proof['functions']}
+                    and doc['ordinary_tree_packages']==['typed-division-consumer','igata-guest']
+                    and doc['ordinary_generated_hashes']==proof['ordinary_generated_hashes'])
+            except (ValueError,TypeError,OSError,KeyError,AttributeError):
+                ok=False
+            record['evidence_sha256']=sha(evidence.read_bytes())
+        record['status']='pass' if ok else 'fail'
+    else:
+        record={'status':'blocked','reason':'named division actual proof missing'}
+    receipt['cases'][case]=record;success &= ok
+    case='typed-division-sidecar';ok=False
+    if (previous['artifacts'].get(case,{}).get('status')=='pass'
+            and receipt['cases'].get('typed-division',{}).get('status')=='pass'):
+        try:
+            parent_path=out/'typed-division/evidence.json'
+            side=json.loads((out/case/'evidence.json').read_text())
+            ordinary=json.loads((out/'typed-division/ordinary-evidence.json').read_text())
+            ok=(check_typed_division_sidecar_receipt(side,json.loads(parent_path.read_text()),sha(parent_path.read_bytes()))
+                and ordinary['ordinary_generated_hashes']==side['identity']['ordinary_generated_hashes']
+                and ordinary['ordinary_tree_packages']==['typed-division-consumer','igata-guest']
+                and ordinary['total_cases']==12096 and ordinary['cases']['SignedWide']==1728 and ordinary['exit']==0)
+        except (OSError,ValueError,TypeError,KeyError,AttributeError):
+            ok=False
+    receipt['cases'][case]={'status':'pass' if ok else 'blocked','scope':'same exact seven-export ordinary artifact; no added dependency'}
     success &= ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)

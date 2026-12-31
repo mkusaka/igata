@@ -27,6 +27,30 @@ def negative(path=SOURCE, line=LINE, category='postcondition not satisfied', cou
 
 
 class Checks(unittest.TestCase):
+    def test_exact_emit_threshold_receipt(self):
+        doc=json.loads((VERIFICATION/'optimizer_emit_threshold_initial_evidence.json').read_text())
+        self.assertTrue(run_suite.check_optimizer_emit_threshold_receipt(doc))
+        for case,key,value in [('wrong_threshold','intended_diagnostic_count',1),('wrong_increment','candidate_sha256','0'*64),('positive','other_errors',1)]:
+            bad=copy.deepcopy(doc);bad['cases'][case][key]=value
+            self.assertFalse(run_suite.check_optimizer_emit_threshold_receipt(bad))
+
+    def test_named_division_and_source_free_sidecar_receipts(self):
+        old=json.loads((VERIFICATION/'typed_division_initial_evidence.json').read_text())
+        doc=old['actual']
+        parent={k:doc[k] for k in ('compiler_sha256','source_export','source_artifacts','independent_semantics_sha256','verifier_version')}
+        parent['status']='verified_named_typed_control_artifact'
+        self.assertTrue(run_suite.check_typed_division_receipt(doc,parent,doc['reused_source_receipt_sha256']))
+        bad=copy.deepcopy(doc);bad['functions'][6]['dispatcher_index']=6
+        self.assertFalse(run_suite.check_typed_division_receipt(bad,parent,doc['reused_source_receipt_sha256']))
+        self.assertFalse(run_suite.check_typed_division_receipt(doc,parent,'0'*64))
+        side=json.loads((VERIFICATION/'typed_division_sidecar_evidence.json').read_text())
+        self.assertTrue(run_suite.check_typed_division_sidecar_receipt(side,doc,old['actual_receipt_sha256']))
+        for key,value in [('dispatcher_index',4),('ordinary_generated_hashes',{}),('proof_overlay_sha256','0'*64)]:
+            bad=copy.deepcopy(side);bad['identity'][key]=value
+            self.assertFalse(run_suite.check_typed_division_sidecar_receipt(bad,doc,old['actual_receipt_sha256']))
+        bad=copy.deepcopy(side);bad['consumer']['results']['wrong_overflow']['diagnostics']=['assertion failed']
+        self.assertFalse(run_suite.check_typed_division_sidecar_receipt(bad,doc,old['actual_receipt_sha256']))
+
     def test_bitcount_receipt_exact_source_and_negative_controls(self):
         doc=json.loads((VERIFICATION/'bitcount_initial_evidence.json').read_text())['proof']
         parent={k:doc[k] for k in ('compiler_sha256','source_export','source_artifacts','independent_semantics_sha256')}

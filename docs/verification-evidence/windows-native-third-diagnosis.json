@@ -1,0 +1,104 @@
+{
+  "schema": "igata.windows-native-observation-third.v1",
+  "status": "failed_native_library_test_others_passed",
+  "source_revision": "a7c46defdd635f064b11e07aab6c333452667b81bc2f36441b1aeccb059028fe",
+  "run_id": 53015466384,
+  "prior_runs": [
+    53012827003,
+    53013389735
+  ],
+  "source_file": "src/output.rs",
+  "failure_basis": "Actual native logs for both pinned Windows targets identify the library test/source assertion. Rust PathBuf documentation confirms verbatim paths remove parent components when pushed; the exact Windows raw input spelling was not recorded by this run. No production defect or test fix has been verified by this evidence.",
+  "source_reference": "https://doc.rust-lang.org/stable/std/path/struct.PathBuf.html#method.push",
+  "artifacts": [
+    {
+      "id": 18351120294,
+      "name": "windows-native-x86_64-pc-windows-msvc",
+      "digest": "sha256:56fa43c915dfb5b7c7d1ef7b9ef6c8118e84d5e59f03af5d099f3491c92271f6",
+      "size_in_bytes": 15506,
+      "expired": false
+    },
+    {
+      "id": 18350916969,
+      "name": "windows-native-aarch64-pc-windows-msvc",
+      "digest": "sha256:095a18eaadf631e93521b4d892cf56a2caae96245479eb4f63a84f81812c5188",
+      "size_in_bytes": 15479,
+      "expired": false
+    }
+  ],
+  "jobs": [
+    {
+      "job_id": 164155432730,
+      "decoded_log_bytes": 28009,
+      "decoded_log_sha256": "cb4e7b321b63b803b639d17bf699305eb1fb106722282cb92538ccd34538d5f2",
+      "observed_failure": {
+        "stage": "igata-run",
+        "exit": 101,
+        "failed_tests": [
+          "output::tests::nested_crates_and_publish_rollback"
+        ],
+        "failure_assertions": [
+          "panic output::tests::nested_crates_and_publish_rollback at output.rs:347:9",
+          "assertion failed: stage.put(&root.join(\"src/../unrelated\"), b\"no\").is_err()"
+        ],
+        "raw_logs_preserved": true
+      },
+      "other_actual_results": [
+        "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc flex: 5 passed, 0 failed, 0 ignored, 0 filtered",
+        "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc simd: 3 passed, 0 failed, 0 ignored, 0 filtered",
+        "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc snapshot: 12 passed, 0 failed, 0 ignored, 0 filtered",
+        "IGATA_NATIVE_WINDOWS aarch64-pc-windows-msvc table_callbacks: 1 passed, 0 failed, 0 ignored, 0 filtered"
+      ],
+      "aggregate": "failure",
+      "artifact_raw_held_not_materialized": true
+    },
+    {
+      "job_id": 164155433106,
+      "decoded_log_bytes": 27926,
+      "decoded_log_sha256": "c98a5b873b011dc53c19a5838a706b1a04beb7d2b37794cbd2444eef6e730b24",
+      "observed_failure": {
+        "stage": "igata-run",
+        "exit": 101,
+        "failed_tests": [
+          "output::tests::nested_crates_and_publish_rollback"
+        ],
+        "failure_assertions": [
+          "panic output::tests::nested_crates_and_publish_rollback at output.rs:347:9",
+          "assertion failed: stage.put(&root.join(\"src/../unrelated\"), b\"no\").is_err()"
+        ],
+        "raw_logs_preserved": true
+      },
+      "other_actual_results": [
+        "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc flex: 5 passed, 0 failed, 0 ignored, 0 filtered",
+        "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc simd: 3 passed, 0 failed, 0 ignored, 0 filtered",
+        "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc snapshot: 12 passed, 0 failed, 0 ignored, 0 filtered",
+        "IGATA_NATIVE_WINDOWS x86_64-pc-windows-msvc table_callbacks: 1 passed, 0 failed, 0 ignored, 0 filtered"
+      ],
+      "aggregate": "failure",
+      "artifact_raw_held_not_materialized": true
+    }
+  ],
+  "local_test_only_correction": {
+    "status": "native_linux_projection_passed_windows_pending",
+    "original_production_prefix_unchanged": true,
+    "exact_source_sha256": "0ebcf792e2100b3df6fbf1ad2dfaab9ba837ccc86acd38a54f1825bd7c8c4827",
+    "rustc": "1.101.0 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+    "projected_harness_sha256": "238f1155c5875912a1f7781f3c2d1441fdee44fed2142ddc9f2acc169135b55b",
+    "test_binary_sha256": "cad595b1612c10d2490549e0e7d937dcbf0dbf96da864a74b003e71e890d5594",
+    "raw_stdout_sha256": "eeb8a14a7827affc94b7df45420f4a65727d6324dfd54a0e90544c062ab3a1a9",
+    "raw_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "passes": 3,
+    "failures": 0,
+    "path_shape": {
+      "root_verbatim": false,
+      "old_join_has_parent": true,
+      "raw_has_parent": true
+    },
+    "synthetic_observer": 3,
+    "synthetic_native_gate": 3,
+    "whole_task_bytes": 5832921,
+    "scope": "Exact output.rs standalone rustc --test with original Res alias; no full Linux compiler or Windows acceptance.",
+    "reproduction": "rustc --edition 2024 --test -C lto=thin -C opt-level=3 -C codegen-units=1 -C debuginfo=0 -C link-arg=-fuse-ld=mold main.rs -o output-tests; ./output-tests --test-threads=1 --nocapture",
+    "harness": "type Res<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;\n#[path=\"output.rs\"] mod output;\n"
+  }
+}

@@ -1,0 +1,43 @@
+//! Independent downstream signed division cut; no producer source.
+use vstd::prelude::*;
+extern crate igata_division_proof;
+extern crate typed_control_spec;
+use igata_division_proof::{Runtime,Step,Trap,verify_division,division_outcome,model_store};
+use typed_control_spec::wasm_semantics::*;
+verus! {
+pub open spec fn valid_signed_div(a:u64,b:u64)->bool { b!=0 && !(a==0x8000_0000_0000_0000u64 && b==u64::MAX) }
+pub fn consume(rt:&mut Runtime,x:&mut[u64],hi:&mut[u64],base:usize) -> (result:Result<Step,Trap>)
+    requires old(x)@.len()==4,
+    ensures
+        model_store(final(rt))==model_store(old(rt)),
+        final(hi)@ == old(hi)@,
+        old(rt).limits.fuel<3 ==> result==Err(Trap::FuelExhausted)
+            && final(rt).limits.fuel==old(rt).limits.fuel && final(x)@==old(x)@,
+        old(rt).limits.fuel>=3 && old(x)@[1]==0 ==> result==Err(Trap::IntegerDivisionByZero)
+            && final(rt).limits.fuel==old(rt).limits.fuel-3,
+        old(rt).limits.fuel>=3 && old(x)@[0]==0x8000_0000_0000_0000u64 && old(x)@[1]==u64::MAX ==>
+            result==Err(Trap::IntegerOverflow) && final(rt).limits.fuel==old(rt).limits.fuel-3,
+        old(rt).limits.fuel==3 && valid_signed_div(old(x)@[0],old(x)@[1]) ==>
+            result==Err(Trap::FuelExhausted) && final(rt).limits.fuel==0
+            && i64_numeric_result(Instr::I64DivS,old(x)@[0],old(x)@[1])==I64NumericResult::Value(final(x)@[2]),
+        old(rt).limits.fuel>=4 && valid_signed_div(old(x)@[0],old(x)@[1]) ==>
+            result==Ok(Step::Return)
+            && i64_numeric_result(Instr::I64DivS,old(x)@[0],old(x)@[1]) == I64NumericResult::Value(final(x)@[0]),
+        old(rt).limits.fuel>=4 && valid_signed_div(old(x)@[0],old(x)@[1]) ==>
+            final(rt).limits.fuel == old(rt).limits.fuel-4,
+{
+    let ghost entry=x@;
+    let ghost entry_store=model_store(rt);
+    let result=verify_division(rt,x,hi,base);
+    proof {
+        assert(i64_numeric_result(Instr::I64DivS,entry[0],entry[1])==i64_signed_div(entry[0],entry[1]));
+        if entry[1]==0 {
+            assert(signed_i64(entry[1])==0);
+            assert(trunc_quotient(signed_i64(entry[0]),0)==None);
+        } else {
+            assert(signed_i64(entry[1])!=0);
+        }
+    }
+    result
+}
+}

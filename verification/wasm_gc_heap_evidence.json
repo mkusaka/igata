@@ -1,0 +1,85 @@
+{
+  "status": "verified_independent_exact_layout_gc_heap_field_and_allocation_projection",
+  "scope": "Validated resolved exact object layout, projected scalar/ref fields and packed i8/i16 encodings, read signed/unsigned/plain forms, mutable cell write precise scope, null/array bounds trap with whole projected store preserved, allocation creates fresh identity and preserves old objects/cells. Full heap well-formedness invariant preservation, subtyping/layout derivation, default/data/elem array ops, float/SIMD/extern fields, allocation failure, actual native/GC/shared concurrency separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    }
+  },
+  "base_verified_obligations": 173,
+  "base_historical_receipts": [
+    "verification/wasm_gc_refs_evidence.json",
+    "verification/wasm_control_bulk_evidence.json"
+  ],
+  "new_verified_obligations": 7,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_gc_heap.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_gc_heap.rs"
+    ],
+    "sha256": "37fb526f381cf8ffaacbea3279bb0b74945c63ece28a42df94db7ab581ea027b",
+    "verified": 180,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 exact ten postconditions not satisfied, zero unrelated diagnostic; no timeout/unknown",
+  "negative_intended_rejections_total": 10,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_gc_heap_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_gc_heap_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_gc_heap_negative.rs"
+      ],
+      "sha256": "9a42f409ff92ce777a4a4eadd7dc149fec642ea05a0280121a38f18f5205f2b0",
+      "verified": 182,
+      "errors": 10,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 2,
+      "intended_postconditions_rejected": 10,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

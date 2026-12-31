@@ -1,0 +1,85 @@
+{
+  "status": "verified_independent_gc_heap_well_formedness_write_allocation_preservation",
+  "scope": "Projected exact-layout heap has consistent type/layout and object/field list sizes and stored field type/packed-width validity with bounded element counts. A valid mutable write or successful admissible allocation preserves these invariants; append preserves existing valid references and cast/type membership plus old field validity. New arrays bounded u32 count explicit. Actual native collector, allocation failures/GC lifetime, nominal recursive type graph derivation, full types, bulk array and shared concurrent runtime separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_gc_heap.rs": {
+      "sha256": "37fb526f381cf8ffaacbea3279bb0b74945c63ece28a42df94db7ab581ea027b"
+    }
+  },
+  "base_verified_obligations": 180,
+  "base_historical_receipt": "verification/wasm_gc_heap_evidence.json",
+  "new_verified_obligations": 5,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_gc_heap_preservation.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_gc_heap_preservation.rs"
+    ],
+    "sha256": "aa91f7785b4006d7392d5fb956ba8861ceaf6c20bfc7142e5c95efd2002a1f94",
+    "verified": 185,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 exactly five postconditions not satisfied, zero unrelated error; no timeout/unknown",
+  "negative_intended_rejections_total": 5,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_gc_heap_preservation_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_gc_heap_preservation_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_gc_heap_preservation_negative.rs"
+      ],
+      "sha256": "7634a49baa59e9a4e1376e3f50f5192f474df0ed7ac92defe8b9f68ecf37cc69",
+      "verified": 185,
+      "errors": 5,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 5,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

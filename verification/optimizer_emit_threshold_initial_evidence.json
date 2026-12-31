@@ -1,0 +1,123 @@
+{
+  "status": "verified_actual_projected_emit_counter_and_fallback",
+  "source_pin": {
+    "commit": "06f64944f2118c132f72609f64c860146c3e065e0a245412f9b55c39fe3f00ea",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "template_sha256": "8b2e19c854af10391e26453038a197b8a6d6d8debe8f0853e216520e065b0e86",
+  "prologue_sha256": "ffe7130e0a0d0694e31801a7b26a0b15b7173bca52b8ecf580d3b8d737a3fe93",
+  "fallback_sha256": "3c4f7921973a0d069f5864967aacaa601e3f2e7f80a0cfb6457ee0f1e94071ba",
+  "flush_source_body_sha256": "62768cf7c026a97f2a5a1a34c921ca1dddc82ec705c5baee1d64b0126aa7df3a",
+  "counter_source_sites": [
+    "ops: usize,",
+    "ops = 0;",
+    "ops == 16 {",
+    "ops += 1;"
+  ],
+  "default_shape_sha256": "807a15ec74b37a8bad66565e4a6d9f7e8c7140f7eeed63673f93c8edcfda2165",
+  "scope": "Exact active emit prologue/fallback statements under an executable projected flush-result contract; native Vec drain, Value::assign, String/emitter/caller validation and actual pending bound remain unproved.",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 3,
+        "errors": 0,
+        "exit": 0
+      },
+      "candidate_sha256": "8311f2092167c0d5c5048799a6890124456e8e4e916a675932bbb3198b135db1",
+      "log_sha256": "3c25f41d00f776556053537ef13d1ade995c7cac38eb514a16183d9e78df62f1",
+      "intended_function": null,
+      "intended_diagnostic_count": 0,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    },
+    "wrong_threshold": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "candidate_sha256": "ff0bb38ddcc5b92841f3d91a053ba44d3b280d8c7b47221f26f7c2428121ced3",
+      "log_sha256": "5cc29b541565b1006c36cfc7b9999c8792bc591d070faf16d676791e708c182f",
+      "intended_function": "emit_prologue",
+      "intended_diagnostic_count": 2,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    },
+    "wrong_increment": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "candidate_sha256": "f5c4cbc196251de06312c3e081b5d7a71d5a3af2208621d66af7e82f7952c41b",
+      "log_sha256": "aa45cb0350e77ef859c69fb258ccb8918afb0c32ce74bfa9962b23e0ebc579a6",
+      "intended_function": "emit_prologue",
+      "intended_diagnostic_count": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    },
+    "wrong_barrier_result": {
+      "verification": {
+        "verified": 2,
+        "errors": 1,
+        "exit": 1
+      },
+      "candidate_sha256": "552fee2b0972cad9d20a76de2fe5f1b96ed4e45945f75d64837a8e27bc0a2029",
+      "log_sha256": "e430f475851f42e0b431c089ad46b4263bcfb0b0bd6b7be06f1d8a0732792dcb",
+      "intended_function": "emit_fallback",
+      "intended_diagnostic_count": 1,
+      "other_errors": 0,
+      "command_options": [
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10"
+      ]
+    }
+  },
+  "positive_verified": 3,
+  "negative_cases": 3,
+  "intended_negative_postconditions": 4,
+  "ordinary_cargo_or_runtime_changes": false,
+  "runner_sha256": "8327a62b094641c1012c96c397f82da604bcb9bdfa3821bd0f433a36e63d4a74",
+  "initial_gate_failure": {
+    "solver_verified": 2,
+    "solver_failed_functions": 1,
+    "solver_exit": 1,
+    "intended_contract_diagnostics": 2,
+    "other_errors": 0,
+    "runner_exit": 1,
+    "log_sha256": "5cc29b541565b1006c36cfc7b9999c8792bc591d070faf16d676791e708c182f",
+    "reason": "One function failed the same postcondition at two legitimate exits (normal function end and early ? return). Initial gate expecting one diagnostic rejected it.",
+    "resolution": "Require exactly both diagnostic locations of the same counter contract for wrong_threshold, one for other cases, no unrelated diagnostics, original source and all contracts unchanged."
+  }
+}

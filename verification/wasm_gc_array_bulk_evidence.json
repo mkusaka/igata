@@ -1,0 +1,85 @@
+{
+  "status": "verified_independent_gc_exact_storage_kind_array_bulk_projection",
+  "scope": "Resolved exact-layout array len/fill/copy, mathematical u32 start+count no wrap checks, mutable fill encodes exact field, copy uses old source snapshot including same-array overlap, identical projected field storage kind for copy; unaffected cells/objects and store, zero count, null/OOB whole-state traps. Covariant reference storage subtype relation, array new_data/elem/default, full heap invariant and actual native/generated/shared GC separate.",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_gc_refs.rs": {
+      "sha256": "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_gc_heap.rs": {
+      "sha256": "37fb526f381cf8ffaacbea3279bb0b74945c63ece28a42df94db7ab581ea027b"
+    }
+  },
+  "base_verified_obligations": 180,
+  "base_historical_receipt": "verification/wasm_gc_heap_evidence.json",
+  "new_verified_obligations": 7,
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_gc_array_bulk.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_gc_array_bulk.rs"
+    ],
+    "sha256": "c46e1ec177dcc0deaac0423744ed0520c635cc624ad9f0ca0ab1ead92be47e60",
+    "verified": 187,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative_acceptance": "exit1 exact eight intended postconditions, zero unrelated error; no timeout/unknown",
+  "negative_intended_rejections_total": 8,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_gc_array_bulk_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_gc_array_bulk_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_gc_array_bulk_negative.rs"
+      ],
+      "sha256": "1e63d16f3df1737b8609ebddaebf49b2518d0f90a94d3892ee97fce7325d8193",
+      "verified": 187,
+      "errors": 8,
+      "exit": 1,
+      "extra_fixture_or_witness_checks": 0,
+      "intended_postconditions_rejected": 8,
+      "other_errors": 0
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}

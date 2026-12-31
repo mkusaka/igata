@@ -1,0 +1,45 @@
+//! Exact emit prologue and fallback under an explicit flush-result projection.
+//! This model is not the native String/Vec drain implementation.
+use vstd::prelude::*;
+verus! {
+pub struct Output { pub fail:bool, pub calls:usize }
+pub struct Expressions { pub ops:usize, pub pending_cookie:u64 }
+impl Expressions {
+    // Executable projection solely of the flush contract needed by these
+    // call sites. The cookie is uninterpreted, not actual native contents.
+    // Failure preserves ops; no assertion about native drain partial state.
+    pub fn flush(&mut self,out:&mut Output)->(res:Result<(),()>)
+        requires old(out).calls<usize::MAX,
+        ensures final(out).calls==old(out).calls+1, final(out).fail==old(out).fail,
+            final(self).ops==if old(out).fail{old(self).ops}else{0},
+            !old(out).fail==>(final(self).pending_cookie==0),
+            res==if old(out).fail{Err(())}else{Ok(())},
+    {
+        out.calls+=1;
+        if out.fail{Err(())}else{self.ops=0;self.pending_cookie=0;Ok(())}
+    }
+    pub fn emit_prologue(&mut self,out:&mut Output)->(res:Result<(),()>)
+        requires old(self).ops<=16,old(out).calls<usize::MAX,
+        ensures final(self).ops<=16 && final(out).fail==old(out).fail
+            && (if old(self).ops==16{
+                final(out).calls==old(out).calls+1
+                && if old(out).fail{res==Err(())&&final(self).ops==16}
+                   else{res==Ok(())&&final(self).ops==1&&final(self).pending_cookie==0}
+            }else{
+                final(out).calls==old(out).calls&&res==Ok(())
+                &&final(self).ops==old(self).ops+1&&final(self).pending_cookie==old(self).pending_cookie
+            }),
+    {
+@ACTUAL_PROLOGUE@
+        Ok(())
+    }
+    pub fn emit_fallback(&mut self,out:&mut Output)->(res:Result<bool,()>)
+        requires old(self).ops<=16,old(out).calls<usize::MAX,
+        ensures final(out).calls==old(out).calls+1&&final(out).fail==old(out).fail
+            && (if old(out).fail{res==Err(())&&final(self).ops==old(self).ops}
+            else{res==Ok(false)&&final(self).ops==0&&final(self).pending_cookie==0}),
+    {
+@ACTUAL_FALLBACK@
+    }
+}
+}

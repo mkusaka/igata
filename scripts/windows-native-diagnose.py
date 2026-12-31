@@ -54,6 +54,14 @@ def failure_summary(label: str, code: int, stdout: bytes, stderr: bytes) -> str:
     return line
 
 
+def output_shape(text: str) -> dict:
+    rows=re.findall(r"IGATA_OUTPUT_PATH_SHAPE root_verbatim=(true|false) old_join_has_parent=(true|false) raw_has_parent=(true|false)(?:\r?\n|$)",text)
+    if len(rows)!=1:
+        raise ValueError("absent or duplicate native output path shape")
+    verbatim,old,raw=(v=="true" for v in rows[0])
+    return {"root_verbatim":verbatim,"old_join_has_parent":old,"raw_has_parent":raw}
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--target", choices=tuple(TARGETS), required=True)
@@ -120,7 +128,31 @@ def main() -> None:
         log = command("build", flags)
         tests, compiler = build_artifacts(log, build, machine)
         receipt["native_compiler"] = {"sha256": sha(compiler), "pe_machine": pe_machine(compiler)}
-        all_pass=True
+        # Run this exact existing test separately to capture only path-shape
+        # booleans, and still execute all original complete native inventories.
+        shape_ok=False
+        shape_label="igata-output-path-shape"
+        try:
+            executable=tests["igata"]
+            digest=sha(executable)
+            shape_log=command(shape_label,[executable,"--exact","output::tests::nested_crates_and_publish_rollback","--nocapture","--test-threads=1"])
+            shape=output_shape(shape_log)
+            receipt["output_path_shape"]=shape
+            if (shape!={"root_verbatim":True,"old_join_has_parent":False,"raw_has_parent":True}
+                    or not re.search(r"test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out;",shape_log)
+                    or sha(executable)!=digest or pe_machine(executable)!=machine):
+                raise ValueError("actual path shape or exact invalid-component oracle failed")
+            shape_ok=True
+        except (RuntimeError,ValueError,TypeError,OSError,subprocess.SubprocessError,UnicodeError) as exc:
+            receipt["output_path_shape_failure_type"]=type(exc).__name__
+            log_path=out/(shape_label+".stdout.log")
+            if log_path.is_file():
+                try:receipt["output_path_shape"]=output_shape(log_path.read_text(errors="replace"))
+                except ValueError:pass
+        if "output_path_shape" in receipt:
+            print("IGATA_WINDOWS_NATIVE_OUTPUT_PATH_SHAPE "+json.dumps(receipt["output_path_shape"],separators=(",",":")),flush=True)
+        receipt["output_path_shape_pass"]=shape_ok
+        all_pass=shape_ok
         for name in sorted(tests):
             try:
                 executable = tests[name]

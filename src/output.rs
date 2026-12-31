@@ -344,7 +344,48 @@ mod tests {
         let mut stage = Output::new(&root).unwrap();
         stage.put(&support, b"original").unwrap();
         stage.put(&part, b"code").unwrap();
-        assert!(stage.put(&root.join("src/../unrelated"), b"no").is_err());
+        // A verbatim Windows root normalizes parent components during
+        // PathBuf::join. Construct the actual invalid spelling without that
+        // normalization; test the production Component::ParentDir gate.
+        let old_join = root.join("src/../unrelated");
+        let old_join_has_parent = old_join
+            .strip_prefix(&root)
+            .unwrap()
+            .components()
+            .any(|c| c == Component::ParentDir);
+        let mut raw = root.as_os_str().to_os_string();
+        let sep = std::path::MAIN_SEPARATOR_STR;
+        raw.push(sep);
+        raw.push("src");
+        raw.push(sep);
+        raw.push("..");
+        raw.push(sep);
+        raw.push("unrelated");
+        let invalid = PathBuf::from(raw);
+        let raw_has_parent = invalid
+            .strip_prefix(&root)
+            .unwrap()
+            .components()
+            .any(|c| c == Component::ParentDir);
+        #[cfg(windows)]
+        let root_verbatim = matches!(
+            root.components().next(),
+            Some(Component::Prefix(p))
+                if matches!(p.kind(), std::path::Prefix::Verbatim(_)
+                    | std::path::Prefix::VerbatimDisk(_) | std::path::Prefix::VerbatimUNC(_, _))
+        );
+        #[cfg(not(windows))]
+        let root_verbatim = false;
+        println!(
+            "IGATA_OUTPUT_PATH_SHAPE root_verbatim={root_verbatim} old_join_has_parent={old_join_has_parent} raw_has_parent={raw_has_parent}"
+        );
+        assert!(raw_has_parent);
+        #[cfg(windows)]
+        assert!(root_verbatim && !old_join_has_parent);
+        #[cfg(not(windows))]
+        assert!(old_join_has_parent);
+        assert!(stage.put(&invalid, b"no").is_err());
+        assert!(!root.join("unrelated").exists());
         stage.commit().unwrap();
         assert_eq!(fs::read(&part).unwrap(), b"code");
         let mut stage = Output::new(&root).unwrap();
