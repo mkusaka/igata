@@ -1,0 +1,43 @@
+//! Intentionally false resolved mixed I31 source contracts.
+#[path="wasm_simd_resolved_i31.rs"]
+mod wasm_simd_resolved_i31;
+use vstd::prelude::*;
+use wasm_simd_resolved_i31::*;
+use wasm_simd_resolved_i31::wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::*;
+use wasm_simd_resolved_i31::wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::wasm_gc_refs::*;
+use wasm_simd_resolved_i31::wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::wasm_simd_mixed_memory_steps::*;
+use wasm_simd_resolved_i31::wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::wasm_simd_mixed_memory_steps::wasm_simd_memory::wasm_simd_bytes::wasm_semantics::*;
+verus! {
+proof fn incorrect_i31_new_keeps_high_bit()
+    ensures mixed_i31_witness_mid().frame.stack.last()==MixedMemValue::Opaque(ResolvedRefSlot{reference:GcRef::I31{bits:0xc000_0000u32,shared:true},ty:mixed_i31_ty(true,false)}),
+{lemma_mixed_i31_witness();}
+proof fn incorrect_i31_signed_is_unsigned()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:true}){MixedRefStep::Next(t)=>t.frame.stack.last()==MixedMemValue::Int(Value::I32(0x4000_0000u32)),_=>false},
+{lemma_mixed_i31_witness();}
+proof fn incorrect_i31_unsigned_sign_extends()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:false}){MixedRefStep::Next(t)=>t.frame.stack.last()==MixedMemValue::Int(Value::I32(0xc000_0000u32)),_=>false},
+{lemma_mixed_i31_witness();}
+proof fn incorrect_i31_wrong_shared_succeeds()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:false,signed:false}){MixedRefStep::Next(_)=>true,_=>false},
+{lemma_mixed_i31_witness();}
+proof fn incorrect_i31_null_get_succeeds()
+    ensures match mixed_i31_step(mixed_i31_witness_null(),MixedI31Op::Get{shared:true,signed:true}){MixedRefStep::Next(_)=>true,_=>false},
+{lemma_mixed_i31_witness();}
+proof fn incorrect_i31_new_accepts_reference()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::New(true)){MixedRefStep::Next(_)=>true,_=>false},
+{lemma_mixed_i31_witness();}
+proof fn incorrect_i31_get_changes_store()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:false}){MixedRefStep::Next(t)=>t.frame.store!=mixed_i31_witness().frame.store,_=>false},
+{let s=mixed_i31_witness();lemma_mixed_i31_witness();lemma_mixed_i31_new_get(s,0xc000_0000u32,true,false);}
+proof fn incorrect_i31_loses_prefix_identity()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:false}){MixedRefStep::Next(t)=>t.frame.stack[0]!=mixed_i31_witness().frame.stack[0],_=>false},
+{let s=mixed_i31_witness();lemma_mixed_i31_witness();lemma_mixed_i31_new_get(s,0xc000_0000u32,true,false);}
+proof fn incorrect_i31_roundtrip_pc_once()
+    ensures match mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:false}){MixedRefStep::Next(t)=>t.frame.pc==mixed_i31_witness().frame.pc+1,_=>false},
+{let s=mixed_i31_witness();lemma_mixed_i31_witness();lemma_mixed_i31_new_get(s,0xc000_0000u32,true,false);}
+spec fn wrong_declared_i31()->ResolvedRefSlot {ResolvedRefSlot{reference:i31_new(0xc000_0000u32,true),ty:GcRefType{nullable:false,shared:true,kind:GcHeapKind::Any}}}
+spec fn wrong_declared_i31_state()->ResolvedMixedRefState {resolved_ref_next(mixed_i31_witness(),MixedMemValue::Opaque(wrong_declared_i31()))}
+proof fn incorrect_i31_accepts_unresolved_broad_declared_type()
+    ensures match mixed_i31_step(wrong_declared_i31_state(),MixedI31Op::Get{shared:true,signed:false}){MixedRefStep::Next(_)=>true,_=>false},
+{lemma_mixed_i31_witness();lemma_mixed_i31_rejects_declared_mismatch(wrong_declared_i31_state(),wrong_declared_i31(),true,false);}
+}

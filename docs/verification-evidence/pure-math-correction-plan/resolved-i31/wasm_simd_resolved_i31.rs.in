@@ -1,0 +1,122 @@
+//! Independent resolved mixed ref.i31 and i31.get_s/u projection.
+//! Resolved declared I31/shared premises only; no validation or allocation.
+#[path="wasm_simd_resolved_extended_load.rs"]
+pub mod wasm_simd_resolved_extended_load;
+use vstd::prelude::*;
+use wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::*;
+use wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::wasm_gc_refs::*;
+use wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::wasm_simd_mixed_memory_steps::*;
+use wasm_simd_resolved_extended_load::wasm_simd_mixed_typed_ref_steps::wasm_simd_mixed_memory_steps::wasm_simd_memory::wasm_simd_bytes::wasm_semantics::*;
+use wasm_simd_resolved_extended_load::{extended_witness,lemma_extended_witness_decode};
+verus! {
+pub ghost enum MixedI31Op { New(bool), Get{shared:bool,signed:bool} }
+pub open spec fn mixed_i31_ty(shared:bool,nullable:bool)->GcRefType {
+    GcRefType{nullable,shared,kind:GcHeapKind::I31}
+}
+pub open spec fn mixed_i31_new_slot(raw:u32,shared:bool)->ResolvedRefSlot {
+    ResolvedRefSlot{reference:i31_new(raw,shared),ty:mixed_i31_ty(shared,false)}
+}
+pub open spec fn mixed_i31_admitted(heap:GcHeap,slot:ResolvedRefSlot,shared:bool)->bool {
+    slot.ty.kind==GcHeapKind::I31 && slot.ty.shared==shared && gc_matches(heap,slot.reference,slot.ty)
+}
+pub open spec fn mixed_i31_step(s:ResolvedMixedRefState,op:MixedI31Op)->MixedRefStep {
+    if s.frame.stack.len()==0 { MixedRefStep::Invalid } else { match op {
+        MixedI31Op::New(shared)=>match s.frame.stack.last(){
+            MixedMemValue::Int(Value::I32(raw))=>MixedRefStep::Next(resolved_ref_next(s,MixedMemValue::Opaque(mixed_i31_new_slot(raw,shared)))),
+            _=>MixedRefStep::Invalid,
+        },
+        MixedI31Op::Get{shared,signed}=>match s.frame.stack.last(){
+            MixedMemValue::Opaque(slot)=>if !mixed_i31_admitted(s.heap,slot,shared){MixedRefStep::Invalid}else{match i31_get(slot.reference,signed){
+                GcIntOutcome::Value(v)=>MixedRefStep::Next(resolved_ref_next(s,MixedMemValue::Int(Value::I32(v)))),
+                GcIntOutcome::Trap(t)=>MixedRefStep::Trap(t,s.frame.store,s.heap),GcIntOutcome::Invalid=>MixedRefStep::Invalid,
+            }},_=>MixedRefStep::Invalid,
+        },
+    }}
+}
+pub proof fn lemma_mixed_i31_new(s:ResolvedMixedRefState,raw:u32,shared:bool)
+    requires resolved_mixed_ref_wf(s),s.frame.stack.len()>0,s.frame.stack.last()==MixedMemValue::Int(Value::I32(raw)),
+    ensures ({let slot=mixed_i31_new_slot(raw,shared);let t=resolved_ref_next(s,MixedMemValue::Opaque(slot));
+        mixed_i31_step(s,MixedI31Op::New(shared))==MixedRefStep::Next(t)&&resolved_mixed_ref_wf(t)&&mixed_i31_admitted(s.heap,slot,shared)&&!slot.ty.nullable&&slot.reference==i31_new(raw,shared)
+        &&t.heap==s.heap&&t.frame.store==s.frame.store&&t.frame.locals==s.frame.locals&&t.frame.pc==s.frame.pc+1&&t.frame.stack.len()==s.frame.stack.len()&&t.frame.stack.last()==MixedMemValue::Opaque(slot)
+        &&forall |k:int|0<=k<s.frame.stack.len()-1==>#[trigger] t.frame.stack[k]==s.frame.stack[k]}),
+{
+    let slot=mixed_i31_new_slot(raw,shared);
+    lemma_i31_mask(raw,shared,s.heap);
+    lemma_i31_shared_type(s.heap,raw,shared,slot.ty);
+    assert(resolved_slot_matches(s.heap,MixedMemValue::Opaque(slot)));
+    lemma_resolved_ref_next_wf(s,MixedMemValue::Opaque(slot));
+}
+pub proof fn lemma_mixed_i31_get_bits(s:ResolvedMixedRefState,slot:ResolvedRefSlot,bits:u32,shared:bool,signed:bool)
+    requires resolved_mixed_ref_wf(s),s.frame.stack.len()>0,s.frame.stack.last()==MixedMemValue::Opaque(slot),mixed_i31_admitted(s.heap,slot,shared),slot.reference==(GcRef::I31{bits,shared}),
+    ensures bits<=0x7fff_ffffu32,({let v=if signed{i31_signed(bits)}else{bits};let t=resolved_ref_next(s,MixedMemValue::Int(Value::I32(v)));
+        mixed_i31_step(s,MixedI31Op::Get{shared,signed})==MixedRefStep::Next(t)&&resolved_mixed_ref_wf(t)&&t.heap==s.heap&&t.frame.store==s.frame.store&&t.frame.locals==s.frame.locals&&t.frame.pc==s.frame.pc+1&&t.frame.stack.len()==s.frame.stack.len()&&t.frame.stack.last()==MixedMemValue::Int(Value::I32(v))
+        &&forall |k:int|0<=k<s.frame.stack.len()-1==>#[trigger] t.frame.stack[k]==s.frame.stack[k]}),
+{
+    assert(resolved_slot_matches(s.heap,s.frame.stack.last()));
+    assert(gc_ref_valid(s.heap,slot.reference));
+    assert(bits<=0x7fff_ffffu32);
+    let v=if signed{i31_signed(bits)}else{bits};
+    lemma_resolved_ref_next_wf(s,MixedMemValue::Int(Value::I32(v)));
+}
+pub proof fn lemma_mixed_i31_get_null(s:ResolvedMixedRefState,slot:ResolvedRefSlot,shared:bool,signed:bool)
+    requires resolved_mixed_ref_wf(s),s.frame.stack.len()>0,s.frame.stack.last()==MixedMemValue::Opaque(slot),mixed_i31_admitted(s.heap,slot,shared),slot.reference==GcRef::Null,
+    ensures slot.ty.nullable,mixed_i31_step(s,MixedI31Op::Get{shared,signed})==MixedRefStep::Trap(GcTrap::NullReference,s.frame.store,s.heap),
+{
+    lemma_i31_null_traps();
+}
+pub proof fn lemma_mixed_i31_rejects_declared_mismatch(s:ResolvedMixedRefState,slot:ResolvedRefSlot,shared:bool,signed:bool)
+    requires s.frame.stack.len()>0,s.frame.stack.last()==MixedMemValue::Opaque(slot),!mixed_i31_admitted(s.heap,slot,shared),
+    ensures mixed_i31_step(s,MixedI31Op::Get{shared,signed})==MixedRefStep::Invalid,
+{}
+pub open spec fn mixed_i31_roundtrip(raw:u32,signed:bool)->u32{
+    if signed&&raw&0x4000_0000u32!=0{raw|0x8000_0000u32}else{raw&0x7fff_ffffu32}
+}
+pub proof fn lemma_mixed_i31_new_get(s:ResolvedMixedRefState,raw:u32,shared:bool,signed:bool)
+    requires resolved_mixed_ref_wf(s),s.frame.stack.len()>0,s.frame.stack.last()==MixedMemValue::Int(Value::I32(raw)),
+    ensures ({let slot=mixed_i31_new_slot(raw,shared);let mid=resolved_ref_next(s,MixedMemValue::Opaque(slot));let t=resolved_ref_next(mid,MixedMemValue::Int(Value::I32(mixed_i31_roundtrip(raw,signed))));
+        mixed_i31_step(s,MixedI31Op::New(shared))==MixedRefStep::Next(mid)&&mixed_i31_step(mid,MixedI31Op::Get{shared,signed})==MixedRefStep::Next(t)&&resolved_mixed_ref_wf(t)
+        &&t.heap==s.heap&&t.frame.store==s.frame.store&&t.frame.locals==s.frame.locals&&t.frame.pc==s.frame.pc+2&&t.frame.stack.len()==s.frame.stack.len()&&t.frame.stack.last()==MixedMemValue::Int(Value::I32(mixed_i31_roundtrip(raw,signed)))
+        &&forall |k:int|0<=k<s.frame.stack.len()-1==>#[trigger] t.frame.stack[k]==s.frame.stack[k]}),
+{
+    let slot=mixed_i31_new_slot(raw,shared);let mid=resolved_ref_next(s,MixedMemValue::Opaque(slot));let bits=raw&0x7fff_ffffu32;
+    lemma_mixed_i31_new(s,raw,shared);
+    assert(slot.reference==(GcRef::I31{bits,shared}));
+    lemma_mixed_i31_get_bits(mid,slot,bits,shared,signed);
+    lemma_i31_mask(raw,shared,s.heap);
+    assert(i31_get(slot.reference,signed)==GcIntOutcome::Value(mixed_i31_roundtrip(raw,signed)));
+    let t=resolved_ref_next(mid,MixedMemValue::Int(Value::I32(mixed_i31_roundtrip(raw,signed))));
+    assert forall |k:int|0<=k<s.frame.stack.len()-1 implies #[trigger] t.frame.stack[k]==s.frame.stack[k] by{
+        assert(t.frame.stack[k]==mid.frame.stack[k]);assert(mid.frame.stack[k]==s.frame.stack[k]);
+    }
+}
+pub open spec fn mixed_i31_witness()->ResolvedMixedRefState {extended_witness(0xc000_0000u32)}
+pub open spec fn mixed_i31_witness_mid()->ResolvedMixedRefState {resolved_ref_next(mixed_i31_witness(),MixedMemValue::Opaque(mixed_i31_new_slot(0xc000_0000u32,true)))}
+pub open spec fn mixed_i31_witness_null_slot()->ResolvedRefSlot {ResolvedRefSlot{reference:GcRef::Null,ty:mixed_i31_ty(true,true)}}
+pub open spec fn mixed_i31_witness_null()->ResolvedMixedRefState {resolved_ref_next(mixed_i31_witness(),MixedMemValue::Opaque(mixed_i31_witness_null_slot()))}
+pub proof fn lemma_mixed_i31_witness()
+    ensures resolved_mixed_ref_wf(mixed_i31_witness()),i31_new(0xc000_0000u32,true)==i31_new(0x4000_0000u32,true),
+        mixed_i31_step(mixed_i31_witness(),MixedI31Op::New(true))==MixedRefStep::Next(mixed_i31_witness_mid()),
+        mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:true})==MixedRefStep::Next(resolved_ref_next(mixed_i31_witness_mid(),MixedMemValue::Int(Value::I32(0xc000_0000u32)))),
+        mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:true,signed:false})==MixedRefStep::Next(resolved_ref_next(mixed_i31_witness_mid(),MixedMemValue::Int(Value::I32(0x4000_0000u32)))),
+        mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::Get{shared:false,signed:false})==MixedRefStep::Invalid,
+        mixed_i31_step(mixed_i31_witness_mid(),MixedI31Op::New(true))==MixedRefStep::Invalid,
+        mixed_i31_step(mixed_i31_witness_null(),MixedI31Op::Get{shared:true,signed:true})==MixedRefStep::Trap(GcTrap::NullReference,mixed_i31_witness_null().frame.store,mixed_i31_witness_null().heap),
+{
+    let s=mixed_i31_witness();let slot=mixed_i31_new_slot(0xc000_0000u32,true);let mid=mixed_i31_witness_mid();
+    lemma_extended_witness_decode(0xc000_0000u32);
+    assert(s.frame.stack.last()==MixedMemValue::Int(Value::I32(0xc000_0000u32)));
+    lemma_mixed_i31_new_get(s,0xc000_0000u32,true,true);
+    lemma_mixed_i31_new_get(s,0xc000_0000u32,true,false);
+    lemma_mixed_i31_rejects_declared_mismatch(mid,slot,false,false);
+    assert((0xc000_0000u32&0x7fff_ffffu32)==0x4000_0000u32
+        &&(0x4000_0000u32&0x7fff_ffffu32)==0x4000_0000u32
+        &&(0xc000_0000u32&0x4000_0000u32)==0x4000_0000u32
+        &&(0xc000_0000u32|0x8000_0000u32)==0xc000_0000u32) by(bit_vector);
+    assert(mixed_i31_roundtrip(0xc000_0000u32,true)==0xc000_0000u32);
+    assert(mixed_i31_roundtrip(0xc000_0000u32,false)==0x4000_0000u32);
+    let ns=mixed_i31_witness_null_slot();let n=mixed_i31_witness_null();
+    assert(resolved_slot_matches(s.heap,MixedMemValue::Opaque(ns)));
+    lemma_resolved_ref_next_wf(s,MixedMemValue::Opaque(ns));
+    lemma_mixed_i31_get_null(n,ns,true,true);
+}
+}

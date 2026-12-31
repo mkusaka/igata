@@ -1,0 +1,139 @@
+{
+  "status": "hosted_fresh_mixed_control_source_free_sidecars_rejected",
+  "run": 53057530290,
+  "job": 164294297429,
+  "head": "d218c0cc2d7600c77fca4e770731ad1b04026cb5d3e21ca5a81934371f51a680",
+  "tree": "6f781de53127f4eca1f413ea754f68c5485b493ecdfed1a045eb0a6bb8aa5680",
+  "pinned_compiler_source_commit": "92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31",
+  "pinned_compiler_source_tree": "711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8",
+  "material_manifest_sha256": "8b02091a0a0ec7b5ec3e6c54d1daeb802453e4ecc46765c42011cdfb60ba144a",
+  "provider_final": {
+    "compiler_sha256": "0300e5a89c026316b8192b289c65b1497603642ed693b4d2a5227c8b38d66452",
+    "failure": {
+      "reason": "child_exit",
+      "stage": "prove-sidecars"
+    },
+    "receipt_sha256": "c23c5ed566eec94aa96985907718ec30d02bdf625a2f034a134a943f01a70e03",
+    "reference_tree_sha256": "ea2db59be949a4554a8379d013143809df968d0f5ee8077740453afaed214eb4",
+    "status": "not_verified"
+  },
+  "stages": [
+    {
+      "bytes": 353,
+      "exit": 0,
+      "raw_sha256": "677b899713ec164b4237cb3b1afc98ef6d8803985dd4993adda398a914737fce",
+      "stage": "self-test"
+    },
+    {
+      "bytes": 325,
+      "exit": 0,
+      "raw_sha256": "2191e77ef8fa19f02b9bbdf1c1a5e889268318b10480010cf78cc47b05f48fe6",
+      "stage": "install-ordinary"
+    },
+    {
+      "bytes": 261,
+      "exit": 0,
+      "raw_sha256": "dce31f6a8cddbb64b01d66b9ddfd25bdb7705c42c6e9eedacf66654f176b1ee9",
+      "stage": "install-proof"
+    },
+    {
+      "bytes": 198,
+      "exit": 0,
+      "raw_sha256": "e582bc0c85af96820a08c387aa34d86f27326eb54e3679012f364798ec954770",
+      "stage": "rustc-version"
+    },
+    {
+      "bytes": 37,
+      "exit": 0,
+      "raw_sha256": "bd2b130b42ec14ace9f1fc99d33bd1602a77d7148d1929a519959bc702b42aa3",
+      "stage": "cargo-version"
+    },
+    {
+      "bytes": 0,
+      "exit": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "fetch-verus"
+    },
+    {
+      "bytes": 0,
+      "exit": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "expand-verus"
+    },
+    {
+      "bytes": 183,
+      "exit": 0,
+      "raw_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+      "stage": "verus-version"
+    },
+    {
+      "bytes": 1181,
+      "exit": 0,
+      "raw_sha256": "8d56588305139bd4942e06a960b5395330a1303905eacccb0dd267717366340e",
+      "stage": "fetch-locked"
+    },
+    {
+      "bytes": 1066,
+      "exit": 0,
+      "raw_sha256": "c88ac1c43944950fc882e910efe76a686400e0eede42813703e8730d5f3c3a7d",
+      "stage": "fresh-compiler"
+    },
+    {
+      "bytes": 0,
+      "exit": 0,
+      "raw_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "reference-generate"
+    },
+    {
+      "bytes": 124,
+      "exit": 0,
+      "raw_sha256": "32b57c0327c21eba0029618cf19bac9112f20f31497d8c056bedaf81e0b493f0",
+      "stage": "reference-inventory"
+    },
+    {
+      "bytes": 14388,
+      "exit": 0,
+      "raw_sha256": "c937cfcab9dce752d2f40daafd840cee6175d811738da180332e4017876f1aaf",
+      "stage": "actual-control"
+    },
+    {
+      "bytes": 124,
+      "exit": 0,
+      "raw_sha256": "32b57c0327c21eba0029618cf19bac9112f20f31497d8c056bedaf81e0b493f0",
+      "stage": "origin-inventory"
+    },
+    {
+      "bytes": 4553,
+      "exit": 0,
+      "raw_sha256": "a403abe9b0fc7290731804a2bad8a36f569415dcb035ab16a6c4fd664169f208",
+      "stage": "failure-progress"
+    },
+    {
+      "bytes": 3777,
+      "exit": 0,
+      "raw_sha256": "b760cbff966779b1d3bd62f44f1904d12301250a13b10b681496793e9a9e54b2",
+      "stage": "failure-frame"
+    },
+    {
+      "bytes": 124,
+      "exit": 0,
+      "raw_sha256": "32b57c0327c21eba0029618cf19bac9112f20f31497d8c056bedaf81e0b493f0",
+      "stage": "before-sidecar"
+    },
+    {
+      "bytes": 330,
+      "exit": 1,
+      "raw_sha256": "ed376d223bc40b31bd9cfd2e4e6d427ffa9dcc7c8bdaa43ab5b65cdd69d63553",
+      "stage": "prove-sidecars"
+    }
+  ],
+  "artifact_metadata": {
+    "id": 18367947171,
+    "name": "fresh-mixed-cfg-structured",
+    "size_in_bytes": 1791,
+    "digest": "sha256:f6eb4df3b9eff4d64136290e99ae283200bf301b197b82d2f9a838dfae00a000"
+  },
+  "provider_artifact_downloaded": false,
+  "inner_failure_reason": "unknown; public stage returned 1, private raw log retained only via digest",
+  "scope": "Fresh compiler/reference generation, actual control and predecessor failure frame steps exited zero; the outer pre-sidecar checks and full guest inventory parity completed. No fresh sidecar producer/client or ordinary acceptance; ordinary was not run. No production change."
+}

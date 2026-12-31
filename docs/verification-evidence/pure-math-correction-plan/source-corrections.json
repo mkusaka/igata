@@ -1,0 +1,107 @@
+{
+  "status": "reviewed_inert_corrected_mathematical_sources_not_verified",
+  "prior_actual_run": 53056217973,
+  "prior_actual_job": 164290046674,
+  "prior_receipt_path": "docs/verification-evidence/pure-math-remaining-actual-partial.json",
+  "prior_receipt_sha256": "9b30f7296624fa9ca1eb813a77616a86f13af0a3ca29185125a92a161b309f3b",
+  "prior_rejected": {
+    "resolved_i31": {
+      "reported_verified": 433,
+      "reported_errors": 1,
+      "raw_sha256": "30b8e7cbbccb30eda5bc55be04812d2de8599a79af657f289830046d64279e2c",
+      "negatives_run": false,
+      "diagnostic": "postconditions at lines 99 and 100 in one concrete witness, otherwise unresolved strict warnings/recommendations"
+    },
+    "prepaid_fill": {
+      "reported_verified": 195,
+      "reported_errors": 3,
+      "raw_sha256": "ea1936dad8d6a717c4fb7d6fe0d9a9f47058114f04118a94e40675994ee03f80",
+      "negatives_run": false,
+      "diagnostic": "other_error L35 and four postcondition sites L107,111,113,150; exact raw unavailable"
+    }
+  },
+  "resolved_i31": {
+    "old_sha256": "bc6ac15311642c4af7145631f102b10fe8986bb39ad9e69c1b43a4bca58881eb",
+    "delta": {
+      "from": "    assert((0xc000_0000u32&0x7fff_ffffu32)==(0x4000_0000u32&0x7fff_ffffu32)) by(bit_vector);\n",
+      "to": "    assert((0xc000_0000u32&0x7fff_ffffu32)==0x4000_0000u32\n        &&(0x4000_0000u32&0x7fff_ffffu32)==0x4000_0000u32\n        &&(0xc000_0000u32&0x4000_0000u32)==0x4000_0000u32\n        &&(0xc000_0000u32|0x8000_0000u32)==0xc000_0000u32) by(bit_vector);\n    assert(mixed_i31_roundtrip(0xc000_0000u32,true)==0xc000_0000u32);\n    assert(mixed_i31_roundtrip(0xc000_0000u32,false)==0x4000_0000u32);\n"
+    },
+    "new_sha256": "1a3635621f9a41f1a93e91a523e4bcdbe4e32de6019766cffdf50c540e2d1f51"
+  },
+  "prepaid_fill": {
+    "schema": 1,
+    "apply": "exact replacement of existing named proof bodies only, retain public signatures byte-for-byte; require unique old body occurrence inside specified function",
+    "base": "d7e4fd2f3979f286069013a5ec46ae8499ce53664ff43be0b92d4bbe0431186a",
+    "expected": "9fb1231cf4026845c52006d48a23bbdc686d86b22c01501f0635f7a49964aa04",
+    "changes": [
+      {
+        "name": "effective_count",
+        "old_sha256": "0dc1213a66f09107ea5a5aa88ff76a7956258097446b2b2fcdab1c6e0b48405e",
+        "replacement": "{\n    if n==0 {assert(0u32.wrapping_sub(1u32)==0xffff_ffffu32) by(bit_vector);}\n    else {\n        // Keep the dedicated bit-vector assertion entirely word-typed; do\n        // not equate a word directly with mathematical subtraction in it.\n        let r=n.wrapping_sub(1u32);\n        assert(n!=0u32 ==> (n.wrapping_sub(1u32) as u64).wrapping_add(1u64)==n as u64) by(bit_vector);\n        assert(0<=r as int<=4294967295);\n        assert((r as u64).wrapping_add(1u64) as int==r as int+1);\n        assert(r as nat+1==n as nat);\n    }\n}"
+      },
+      {
+        "name": "stopped",
+        "old_sha256": "4d54b352a519d0911fc7a46c50724c1d811238d893591d9dda6a2b6e171568a7",
+        "replacement": "{\n    observations(obs,p);budget(st,d,n,b,false);\n    let k=64nat*(p+1);\n    let r=ready(st,d,n,b);\n    assert(p<obs.len());\n    assert(written_chunks(obs)==p+1);\n    assert(obs.len()+1==r/64);\n    assert(trips(r,false)==64*(r/64));\n    assert(1<=k<64*(obs.len()+1));\n    assert(1<=k<=trips(r,false));\n    prefix_effect(st,d,n,v,u,b,false,k);\n    assert(k==64*written_chunks(obs));\n    assert(12*64*written_chunks(obs)==12*k);\n    assert(eval_steps(f(),fr(0,d,v,n,u,st),12*k)==Transition::Next(endpoint(d,n,v,u,st,k)));\n    assert(eval_steps(f(),fr(0,d,v,n,u,st),12*64*written_chunks(obs))==\n        Transition::Next(endpoint(d,n,v,u,st,64*written_chunks(obs))));\n    assert((k-1) as nat==63+64*p);\n    assert(charge(k)==12*(63+64*p));\n    assert(12*(63+64*p)==63*12+64*12*p);\n    assert(charge(k)<=b);\n    assert(((b-charge(k)) as nat) as int==b as int-charge(k) as int);\n    assert(cut(st,d,n,v,b,k,false).fuel as int==b as int-charge(k) as int);\n    assert(cut(st,d,n,v,b,k,false).fuel as int==b as int-63*12-64*12*p);\n}"
+      },
+      {
+        "name": "boundary_witnesses",
+        "old_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "replacement": "{\n    assert(modulus()==4294967296nat);\n    assert(64nat%4294967296nat==64nat);\n    assert(next_ptr(0u32,64)==((64nat%4294967296nat) as u32));\n}"
+      }
+    ]
+  },
+  "dependency_identities": {
+    "src/lower/bulk.rs": [
+      15541,
+      "3dea7dd354225ffb1a1c03ef3d4a3304039054a28bb0e2d34e4ae496bd6ae69a"
+    ],
+    "tests/fixtures/contiguous.wat": [
+      1026,
+      "f46f0a45f2ee3967e194b7131fd398635529e789b3f82c0cad756f1035416a2b"
+    ],
+    "verification/wasm_contiguous_fill.rs": [
+      11276,
+      "92e62cb8402b99222cff0c8f9ba8348f1bcdcd1817535357726787cdaf5d8323"
+    ],
+    "verification/wasm_contiguous_fill_wrap.rs": [
+      8520,
+      "ccb54374aaf6736f9fe01361a8095c22f2bb3e558c17b7453dc724dfabd25b3e"
+    ],
+    "verification/wasm_gc_refs.rs": [
+      7016,
+      "2f1ecf8a92391453467e02cf4de3cc276a143e60103c2ff5c96ce57417de315c"
+    ],
+    "verification/wasm_semantics.rs": [
+      171353,
+      "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    ],
+    "verification/wasm_simd_bytes.rs": [
+      12216,
+      "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    ],
+    "verification/wasm_simd_extended_load.rs": [
+      5341,
+      "30169b682173af15f99945fad12f7f4094d379b74fa74a01278d3f5db1de997d"
+    ],
+    "verification/wasm_simd_memory.rs": [
+      13092,
+      "3033f0b1a170ed705d9d25024961e3cbdd40b5a02c509ccc70139cbaee416225"
+    ],
+    "verification/wasm_simd_mixed_memory_steps.rs": [
+      8395,
+      "e2c269fa06d7f83e647edcde1b6088cf90bf6c973e4d6cb0b8ef50ad8c28d414"
+    ],
+    "verification/wasm_simd_mixed_typed_ref_steps.rs": [
+      9051,
+      "b4b18da1592ca88aaed2c74eb99f839eb33c43682cb1b8d4845c04cd3cb0942a"
+    ],
+    "verification/wasm_simd_resolved_extended_load.rs": [
+      13352,
+      "33a921ee7794f995fbe721f1b203771cae78125c2beba2753fa73082a3e92b6c"
+    ]
+  },
+  "negative_changes": false,
+  "contract_changes": false,
+  "strict_note_gate_changes": false
+}

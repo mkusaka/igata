@@ -1,0 +1,18 @@
+{
+  "status": "actual_memory_only_synthetic_no_solver",
+  "accepted_proof_results": 0,
+  "accepted_synthetic_cases": 8,
+  "diagnostic_controls": 14,
+  "guard_accepts": 1,
+  "guard_refusals": 12,
+  "ordinary_invocations": 0,
+  "rejected_adverse_controls": 57,
+  "solver_invocations": 0,
+  "version_exact_accepts": 1,
+  "version_exact_refusals": 8,
+  "source_only": true,
+  "prior_revision": "d38426748a5aca9b803a33f67c43f4a69715475bc9bcc1f3e3b4de8ee2eeec47",
+  "dependency_count": 12,
+  "unchanged_gate_guard_synthetic_diagnostic": true,
+  "preflight_actual_hosted_not_run": true
+}

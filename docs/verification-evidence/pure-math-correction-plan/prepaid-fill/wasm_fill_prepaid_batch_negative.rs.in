@@ -1,0 +1,19 @@
+#[path="wasm_fill_prepaid_batch.rs"] mod batch;
+use batch::*;use batch::wrap::*;use vstd::prelude::*;
+verus! {
+proof fn incorrect_zero_count_has_no_prepaid_iteration()
+    ensures funded(0,0)==0,
+{ boundary_witnesses(); }
+proof fn incorrect_round_above_chunk()
+    ensures trips(65,false)==65,
+{ boundary_witnesses(); }
+proof fn incorrect_first_iteration_charged_twice()
+    ensures charge(64)==768,
+{ boundary_witnesses(); }
+proof fn incorrect_denied_poll_commits_next_chunk()
+    ensures written_chunks(seq![false,true])==2,
+{ boundary_witnesses(); }
+proof fn incorrect_intermediate_destination_already_agrees()
+    ensures cut(full(),0,128,7,3000,64,false).dest==next_ptr(0u32,64),
+{ boundary_witnesses();assert(batch::wrap::linear::legal(full())); }
+} // verus!

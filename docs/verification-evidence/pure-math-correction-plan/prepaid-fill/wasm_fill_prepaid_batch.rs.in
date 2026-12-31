@@ -1,0 +1,183 @@
+//! One prepaid forward private memory32 store8 batch, at model checkpoints only.
+//! No claim about Rust runtime polling, interruption timing, actual selected lowering or fallback.
+#[path="wasm_contiguous_fill_wrap.rs"] pub mod wrap;
+use wrap::*;
+use wrap::linear::*;
+use wrap::linear::wasm::*;
+use vstd::prelude::*;
+verus! {
+pub open spec fn smaller(x:nat,y:nat)->nat {if x<=y{x}else{y}}
+pub open spec fn funded(n:u32,b:nat)->nat {1+smaller((need(n)-1) as nat,b/12)}
+pub open spec fn writable(st:Store,d:u32)->nat recommends legal(st) {
+    let len=st.memories[0].len();if len<=d as nat{0}else{(len-d as nat) as nat}
+}
+pub open spec fn ready(st:Store,d:u32,n:u32,b:nat)->nat recommends legal(st) {
+    smaller(funded(n,b),writable(st,d))
+}
+pub open spec fn single(r:nat,skip:bool)->bool {r<64 || (r>=128 && skip)}
+pub open spec fn trips(r:nat,skip:bool)->nat {
+    if r<=1 {0} else if single(r,skip){r}else{64*(r/64)}
+}
+pub open spec fn charge(k:nat)->nat {if k==0 {0}else{12*((k-1) as nat)}}
+pub open spec fn first_denial(obs:Seq<bool>,p:nat)->bool {
+    p<obs.len() && !obs[p as int] && (forall|i:int| 0<=i<p ==> #[trigger] obs[i])
+}
+pub open spec fn additional(obs:Seq<bool>)->nat decreases obs.len() {
+    if obs.len()==0 || !obs[0] {0}else{1+additional(obs.subrange(1,obs.len() as int))}
+}
+// In a chunked batch the first chunk needs no additional observation; the
+// following chunks each require one accepted observation before their writes.
+pub open spec fn written_chunks(obs:Seq<bool>)->nat {1+additional(obs)}
+pub proof fn effective_count(n:u32)
+    ensures (n.wrapping_sub(1u32) as nat)+1==need(n),
+{
+    if n==0 {assert(0u32.wrapping_sub(1u32)==0xffff_ffffu32) by(bit_vector);}
+    else {
+        // Keep the dedicated bit-vector assertion entirely word-typed; do
+        // not equate a word directly with mathematical subtraction in it.
+        let r=n.wrapping_sub(1u32);
+        assert(n!=0u32 ==> (n.wrapping_sub(1u32) as u64).wrapping_add(1u64)==n as u64) by(bit_vector);
+        assert(0<=r as int<=4294967295);
+        assert((r as u64).wrapping_add(1u64) as int==r as int+1);
+        assert(r as nat+1==n as nat);
+    }
+}
+pub proof fn round_mask(r:u64)
+    ensures (r & !63u64) as nat==64*((r as nat)/64),
+{
+    assert((r & (!63u64)) == (r/64u64)*64u64) by(bit_vector);
+}
+pub proof fn budget(st:Store,d:u32,n:u32,b:nat,skip:bool)
+    requires legal(st),ready(st,d,n,b)>1,
+    ensures 1<trips(ready(st,d,n,b),skip)<=ready(st,d,n,b),
+        ready(st,d,n,b)<=need(n),
+        (d as nat)+ready(st,d,n,b)<=st.memories[0].len(),
+        charge(trips(ready(st,d,n,b),skip))<=b,
+        !single(ready(st,d,n,b),skip) ==> trips(ready(st,d,n,b),skip)%64==0,
+{
+    let r=ready(st,d,n,b);let k=trips(r,skip);
+    assert(need(n)>0);
+    assert(0<r<=funded(n,b) && r<=writable(st,d));assert((d as nat)<st.memories[0].len());
+    assert(r<=1+b/12 && r<=need(n));
+    if !single(r,skip) {
+        assert(r>=64);
+        vstd::arithmetic::div_mod::lemma_fundamental_div_mod(r as int,64);
+        assert(64*(r/64)<=r && r/64>=1);
+    }
+    vstd::arithmetic::div_mod::lemma_fundamental_div_mod(b as int,12);
+    assert(1<k<=1+b/12);assert(charge(k)<=12*(b/12)<=b);
+}
+pub proof fn observations(obs:Seq<bool>,p:nat)
+    requires p<=obs.len(),
+        forall|i:int| 0<=i<p ==> #[trigger] obs[i],
+        p<obs.len() ==> !obs[p as int],
+    ensures additional(obs)==p,
+    decreases p,
+{
+    if p>0 {
+        let rest=obs.subrange(1,obs.len() as int);
+        assert(obs[0]);assert(rest.len()+1==obs.len());
+        assert forall|i:int| 0<=i<p-1 implies #[trigger] rest[i] by {
+            assert(0<=i+1<p);assert(rest[i]==obs[i+1]);assert(obs[i+1]);
+        }
+        if p<obs.len(){assert(rest[p as int-1]==obs[p as int]);}
+        observations(rest,(p-1) as nat);
+    } else if obs.len()>0 {assert(!obs[0]);}
+}
+pub struct Snapshot { pub dest:u32, pub count:u32, pub fuel:nat, pub store:Store }
+// Abstract bulk-template state after k writes. b excludes the prepaid entry.
+pub open spec fn cut(st:Store,d:u32,n:u32,v:u32,b:nat,k:nat,flushed:bool)->Snapshot
+    recommends legal(st),k<=need(n),charge(k)<=b,
+{
+    Snapshot{dest:if flushed{next_ptr(d,k)}else{d},count:if flushed{after_count(n,k)}else{n},
+       fuel:(b-charge(k)) as nat,store:bytes_after(st,d,k,v)}
+}
+// Relate the bounded successful prefix (or all completed chunks before a
+// refusal) to the independent Wasm semantics, not to a real host call.
+pub proof fn prefix_effect(st:Store,d:u32,n:u32,v:u32,u:u32,b:nat,skip:bool,k:nat)
+    requires legal(st),ready(st,d,n,b)>1,1<=k<=trips(ready(st,d,n,b),skip),
+    ensures eval_steps(f(),fr(0,d,v,n,u,st),12*k)==Transition::Next(endpoint(d,n,v,u,st,k)),
+        charge(k)<=b,bytes_after(st,d,k,v).globals==st.globals,
+        bytes_after(st,d,k,v).memories.len()==st.memories.len(),
+        forall|m:int| 0<m<st.memories.len() ==> #[trigger] bytes_after(st,d,k,v).memories[m]==st.memories[m],
+        forall|i:int| 0<=i<st.memories[0].len() ==> #[trigger] bytes_after(st,d,k,v).memories[0][i]==
+            (if touched(d,k,i){v as u8}else{st.memories[0][i]}),
+{
+    budget(st,d,n,b,skip);
+    assert(k<=need(n) && fits(st,d,k) && k<=modulus());
+    prefix(d,n,v,u,st,k);frames(st,d,k,v);
+}
+pub proof fn stopped(st:Store,d:u32,n:u32,v:u32,u:u32,b:nat,obs:Seq<bool>,p:nat)
+    requires legal(st),ready(st,d,n,b)>=64,!single(ready(st,d,n,b),false),
+        obs.len()+1==ready(st,d,n,b)/64,first_denial(obs,p),
+    ensures written_chunks(obs)==p+1,
+        64*written_chunks(obs)<trips(ready(st,d,n,b),false),charge(64*written_chunks(obs))<=b,
+        eval_steps(f(),fr(0,d,v,n,u,st),12*64*written_chunks(obs))==
+            Transition::Next(endpoint(d,n,v,u,st,64*written_chunks(obs))),
+        // A failed poll did not debit the next chunk. The batch has not yet
+        // written the deferred destination and counter slot updates.
+        charge(64*written_chunks(obs))==63*12+64*12*p,
+        cut(st,d,n,v,b,64*(p+1),false).dest==d,cut(st,d,n,v,b,64*(p+1),false).count==n,
+        cut(st,d,n,v,b,64*(p+1),false).fuel as int==b as int-63*12-64*12*p,
+        cut(st,d,n,v,b,64*(p+1),false).store==endpoint(d,n,v,u,st,64*(p+1)).store,
+{
+    observations(obs,p);budget(st,d,n,b,false);
+    let k=64nat*(p+1);
+    let r=ready(st,d,n,b);
+    assert(p<obs.len());
+    assert(written_chunks(obs)==p+1);
+    assert(obs.len()+1==r/64);
+    assert(trips(r,false)==64*(r/64));
+    assert(1<=k<64*(obs.len()+1));
+    assert(1<=k<=trips(r,false));
+    prefix_effect(st,d,n,v,u,b,false,k);
+    assert(k==64*written_chunks(obs));
+    assert(12*64*written_chunks(obs)==12*k);
+    assert(eval_steps(f(),fr(0,d,v,n,u,st),12*k)==Transition::Next(endpoint(d,n,v,u,st,k)));
+    assert(eval_steps(f(),fr(0,d,v,n,u,st),12*64*written_chunks(obs))==
+        Transition::Next(endpoint(d,n,v,u,st,64*written_chunks(obs))));
+    assert((k-1) as nat==63+64*p);
+    assert(charge(k)==12*(63+64*p));
+    assert(12*(63+64*p)==63*12+64*12*p);
+    assert(charge(k)<=b);
+    assert(((b-charge(k)) as nat) as int==b as int-charge(k) as int);
+    assert(cut(st,d,n,v,b,k,false).fuel as int==b as int-charge(k) as int);
+    assert(cut(st,d,n,v,b,k,false).fuel as int==b as int-63*12-64*12*p);
+}
+pub proof fn completed(st:Store,d:u32,n:u32,v:u32,u:u32,b:nat,skip:bool,k:nat,obs:Seq<bool>)
+    requires legal(st),ready(st,d,n,b)>1,k==trips(ready(st,d,n,b),skip),
+       if single(ready(st,d,n,b),skip){obs.len()==0}else{obs.len()+1==ready(st,d,n,b)/64},
+       forall|i:int| 0<=i<obs.len() ==> #[trigger] obs[i],
+    ensures !single(ready(st,d,n,b),skip) ==> 64*written_chunks(obs)==k,
+       eval_steps(f(),fr(0,d,v,n,u,st),12*k)==Transition::Next(endpoint(d,n,v,u,st,k)),
+       cut(st,d,n,v,b,k,true).store==endpoint(d,n,v,u,st,k).store,
+       endpoint(d,n,v,u,st,k).locals[0]==Value::I32(cut(st,d,n,v,b,k,true).dest),
+       endpoint(d,n,v,u,st,k).locals[2]==Value::I32(cut(st,d,n,v,b,k,true).count),
+       cut(st,d,n,v,b,k,true).fuel as int == b as int-charge(k),
+{
+    budget(st,d,n,b,skip);prefix_effect(st,d,n,v,u,b,skip,k);
+    if !single(ready(st,d,n,b),skip){observations(obs,obs.len());}
+}
+// This is the Wasm continuation, not a proof whether a real next poll/fuel
+// check happens before its OOB trap. Do not cross the mem32 wrap boundary.
+pub proof fn wasm_oob_after_batch(st:Store,d:u32,n:u32,v:u32,u:u32,b:nat,skip:bool,k:nat)
+    requires legal(st),st.memories[0].len()<modulus(),ready(st,d,n,b)>1,
+       k==trips(ready(st,d,n,b),skip), k==writable(st,d),k<need(n),
+    ensures eval_steps(f(),fr(0,d,v,n,u,st),12*k+3)==
+       Transition::Trap(TrapKind::MemoryOutOfBounds,cut(st,d,n,v,b,k,true).store),
+{
+    budget(st,d,n,b,skip);assert(k==available(st,d));assert(written(st,d,n)==k);
+    complete(st,d,n,v,u);
+}
+pub proof fn boundary_witnesses()
+    ensures funded(0,0)==1, trips(1,false)==0, trips(63,false)==63,
+        trips(64,false)==64, trips(65,false)==64,
+        trips(127,true)==64,trips(128,true)==128,trips(129,false)==128,
+        charge(64)==756,charge(128)==1524, written_chunks(seq![false,true])==1,
+        next_ptr(0u32,64)==64u32,
+{
+    assert(modulus()==4294967296nat);
+    assert(64nat%4294967296nat==64nat);
+    assert(next_ptr(0u32,64)==((64nat%4294967296nat) as u32));
+}
+} // verus!
