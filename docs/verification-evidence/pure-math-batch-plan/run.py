@@ -63,7 +63,8 @@ def preflight(base):
     synthetic_result=synthetic(cases,sources)
     require(synthetic_result=={'accepted_synthetic_cases':17,'rejected_adverse_controls':135,'solver_invocations':0,'ordinary_invocations':0},'synthetic_gate')
     controls=guard_controls();require(controls=={'guard_accepts':1,'guard_refusals':12},'guard_synthetic_gate')
-    return cases,sources,all_sources,{**synthetic_result,**controls}
+    v=version_controls();require(v=={'version_exact_accepts':1,'version_exact_refusals':8},'version_synthetic_gate')
+    return cases,sources,all_sources,{**synthetic_result,**controls,**v}
 def compact(tag,obj):
     s=json.dumps(obj,sort_keys=True,separators=(',',':'))
     require(len(s.encode())<=4096,'compact_bound')
@@ -72,6 +73,18 @@ def write_receipt(out,name,obj):
     b=(json.dumps(obj,sort_keys=True,indent=2)+'\n').encode()
     require(sum(p.stat().st_size for p in out.iterdir() if p.is_file())+len(b)<=MAX_EVIDENCE,'artifact_size')
     with (out/name).open('xb') as f:f.write(b)
+VERSION_BANNER="Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)\n\n".encode('ascii')
+VERSION_BANNER_SHA='924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0'
+def validate_version(raw):
+    require(type(raw) is bytes and raw==VERSION_BANNER and sha(raw)==VERSION_BANNER_SHA,'exact_version_banner')
+def version_controls():
+    validate_version(VERSION_BANNER)
+    bads=[VERSION_BANNER.replace(b'  Version:',b'Version:'),VERSION_BANNER.replace(b'fb52791',b'0000000'),VERSION_BANNER.replace(b'Profile: release',b'Profile: debug'),VERSION_BANNER.replace(b'linux_x86_64',b'linux_aarch64'),VERSION_BANNER.replace(TOOLCHAIN.encode(),b'1.101.0-x86_64-unknown-linux-gnu'),VERSION_BANNER+b'unknown\n',VERSION_BANNER.rstrip(),VERSION_BANNER.replace(b'Verus\n',b'Wrong\n')]
+    for raw in bads:
+        try:validate_version(raw)
+        except ValueError as exc:require(exc.args==('exact_version_banner',),'unexpected_version_reason')
+        else:raise AssertionError('wrong version accepted')
+    return {'version_exact_accepts':1,'version_exact_refusals':len(bads)}
 def setup(g,scratch,env):
     stages=[]
     def step(name,argv,timeout):
@@ -88,8 +101,8 @@ def setup(g,scratch,env):
     def check_tools():
         require(all((verus/f).is_file() and not (verus/f).is_symlink() and digest_file(verus/f)==h for f,h in TOOL_FILES.items()),'verus_tool_digest')
     check_tools()
-    version=step('version',[str(verus/'verus'),'--version'],30).decode('utf-8','strict')
-    require(re.search(r'(?m)^Version: 0\.2026\.12\.27\.fb52791\s*$',version) and TOOLCHAIN in version,'verus_version')
+    version=step('version',[str(verus/'verus'),'--version'],30)
+    validate_version(version)
     check_tools()
     return verus,check_tools,stages
 def proof(g,verus,check_tools,c,sources,data,scratch,out,env):
@@ -148,9 +161,10 @@ def main():
         write_receipt(out,'completion.json',result)
         compact('COMPLETE',result)
         return 0 if accepted else 1
-    except (Stop,ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+    except (Stop,ValueError,OSError,RuntimeError,subprocess.SubprocessError) as exc:
         # No traceback or dynamic values. Retain earlier independently sealed case receipts.
-        result={'complete':False,'status':'pure_math_batch_guard_or_setup_failure','accepted_cases':records,'candidate_adopted':False,'baseline':EXPECTED_BASE,'tree':EXPECTED_TREE,'last_process':guard.last if guard is not None else None}
+        reason=exc.args[0] if len(exc.args)==1 and exc.args[0] in ('resource_or_deadline','child_time_or_log','child_log_limit','child_cleanup','setup_stage_exit','verus_bundle_sha','verus_tool_digest','exact_version_banner','proof_inventory_changed','proof_bytes_changed','baseline_after','artifact_size','compact_bound') else 'unknown_or_unclassified'
+        result={'complete':False,'status':'pure_math_batch_guard_or_setup_failure','failure_class':reason,'accepted_cases':records,'candidate_adopted':False,'baseline':EXPECTED_BASE,'tree':EXPECTED_TREE,'last_process':guard.last if guard is not None else None}
         write_receipt(out,'failure.json',result);compact('FAILURE',result)
         return 1
 if __name__=='__main__':

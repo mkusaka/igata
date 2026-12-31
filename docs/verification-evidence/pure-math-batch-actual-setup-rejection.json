@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "classification": "actual_pure_math_batch_setup_gate_failure_before_any_solver",
+  "run_id": 53053740089,
+  "job_id": 164282030081,
+  "head_sha": "6504971571c3e128845da5a5687e093bf2a54402d86c430be0cfe68ee8f886ef",
+  "conclusion": "failure",
+  "accepted_cases": [],
+  "solver_invocations": 0,
+  "ordinary_invocations": 0,
+  "raw_provider_decoded_log_sha256": "76fb8b0ec7da121a667d13cdd629acccad52f62c114f219e4795cd557c1f0cf6",
+  "raw_provider_decoded_log_bytes": 34525,
+  "compact_transcript_sha256": "aacdb3946e6cf4c854e973b08725690893449590c684490307c85e85e54c0849",
+  "compact_transcript_bytes": 1760,
+  "compact_transcript": "2026-12-31T23:13:04.4806812Z IGATA_PURE_MATH_PREFLIGHT {\"baseline\":\"92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31\",\"candidate_ids\":[\"resolved-i31\",\"generic-fold\",\"arena-epoch\",\"spool-descriptor\",\"prepaid-fill\"],\"material_manifest_sha256\":\"970990d4eae2b769f347d27c7a07eb612d439dc815ffd0476ff6b1327bdf78ee\",\"synthetic\":{\"accepted_synthetic_cases\":17,\"guard_accepts\":1,\"guard_refusals\":12,\"ordinary_invocations\":0,\"rejected_adverse_controls\":135,\"solver_invocations\":0},\"tree\":\"711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8\"}\n2026-12-31T23:13:12.2611226Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":325,\"raw_sha256\":\"fe14f282911e8194d75ee2d5dd20b8839ce8c5a797ba645da83272e6b1e16844\",\"stage\":\"rustup\"}\n2026-12-31T23:13:12.7646146Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"download\"}\n2026-12-31T23:13:13.8012138Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":0,\"raw_sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"stage\":\"extract\"}\n2026-12-31T23:13:14.1376925Z IGATA_PURE_MATH_SETUP_STEP {\"exit\":0,\"raw_bytes\":183,\"raw_sha256\":\"924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0\",\"stage\":\"version\"}\n2026-12-31T23:13:14.1379624Z IGATA_PURE_MATH_FAILURE {\"accepted_cases\":{},\"baseline\":\"92f87565da4154d702a93f49c5d89b627aec5c33e6ad9b94478c7bf844780a31\",\"candidate_adopted\":false,\"complete\":false,\"last_process\":{\"exit\":0,\"guard_clear\":true,\"raw_bytes\":183,\"raw_sha256\":\"924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0\",\"stage\":\"version\"},\"status\":\"pure_math_batch_guard_or_setup_failure\",\"tree\":\"711091708761e439e38751df75f29d56c89b68e69c53396ae03f7c4361f198f8\"}\n",
+  "artifact": {
+    "id": 18364859860,
+    "bytes": 450,
+    "sha256": "a8b0a8e38b2545126062dc37ff48b09d8d78ffa0efe439f3bc380f3f942e1887",
+    "retrieved": false
+  },
+  "exact_wrapper_defect": {
+    "same_actual_version_banner_prior_public_job": 164263367380,
+    "banner": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)\n\n",
+    "banner_sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+    "banner_bytes": 183,
+    "old_version_regex": "^Version:",
+    "actual_prefix": "  Version:",
+    "whole_banner_exact_hash_matches_failed_run": true,
+    "status": "concrete version gate false rejection; no solver attempt"
+  }
+}

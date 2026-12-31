@@ -28,7 +28,7 @@ jobs:
       - name: Check exact reviewed core bytes before executing the runner
         run: |
           cd docs/verification-evidence/pure-math-batch-plan
-          printf '%s  %s\n' 'efe9eb0be386c502556f345e89f5f2511c334b094c433706a59de129b5dc91a2' material-core.json | sha256sum --check
+          printf '%s  %s\n' 'c01f6210f845f890f2132e512a12f22283fe6e71721cf3e0106e6d7c075839e5' material-core.json | sha256sum --check
           python3 -B -c 'import json,hashlib,pathlib; m=json.loads(pathlib.Path("material-core.json").read_text()); assert all(not pathlib.Path(p).is_absolute() and ".." not in pathlib.Path(p).parts and hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()==h for p,h in m.items())'
       - name: Verify only the five pinned mathematical candidates
         run: >-

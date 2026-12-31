@@ -25,5 +25,15 @@
     "accepted": 1,
     "rejected": 6,
     "method": "same runner preflight with memory-backed materials and independent read-only Git blob dependencies on tree identical local mirror; no filesystem writes, no actual child"
+  },
+  "actual_version_reconstruction": {
+    "prior_job": 164263367380,
+    "failed_job": 164282030081,
+    "sha256": "924a8098221ad21a36b156cef59f54bb2581dec4996a3c9564cc7daead89a4e0",
+    "bytes": 183,
+    "exact_prior_raw_hash_match": true,
+    "synthetic_exact_version_accept": 1,
+    "synthetic_adverse_versions_rejected": 8,
+    "new_solver_invocations": 0
   }
 }
