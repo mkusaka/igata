@@ -1,5 +1,5 @@
 {
-  "status": "inert_corrected_identity_gate_after_actual_preflight_failure",
+  "status": "inert_combined_minimal_profile_after_actual_setup_qualifier",
   "candidate_tree": "fbedfd356fcd6b3c8da325a58c6e0d7cc2bc6a43889e43289119d11ec2b576d0",
   "candidate_patch_sha256": "1b7343cccaf9b640a52bbb85973f61f9f789ba6c74a7dd310a469cbc739bddd0",
   "same_slot_expected_mutations": 3,
@@ -29,15 +29,19 @@
   "candidate_adopted": false,
   "flush_retry": false,
   "pinned_materials": {
-    "README.md": "bf68e729549a2feb1087e1ec2b57d7c7e7635fc9447fe1c1f0ab943809193930",
+    "README.md": "c7946db18c247e12f87d9043d2b783df9abf93543b14046020bafbad83359d80",
     "guard.py": "c73f2612cdd34fe7caa8ed45b8a443f2f40626b7c8decc04d3c05d5d6cbe521f",
-    "run.py": "3eb914693f3e77da26a6bc74945947a5456fd5be506105a1fec676bb1eb93278",
+    "run.py": "c3be71f6bf03297632284d1dc9ebb4e9d8836bf89d421421e8f27b644f493a79",
     "check_receipts.py": "3b86732703cf7dea6414c347a9000eb0eeddcaa1bc2af5246260b9823cce5e16",
     "test_receipts.py": "521f96072055c7f4f47e6ba075b6b2da5c0b7dc77466b9a8e2af9129fc6f22df",
-    "workflow.yml": "299233dafc8feb7cc797675422f0eef732ec2c67af80df986d9cdaaab97e22ac",
+    "workflow.yml": "0ccfdcd689f87052c470e189334a86dd0f08fef98f94fb6093ea12984cbce880",
     "identity_gate.py": "3f8a19107772af91f9e100632e2163b158f767db840c936fec4051e56718d25e",
     "test_identity.py": "53a5dc6fae9f41e5d19f7dd6df2e77448981aaa1aca40f3ede1369a38d2bbbc4",
-    "actual-first-identity-failure.json": "56553473882efffecd73d7d4a385afbff020204d4b5f6ccd8697309790ae1b69"
+    "actual-first-identity-failure.json": "56553473882efffecd73d7d4a385afbff020204d4b5f6ccd8697309790ae1b69",
+    "footprint.py": "38172662bc25f17726ce3bdf059fd31c2571fea74bc420da32cc5f4987c20c54",
+    "identity_observe.py": "68b6bf6719d9cb7559ee9cf8bd652452294d9c9c706d3b7be05a5083ed682547",
+    "test_identity_observe.py": "abaf4f05a5f825ad9f68223d0a4a39973497009f7baebcb3525cb6a35f680e15",
+    "test_oom_guard.py": "9b90ff0e35fcb89a76b5e44cbc6abfae64b190680294821e4194ddb7bdd15994"
   },
   "prior_actual_identity_failure_sha256": "56553473882efffecd73d7d4a385afbff020204d4b5f6ccd8697309790ae1b69",
   "actual_identity_fixture_tests": {
@@ -48,5 +52,11 @@
     "actual_pinned_map_decoded_candidate_verified": true
   },
   "post_identity_runner_stages_byte_identical": true,
-  "original_proof_parser_and_guard_byte_identical": true
+  "original_proof_parser_and_guard_byte_identical": true,
+  "actual_minimal_setup_qualifier_sha256": "4e12c91977b2dea3fcaacb236e1a13e9204c12b115036c4f7d76f08053432d27",
+  "prior_actual_combined_setup_failure_sha256": "4f2f6b7f5835e11a34a3d5eb5da072ed0bd4d9efb8c3d09aed3940e0799339bf",
+  "synthetic_minimal_identity_controls": 4,
+  "synthetic_original_resource_oom_controls": 1,
+  "proof_argv_and_gate_bytes_unchanged": true,
+  "oom_guard_added": true
 }
