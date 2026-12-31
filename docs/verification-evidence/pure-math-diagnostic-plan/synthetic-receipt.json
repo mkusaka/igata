@@ -1,0 +1,26 @@
+{
+  "status": "actual_pure_source_synthetic_only",
+  "accepted_synthetic_cases": 11,
+  "rejected_adverse_controls": 83,
+  "guard_accepts": 1,
+  "guard_refusals": 12,
+  "version_exact_accepts": 1,
+  "version_exact_refusals": 8,
+  "diagnostic_controls": 14,
+  "accepted_proof_results": 0,
+  "actual_solver": 0,
+  "actual_compiler": 0,
+  "source_bytes_unchanged": true,
+  "previous_accepted_cases_excluded": [
+    "arena-epoch",
+    "spool-descriptor"
+  ],
+  "prior_batch_actual_run": 53054065342,
+  "generic_expected_count": 6,
+  "generic_source_derivation": "five proof functions and one recursive specification termination check",
+  "raw_digest_confirmation": "378dbcf880a25b9df31b18292cb66dd61abafa07f801ce50b0c3a04782fc8701",
+  "raw_bytes": 44,
+  "observed_public_child_exit": 0,
+  "strict_previous_acceptance": false,
+  "secondary_primary_scope": "only first primary location per diagnostic header, explicit secondary/unattributed count"
+}
