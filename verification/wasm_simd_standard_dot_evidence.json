@@ -1,0 +1,147 @@
+{
+  "status": "verified_independent_simd_standard_signed_dot_i16",
+  "scope": "Standard i32x4.dot_i16x8_s independent source math. Signed i16 pairwise products always fit i32 and signed encode-decode exact, pair sums modulo2^32, integer lane packing and i32 byte extensionality total/whole unique. Concrete both-min repeated product pair wraps to 0x80000000 across result lanes. No native/emitted actual SIMD/frame/fuel/general compiler proof.",
+  "normative_source": {
+    "edition": "WebAssembly 3.0, 2026-12-11 displayed edition checked 2026-12-31 UTC",
+    "links": [
+      "https://webassembly.github.io/spec/core/exec/numerics.html#op-ivdot",
+      "https://webassembly.github.io/spec/core/syntax/instructions.html#syntax-vextbinop"
+    ],
+    "interpretation": "Standard signed dot extension signs both operands; multiply and pair summation use modular lane representation."
+  },
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_sources": {
+    "verification/wasm_simd_bytes.rs": {
+      "sha256": "047d5839a2f5a21d59eb898bae3f63d06b8a587f2b8edaba34bf91eec4cf6945"
+    },
+    "verification/wasm_semantics.rs": {
+      "sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076"
+    },
+    "verification/wasm_simd_integer.rs": {
+      "sha256": "9de731291ebbc562ec4494bf39b42c6dc300cc99359593863b280d954190f012"
+    },
+    "verification/wasm_simd_relaxed_q15.rs": {
+      "sha256": "9e9cbe1592f758d1396130f23453cd4b50aa1f86d746917674d27546ffda0616"
+    },
+    "verification/wasm_simd_relaxed_dot_pair.rs": {
+      "sha256": "3965a5a428427122be24429924d927b64f50d1f5ccdff23035d9def2152abc8d"
+    },
+    "verification/wasm_simd_relaxed_dot_add.rs": {
+      "sha256": "497aa1946abee42b4cf30bc053fc54cd148889495e244647a17045a33ea0f286"
+    }
+  },
+  "base_historical_receipt": "verification/wasm_simd_relaxed_dot_add_evidence.json",
+  "base_verified_obligations": 244,
+  "observed_additional_logical_obligations": 9,
+  "historical_failed_attempts": [
+    {
+      "source_sha256": "b4f3e29017593a28b5be63a0b320b8bb31bb4bd412e70c26b8a8cc823e14dbbc",
+      "log_sha256": "3c84b87d77bb41744872d8524cc2b44f7e0416ddd68d88b2b02ebad43963a4a9",
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_standard_dot.rs"
+      ],
+      "exit": 1,
+      "verified": 251,
+      "errors": 1,
+      "error": "concrete min-pair vector lane equality assertion not discharged",
+      "correction": "Only explicit low-memory word mask and splat/extract readback hints in existing concrete wrap proof, contract/model unchanged."
+    }
+  ],
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_simd_standard_dot.rs"
+    ],
+    "actual_tmpfs_command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "wasm_simd_standard_dot.rs"
+    ],
+    "sha256": "155c5bbb368deb6ccb9426158c4c48442b00f145087e41889cc801fcdfa9e3ee",
+    "verified": 253,
+    "errors": 0,
+    "exit": 0,
+    "log_sha256": "c3c87f1008e52e9b56d0628d7ca8efbe3b120b41c330b92a10d0a9e43f3cf573"
+  },
+  "negative_acceptance": "exit1 exactly four intended false postconditions with spans; no other error or unknown",
+  "negative_intended_rejections_total": 4,
+  "negative_files_failed": 0,
+  "negative": {
+    "wasm_simd_standard_dot_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_simd_standard_dot_negative.rs"
+      ],
+      "actual_tmpfs_command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "wasm_simd_standard_dot_negative.rs"
+      ],
+      "sha256": "0961b62a70aee2de80e807b643d8a157ad5362cb3b403d39daccb235e4496692",
+      "verified": 253,
+      "errors": 4,
+      "exit": 1,
+      "log_sha256": "c0dcd071d499543897499b93ed401cbf959f74a6489fafe5436e97d50bfac38a",
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0,
+      "named_rejections": [
+        {
+          "function": "incorrect_dot_i16_product_overflows",
+          "line": 8,
+          "column": 13
+        },
+        {
+          "function": "incorrect_dot_i16_product_signed_readback_differs",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "function": "incorrect_standard_dot_whole_can_differ",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "function": "incorrect_standard_dot_min_pair_not_wrap",
+          "line": 18,
+          "column": 13
+        }
+      ]
+    }
+  },
+  "ordinary_cargo_or_runtime_changes": false
+}
