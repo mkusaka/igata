@@ -19,8 +19,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 VERIFICATION = ROOT / 'verification'
 VERSION = '0.2026.12.27.fb52791'
-MIN_SOURCE_OBLIGATIONS = 116
-MIN_NEGATIVE_OBLIGATIONS = 44
+MIN_SOURCE_OBLIGATIONS = 144
+MIN_NEGATIVE_OBLIGATIONS = 51
 # Artifact procedures deliberately register their normal consumer.
 # A new verify_*.py runner must be registered, not silently skipped.
 ARTIFACTS = {
@@ -177,7 +177,7 @@ def proof_suite(args: argparse.Namespace) -> int:
     positive = VERIFICATION / 'wasm_semantics.rs'
     negatives = sorted(VERIFICATION.glob('wasm_*_negative.rs'))
     total_negatives = sum(sum(name.startswith('incorrect_') for _, name in source_functions(path.read_text())) for path in negatives)
-    if len(negatives) < 10 or total_negatives < MIN_NEGATIVE_OBLIGATIONS:
+    if len(negatives) < 11 or total_negatives < MIN_NEGATIVE_OBLIGATIONS:
         raise ValueError('missing registered negative source files or obligations')
     success = True
     # Source files always run, including a failing positive model. Each

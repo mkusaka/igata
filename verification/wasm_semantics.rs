@@ -118,6 +118,8 @@ pub ghost enum Instr {
     I64Ctz,
     I64Popcnt,
     Select,
+    IntegerLoad(IntegerLoadKind, MemArg),
+    IntegerStore(IntegerStoreKind, MemArg),
     I32Load(MemArg),
     I32Store(MemArg),
     GlobalGet(nat),
@@ -423,6 +425,8 @@ pub open spec fn wasm_step(function: Function, frame: Frame) -> Transition {
             | Instr::I64DivS | Instr::I64RemU | Instr::I64RemS | Instr::I64Or | Instr::I64Xor
             | Instr::I64Shl | Instr::I64ShrU | Instr::I64ShrS | Instr::I64Rotr =>
                 binary(frame, function.code[frame.pc as int]),
+            Instr::IntegerLoad(kind, arg) => execute_integer_load(frame, kind, arg),
+            Instr::IntegerStore(kind, arg) => execute_integer_store(frame, kind, arg),
             Instr::I32Load(arg) => execute_load(frame, arg),
             Instr::I32Store(arg) => execute_store(frame, arg),
             Instr::GlobalGet(index) => execute_global_get(frame, index),
@@ -1234,16 +1238,22 @@ pub proof fn lemma_countdown_init(input: u32, store: Store)
     assert(eval_steps(f, s0, 2) == eval_steps(f, s1, 1));
 }
 
-pub proof fn lemma_countdown_exit(count: u32, store: Store)
-    ensures eval_steps(countdown_function(), countdown_head(0u32, count, store), 5)
-        == Transition::Return(seq![Value::I32(count)], store),
+// Factor exact source CFG paths so adding unrelated opcodes does not
+// expand every loop proof into one large SMT obligation. All public
+// step counts and source results are preserved by lemma_eval_concat.
+pub open spec fn countdown_exit_frame(count: u32, store: Store) -> Frame {
+    Frame { pc: 14, locals: seq![Value::I32(0u32), Value::I32(count)], stack: Seq::empty(), store }
+}
+
+proof fn lemma_countdown_exit_guard(count: u32, store: Store)
+    ensures eval_steps(countdown_function(), countdown_head(0u32, count, store), 3)
+        == Transition::Next(countdown_exit_frame(count, store)),
 {
     let f = countdown_function();
     let s0 = countdown_head(0u32, count, store);
     let s1 = Frame { pc: 3, stack: seq![Value::I32(0u32)], ..s0 };
     let s2 = Frame { pc: 4, stack: seq![Value::I32(1u32)], ..s1 };
     let s3 = Frame { pc: 14, stack: Seq::empty(), ..s2 };
-    let s4 = Frame { pc: 15, stack: seq![Value::I32(count)], ..s3 };
     assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
     assert(wasm_step(f, s0) == Transition::Next(s1));
     assert(s1.stack.subrange(0, 0).push(Value::I32(1u32)) =~= s2.stack);
@@ -1255,28 +1265,75 @@ pub proof fn lemma_countdown_exit(count: u32, store: Store)
     lemma_branch_transfer(popped, label, f.code.len());
     assert(popped.stack.subrange(0, 0) + popped.stack.subrange(0, 0) =~= s3.stack);
     assert(wasm_step(f, s2) == Transition::Next(s3));
+
+    assert(s3 == countdown_exit_frame(count, store));
+    assert(eval_steps(f, s3, 0) == Transition::Next(s3));
+    assert(eval_steps(f, s2, 1) == eval_steps(f, s3, 0));
+    assert(eval_steps(f, s1, 2) == eval_steps(f, s2, 1));
+    assert(eval_steps(f, s0, 3) == eval_steps(f, s1, 2));
+}
+
+proof fn lemma_countdown_exit_return(count: u32, store: Store)
+    ensures eval_steps(countdown_function(), countdown_exit_frame(count, store), 2)
+        == Transition::Return(seq![Value::I32(count)], store),
+{
+    let f = countdown_function();
+    let s3 = countdown_exit_frame(count, store);
+    let s4 = Frame { pc: 15, stack: seq![Value::I32(count)], ..s3 };
     assert(s3.stack.push(s3.locals[1]) =~= s4.stack);
     assert(wasm_step(f, s3) == Transition::Next(s4));
     assert(typed_values(s4.stack, f.results));
     assert(wasm_step(f, s4) == Transition::Return(seq![Value::I32(count)], store));
     assert(eval_steps(f, s4, 1) == Transition::Return(seq![Value::I32(count)], store));
     assert(eval_steps(f, s3, 2) == eval_steps(f, s4, 1));
-    assert(eval_steps(f, s2, 3) == eval_steps(f, s3, 2));
-    assert(eval_steps(f, s1, 4) == eval_steps(f, s2, 3));
-    assert(eval_steps(f, s0, 5) == eval_steps(f, s1, 4));
+
 }
 
-// Split the loop-body proof at the increment/decrement boundary. This
-// keeps the SMT obligations local as the independent opcode model grows;
-// the public iteration theorem below preserves exactly the same 12 steps.
+pub proof fn lemma_countdown_exit(count: u32, store: Store)
+    ensures eval_steps(countdown_function(), countdown_head(0u32, count, store), 5)
+        == Transition::Return(seq![Value::I32(count)], store),
+{
+    lemma_countdown_exit_guard(count, store);
+    lemma_countdown_exit_return(count, store);
+    lemma_eval_concat(countdown_function(), countdown_head(0u32, count, store), 3, 2);
+}
+
+pub open spec fn countdown_after_test(remaining: u32, count: u32, store: Store) -> Frame {
+    Frame { pc: 5, locals: seq![Value::I32(remaining), Value::I32(count)], stack: Seq::empty(), store }
+}
+
 pub open spec fn countdown_after_increment(remaining: u32, count: u32, store: Store) -> Frame {
-    Frame { pc: 9, locals: seq![Value::I32(remaining), Value::I32(count)],
-        stack: Seq::empty(), store }
+    Frame { pc: 9, locals: seq![Value::I32(remaining), Value::I32(count)], stack: Seq::empty(), store }
 }
 
-proof fn lemma_countdown_increment(remaining: u32, count: u32, store: Store)
-    requires remaining > 0u32, (remaining as int) + (count as int) <= 4294967295,
-    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 7)
+proof fn lemma_countdown_nonzero_guard(remaining: u32, count: u32, store: Store)
+    requires remaining > 0u32,
+    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 3)
+        == Transition::Next(countdown_after_test(remaining, count, store)),
+{
+    let f = countdown_function();
+    let r = Value::I32(remaining);
+    let s0 = countdown_head(remaining, count, store);
+    let s1 = Frame { pc: 3, stack: seq![r], ..s0 };
+    let s2 = Frame { pc: 4, stack: seq![Value::I32(0u32)], ..s1 };
+    let s3 = Frame { pc: 5, stack: Seq::empty(), ..s2 };
+    assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.subrange(0, 0).push(Value::I32(0u32)) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack.subrange(0, 0) =~= s3.stack);
+    assert(wasm_step(f, s2) == Transition::Next(s3));
+
+    assert(s3 == countdown_after_test(remaining, count, store));
+    assert(eval_steps(f, s3, 0) == Transition::Next(s3));
+    assert(eval_steps(f, s2, 1) == eval_steps(f, s3, 0));
+    assert(eval_steps(f, s1, 2) == eval_steps(f, s2, 1));
+    assert(eval_steps(f, s0, 3) == eval_steps(f, s1, 2));
+}
+
+proof fn lemma_countdown_increment_value(remaining: u32, count: u32, store: Store)
+    requires count < 4294967295u32,
+    ensures eval_steps(countdown_function(), countdown_after_test(remaining, count, store), 4)
         == Transition::Next(countdown_after_increment(remaining, ((count as int) + 1) as u32, store)),
 {
     let f = countdown_function();
@@ -1288,20 +1345,11 @@ proof fn lemma_countdown_increment(remaining: u32, count: u32, store: Store)
     assert(((count as int) + 1) % 4294967296 == (count as int) + 1);
     assert(i32_add(count, 1u32) == next_count);
 
-    let s0 = countdown_head(remaining, count, store);
-    let s1 = Frame { pc: 3, stack: seq![r], ..s0 };
-    let s2 = Frame { pc: 4, stack: seq![Value::I32(0u32)], ..s1 };
-    let s3 = Frame { pc: 5, stack: Seq::empty(), ..s2 };
+    let s3 = countdown_after_test(remaining, count, store);
     let s4 = Frame { pc: 6, stack: seq![c], ..s3 };
     let s5 = Frame { pc: 7, stack: seq![c, Value::I32(1u32)], ..s4 };
     let s6 = Frame { pc: 8, stack: seq![nc], ..s5 };
     let s7 = Frame { pc: 9, locals: seq![r, nc], stack: Seq::empty(), ..s6 };
-    assert(s0.stack.push(s0.locals[0]) =~= s1.stack);
-    assert(wasm_step(f, s0) == Transition::Next(s1));
-    assert(s1.stack.subrange(0, 0).push(Value::I32(0u32)) =~= s2.stack);
-    assert(wasm_step(f, s1) == Transition::Next(s2));
-    assert(s2.stack.subrange(0, 0) =~= s3.stack);
-    assert(wasm_step(f, s2) == Transition::Next(s3));
     assert(s3.stack.push(s3.locals[1]) =~= s4.stack);
     assert(wasm_step(f, s3) == Transition::Next(s4));
     assert(s4.stack.push(Value::I32(1u32)) =~= s5.stack);
@@ -1318,20 +1366,31 @@ proof fn lemma_countdown_increment(remaining: u32, count: u32, store: Store)
     assert(eval_steps(f, s5, 2) == eval_steps(f, s6, 1));
     assert(eval_steps(f, s4, 3) == eval_steps(f, s5, 2));
     assert(eval_steps(f, s3, 4) == eval_steps(f, s4, 3));
-    assert(eval_steps(f, s2, 5) == eval_steps(f, s3, 4));
-    assert(eval_steps(f, s1, 6) == eval_steps(f, s2, 5));
-    assert(eval_steps(f, s0, 7) == eval_steps(f, s1, 6));
+
 }
 
-proof fn lemma_countdown_decrement(remaining: u32, count: u32, store: Store)
+proof fn lemma_countdown_increment(remaining: u32, count: u32, store: Store)
+    requires remaining > 0u32, (remaining as int) + (count as int) <= 4294967295,
+    ensures eval_steps(countdown_function(), countdown_head(remaining, count, store), 7)
+        == Transition::Next(countdown_after_increment(remaining, ((count as int) + 1) as u32, store)),
+{
+    lemma_countdown_nonzero_guard(remaining, count, store);
+    lemma_countdown_increment_value(remaining, count, store);
+    lemma_eval_concat(countdown_function(), countdown_head(remaining, count, store), 3, 4);
+}
+
+pub open spec fn countdown_before_backedge(remaining: u32, count: u32, store: Store) -> Frame {
+    Frame { pc: 13, locals: seq![Value::I32(remaining), Value::I32(count)], stack: Seq::empty(), store }
+}
+
+proof fn lemma_countdown_decrement_value(remaining: u32, count: u32, store: Store)
     requires remaining > 0u32,
-    ensures eval_steps(countdown_function(), countdown_after_increment(remaining, count, store), 5)
-        == Transition::Next(countdown_head(((remaining as int) - 1) as u32, count, store)),
+    ensures eval_steps(countdown_function(), countdown_after_increment(remaining, count, store), 4)
+        == Transition::Next(countdown_before_backedge(((remaining as int) - 1) as u32, count, store)),
 {
     let f = countdown_function();
     let r = Value::I32(remaining);
     let nc = Value::I32(count);
-    let next_count = count;
     let next_remaining = ((remaining as int) - 1) as u32;
     let nr = Value::I32(next_remaining);
     assert(0 <= (remaining as int) - 1 < 4294967296);
@@ -1342,8 +1401,6 @@ proof fn lemma_countdown_decrement(remaining: u32, count: u32, store: Store)
     let s9 = Frame { pc: 11, stack: seq![r, Value::I32(1u32)], ..s8 };
     let s10 = Frame { pc: 12, stack: seq![nr], ..s9 };
     let s11 = Frame { pc: 13, locals: seq![nr, nc], stack: Seq::empty(), ..s10 };
-    let s12 = countdown_head(next_remaining, next_count, store);
-
     assert(s7.stack.push(s7.locals[0]) =~= s8.stack);
     assert(wasm_step(f, s7) == Transition::Next(s8));
     assert(s8.stack.push(Value::I32(1u32)) =~= s9.stack);
@@ -1353,6 +1410,22 @@ proof fn lemma_countdown_decrement(remaining: u32, count: u32, store: Store)
     assert(s10.locals.update(0, nr) =~= s11.locals);
     assert(s10.stack.subrange(0, 0) =~= s11.stack);
     assert(wasm_step(f, s10) == Transition::Next(s11));
+
+    assert(s11 == countdown_before_backedge(next_remaining, count, store));
+    assert(eval_steps(f, s11, 0) == Transition::Next(s11));
+    assert(eval_steps(f, s10, 1) == eval_steps(f, s11, 0));
+    assert(eval_steps(f, s9, 2) == eval_steps(f, s10, 1));
+    assert(eval_steps(f, s8, 3) == eval_steps(f, s9, 2));
+    assert(eval_steps(f, s7, 4) == eval_steps(f, s8, 3));
+}
+
+proof fn lemma_countdown_backedge(remaining: u32, count: u32, store: Store)
+    ensures eval_steps(countdown_function(), countdown_before_backedge(remaining, count, store), 1)
+        == Transition::Next(countdown_head(remaining, count, store)),
+{
+    let f = countdown_function();
+    let s11 = countdown_before_backedge(remaining, count, store);
+    let s12 = countdown_head(remaining, count, store);
     let label = Label { target: 2, base: 0, types: Seq::empty() };
     assert(typed_values(s11.stack, label.types));
     lemma_branch_transfer(s11, label, f.code.len());
@@ -1361,11 +1434,18 @@ proof fn lemma_countdown_decrement(remaining: u32, count: u32, store: Store)
 
     assert(eval_steps(f, s12, 0) == Transition::Next(s12));
     assert(eval_steps(f, s11, 1) == eval_steps(f, s12, 0));
-    assert(eval_steps(f, s10, 2) == eval_steps(f, s11, 1));
-    assert(eval_steps(f, s9, 3) == eval_steps(f, s10, 2));
-    assert(eval_steps(f, s8, 4) == eval_steps(f, s9, 3));
-    assert(eval_steps(f, s7, 5) == eval_steps(f, s8, 4));
 
+}
+
+proof fn lemma_countdown_decrement(remaining: u32, count: u32, store: Store)
+    requires remaining > 0u32,
+    ensures eval_steps(countdown_function(), countdown_after_increment(remaining, count, store), 5)
+        == Transition::Next(countdown_head(((remaining as int) - 1) as u32, count, store)),
+{
+    let next_remaining = ((remaining as int) - 1) as u32;
+    lemma_countdown_decrement_value(remaining, count, store);
+    lemma_countdown_backedge(next_remaining, count, store);
+    lemma_eval_concat(countdown_function(), countdown_after_increment(remaining, count, store), 4, 1);
 }
 
 pub proof fn lemma_countdown_iteration(remaining: u32, count: u32, store: Store)
@@ -2851,6 +2931,508 @@ pub proof fn lemma_wasm_select(then_value: Value, otherwise: Value, condition: u
         assert(eval_steps(f, s1, 4) == eval_steps(f, s2, 3));
     }
     assert(eval_steps(f, s0, 5) == eval_steps(f, s1, 4));
+}
+
+
+// Generic integer memory opcodes, while retaining the first i32 full
+// load/store API for existing emitted-artifact consumers.
+pub ghost enum IntegerLoadKind {
+    I32Full,
+    I32Load8S,
+    I32Load8U,
+    I32Load16S,
+    I32Load16U,
+    I64Full,
+    I64Load8S,
+    I64Load8U,
+    I64Load16S,
+    I64Load16U,
+    I64Load32S,
+    I64Load32U,
+}
+pub ghost enum IntegerStoreKind {
+    I32Full,
+    I32Store8,
+    I32Store16,
+    I64Full,
+    I64Store8,
+    I64Store16,
+    I64Store32,
+}
+pub open spec fn integer_load_width(kind: IntegerLoadKind) -> nat {
+    match kind {
+        IntegerLoadKind::I32Full => 4,
+        IntegerLoadKind::I32Load8S => 1,
+        IntegerLoadKind::I32Load8U => 1,
+        IntegerLoadKind::I32Load16S => 2,
+        IntegerLoadKind::I32Load16U => 2,
+        IntegerLoadKind::I64Full => 8,
+        IntegerLoadKind::I64Load8S => 1,
+        IntegerLoadKind::I64Load8U => 1,
+        IntegerLoadKind::I64Load16S => 2,
+        IntegerLoadKind::I64Load16U => 2,
+        IntegerLoadKind::I64Load32S => 4,
+        IntegerLoadKind::I64Load32U => 4,
+    }
+}
+pub open spec fn integer_store_width(kind: IntegerStoreKind) -> nat {
+    match kind {
+        IntegerStoreKind::I32Full => 4,
+        IntegerStoreKind::I32Store8 => 1,
+        IntegerStoreKind::I32Store16 => 2,
+        IntegerStoreKind::I64Full => 8,
+        IntegerStoreKind::I64Store8 => 1,
+        IntegerStoreKind::I64Store16 => 2,
+        IntegerStoreKind::I64Store32 => 4,
+    }
+}
+pub open spec fn integer_load_result_type(kind: IntegerLoadKind) -> ValueType {
+    match kind {
+        IntegerLoadKind::I32Full => ValueType::I32,
+        IntegerLoadKind::I32Load8S => ValueType::I32,
+        IntegerLoadKind::I32Load8U => ValueType::I32,
+        IntegerLoadKind::I32Load16S => ValueType::I32,
+        IntegerLoadKind::I32Load16U => ValueType::I32,
+        IntegerLoadKind::I64Full => ValueType::I64,
+        IntegerLoadKind::I64Load8S => ValueType::I64,
+        IntegerLoadKind::I64Load8U => ValueType::I64,
+        IntegerLoadKind::I64Load16S => ValueType::I64,
+        IntegerLoadKind::I64Load16U => ValueType::I64,
+        IntegerLoadKind::I64Load32S => ValueType::I64,
+        IntegerLoadKind::I64Load32U => ValueType::I64,
+    }
+}
+pub open spec fn integer_store_value_type(kind: IntegerStoreKind) -> ValueType {
+    match kind {
+        IntegerStoreKind::I32Full => ValueType::I32,
+        IntegerStoreKind::I32Store8 => ValueType::I32,
+        IntegerStoreKind::I32Store16 => ValueType::I32,
+        IntegerStoreKind::I64Full => ValueType::I64,
+        IntegerStoreKind::I64Store8 => ValueType::I64,
+        IntegerStoreKind::I64Store16 => ValueType::I64,
+        IntegerStoreKind::I64Store32 => ValueType::I64,
+    }
+}
+
+pub open spec fn valid_integer_memory_width(width: nat) -> bool {
+    width == 1 || width == 2 || width == 4 || width == 8
+}
+
+pub open spec fn low_memory_word(value: u64, width: nat) -> u64 {
+    if width == 1 { value & 0xffu64 }
+    else if width == 2 { value & 0xffffu64 }
+    else if width == 4 { value & 0xffff_ffffu64 }
+    else if width == 8 { value }
+    else { 0u64 }
+}
+
+pub open spec fn word_byte(value: u64, index: nat) -> u8 {
+    (value >> ((8 * index) as u64)) as u8
+}
+
+pub open spec fn le_byte(bytes: Seq<u8>, start: nat, index: nat) -> u64 {
+    (bytes[(start + index) as int] as u64) << ((8 * index) as u64)
+}
+
+pub open spec fn load_le_width(bytes: Seq<u8>, start: nat, width: nat) -> Option<u64> {
+    if !valid_integer_memory_width(width) || start + width > bytes.len() { None } else {
+        if width == 1 { Some(le_byte(bytes, start, 0)) }
+        else if width == 2 { Some(le_byte(bytes, start, 0) | le_byte(bytes, start, 1)) }
+        else if width == 4 {
+            Some(le_byte(bytes, start, 0) | le_byte(bytes, start, 1)
+                | le_byte(bytes, start, 2) | le_byte(bytes, start, 3))
+        } else {
+            Some(le_byte(bytes, start, 0) | le_byte(bytes, start, 1)
+                | le_byte(bytes, start, 2) | le_byte(bytes, start, 3)
+                | le_byte(bytes, start, 4) | le_byte(bytes, start, 5)
+                | le_byte(bytes, start, 6) | le_byte(bytes, start, 7))
+        }
+    }
+}
+
+pub open spec fn store_le_width(bytes: Seq<u8>, start: nat, width: nat, value: u64) -> Option<Seq<u8>> {
+    if !valid_integer_memory_width(width) || start + width > bytes.len() { None }
+    else {
+        Some(Seq::new(bytes.len(), |i: int| if start <= i < start + width {
+            word_byte(value, (i - start) as nat)
+        } else { bytes[i] }))
+    }
+}
+
+// Sign extension takes the sign of the loaded low-width pattern, not
+// the sign of the full register or address. All supported unsigned
+// loads narrow to the loaded width before the target conversion.
+pub open spec fn integer_load_value(kind: IntegerLoadKind, raw: u64) -> Value {
+    match kind {
+        IntegerLoadKind::I32Full => Value::I32(low_memory_word(raw, 4) as u32),
+        IntegerLoadKind::I32Load8S => Value::I32((signed_low(raw as int, 256) % 4294967296) as u32),
+        IntegerLoadKind::I32Load8U => Value::I32(low_memory_word(raw, 1) as u32),
+        IntegerLoadKind::I32Load16S => Value::I32((signed_low(raw as int, 65536) % 4294967296) as u32),
+        IntegerLoadKind::I32Load16U => Value::I32(low_memory_word(raw, 2) as u32),
+        IntegerLoadKind::I64Full => Value::I64(low_memory_word(raw, 8)),
+        IntegerLoadKind::I64Load8S => Value::I64((signed_low(raw as int, 256) % 18446744073709551616) as u64),
+        IntegerLoadKind::I64Load8U => Value::I64(low_memory_word(raw, 1)),
+        IntegerLoadKind::I64Load16S => Value::I64((signed_low(raw as int, 65536) % 18446744073709551616) as u64),
+        IntegerLoadKind::I64Load16U => Value::I64(low_memory_word(raw, 2)),
+        IntegerLoadKind::I64Load32S => Value::I64((signed_low(raw as int, 4294967296) % 18446744073709551616) as u64),
+        IntegerLoadKind::I64Load32U => Value::I64(low_memory_word(raw, 4)),
+    }
+}
+
+pub open spec fn integer_store_bits(kind: IntegerStoreKind, input: Value) -> Option<u64> {
+    match (integer_store_value_type(kind), input) {
+        (ValueType::I32, Value::I32(value)) => Some(value as u64),
+        (ValueType::I64, Value::I64(value)) => Some(value),
+        _ => None,
+    }
+}
+
+#[verifier::opaque]
+pub open spec fn execute_integer_load(frame: Frame, kind: IntegerLoadKind, arg: MemArg) -> Transition {
+    if frame.stack.len() < 1 || arg.memory >= frame.store.memories.len() { Transition::Invalid }
+    else {
+        let bytes = frame.store.memories[arg.memory as int];
+        let top = (frame.stack.len() - 1) as int;
+        if !valid_memory_arg(bytes, arg) { Transition::Invalid } else {
+            match address_value(frame.stack[top], arg.address_type) {
+                None => Transition::Invalid,
+                Some(base) => match load_le_width(bytes, base + arg.offset, integer_load_width(kind)) {
+                    None => Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+                    Some(raw) => advance(frame, frame.stack.subrange(0, top).push(integer_load_value(kind, raw))),
+                },
+            }
+        }
+    }
+}
+
+#[verifier::opaque]
+pub open spec fn execute_integer_store(frame: Frame, kind: IntegerStoreKind, arg: MemArg) -> Transition {
+    if frame.stack.len() < 2 || arg.memory >= frame.store.memories.len() { Transition::Invalid }
+    else {
+        let bytes = frame.store.memories[arg.memory as int];
+        let addr = (frame.stack.len() - 2) as int;
+        let top = (frame.stack.len() - 1) as int;
+        if !valid_memory_arg(bytes, arg) { Transition::Invalid } else {
+            match (address_value(frame.stack[addr], arg.address_type), integer_store_bits(kind, frame.stack[top])) {
+                (Some(base), Some(raw)) => match store_le_width(bytes, base + arg.offset, integer_store_width(kind), raw) {
+                    None => Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+                    Some(written) => Transition::Next(Frame {
+                        pc: frame.pc + 1,
+                        stack: frame.stack.subrange(0, addr),
+                        store: Store { memories: frame.store.memories.update(arg.memory as int, written), ..frame.store },
+                        ..frame
+                    }),
+                },
+                _ => Transition::Invalid,
+            }
+        }
+    }
+}
+
+pub proof fn lemma_le_width_roundtrip(bytes: Seq<u8>, start: nat, width: nat, value: u64)
+    requires valid_integer_memory_width(width), start + width <= bytes.len(),
+    ensures match store_le_width(bytes, start, width, value) {
+        Some(written) => written.len() == bytes.len()
+            && load_le_width(written, start, width) == Some(low_memory_word(value, width))
+            && (forall |i: int| 0 <= i < bytes.len() && (i < start || i >= start + width)
+                ==> #[trigger] written[i] == bytes[i]),
+        None => false,
+    },
+{
+    let written = store_le_width(bytes, start, width, value).unwrap();
+    assert(written.len() == bytes.len());
+    assert forall |i: int| 0 <= i < bytes.len() && (i < start || i >= start + width)
+        implies written[i] == bytes[i] by {}
+    assert forall |i: int| 0 <= i < width implies
+        #[trigger] written[(start as int) + i] == word_byte(value, i as nat) by {}
+    if width == 1 {
+        assert(written[(start + 0) as int] == (value >> 0u64) as u8);
+        assert((((value >> 0u64) as u8 as u64) << 0u64) == value & 0xffu64) by (bit_vector);
+        assert(load_le_width(written, start, 1) == Some(low_memory_word(value, 1)));
+    } else if width == 2 {
+        assert(written[(start + 0) as int] == (value >> 0u64) as u8);
+        assert(written[(start + 1) as int] == (value >> 8u64) as u8);
+        assert((((value >> 0u64) as u8 as u64) << 0u64) | (((value >> 8u64) as u8 as u64) << 8u64) == value & 0xffffu64) by (bit_vector);
+        assert(load_le_width(written, start, 2) == Some(low_memory_word(value, 2)));
+    } else if width == 4 {
+        assert(written[(start + 0) as int] == (value >> 0u64) as u8);
+        assert(written[(start + 1) as int] == (value >> 8u64) as u8);
+        assert(written[(start + 2) as int] == (value >> 16u64) as u8);
+        assert(written[(start + 3) as int] == (value >> 24u64) as u8);
+        assert((((value >> 0u64) as u8 as u64) << 0u64) | (((value >> 8u64) as u8 as u64) << 8u64) | (((value >> 16u64) as u8 as u64) << 16u64) | (((value >> 24u64) as u8 as u64) << 24u64) == value & 0xffffffffu64) by (bit_vector);
+        assert(load_le_width(written, start, 4) == Some(low_memory_word(value, 4)));
+    } else {
+        assert(width == 8);
+        assert(written[(start + 0) as int] == (value >> 0u64) as u8);
+        assert(written[(start + 1) as int] == (value >> 8u64) as u8);
+        assert(written[(start + 2) as int] == (value >> 16u64) as u8);
+        assert(written[(start + 3) as int] == (value >> 24u64) as u8);
+        assert(written[(start + 4) as int] == (value >> 32u64) as u8);
+        assert(written[(start + 5) as int] == (value >> 40u64) as u8);
+        assert(written[(start + 6) as int] == (value >> 48u64) as u8);
+        assert(written[(start + 7) as int] == (value >> 56u64) as u8);
+        assert((((value >> 0u64) as u8 as u64) << 0u64) | (((value >> 8u64) as u8 as u64) << 8u64) | (((value >> 16u64) as u8 as u64) << 16u64) | (((value >> 24u64) as u8 as u64) << 24u64) | (((value >> 32u64) as u8 as u64) << 32u64) | (((value >> 40u64) as u8 as u64) << 40u64) | (((value >> 48u64) as u8 as u64) << 48u64) | (((value >> 56u64) as u8 as u64) << 56u64) == value) by (bit_vector);
+        assert(load_le_width(written, start, 8) == Some(low_memory_word(value, 8)));
+    }
+}
+
+pub proof fn lemma_integer_load_oob(frame: Frame, kind: IntegerLoadKind, arg: MemArg, base: nat)
+    requires frame.stack.len() >= 1, arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], arg.address_type) == Some(base),
+        base + arg.offset + integer_load_width(kind) > frame.store.memories[arg.memory as int].len(),
+    ensures execute_integer_load(frame, kind, arg) == Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+{
+    reveal(execute_integer_load);
+}
+
+pub proof fn lemma_integer_store_oob(frame: Frame, kind: IntegerStoreKind, arg: MemArg, base: nat, raw: u64)
+    requires frame.stack.len() >= 2, arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 2) as int], arg.address_type) == Some(base),
+        integer_store_bits(kind, frame.stack[(frame.stack.len() - 1) as int]) == Some(raw),
+        base + arg.offset + integer_store_width(kind) > frame.store.memories[arg.memory as int].len(),
+    ensures execute_integer_store(frame, kind, arg) == Transition::Trap(TrapKind::MemoryOutOfBounds, frame.store),
+{
+    reveal(execute_integer_store);
+}
+
+pub proof fn lemma_integer_store_exact(frame: Frame, kind: IntegerStoreKind, arg: MemArg, base: nat, raw: u64)
+    requires frame.stack.len() >= 2, arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 2) as int], arg.address_type) == Some(base),
+        integer_store_bits(kind, frame.stack[(frame.stack.len() - 1) as int]) == Some(raw),
+        base + arg.offset + integer_store_width(kind) <= frame.store.memories[arg.memory as int].len(),
+    ensures match execute_integer_store(frame, kind, arg) {
+        Transition::Next(next) => next.pc == frame.pc + 1 && next.locals == frame.locals
+            && next.stack == frame.stack.subrange(0, (frame.stack.len() - 2) as int)
+            && next.store.globals == frame.store.globals
+            && next.store.memories.len() == frame.store.memories.len()
+            && next.store.memories[arg.memory as int].len() == frame.store.memories[arg.memory as int].len()
+            && load_le_width(next.store.memories[arg.memory as int], base + arg.offset, integer_store_width(kind))
+                == Some(low_memory_word(raw, integer_store_width(kind)))
+            && (forall |i: int| 0 <= i < frame.store.memories.len() && i != arg.memory
+                ==> #[trigger] next.store.memories[i] == frame.store.memories[i])
+            && (forall |i: int| 0 <= i < frame.store.memories[arg.memory as int].len()
+                && (i < base + arg.offset || i >= base + arg.offset + integer_store_width(kind))
+                ==> #[trigger] next.store.memories[arg.memory as int][i] == frame.store.memories[arg.memory as int][i]),
+        _ => false,
+    },
+{
+    reveal(execute_integer_store);
+    let bytes = frame.store.memories[arg.memory as int];
+    let width = integer_store_width(kind);
+    assert(valid_integer_memory_width(width));
+    lemma_le_width_roundtrip(bytes, base + arg.offset, width, raw);
+    let written = store_le_width(bytes, base + arg.offset, width, raw).unwrap();
+    let memories = frame.store.memories.update(arg.memory as int, written);
+    assert(memories[arg.memory as int] == written);
+    assert forall |i: int| 0 <= i < frame.store.memories.len() && i != arg.memory
+        implies #[trigger] memories[i] == frame.store.memories[i] by {
+        assert(i != arg.memory as int);
+    }
+}
+
+pub proof fn lemma_integer_load_exact(frame: Frame, kind: IntegerLoadKind, arg: MemArg, base: nat)
+    requires frame.stack.len() >= 1, arg.memory < frame.store.memories.len(),
+        valid_memory_arg(frame.store.memories[arg.memory as int], arg),
+        address_value(frame.stack[(frame.stack.len() - 1) as int], arg.address_type) == Some(base),
+        base + arg.offset + integer_load_width(kind) <= frame.store.memories[arg.memory as int].len(),
+    ensures match execute_integer_load(frame, kind, arg) {
+        Transition::Next(next) => next.pc == frame.pc + 1 && next.locals == frame.locals
+            && next.store == frame.store
+            && next.stack == frame.stack.subrange(0, (frame.stack.len() - 1) as int).push(
+                integer_load_value(kind, load_le_width(frame.store.memories[arg.memory as int],
+                    base + arg.offset, integer_load_width(kind)).unwrap()))
+            && value_type(next.stack.last()) == integer_load_result_type(kind),
+        _ => false,
+    },
+{
+    reveal(execute_integer_load);
+    let bytes = frame.store.memories[arg.memory as int];
+    assert(valid_integer_memory_width(integer_load_width(kind)));
+    let raw = load_le_width(bytes, base + arg.offset, integer_load_width(kind)).unwrap();
+    let prefix = frame.stack.subrange(0, (frame.stack.len() - 1) as int);
+    assert(prefix.push(integer_load_value(kind, raw)).last() == integer_load_value(kind, raw));
+}
+
+pub proof fn lemma_integer_memory_sign_examples()
+    ensures
+        integer_load_value(IntegerLoadKind::I32Load8S, 0x80u64) == Value::I32(0xffff_ff80u32),
+        integer_load_value(IntegerLoadKind::I32Load8U, 0x80u64) == Value::I32(0x80u32),
+        integer_load_value(IntegerLoadKind::I32Load16S, 0x8000u64) == Value::I32(0xffff_8000u32),
+        integer_load_value(IntegerLoadKind::I64Load8S, 0x80u64) == Value::I64(0xffff_ffff_ffff_ff80u64),
+        integer_load_value(IntegerLoadKind::I64Load16S, 0x8000u64) == Value::I64(0xffff_ffff_ffff_8000u64),
+        integer_load_value(IntegerLoadKind::I64Load32S, 0x8000_0000u64) == Value::I64(0xffff_ffff_8000_0000u64),
+        integer_load_value(IntegerLoadKind::I64Load32U, 0x8000_0000u64) == Value::I64(0x8000_0000u64),
+        integer_load_value(IntegerLoadKind::I64Full, 0x1234_5678_9abc_def0u64) == Value::I64(0x1234_5678_9abc_def0u64),
+{
+    assert(0x80u64 & 0xffu64 == 0x80u64) by (bit_vector);
+    assert(0x8000_0000u64 & 0xffff_ffffu64 == 0x8000_0000u64) by (bit_vector);
+}
+
+// The generic source roundtrip is a single typed store and load at the
+// same resolved address, with equal byte widths. Integer source/result
+// widths can differ (e.g. i64.store8 followed by i32.load8_s).
+pub open spec fn integer_memory_roundtrip_function(
+    arg: MemArg, store_kind: IntegerStoreKind, load_kind: IntegerLoadKind,
+) -> Function {
+    Function {
+        local_types: seq![arg.address_type, integer_store_value_type(store_kind)],
+        results: seq![integer_load_result_type(load_kind)],
+        code: seq![Instr::LocalGet(0), Instr::LocalGet(1), Instr::IntegerStore(store_kind, arg),
+            Instr::LocalGet(0), Instr::IntegerLoad(load_kind, arg), Instr::End],
+    }
+}
+
+pub open spec fn wasm_integer_memory_roundtrip(
+    arg: MemArg, store_kind: IntegerStoreKind, load_kind: IntegerLoadKind,
+    address: Value, input: Value, store: Store,
+) -> Transition {
+    eval_steps(
+        integer_memory_roundtrip_function(arg, store_kind, load_kind),
+        Frame { pc: 0, locals: seq![address, input], stack: Seq::empty(), store },
+        6,
+    )
+}
+
+pub proof fn lemma_wasm_integer_memory_roundtrip(
+    arg: MemArg, store_kind: IntegerStoreKind, load_kind: IntegerLoadKind,
+    address: Value, input: Value, store: Store, base: nat, raw: u64,
+)
+    requires integer_store_width(store_kind) == integer_load_width(load_kind),
+        address_value(address, arg.address_type) == Some(base),
+        integer_store_bits(store_kind, input) == Some(raw),
+        arg.memory < store.memories.len(), valid_memory_arg(store.memories[arg.memory as int], arg),
+    ensures if base + arg.offset + integer_store_width(store_kind) > store.memories[arg.memory as int].len()
+        {
+            wasm_integer_memory_roundtrip(arg, store_kind, load_kind, address, input, store)
+                == Transition::Trap(TrapKind::MemoryOutOfBounds, store)
+        } else {
+            wasm_integer_memory_roundtrip(arg, store_kind, load_kind, address, input, store)
+                == Transition::Return(
+                    seq![integer_load_value(load_kind, low_memory_word(raw, integer_store_width(store_kind)))],
+                    Store { memories: store.memories.update(arg.memory as int,
+                        store_le_width(store.memories[arg.memory as int], base + arg.offset,
+                            integer_store_width(store_kind), raw).unwrap()), ..store }
+                )
+        },
+{
+    reveal(execute_integer_store);
+    reveal(execute_integer_load);
+    let f = integer_memory_roundtrip_function(arg, store_kind, load_kind);
+    let width = integer_store_width(store_kind);
+    let bytes = store.memories[arg.memory as int];
+    assert(valid_integer_memory_width(width));
+    assert(value_type(address) == arg.address_type);
+    assert(value_type(input) == integer_store_value_type(store_kind));
+    let s0 = Frame { pc: 0, locals: seq![address, input], stack: Seq::empty(), store };
+    let s1 = Frame { pc: 1, stack: seq![address], ..s0 };
+    let s2 = Frame { pc: 2, stack: seq![address, input], ..s1 };
+    assert(s0.locals[0] == address && s0.locals[1] == input);
+    assert(wasm_step(f, s0) == Transition::Next(s1));
+    assert(s1.stack.push(input) =~= s2.stack);
+    assert(wasm_step(f, s1) == Transition::Next(s2));
+    assert(s2.stack[0] == address && s2.stack[1] == input);
+    assert(s2.stack.subrange(0, 0) =~= Seq::<Value>::empty());
+    if base + arg.offset + width > bytes.len() {
+        lemma_integer_store_oob(s2, store_kind, arg, base, raw);
+        assert(wasm_step(f, s2) == Transition::Trap(TrapKind::MemoryOutOfBounds, store));
+        assert(eval_steps(f, s2, 4) == Transition::Trap(TrapKind::MemoryOutOfBounds, store));
+    } else {
+        lemma_le_width_roundtrip(bytes, base + arg.offset, width, raw);
+        let written = store_le_width(bytes, base + arg.offset, width, raw).unwrap();
+        let updated = Store { memories: store.memories.update(arg.memory as int, written), ..store };
+        let value = integer_load_value(load_kind, low_memory_word(raw, width));
+        let s3 = Frame { pc: 3, stack: Seq::empty(), store: updated, ..s2 };
+        let s4 = Frame { pc: 4, stack: seq![address], ..s3 };
+        let s5 = Frame { pc: 5, stack: seq![value], ..s4 };
+        assert(wasm_step(f, s2) == Transition::Next(s3));
+        assert(wasm_step(f, s3) == Transition::Next(s4));
+        assert(s4.stack[0] == address);
+        assert(updated.memories[arg.memory as int] == written);
+        assert(written.len() == bytes.len());
+        assert(valid_memory_arg(written, arg));
+        assert(load_le_width(written, base + arg.offset, width) == Some(low_memory_word(raw, width)));
+        assert(s4.stack.subrange(0, 0).push(value) =~= s5.stack);
+        assert(wasm_step(f, s4) == Transition::Next(s5));
+        assert(value_type(value) == integer_load_result_type(load_kind));
+        assert(typed_values(s5.stack, f.results));
+        assert(wasm_step(f, s5) == Transition::Return(seq![value], updated));
+        assert(eval_steps(f, s5, 1) == Transition::Return(seq![value], updated));
+        assert(eval_steps(f, s4, 2) == eval_steps(f, s5, 1));
+        assert(eval_steps(f, s3, 3) == eval_steps(f, s4, 2));
+        assert(eval_steps(f, s2, 4) == eval_steps(f, s3, 3));
+    }
+    assert(eval_steps(f, s1, 5) == eval_steps(f, s2, 4));
+    assert(eval_steps(f, s0, 6) == eval_steps(f, s1, 5));
+}
+
+// Both address widths use mathematical effective addresses. No carry
+// out of the address width can be mistaken for an access at zero.
+pub proof fn lemma_all_width_effective_address_no_wrap(bytes: Seq<u8>, width: nat, raw: u64)
+    requires valid_integer_memory_width(width),
+    ensures bytes.len() <= 4294967296 ==> load_le_width(bytes, 4294967295 + 1, width) == None
+        && store_le_width(bytes, 4294967295 + 1, width, raw) == None,
+        bytes.len() <= 18446744073709551616 ==> load_le_width(bytes, 18446744073709551615 + 1, width) == None
+        && store_le_width(bytes, 18446744073709551615 + 1, width, raw) == None,
+{
+}
+
+pub proof fn lemma_full_i32_memory_legacy_equivalence(bytes: Seq<u8>, start: nat, value: u32)
+    ensures load_le_width(bytes, start, 4) == match load_le_i32(bytes, start) {
+        Some(v) => Some(v as u64), None => None,
+    },
+        store_le_width(bytes, start, 4, value as u64) == store_le_i32(bytes, start, value),
+{
+    if start + 4 <= bytes.len() {
+        let a = start as int;
+        let b0 = bytes[a];
+        let b1 = bytes[a + 1];
+        let b2 = bytes[a + 2];
+        let b3 = bytes[a + 3];
+        assert((b0 as u64) << 0u64 == b0 as u64) by (bit_vector);
+        assert(le_byte(bytes, start, 0) == b0 as u64);
+        assert(le_byte(bytes, start, 1) == (b1 as u64) << 8u64);
+        assert(le_byte(bytes, start, 2) == (b2 as u64) << 16u64);
+        assert(le_byte(bytes, start, 3) == (b3 as u64) << 24u64);
+        let wide = (b0 as u64) | ((b1 as u64) << 8u64) | ((b2 as u64) << 16u64) | ((b3 as u64) << 24u64);
+        let narrow = (b0 as u32) | ((b1 as u32) << 8u32) | ((b2 as u32) << 16u32) | ((b3 as u32) << 24u32);
+        assert(load_le_width(bytes, start, 4) == Some(wide));
+        assert(load_le_i32(bytes, start) == Some(narrow));
+        assert((b0 as u64) | ((b1 as u64) << 8u64) | ((b2 as u64) << 16u64) | ((b3 as u64) << 24u64)
+            == ((b0 as u32) | ((b1 as u32) << 8u32) | ((b2 as u32) << 16u32) | ((b3 as u32) << 24u32)) as u64)
+            by (bit_vector);
+        assert(wide == narrow as u64);
+        let old = store_le_i32(bytes, start, value).unwrap();
+        let new = store_le_width(bytes, start, 4, value as u64).unwrap();
+        assert(old.len() == bytes.len() && new.len() == bytes.len());
+        assert forall |i: int| 0 <= i < bytes.len()
+            implies new[i] == old[i] by {
+            if i == a {
+                assert(new[i] == word_byte(value as u64, 0));
+                assert(old[i] == value as u8);
+                assert((value as u64) >> 0u64 == value as u64) by (bit_vector);
+                assert((value as u64) as u8 == value as u8) by (bit_vector);
+            } else if i == a + 1 {
+                assert(new[i] == word_byte(value as u64, 1));
+                assert(old[i] == (value >> 8u32) as u8);
+                assert(((value as u64) >> 8u64) as u8 == (value >> 8u32) as u8) by (bit_vector);
+            } else if i == a + 2 {
+                assert(new[i] == word_byte(value as u64, 2));
+                assert(old[i] == (value >> 16u32) as u8);
+                assert(((value as u64) >> 16u64) as u8 == (value >> 16u32) as u8) by (bit_vector);
+            } else if i == a + 3 {
+                assert(new[i] == word_byte(value as u64, 3));
+                assert(old[i] == (value >> 24u32) as u8);
+                assert(((value as u64) >> 24u64) as u8 == (value >> 24u32) as u8) by (bit_vector);
+            } else {
+                assert(i < a || i >= a + 4);
+                assert(old[i] == bytes[i] && new[i] == bytes[i]);
+            }
+        }
+        assert(new =~= old);
+    }
 }
 
 }

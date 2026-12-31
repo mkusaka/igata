@@ -1,6 +1,6 @@
 # Actual optimizer predicate cuts
 
-This proof-only cut verifies the literal divisor guard used by the deferred-expression optimizer. It does not alter any ordinary compiler or emitted Rust source or dependency. The separate Kani preparation described below does not claim a successful model check.
+This proof-only cut verifies the literal divisor guard used by the deferred-expression optimizer. It does not alter any ordinary compiler or emitted Rust source or dependency. The separate exact same-slot shape/index predicate was subsequently checked by Hosted Kani; see the [same-slot receipt](kani/optimizer_same_slot.md).
 
 ## Exact executable literal-divisor guard (verified)
 
@@ -47,4 +47,4 @@ The exact guard proves the optimizer's nontrapping literal predicate, **not**:
 - the lifetime of deferred reads across local writes, flushes, drops, selects, effect/exception barriers, CFG boundaries, metering, or host operations;
 - the general compiler, all Wasm instructions (including bit counts and narrow memory accesses), or runtime/host behavior.
 
-The actual `reduce` same-slot expression uses an or-pattern and a match guard, which the pinned Verus rejects as unsupported syntax. No normalized substitute has been counted as verification of the executable statement. A separate exact ordinary-Rust/Kani preparation is documented under `verification/kani/` when present.
+The actual `reduce` same-slot expression uses an or-pattern and a match guard, which the pinned Verus rejects as unsupported syntax. No normalized substitute has been counted as verification of the executable statement. A separate exact ordinary-Rust/Kani check is documented in the [same-slot receipt](kani/optimizer_same_slot.md); its initial local preparation and subsequent successful Hosted bounded check are distinguished.

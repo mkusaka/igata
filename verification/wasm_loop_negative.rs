@@ -19,6 +19,8 @@ proof fn incorrect_countdown_off_by_one()
 proof fn incorrect_signed_countdown_guard()
     ensures wasm_countdown(0x8000_0000u32) == Some(0u32),
 {
+    hide(wasm_countdown);
+    hide(eval_steps);
     lemma_wasm_countdown(0x8000_0000u32);
 }
 
