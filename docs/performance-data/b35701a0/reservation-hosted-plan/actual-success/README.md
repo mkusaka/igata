@@ -1,0 +1,24 @@
+# Completed reservation diagnostics (not ordinary performance)
+
+[Run 53006415725](https://github.com/mkusaka/igata/actions/runs/53006415725), [job 164125121051](https://github.com/mkusaka/igata/actions/runs/53006415725/job/164125121051), exact activation main ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d, completed successfully after the approved pair-local variable rename. Both clean locked reference and probe builds, primary 32 diagnostic runs/16 adjacent pairs, separate smaps 4 runs/2 pairs, two reference trees per stage, 992/124 events, bounded artifact upload and success-only compact reporter all passed. All generated output trees and append used bytes matched and no samples were excluded. All four execution steps exited 0 without a guard failure. The artifact 18347007211 (88,562 B, SHA-256 520ff972b52126f939a09e26ebdda13cb62dd5c392a1b1b6ce8ce8ef04a60531) was uploaded. The raw artifact has not been retrieved; preserved exact compact success log and metadata are the accessible evidence. The prior three actual failed runs remain failed and unchanged, not retrospectively interpreted as successful.
+
+This is a same-runner **instrumented** diagnostic only, not the normal compiler's performance or acceptance. The separate mapping samples are one run per scope/policy, recorded for each phase, with sampling overhead and no path disclosure. The compiled basis and probe tree and binary hashes and lock are in compact-summary.json. Use the exact original raw receipt for numeric values; displayed pair ratios are rounded by the reporter.
+
+| Scope | Statistic | Baseline | Reservation |
+|---|---|---:|---:|
+| Full | median append used bytes | 2,238,203 | 2,238,203 |
+| Full | median sum append capacity bytes | 4,409,314 | 2,238,203 |
+| Full | median retained code peak capacity bytes | 1,883,472 | 1,489,042 |
+| Full | wait4 peak KiB min / median / max | 11,340 / 11,472 / 11,884 | 11,108 / 11,294 / 11,764 |
+| Full | median sampled maximum file / anon KiB (separate maxima) | 6,492 / 4,578 | 6,462 / 4,754 |
+| Filtered | median append used bytes | 12,183 | 12,183 |
+| Filtered | median sum append capacity bytes | 24,150 | 12,183 |
+| Filtered | wait4 peak KiB min / median / max | 7,136 / 7,342 / 7,592 | 7,036 / 7,306 / 7,548 |
+
+Full pair savings across all eight pairs were exactly 2,171,111 B append capacity and 394,430 B peak retained capacity. Those allocation counters are not simultaneous whole-process residency. Actual wait4 peak median fell just 178 KiB, 22.590x -> 22.239x input, and the display-rounded paired RSS ratio median was 0.988207 (six pairs reduced and two increased). Filtered paired RSS ratio median 0.987401 (six reduced and two increased). Display-rounded paired time ratio medians were 0.9848265 full and 1.0052975 filtered, not official timings. The prior normal capacity-compaction candidate was already rejected separately. The new reserve-exact normal source remains prepared but unbuilt/unmeasured; do not claim a normal candidate success or adopt it from these results.
+
+Full instrumentation approximate median parse after decode 4.576 / 4.585 ms, plan 5.522 / 5.505 ms, metadata 0.093 / 0.088 ms, and lowering 39.509 / 38.435 ms. Pre-lowering total sampled RSS median 6,992 / 7,008 KiB, including file 5,878 / 5,892 and anon 1,116 / 1,116 KiB. Metadata is not a major observed bottleneck in this input; parse and plan alone together exceed the 5.200 ms long-term Lua throughput budget in these instrumented observations. This is not a precise causal decomposition or normal runtime measurement. Sampled HWM decreases remained recorded (full baseline eight, reserve one; filtered zero).
+
+The separate full own-executable mapping sample before lowering was 3,788 / 4,088 KiB and after commit 4,300 / 4,408 KiB; filtered after commit 4,468 / 4,456 KiB. These exceed the long-term total process RSS budget for Lua (2,539.185 KiB) in those specific diagnostic samples, motivating independent loaded-code-footprint work, not claiming a universal minimum or absolute normal RSS. Other inode and zero-inode observations are retained in the exact compact JSON; they are not causal allocation attribution.
+
+**Decision:** Reservation prevents substantial geometric capacity growth but the observed peak-resident benefit is small relative to the initial Lua gap, so leave the normal reservation candidate unadopted and prioritize the separate prepared early validator release experiment. Its actual positive/intentional incorrect negative, normal same-runner two independent repeated A/A+A/B timing, unchanged full/filtered initial thresholds and exact tree tests, and ordinary generated runtime/trap/fuel checks are still required. Long-term throughput/RSS/source gates remain unachieved globally. No new performance run is implicit in this diagnostic receipt.

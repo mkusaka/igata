@@ -1,0 +1,151 @@
+{
+  "run_id": 53006415725,
+  "job_id": 164125121051,
+  "head_sha": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "run_status": "completed",
+  "job_conclusion": "success",
+  "observed_step_statuses": [
+    [
+      "Set up job",
+      "completed",
+      "success"
+    ],
+    [
+      "Checkout experiment materials",
+      "completed",
+      "success"
+    ],
+    [
+      "Checkout immutable comparison base",
+      "completed",
+      "success"
+    ],
+    [
+      "Verify official pinned tools",
+      "completed",
+      "success"
+    ],
+    [
+      "Actual clean reference and probe builds; paired diagnostics and separate mapping samples",
+      "completed",
+      "success"
+    ],
+    [
+      "Check bounded artifact size",
+      "completed",
+      "success"
+    ],
+    [
+      "Preserve bounded diagnostic evidence even on failure",
+      "completed",
+      "success"
+    ],
+    [
+      "Print compact numeric diagnostic receipt after complete uploaded evidence",
+      "completed",
+      "success"
+    ],
+    [
+      "Post Checkout immutable comparison base",
+      "completed",
+      "success"
+    ],
+    [
+      "Post Checkout experiment materials",
+      "completed",
+      "success"
+    ],
+    [
+      "Complete job",
+      "completed",
+      "success"
+    ]
+  ],
+  "build_phase_guard_exit_lines": [
+    "2026-12-31T17:16:28.9985097Z reference exit 0 guard False",
+    "2026-12-31T17:18:24.8304711Z probe exit 0 guard False",
+    "2026-12-31T17:18:26.8658907Z phase exit 0 guard False",
+    "2026-12-31T17:18:27.6679111Z mapping-only exit 0 guard False"
+  ],
+  "artifact": {
+    "id": 18347007211,
+    "name": "reservation-diagnostic-evidence",
+    "size_in_bytes": 88562,
+    "digest": "sha256:520ff972b52126f939a09e26ebdda13cb62dd5c392a1b1b6ce8ce8ef04a60531",
+    "expired": false,
+    "expires_at": "2027-01-07T17:18:27Z",
+    "downloaded": false
+  },
+  "compact_log_payload_bytes": 3627,
+  "metrics_from_display_rounded_ratios": [
+    {
+      "scope": "full-module",
+      "append_capacity_saved_bytes": [
+        2171111,
+        2171111,
+        2171111,
+        2171111,
+        2171111,
+        2171111,
+        2171111,
+        2171111
+      ],
+      "retained_capacity_saved_bytes": [
+        394430,
+        394430,
+        394430,
+        394430,
+        394430,
+        394430,
+        394430,
+        394430
+      ],
+      "diagnostic_rss_ratio_median_display": 0.9882070000000001,
+      "diagnostic_rss_pairs_reduced": 6,
+      "diagnostic_time_ratio_median_display": 0.9848265,
+      "diagnostic_time_pairs_faster": 7
+    },
+    {
+      "scope": "entry-filtered",
+      "append_capacity_saved_bytes": [
+        11967,
+        11967,
+        11967,
+        11967,
+        11967,
+        11967,
+        11967,
+        11967
+      ],
+      "retained_capacity_saved_bytes": [
+        11967,
+        11967,
+        11967,
+        11967,
+        11967,
+        11967,
+        11967,
+        11967
+      ],
+      "diagnostic_rss_ratio_median_display": 0.987401,
+      "diagnostic_rss_pairs_reduced": 6,
+      "diagnostic_time_ratio_median_display": 1.0052975,
+      "diagnostic_time_pairs_faster": 2
+    }
+  ],
+  "additional_calculation_from_median_kib": {
+    "full_baseline_peak_rss_per_input": 22.589929330320658,
+    "full_reserve_peak_rss_per_input": 22.23942310465843,
+    "full_process_peak_median_delta_kib": 178,
+    "full_initial_limit_kib": 10156.73828125,
+    "full_long_limit_kib": 2539.1845703125
+  },
+  "official_performance": false,
+  "candidate_adopted": false,
+  "raw_artifact_content_retrieved": false,
+  "previous_runs_remain_failure": [
+    53000644351,
+    53002826714,
+    53004943083
+  ]
+}

@@ -1,0 +1,383 @@
+{
+  "status": "verified_named_typed_float_reinterpret_and_ordinary",
+  "proof": {
+    "status": "verified_named_typed_float_reinterpret_artifact",
+    "scope": "arbitrary admitted Wasm direct named unary reinterpret functions only; actual export/FUNC/alias, typed wrapper and exact dispatcher contracts with independent FloatFrame source transition",
+    "input_sha256": "281344498c930aab7cc7c5a05336f49df4e6bae0d5ac4dcd64086f7039cf1631",
+    "decoded_sha256": "81d1ba83d1a263d906d2d684a3d39b0833d0b20de68907bdbff3da8e73981158",
+    "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "55a16dc69eaa8127de6ca5e4e122a5294de41763f5b41e35d6a86bf67e287a54",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "83e99d968f7cb7d927b7c8e7e11cf5ecb10e822a924cd1a4f56d38421ae243f7",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "native_tick_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+    "native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+    "binding_negative_controls": [
+      "wrong_export_index",
+      "wrong_func_dispatch",
+      "extra_dispatcher",
+      "wrong_typed_execute_index",
+      "wrong_deduplicated_alias"
+    ],
+    "functions": [
+      {
+        "index": 0,
+        "export": "ReadPayload",
+        "opcode": 188,
+        "canonical_op": "f32_to_i32",
+        "param_type": "f32",
+        "result_type": "i32",
+        "body_sha256": "8bbf393a4f5a0a48fbf3e754902cb30254c3f92590d39bf20258cb9ef0b85b2b",
+        "dispatcher_index": 0,
+        "func_entry": "Func::scalar(1,1,2,Some(f0)),",
+        "typed_wrapper_sha256": "f05b380598b53c6eebc5c82ccd330a5cc463623bdb0b7307eec0e185098eed12",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85"
+      },
+      {
+        "index": 1,
+        "export": "RebuildFloat",
+        "opcode": 190,
+        "canonical_op": "i32_to_f32",
+        "param_type": "i32",
+        "result_type": "f32",
+        "body_sha256": "047a942628336eb93a8504a4c87c9e9a57eaabddc06ad9f7a5f487b9944ca278",
+        "dispatcher_index": 1,
+        "func_entry": "Func::scalar(1,1,2,Some(f1)),",
+        "typed_wrapper_sha256": "4030fdecfe7326a67c3c94133167191613ff83110fc77f0e2ede3470633dcd57",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85"
+      },
+      {
+        "index": 2,
+        "export": "ReadDouble",
+        "opcode": 189,
+        "canonical_op": "f64_to_i64",
+        "param_type": "f64",
+        "result_type": "i64",
+        "body_sha256": "89f82b8300d63274f2328bf90c311d56f454610e975ad65e90c57ea38cefe539",
+        "dispatcher_index": 2,
+        "func_entry": "Func::scalar(1,1,2,Some(f2)),",
+        "typed_wrapper_sha256": "74bb53f3ec272f4bad61be88bad81ef83771e358ac72def8846d5f59fc272c46",
+        "actual_dispatch_sha256": "1ae1b178ca51a4f7f894823f141d2a528288e5b6d48b61895961e52591656112"
+      },
+      {
+        "index": 3,
+        "export": "RebuildDouble",
+        "opcode": 191,
+        "canonical_op": "i64_to_f64",
+        "param_type": "i64",
+        "result_type": "f64",
+        "body_sha256": "c88a4eb44e82dd9d825bcca0480c4b74d739114b7c72ecbef664a1710e76ef32",
+        "dispatcher_index": 3,
+        "func_entry": "Func::scalar(1,1,2,Some(f3)),",
+        "typed_wrapper_sha256": "00f315bdb0eaf3677b867848070952dcfe9934c745c28ced90d27ec847c9f34a",
+        "actual_dispatch_sha256": "1ae1b178ca51a4f7f894823f141d2a528288e5b6d48b61895961e52591656112"
+      },
+      {
+        "index": 4,
+        "export": "PayloadAlias",
+        "opcode": 188,
+        "canonical_op": "f32_to_i32",
+        "param_type": "f32",
+        "result_type": "i32",
+        "body_sha256": "8bbf393a4f5a0a48fbf3e754902cb30254c3f92590d39bf20258cb9ef0b85b2b",
+        "dispatcher_index": 0,
+        "func_entry": "Func::scalar(1,1,2,Some(f0)),",
+        "typed_wrapper_sha256": "f0fe0a51e197a08ed8bbb8655914fbbd1d956069a2c26b0dcd6e78db95eedc9b",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85"
+      }
+    ],
+    "dispatchers": {
+      "0": {
+        "canonical_op": "f32_to_i32",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85",
+        "candidates": {
+          "positive": "626ea61b9fc49b13689e92a6d5b552b4ad66be35e24a3123155988ba50d3fbb4",
+          "wrong_value": "1edf60b8d31b18c47897e9e096508ff916977fee4d44156ececa61603e70fe0f",
+          "wrong_fuel": "1009a6b0c1d2415a26baf4fb2e38c2e85c8ca8f08190e4acfdcca933b79e4af0"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "bf5ede456b690e4a38ead5b2a74b524dd08d11bc85ac16ae4af588cbdf1460ad"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "d98aafe51827118248ea6ac9fde13dac61871b88611a2280d501de6d6e6a5d6b"
+          }
+        }
+      },
+      "1": {
+        "canonical_op": "i32_to_f32",
+        "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85",
+        "candidates": {
+          "positive": "9fcac8ca63ccbb82b161ac539eb0ff0d8633fa890b956980d913d8dd016313ce",
+          "wrong_value": "39e7511108abb0826b6decf3794b071dbf5257a0aa2b1caa84e6c09a12c545cc",
+          "wrong_fuel": "4c2657132395c3b16702f086ace6e986a5477ff729b38534455bb313c07a5895"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "bf5ede456b690e4a38ead5b2a74b524dd08d11bc85ac16ae4af588cbdf1460ad"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "d98aafe51827118248ea6ac9fde13dac61871b88611a2280d501de6d6e6a5d6b"
+          }
+        }
+      },
+      "2": {
+        "canonical_op": "f64_to_i64",
+        "actual_dispatch_sha256": "1ae1b178ca51a4f7f894823f141d2a528288e5b6d48b61895961e52591656112",
+        "candidates": {
+          "positive": "27365ab67be6a8ee915f92d9c2d8bd5152cbadafd4810d531a94597ab6eca064",
+          "wrong_value": "4382855bcf1171096430e3265e37dbd0290fb34db16009c9ffb61c163287908e",
+          "wrong_fuel": "e9e3451ed0dc40d56703183a4b4cc48c240c917f094d33bf04275920b67d14bc"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "60ba15f296fb394d40477effccdb19e14a9a5b8844cb215cc16e23bc4e7e7487"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "952c14056f1217253cc49ff68e86ba1f774696e88d3625e5cc37892d6e68ba84"
+          }
+        }
+      },
+      "3": {
+        "canonical_op": "i64_to_f64",
+        "actual_dispatch_sha256": "1ae1b178ca51a4f7f894823f141d2a528288e5b6d48b61895961e52591656112",
+        "candidates": {
+          "positive": "eac34cb61c4058a3d41456d12f0d7ad18225b60c31c645ba6123be4d646c7d56",
+          "wrong_value": "f70df87398dd4a7fc46b5892e7b48fb89ceaf472ccc58b79161523b7fa3fc6ff",
+          "wrong_fuel": "f448a675d593c6b3c7cb9f04f3de056e52c2974dd77b9d8c8142f4548fc661a6"
+        },
+        "results": {
+          "positive": {
+            "exit": 0,
+            "verified": 7,
+            "errors": 0,
+            "diagnostics": [],
+            "expected_diagnostic": null,
+            "log_sha256": "d60b12749bfab863a82c999f402053a54f20be737b2fcada613916611c077e8b"
+          },
+          "wrong_value": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "partial_slots(entry,x@)",
+              1
+            ],
+            "log_sha256": "60ba15f296fb394d40477effccdb19e14a9a5b8844cb215cc16e23bc4e7e7487"
+          },
+          "wrong_fuel": {
+            "exit": 1,
+            "verified": 6,
+            "errors": 1,
+            "diagnostics": [
+              "invariant not satisfied at end of loop body"
+            ],
+            "expected_diagnostic": [
+              "invariant not satisfied at end of loop body",
+              "rt.limits.fuel==entry_fuel-2",
+              1
+            ],
+            "log_sha256": "952c14056f1217253cc49ff68e86ba1f774696e88d3625e5cc37892d6e68ba84"
+          }
+        }
+      }
+    },
+    "source_hashes": {
+      "wasm_atomic_semantics.rs": "5d432d3b98f8d8c322a4281f612734039c3d9beabc3ef52c720d3cfe70276a81",
+      "wasm_table_state.rs": "8083d26497d31b937599e24d8329fe644664442dd617e4fa649951e239aa2925",
+      "wasm_indirect_calls.rs": "ec99207e8dd623c399a74028f06e6c2d5718f1981e6bfb4e05757fe7677a71c2",
+      "wasm_call_semantics.rs": "ac2e39d5781fa1335f9930402e435e6fbeb875ab1d811747fbd148b9f22170b7",
+      "wasm_memory_state.rs": "c2849fdd36c84fd0bd8ff88c5c612f3e21637e5a0e9f9f3fd2330e00c1be4ce1",
+      "wasm_semantics.rs": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+      "wasm_float_bits.rs": "283b458cf1fff509509b5b6724a9503a51b520aecf05e388b36c9e7bc9be371a"
+    },
+    "source_receipt_sha256": "8d119a2708413abf0fecf1ce66ebc94390bb96ac7b75ac38074582f587175a71",
+    "source_export": {
+      "exit": 0,
+      "verified": 307,
+      "errors": 0,
+      "log_sha256": "882324e6e7663fb65c881b4da560aff8d402da4873650cdc355c5f8f4a323b4d"
+    },
+    "source_artifacts": {
+      "float_bits_spec.vir": "5f633cd6f5f1ce3f541147634673cc77b8a6da923f225471cfe2a9cc5994ff47",
+      "libfloat_bits_spec.rlib": "6b8be20ffd75dff2409dd851e6f6a070289bd5d12e01224f3e9e2abf0abcdf74"
+    },
+    "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+  },
+  "ordinary": {
+    "exit": 0,
+    "cases": {
+      "ReadPayload": 216,
+      "RebuildFloat": 216,
+      "ReadDouble": 216,
+      "RebuildDouble": 216,
+      "PayloadAlias": 216
+    },
+    "total_cases": 1080,
+    "ordinary_tree_packages": [
+      "typed-float-consumer",
+      "igata-guest"
+    ],
+    "raw_and_typed_native_apis": true,
+    "ordinary_log_sha256": "31f93f1f053a9a699fca6360ae5083b342db7bccaa44769bb0cbc7c4daa761e6",
+    "ordinary_tree_sha256": "2414c1450ec583f59b7fda5ff3ff39884ea760555f57214429075e60744d317c",
+    "ordinary_generated_hashes": {
+      "src/part0.rs": "55a16dc69eaa8127de6ca5e4e122a5294de41763f5b41e35d6a86bf67e287a54",
+      "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+      "src/lib.rs": "83e99d968f7cb7d927b7c8e7e11cf5ecb10e822a924cd1a4f56d38421ae243f7",
+      "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+    },
+    "input_sha256": "281344498c930aab7cc7c5a05336f49df4e6bae0d5ac4dcd64086f7039cf1631",
+    "decoded_sha256": "81d1ba83d1a263d906d2d684a3d39b0833d0b20de68907bdbff3da8e73981158",
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "consumer_manifest_sha256": "1d421ebdc0338eb5e6c99183d4a764538614a779757f1fdc096da77dddad71ff",
+    "consumer_lock_sha256": "c64abc2b550e390668054ee393db1e6c9b28786d258e09719fb1355082db502c",
+    "consumer_source_sha256": "3c2f3c47092c4884eb2dcd84eca701deecc03a87d8ebb61a113d880348432c15"
+  },
+  "proof_receipt_sha256": "933519e006a22cdf61d9b3523ba8840f9c4d14c1759cf455a8a079d503af7b0f",
+  "ordinary_receipt_sha256": "eddb87c9e88d90eb4e2a53b2729fe44870ea5a64b97e48a4f1d4c4d32ef2db18",
+  "prepare_only": {
+    "status": "prepared_not_verified",
+    "evidence_sha256": "98c22030830eae11b28f1e3f3354192a68f74072650e81f49582291c4babcf50",
+    "exact_candidate_hash_match_to_actual": true
+  },
+  "unsupported": {
+    "exit": 2,
+    "receipt": {
+      "status": "unsupported_input",
+      "reason": "extra instruction or missing End",
+      "input_bytes": 40,
+      "input_sha256": "4ac8cd3ce9f604ee807ddd4c5457a3a458df761e6906a057255ad8138a1f6dfb",
+      "compiler_invoked": false,
+      "solver_invoked": false
+    },
+    "evidence_sha256": "be1dada8da585ee6aad4b4c71a25e9f0b0523e56bff7ab34322083477247f92a"
+  },
+  "scripts_and_fixtures": {
+    "check_ordinary_typed_float.py": "2b94f01b6e100e0c2ff5d5ea0c05bd8d7c90365adecee552528ad57b6b986e83",
+    "test_typed_float_wasm.py": "6571b2b1db6a2fd29349f188defebd66c7beaa3a900593f30abf6eba2e6ef4fb",
+    "typed_float_reinterpret.wasm.hex": "bc88dc6ff177fc015af915e2ea5d4636d1b30f6c9d29555d52c0205504b4949b",
+    "typed_float_unsupported.wasm.hex": "45fc2ef5db27d9e9a05c3a50c0dae27c04ac2a231c7e9cd64086676c8e905a61",
+    "typed_float_wasm.py": "171fe49d18aaa234f9d8e7faf124c31c648b9ec222f0926a428d57c287a52ef7",
+    "verify_typed_float.py": "9f122174a80482d00487866578ebfbfd4c470a1a34a9e8d314b23416570b922f"
+  },
+  "decoder_test_groups": 4,
+  "resource_guards": {
+    "proof": {
+      "sample_log_sha256": "a986a76e7320a63151471e9a2f0084c6fdd0efe8aa6390fdc7ce44699dc4ee2b",
+      "samples": 38,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4491112448,
+      "min_ram_avail": 8018497536,
+      "max_observed_scratch_bytes": 13834809
+    },
+    "ordinary": {
+      "sample_log_sha256": "972fee4044400cb358a167be6d094a307e09fc6928dc05001168323939a201aa",
+      "samples": 5,
+      "min_workspace_avail": 4510064640,
+      "min_tmp_avail": 4484984832,
+      "min_ram_avail": 8437219328,
+      "max_observed_scratch_bytes": 19856513
+    }
+  },
+  "scope_exclusions": [
+    "direct unary reinterpret narrow binary domain only; other instructions, memory, imports, noncanonical/padded encodings and arbitrary module layouts rejected, not generalized",
+    "native linkage/Instance/host polling refinement and compiler-wide correctness remain open"
+  ]
+}

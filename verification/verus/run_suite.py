@@ -18,6 +18,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 VERIFICATION = ROOT / 'verification'
+sys.path.insert(0, str(VERIFICATION))
 VERSION = '0.2026.12.27.fb52791'
 MIN_SOURCE_OBLIGATIONS = 161
 MIN_NEGATIVE_OBLIGATIONS = 61
@@ -34,6 +35,7 @@ ARTIFACTS = {
     'verify_compare_convert.py': ('compare-convert', 'compiler', 'check_ordinary_compare_convert.py', []),
     'verify_typed_scalar_demo.py': ('typed-scalar', 'compiler', 'check_ordinary_typed_scalar.py', []),
     'verify_typed_control_demo.py': ('typed-control', 'compiler', 'check_ordinary_typed_control.py', []),
+    'verify_typed_float_demo.py': ('typed-float', 'compiler', 'check_ordinary_typed_float.py', []),
     'verify_control.py': ('control', 'compiler', 'check_ordinary_control.py', ['--case', 'branch']),
     'verify_countdown.py': ('countdown', 'compiler', 'check_ordinary_control.py', ['--case', 'countdown']),
     'verify_global.py': ('global', 'compiler', 'check_ordinary_control.py', ['--case', 'global']),
@@ -56,6 +58,7 @@ ATTACHMENT_ENTRYPOINTS = {
     'verify_typed_scalar.py': 'verify_typed_scalar_demo.py',
     'verify_typed_control.py': 'verify_typed_control_demo.py',
     'verify_typed_store.py': 'verify_typed_store_demo.py',
+    'verify_typed_float.py': 'verify_typed_float_demo.py',
 }
 DEPENDENT_ARTIFACTS = {'verify_countdown_failure.py', 'verify_countdown_failure_frame.py', 'verify_typed_store_demo.py', 'verify_i32_extra.py'}
 SUMMARY = re.compile(r'verification results:: (\d+) verified, (\d+) errors')
@@ -486,6 +489,7 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_float_arithmetic.rs', 381, [(VERIFICATION / 'wasm_float_arithmetic_negative.rs', 10)]),
         (VERIFICATION / 'wasm_float_rounding_total.rs', 383, [(VERIFICATION / 'wasm_float_rounding_total_negative.rs', 9)]),
         (VERIFICATION / 'wasm_float_conversion.rs', 413, [(VERIFICATION / 'wasm_float_conversion_negative.rs', 10)]),
+        (VERIFICATION / 'wasm_simd_bytes.rs', 182, [(VERIFICATION / 'wasm_simd_bytes_negative.rs', 10), (VERIFICATION / 'wasm_simd_state_negative.rs', 5)]),
         (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
             (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
@@ -569,6 +573,14 @@ def proof_suite(args: argparse.Namespace) -> int:
                     ok = check_float_reinterpret_receipt(doc)
                     if not ok:
                         reason = 'exact independent float source or actual reinterpret controls mismatch'
+                elif case == 'typed-float':
+                    from verify_typed_float_demo import validate_controls
+                    try:
+                        validate_controls(json.loads((target/'unsupported-control.json').read_text()),
+                                          json.loads((target/'preparation-control.json').read_text()), doc)
+                    except (KeyError, ValueError, TypeError, OSError):
+                        ok = False
+                        reason = 'exact typed float proof/prepare/unsupported control mismatch'
                 elif case == 'optimizer-terminal':
                     ok = check_optimizer_terminal_receipt(doc)
                     if not ok:
@@ -939,6 +951,18 @@ def ordinary_suite(args: argparse.Namespace) -> int:
                           and doc['ordinary_tree_packages']==['float-reinterpret-consumer','igata-guest']
                           and doc['ordinary_generated_hashes']==proof['ordinary_generated_hashes']
                           and doc['raw_and_typed_native_apis'] is True and doc['nan_payload_and_signed_zero'] is True)
+                except (ValueError,TypeError,KeyError,OSError):
+                    ok=False
+            if ok and case == 'typed-float':
+                try:
+                    doc = json.loads(evidence.read_text())
+                    proof = json.loads((directory/'evidence.json').read_text())
+                    ok = (doc['exit']==0 and doc['total_cases']==1080
+                          and doc['cases']=={f['export']:216 for f in proof['functions']}
+                          and doc['ordinary_tree_packages']==['typed-float-consumer','igata-guest']
+                          and doc['ordinary_generated_hashes']==proof['ordinary_generated_hashes']
+                          and doc['input_sha256']==proof['input_sha256'] and doc['decoded_sha256']==proof['decoded_sha256']
+                          and doc['raw_and_typed_native_apis'] is True)
                 except (ValueError,TypeError,KeyError,OSError):
                     ok=False
             receipt['cases'][case] = {'status': 'pass' if ok else 'fail', 'exit': code,

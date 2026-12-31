@@ -1,0 +1,276 @@
+{
+  "status": "verified_actual_generated_resource_fixture_matrix",
+  "scope": "Existing exact Wasm fixtures and Rust drivers. Exact three-profile engine-free native trace equivalence for fuel, depth, stack, prior committed writes and result. Separate fixed aggregate continuation stack pressure boundaries under panic=abort. Not whole profile or native scheduler/host proof.",
+  "compiler_source_revision": "074f26c4c60d3417d502a96dc2abee67a41b585118917f475de26727f06acb29",
+  "main_source_identity_revision": "ce0b81a2f6467a3c430aecc81ee373fde58977922ced2380839e49d4b800b24d",
+  "compiler_inputs_ls_tree_sha256": "1773d8dbac5cb4cac403d6887b057355f038895c24200f46fe84842f32bc1b98",
+  "compiler_sha256": "01355ae4faac69218fc1489a3c8d430740a1947b8f6e491db586d417dd8f36c9",
+  "toolchain": "Linux x86_64 Rust/Cargo 1.101.0, rustc 4fe83d837, mold 3.1.0, offline, jobs1, dev debug0, incremental0",
+  "replay_script_sha256": "8f0e2b01a33f50403b1c4a58db16535613c1699742967af50c5304424d00c572",
+  "compared_trace_records_per_profile": 12030,
+  "profile_runs": 3,
+  "trace_records_total": 36090,
+  "trace_identical": true,
+  "continuation_assertions": "Exact tests/fixtures/continuation_limits.in, panic=abort: suspended 8-slot producer and activation headers, 12/13/14 and 15/16 caps, 4/5 allocation and 3/4 bind caps, scratch regrow 16/17 and depth0/1.",
+  "cases": {
+    "profiled": {
+      "case": "profiled",
+      "status": "actual_pass",
+      "source_file": "tests/leaf.rs",
+      "source_file_sha256": "3f695bf7946f6413cecf6111b8a1373b557fcaeebc5aed9202985aea11406f7d",
+      "input_wat_sha256": "fdf31a1bd61af49f024a9cdee5cc70aeaf2920d8e0ed6ff52d23a94fb38cf162",
+      "driver_sha256": "2eb48d47dd50c966383a3c1da7d6920ff98f183817c36230ea4a93219bef6a54",
+      "generation_flags": [
+        "--split",
+        "1",
+        "--split-crates",
+        "1",
+        "--profile-funcs"
+      ],
+      "packages": [
+        "igata-guest"
+      ],
+      "generated_tree": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.lock": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "fb70f1e4334c43718ad72191b4475968fd0ebd8410e3987f3057107ce6607e4e",
+        "src/main.rs": "2eb48d47dd50c966383a3c1da7d6920ff98f183817c36230ea4a93219bef6a54",
+        "src/part0.rs": "96ff610fb7fa47f7f431f110cebbb7064f648b4152f01fcc13356df7639efa23",
+        "src/part1.rs": "50f53ae50c6f6e1c5eefa4c5f8abb0a0cb6f686d4a51897f17324643b1bf6414",
+        "src/part2.rs": "8072113f3792f36bcbb593571e818b439217da2f9aa43b993251d6f204eaee25",
+        "src/part3.rs": "8ccb29b91161e43c5d83e0bd9cf7a4f6bc67932e6cc6d49b699e5b61dd14e156",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "ordinary_stdout_sha256": "6232b25ffa9028cb5804c8301edfa8a18a8e9b2c54926c191fe9d55977112b69",
+      "ordinary_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_rows": 12030,
+      "trace_counts": {
+        "write Err(FuelExhausted)": 13,
+        "write Err(StackOverflow)": 7,
+        "count Err(FuelExhausted)": 3730,
+        "count Err(StackOverflow)": 7492,
+        "write Ok(())": 2,
+        "count Ok(130)": 786
+      },
+      "panic_override": {},
+      "exits": {
+        "generate": 0,
+        "lock": 0,
+        "metadata": 0,
+        "ordinary": 0
+      },
+      "raw_case_receipt_sha256": "4a45dcafbeffc8e223f2c29e48acd9da1faa4c99c6fc9d04925559c245acec96",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 2.5172968719998607,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4476203008,
+        "min_ram_available": 8393695232,
+        "max_scratch_bytes": 7831552
+      }
+    },
+    "default": {
+      "case": "default",
+      "status": "actual_pass",
+      "source_file": "tests/leaf.rs",
+      "source_file_sha256": "3f695bf7946f6413cecf6111b8a1373b557fcaeebc5aed9202985aea11406f7d",
+      "input_wat_sha256": "fdf31a1bd61af49f024a9cdee5cc70aeaf2920d8e0ed6ff52d23a94fb38cf162",
+      "driver_sha256": "2eb48d47dd50c966383a3c1da7d6920ff98f183817c36230ea4a93219bef6a54",
+      "generation_flags": [
+        "--split",
+        "1",
+        "--split-crates",
+        "1"
+      ],
+      "packages": [
+        "igata-guest"
+      ],
+      "generated_tree": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.lock": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "a20c41a7e0ebe2eef27f1cc1cf630eb7394e467a1f75804d394b176bdfd8fa36",
+        "src/main.rs": "2eb48d47dd50c966383a3c1da7d6920ff98f183817c36230ea4a93219bef6a54",
+        "src/part0.rs": "73940bb54214a978ae5161ad7fa803aa758f5bdda02094399b9946cc8324af89",
+        "src/part1.rs": "6e278105e4ef761ed4673697023dfde67c2235b067b514156cbd9c9e7280ec4a",
+        "src/part2.rs": "57e425bc3d777279247a43ff3f99412f4ec4cd0ed8514b583c18787ebed1c6f8",
+        "src/part3.rs": "133ed977a44aefc5f7666e4cd15427b356030923083149451bbbbbf318a4de44",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "ordinary_stdout_sha256": "6232b25ffa9028cb5804c8301edfa8a18a8e9b2c54926c191fe9d55977112b69",
+      "ordinary_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_rows": 12030,
+      "trace_counts": {
+        "write Err(FuelExhausted)": 13,
+        "write Err(StackOverflow)": 7,
+        "count Err(FuelExhausted)": 3730,
+        "count Err(StackOverflow)": 7492,
+        "write Ok(())": 2,
+        "count Ok(130)": 786
+      },
+      "panic_override": {},
+      "exits": {
+        "generate": 0,
+        "lock": 0,
+        "metadata": 0,
+        "ordinary": 0
+      },
+      "raw_case_receipt_sha256": "4da7c428de2a0b55a7c8c99100b452b76c1d708c303d3dcc74876bcd1792c1d5",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 2.014947134000977,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4468314112,
+        "min_ram_available": 8307232768,
+        "max_scratch_bytes": 7880704
+      }
+    },
+    "split4": {
+      "case": "split4",
+      "status": "actual_pass",
+      "source_file": "tests/leaf.rs",
+      "source_file_sha256": "3f695bf7946f6413cecf6111b8a1373b557fcaeebc5aed9202985aea11406f7d",
+      "input_wat_sha256": "fdf31a1bd61af49f024a9cdee5cc70aeaf2920d8e0ed6ff52d23a94fb38cf162",
+      "driver_sha256": "2eb48d47dd50c966383a3c1da7d6920ff98f183817c36230ea4a93219bef6a54",
+      "generation_flags": [
+        "--split",
+        "1",
+        "--split-crates",
+        "4"
+      ],
+      "packages": [
+        "igata-group0",
+        "igata-group1",
+        "igata-group2",
+        "igata-group3",
+        "igata-guest",
+        "igata-support"
+      ],
+      "generated_tree": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.lock": "ea41229f1d68c2fb4b5d0d18bd4dff14b43ef810bd113cbc5adfd21abe54bd14",
+        "Cargo.toml": "9f85868d1e6c9d62b04c96e8de43eb1d8904e8bd4c776b2b58fb0ee24fecbe4a",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/group0/Cargo.toml": "7b9b68dd39d9d8334ede651e14a977b8df43367cb94b4143b05d961742e1d406",
+        "src/group0.rs": "bc632af7089e831bcfcb792604aba564915f7c18722dae913ae69f1652433430",
+        "src/group1/Cargo.toml": "2852bbc4e75d993cf53ebcb94fcf9d37b43be686f1723b9f0666c6488bfbea55",
+        "src/group1.rs": "e230e8ddbf5e72ac143d541d7e66353dac81f556e9abe8995929f75358e31092",
+        "src/group2/Cargo.toml": "4740c5d0ebc36696a16017471b24215c9e6c07327f1b7b9d1c21a65858e0c6a1",
+        "src/group2.rs": "9b2d0b528f1a5513b0cda187655a859f1908b807a6dc0a7a5e08f70450e89e39",
+        "src/group3/Cargo.toml": "64741055ecd22349f86625dced077430cf5019c9b3fc0542088b96a3d32b82de",
+        "src/group3.rs": "f4ba14f7b58fb0b5f435f6f41200be44831a744f788e780834db738b7e190d66",
+        "src/lib.rs": "13b01cc3b7d708454f158b1dcae21d07d2a5c5558d23f21b5730b23e1f6535c1",
+        "src/main.rs": "2eb48d47dd50c966383a3c1da7d6920ff98f183817c36230ea4a93219bef6a54",
+        "src/part0.rs": "707b585cdd299bfe68ae631488fb38b620349f1f38d60dc15cb44311bc012b4e",
+        "src/part1.rs": "2913c34f09dbfaf54dd15c7ac41e8fffcdd2b3f7eeed0e6685c08a743b8c1fc4",
+        "src/part2.rs": "57e425bc3d777279247a43ff3f99412f4ec4cd0ed8514b583c18787ebed1c6f8",
+        "src/part3.rs": "133ed977a44aefc5f7666e4cd15427b356030923083149451bbbbbf318a4de44",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/support/Cargo.toml": "0fdfc7ae7dfe4b90ae7961850da447a22d93c8ffda799899726319602305c5d3",
+        "src/support.rs": "24c7becfc712215fe31225b9616a0b659506603049a5179c5d0e689371a77662",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "ordinary_stdout_sha256": "6232b25ffa9028cb5804c8301edfa8a18a8e9b2c54926c191fe9d55977112b69",
+      "ordinary_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_rows": 12030,
+      "trace_counts": {
+        "write Err(FuelExhausted)": 13,
+        "write Err(StackOverflow)": 7,
+        "count Err(FuelExhausted)": 3730,
+        "count Err(StackOverflow)": 7492,
+        "write Ok(())": 2,
+        "count Ok(130)": 786
+      },
+      "panic_override": {},
+      "exits": {
+        "generate": 0,
+        "lock": 0,
+        "metadata": 0,
+        "ordinary": 0
+      },
+      "raw_case_receipt_sha256": "f2cd204fec42943a0842d192d8b53c6fd597fc36c9a507cd3da9d5c8a45534bc",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 2.0164095369982533,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4460064768,
+        "min_ram_available": 8290959360,
+        "max_scratch_bytes": 8241152
+      }
+    },
+    "continuation": {
+      "case": "continuation",
+      "status": "actual_pass",
+      "source_file": "tests/guests/continuation_limits.wat",
+      "source_file_sha256": "2ad55039ccafdafc5afce94608def5d7680fd673f631a5130064d6208a8dd721",
+      "input_wat_sha256": "2ad55039ccafdafc5afce94608def5d7680fd673f631a5130064d6208a8dd721",
+      "driver_sha256": "1e5e39c8c3733a339d77c59cb86537ac399240d526e0112f7a492b260660d4f0",
+      "generation_flags": [],
+      "packages": [
+        "igata-guest"
+      ],
+      "generated_tree": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.lock": "549d3ecc67cebee0c4105049afe2c3148d7f5dd7adbfcfe4856839749a0f8578",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "0b7fd38f15c43578bad49bfd46d707a44c446ad40bd892d1df06a1bce32bcdb2",
+        "src/main.rs": "1e5e39c8c3733a339d77c59cb86537ac399240d526e0112f7a492b260660d4f0",
+        "src/part0.rs": "7d6d51c70a6c98acc5e31b6ebfeb9d0fc162fffddbfb9cdf8d1ef58ce85faafe",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "0d641a9b880cb2fdff605200c4e6640eaf7310927e9a8344b14e0644faf63653"
+      },
+      "ordinary_stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "ordinary_stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "trace_rows": 0,
+      "trace_counts": {},
+      "panic_override": {
+        "CARGO_PROFILE_DEV_PANIC": "abort"
+      },
+      "exits": {
+        "generate": 0,
+        "lock": 0,
+        "metadata": 0,
+        "ordinary": 0
+      },
+      "raw_case_receipt_sha256": "26ceec646fc91a3e0543a6fa3825917045a7b8ad3ffa0d1f11832b1dca318287",
+      "guard": {
+        "exit": 0,
+        "expected_exit": 0,
+        "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+        "guard_reason": null,
+        "elapsed_seconds": 2.0141400690008595,
+        "min_workspace_free": 4510064640,
+        "min_tmp_free": 4452839424,
+        "min_ram_available": 8247578624,
+        "max_scratch_bytes": 7016448
+      }
+    }
+  }
+}
