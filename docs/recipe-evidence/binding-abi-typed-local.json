@@ -1,0 +1,483 @@
+{
+  "status": "verified_actual_typed_callback_fixture",
+  "scope": "Admitted C int(void) and int(int) function-table slot wrappers. Actual direct/typedef/nullable C guest and installed host callbacks; array data pointer/RAII and wrong/invalid slots; unadmitted qualifiers and complex callback shapes remain metadata-only. General callable signatures, native C++ ownership, aggregate passing, arbitrary lifetime/slot identity not proved.",
+  "base_local_revision": "4a46e3ef75e3155e29cccd339783a4b7c3cf73702e2d7d9bf21f2c78dd19a38e",
+  "base_tree": "69a685f5ebbc7beb890bebf4394cb6f090885c8966308b9e988785ca83253e12",
+  "tested_compiler_local_revision": "611ac5bbb2ac7c6eb39e382db68a9971f06a4a8f87f0b3bbab6f88d885fa7d56",
+  "tested_compiler_tree": "88104a41cb8944afe3a844f9b38e4501c3281cee677c24b8ef155c24b9b10833",
+  "compiler_source_sha256": "f81cbfe17b87e32b23714f19aa72963a405cf61706973135d660f62d4a89e2e1",
+  "compiler_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+  "compiler_bytes": 8240328,
+  "previous_compiler_sha256": "2f65be8373960520019b9b349af510d4f021575723b09f5593fdb2e5864bb64b",
+  "cargo_lock_sha256": "43b2860804ca3b0273ff1d2bce1214744e194b2d0cb4e7a5d15dd6795c979737",
+  "toolchain": [
+    "rustc 1.101.0 (4fe83d837 2026-12-22)",
+    "binary: rustc",
+    "commit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25",
+    "commit-date: 2026-12-22",
+    "host: x86_64-unknown-linux-gnu",
+    "release: 1.101.0",
+    "LLVM version: 23.1.8",
+    "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "mold 3.1.0 (8293c8b8f50c0fddb35cfb02ec1af445732841c0; compatible with GNU ld)"
+  ],
+  "fixture_files_sha256": {
+    "abi.c": "9ccafff9308596879d51c2b5530587279a34180803f5ed711412c057a1ffb822",
+    "abi.h": "fcce279cf031d43bda93bd3f1c6eda722aaa5f467ee8538a36986b1b02c6188f",
+    "igata.lock": "01861ad6354d04db9bb168e7f3ce804c3a967eab04e19ba49e9d26c30a2ebaec",
+    "igata.toml": "45cc7426786c43c62c4349d9f9b7aca16ddff9b1615a913f85b0a71fb1d6d7e5",
+    "smoke.rs": "1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce"
+  },
+  "generated_files_sha256": {
+    "api.json": "a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6",
+    "bindings.rs": "07033bc142c2f3255138963e3f254561f3c9e29eef567f7068dcca66c674d0ef",
+    "crate/.igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "crate/Cargo.lock": "57a0160aae9f1456795d9cd338999fa58c11887a9fd2009c1e58e0661ecb89ef",
+    "crate/Cargo.toml": "374d21b34f93f457ed580bc0449930cf9745ceb911098062ad099f6b3413055f",
+    "crate/LICENSE-IGATA": "d8038145848be6c16ccb477c74171a9fd1e6fc49af2146e3e06e2b572cb206dd",
+    "crate/api.json": "a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6",
+    "crate/bom.cdx.json": "a7e7c2abc2b4e2083b9a7da0dea3c123957143287dcbe0f34fe72fa880b2d7c3",
+    "crate/igata.lock": "01861ad6354d04db9bb168e7f3ce804c3a967eab04e19ba49e9d26c30a2ebaec",
+    "crate/src/bindings.rs": "07033bc142c2f3255138963e3f254561f3c9e29eef567f7068dcca66c674d0ef",
+    "crate/src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+    "crate/src/data.bin": "79a00a51a2f4d9cc7df0ae840ac6feab32ef4a157e1e02fd9d6c4dc1cca3d1c2",
+    "crate/src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+    "crate/src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+    "crate/src/lib.rs": "b4b6e0001b6bd4f8a2006270d346aead4963ad60b7d4fbbd42b3e15cce1ae720",
+    "crate/src/part0.rs": "70f847df3204247bf845705cab2191bb058c8ad84c6c8ab8ec4119625b817daf",
+    "crate/src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+    "crate/src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+    "crate/src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+    "crate/tests/recipe_0.rs": "1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce",
+    "guest.wasm": "37e9987c6868a8f5916417d010b2cd5b362e89bedc5202c53507cda55c7682a4"
+  },
+  "package_sha256": "270a26f1ac17f8388568a50002d2f495845b2aed078e250e43525e24fe027dc1",
+  "package_members": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "Cargo.toml.orig",
+    "LICENSE-IGATA",
+    "api.json",
+    "bom.cdx.json",
+    "igata.lock",
+    "src/bindings.rs",
+    "src/component_state.rs",
+    "src/data.bin",
+    "src/fibers.rs",
+    "src/gc.rs",
+    "src/lib.rs",
+    "src/part0.rs",
+    "src/runtime.rs",
+    "src/threads.rs",
+    "src/wasi.rs",
+    "tests/recipe_0.rs"
+  ],
+  "api_sha256": "a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6",
+  "wasm_sha256": "37e9987c6868a8f5916417d010b2cd5b362e89bedc5202c53507cda55c7682a4",
+  "actual_tests": {
+    "passed": 2,
+    "failed": 0
+  },
+  "ast_unit_tests": {
+    "passed": 13,
+    "failed": 0
+  },
+  "compile_failures": {
+    "data_as_slot": "E0308",
+    "slot_as_data": "E0599",
+    "wrong_signature": "E0308"
+  },
+  "legacy_compatibility": {
+    "add": {
+      "entire_crate_byte_identical": true,
+      "api_sha256": "c549334bccd5184913343b52f39a0f150a127be566badab8143d68b05db57513",
+      "crate_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "8200ea14abc5382918a6ccf58a60ccf2ef5401ef2a29dc74fbb783b0d94ad8f6",
+        "LICENSE-IGATA": "d8038145848be6c16ccb477c74171a9fd1e6fc49af2146e3e06e2b572cb206dd",
+        "api.json": "c549334bccd5184913343b52f39a0f150a127be566badab8143d68b05db57513",
+        "bom.cdx.json": "dab0fa8a371ee263f662a635b0a39ea06b663a62f96868a999ea4d6cd07717f2",
+        "igata.lock": "1eeb6e1d4c4495679d2cd6a6d8efd7e63860359da7edfb2d7c56334f7dfe47b1",
+        "src/bindings.rs": "ad572bf0ce0cd73ce9597ed7fab20a77c9ba71706a1d2b7b20a3f0383a1c00ec",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "363157b8a9fef6cabf3133934dba7f6b7db987a2b0f3c25f15d120045266f832",
+        "src/part0.rs": "c2a5844eab44bdafd2c5553497cbd5d2e43e28e23f6a1522c46adeb282fd5a74",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+        "tests/recipe_0.rs": "404415673d8da171351fbe94990d4b00a1a43ae04dd09853fde6c75b30b39d0f"
+      }
+    },
+    "handles": {
+      "entire_crate_byte_identical": true,
+      "api_sha256": "a6565718afc6aaf2193514eaa9225be2d8ffec13206ef1b8c3bde00642458fd1",
+      "crate_sha256": {
+        ".igata-generated": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+        "Cargo.toml": "0e3b6ea8b6594117c19d0d5b5420cbea545ea64a87e4d7b7d8b8564b6278b7e3",
+        "LICENSE-IGATA": "d8038145848be6c16ccb477c74171a9fd1e6fc49af2146e3e06e2b572cb206dd",
+        "api.json": "a6565718afc6aaf2193514eaa9225be2d8ffec13206ef1b8c3bde00642458fd1",
+        "bom.cdx.json": "95dc16b5da6065c9a986bada9006a24b898114f1b98f7d1ff7fba2e593be8fab",
+        "igata.lock": "f1a1aef22e4ff0e3d215bfc77c0d8fa59204ad0e87e9613a399353cf818826e8",
+        "src/bindings.rs": "493c131b0baff76b187d4f6180f1b99c3e3c3da341e8a9e2de990d14e8450204",
+        "src/component_state.rs": "275544b348d82f9e50355d4e3edc57c10c78f3dbccf9099d1e258045d1e1843a",
+        "src/fibers.rs": "1e90c1d37f111fd756ae9bb9507a95555b5a81e0f6b2645f8782f836575b0d78",
+        "src/gc.rs": "0c26b26b7f972f94eb51c6fce2431436dc64bda1dfd4b123f5af4b37df5f8371",
+        "src/lib.rs": "06cc64e88069129d6bfec7b6ea9a3dcf5138a31698593247bcdabae492cd6bab",
+        "src/part0.rs": "17b62e4eeb63e0e2c3c3d7884bce719cd35d57515d67ab18cd9cb9d7ae74376d",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "src/threads.rs": "6a26b9aed2544c4ab2f45e95a3eac51389822b149675a68f36af1953c8917eac",
+        "src/wasi.rs": "b9b34d5ecd3ead719fbf8fb540435d31583aa1c63f0c2f63d5dc16b7f4ab0823",
+        "tests/recipe_0.rs": "9aa87fc36fa47521d3a301b6f19978aa73b25b5b749abedb18ba62cc89da5362"
+      }
+    }
+  },
+  "stages": {
+    "callback_api_drift": {
+      "log_sha256": "32f5062753554aeede313e8b24e1d48c1dcb2d5d09d5257e2c74327b6f4e3570",
+      "exit": 1,
+      "expected_exit": 1,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5113844920015254,
+      "min_workspace_free": 4520423424,
+      "min_tmp_free": 4842606592,
+      "min_ram_available": 9258496000,
+      "max_scratch_bytes": 180551680
+    },
+    "checkout": {
+      "log_sha256": "b930e3d3c24bd037c2b0211ecd781d8588f9ffae408e42a2f379fd5b0329c97f",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5071066439995775,
+      "min_workspace_free": 4520730624,
+      "min_tmp_free": 5010681856,
+      "min_ram_available": 9434836992,
+      "max_scratch_bytes": 12476416
+    },
+    "compat-add-new": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5137463200007915,
+      "min_workspace_free": 4520337408,
+      "min_tmp_free": 4831563776,
+      "min_ram_available": 8649392128,
+      "max_scratch_bytes": 191594496
+    },
+    "compat-add-old": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5127738470000622,
+      "min_workspace_free": 4520341504,
+      "min_tmp_free": 4831805440,
+      "min_ram_available": 8677113856,
+      "max_scratch_bytes": 191352832
+    },
+    "compat-handles-new": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5142894649998198,
+      "min_workspace_free": 4520329216,
+      "min_tmp_free": 4831039488,
+      "min_ram_available": 8637108224,
+      "max_scratch_bytes": 192118784
+    },
+    "compat-handles-old": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5169452090012783,
+      "min_workspace_free": 4520333312,
+      "min_tmp_free": 4831281152,
+      "min_ram_available": 8635600896,
+      "max_scratch_bytes": 191877120
+    },
+    "compiler-corrected": {
+      "log_sha256": "fb55ac7f0088fc28ea5156d28c935b0b9e6ba0614e4938d8171879bc1c1c7d12",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 68.41425911100123,
+      "min_workspace_free": 4520513536,
+      "min_tmp_free": 4831596544,
+      "min_ram_available": 8440979456,
+      "max_scratch_bytes": 191561728
+    },
+    "compiler": {
+      "log_sha256": "d8e09f6c4fa2939159e8196288245021bbd642a0e4eb94869d3342e8f3193243",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 120.54002902999855,
+      "min_workspace_free": 4520607744,
+      "min_tmp_free": 4848205824,
+      "min_ram_available": 8417837056,
+      "max_scratch_bytes": 174948352
+    },
+    "final_locked_rebuild": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5132612430006702,
+      "min_workspace_free": 4520325120,
+      "min_tmp_free": 4831039488,
+      "min_ram_available": 8643375104,
+      "max_scratch_bytes": 192118784
+    },
+    "negative-data-as-slot": {
+      "log_sha256": "5bacc7b7cd974ea7ca6ecda3c479e59df7d97fb14e78f933fee5e261f9bf53bd",
+      "exit": 101,
+      "expected_exit": 101,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 1.0184862820005947,
+      "min_workspace_free": 4520361984,
+      "min_tmp_free": 4832092160,
+      "min_ram_available": 8696766464,
+      "max_scratch_bytes": 191066112
+    },
+    "negative-slot-as-data": {
+      "log_sha256": "0a7c06ccd7d70a0034370a209a5e0794728a3d5e3cecd1e480bde7ecf36d71c7",
+      "exit": 101,
+      "expected_exit": 101,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5120215639999515,
+      "min_workspace_free": 4520353792,
+      "min_tmp_free": 4832092160,
+      "min_ram_available": 8697655296,
+      "max_scratch_bytes": 191066112
+    },
+    "negative-wrong-signature": {
+      "log_sha256": "24726b22035a7b9ba9f214d5302cbfab19967e113c1cd16bff40b44b8ad59946",
+      "exit": 101,
+      "expected_exit": 101,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5109557519990631,
+      "min_workspace_free": 4520345600,
+      "min_tmp_free": 4832088064,
+      "min_ram_available": 8681226240,
+      "max_scratch_bytes": 191070208
+    },
+    "old_bindgen": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5115991040001973,
+      "min_workspace_free": 4520431616,
+      "min_tmp_free": 4842610688,
+      "min_ram_available": 9267519488,
+      "max_scratch_bytes": 180547584
+    },
+    "old_lock_reject": {
+      "log_sha256": "681a199e13fd2ec1d9694b48642da26d9cb9a6234fc2472d74a1c29eab1a6788",
+      "exit": 1,
+      "expected_exit": 1,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5164852870002505,
+      "min_workspace_free": 4520415232,
+      "min_tmp_free": 4842602496,
+      "min_ram_available": 9249140736,
+      "max_scratch_bytes": 180555776
+    },
+    "reviewed_build": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5129587239989633,
+      "min_workspace_free": 4520402944,
+      "min_tmp_free": 4842319872,
+      "min_ram_available": 9245655040,
+      "max_scratch_bytes": 180838400
+    },
+    "reviewed_package": {
+      "log_sha256": "71da1f403ffee302ffafbb4a6eaba71d0a1a3ca2fd89c49baa630e7a0b12311d",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 2.0258108639991406,
+      "min_workspace_free": 4520370176,
+      "min_tmp_free": 4828811264,
+      "min_ram_available": 8803909632,
+      "max_scratch_bytes": 193290240
+    },
+    "reviewed_test": {
+      "log_sha256": "c55819b47b5f6618404c0323ead33e0c986036e734f07ba7c9bde5a481662858",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 3.0354555169997184,
+      "min_workspace_free": 4520394752,
+      "min_tmp_free": 4832899072,
+      "min_ram_available": 9060933632,
+      "max_scratch_bytes": 190259200
+    },
+    "typed_stale_lock_reject": {
+      "log_sha256": "a83d20ffcfa624383b3445c80fb99e9214b3de85681cffecaf7a1dce5ad1605f",
+      "exit": 1,
+      "expected_exit": 1,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5141192009996303,
+      "min_workspace_free": 4520407040,
+      "min_tmp_free": 4842602496,
+      "min_ram_available": 9246826496,
+      "max_scratch_bytes": 180555776
+    },
+    "unit-corrected-compile": {
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 1.0220988000000943,
+      "min_workspace_free": 4520509440,
+      "min_tmp_free": 4842668032,
+      "min_ram_available": 9142816768,
+      "max_scratch_bytes": 180490240
+    },
+    "unit-corrected-test": {
+      "log_sha256": "b3b79d228e479c822c297d677404217b4d46eea851cd73b916d88886ec35f64f",
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 0.5203055340007268,
+      "min_workspace_free": 4520501248,
+      "min_tmp_free": 4842668032,
+      "min_ram_available": 9160044544,
+      "max_scratch_bytes": 180490240
+    }
+  },
+  "negative_source_sha256": {
+    "data-as-slot.rs": "ef9ee1ef467d893799dec7ad55e53c3427478a809f071e9e5914032886db863c",
+    "slot-as-data.rs": "df864fe9a7cd5105d84bae8e56de5805ebfc5dbf79f4e03fe5be21ee5d392af6",
+    "wrong-signature.rs": "6f78152ad4ba982252b4c50ea33c5b172e2f0113b949de9d422fc6d2de92c3ad"
+  },
+  "strengthened_gate_actual": {
+    "status": "verified_actual_generated_binding_fixture",
+    "case": "recipe",
+    "revision": "4a46e3ef75e3155e29cccd339783a4b7c3cf73702e2d7d9bf21f2c78dd19a38e",
+    "compiler_sha256": "5f2a68f1b28e308f9def113b1bc53bf42b19a487e9f921fac42c4cfd34679cf0",
+    "stages": {
+      "build": {
+        "exit": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "args": [
+          "build",
+          "igata.toml",
+          "--locked"
+        ]
+      },
+      "test": {
+        "exit": 0,
+        "log_sha256": "43cbaa783a218e10c67be6cb55b2e58b1571b0a24e640dab1dae1e0df88f7d26",
+        "args": [
+          "test",
+          "igata.toml",
+          "--locked"
+        ]
+      },
+      "package": {
+        "exit": 0,
+        "log_sha256": "81b19b692311feff6f874752e97cd8766cd161c78443d16cdfb8461031d25655",
+        "args": [
+          "package",
+          "igata.toml",
+          "--locked"
+        ]
+      },
+      "data-as-slot": {
+        "exit": 101,
+        "log_sha256": "944054c40c7cc26fe10157af10846222f4e251596cbc5475f973835f0d10fb2e",
+        "source_sha256": "ef9ee1ef467d893799dec7ad55e53c3427478a809f071e9e5914032886db863c"
+      },
+      "slot-as-data": {
+        "exit": 101,
+        "log_sha256": "3abdb5412bfee5ac7423e34311e81aad925ce64e9a061831fc89742aacd32be6",
+        "source_sha256": "df864fe9a7cd5105d84bae8e56de5805ebfc5dbf79f4e03fe5be21ee5d392af6"
+      },
+      "wrong-signature": {
+        "exit": 101,
+        "log_sha256": "fc6fe5cb99c98477ceb0f6c7bc27bcc8a8fe572b66d37c7946c83658f45f458d",
+        "source_sha256": "6f78152ad4ba982252b4c50ea33c5b172e2f0113b949de9d422fc6d2de92c3ad"
+      }
+    },
+    "source_sha256": {
+      "abi.c": "9ccafff9308596879d51c2b5530587279a34180803f5ed711412c057a1ffb822",
+      "abi.h": "fcce279cf031d43bda93bd3f1c6eda722aaa5f467ee8538a36986b1b02c6188f",
+      "smoke.rs": "1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce",
+      "igata.toml": "45cc7426786c43c62c4349d9f9b7aca16ddff9b1615a913f85b0a71fb1d6d7e5"
+    },
+    "lock_origin": "committed",
+    "actual_test": {
+      "passed": 2,
+      "failed": 0
+    },
+    "lock_sha256": "01861ad6354d04db9bb168e7f3ce804c3a967eab04e19ba49e9d26c30a2ebaec",
+    "lock_content": "{\n  \"api_sha256\": \"a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6\",\n  \"format\": 2,\n  \"git\": null,\n  \"igata\": \"0.1.0\",\n  \"inputs\": {\n    \"recipe/smoke.rs\": \"1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce\",\n    \"source/abi.c\": \"9ccafff9308596879d51c2b5530587279a34180803f5ed711412c057a1ffb822\",\n    \"source/abi.h\": \"fcce279cf031d43bda93bd3f1c6eda722aaa5f467ee8538a36986b1b02c6188f\"\n  },\n  \"recipe_sha256\": \"45cc7426786c43c62c4349d9f9b7aca16ddff9b1615a913f85b0a71fb1d6d7e5\",\n  \"revision\": null,\n  \"tool\": \"clang 23.1.6\",\n  \"wasm_sha256\": \"37e9987c6868a8f5916417d010b2cd5b362e89bedc5202c53507cda55c7682a4\"\n}\n",
+    "wasm_sha256": "37e9987c6868a8f5916417d010b2cd5b362e89bedc5202c53507cda55c7682a4",
+    "api_sha256": "a94e08f75d536c6e0fc0f9948cfcb33a92775b30fe334a94c18ef40a9a5c45e6",
+    "package_sha256": "270a26f1ac17f8388568a50002d2f495845b2aed078e250e43525e24fe027dc1",
+    "package_members": [
+      "Cargo.lock",
+      "Cargo.toml",
+      "Cargo.toml.orig",
+      "LICENSE-IGATA",
+      "api.json",
+      "bom.cdx.json",
+      "igata.lock",
+      "src/bindings.rs",
+      "src/component_state.rs",
+      "src/data.bin",
+      "src/fibers.rs",
+      "src/gc.rs",
+      "src/lib.rs",
+      "src/part0.rs",
+      "src/runtime.rs",
+      "src/threads.rs",
+      "src/wasi.rs",
+      "tests/recipe_0.rs"
+    ],
+    "scope": "small generated C ABI wrappers with explicit aggregate shim, nullable data and function pointers, bytes/strings/RAII, typed i32 and i32-to-i32 function-table slots, array data pointer, three exact compile-fail controls; general signatures/aggregate values/native C++ ABI not claimed",
+    "revision_note": "Original integration HEAD was the parent tree; actual script and fixture tested the staged verified migration, identified by file digests.",
+    "runner_sha256": "36717aa972cebc5534440626d52345775d60c799bee7c33228090e4ffb0863c8",
+    "resource": {
+      "exit": 0,
+      "expected_exit": 0,
+      "scope": "owned job directory physical du; sampled filesystem and MemAvailable, not cgroup aggregate",
+      "guard_reason": null,
+      "elapsed_seconds": 4.565920340000957,
+      "min_workspace_free": 4511420416,
+      "min_tmp_free": 4820463616,
+      "min_ram_available": 8961302528,
+      "max_scratch_bytes": 202694656
+    }
+  }
+}

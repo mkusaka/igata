@@ -145,12 +145,104 @@ fn cast_enum_initializer(field: &Value) -> Option<&str> {
     (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(value)
 }
 
+// These are function-table slot ABIs, not byte offsets. Admit only the
+// i32 Wasm callback signatures already implemented by TableCallbackType.
+// Do not infer a native callable pointer or a data pointer from raw C syntax.
+fn callback_ty(c: &str) -> Option<&'static str> {
+    let (result, params) = c.trim().split_once("(*)")?;
+    let integer = |s: &str| matches!(s.trim(), "int" | "signed int" | "unsigned" | "unsigned int");
+    if !integer(result) {
+        return None;
+    }
+    let params = params.trim().strip_prefix('(')?.strip_suffix(')')?.trim();
+    if params == "void" {
+        Some("GuestFnI32")
+    } else if integer(params) {
+        Some("GuestFnI32ToI32")
+    } else {
+        None
+    }
+}
+
+fn callback_slot(ty: &str) -> bool {
+    matches!(ty, "GuestFnI32" | "GuestFnI32ToI32")
+}
+
+fn abi_ty(spelling: &str, desugared: Option<&str>) -> Option<&'static str> {
+    // Known explicit typedef-to-function-pointer spellings may be used.
+    // Keep existing conservative behavior for other aliases.
+    ty(spelling).or_else(|| desugared.and_then(callback_ty))
+}
+
+// Clang represents a direct function-pointer return as e.g.
+// "int (*(void))(int)". The ordinary first-parenthesis split would produce
+// the incorrect scalar "int". Parse only this narrow, balanced declarator
+// shape; leave other return declarators metadata-only rather than guessing.
+fn return_spelling(declaration: &str) -> (Cow<'_, str>, bool) {
+    if let Some((prefix, remaining)) = declaration.split_once(" (*(") {
+        let mut depth = 1usize;
+        for (index, byte) in remaining.bytes().enumerate() {
+            match byte {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        let suffix = &remaining[index + 1..];
+                        if let Some(params) =
+                            suffix.strip_prefix(")(").and_then(|p| p.strip_suffix(')'))
+                        {
+                            return (Cow::Owned(format!("{prefix} (*)({params})")), true);
+                        }
+                        break;
+                    }
+                }
+                _ => (),
+            }
+        }
+        return (Cow::Borrowed(declaration), false);
+    }
+    (
+        Cow::Borrowed(
+            declaration
+                .split_once('(')
+                .map(|(x, _)| x.trim())
+                .unwrap_or(""),
+        ),
+        true,
+    )
+}
+
+fn parameter_abi(item: &Value, i: usize, spelling: &str) -> Option<&'static str> {
+    abi_ty(
+        spelling,
+        item["parameter_desugared_types"]
+            .get(i)
+            .and_then(Value::as_str),
+    )
+}
+
+fn return_abi(item: &Value) -> Option<&'static str> {
+    abi_ty(
+        item["return"].as_str().unwrap_or(""),
+        item["return_desugared_type"].as_str(),
+    )
+}
+
 fn ty(c: &str) -> Option<&'static str> {
     let c = c.trim().trim_start_matches("const ");
     if c.contains("<anonymous") || c.contains("(anonymous namespace)") {
         return None;
     }
-    if c.ends_with('*') || c.contains("(*)") {
+    if let Some((_, suffix)) = c.split_once("(*)") {
+        // A pointer to an array is still a data pointer, not a callback.
+        // Preserve the supported raw guest offset for this prior C ABI.
+        let suffix = suffix.trim();
+        if suffix.starts_with('[') && suffix.ends_with(']') {
+            return Some("GuestPtr");
+        }
+        return callback_ty(c);
+    }
+    if c.ends_with('*') {
         return Some("GuestPtr");
     }
     Some(match c {
@@ -248,10 +340,8 @@ fn extract_declaration(
             if desugared.iter().any(Option::is_some) {
                 item["parameter_desugared_types"] = json!(desugared);
             }
-            let ret = declaration
-                .split_once('(')
-                .map(|(x, _)| x.trim())
-                .unwrap_or("");
+            let (ret_spelling, return_resolved) = return_spelling(&declaration);
+            let ret = ret_spelling.as_ref();
             item["parameters"] = json!(params);
             item["symbol"] = json!(name);
             item["variadic"] = json!(node["variadic"] == true);
@@ -273,14 +363,28 @@ fn extract_declaration(
             {
                 item["return_desugared_type"] = json!(desugared);
             }
+            let return_type = return_resolved.then(|| return_abi(&item)).flatten();
+            let parameter_types: Vec<_> = params
+                .iter()
+                .enumerate()
+                .map(|(i, p)| parameter_abi(&item, i, p))
+                .collect();
+            // Mark the migration in API snapshots, without changing the
+            // metadata or Rust source for existing non-callback bindings.
+            if parameter_types.iter().flatten().any(|t| callback_slot(t)) {
+                item["parameter_binding_types"] = json!(parameter_types);
+            }
+            if return_type.is_some_and(callback_slot) {
+                item["return_binding_type"] = json!(return_type);
+            }
             item["callable"] = json!(
                 node["variadic"] != true
                     && !declaration.contains("<anonymous")
                     && node["mangledName"]
                         .as_str()
                         .map_or(scope.is_empty(), |n| n == name)
-                    && ty(ret).is_some()
-                    && params.iter().all(|p| ty(p).is_some_and(|t| t != "()"))
+                    && return_type.is_some()
+                    && parameter_types.iter().all(|p| p.is_some_and(|t| t != "()"))
             );
         }
         "EnumDecl" | "RecordDecl" | "CXXRecordDecl" => {
@@ -405,6 +509,40 @@ impl From<Trap> for Error {
 
 "#,
     );
+    // A non-callback recipe retains byte-identical ordinary bindings.
+    let mut emitted_slots = std::collections::BTreeSet::new();
+    for item in api.values().filter(|item| item["callable"] == true) {
+        if let Some(ty) = return_abi(item).filter(|t| callback_slot(t)) {
+            emitted_slots.insert(ty);
+        }
+        for (i, p) in item["parameters"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            if let Some(ty) =
+                parameter_abi(item, i, p.as_str().unwrap_or("")).filter(|t| callback_slot(t))
+            {
+                emitted_slots.insert(ty);
+            }
+        }
+    }
+    for ty in emitted_slots {
+        out.push_str(&format!(
+            r#"
+/// A guest function-table slot of the declared Wasm ABI, never a memory offset.
+/// Construction identifies a slot; the guest runtime still checks the actual
+/// table entry and signature at invocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct {ty}(u32);
+impl {ty} {{
+    pub fn from_slot(slot: u32) -> Self {{ Self(slot) }}
+    pub fn slot(self) -> u32 {{ self.0 }}
+}}
+"#
+        ));
+    }
     let mut types = BTreeMap::new();
     for item in api.values() {
         if item["callable"] != true {
@@ -425,15 +563,15 @@ impl From<Trap> for Error {
             .iter()
             .enumerate()
         {
-            let t = ty(c.as_str().unwrap_or("")).ok_or("unsupported type")?;
+            let t = parameter_abi(item, idx, c.as_str().unwrap_or("")).ok_or("unsupported type")?;
             params.push(t);
             args.push(match t {
                 "f32" | "f64" => format!("p{idx}.to_bits() as u64"),
-                "GuestPtr" => format!("p{idx}.0 as u64"),
+                "GuestPtr" | "GuestFnI32" | "GuestFnI32ToI32" => format!("p{idx}.0 as u64"),
                 _ => format!("p{idx} as u64"),
             });
         }
-        let ret = ty(item["return"].as_str().unwrap_or("")).ok_or("unsupported return type")?;
+        let ret = return_abi(item).ok_or("unsupported return type")?;
         let (result, expr) = if cfg.errors.iter().any(|n| n == name) {
             if ret != "i32" {
                 return Err(format!("{name} must return a signed status"));
@@ -443,12 +581,15 @@ impl From<Trap> for Error {
                 "if v as i32 != 0 { return Err(Error::Status(v as i32)); }".to_string(),
             )
         } else if cfg.nullable.iter().any(|n| n == name) {
-            if ret != "GuestPtr" {
-                return Err(format!("{name} must return a pointer"));
-            }
+            let nullable = match ret {
+                "GuestPtr" => "Option<GuestPtr>",
+                "GuestFnI32" => "Option<GuestFnI32>",
+                "GuestFnI32ToI32" => "Option<GuestFnI32ToI32>",
+                _ => return Err(format!("{name} must return a supported pointer")),
+            };
             (
-                "Option<GuestPtr>",
-                "(v as u32 != 0).then_some(GuestPtr(v as u32))".into(),
+                nullable,
+                format!("(v as u32 != 0).then_some({ret}(v as u32))"),
             )
         } else {
             (
@@ -456,7 +597,7 @@ impl From<Trap> for Error {
                 match ret {
                     "f32" => "f32::from_bits(v as u32)".into(),
                     "f64" => "f64::from_bits(v)".into(),
-                    "GuestPtr" => "GuestPtr(v as u32)".into(),
+                    "GuestPtr" | "GuestFnI32" | "GuestFnI32ToI32" => format!("{ret}(v as u32)"),
                     "bool" => "v != 0".into(),
                     "()" => "()".into(),
                     _ => format!("v as {ret}"),
@@ -970,6 +1111,96 @@ mod tests {
             api["FunctionDecl:sample::api_late:Word ()"]["return_desugared_type"],
             "double"
         );
+    }
+
+    #[test]
+    fn callback_slots_are_typed_from_direct_and_desugared_clang_abi() {
+        assert_eq!(ty("int (*)(int)"), Some("GuestFnI32ToI32"));
+        assert_eq!(ty("unsigned int (*)(void)"), Some("GuestFnI32"));
+        for unsupported in [
+            "float (*)(int)",
+            "int (*)(float)",
+            "int (*)(int, int)",
+            "int (*)()",
+            "int (*const)(int)",
+            "void (*)(void)",
+        ] {
+            assert_eq!(ty(unsupported), None, "{unsupported}");
+        }
+        assert_eq!(ty("int *"), Some("GuestPtr"));
+        assert_eq!(ty("int (*)[4]"), Some("GuestPtr"));
+        assert_eq!(ty("const unsigned char (*)[8]"), Some("GuestPtr"));
+        assert_eq!(ty("int (*)(int (*)(int))"), None);
+        assert_eq!(
+            return_spelling("int (*(void))(int)"),
+            ("int (*)(int)".into(), true)
+        );
+        assert_eq!(return_spelling("int (*(int))[4]").1, false);
+        assert_eq!(
+            return_spelling("int (int (*)(int), int)"),
+            ("int".into(), true)
+        );
+        let cfg = Config {
+            include: vec!["*".into()],
+            nullable: vec!["direct_return".into(), "alias_return".into()],
+            ..Default::default()
+        };
+        let ast = json!({"kind":"TranslationUnitDecl","inner":[
+            {"kind":"TypedefDecl","name":"Callback","type":{"qualType":"int (*)(int)"}},
+            {"kind":"FunctionDecl","name":"direct","type":{"qualType":"int (int (*)(int), int)"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"int (*)(int)"}},
+                {"kind":"ParmVarDecl","type":{"qualType":"int"}}
+            ]},
+            {"kind":"FunctionDecl","name":"alias","type":{"qualType":"int (Callback, int)"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"Callback","desugaredQualType":"int (*)(int)"}},
+                {"kind":"ParmVarDecl","type":{"qualType":"int"}}
+            ]},
+            {"kind":"FunctionDecl","name":"direct_return","type":{"qualType":"int (*(void))(int)"}},
+            {"kind":"FunctionDecl","name":"alias_return","type":{"qualType":"Callback (void)"}},
+            {"kind":"FunctionDecl","name":"zero","type":{"qualType":"int (int (*)(void))"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"int (*)(void)"}}
+            ]},
+            {"kind":"FunctionDecl","name":"invalid","type":{"qualType":"int (int (*)(float))"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"int (*)(float)"}}
+            ]},
+            {"kind":"FunctionDecl","name":"bad_return","type":{"qualType":"int (*(void))[4]"}},
+            {"kind":"FunctionDecl","name":"data_pointer","type":{"qualType":"int (int *)"},"inner":[
+                {"kind":"ParmVarDecl","type":{"qualType":"int *"}}
+            ]}
+        ]});
+        let mut api = BTreeMap::new();
+        extract(&ast, &cfg, &mut api);
+        let direct = &api["FunctionDecl:direct"];
+        let alias = &api["FunctionDecl:alias"];
+        assert_eq!(
+            direct["parameter_binding_types"],
+            json!(["GuestFnI32ToI32", "i32"])
+        );
+        assert_eq!(
+            alias["parameter_binding_types"],
+            direct["parameter_binding_types"]
+        );
+        assert_eq!(api["FunctionDecl:direct_return"]["return"], "int (*)(int)");
+        assert_eq!(
+            api["FunctionDecl:alias_return"]["return_binding_type"],
+            "GuestFnI32ToI32"
+        );
+        assert_eq!(api["FunctionDecl:bad_return"]["callable"], false);
+        assert_eq!(api["FunctionDecl:invalid"]["callable"], false);
+        let output = rust(&api, &cfg).unwrap();
+        assert!(output.contains("pub struct GuestFnI32(u32);"));
+        assert!(output.contains("pub struct GuestFnI32ToI32(u32);"));
+        assert!(output.contains("p0: GuestFnI32ToI32"));
+        assert!(output.contains("p0: GuestPtr"));
+        assert!(output.contains("Result<Option<GuestFnI32ToI32>, Error>"));
+        assert!(!output.contains("pub fn call_invalid"));
+        assert!(!output.contains("pub fn call_bad_return"));
+        // A table slot is not a nullable data pointer suitable for RAII.
+        let wrong_resource = Config {
+            resources: BTreeMap::from([("direct_return".into(), "data_pointer".into())]),
+            ..cfg
+        };
+        assert!(rust(&api, &wrong_resource).is_err());
     }
 
     #[test]

@@ -4,21 +4,21 @@ version = "0.1.0"
 license = "MIT"
 
 [source.sha256]
-"abi.c" = "e2b86a9386d46284ca646a40cf178b35c469157ccc0b9b8a822ffe3bd11442ca"
-"abi.h" = "074ac7c05e7c96026075d75999d913979b533165e613463a2142ea98c2b8403e"
-"smoke.rs" = "1bc74ffa019fe0fc74ae623a646d8239ac67e7ddb3586609bfecd62ae21dafff"
+"abi.c" = "9ccafff9308596879d51c2b5530587279a34180803f5ed711412c057a1ffb822"
+"abi.h" = "fcce279cf031d43bda93bd3f1c6eda722aaa5f467ee8538a36986b1b02c6188f"
+"smoke.rs" = "1282ff3446989940c7c0c7ef789eb382d7461509db8437e2cfca41434e2847ce"
 
 [build]
 system = "clang"
 tool_version = "23.1.6"
 files = ["abi.c"]
 flags = ["-nostdlib", "-Wl,--growable-table"]
-exports = ["pair_size", "pair_alignment", "pair_right_offset", "pair_make", "pair_release", "pair_sum", "pair_live", "message", "buffer", "buffer_sum", "call_callback", "guest_callback_slot"]
+exports = ["pair_size", "pair_alignment", "pair_right_offset", "pair_make", "pair_release", "pair_sum", "pair_live", "message", "buffer", "buffer_sum", "call_callback", "guest_callback_slot", "maybe_callback", "direct_callback", "zero_callback", "call_alias", "call_zero", "unsupported_callback", "sum_array", "unsupported_qualified", "unsupported_complex"]
 rust_tests = ["smoke.rs"]
 
 [bindings]
 headers = ["abi.h"]
-include = ["pair_size", "pair_alignment", "pair_right_offset", "pair_make", "pair_release", "pair_sum", "pair_live", "message", "buffer", "buffer_sum", "call_callback", "guest_callback_slot", "Pair"]
-nullable = ["pair_make", "message"]
+include = ["pair_size", "pair_alignment", "pair_right_offset", "pair_make", "pair_release", "pair_sum", "pair_live", "message", "buffer", "buffer_sum", "call_callback", "guest_callback_slot", "maybe_callback", "direct_callback", "zero_callback", "call_alias", "call_zero", "unsupported_callback", "sum_array", "unsupported_qualified", "unsupported_complex", "Pair"]
+nullable = ["pair_make", "message", "maybe_callback"]
 resources = { pair_make = "pair_release" }
 methods = { pair_make = ["pair_sum"] }

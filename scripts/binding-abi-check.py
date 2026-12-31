@@ -113,6 +113,42 @@ def main():
             require(callback.get('callable') is True
                     and callback.get('parameters') == ['int (*)(int)', 'int'],
                     'missing exact callback declaration metadata')
+            require(callback.get('parameter_binding_types') == ['GuestFnI32ToI32', 'i32'],
+                    'missing typed callback parameter ABI')
+            for name, kind in [('maybe_callback', 'GuestFnI32ToI32'),
+                               ('direct_callback', 'GuestFnI32ToI32'),
+                               ('zero_callback', 'GuestFnI32')]:
+                require(api.get('FunctionDecl:'+name, {}).get('return_binding_type') == kind,
+                        'missing exact typed callback result: '+name)
+            require(api['FunctionDecl:call_alias']['parameter_binding_types'] ==
+                    ['GuestFnI32ToI32', 'i32'], 'typedef callback ABI differs')
+            require(api['FunctionDecl:sum_array']['callable'] is True,
+                    'array data pointer became unsupported')
+            bindings=(generated/'crate/src/bindings.rs').read_text()
+            require(re.search(r'pub fn call_sum_array<[^>]+>\(vm: &mut Instance<H>, p0: GuestPtr\)',bindings),
+                    'array data pointer became a function slot')
+            for name in ('unsupported_callback','unsupported_qualified','unsupported_complex'):
+                require(api['FunctionDecl:'+name]['callable'] is False
+                        and 'pub fn call_'+name not in bindings,
+                        'unsupported callback became callable: '+name)
+            negative=out/'negative'
+            (negative/'src').mkdir(parents=True)
+            (negative/'Cargo.toml').write_text(
+                '[package]\nname="typed-slot-negative"\nversion="0.1.0"\nedition="2024"\n'
+                '[dependencies]\nigata-abi={path="../fixture/target/igata/igata-abi/crate"}\n')
+            compile_errors={
+                'data-as-slot': ('E0308','expected `GuestFnI32ToI32`, found `GuestPtr`'),
+                'slot-as-data': ('E0599','no method named `bytes`'),
+                'wrong-signature': ('E0308','expected `GuestFnI32ToI32`, found `GuestFnI32`'),
+            }
+            for case,(code,diagnostic) in compile_errors.items():
+                rust_source=ROOT/'scripts/binding-abi-negative'/(case+'.rs')
+                shutil.copyfile(rust_source,negative/'src/main.rs')
+                command=['cargo','check','--offline']
+                rc,digest,log=run(command,out/(case+'.log'),negative,env)
+                receipt['stages'][case]={'exit':rc,'log_sha256':digest,'source_sha256':sha(rust_source)}
+                require(rc==101 and re.findall(r'(?m)^error\[(E\d+)\]',log)==[code]
+                        and diagnostic in log,'wrong compile-fail result: '+case)
             require(sha(source/'igata.toml')==receipt['source_sha256']['igata.toml'] and
                     all(sha(source/name)==receipt['source_sha256'][name] for name in files),
                     'project source altered')
@@ -121,7 +157,7 @@ def main():
                            lock_sha256=sha(lock),lock_content=first_lock.decode(),
                            wasm_sha256=sha(generated/'guest.wasm'),api_sha256=sha(generated/'api.json'),
                            package_sha256=sha(package),package_members=sorted(members),
-                           scope='small generated C ABI wrappers with explicit aggregate shim, nullable pointers, byte/string helpers, RAII and function-table slot callbacks; function slot still raw GuestPtr, general automatic typed callbacks/aggregate values/native C++ ABI not claimed')
+                           scope='small generated C ABI wrappers with explicit aggregate shim, nullable data and function pointers, bytes/strings/RAII, typed i32 and i32-to-i32 function-table slots, array data pointer, three exact compile-fail controls; general signatures/aggregate values/native C++ ABI not claimed')
     except (RuntimeError, KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         # Keep the detailed log separately; compact receipt is safe to inspect.
         receipt['failure_category']=type(error).__name__
