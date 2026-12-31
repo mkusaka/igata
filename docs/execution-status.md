@@ -463,6 +463,21 @@ workflow/ref concurrency group is independent of DuckDB and other
 workflows. This preparation is not a Kani proof and does not expand
 verified formal coverage until intended bounded checks actually pass.
 
+The actual emitted global set/get dispatcher at f0a542f uses the ninth
+source specification (exact digest in
+[the global artifact evidence](../verification/global_initial_evidence.json)),
+the unchanged executable body with erased ghost annotations, and the
+native deterministic fuel tail. Verus `--no-cheating` returned 106
+verified and zero errors. The wrong-global and wrong-fuel copies each
+rejected exactly their intended loop invariant (105 verified, one error).
+The no-polling model proves a partial-state boundary: fuel below 3
+leaves the store intact, fuel equal to 3 commits the global update then
+traps at the return checkpoint, and fuel at least 4 yields exact result
+and remaining fuel. Other globals, modeled memory and high slots remain
+unchanged. The ordinary actual consumer passed 36 return/state/trap/fuel
+cases. Native export/execute wiring and polling refinement, other
+artifacts and compiler-wide correctness remain unproved.
+
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal
 obligations must be discharged (or an explicitly approved scope revision

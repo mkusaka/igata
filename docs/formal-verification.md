@@ -259,6 +259,36 @@ wait timeouts and registration-versus-notify races are outside this
 particular model; they remain separate obligations. The root Cargo and
 generated crate manifests do not include Loom.
 
+### Actual emitted global state check
+
+`verification/verify_global.py` checks the real emitted dispatcher for
+`local.get 0; global.set 0; global.get 0; end`. It automatically inserts
+a loop invariant, ghost snapshots, and an extensional sequence assertion;
+erasing those additions reconstructs the exact generated body. The
+independent source model treats global zero as a valid mutable i32, decoded
+from the raw slot, and projects other raw globals as i64. The proof relates
+the updated projected store and result to `wasm_global_roundtrip`, preserving
+other globals, high slots and memory. Fuel below three leaves state intact;
+fuel exactly three commits the global update but traps at the return tick;
+fuel at least four returns with the exact fuel subtraction. The native
+checked-subtraction fuel tail is copied verbatim; actual native polling,
+module linking/resolved global identity, and export-execute refinement are
+not yet proved. The typed export wrapper bytes are recorded and its ordinary
+Cargo consumer checks 36 value/state/trap/fuel cases, including the partial
+global commit before the final metering trap.
+
+The initial pinned independent semantics run (101 source obligations)
+plus emitted overlay produced 106 verified obligations, zero errors under
+`--no-cheating`; deliberately wrong global write and fuel each yielded exactly
+one expected loop-invariant failure. See
+`verification/global_initial_evidence.json`. Normal Cargo output and manifest
+hashes stayed fixed; proof files and runtime executable files are separate.
+
+```sh
+python3 verification/verify_global.py --igata-bin target/debug/igata --verus /path/to/verus --output /tmp/igata-global-proof
+python3 verification/check_ordinary_control.py /tmp/igata-global-proof --case global
+```
+
 ### Initial Kani harness (prepared, not yet model checked)
 
 `verification/kani/prepare.py` extracts the actual chain leaf and dispatcher

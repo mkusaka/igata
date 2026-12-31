@@ -1,0 +1,50 @@
+{
+  "scope": "actual global set/get dispatcher; global0 mutable i32 projection; exact no-polling native fuel tail",
+  "native_runtime_polling_refinement": "unproved",
+  "native_export_execute_link_refinement": "unproved",
+  "input_wat_sha256": "916434c1b392fc69e5657ba068ccc62949658f0addb12a53a26d89326f817acb",
+  "igata_binary_sha256": "8d5c500ec53674a4f218f16179daf69f5938ce52e4e7a5e41cd8eb32e88691d7",
+  "emitted_part_sha256": "1dcc98cc66856c637b850c02fc5e3e4b7971a79afeda705c910489375ec1c8ec",
+  "emitted_dispatch_body_sha256": "14b908a5ba24b0e7e36b3a7af5040b93f7beb1f8a91799ffb1e9c3259dbb7f57",
+  "erased_ghost_sha256": "744267a429cbfae0a00c08f5a462c5a00e0fbc4e2f148359fc8d3cdab9b90bcd",
+  "erased_loop_annotations_sha256": "27b6d969cae86b6da9b9cefd2acc8fc3e80ac38ec66bb978e4c8f48508109366",
+  "erased_after_copy_sha256": "cfa98cefb4d84a8d1f1296c93a8ff879a400910d86db510fb316b528aed9f5de",
+  "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+  "native_tick_body_sha256": "76e8453fa663bc431953b7ee665ec99f6bf0d55ab584f7e303166ac3fcd2ac10",
+  "proved_native_tick_tail_sha256": "aa1de51aea733275488b5f0e78ff1ab68ab67abc9f8f358bff05a1d0656d5301",
+  "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+  "ordinary_library_sha256": "6e068fca70ee1142f07953fdb59aa6aef60b514f22aa1a1f464bc2517465d100",
+  "native_export_wrapper_sha256": "fdcb2cd024aff37df10cbb407fae7b4c65a2718b867b24c66ce4c8c11f23f211",
+  "independent_semantics_sha256": "5b00783f448ba670c951636b2a0452146cabbd8ae9e60c9105bb8c101e7b143c",
+  "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "results": {
+    "positive": {
+      "exit": 0,
+      "verified": 106,
+      "errors": 0,
+      "log_sha256": "65f7809bea81ff49e93f6b3b1d2955ab9d09d3fa15dd813b4ae2c45908877271"
+    },
+    "wrong_global": {
+      "exit": 1,
+      "verified": 105,
+      "errors": 1,
+      "log_sha256": "265027627ecc1d7ba5e4d035567354957a5220243f18b6b1ccf886e4a84cdc44"
+    },
+    "wrong_fuel": {
+      "exit": 1,
+      "verified": 105,
+      "errors": 1,
+      "log_sha256": "e8f4de9cfdf73faa8c94801bd698c53c1768cf95fb641f1422e4a50d544caef6"
+    }
+  },
+  "independent_semantics_revision": "dc9a02f04f7329923a68d669e92a55b64d94e494f420e0466651228ae1f0433c",
+  "ordinary_cargo": {
+    "cargo_version": "cargo 1.101.0 (6b5fa4792 2026-12-16)",
+    "exit": 0,
+    "result_and_fuel_cases": 36,
+    "emitted_part_sha256": "1dcc98cc66856c637b850c02fc5e3e4b7971a79afeda705c910489375ec1c8ec",
+    "native_runtime_source_sha256": "157da30968e2d6365d8e365a0604674b7610e52fc042c556833005a8a560a787",
+    "ordinary_manifest_sha256": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147",
+    "ordinary_library_sha256": "6e068fca70ee1142f07953fdb59aa6aef60b514f22aa1a1f464bc2517465d100"
+  }
+}
