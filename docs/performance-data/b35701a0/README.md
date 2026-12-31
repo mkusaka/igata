@@ -156,3 +156,70 @@ baseline, not just Lua. Graphviz's worker count is unchanged yet its
 timing shifts, suggesting variability in the measurements, not proof
 of a particular cause. Retain all observations, and keep adoption
 open rather than interpreting the earlier run alone as a speedup.
+
+### Combined candidate release tests
+
+Exact candidate `f80ba68d849c7837698f7f95e5857190598b404690baeb8e62532a90fb0c3afc`
+ran these ordinary locked offline Cargo tests, against its independent,
+actual fresh release build. The accepted test subset was 31 passed,
+0 failed: partition 2, output 5, runtime 22, CLI exact 2 (including
+actual default-generated guest build and FuelExhausted/DeadlineExceeded).
+
+```sh
+cargo test --locked --offline --release -j1 --lib partition:: -- --test-threads=1
+cargo test --locked --offline --release -j1 --test output --test runtime -- --test-threads=1
+cargo test --locked --offline --release -j1 --test run infinite_loop_hits_fuel_limit -- --exact --test-threads=1
+cargo test --locked --offline --release -j1 --test run zero_deadline_traps_before_guest_initialization -- --exact --test-threads=1
+```
+
+All commands exited zero; raw local log SHA-256
+`87943fc75fdfe712e6e1f0b9907a4fafac92367ac4ba1b6a912bdc848ef55965`.
+The actual executable hash remained
+`60a845b9bf849507fdf753039f6819380128def290b24da90da8fa176647844b`.
+The full test suite and general compiler proof remain separate.
+
+## Adjacent randomized AA and AB control
+
+The A/A arm uses the same exact baseline binary for both labels; A/B
+uses the same baseline and exact combined candidate as above. This
+independent timing diagnostic retains every sample. The schedule uses
+seed 20261231 and balanced arm order, one non-timed warmup per input,
+scope and binary, followed by 320 timed rows in 160 adjacent pairs.
+All 32 strict ten-row validators passed. No sample is excluded.
+
+- [Metadata](adaptive-control/metadata.json), [schedule](adaptive-control/schedule.json),
+  [warmups](adaptive-control/warmup.jsonl), [completion](adaptive-control/completion.json),
+  and [validator result](adaptive-control/validator.txt).
+- Raw rows, 40 per round, chronological order:
+  [1](adaptive-control/round-1.jsonl), [2](adaptive-control/round-2.jsonl),
+  [3](adaptive-control/round-3.jsonl), [4](adaptive-control/round-4.jsonl),
+  [5](adaptive-control/round-5.jsonl), [6](adaptive-control/round-6.jsonl),
+  [7](adaptive-control/round-7.jsonl), [8](adaptive-control/round-8.jsonl).
+  Concatenation SHA-256
+  `f81a4250d1afc24a709c00e69e99377eb4e95323a90e13ccf15fc9a778035fb2`.
+- [160 paired ratios](adaptive-control/pairs.jsonl), SHA-256
+  `b668fa9dc2fbd9f9906bbbd1f49f6b35d880cdf4e1c3c3d720b5b37354513acc`.
+- [Summary distributions and individual paired samples](adaptive-control/summary.json),
+  SHA-256
+  `c593c3be0c41ba273f5e9592617a02618bea9dab15b0b6cdc93f4db24c306e82b`.
+- [Driver](adaptive-control/driver.py), SHA-256
+  `562f4808b572157894bb095b1f670285dcf40351a33020eb7180a4a42442a1c1`.
+
+52 of 80 A/A time pairs are outside ±5%, despite identical executable
+bytes; controls expose timing variability. The candidate is not adopted:
+the Lua median RSS ratio to Wasm is 20.530 (only 1/8 within 20×),
+and paired median time ratio 1.229 (all eight are 1.126–1.372).
+MicroPython and SQLite full-module paired median times also exceed
+1.05. These results are retained together with the earlier two
+candidate experiments.
+
+### Static batch model
+
+[Model script](adaptive-control/batch-model.py) SHA-256
+`7f4afc0eb95ff3c654ca9faa2eb14329fe1fb1354115126e18812892a3a97cfb`;
+[predicted schedules](adaptive-control/batch-model.json) SHA-256
+`f9da5d278ac1b1c8b2882444d413e2a43364c0ba36d853323f9048b538401a62`.
+This reads pinned Wasm code-body lengths and models the existing batch
+sizing formula; it is not measurement of process allocation, worker
+thread lifetime or time. The hypothetical five-worker,
+128-body Lua row is a follow-up design point, not an implemented policy.

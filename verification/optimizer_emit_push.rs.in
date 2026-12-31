@@ -1,0 +1,164 @@
+// Proof-only glue for exact executable const/local.get pending append
+// fragments. Does not verify the surrounding emit dispatcher/flush.
+verus! {
+
+impl Expressions {
+    pub fn push_i32_const(&mut self, h: usize, value: i32)
+        ensures final(self).ops == old(self).ops
+            && final(self).pending@ == old(self).pending@.push((h, Value::Bits(value as u32 as u64))),
+    {
+        @I32_PUSH@
+    }
+
+    pub fn push_i64_const(&mut self, h: usize, value: i64)
+        ensures final(self).ops == old(self).ops
+            && final(self).pending@ == old(self).pending@.push((h, Value::Bits(value as u64))),
+    {
+        @I64_PUSH@
+    }
+
+    pub fn push_local_get(&mut self, h: usize, local_index: u32)
+        ensures final(self).ops == old(self).ops
+            && final(self).pending@ == old(self).pending@.push((h, Value::Slot(local_index as usize))),
+    {
+        @LOCAL_PUSH@
+    }
+}
+
+pub proof fn lemma_projected_append(
+    actual: Seq<(usize, Value)>, pending: Seq<p::Pending>, entry: (usize, Value),
+    opaque: spec_fn(u64) -> p::PureTerm,
+)
+    requires projected_pending_matches(actual, pending, opaque),
+    ensures projected_pending_matches(actual.push(entry), pending.push(p::Pending {
+        dst: entry.0 as nat, term: projected_term(entry.1, opaque)
+    }), opaque),
+{
+    let a = actual.push(entry);
+    let e = p::Pending { dst: entry.0 as nat, term: projected_term(entry.1, opaque) };
+    let b = pending.push(e);
+    assert forall |i: int| 0 <= i < b.len() implies
+        #[trigger] a[i].0 as nat == b[i].dst
+        && projected_term(a[i].1, opaque) == b[i].term by {
+        if i < pending.len() {
+            assert(a[i] == actual[i] && b[i] == pending[i]);
+            assert(actual[i].0 as nat == pending[i].dst);
+            assert(projected_term(actual[i].1, opaque) == pending[i].term);
+        } else {
+            assert(a[i] == entry && b[i] == e);
+        }
+    }
+}
+
+pub proof fn lemma_append_literal_model(
+    pending: Seq<p::Pending>, height: nat, slot_count: nat, raw: u64,
+)
+    requires p::pending_suffix_shape(pending, height), p::pending_sound(pending, slot_count),
+        height < slot_count,
+    ensures p::pending_sound(pending.push(p::Pending { dst: height, term: p::literal_term(raw) }), slot_count),
+        p::pending_suffix_shape(pending.push(p::Pending { dst: height, term: p::literal_term(raw) }), height + 1),
+{
+    let next = p::Pending { dst: height, term: p::literal_term(raw) };
+    p::lemma_literal_term_sound(raw, slot_count);
+    assert forall |i: int| 0 <= i < pending.len() implies #[trigger] pending[i].dst < next.dst
+        && !next.term.reads.contains(pending[i].dst) by {
+        assert(pending[i].dst == ((height as int) - (pending.len() as int) + i) as nat);
+    }
+    p::lemma_pending_push_sound(pending, next, slot_count);
+    p::lemma_suffix_push(pending, height, p::literal_term(raw));
+}
+
+pub proof fn lemma_append_local_model(
+    pending: Seq<p::Pending>, height: nat, slot_count: nat, local: nat,
+)
+    requires p::pending_suffix_shape(pending, height), p::pending_sound(pending, slot_count),
+        height < slot_count, local < height - pending.len(),
+    ensures p::pending_sound(pending.push(p::Pending { dst: height, term: p::slot_term(local) }), slot_count),
+        p::pending_suffix_shape(pending.push(p::Pending { dst: height, term: p::slot_term(local) }), height + 1),
+{
+    let next = p::Pending { dst: height, term: p::slot_term(local) };
+    p::lemma_slot_term_sound(local, slot_count);
+    p::lemma_local_read_disjoint_suffix(pending, height, local);
+    assert forall |i: int| 0 <= i < pending.len() implies #[trigger] pending[i].dst < next.dst
+        && !next.term.reads.contains(pending[i].dst) by {
+        assert(pending[i].dst == ((height as int) - (pending.len() as int) + i) as nat);
+        assert(pending[i].dst != local);
+    }
+    p::lemma_pending_push_sound(pending, next, slot_count);
+    p::lemma_suffix_push(pending, height, p::slot_term(local));
+}
+
+impl Expressions {
+    pub fn push_i32_with_model(
+        &mut self, h: usize, value: i32, Ghost(slot_count): Ghost<nat>,
+        Ghost(pending): Ghost<Seq<p::Pending>>, Ghost(opaque): Ghost<spec_fn(u64) -> p::PureTerm>,
+    )
+        requires (h as nat) < slot_count, p::pending_suffix_shape(pending, h as nat),
+            p::pending_sound(pending, slot_count), projected_pending_matches(old(self).pending@, pending, opaque),
+        ensures final(self).ops == old(self).ops
+            && projected_pending_matches(final(self).pending@,
+                pending.push(p::Pending { dst: h as nat, term: p::literal_term(value as u32 as u64) }), opaque)
+            && p::pending_sound(pending.push(p::Pending { dst: h as nat,
+                term: p::literal_term(value as u32 as u64) }), slot_count)
+            && p::pending_suffix_shape(pending.push(p::Pending { dst: h as nat,
+                term: p::literal_term(value as u32 as u64) }), h as nat + 1),
+    {
+        let ghost before = self.pending@;
+        self.push_i32_const(h, value);
+        proof {
+            let entry = (h, Value::Bits(value as u32 as u64));
+            lemma_projected_append(before, pending, entry, opaque);
+            lemma_append_literal_model(pending, h as nat, slot_count, value as u32 as u64);
+        }
+    }
+
+    pub fn push_i64_with_model(
+        &mut self, h: usize, value: i64, Ghost(slot_count): Ghost<nat>,
+        Ghost(pending): Ghost<Seq<p::Pending>>, Ghost(opaque): Ghost<spec_fn(u64) -> p::PureTerm>,
+    )
+        requires (h as nat) < slot_count, p::pending_suffix_shape(pending, h as nat),
+            p::pending_sound(pending, slot_count), projected_pending_matches(old(self).pending@, pending, opaque),
+        ensures final(self).ops == old(self).ops
+            && projected_pending_matches(final(self).pending@,
+                pending.push(p::Pending { dst: h as nat, term: p::literal_term(value as u64) }), opaque)
+            && p::pending_sound(pending.push(p::Pending { dst: h as nat,
+                term: p::literal_term(value as u64) }), slot_count)
+            && p::pending_suffix_shape(pending.push(p::Pending { dst: h as nat,
+                term: p::literal_term(value as u64) }), h as nat + 1),
+    {
+        let ghost before = self.pending@;
+        self.push_i64_const(h, value);
+        proof {
+            let entry = (h, Value::Bits(value as u64));
+            lemma_projected_append(before, pending, entry, opaque);
+            lemma_append_literal_model(pending, h as nat, slot_count, value as u64);
+        }
+    }
+
+    pub fn push_local_with_model(
+        &mut self, h: usize, local_index: u32, Ghost(slot_count): Ghost<nat>,
+        Ghost(pending): Ghost<Seq<p::Pending>>, Ghost(opaque): Ghost<spec_fn(u64) -> p::PureTerm>,
+    )
+        requires (h as nat) < slot_count, p::pending_suffix_shape(pending, h as nat),
+            p::pending_sound(pending, slot_count), projected_pending_matches(old(self).pending@, pending, opaque),
+            (local_index as nat) < (h as nat) - pending.len(),
+        ensures final(self).ops == old(self).ops
+            && projected_pending_matches(final(self).pending@,
+                pending.push(p::Pending { dst: h as nat, term: p::slot_term(local_index as nat) }), opaque)
+            && p::pending_sound(pending.push(p::Pending { dst: h as nat,
+                term: p::slot_term(local_index as nat) }), slot_count)
+            && p::pending_suffix_shape(pending.push(p::Pending { dst: h as nat,
+                term: p::slot_term(local_index as nat) }), h as nat + 1),
+    {
+        let ghost before = self.pending@;
+        self.push_local_get(h, local_index);
+        proof {
+            assert(local_index as usize as nat == local_index as nat);
+            let entry = (h, Value::Slot(local_index as usize));
+            lemma_projected_append(before, pending, entry, opaque);
+            lemma_append_local_model(pending, h as nat, slot_count, local_index as nat);
+        }
+    }
+}
+
+}

@@ -1,0 +1,59 @@
+{
+  "status": "verified_projected_emit_append_fragments",
+  "source_pin": {
+    "commit": "4aa9ab5381eb47c3605b73e07d0c4858ecafc4f076098792bee46676eeec8e2d",
+    "path": "src/lower/expressions.rs"
+  },
+  "source_sha256": "d2b1a1e8f604e897869f0439ea2532ba0b2c8d016ff47567d7a1af1cb11288f4",
+  "take_body_sha256": "644b4d98fa06e575731c4e6575022b14e1ec27bebf034b27abad43f6fdb9b025",
+  "pending_model_sha256": "5ec15a9818c5c56980520c3f0a271802306762eae35e8b284e72aed18fc118f9",
+  "take_template_sha256": "3fb0d8759f58d269bfd4f95c705400d386fd22031c75dfdc8d47f7cfc2816fda",
+  "bridge_template_sha256": "0892449a22b6452a4b3a9a84a1fa8a0454e026b72e7c2bac49324a2141fe902b",
+  "emit_template_sha256": "764b56bd46335611a7719acf221ae091a09c546cdeeae9cbeac5b66b598142f0",
+  "i32_push_sha256": "baaa0d51c9aa9411b8a43cbf02f9da7e044c450239ab716b636467e217237c49",
+  "i64_push_sha256": "98e1456abef8797286464fbf535f324449fb5b78fd7cd8cfc84371ec48587211",
+  "local_push_sha256": "1e0c74b83363f01ef02f4e04da75f1fc57191c21e49497321d38efe7c8edc193",
+  "verus_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)",
+  "cases": {
+    "positive": {
+      "verification": {
+        "verified": 28,
+        "errors": 0,
+        "exit": 0
+      },
+      "sha256": "542c6636a5cfaba14060698434ef9a8e4db96f5c84665ed187deafca8d9e0200",
+      "log_sha256": "878a247a76b1164bbac4d7f538041af4bff5eb28e592177d0f4edab9c8c5374a",
+      "expected": "positive"
+    },
+    "wrong_i32_sign_ext": {
+      "verification": {
+        "verified": 27,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "1c2155299910aac05916c384d8eea23022dc4313a03cde33b4d4a8b36aa44d51",
+      "log_sha256": "45790fac9523d340bca3df1f7ce826d146ee3c2fa020d410f37b30322d1d54c6",
+      "expected": "negative"
+    },
+    "wrong_i64_narrow": {
+      "verification": {
+        "verified": 27,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "95e1ecdd3a874aff432c6e7af0277066405e013f887c316223850995a12d6e74",
+      "log_sha256": "5571997b5752db07b5be9d1eb5b74d167aa9c383be6f3fa7a35fbd3490baa495",
+      "expected": "negative"
+    },
+    "wrong_local_index": {
+      "verification": {
+        "verified": 27,
+        "errors": 1,
+        "exit": 1
+      },
+      "sha256": "3ab06dc3531e3ce7bf6de23d7c8ccdad60d1862590a8789ffece2f4dd13ff3ff",
+      "log_sha256": "0f2c7e63dee7e79c56396e152c1af26afe4f036a8844b3f02bb92bbd3769543a",
+      "expected": "negative"
+    }
+  }
+}

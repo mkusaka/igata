@@ -1,0 +1,791 @@
+{
+  "available": 9,
+  "kind": "static source model, not measured process",
+  "rows": [
+    {
+      "adaptive": {
+        "batch_rows": [
+          {
+            "bytes": 209020,
+            "end_exclusive": 256,
+            "modeled_spawn": 8,
+            "start": 0,
+            "workers": 8
+          },
+          {
+            "bytes": 155350,
+            "end_exclusive": 512,
+            "modeled_spawn": 8,
+            "start": 256,
+            "workers": 8
+          },
+          {
+            "bytes": 184182,
+            "end_exclusive": 768,
+            "modeled_spawn": 8,
+            "start": 512,
+            "workers": 8
+          },
+          {
+            "bytes": 220804,
+            "end_exclusive": 1024,
+            "modeled_spawn": 8,
+            "start": 768,
+            "workers": 8
+          },
+          {
+            "bytes": 201295,
+            "end_exclusive": 1280,
+            "modeled_spawn": 8,
+            "start": 1024,
+            "workers": 8
+          },
+          {
+            "bytes": 72702,
+            "end_exclusive": 1465,
+            "modeled_spawn": 8,
+            "start": 1280,
+            "workers": 8
+          }
+        ],
+        "batches": 6,
+        "body_cap": 256,
+        "encoded_budget": 2097152,
+        "jobs": 8,
+        "parallel_batches": 6,
+        "peak_batch_bodies": 256,
+        "peak_encoded_batch_bytes": 220804,
+        "peak_workers": 8,
+        "serial_batches": 0,
+        "spawn_count_prediction": 48
+      },
+      "baseline": {
+        "batch_rows": [
+          {
+            "bytes": 213509,
+            "end_exclusive": 288,
+            "modeled_spawn": 9,
+            "start": 0,
+            "workers": 9
+          },
+          {
+            "bytes": 190809,
+            "end_exclusive": 576,
+            "modeled_spawn": 9,
+            "start": 288,
+            "workers": 9
+          },
+          {
+            "bytes": 225045,
+            "end_exclusive": 864,
+            "modeled_spawn": 9,
+            "start": 576,
+            "workers": 9
+          },
+          {
+            "bytes": 249283,
+            "end_exclusive": 1152,
+            "modeled_spawn": 9,
+            "start": 864,
+            "workers": 9
+          },
+          {
+            "bytes": 158473,
+            "end_exclusive": 1440,
+            "modeled_spawn": 9,
+            "start": 1152,
+            "workers": 9
+          },
+          {
+            "bytes": 6234,
+            "end_exclusive": 1465,
+            "modeled_spawn": 2,
+            "start": 1440,
+            "workers": 2
+          }
+        ],
+        "batches": 6,
+        "body_cap": 288,
+        "encoded_budget": 2097152,
+        "jobs": 9,
+        "parallel_batches": 6,
+        "peak_batch_bodies": 288,
+        "peak_encoded_batch_bytes": 249283,
+        "peak_workers": 9,
+        "serial_batches": 0,
+        "spawn_count_prediction": 47
+      },
+      "body_count": 1465,
+      "encoded_body_bytes": 1043353,
+      "input_sha256": "f87a79764e62a074a93660cf11a4de2be58354c900e1846b35fb61e7e89ad7b4",
+      "max_body_bytes": 47643,
+      "workload": "mpy"
+    },
+    {
+      "adaptive": {
+        "batch_rows": [
+          {
+            "bytes": 124329,
+            "end_exclusive": 256,
+            "modeled_spawn": 8,
+            "start": 0,
+            "workers": 8
+          },
+          {
+            "bytes": 239785,
+            "end_exclusive": 512,
+            "modeled_spawn": 8,
+            "start": 256,
+            "workers": 8
+          },
+          {
+            "bytes": 256420,
+            "end_exclusive": 768,
+            "modeled_spawn": 8,
+            "start": 512,
+            "workers": 8
+          },
+          {
+            "bytes": 267801,
+            "end_exclusive": 1024,
+            "modeled_spawn": 8,
+            "start": 768,
+            "workers": 8
+          },
+          {
+            "bytes": 130810,
+            "end_exclusive": 1280,
+            "modeled_spawn": 8,
+            "start": 1024,
+            "workers": 8
+          },
+          {
+            "bytes": 6376,
+            "end_exclusive": 1288,
+            "modeled_spawn": 2,
+            "start": 1280,
+            "workers": 2
+          }
+        ],
+        "batches": 6,
+        "body_cap": 256,
+        "encoded_budget": 2097152,
+        "jobs": 8,
+        "parallel_batches": 6,
+        "peak_batch_bodies": 256,
+        "peak_encoded_batch_bytes": 267801,
+        "peak_workers": 8,
+        "serial_batches": 0,
+        "spawn_count_prediction": 42
+      },
+      "baseline": {
+        "batch_rows": [
+          {
+            "bytes": 194145,
+            "end_exclusive": 288,
+            "modeled_spawn": 9,
+            "start": 0,
+            "workers": 9
+          },
+          {
+            "bytes": 249836,
+            "end_exclusive": 576,
+            "modeled_spawn": 9,
+            "start": 288,
+            "workers": 9
+          },
+          {
+            "bytes": 248896,
+            "end_exclusive": 864,
+            "modeled_spawn": 9,
+            "start": 576,
+            "workers": 9
+          },
+          {
+            "bytes": 259023,
+            "end_exclusive": 1152,
+            "modeled_spawn": 9,
+            "start": 864,
+            "workers": 9
+          },
+          {
+            "bytes": 73621,
+            "end_exclusive": 1288,
+            "modeled_spawn": 9,
+            "start": 1152,
+            "workers": 9
+          }
+        ],
+        "batches": 5,
+        "body_cap": 288,
+        "encoded_budget": 2097152,
+        "jobs": 9,
+        "parallel_batches": 5,
+        "peak_batch_bodies": 288,
+        "peak_encoded_batch_bytes": 259023,
+        "peak_workers": 9,
+        "serial_batches": 0,
+        "spawn_count_prediction": 45
+      },
+      "body_count": 1288,
+      "encoded_body_bytes": 1025521,
+      "input_sha256": "49ed7bdb93ea742dc492f46469159c05e7f7db78a603ed29e9bcb7fab87aada2",
+      "max_body_bytes": 55805,
+      "workload": "qjs"
+    },
+    {
+      "adaptive": {
+        "batch_rows": [
+          {
+            "bytes": 52216,
+            "end_exclusive": 288,
+            "modeled_spawn": 9,
+            "start": 0,
+            "workers": 9
+          },
+          {
+            "bytes": 143956,
+            "end_exclusive": 576,
+            "modeled_spawn": 9,
+            "start": 288,
+            "workers": 9
+          },
+          {
+            "bytes": 162203,
+            "end_exclusive": 864,
+            "modeled_spawn": 9,
+            "start": 576,
+            "workers": 9
+          },
+          {
+            "bytes": 129467,
+            "end_exclusive": 1152,
+            "modeled_spawn": 9,
+            "start": 864,
+            "workers": 9
+          },
+          {
+            "bytes": 166556,
+            "end_exclusive": 1440,
+            "modeled_spawn": 9,
+            "start": 1152,
+            "workers": 9
+          },
+          {
+            "bytes": 132541,
+            "end_exclusive": 1728,
+            "modeled_spawn": 9,
+            "start": 1440,
+            "workers": 9
+          },
+          {
+            "bytes": 98210,
+            "end_exclusive": 2016,
+            "modeled_spawn": 9,
+            "start": 1728,
+            "workers": 9
+          },
+          {
+            "bytes": 79766,
+            "end_exclusive": 2304,
+            "modeled_spawn": 9,
+            "start": 2016,
+            "workers": 9
+          },
+          {
+            "bytes": 7054,
+            "end_exclusive": 2592,
+            "modeled_spawn": 2,
+            "start": 2304,
+            "workers": 2
+          },
+          {
+            "bytes": 6608,
+            "end_exclusive": 2880,
+            "modeled_spawn": 2,
+            "start": 2592,
+            "workers": 2
+          },
+          {
+            "bytes": 40541,
+            "end_exclusive": 3168,
+            "modeled_spawn": 9,
+            "start": 2880,
+            "workers": 9
+          },
+          {
+            "bytes": 45154,
+            "end_exclusive": 3300,
+            "modeled_spawn": 9,
+            "start": 3168,
+            "workers": 9
+          }
+        ],
+        "batches": 12,
+        "body_cap": 288,
+        "encoded_budget": 2097152,
+        "jobs": 9,
+        "parallel_batches": 12,
+        "peak_batch_bodies": 288,
+        "peak_encoded_batch_bytes": 166556,
+        "peak_workers": 9,
+        "serial_batches": 0,
+        "spawn_count_prediction": 94
+      },
+      "baseline": {
+        "batch_rows": [
+          {
+            "bytes": 52216,
+            "end_exclusive": 288,
+            "modeled_spawn": 9,
+            "start": 0,
+            "workers": 9
+          },
+          {
+            "bytes": 143956,
+            "end_exclusive": 576,
+            "modeled_spawn": 9,
+            "start": 288,
+            "workers": 9
+          },
+          {
+            "bytes": 162203,
+            "end_exclusive": 864,
+            "modeled_spawn": 9,
+            "start": 576,
+            "workers": 9
+          },
+          {
+            "bytes": 129467,
+            "end_exclusive": 1152,
+            "modeled_spawn": 9,
+            "start": 864,
+            "workers": 9
+          },
+          {
+            "bytes": 166556,
+            "end_exclusive": 1440,
+            "modeled_spawn": 9,
+            "start": 1152,
+            "workers": 9
+          },
+          {
+            "bytes": 132541,
+            "end_exclusive": 1728,
+            "modeled_spawn": 9,
+            "start": 1440,
+            "workers": 9
+          },
+          {
+            "bytes": 98210,
+            "end_exclusive": 2016,
+            "modeled_spawn": 9,
+            "start": 1728,
+            "workers": 9
+          },
+          {
+            "bytes": 79766,
+            "end_exclusive": 2304,
+            "modeled_spawn": 9,
+            "start": 2016,
+            "workers": 9
+          },
+          {
+            "bytes": 7054,
+            "end_exclusive": 2592,
+            "modeled_spawn": 2,
+            "start": 2304,
+            "workers": 2
+          },
+          {
+            "bytes": 6608,
+            "end_exclusive": 2880,
+            "modeled_spawn": 2,
+            "start": 2592,
+            "workers": 2
+          },
+          {
+            "bytes": 40541,
+            "end_exclusive": 3168,
+            "modeled_spawn": 9,
+            "start": 2880,
+            "workers": 9
+          },
+          {
+            "bytes": 45154,
+            "end_exclusive": 3300,
+            "modeled_spawn": 9,
+            "start": 3168,
+            "workers": 9
+          }
+        ],
+        "batches": 12,
+        "body_cap": 288,
+        "encoded_budget": 2097152,
+        "jobs": 9,
+        "parallel_batches": 12,
+        "peak_batch_bodies": 288,
+        "peak_encoded_batch_bytes": 166556,
+        "peak_workers": 9,
+        "serial_batches": 0,
+        "spawn_count_prediction": 94
+      },
+      "body_count": 3300,
+      "encoded_body_bytes": 1064272,
+      "input_sha256": "7cc5b0a5f176aeaa69760ed5dc3282ceda2b1b04229b22de77bb0a5eab45578e",
+      "max_body_bytes": 22204,
+      "workload": "graphviz"
+    },
+    {
+      "adaptive": {
+        "batch_rows": [
+          {
+            "bytes": 78386,
+            "end_exclusive": 224,
+            "modeled_spawn": 7,
+            "start": 0,
+            "workers": 7
+          },
+          {
+            "bytes": 60148,
+            "end_exclusive": 448,
+            "modeled_spawn": 7,
+            "start": 224,
+            "workers": 7
+          },
+          {
+            "bytes": 46743,
+            "end_exclusive": 672,
+            "modeled_spawn": 7,
+            "start": 448,
+            "workers": 7
+          },
+          {
+            "bytes": 76116,
+            "end_exclusive": 896,
+            "modeled_spawn": 7,
+            "start": 672,
+            "workers": 7
+          },
+          {
+            "bytes": 55019,
+            "end_exclusive": 1120,
+            "modeled_spawn": 7,
+            "start": 896,
+            "workers": 7
+          },
+          {
+            "bytes": 84582,
+            "end_exclusive": 1344,
+            "modeled_spawn": 7,
+            "start": 1120,
+            "workers": 7
+          },
+          {
+            "bytes": 81806,
+            "end_exclusive": 1568,
+            "modeled_spawn": 7,
+            "start": 1344,
+            "workers": 7
+          },
+          {
+            "bytes": 78008,
+            "end_exclusive": 1792,
+            "modeled_spawn": 7,
+            "start": 1568,
+            "workers": 7
+          },
+          {
+            "bytes": 51907,
+            "end_exclusive": 2016,
+            "modeled_spawn": 7,
+            "start": 1792,
+            "workers": 7
+          },
+          {
+            "bytes": 58408,
+            "end_exclusive": 2240,
+            "modeled_spawn": 7,
+            "start": 2016,
+            "workers": 7
+          },
+          {
+            "bytes": 65198,
+            "end_exclusive": 2464,
+            "modeled_spawn": 7,
+            "start": 2240,
+            "workers": 7
+          },
+          {
+            "bytes": 38073,
+            "end_exclusive": 2688,
+            "modeled_spawn": 7,
+            "start": 2464,
+            "workers": 7
+          },
+          {
+            "bytes": 20069,
+            "end_exclusive": 2742,
+            "modeled_spawn": 5,
+            "start": 2688,
+            "workers": 5
+          }
+        ],
+        "batches": 13,
+        "body_cap": 224,
+        "encoded_budget": 1835008,
+        "jobs": 7,
+        "parallel_batches": 13,
+        "peak_batch_bodies": 224,
+        "peak_encoded_batch_bytes": 84582,
+        "peak_workers": 7,
+        "serial_batches": 0,
+        "spawn_count_prediction": 89
+      },
+      "baseline": {
+        "batch_rows": [
+          {
+            "bytes": 85073,
+            "end_exclusive": 288,
+            "modeled_spawn": 9,
+            "start": 0,
+            "workers": 9
+          },
+          {
+            "bytes": 78313,
+            "end_exclusive": 576,
+            "modeled_spawn": 9,
+            "start": 288,
+            "workers": 9
+          },
+          {
+            "bytes": 90280,
+            "end_exclusive": 864,
+            "modeled_spawn": 9,
+            "start": 576,
+            "workers": 9
+          },
+          {
+            "bytes": 66785,
+            "end_exclusive": 1152,
+            "modeled_spawn": 9,
+            "start": 864,
+            "workers": 9
+          },
+          {
+            "bytes": 108439,
+            "end_exclusive": 1440,
+            "modeled_spawn": 9,
+            "start": 1152,
+            "workers": 9
+          },
+          {
+            "bytes": 109054,
+            "end_exclusive": 1728,
+            "modeled_spawn": 9,
+            "start": 1440,
+            "workers": 9
+          },
+          {
+            "bytes": 74771,
+            "end_exclusive": 2016,
+            "modeled_spawn": 9,
+            "start": 1728,
+            "workers": 9
+          },
+          {
+            "bytes": 79427,
+            "end_exclusive": 2304,
+            "modeled_spawn": 9,
+            "start": 2016,
+            "workers": 9
+          },
+          {
+            "bytes": 72659,
+            "end_exclusive": 2592,
+            "modeled_spawn": 9,
+            "start": 2304,
+            "workers": 9
+          },
+          {
+            "bytes": 29662,
+            "end_exclusive": 2742,
+            "modeled_spawn": 8,
+            "start": 2592,
+            "workers": 8
+          }
+        ],
+        "batches": 10,
+        "body_cap": 288,
+        "encoded_budget": 2097152,
+        "jobs": 9,
+        "parallel_batches": 10,
+        "peak_batch_bodies": 288,
+        "peak_encoded_batch_bytes": 109054,
+        "peak_workers": 9,
+        "serial_batches": 0,
+        "spawn_count_prediction": 89
+      },
+      "body_count": 2742,
+      "encoded_body_bytes": 794463,
+      "input_sha256": "179b9ead9276152427a51ff88a9e670fb35a13ff432713f9fdf0a4788ecdb3b5",
+      "max_body_bytes": 43814,
+      "workload": "sqlite3"
+    },
+    {
+      "adaptive": {
+        "batch_rows": [
+          {
+            "bytes": 66209,
+            "end_exclusive": 128,
+            "modeled_spawn": 4,
+            "start": 0,
+            "workers": 4
+          },
+          {
+            "bytes": 117556,
+            "end_exclusive": 256,
+            "modeled_spawn": 4,
+            "start": 128,
+            "workers": 4
+          },
+          {
+            "bytes": 127076,
+            "end_exclusive": 384,
+            "modeled_spawn": 4,
+            "start": 256,
+            "workers": 4
+          },
+          {
+            "bytes": 52638,
+            "end_exclusive": 512,
+            "modeled_spawn": 4,
+            "start": 384,
+            "workers": 4
+          },
+          {
+            "bytes": 80184,
+            "end_exclusive": 640,
+            "modeled_spawn": 4,
+            "start": 512,
+            "workers": 4
+          },
+          {
+            "bytes": 53050,
+            "end_exclusive": 755,
+            "modeled_spawn": 4,
+            "start": 640,
+            "workers": 4
+          }
+        ],
+        "batches": 6,
+        "body_cap": 128,
+        "encoded_budget": 1048576,
+        "jobs": 4,
+        "parallel_batches": 6,
+        "peak_batch_bodies": 128,
+        "peak_encoded_batch_bytes": 127076,
+        "peak_workers": 4,
+        "serial_batches": 0,
+        "spawn_count_prediction": 24
+      },
+      "baseline": {
+        "batch_rows": [
+          {
+            "bytes": 258072,
+            "end_exclusive": 288,
+            "modeled_spawn": 9,
+            "start": 0,
+            "workers": 9
+          },
+          {
+            "bytes": 141141,
+            "end_exclusive": 576,
+            "modeled_spawn": 9,
+            "start": 288,
+            "workers": 9
+          },
+          {
+            "bytes": 97500,
+            "end_exclusive": 755,
+            "modeled_spawn": 9,
+            "start": 576,
+            "workers": 9
+          }
+        ],
+        "batches": 3,
+        "body_cap": 288,
+        "encoded_budget": 2097152,
+        "jobs": 9,
+        "parallel_batches": 3,
+        "peak_batch_bodies": 288,
+        "peak_encoded_batch_bytes": 258072,
+        "peak_workers": 9,
+        "serial_batches": 0,
+        "spawn_count_prediction": 27
+      },
+      "body_count": 755,
+      "encoded_body_bytes": 496713,
+      "hypothetical_5_workers_128_bodies": {
+        "batch_rows": [
+          {
+            "bytes": 66209,
+            "end_exclusive": 128,
+            "modeled_spawn": 5,
+            "start": 0,
+            "workers": 5
+          },
+          {
+            "bytes": 117556,
+            "end_exclusive": 256,
+            "modeled_spawn": 5,
+            "start": 128,
+            "workers": 5
+          },
+          {
+            "bytes": 127076,
+            "end_exclusive": 384,
+            "modeled_spawn": 5,
+            "start": 256,
+            "workers": 5
+          },
+          {
+            "bytes": 52638,
+            "end_exclusive": 512,
+            "modeled_spawn": 5,
+            "start": 384,
+            "workers": 5
+          },
+          {
+            "bytes": 80184,
+            "end_exclusive": 640,
+            "modeled_spawn": 5,
+            "start": 512,
+            "workers": 5
+          },
+          {
+            "bytes": 53050,
+            "end_exclusive": 755,
+            "modeled_spawn": 5,
+            "start": 640,
+            "workers": 5
+          }
+        ],
+        "batches": 6,
+        "body_cap": 128,
+        "encoded_budget": 1310720,
+        "jobs": 5,
+        "parallel_batches": 6,
+        "peak_batch_bodies": 128,
+        "peak_encoded_batch_bytes": 127076,
+        "peak_workers": 5,
+        "serial_batches": 0,
+        "spawn_count_prediction": 30
+      },
+      "input_sha256": "9234df235b3a8dd74a28a3c0443dd18128037bed13e01bb6667736cb8e74ebf8",
+      "max_body_bytes": 49428,
+      "workload": "lua"
+    }
+  ],
+  "source": "lower_batch (b35701a0/e73cb8d), core bodies in input order"
+}

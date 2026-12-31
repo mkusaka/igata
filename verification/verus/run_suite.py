@@ -36,6 +36,7 @@ ARTIFACTS = {
     'verify_optimizer_comparison.py': ('comparison', 'predicate', None, []),
     'verify_optimizer_take.py': ('optimizer-take', 'predicate', None, []),
     'verify_optimizer_take_bridge.py': ('optimizer-take-bridge', 'predicate', None, []),
+    'verify_optimizer_emit_push.py': ('optimizer-emit-push', 'predicate', None, []),
     'verify_memory_helpers.py': ('memory-helpers', 'compiler', 'check_ordinary_memory_helpers.py', []),
     'verify_memory.py': ('fused-memory', 'compiler', 'check_ordinary_memory.py', []),
     'verify_downstream_chain.py': ('downstream-chain', 'compiler', 'check_ordinary_downstream_chain.py', []),

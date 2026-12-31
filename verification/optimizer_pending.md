@@ -48,6 +48,21 @@ The combined local verification has **19 verified/0 errors, exit 0**: 17 indepen
 python3 verification/verify_optimizer_take_bridge.py --verus /path/to/verus --out /fresh/path/optimizer-take-bridge
 ```
 
+## Exact projected emit append fragments
+
+The actual `emit` branches for i32/i64 constants and narrow LocalGet contain these exact executable statements:
+- `self.pending.push((h, Value::Bits(value as u32 as u64)))` for I32Const,
+- `self.pending.push((h, Value::Bits(value as u64)))` for I64Const,
+- `self.pending.push((h, Value::Slot(local_index as usize)));` for nonwide LocalGet.
+
+The source runner requires the actual match-arm shapes, including the `!wide` guard, and extracts each statement without modification. Their projected Vec/Value-token proof establishes append of exactly the destination and raw bit/slot representation, preserving the prior vector and ops. The bridge lemmas use the established projected pending model, append literal/read terms, and prove the contiguous stack suffix grows by one and the result remains sound with true read dependencies. The LocalGet wrapper requires its validated local index to lie strictly below the pending suffix, deriving disjointness rather than assuming it per term. The constant wrappers have empty read sets. The surrounding `emit` dispatch, actual operator validity/tag/wide selection, possible prior flush, ops changes, and full caller maintaining the projection remain unproved.
+
+Measured actual Verus 0.2026.12.27.fb52791 run with the existing pending/take bridge: **28 verified, 0 errors, exit 0** (19 prior model/take/bridge + 3 exact append fragments and 6 abstract/actual append bridge obligations). Deliberately mutated actual statements for i32 sign extension instead of low word, i64 narrowing, and LocalGet wrong index are each rejected on exactly the intended append postcondition (**27 verified, 1 error, exit 1**). The exact source, extracted fragments, proof templates and model hashes are pinned in `optimizer_emit_push_initial_evidence.json`.
+
+```sh
+python3 verification/verify_optimizer_emit_push.py --verus /path/to/verus --out /fresh/path/optimizer-emit-push
+```
+
 ## Still not proven
 
 The generic pending theorem is conditional on the dependency/ordered-destination/purity premises, and the exact projected take proof assumes the pending-top index. Establishing these from every real Expressions::emit call site, local version changes, materialized register lifetimes, correct Value/Term rendering, all trapping operations and effect/host/call/CFG barriers remains open. The native compiler's actual Vec/string allocation/ownership failures, general source-to-emitted refinement and metering equivalence remain distinct obligations. No normal Cargo dependency or compiler/runtime change is introduced.

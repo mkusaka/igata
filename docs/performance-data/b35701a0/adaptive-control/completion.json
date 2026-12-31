@@ -1,0 +1,8 @@
+{
+  "cpu_stat_after": {},
+  "final_free_bytes": 4978958336,
+  "pairs": 160,
+  "rows": 320,
+  "strict_report_validator_sets": 32,
+  "warmups": 20
+}

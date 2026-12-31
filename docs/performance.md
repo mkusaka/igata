@@ -556,6 +556,97 @@ baseline-versus-baseline controls. This run remains recorded in full.
 Generation results and output equality do not replace ordinary
 runtime/Trap/fuel testing or the required formal proof obligations.
 
+The exact combined candidate also completed 31 selected ordinary
+release tests, separately from measurements: two partition unit tests,
+five output tests, 22 runtime tests, and two exact CLI tests. The CLI
+tests regenerated, built and ran the small default-generated counter
+guest and verified FuelExhausted and DeadlineExceeded. The release
+compiler binary hash was unchanged after the tests. See the
+[focused release receipt](performance-data/b35701a0/README.md#combined-candidate-release-tests).
+These selected passes do not cover the full suite or prove general
+equivalence and do not erase the measured performance regressions.
+
+### Adjacent randomized A/A control and A/B diagnostic
+
+To separate measurement reproducibility from the apparent broad
+regression, the same exact fused-memory release baseline and
+experimental candidate binaries were used with both identical-binary
+A/A controls and A/B comparisons. The schedule was fixed before timing:
+eight rounds, five workloads, two scopes, two pair types, two members
+per pair; pair blocks shuffled within rounds with seed 20261231 and
+each pair type/workload/scope using each arm orientation four times.
+Exactly one unmeasured generation per binary/workload/scope warmed the
+inputs and program; outputs were always fresh. This is warmed output
+generation, not a cold-cache experiment. No cache flush or sample
+exclusion was used. The same Linux C wait4 launcher measured each
+adjacent invocation, with output sizing outside its timer. No concurrent
+local compiler or proof solver ran during timing. All 320 timed
+observations in 160 adjacent pairs and all 32 ten-row strict report
+validators completed successfully; all 20 warmups exited successfully.
+See the
+[full schedule, raw rows and summary](performance-data/b35701a0/README.md#adjacent-randomized-aa-and-ab-control).
+
+| Input | Scope | A/A time median [min, max] | A/A outside ±5% | A/B time median [min, max] | A/B peak ratio median |
+|---|---|---:|---:|---:|---:|
+| MicroPython | full-module | 0.976 [0.810, 1.083] | 5/8 | 1.075 [0.938, 1.368] | 0.965 |
+| MicroPython | entry-filtered | 1.089 [0.894, 1.795] | 5/8 | 1.015 [0.909, 1.134] | 1.053 |
+| QuickJS | full-module | 0.968 [0.810, 1.118] | 6/8 | 1.008 [0.851, 1.875] | 0.943 |
+| QuickJS | entry-filtered | 1.018 [0.900, 3.230] | 4/8 | 0.896 [0.605, 1.293] | 1.063 |
+| Graphviz | full-module | 1.000 [0.829, 1.115] | 3/8 | 1.015 [0.467, 1.136] | 1.032 |
+| Graphviz | entry-filtered | 0.887 [0.809, 1.139] | 7/8 | 0.952 [0.609, 1.818] | 1.055 |
+| SQLite | full-module | 0.989 [0.413, 2.036] | 6/8 | 1.096 [0.621, 2.650] | 0.973 |
+| SQLite | entry-filtered | 1.020 [0.743, 1.194] | 4/8 | 0.981 [0.877, 1.114] | 1.047 |
+| Lua | full-module | 0.982 [0.872, 1.302] | 6/8 | 1.229 [1.126, 1.372] | 0.877 |
+| Lua | entry-filtered | 1.043 [0.603, 1.094] | 6/8 | 1.012 [0.929, 1.092] | 1.041 |
+
+Identical-binary A/A time ratios fall outside ±5% in 52 of 80 pairs;
+the smallest and largest control ratios are 0.413 and 3.230. This
+directly demonstrates substantial timing variation in these
+measurements without a source difference. Control RSS ratios are far
+narrower (0.943–1.079 across all pairs). It does not identify the
+cause of each time outlier and does not justify dropping any earlier
+performance results.
+
+Full-module candidate distribution in the adjacent A/B pairs:
+
+| Input | Throughput MB/s median [min, max] | RSS / Wasm median [min, max] | RSS ≤20 observations |
+|---|---:|---:|---:|
+| MicroPython | 16.73 [12.91, 19.01] | 13.124 [12.842, 13.512] | 8/8 |
+| QuickJS | 18.13 [9.42, 19.35] | 14.143 [13.526, 14.550] | 8/8 |
+| Graphviz | 19.44 [14.88, 22.32] | 10.567 [10.038, 10.666] | 8/8 |
+| SQLite | 14.20 [5.15, 14.75] | 14.279 [13.471, 14.610] | 8/8 |
+| Lua | 12.94 [12.10, 13.88] | 20.530 [19.865, 21.046] | 1/8 |
+
+The candidate's generation speed medians still meet the initial
+10 MB/s objective and output sizes remain unchanged. However Lua's
+median peak RSS is 20.530×, with only one of eight trials within 20×;
+its baseline median is 23.342× and paired peak ratio is 0.877. All eight
+Lua paired times are longer (ratios 1.126–1.372, median 1.229).
+MicroPython and SQLite full-module paired time medians are also 1.075
+and 1.096. The earlier isolated and combined experiments remain
+recorded. The current worker-count-only policy is not accepted: this
+additional run misses Lua's initial RSS median objective and the
+candidate's provisional paired-time limits (≤1.05 for non-Lua scopes,
+≤1.10 for initial Lua improvement). The provisional limits guide
+candidate selection and do not change the original initial or long-term
+numeric objectives. When the identical-binary scatter is this large,
+a ratio near the limit cannot establish a reliable improvement.
+
+A lower-risk follow-up is to vary live batch size separately from
+worker concurrency, rather than rewriting the whole scheduler. A
+[static schedule-count model](performance-data/b35701a0/README.md#static-batch-model)
+replays encoded body lengths and existing batch limits, not measured
+speed or allocation. On Lua with the same inputs, the nine-worker
+baseline has three parallel batches and models 27 worker creations,
+with a maximum 258,072 encoded bytes per batch; the four-worker
+experiment has six batches, models 24 creations and a maximum 127,076
+encoded bytes. A hypothetical five-worker policy with a 128-body batch
+cap keeps the six batches and the same 127,076-byte maximum while
+modeling 30 creations. This is a testable hypothesis, not an implemented
+improvement. Preserve deterministic emission and validation error
+order, explicit worker behavior, resource bounds, generated runtime
+and proof obligations when evaluating it.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.
