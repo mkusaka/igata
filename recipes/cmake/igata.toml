@@ -1,0 +1,17 @@
+[package]
+name = "igata-cmake-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"CMakeLists.txt" = "ca5aa8487f2ae3dcc37231006784bd3043b4b6a55eaa08fc963795fa9f94bd2a"
+"check-toolchain.sh" = "40fb9e4801f29d91a1e336aec531782fc77f908e76e08c1b73a2d8fe39fa5c27"
+"guest.c" = "b82112b144d84cc09a894faa343c91e0e8095524718ff320e6d78d1d0d5a88a7"
+"smoke.rs" = "593e86bde23981c9b6353576e7abd47858d28aab95b6281e0943a2fdd2bfb43d"
+"wasm-toolchain.cmake" = "dc2a85a3bba18b19b1a5c968ec700e2a2627e146cd5459b9409ecf680a7d4a47"
+
+[build]
+system = "cmake"
+steps = [["sh", "check-toolchain.sh"], ["cmake", "-S", ".", "-B", "target/cmake-input", "-G", "Ninja", "-DCMAKE_TOOLCHAIN_FILE=wasm-toolchain.cmake"], ["cmake", "--build", "target/cmake-input", "--parallel", "1"]]
+artifact = "target/cmake-input/guest.wasm"
+rust_tests = ["smoke.rs"]

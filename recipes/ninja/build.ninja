@@ -1,0 +1,5 @@
+builddir = target/ninja-input
+rule wasm
+  command = mkdir -p target/ninja-input && "$$CC" --target=wasm32-wasip1 -O2 -nostdlib -Wl,--no-entry -Wl,--strip-all -Wl,--export=ninja_mix $in -o $out
+build target/ninja-input/guest.wasm: wasm guest.c
+default target/ninja-input/guest.wasm

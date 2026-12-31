@@ -157,6 +157,35 @@ See [complete local recipe receipt](recipe-evidence/clang-make.json).
 General projects, remaining build backends and cross-platform reproductions
 remain distinct acceptance gates.
 
+### Locked CMake, Ninja and Meson examples
+
+The [`cmake`](../recipes/cmake), [`ninja`](../recipes/ninja), and
+[`meson`](../recipes/meson) examples use genuine pinned build systems with
+explicit command arrays, local source digests, fixed tool versions and
+WASI SDK 35.0. CMake uses a cross toolchain and Ninja generator, Ninja uses
+its checked build file directly, and Meson writes its cross configuration
+under the ignored `target` directory, never the tracked source tree. Use
+CMake 3.31.6, Ninja 1.13.2, Meson 1.13.1 (Python 3.12), and the checked
+SDK/LLVM revision. The [receipt](recipe-evidence/cmake-ninja-meson.json)
+pins the actual official Debian CMake/dependency packages, Ninja ZIP and
+Meson wheel by SHA-256 and records the isolated tool installation.
+
+```sh
+for recipe in cmake ninja meson; do
+    igata build "recipes/$recipe/igata.toml" --locked
+    igata test "recipes/$recipe/igata.toml" --locked
+    igata package "recipes/$recipe/igata.toml" --locked
+done
+```
+
+All three source builds, locked actual generated Rust integration tests
+(12 export invocations each) and offline package creation/verification
+passed locally on Linux x86-64 using the exact default-denied socket ABI
+compiler. Each resulting 16-file crate archive contained matching Igata and
+Cargo locks, API digest, CycloneDX SBOM, license and actual test source.
+This is pinned-fixture evidence; other versions, build flags, platforms
+and applications still require separate verification.
+
 ## Bindings
 
 The generator walks the Clang JSON AST, removes source locations and emits

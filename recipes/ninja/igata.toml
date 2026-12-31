@@ -1,0 +1,16 @@
+[package]
+name = "igata-ninja-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"build.ninja" = "62ca88ea747cb408ef7cc88cb827b721eeb1178834a9cf41b896a58461ae9491"
+"check-toolchain.sh" = "467ddb7d106c657f787516a3ada6612c1f5942364219ce2aefca27fdbd62a64c"
+"guest.c" = "4a508631cd0738d1b5a84f18e7533681511ea0af61cbdba9de2a85a5d0ec62cd"
+"smoke.rs" = "e80e3357ef837d08ed4f169b4212ae2150ba166f77574ee000ac4bdcfd7fe9b2"
+
+[build]
+system = "ninja"
+steps = [["sh", "check-toolchain.sh"], ["ninja", "-j1", "-f", "build.ninja"]]
+artifact = "target/ninja-input/guest.wasm"
+rust_tests = ["smoke.rs"]

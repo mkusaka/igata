@@ -1,0 +1,216 @@
+{
+  "scope": "local Linux x86_64 pinned CMake/Ninja/Meson tiny source builds, locked actual generated Rust tests and offline package verification; no general or cross-platform claim",
+  "compiler_sha256": "70b8364f3819de6611e34ac66b44dfdf034522590c633b87429f0e4f06417e19",
+  "compiler_source": "317c3249231c524f42c21faf7ae8868b1892995ddf9efeeca56d10f81c9413af",
+  "rust": "1.101.0",
+  "cargo": "1.101.0",
+  "wasi_sdk": "35.0, clang 23.1.6-wasi-sdk, LLVM 5b10d2d74929eae78912771222c9855af97496f4",
+  "tool_versions": {
+    "cmake": "3.31.6 (Debian 3.31.6-2)",
+    "ninja": "1.13.2",
+    "meson": "1.13.1",
+    "python": "3.12"
+  },
+  "verified_tool_asset_sha256": [
+    {
+      "file": "cmake_3.31.6-2_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/c/cmake/cmake_3.31.6-2_amd64.deb",
+      "sha256": "dee2fc94973325240604ffbca677a3f16b462fb6520946bd81be1ecbac770a02"
+    },
+    {
+      "file": "cmake-data_3.31.6-2_all.deb",
+      "url": "https://deb.debian.org/debian/pool/main/c/cmake/cmake-data_3.31.6-2_all.deb",
+      "sha256": "d9060145be892f43cd1888024114ceab019c81479d4b0a3383fe14cebe2295cb"
+    },
+    {
+      "file": "librhash1_1.4.5-1_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/r/rhash/librhash1_1.4.5-1_amd64.deb",
+      "sha256": "9bf56d7d8ce3e7680a0dd8e3cfe8acdf50e0aa3b98b0a907cf744a4d1711af72"
+    },
+    {
+      "file": "libuv1t64_1.50.0-2_amd64.deb",
+      "url": "https://deb.debian.org/debian/pool/main/libu/libuv1/libuv1t64_1.50.0-2_amd64.deb",
+      "sha256": "5fec8035002e0c745b64d1c5b3e1dc42790d1a77574315b976cf3e4aab9ddc0a"
+    },
+    {
+      "file": "ninja-linux.zip",
+      "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+      "sha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6"
+    },
+    {
+      "file": "meson-1.13.1-py3-none-any.whl",
+      "url": "https://pypi.org/project/meson/1.13.1/#files",
+      "sha256": "a00d772ab99f1388b360f9641563927261b27856f61d0f34e3efee791967acf7"
+    }
+  ],
+  "isolated_install": "Debian package extraction, Ninja official ZIP, isolated Meson wheel with fixed hash and no dependencies; no system-global tool install",
+  "recipes": {
+    "cmake": {
+      "source_sha256": {
+        "CMakeLists.txt": "ca5aa8487f2ae3dcc37231006784bd3043b4b6a55eaa08fc963795fa9f94bd2a",
+        "check-toolchain.sh": "40fb9e4801f29d91a1e336aec531782fc77f908e76e08c1b73a2d8fe39fa5c27",
+        "guest.c": "b82112b144d84cc09a894faa343c91e0e8095524718ff320e6d78d1d0d5a88a7",
+        "smoke.rs": "593e86bde23981c9b6353576e7abd47858d28aab95b6281e0943a2fdd2bfb43d",
+        "wasm-toolchain.cmake": "dc2a85a3bba18b19b1a5c968ec700e2a2627e146cd5459b9409ecf680a7d4a47"
+      },
+      "manifest_sha256": "2c4b5d33ce77aa542034a66dbe6ca4f1ad502b3e5eea3cf86330f6d1da237987",
+      "lock_sha256": "128ca3397857eb7c4a2f35d43fb97da527daeeb661eff0d198357c8df64e3a6d",
+      "wasm_sha256": "0feffea899c1da9c7412bb2dab67b3552c4de6052397e9ce058fa52fa9c7b930",
+      "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sbom_sha256": "d8c499d0c6bd5ff6109b0f7408ef270c370b06a677a318db04a050ad65091479",
+      "generated_cargo_lock_sha256": "595d06c76a481988a463ce800235b51663d79523ec8424154d7529fef860a508",
+      "crate_sha256": "1d3cd4b6479d9a1d4f2aec375a04a21bd24222c136a44277dc8e193d3673c54f",
+      "crate_members": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "Cargo.toml.orig",
+        "LICENSE-IGATA",
+        "api.json",
+        "bom.cdx.json",
+        "igata.lock",
+        "src/component_state.rs",
+        "src/fibers.rs",
+        "src/gc.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+        "src/runtime.rs",
+        "src/threads.rs",
+        "src/wasi.rs",
+        "tests/recipe_0.rs"
+      ],
+      "test_result": {
+        "passed": 1,
+        "failed": 0,
+        "export_invocations": 12
+      },
+      "commands": {
+        "build": {
+          "command": "igata build recipes/cmake/igata.toml",
+          "exit": 0,
+          "log_sha256": "7bd1ead3cf10f70a700e98efb9df6b6124c22c39b29cf7d0a82e52fc140dacf2"
+        },
+        "test": {
+          "command": "igata test recipes/cmake/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "4dd0ea3e34786d03abb7271661387c503042df8600788ffc1bb7816a3c21ca79"
+        },
+        "package": {
+          "command": "igata package recipes/cmake/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "765cae8744b27b6756f8b1fc95f442521a670d0b5884d33d4b51c5e04a791613"
+        }
+      }
+    },
+    "ninja": {
+      "source_sha256": {
+        "build.ninja": "62ca88ea747cb408ef7cc88cb827b721eeb1178834a9cf41b896a58461ae9491",
+        "check-toolchain.sh": "467ddb7d106c657f787516a3ada6612c1f5942364219ce2aefca27fdbd62a64c",
+        "guest.c": "4a508631cd0738d1b5a84f18e7533681511ea0af61cbdba9de2a85a5d0ec62cd",
+        "smoke.rs": "e80e3357ef837d08ed4f169b4212ae2150ba166f77574ee000ac4bdcfd7fe9b2"
+      },
+      "manifest_sha256": "bb784573a6b3a4b89b4d64a7fde6609aa08d6ee3d030ab55e1772ff2fd94e9a8",
+      "lock_sha256": "dfcaa889c00d34c3abf4f3559925e609605c3019afec00056ac8db4587d1f70c",
+      "wasm_sha256": "c0bc782d4353ee77b95cddfcd8dd046578968391919d29c128cce415c992d9db",
+      "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sbom_sha256": "b8c90a48d1600cf8d0e4fd04880bf2399bf87a4217d61c11f7a0f2a0ec0ce880",
+      "generated_cargo_lock_sha256": "bd91d0ec5fd23ff60e691650129bb58819b2335ddfe02cb27dfa5f7870574544",
+      "crate_sha256": "4a3fedb887240dbcceffb81879bc3ccf5a6bbf5aacc8d96f2ae86d3d3ae2681a",
+      "crate_members": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "Cargo.toml.orig",
+        "LICENSE-IGATA",
+        "api.json",
+        "bom.cdx.json",
+        "igata.lock",
+        "src/component_state.rs",
+        "src/fibers.rs",
+        "src/gc.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+        "src/runtime.rs",
+        "src/threads.rs",
+        "src/wasi.rs",
+        "tests/recipe_0.rs"
+      ],
+      "test_result": {
+        "passed": 1,
+        "failed": 0,
+        "export_invocations": 12
+      },
+      "commands": {
+        "build": {
+          "command": "igata build recipes/ninja/igata.toml",
+          "exit": 0,
+          "log_sha256": "46e7a2e849aa93c1b6977f70772b7afd21f63979b405c4717637d552671c04e2"
+        },
+        "test": {
+          "command": "igata test recipes/ninja/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "85227657e235a15583dbd4ea12d6623db0fd53888391dd386b060950f06604ce"
+        },
+        "package": {
+          "command": "igata package recipes/ninja/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "3ff7b2c0cae4bc38c6503e2270c73f5aa06b73318b2c0bebe71f4ef2a8508867"
+        }
+      }
+    },
+    "meson": {
+      "source_sha256": {
+        "check-toolchain.sh": "5f1fde3e1ebc6daae621af419108b2f55773004891f6e7baa60938ca09da5d7f",
+        "configure.sh": "96cf98f7f8416275c3ea82c1d60d4d4e7b497e26b88d8d803d4e1ec95588fade",
+        "guest.c": "46f4a20ebc9104551e56725877f017d0cf544a0543067bfb50777c97c9e0b696",
+        "meson.build": "846262b9ab7f1ae31e75ea203d88c3709802608c800fa1e070e9c09d5e9e6058",
+        "smoke.rs": "8d3c7368b68d068cfbc284ec4503a426bdc4f85d36335a6d6f55a4bb8af1c9dd"
+      },
+      "manifest_sha256": "c4b3a2870cb6840a2f57ad790df8b371d38243f16562cac46cbcc856f4254849",
+      "lock_sha256": "0e9c2905755a01424c913c59bb138aed141e0e3a82cb9de5dd48634b809ff825",
+      "wasm_sha256": "1130987da2bc859be2e42e7dd68fd5e4ebf8e9f6ead2c30f794ba6ac4966a5e5",
+      "api_sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+      "sbom_sha256": "a6c3d49e58382bdf1647a0e37f6b046cac2a303aa55f344ccc1257d0cfda0970",
+      "generated_cargo_lock_sha256": "c510f41759555fb4aef33700b416ec67eab5a83d67ef9a152ad98812a7ca23ae",
+      "crate_sha256": "88b1809f072dd3068090d0759068484b0392eb8f4c9af88398fc201554da1c1d",
+      "crate_members": [
+        "Cargo.lock",
+        "Cargo.toml",
+        "Cargo.toml.orig",
+        "LICENSE-IGATA",
+        "api.json",
+        "bom.cdx.json",
+        "igata.lock",
+        "src/component_state.rs",
+        "src/fibers.rs",
+        "src/gc.rs",
+        "src/lib.rs",
+        "src/part0.rs",
+        "src/runtime.rs",
+        "src/threads.rs",
+        "src/wasi.rs",
+        "tests/recipe_0.rs"
+      ],
+      "test_result": {
+        "passed": 1,
+        "failed": 0,
+        "export_invocations": 12
+      },
+      "commands": {
+        "build": {
+          "command": "igata build recipes/meson/igata.toml",
+          "exit": 0,
+          "log_sha256": "93aba76aba8696fe7431ede3c5bf5c3b84413d317f6b5fa16ffb3c1a02d9da30"
+        },
+        "test": {
+          "command": "igata test recipes/meson/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "3eaca7f4b2dd73aa47b014a02c505d20347384a8c45e7f74e159e76677b59b83"
+        },
+        "package": {
+          "command": "igata package recipes/meson/igata.toml --locked",
+          "exit": 0,
+          "log_sha256": "d889c376f38fd9da70c979849bf1463b88c01970af28d33d2e36598ae7757f6d"
+        }
+      }
+    }
+  }
+}

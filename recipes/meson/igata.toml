@@ -1,0 +1,17 @@
+[package]
+name = "igata-meson-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"check-toolchain.sh" = "5f1fde3e1ebc6daae621af419108b2f55773004891f6e7baa60938ca09da5d7f"
+"configure.sh" = "96cf98f7f8416275c3ea82c1d60d4d4e7b497e26b88d8d803d4e1ec95588fade"
+"guest.c" = "46f4a20ebc9104551e56725877f017d0cf544a0543067bfb50777c97c9e0b696"
+"meson.build" = "846262b9ab7f1ae31e75ea203d88c3709802608c800fa1e070e9c09d5e9e6058"
+"smoke.rs" = "8d3c7368b68d068cfbc284ec4503a426bdc4f85d36335a6d6f55a4bb8af1c9dd"
+
+[build]
+system = "meson"
+steps = [["sh", "check-toolchain.sh"], ["sh", "configure.sh"], ["meson", "compile", "-C", "target/meson-input", "-j1"]]
+artifact = "target/meson-input/guest.wasm"
+rust_tests = ["smoke.rs"]

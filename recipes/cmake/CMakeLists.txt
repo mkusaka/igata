@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.31)
+project(igata_guest LANGUAGES C)
+add_executable(guest guest.c)
+target_compile_options(guest PRIVATE --target=wasm32-wasip1 -O2)
+target_link_options(guest PRIVATE --target=wasm32-wasip1 -nostdlib -Wl,--no-entry -Wl,--strip-all -Wl,--export=cmake_mix)
+set_target_properties(guest PROPERTIES SUFFIX ".wasm" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
