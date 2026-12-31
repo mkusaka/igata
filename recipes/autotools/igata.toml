@@ -1,0 +1,18 @@
+[package]
+name = "igata-autotools-example"
+version = "0.1.0"
+license = "MIT"
+
+[source.sha256]
+"Makefile.am" = "6426b89c87797035152de02b22138851ae4bfe7579f1cadbb66813ce8088d92d"
+"build.sh" = "4175c7b7ab4983edf3151df057849d2d3afde5168856c3fdc4b9d4e50aed2d99"
+"check-toolchain.sh" = "48e3a4dd78f120bc892203cb13558f04b68319c29598bf0d304e91ab5aaf7ed2"
+"configure.ac" = "b8f411b9d0767d1822b5fabf8fbf050bca01b459444501b42dd87cb5edafc2f4"
+"guest.c" = "3aeac20ce3a02c9dfcfa08df4aacf5b9808df3470f4140005089e7251831fc65"
+"smoke.rs" = "a17d98dedd21b964f1fc214ab22a35c60754c84a77245737ab556d331d923305"
+
+[build]
+system = "autotools"
+steps = [["sh", "check-toolchain.sh"], ["sh", "build.sh"]]
+artifact = "target/autotools-input/guest"
+rust_tests = ["smoke.rs"]

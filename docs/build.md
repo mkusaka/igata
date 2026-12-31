@@ -186,6 +186,41 @@ Cargo locks, API digest, CycloneDX SBOM, license and actual test source.
 This is pinned-fixture evidence; other versions, build flags, platforms
 and applications still require separate verification.
 
+### Scoped Autotools and Bazel Hosted verification
+
+The two remaining independent examples use actual build-system source:
+`recipes/autotools` has `configure.ac`, `Makefile.am` and a private target
+working tree; `recipes/bazel` has a fixed local `genrule`, checked SDK
+compiler, disabled ambient rc files, no declared external repositories,
+and repository downloads disabled. The source and reviewed build scripts
+are hashed at the recipe boundary. Neither fixture has a pre-computed
+lock: the first actual Hosted build must create it. `igata test --locked`
+and `igata package --locked` must then succeed on that very lock before a
+receipt is accepted. Preserve the exact emitted lock and re-run from a
+committed lock on a fresh runner; do not claim a generated lock is already
+an independent reproduction.
+
+The scoped [Hosted workflow](../.github/workflows/recipe-toolchains.yml)
+uses independent jobs for these two toolchains, pinned Rust/Cargo 1.101.0
+and WASI SDK 35.0. The reviewed [tool setup](../scripts/recipe-toolchains.sh)
+fetches the official GNU M4 1.4.19, Autoconf 2.72 and Automake 1.17 source
+archives (SHA-256 pins cross-checked from official Debian source metadata;
+the metadata signature itself is not independently verified), or the
+Bazel 7.6.1 embedded-JDK binary with its official checksum. It verifies each
+archive before extracting/installing in a runner-local prefix, checks the
+explicit version pins and avoids global installs of these tools. The host
+runner and compiler prerequisites are still a separate build-environment
+boundary, not a fully pinned build image.
+
+Actual tool, source build, generated Rust integration test, offline crate
+verification, and exact digest receipts remain pending for these two
+fixtures. The receipt parser checks the actual package files and specifically
+named integration test; a lock or artifact alone is not test success. Local
+parser controls on the known CMake result checked a real positive and rejected
+wrong-test and altered-lock copies. They are not Autotools/Bazel execution
+evidence. A failed/aborted run, tool install, fixture generation or a missing
+receipt must never count as actual source-to-crate acceptance.
+
 ## Bindings
 
 The generator walks the Clang JSON AST, removes source locations and emits

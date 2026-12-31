@@ -1,0 +1,6 @@
+genrule(
+    name = "guest",
+    srcs = ["guest.c"],
+    outs = ["guest.wasm"],
+    cmd = "\"$$IGATA_CC\" --target=wasm32-wasip1 -O2 -nostdlib -Wl,--no-entry -Wl,--strip-all -Wl,--export=bazel_mix \"$(location guest.c)\" -o \"$@\"",
+)
