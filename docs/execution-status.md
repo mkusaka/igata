@@ -268,7 +268,18 @@ Sampled process high water was associated with parallel lowering and is
 not allocation-level attribution. A proposed automatic worker cap is
 not an implemented or verified improvement. Compare all five fixed inputs
 and output identity, retain explicit worker overrides, and remeasure
-actual default behavior before accepting a change. See
+actual default behavior before accepting a change.
+
+The all-five explicit-count simulation at 284c3e39 measured 50
+more paired default/candidate rows with identical full output trees per
+input. Counts 8/8/9/7/4 yielded full-module throughput medians
+14.90/14.20/16.04/12.83/10.64 MB/s and RSS medians
+12.63/13.51/10.07/13.90/19.17. Lua paired median RSS ratio was 0.820
+and time ratio 1.285; worst Lua throughput 6.293 MB/s and RSS 20.014×,
+so this simulation does not establish all-trial initial acceptance or
+a general speedup. The Graphviz default-equivalent count also varied.
+The simulation is evidence for selecting an experimental default policy,
+not evidence that a changed compiler has been measured or accepted. See
 [performance](performance.md#full-module-generation) and
 [output storage](output.md#peak-memory-on-the-pinned-lua-module).
 
@@ -641,6 +652,21 @@ unchanged generated hashes; see the [ordinary receipt](../verification/memory_he
 This adds a reproducible combined Hosted gate, not a new successful
 whole-suite run. The first exact Hosted solver and ordinary results at
 this revision must be recorded separately from local slice histories.
+
+A separate exact Kani memory preparation at 0878304 extracts the emitted
+native address/window/load/store helpers, dispatch and deterministic
+fuel tail. Both the current generic-word artifact and the local proposed
+specialized-word variant passed their ordinary finite wiring probes
+(160 cases each); deliberate wrong-store and wrong-fuel variants failed
+the expected assertion. The bounded Kani model has eight memory bytes,
+typed u32 address/value, symbolic u64 fuel, four reachability covers,
+explicit unwind 64 and no external polling/real link/execute refinement.
+[The preparation receipt](../verification/kani/memory_initial_preparation.json)
+is not an actual Kani model check. The existing Kani workflow now runs
+this third isolated check independently after setup; the old generic
+source remains the current main until a distinct candidate passes its
+ordinary, proof and performance acceptance. Record the solver result
+against its exact selected generated variant before expanding coverage.
 
 No formal proof coverage follows from regression or benchmark results.
 Expand the actual artifact and compiler mapping obligations incrementally. At completion, all in-scope formal

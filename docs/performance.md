@@ -364,6 +364,31 @@ unchanged. This policy is a proposal, not an implemented or verified
 improvement; compare its actual behavior on all five workloads before
 changing the default.
 
+The proposed counts were subsequently simulated using explicit worker
+arguments on the same release compiler: five alternating default vs
+candidate pairs per input. All 50 complete generated trees matched
+within their workload. The [raw reports](performance-data/b35701a0/README.md#explicit-simulation-of-the-proposed-automatic-worker-cap)
+record each paired observation.
+
+| Input | Candidate workers | Candidate MB/s median [min, max] | Candidate RSS / Wasm median [min, max] | Paired time ratio | Paired peak ratio |
+|---|---:|---:|---:|---:|---:|
+| MicroPython | 8 | 14.90 [11.14, 16.29] | 12.63 [12.493, 12.933] | 0.917 | 0.942 |
+| QuickJS | 8 | 14.20 [12.82, 15.62] | 13.51 [13.103, 14.874] | 1.003 | 0.904 |
+| Graphviz | 9 | 16.04 [8.58, 17.15] | 10.07 [9.875, 10.402] | 0.904 | 0.995 |
+| SQLite | 7 | 12.83 [11.65, 14.15] | 13.90 [13.376, 14.155] | 0.935 | 0.946 |
+| Lua | 4 | 10.64 [6.29, 12.12] | 19.17 [18.998, 20.014] | 1.285 | 0.820 |
+
+All five candidate medians meet the initial generation throughput and
+RSS objectives in this simulation, with unchanged Rust source sizes. Lua
+has a paired median peak 18.0% lower than the default but a paired median
+time 28.5% longer in this round set. Its maximum observed RSS ratio was
+20.014 and minimum throughput 6.293 MB/s; it does not meet both objectives
+on every trial. Graphviz's explicit count equals the default nine yet
+its timings vary appreciably, including an 8.576 MB/s sample. The full
+comparison must retain those tails and measure the actual adaptive
+policy before adoption. This simulation is not a measured compiler patch
+and does not establish a general speedup or the long-term targets.
+
 ## Early measurements
 
 A separate single-kernel experiment used `tests/throughput.rs`, 11 samples and 1,000,000 iterations each. These observations informed opcode specialization.

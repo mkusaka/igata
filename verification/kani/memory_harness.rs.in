@@ -1,0 +1,85 @@
+//! Bounded model of the actual emitted memory dispatcher and native helpers.
+#![allow(unused_variables, unused_mut, dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trap { StackOverflow, Unreachable, FuelExhausted, MemoryOutOfBounds }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step { Return }
+pub const WIDE: bool = false;
+pub struct Limits { fuel: u64 }
+pub struct Runtime { limits: Limits, memory: [u8; 8], globals: [u64; 2] }
+
+// @ADDRESS@
+impl Runtime {
+    pub fn tick(&mut self, cost: u64) -> Result<(), Trap> {
+        // @TICK_TAIL@
+    // @NATIVE_METHODS@
+}
+// @DISPATCH@
+
+fn same4(a:[u64;4], b:[u64;4])->bool {
+    a[0]==b[0] && a[1]==b[1] && a[2]==b[2] && a[3]==b[3]
+}
+fn same8(a:[u8;8], b:[u8;8])->bool {
+    a[0]==b[0] && a[1]==b[1] && a[2]==b[2] && a[3]==b[3] &&
+    a[4]==b[4] && a[5]==b[5] && a[6]==b[6] && a[7]==b[7]
+}
+
+fn memory_holds(address:u32, value:u32, fuel:u64, scratch:[u64;2],
+    memory:[u8;8], globals:[u64;2], mut hi:[u64;4], base:usize)->(bool,bool) {
+    let a = address as u64;
+    let v = value as u64;
+    let mut x = [a,v,scratch[0],scratch[1]];
+    let original_x = x;
+    let original_hi = hi;
+    let mut expected_memory = memory;
+    let mut rt = Runtime {limits:Limits{fuel},memory,globals};
+    let result = f0(&mut rt,&mut x,&mut hi,0,base);
+    let expected = if fuel < 5 {
+        (Err(Trap::FuelExhausted),fuel,original_x)
+    } else if address > 4 {
+        (Err(Trap::MemoryOutOfBounds),fuel-5,[a,v,a,v])
+    } else {
+        let pos=address as usize;
+        expected_memory[pos]=value as u8;
+        expected_memory[pos+1]=(value>>8) as u8;
+        expected_memory[pos+2]=(value>>16) as u8;
+        expected_memory[pos+3]=(value>>24) as u8;
+        if fuel==5 { (Err(Trap::FuelExhausted),0,[a,v,v,v]) }
+        else { (Ok(Step::Return),fuel-6,[v,v,v,v]) }
+    };
+    (result==expected.0 && rt.limits.fuel==expected.1 && same4(x,expected.2)
+      && same8(rt.memory,expected_memory),
+     same4(hi,original_hi) && rt.globals[0]==globals[0] && rt.globals[1]==globals[1])
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(64)]
+fn prove_memory() {
+    let address:u32=kani::any();
+    let value:u32=kani::any();
+    let fuel:u64=kani::any();
+    kani::cover!(fuel < 5);
+    kani::cover!(fuel >= 5 && address > 4);
+    kani::cover!(fuel == 5 && address <= 4);
+    kani::cover!(fuel >= 6 && address <= 4);
+    let (outcome,preserved)=memory_holds(address,value,fuel,kani::any(),kani::any(),
+        kani::any(),kani::any(),kani::any());
+    kani::assert(outcome,"igata_memory_dispatch_outcome");
+    kani::assert(preserved,"igata_memory_unrelated_state");
+}
+
+#[cfg(test)]
+#[test]
+fn ordinary_wiring() {
+    for address in [0,1,4,5,u32::MAX] {
+        for value in [0,1,0x1234_5678,u32::MAX] {
+            for fuel in 0..=7 {
+                let (outcome,preserved)=memory_holds(address,value,fuel,[9,11],
+                    [1,2,3,4,5,6,7,8],[13,17],[19,23,29,31],0);
+                assert!(outcome,"igata_memory_dispatch_outcome");
+                assert!(preserved,"igata_memory_unrelated_state");
+            }
+        }
+    }
+}

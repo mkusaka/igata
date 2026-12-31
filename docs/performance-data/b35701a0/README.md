@@ -39,3 +39,20 @@ retained.
 | `lua-worker-extra-pairs.jsonl` | `aa5c0748416936ba7453550b23ef67d9354cb7354743ff2b460fb1dc6a95dde7` |
 | `lua-worker-phase.jsonl` | `bacab7226fdfbca46082f2b227ee0279e74265d8d8e079d5c9a8499181bcf370` |
 | `lua-worker-probe.py` | `29bbe1115b3e2e6750bb4b34340e4573e71fe2f3fff9500a75c62ecfca986951` |
+
+## Explicit simulation of the proposed automatic worker cap
+
+The same release compiler, five pinned full-module inputs, `lua-worker-probe.py`
+and Linux wait4 launcher were reused. Each input compared the default
+with its predicted explicit worker count, five alternating pairs. These
+measurements simulate worker selection only; the compiler source was not
+changed. Each of the 50 output trees agreed with its corresponding
+workload's tree hash.
+
+| Workload | Explicit workers | Raw report SHA-256 |
+|---|---:|---|
+| mpy | 8 | `06a9a3673432ec7ae2c58b00e301be1e7184018bb68a0194940245d9e0b9f1cb` |
+| qjs | 8 | `bde8996d0cb28803dc2537af416c3a957518d69e1dd7c32748ce0879bf17ee82` |
+| graphviz | 9 | `e973441dfe3a34c88575e43f9eb4bf439f036ae4f79aa1efbab8635e55189771` |
+| sqlite3 | 7 | `982e27d6b13fd0abc8a1b7bd71f5a6cd742160294de041cb25bb36d88249648e` |
+| lua | 4 | `4a04a988acba9693e2516b2c3354b2d04826dece4685f7f5e3512544deeed428` |
