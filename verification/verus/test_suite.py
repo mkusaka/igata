@@ -74,6 +74,21 @@ class Checks(unittest.TestCase):
         self.assertFalse(run_suite.artifact_version_matches({'verus_version':pin.replace('1.100.1','1.101.0')}, 'predicate'))
         self.assertFalse(run_suite.artifact_version_matches({}, 'compiler'))
 
+    def test_reusable_typed_scalar_sidecar_requires_correct_origin_and_mutants(self):
+        doc = json.loads((VERIFICATION / 'typed_scalar_sidecar_evidence.json').read_text())['actual']
+        origin = doc['identity']['original_verified_receipt_sha256']
+        self.assertTrue(run_suite.check_typed_scalar_sidecar_receipt(doc, origin))
+        self.assertFalse(run_suite.check_typed_scalar_sidecar_receipt(doc, 'wrong'))
+        rejected = copy.deepcopy(doc)
+        rejected['source_free_downstream']['results']['wrong_fuel']['diagnostics'] = ['timeout']
+        self.assertFalse(run_suite.check_typed_scalar_sidecar_receipt(rejected, origin))
+        rejected = copy.deepcopy(doc)
+        rejected['identity_negative_controls'].pop('changed_input')
+        self.assertFalse(run_suite.check_typed_scalar_sidecar_receipt(rejected, origin))
+        rejected = copy.deepcopy(doc)
+        rejected['producer_export']['errors'] = 1
+        self.assertFalse(run_suite.check_typed_scalar_sidecar_receipt(rejected, origin))
+
     def test_temporal_receipt_must_match_current_source_and_overlay(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

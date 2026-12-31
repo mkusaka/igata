@@ -1,0 +1,152 @@
+{
+  "verified_source_artifact_revision": "a66dda8bea8e1c3a55bdabf9b88603751e2019274f4ec65447f90210f982d98c",
+  "historical_compiler_source_revision": "b4c91aa3ed5167098ca30b1dc0b893f48421bb6cd5e5d0f8f12b20b82b41048d",
+  "independent_semantics_revision": "6cc173fecd8ebe6b5148fbaa88c9dc0f1fb07e88a4df5d99a7d8be3a9fbd041f",
+  "actual": {
+    "status": "verified_typed_scalar_sidecar_reuse",
+    "scope": "selected exact arbitrary admitted emitted dispatcher, no-interruption modeled runtime only",
+    "native_Instance_invoke_refinement": "unproved",
+    "ordinary_generated_artifact_unchanged": true,
+    "identity": {
+      "schema": "igata.typed_scalar.sidecar.v1",
+      "function": {
+        "index": 1,
+        "export": "WideLow",
+        "canonical_op": "i32_wrap_i64",
+        "opcode": 167,
+        "input_bits": 64,
+        "result_bits": 32,
+        "arity": 1,
+        "body_sha256": "ae29d74dd605946ed35a85576210575656cc08753aac4ae7613e5acf06f66d9a"
+      },
+      "input_sha256": "8ba3b8261aa56b37ecd4fa401360ce3af1fe10e3c77c2f008e28b395d1d73ec7",
+      "decoded_sha256": "32aed4d4f374c87e705a66f16548bd466d36acddd4921d3f078b5b50b1997da3",
+      "compiler_sha256": "990e4056f05793ef3b8227ad0c1df4524c15fb3b6e7f996ac19009503e7b07de",
+      "independent_semantics_sha256": "cbd11de3f42c487126ab328a1201853e6494669ce6c5337eff1dc69bbe85fbc6",
+      "actual_dispatch_sha256": "ac8ee59f83aecc229f3d67c974c2b9623ced333e7d3dae1c7ab8c7629781dc85",
+      "dispatcher_index": 1,
+      "export_lookup": "\"WideLow\"=>Some(1),",
+      "func_entry": "Func::scalar(1,1,2,Some(f1)),",
+      "proof_overlay_sha256": "edb1ebf7c5ac34c81d866eaaeca508a8d8701160ad68e58ab72b287b06a9a8b7",
+      "ordinary_generated_hashes": {
+        "src/part0.rs": "a2346d0502463b8035e06aab49fceae237902e81e7fe871642283c05a86f8f42",
+        "src/lib.rs": "dfdeacab6aad30fa3be6038e8f8813741e57b542d0bf7549c8487d3bf4f3077d",
+        "src/runtime.rs": "0f1aa87d571052dab692ea539517a06426fa7fa2a3988b6dc2908b8a9bf31d40",
+        "Cargo.toml": "fa3d61bb8a8c14877381a6d27070ddf5187db3892e2915292a3ae910e8200147"
+      },
+      "proof_artifacts": {
+        "igata_scalar_proof.vir": "fb6fdcc92135c307f212de387cdc97f23028feb549db4cf572ba6f70ba5d4447",
+        "libigata_scalar_proof.rlib": "3a4bb6e080a8eec49abb8a2a57850ca36e078404463cea1b5517d99f9d6117ca",
+        "wasm_semantics.vir": "8af2337c5a1ef4488adf6fe8d57126c2d882b8e7879613a40f87dc01a184fe8f",
+        "libwasm_semantics.rlib": "20469955c225746edb58a873868dcdb0325ac9a4322dbb4cca8ffbfbdefa51b1"
+      },
+      "original_verified_receipt_sha256": "e681a9084fe5b049618c1a33dae9f73e446b30b77949b4b528ef585467597461"
+    },
+    "pinned_identity_sha256": "ae607db4e2a4b455b30996d09622f4688058a0c08489648647468fbafdae40b9",
+    "producer_export": {
+      "exit": 0,
+      "verified": 5,
+      "errors": 0,
+      "diagnostics": [],
+      "expected_diagnostic": null,
+      "log_sha256": "7b5e4fff93ae53089ff1e2be33e185bf9a66d29ecafabd0b6f458d69d7ab3e26"
+    },
+    "identity_negative_controls": {
+      "changed_manifest": "rejected_before_import",
+      "changed_proof_metadata": "rejected_before_import",
+      "changed_generated_body": "rejected_before_import",
+      "changed_input": "rejected_before_import"
+    },
+    "source_free_downstream": {
+      "status": "verified_source_free_sidecar_consumer",
+      "pinned_identity_sha256": "ae607db4e2a4b455b30996d09622f4688058a0c08489648647468fbafdae40b9",
+      "selected_function": {
+        "index": 1,
+        "export": "WideLow",
+        "canonical_op": "i32_wrap_i64",
+        "opcode": 167,
+        "input_bits": 64,
+        "result_bits": 32,
+        "arity": 1,
+        "body_sha256": "ae29d74dd605946ed35a85576210575656cc08753aac4ae7613e5acf06f66d9a"
+      },
+      "producer_imports": [
+        "igata_scalar_proof.vir",
+        "libigata_scalar_proof.rlib",
+        "wasm_semantics.vir",
+        "libwasm_semantics.rlib"
+      ],
+      "model_fuel_two_calls": 6,
+      "native_Instance_invoke_refinement": "unproved",
+      "results": {
+        "positive": {
+          "exit": 0,
+          "verified": 1,
+          "errors": 0,
+          "diagnostics": [],
+          "log_sha256": "39bb92a9a90e6b82618a4c692bd41c2d80fe2f8df854fd13580c974f171737c4"
+        },
+        "wrong_value": {
+          "exit": 1,
+          "verified": 0,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "log_sha256": "2907f5b55a80550da10139f46bf42bebccf203b9fe1bc8216db8eedd41365f4c"
+        },
+        "wrong_fuel": {
+          "exit": 1,
+          "verified": 0,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "log_sha256": "bb7864d80339b6585853998056ed49228fb17b67a35ee3f63ffd5dd8caf19363"
+        },
+        "wrong_frame": {
+          "exit": 1,
+          "verified": 0,
+          "errors": 1,
+          "diagnostics": [
+            "postcondition not satisfied"
+          ],
+          "log_sha256": "9fa3f03b702877dbab090f54771339d31867931134a69de6b06f4154ddf50513"
+        }
+      },
+      "consumer_sources": {
+        "positive": "7b0d9d21f6c3cd8495fe8596c083cef95fbecc1025c33e6e361d6794c43a66b1",
+        "wrong_value": "dd471731aadc381b0c55c961e2eea26348f0b1bb56826125cf50804a6a47d7b7",
+        "wrong_fuel": "f51e7ed9fa50e02e1562aa16385e5fc3ddbaf8c6200868c267198062f3d624fd",
+        "wrong_frame": "471ef6f95a924eadb2c099a99ad0d77b22e4bdcae77806e27c89fad177cc26fc"
+      },
+      "verifier_version": "Verus\n  Version: 0.2026.12.27.fb52791\n  Profile: release\n  Platform: linux_x86_64\n  Toolchain: 1.100.1-x86_64-unknown-linux-gnu (overridden by environment variable RUSTUP_TOOLCHAIN)"
+    }
+  },
+  "ordinary": {
+    "exit": 0,
+    "selected_function": {
+      "index": 1,
+      "export": "WideLow",
+      "canonical_op": "i32_wrap_i64",
+      "opcode": 167,
+      "input_bits": 64,
+      "result_bits": 32,
+      "arity": 1,
+      "body_sha256": "ae29d74dd605946ed35a85576210575656cc08753aac4ae7613e5acf06f66d9a"
+    },
+    "cases": 32,
+    "calls": 64,
+    "ordinary_tree_packages": [
+      "typed-scalar-reuse-consumer",
+      "igata-guest"
+    ],
+    "pinned_identity_sha256": "ae607db4e2a4b455b30996d09622f4688058a0c08489648647468fbafdae40b9",
+    "ordinary_log_sha256": "538c155f12783e52225d376b04e5a4bd2cfe3acaade150f18fd49610cf078b0d",
+    "ordinary_tree_sha256": "5341b62f6d816d292c050d7ed0824240b7dc585d44059af5b9aa2904f6f6a41c",
+    "ordinary_manifest_sha256": "c72f26b0cf2a8383a498aee4d5ae0be80f799db26a52caaa84f78f280a4513a1",
+    "ordinary_lock_sha256": "2e5fe3ec49417fd0526cbe35a1da9318bfdb6fbc7a5c7ef931fd8cc6dfee4dc1",
+    "ordinary_consumer_sha256": "5e3e5426521bfad2aae295c04e99cb892d7613847bfd722b4cc17f79d1cc4e05",
+    "native_Instance_invoke_refinement": "unproved"
+  }
+}

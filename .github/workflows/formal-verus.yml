@@ -92,6 +92,8 @@ jobs:
             ${{ runner.temp }}/igata-verus/**/*.json
             ${{ runner.temp }}/igata-verus/**/*.log
             ${{ runner.temp }}/igata-verus/**/*.wat
+            ${{ runner.temp }}/igata-verus/typed-scalar-sidecar/sidecar/*.vir
+            ${{ runner.temp }}/igata-verus/typed-scalar-sidecar/sidecar/*.rlib
             ${{ runner.temp }}/igata-verus/**/guest/src/part*.rs
             ${{ runner.temp }}/igata-verus/**/guest/src/runtime.rs
             ${{ runner.temp }}/igata-verus/**/proof/*.rs

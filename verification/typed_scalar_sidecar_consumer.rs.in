@@ -1,0 +1,35 @@
+//! Independent downstream consumer of the verified typed scalar sidecar.
+use vstd::prelude::*;
+extern crate igata_scalar_proof;
+use igata_scalar_proof::{Runtime, Step, Trap, verify_operation, model_store, operation_value};
+
+verus! {
+pub open spec fn after_one(before: Seq<u64>) -> Seq<u64> {
+    before.update(0,operation_value(before)).update(@SCRATCH@,operation_value(before))
+}
+
+pub fn consume_twice(rt: &mut Runtime, x: &mut [u64], hi: &mut [u64], base: usize)
+    -> (result: Result<Step, Trap>)
+    requires old(x)@.len() == @SLOTS@,
+        old(rt).limits.fuel >= @COST@,
+    ensures
+        result == Ok(Step::Return),
+        final(x)@ == after_one(after_one(old(x)@)),
+        final(x)@[0] == operation_value(after_one(old(x)@)),
+        final(rt).limits.fuel == old(rt).limits.fuel - @COST@,
+        model_store(final(rt)) == model_store(old(rt)),
+        final(hi)@ == old(hi)@,
+{
+    let ghost entry=x@;
+    verify_operation(rt,x,hi,base)?;
+    proof {
+        assert(x@ =~= after_one(entry));
+    }
+    let ghost first=x@;
+    let result=verify_operation(rt,x,hi,base);
+    proof {
+        assert(x@ =~= after_one(first));
+    }
+    result
+}
+}

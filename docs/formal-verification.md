@@ -779,6 +779,67 @@ python3 verification/verify_typed_scalar_demo.py --igata-bin target/debug/igata 
     --verus /path/to/verus --output /tmp/igata-typed-scalar-demo
 ```
 
+### Reusing automatically attached typed-scalar proofs downstream
+
+`verification/export_typed_scalar_sidecar.py` selects an export from an
+already verified arbitrary admitted typed-scalar module, validates all
+source/guest/function/annotation identities, reconstructs the exact
+verified body overlay, and **re-verifies** it while exporting its
+Verus `.vir` and `.rlib`. The independent source-model export is included
+as a separate compiled dependency. The sidecar contains only binary
+proof metadata/rlibs and a pinned identity manifest, not producer Rust
+source, and does not alter the ordinary generated library.
+
+`verification/consume_typed_scalar_sidecar.py` lets a separate consumer
+import the verified contract using the manifest SHA-256 obtained from
+the trusted producer run. This is integrity and identity selection,
+not signature/provenance authentication against an untrusted manifest.
+The check binds the original Wasm, complete generated part/lib/runtime
+and Cargo manifest, selected export/index/table row/dispatcher, and all
+four imported metadata artifacts. The consumer builds its own
+arity-directed two-call proof, reusing `verify_operation` from the
+exported proof, without any producer Rust source at its import path.
+The contract covers repeated results, fuel, untouched high slots,
+modeled memory and globals in the deterministic no-interruption
+Runtime projection.
+
+The actual `WideLow` arbitrary-name i32.wrap_i64 export from the
+four-export module above (not a hard-coded compiler fixture) passed
+five re-exported producer proof obligations, one downstream proof,
+and three intentionally false downstream value/fuel/frame
+postconditions were rejected exactly. Four independent incorrect
+identity controls (manifest, proof metadata, ordinary generated body,
+and original input tampering) failed before import. The ordinary
+two-call consumer of the exact same generated guest passed 32
+two-call cases (64 native invocations), maintaining ordinary
+Cargo dependencies only on itself and `igata-guest`. See
+`verification/typed_scalar_sidecar_evidence.json` for the exact
+producer/consumer artifact and receipt hashes.
+
+The reusable proof concerns the verified actual dispatcher body and
+model store/fuel contract. It does not prove that native
+`Instance::invoke`, all host/linking/cancellation behavior, or every
+ordinary Cargo user automatically refines that modeled contract.
+The native ordinary test is a finite regression check, not a proof of
+that refinement or a runtime proof dependency.
+
+```sh
+python3 verification/export_typed_scalar_sidecar.py \
+    --artifact /tmp/igata-typed-scalar-demo --export-name WideLow \
+    --igata-bin target/debug/igata --verus /path/to/verus \
+    --output /tmp/igata-wide-low-sidecar
+python3 verification/check_ordinary_typed_scalar_sidecar.py \
+    /tmp/igata-typed-scalar-demo /tmp/igata-wide-low-sidecar
+# Run independently with just the exported metadata directory,
+# named ordinary generated artifact/input, and trusted manifest digest.
+python3 verification/consume_typed_scalar_sidecar.py \
+    --sidecar /tmp/igata-wide-low-sidecar/sidecar \
+    --identity-sha256 <producer-manifest-sha256> \
+    --guest /tmp/igata-typed-scalar-demo/guest \
+    --input-wasm /tmp/igata-typed-scalar-demo/input.wasm \
+    --verus /path/to/verus --output /tmp/independent-consumer
+```
+
 ### Coverage expansion and acceptance
 
 - Prove original typed integer instruction semantics, including wrapping,

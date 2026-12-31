@@ -1,0 +1,50 @@
+{
+  "status": "verified_independent_parameterized_br_if_raw_fixture",
+  "scope": "all i32 condition and two i32 constants, exact validated CFG shape; source arbitrary store unchanged; no actual compiler/decoder/optimizer mapping or metering claim",
+  "verus_version": "0.2026.12.27.fb52791",
+  "rust_toolchain": "1.100.1-x86_64-unknown-linux-gnu",
+  "base_source_sha256": "2ed7fd9cdec92660fa598584b51f7400864e20b0530a875e8bfbb85c2b064076",
+  "base_verified_obligations": 161,
+  "new_verified_obligations": 3,
+  "branch_spec_sha256": "e05e07c6b8bd502c0903effc5a03501c2912dc723c9233d9496f91181d09eff6",
+  "positive": {
+    "command": [
+      "verus",
+      "--crate-type",
+      "lib",
+      "--num-threads",
+      "1",
+      "--no-cheating",
+      "--multiple-errors",
+      "10",
+      "verification/wasm_branch_constants_positive.rs"
+    ],
+    "sha256": "8cceeb61724b9e122a0fcf1d7f2a2ef5a87338f397faac3100ebe228098de5d9",
+    "verified": 164,
+    "errors": 0,
+    "exit": 0
+  },
+  "negative": {
+    "wasm_branch_constants_negative": {
+      "command": [
+        "verus",
+        "--crate-type",
+        "lib",
+        "--num-threads",
+        "1",
+        "--no-cheating",
+        "--multiple-errors",
+        "10",
+        "verification/wasm_branch_constants_negative.rs"
+      ],
+      "sha256": "5120972b06c48f3d5b3f46f0360f8bdeaff0a7638f82c4ee141205cad71bc9ad",
+      "verified": 164,
+      "errors": 4,
+      "exit": 1,
+      "intended_postconditions_rejected": 4,
+      "other_errors": 0
+    }
+  },
+  "negative_intended_rejections_total": 4,
+  "negative_files_failed": 0
+}

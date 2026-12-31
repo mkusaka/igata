@@ -147,6 +147,44 @@ def artifact_version_matches(document: dict, implementation: str) -> bool:
     return isinstance(value, str) and f'Version: {VERSION}' in value and 'Toolchain: 1.100.1-x86_64-unknown-linux-gnu' in value
 
 
+def check_typed_scalar_sidecar_receipt(doc: dict, source_receipt_sha: str) -> bool:
+    """A reusable modeled artifact proof is separate from the original proof."""
+    try:
+        identity = doc['identity']
+        exported = doc['producer_export']
+        downstream = doc['source_free_downstream']
+        results = downstream['results']
+        controls = doc['identity_negative_controls']
+        return (doc['status'] == 'verified_typed_scalar_sidecar_reuse'
+                and doc['ordinary_generated_artifact_unchanged'] is True
+                and doc['native_Instance_invoke_refinement'] == 'unproved'
+                and identity['original_verified_receipt_sha256'] == source_receipt_sha
+                and identity['function']['export'] == 'WideLow'
+                and identity['function']['canonical_op'] == 'i32_wrap_i64'
+                and set(identity['proof_artifacts']) == {
+                    'igata_scalar_proof.vir', 'libigata_scalar_proof.rlib',
+                    'wasm_semantics.vir', 'libwasm_semantics.rlib'}
+                and exported['exit'] == 0 and exported['verified'] >= 5
+                and exported['errors'] == 0 and not exported['diagnostics']
+                and set(controls) == {'changed_manifest', 'changed_proof_metadata',
+                                      'changed_generated_body', 'changed_input'}
+                and all(v == 'rejected_before_import' for v in controls.values())
+                and downstream['status'] == 'verified_source_free_sidecar_consumer'
+                and downstream['pinned_identity_sha256'] == doc['pinned_identity_sha256']
+                and downstream['selected_function'] == identity['function']
+                and downstream['model_fuel_two_calls'] == 6
+                and artifact_version_matches(downstream, 'compiler')
+                and set(results) == {'positive', 'wrong_value', 'wrong_fuel', 'wrong_frame'}
+                and results['positive']['exit'] == 0 and results['positive']['verified'] == 1
+                and results['positive']['errors'] == 0 and not results['positive']['diagnostics']
+                and all(results[k]['exit'] == 1 and results[k]['verified'] == 0
+                        and results[k]['errors'] == 1
+                        and results[k]['diagnostics'] == ['postcondition not satisfied']
+                        for k in ('wrong_value', 'wrong_fuel', 'wrong_frame')))
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+
+
 def matching_temporal_receipt(prefix: str, data: dict) -> tuple[dict, str]:
     """Select a receipt for the exact full source pin and proof artifact.
 
@@ -208,6 +246,9 @@ def proof_suite(args: argparse.Namespace) -> int:
         (VERIFICATION / 'wasm_table_state.rs', 252, [
             (VERIFICATION / 'wasm_table_state_negative.rs', 10),
             (VERIFICATION / 'wasm_table_bulk_negative.rs', 10),
+        ]),
+        (VERIFICATION / 'wasm_branch_constants_positive.rs', 164, [
+            (VERIFICATION / 'wasm_branch_constants_negative.rs', 4),
         ]),
     ]
     extension_negative_paths = {p for _, _, group in extensions for p, _ in group}
@@ -289,6 +330,36 @@ def proof_suite(args: argparse.Namespace) -> int:
         receipt['artifacts'][case] = record
         success &= ok
         write_json(out / 'proof-suite.json', receipt)
+    # The reusable proof must import the already verified actual attachment,
+    # not an unrelated source fixture or a merely prepared artifact.
+    case = 'typed-scalar-sidecar'
+    origin = out / 'typed-scalar'
+    target = out / case
+    sidecar_ok = False
+    if receipt['artifacts'].get('typed-scalar', {}).get('status') == 'pass':
+        code, log = execute([sys.executable, str(VERIFICATION / 'export_typed_scalar_sidecar.py'),
+                             '--artifact', str(origin), '--export-name', 'WideLow',
+                             '--igata-bin', str(args.igata_bin), '--verus', str(args.verus),
+                             '--output', str(target)], out / (case + '.log'), args.artifact_timeout)
+        evidence = target / 'evidence.json'
+        if code == 0 and evidence.is_file():
+            try:
+                doc = json.loads(evidence.read_text())
+                sidecar_ok = check_typed_scalar_sidecar_receipt(doc, sha((origin/'evidence.json').read_bytes()))
+                sidecar_ok &= sha((target/'sidecar/identity.json').read_bytes()) == doc['pinned_identity_sha256']
+            except (ValueError, TypeError, KeyError, OSError):
+                sidecar_ok = False
+        record = {'status': 'pass' if sidecar_ok else 'fail', 'exit': code,
+                  'log_sha256': sha(log.encode())}
+        if evidence.is_file():
+            record['evidence_sha256'] = sha(evidence.read_bytes())
+        if not sidecar_ok:
+            record['reason'] = 'exact reusable typed-scalar sidecar receipt or source-free consumer gate failed'
+    else:
+        record = {'status': 'blocked', 'reason': 'actual typed-scalar attachment did not pass'}
+    receipt['artifacts'][case] = record
+    success &= sidecar_ok
+    write_json(out / 'proof-suite.json', receipt)
     # Upstream TLA verification is a real, distinct solver run. It is not
     # an Igata protocol proof. New application scripts need explicit wiring.
     tla_scripts = {path.name for path in (VERIFICATION / 'tla').glob('*.py')}
@@ -479,6 +550,33 @@ def ordinary_suite(args: argparse.Namespace) -> int:
                 receipt['cases'][case]['evidence_sha256'] = sha(evidence.read_bytes())
             success &= ok
         write_json(out / 'ordinary-suite.json', receipt)
+    case = 'typed-scalar-sidecar'
+    if previous['artifacts'].get(case, {}).get('status') != 'pass':
+        receipt['cases'][case] = {'status': 'blocked', 'reason': 'no successful reusable artifact proof receipt'}
+        success = False
+    else:
+        directory = out / case
+        code, log = execute([sys.executable, str(VERIFICATION / 'check_ordinary_typed_scalar_sidecar.py'),
+                             str(out / 'typed-scalar'), str(directory)],
+                            out / (case + '.ordinary.log'), args.artifact_timeout)
+        evidence = directory / 'ordinary-evidence.json'
+        ok = False
+        if code == 0 and evidence.is_file():
+            try:
+                doc = json.loads(evidence.read_text())
+                proof = json.loads((directory/'evidence.json').read_text())
+                ok = (doc['exit'] == 0 and doc['cases'] == 32 and doc['calls'] == 64
+                      and doc['ordinary_tree_packages'] == ['typed-scalar-reuse-consumer', 'igata-guest']
+                      and doc['pinned_identity_sha256'] == proof['pinned_identity_sha256']
+                      and doc['selected_function'] == proof['identity']['function'])
+            except (ValueError, KeyError, TypeError):
+                ok = False
+        record = {'status': 'pass' if ok else 'fail', 'exit': code,
+                  'log_sha256': sha(log.encode())}
+        if evidence.is_file():
+            record['evidence_sha256'] = sha(evidence.read_bytes())
+        receipt['cases'][case] = record
+        success &= ok
     receipt['registered_suite_passed'] = success
     write_json(out / 'ordinary-suite.json', receipt)
     return 0 if success else 1
